@@ -354,4 +354,50 @@ VerificationTest[
     SameTest -> SameQ,
     TestID   -> "NotebookTools-SelectedQ"
 ]
+
+(* ::**************************************************************************************************************:: *)
+(* ::Section::Closed:: *)
+(*Installed Tools Cache*)
+
+(* The installed tools are built once for the installed resource data, and rebuilt when tools are installed or
+   uninstalled. Installed tools are copied from the user's directory into a temporary one, so they aren't changed: *)
+VerificationTest[
+    Module[ { ri, tmp, files, dir, first, again, name, afterUninstall },
+        ri    = "Wolfram`Chatbook`ResourceInstaller`Private`";
+        files = FileNames[ "*.mx", Symbol[ ri <> "resourceTypeDirectory" ][ "LLMTool" ] ];
+        tmp   = CreateDirectory[ ];
+        WithCleanup[
+            Block[ { Wolfram`Chatbook`ResourceInstaller`$ResourceInstallationDirectory = tmp },
+                Symbol[ ri <> "invalidateCache" ][ "LLMTool" ];
+                dir = Symbol[ ri <> "resourceTypeDirectory" ][ "LLMTool" ];
+                CopyFile[ #, FileNameJoin @ { dir, FileNameTake @ # } ] & /@ Take[ files, UpTo[ 2 ] ];
+                Symbol[ ri <> "invalidateCache" ][ "LLMTool" ];
+                first = Wolfram`Chatbook`$InstalledTools;
+                again = Wolfram`Chatbook`$InstalledTools;
+                name  = Lookup[ First[ Values @ Wolfram`Chatbook`ResourceInstaller`GetInstalledResourceData[ "LLMTool" ], <| |> ], "Name" ];
+                If[ StringQ @ name, Wolfram`Chatbook`ResourceInstaller`ResourceUninstall[ "LLMTool", name ] ];
+                afterUninstall = Wolfram`Chatbook`$InstalledTools;
+                {
+                    Length @ first === Length @ Take[ files, UpTo[ 2 ] ],
+                    first === again,
+                    Length @ afterUninstall === Max[ Length @ first - 1, 0 ]
+                }
+            ],
+            DeleteDirectory[ tmp, DeleteContents -> True ];
+            Symbol[ ri <> "invalidateCache" ][ "LLMTool" ]
+        ]
+    ],
+    { True, True, True },
+    SameTest -> SameQ,
+    TestID   -> "InstalledTools-Cache-Refreshes"
+]
+
+(* A cached lookup doesn't rebuild the tools (which takes about 0.3 s with many installed tools): *)
+VerificationTest[
+    Wolfram`Chatbook`$InstalledTools;
+    First @ AbsoluteTiming @ Do[ Wolfram`Chatbook`$AvailableTools, 10 ] < 1,
+    True,
+    SameTest -> SameQ,
+    TestID   -> "InstalledTools-Cached-Lookup"
+]
 (* :!CodeAnalysis::EndBlock:: *)
