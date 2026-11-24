@@ -22,6 +22,7 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 FE = [sys.executable, os.path.join(HERE, "fe.py")]
+SELECT_ALL = "cmd+a" if sys.platform == "darwin" else "ctrl+a"
 
 TEST_NOTEBOOK = r'''
 Global`fetestPressed = 0; Global`fetestField = "abc";
@@ -91,7 +92,8 @@ def click_covered(r):
 def region_clipped(r):
     """A region that starts left of the screen (whose origin is not 0,0 on every Windows setup) is clipped to it."""
     left, top = json.loads(r.fe("--json", "screenshot", "--screen", "--scale", "0.25"))["origin"]
-    expect(json.loads(r.fe("--json", "screenshot", f"--region={left - 10},{top},100,100"))["width"], 90)
+    shot = json.loads(r.fe("--json", "screenshot", f"--region={left - 10},{top},100,100"))
+    expect(round(shot["width"] / shot["downscale"]), 90)  # in points (a Retina screenshot has 2 pixels per point)
 
 
 def duplicate_titles(r):
@@ -259,6 +261,50 @@ def windows_input_block_detection():
         fe_win32.user32.SetCursorPos = original
 
 
+def macos_permissions_and_keys():
+    """Without macOS's Screen Recording or Accessibility permission, captures show only the desktop and synthetic input
+    is dropped silently; fe_macos must refuse instead and say which permission to grant to which app. Simulated by
+    making the permission checks fail, without sending real input."""
+    sys.path.insert(0, HERE)
+    import fe
+    import fe_macos
+    d = fe_macos.Display()
+    app = fe_macos.responsible_app()
+    expect(bool(app), True)
+    checks = fe_macos.cg.CGPreflightScreenCaptureAccess, fe_macos.ax.AXIsProcessTrusted
+    try:
+        fe_macos.cg.CGPreflightScreenCaptureAccess = lambda: False
+        fe_macos.ax.AXIsProcessTrusted = lambda: False
+        for action, permission in [(lambda: d.capture(0, 0, 10, 10), "Screen Recording"), (d.windows, "Screen Recording"),
+                                   (lambda: d.click(d.left + 10, d.top + 10), "Accessibility"),
+                                   (lambda: d.key("Return"), "Accessibility"), (lambda: d.type_text("x"), "Accessibility")]:
+            try:
+                action()
+            except fe_macos.ScreenError as e:
+                expect((f"Privacy & Security > {permission}" in str(e), app in str(e)), (True, True))
+            else:
+                raise AssertionError(f"no error without the {permission} permission")
+        expect(d.focused_window(), 0)  # rather than failing: the focus checks then report where the focus is
+    finally:
+        fe_macos.cg.CGPreflightScreenCaptureAccess, fe_macos.ax.AXIsProcessTrusted = checks
+    # Key names as on Linux and Windows; cmd is the Command key, alt/meta/option are Option:
+    expect(d.parse_key("cmd+shift+Return"), (["cmd", "shift"], (36, False)))
+    expect(d.parse_key("ctrl++"), (["ctrl"], (24, True)))
+    expect([d.keysym(k) for k in ("A", "enter", "comma", "F5", "\n")], [(0, True), (36, False), (43, False), (96, False),
+                                                                       (36, False)])
+    expect("Unknown modifier" in str(fe_macos_error(lambda: d.parse_key("hyper+a"))), True)
+    expect(fe.screen_backend(), fe_macos)
+
+
+def fe_macos_error(action):
+    import fe_macos
+    try:
+        action()
+    except fe_macos.ScreenError as e:
+        return e
+    raise AssertionError("no error")
+
+
 def unattributed_error(r):
     """An error that the server sends without a request id (here for invalid JSON) fails the request in flight at once,
     and the Server object stays usable."""
@@ -312,6 +358,8 @@ def run_tests(r, launched=False):
     r.test("errors without a request id", lambda: unattributed_error(r))
     if sys.platform.startswith("win"):
         r.test("Windows input-block detection", windows_input_block_detection)
+    if sys.platform == "darwin":
+        r.test("macOS permission errors and key names", macos_permissions_and_keys)
 
     r.eval(TEST_NOTEBOOK)
     time.sleep(1)
@@ -327,7 +375,7 @@ def run_tests(r, launched=False):
                                         time.sleep(0.8), expect(r.eval("Global`fetestPressed"), "12")))
     r.test("click a box in a covered window", lambda: click_covered(r))
     r.test("type into field", lambda: (
-        r.fe("click", "--box", "fetestField", "--notebook", "FE Server Test"), r.fe("key", "ctrl+a"),
+        r.fe("click", "--box", "fetestField", "--notebook", "FE Server Test"), r.fe("key", SELECT_ALL),
         r.fe("type", 'Hello, World! {"q"} ~`@#$%^&*()_+'), r.fe("key", "Return"), time.sleep(0.8),
         expect(r.eval("Global`fetestField", "--form", "String"), 'Hello, World! {"q"} ~`@#$%^&*()_+')))
     r.test("locate text in a text cell", lambda: r.fe("locate", "--text", "searchable", "--notebook", "FE Server Test"))
