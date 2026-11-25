@@ -321,9 +321,14 @@ makeSidebarChatScrollingCell // endDefinition
 (*removeSidebarScrollingCellContent*)
 removeSidebarScrollingCellContent // beginDefinition;
 
+(* Replace the whole scrolling cell with an empty one instead of deleting its inline cells one by one: the 16.0 front end
+   on Windows crashes on the next click in the sidebar after the inline cells of a chat with a code block were deleted
+   that way. *)
 removeSidebarScrollingCellContent[ nbo_NotebookObject, sidebarCell_CellObject ] := Module[ { scrollablePaneCell },
     scrollablePaneCell = First[ Cells[ sidebarCell, CellTags -> "SidebarScrollingContentCell" ], Missing @ "NoScrollingSidebarCell" ];
-    If[ ! MissingQ @ scrollablePaneCell, NotebookDelete /@ Cells[ scrollablePaneCell ] ]
+    If[ ! MissingQ @ scrollablePaneCell && Cells @ scrollablePaneCell =!= { },
+        NotebookWrite[ scrollablePaneCell, makeSidebarChatScrollingCell[ nbo, sidebarCell, { } ] ]
+    ]
 ];
 
 removeSidebarScrollingCellContent // endDefinition;
