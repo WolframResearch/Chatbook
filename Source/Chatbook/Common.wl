@@ -269,6 +269,7 @@ KeyValueMap[ Function[ MessageName[ Chatbook, #1 ] = #2 ], <|
     "ResponsesAPIUnavailable"         -> "The \"Responses\" request method requires newer versions of the Wolfram/LLMFunctions and LLMConnections paclets.",
     "ServerMessageHeader"             -> "The server responded with the following message: \n\n",
     "ServerResponseEmpty"             -> "No content was received from server.",
+    "ShowEditsFailed"                 -> "The changes to \"`1`\" could not be shown: `2`",
     "ToolNotFound"                    -> "Tool `1` not found.",
     "UnknownResponse"                 -> "Unexpected response from server",
     "UnknownStatusCode"               -> "Unexpected response from server with status code `StatusCode`",

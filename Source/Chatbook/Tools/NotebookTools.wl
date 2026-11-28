@@ -19,8 +19,8 @@ Needs[ "Wolfram`Chatbook`Common`" ];
    function.
 
    * The model never edits the user's notebooks. The tools read an open notebook as it is. For the first edit the
-     front end makes a hidden snapshot of it, which the tools then read and write, and ShowChanges shows the user their
-     notebook as a comparison against it (CellDiff).
+     front end makes a hidden snapshot of it, which the tools then read and write. When the chat's turn ends, the user
+     is shown their notebook as a comparison against it (showChatEdits, CellDiff).
    * Cells are text in the cell syntax of docs/cell-syntax.md, which the kernel reads and writes: CellToString with
      "IncludeXML" and "PreserveBoxes", and cellsFromString. The front end only gives and takes cell expressions.
    * What is done with a notebook goes through notebookFrontEnd. Which notebooks there are comes from listedNotebooks,
@@ -166,12 +166,12 @@ cell's content as ReadCells shows it. Gives one line per match: id (style) line:
 $editInCellDescription = "\
 Edits the content of one cell by exact text replacement: each edit replaces oldText, which must occur exactly count \
 times (default 1) in the cell's content, with newText. The cell's id and text can be taken directly from the \
-notebook context, NotebookReader or ReadCells. The edits apply in order, all or none, in a hidden snapshot (see \
-ShowChanges). Gives the cell as it now reads.";
+notebook context, NotebookReader or ReadCells. The edits apply in order, all or none, in a hidden snapshot (shown \
+to the user as a diff when your turn ends). Gives the cell as it now reads.";
 
 $writeCellsDescription = "\
-Writes cells of a notebook, in a hidden snapshot (see ShowChanges). cells is cell tags in the cell syntax and \
-nothing else, with the cell ids of the notebook context, NotebookReader and ReadCells. \
+Writes cells of a notebook, in a hidden snapshot (shown to the user as a diff when your turn ends). cells is cell \
+tags in the cell syntax and nothing else, with the cell ids of the notebook context, NotebookReader and ReadCells. \
 <cell id='c3'>new content</cell> replaces the content of c3: keep its <RawBoxes> and links as they are, and read a \
 cell that you have not seen whole first. <cell id='c3' CellTags=''/> changes attributes only: those you leave out \
 keep their values, and an empty one is removed. <cell style='Text' after='c5'>...</cell> is a new cell after c5 (or \
@@ -183,11 +183,6 @@ formula is <cell style='DisplayFormula'>$$...$$</cell>), <MakeBoxes>expr</MakeBo
 without evaluating it and <ToBoxes>expr</ToBoxes> evaluates it first. Outputs are never written by hand: \
 evaluate: true evaluates the code cells this call writes or names and replaces their outputs. All of it applies or \
 nothing does. Gives the ids of the cells it wrote and where the new ones are.";
-
-$showChangesDescription = "\
-Shows the user the edits of this chat: their notebook as a diff against the hidden snapshot that the edits went to, \
-where they accept or reject each change. Closes the snapshot. Always call it once when your edits are done, before \
-your final reply. It needs no permission from the user, who sees none of your edits until it is called.";
 
 $closeNotebookDescription = "Closes a snapshot and discards its edits, without showing them to the user.";
 
@@ -203,7 +198,7 @@ parameter[ name_String, interpreter_, help_String, required_ ] :=
 
 parameter // endDefinition;
 
-(* What the reading and editing tools take as notebook, and what ShowChanges and CloseNotebook take *)
+(* What the reading and editing tools take as notebook, and what CloseNotebook takes *)
 $notebookParameter = parameter[
     "notebook",
     "String",
@@ -311,12 +306,6 @@ $notebookToolSpecs = <|
             $notebookParameter,
             $evaluateParameter
         }
-    |>,
-    "ShowChanges" -> <|
-        "DisplayName" -> "Show Changes",
-        "Description" -> $showChangesDescription,
-        "Function"    -> toolFunction[ "ShowChanges", showChanges ],
-        "Parameters"  -> { $snapshotParameter }
     |>,
     "CloseNotebook" -> <|
         "DisplayName" -> "Close Notebook",
@@ -643,16 +632,16 @@ shownDiff // endDefinition;
 
 (* The files in Assets/CellDiff (CellDiffNotebookDiff.wl, which loads CellDiffControlStyles.wl from its own directory)
    are copied from the FE repository's docs/CellDiff (as of its commit cb4e2cdb163) until the front end ships
-   the comparison; keep them in sync. They are loaded once per session, at the first ShowChanges, with their contexts
+   the comparison; keep them in sync. They are loaded once per session, when edits are first shown, with their contexts
    kept off $ContextPath; the function is kept only once it is defined. *)
 notebookDiffFunction // beginDefinition;
 
 notebookDiffFunction[ ] := Module[ { file },
     file = FileNameJoin @ { $thisPaclet[ "AssetLocation", "CellDiff" ], "CellDiffNotebookDiff.wl" };
-    If[ ! FileExistsQ @ file, toolError[ "ShowChanges is not available: the notebook comparison was not found." ] ];
+    If[ ! FileExistsQ @ file, toolError[ "The notebook comparison was not found." ] ];
     Quiet @ Block[ { $ContextPath = $ContextPath }, Get @ file ];
     If[ Names @ $notebookDiffFunction === { },
-        toolError[ "ShowChanges is not available: the notebook comparison could not be loaded." ]
+        toolError[ "The notebook comparison could not be loaded." ]
     ];
     notebookDiffFunction[ ] = Symbol @ $notebookDiffFunction
 ];
@@ -806,7 +795,7 @@ entrySource // endDefinition;
 
 
 (* A .nb file that exists, as the expanded name that it was given by, or None. That name is what a snapshot is made
-   from and what ShowChanges opens. *)
+   from and what is opened to show its edits. *)
 notebookFile // beginDefinition;
 
 notebookFile[ spec_String ] := With[ { file = Quiet @ ExpandFileName @ spec },
@@ -896,13 +885,13 @@ snapshotLabels // endDefinition;
 (*chatSnapshots*)
 
 (* A snapshot belongs to the chat that opened it (its ConversationUUID; None outside such a chat): a snapshot that an
-   earlier chat left open (stopped, out of tool calls, or never shown) is stale for a later one, since the user may
-   have changed the notebook since. The tools only see the snapshots of the running chat; newSnapshot discards a
+   earlier chat left open (its edits could not be shown, or it was opened only to read a file) is stale for a later
+   one, since the user may have changed the notebook since. The tools only see the snapshots of the running chat; newSnapshot discards a
    stale snapshot of the same notebook, and one of another chat when too many are open.
    A snapshot of an open notebook is only kept while it has edits (withSnapshot), so nothing is read from a snapshot
    that could as well be read from the notebook.
-   Known limitation: a snapshot whose edits were not shown (no ShowChanges) is read and edited again in later turns
-   as it is, also when the user changed the notebook since. *)
+   Known limitation: a snapshot whose edits could not be shown (showEdits) is read and edited again in later turns of
+   the chat as it is, also when the user changed the notebook since. *)
 chatSnapshots // beginDefinition;
 chatSnapshots[ ] := With[ { chat = currentChat[ ] }, Select[ $snapshots, #[ "Chat" ] === chat & ] ];
 chatSnapshots // endDefinition;
@@ -1002,8 +991,8 @@ newSnapshot[ source_Association ] := Module[ { stale, nbo, handle },
         If[ StringQ @ stale,
             closeSnapshot @ stale,
             toolError[
-                "`1` snapshots are open already, the most there can be: `2`. Show the changes of one with ShowChanges, \
-or close one with CloseNotebook, before opening another.",
+                "`1` snapshots are open already, the most there can be: `2`. Close one with CloseNotebook before \
+opening another.",
                 Length @ $snapshots,
                 snapshotLabels @ $snapshots
             ]
@@ -1105,7 +1094,7 @@ withSnapshot[ spec_, function_ ] := With[ { target = resolveNotebook[ spec, True
 withSnapshot // endDefinition;
 
 $diffShownText = "\
-`1` still shows the changes of an earlier ShowChanges, which the user has not all accepted or rejected. It can't be \
+`1` still shows earlier changes, which the user has not all accepted or rejected. It can't be \
 edited until they have: tell the user to accept or reject the changes that are shown (the toolbar has Accept All and \
 Reject All), and make this edit after that. Nothing was written.";
 
@@ -1736,15 +1725,12 @@ editInCell[ args_Association ] := withSnapshot[ args[ "notebook" ], Function[ re
         StringJoin[
             "Edited ", id, " of ", record[ "Name" ], ". It now reads:\n",
             StringRiffle[ readEntries[ record, Select[ notebookCells @ record, #[ "UUID" ] === uuid & ], $cellLength ][[ All, "Text" ]], "\n\n" ],
-            If[ evaluate, "\n\n" <> evaluationText @ evaluateCells[ record, { uuid } ], "" ],
-            $notShownText
+            If[ evaluate, "\n\n" <> evaluationText @ evaluateCells[ record, { uuid } ], "" ]
         ]
     ]
 ] ];
 
 editInCell // endDefinition;
-
-$notShownText = "\n\nThe user does not see this yet: call ShowChanges when your edits are done, before you reply.";
 
 
 (* Text with an edit { oldText, newText, count } applied *)
@@ -1863,20 +1849,17 @@ writeCells[ args_Association ] := withSnapshot[ args[ "notebook" ], Function[ re
             (name_ -> ids: { __ }) :> name <> " " <> StringRiffle[ ids, ", " ]
         ];
         evaluated = If[ evaluate, evaluateCells[ record, plan[ "Written" ] ], None ];
-        StringJoin[
-            StringRiffle[
-                {
-                    Which[
-                        parts =!= { }, "Wrote to " <> record[ "Name" ] <> ": " <> StringRiffle[ parts, "; " ] <> ".",
-                        (* cells that were only named to be evaluated: *)
-                        MatchQ[ evaluated, { __ } ], Nothing,
-                        True, $nothingChangedText
-                    ],
-                    If[ evaluate, evaluationText @ evaluated, Nothing ]
-                },
-                "\n\n"
-            ],
-            If[ $snapshots[ record[ "Name" ], "Edits" ] === None, "", $notShownText ]
+        StringRiffle[
+            {
+                Which[
+                    parts =!= { }, "Wrote to " <> record[ "Name" ] <> ": " <> StringRiffle[ parts, "; " ] <> ".",
+                    (* cells that were only named to be evaluated: *)
+                    MatchQ[ evaluated, { __ } ], Nothing,
+                    True, $nothingChangedText
+                ],
+                If[ evaluate, evaluationText @ evaluated, Nothing ]
+            },
+            "\n\n"
         ]
     ]
 ] ];
@@ -2414,55 +2397,59 @@ printedOutput // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
-(*ShowChanges*)
+(*Showing the Edits*)
 
-(* Shows the source as a comparison against the snapshot (in the source notebook itself; a source file is opened; a
-   new notebook is shown as it is), then closes the snapshot (the front end deletes its file). If the comparison can't
-   be shown, the snapshot stays open. The comparison applies the edits to the notebook, and the cells that then show a
-   change are what the user accepts or rejects: if there is none, the result says that. *)
-showChanges // beginDefinition;
+(* At the end of each turn of a chat (EvaluateChatInput, also after a stop, and chatEvaluateHeadless), the user is
+   shown the edits of the chat's snapshots, and those snapshots are closed. The model has no tool for this: models
+   forgot to call one, and the call cost a request. A turn without edits only compares $snapshots, which is empty in
+   every chat without the tools. The model is not told what was shown, since its turn has ended. *)
+showChatEdits // beginDefinition;
 
-showChanges[ args_Association ] := Module[ { handle, record, source, title, result },
-    handle = resolveNotebook[ args[ "notebook" ], False ];
+showChatEdits[ ] := If[ $snapshots =!= <| |>,
+    Scan[ catchAlways @ showEdits @ # &, Keys @ Select[ chatSnapshots[ ], #[ "Edits" ] =!= None & ] ]
+];
+
+showChatEdits // endDefinition;
+
+
+(* Shows the source of a snapshot as a comparison against it (in the source notebook itself; a source file is opened;
+   a new notebook is shown as it is), then closes the snapshot (the front end deletes its file). The comparison applies
+   the edits to the notebook, and the cells that then show a change are what the user accepts or rejects.
+   - A notebook that the user closed, or excluded from chats, since the snapshot was made is not shown: the snapshot
+     is closed, and its edits are discarded. (The comparison of a closed notebook would fail at every later turn.)
+   - If the comparison can't be shown, a message says so, and the snapshot stays open. Known edge case: later turns of
+     the chat then read and edit it, and try to show it again at their end. *)
+showEdits // beginDefinition;
+
+showEdits[ handle_String ] := Module[ { record, source, result },
     record = $snapshots @ handle;
     source = record[ "Source" ];
-    title  = quoted @ inlineText @ record[ "Title" ];
-    If[ record[ "Edits" ] === None,
-        Return[ handle <> " has no edits to show. CloseNotebook closes it.", Module ]
-    ];
-    (* The user may have excluded the notebook from chats since the snapshot was made: *)
-    If[ Replace[ source, { nb_NotebookObject :> TrueQ @ notebookFrontEnd[ "Excluded", nb ], file_String :> excludedFileQ @ file, _ -> False } ],
-        toolError[ $excludedNotebookText <> " `2` is still open: close it with CloseNotebook.", title, handle ]
+    If[ Replace[
+            source,
+            {
+                nb_NotebookObject :> ! ListQ @ notebookFrontEnd[ "Cells", nb ] || TrueQ @ notebookFrontEnd[ "Excluded", nb ],
+                file_String :> excludedFileQ @ file,
+                _ -> False
+            }
+        ],
+        Return[ closeSnapshot @ handle, Module ]
     ];
     (* A new notebook is shown whole, and so is a snapshot of which the changed cells alone do not do: *)
-    result = Replace[
-        If[ source === None, None, notebookFrontEnd[ "ShowDiff", source, record[ "Notebook" ], record[ "Edits" ] ] ],
-        None | Failure[ "InvalidSnapshot", _ ] :> notebookFrontEnd[ "ShowDiff", source, withRecord[ record, comparedNotebook ] ]
+    result = Catch[
+        Replace[
+            If[ source === None, None, notebookFrontEnd[ "ShowDiff", source, record[ "Notebook" ], record[ "Edits" ] ] ],
+            None | Failure[ "InvalidSnapshot", _ ] :> notebookFrontEnd[ "ShowDiff", source, withRecord[ record, comparedNotebook ] ]
+        ],
+        $toolErrorTag,
+        Failure[ "NotebookToolError", <| "MessageTemplate" -> #1 |> ] &
     ];
     If[ FailureQ @ result,
-        toolError[
-            "The changes of `1` could not be shown: `2` It is still open.",
-            notebookLabel @ record,
-            Replace[ failureMessage @ result, "" -> "the comparison failed." ]
-        ]
-    ];
-    closeSnapshot @ handle;
-    StringJoin[
-        Which[
-            source === None,
-                "The user now sees the new notebook.",
-            result === 0,
-                title <> " shows no diff, since no cell differs in content, style or options. A change of cell tags is \
-applied as it is, a change of a cell label alone is not applied, and any other change the notebook already had. The \
-user has nothing to accept or reject.",
-            True,
-                "The user now sees " <> title <> " as a diff against your edits, and accepts or rejects each change there."
-        ],
-        " ", handle, " is closed."
+        messagePrint[ "ShowEditsFailed", inlineText @ record[ "Title" ], Replace[ failureMessage @ result, "" -> "the comparison failed." ] ],
+        closeSnapshot @ handle
     ]
 ];
 
-showChanges // endDefinition;
+showEdits // endDefinition;
 
 
 (* What the source of a snapshot is compared against: the cells of the snapshot in their order, as a Notebook

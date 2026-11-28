@@ -75,6 +75,7 @@ chatEvaluateHeadless[ messages0_, settings_? AssociationQ ] := Enclose[
                 messages = ConfirmMatch[ ensureChatMessages @ messages0, $$chatMessages, "Messages" ];
                 as = ConfirmBy[ sendChatHeadless @ messages, AssociationQ, "SendChatHeadless" ];
                 catchAlways @ waitForLastTask @ $CurrentChatSettings;
+                showChatEdits[ ];
                 container = ConfirmBy[ as[ "Container" ], AssociationQ, "Container" ];
                 StringTrim @ ConfirmBy[ container[ "FullContent" ], StringQ, "ResultString" ]
             ],

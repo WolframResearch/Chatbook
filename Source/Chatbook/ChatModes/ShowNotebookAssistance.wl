@@ -28,7 +28,7 @@ $notebookAssistanceBaseSettings = <|
     "Tools"                     -> {
         "NotebookReader",
         "ListNotebooks", "OpenNotebook", "GetOutline", "ReadCells", "SearchNotebook",
-        "EditInCell", "WriteCells", "ShowChanges", "CloseNotebook"
+        "EditInCell", "WriteCells", "CloseNotebook"
     },
     "ToolOptions"               -> <|
         "WolframLanguageEvaluator" -> <| "AppendURIPrompt" -> True, "Method" -> "Session" |>

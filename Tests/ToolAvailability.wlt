@@ -158,7 +158,8 @@ VerificationTest[
 (* ::Section::Closed:: *)
 (*Removed Tools*)
 
-(* Settings saved by older versions can still name the removed NotebookEditor tool. It's dropped without a message: *)
+(* Settings saved by older versions can still name the removed NotebookEditor and ShowChanges tools. They're dropped
+   without a message: *)
 VerificationTest[
     Block[
         {
@@ -176,12 +177,12 @@ VerificationTest[
                     ][ "Tools" ]
                 ] ]
             ],
-            { { "NotebookEditor", "WolframAlpha" }, { "WolframAlpha" } }
+            { { "NotebookEditor", "WolframAlpha" }, { "ShowChanges", "WolframAlpha" }, { "WolframAlpha" } }
         ]
     ],
-    { names_, names_ } /; MemberQ[ names, "WolframAlpha" ],
+    { names_, names_, names_ } /; MemberQ[ names, "WolframAlpha" ],
     SameTest -> MatchQ,
-    TestID   -> "NotebookEditor-RemovedToolName"
+    TestID   -> "RemovedToolNames"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -292,7 +293,7 @@ VerificationTest[
     TestID   -> "NotebookTools-SelectionDefinitions"
 ]
 
-(* The Notebook Assistant window and the sidebar have the 9 tools where the front end supports them, but not when
+(* The Notebook Assistant window and the sidebar have the 8 tools where the front end supports them, but not when
    notebook content is turned off (the sidebar's default), like NotebookReader. A chat that has them allows at least 20
    tool responses, since one edit takes several calls: *)
 VerificationTest[
@@ -310,7 +311,7 @@ VerificationTest[
         ],
         notebookToolSelection[ <| |>, True ]
     },
-    { { 9, 20 }, { 0, 5 }, { 0, 5 }, { 0, 5 }, { 9, 20 }, { 0, 5 } },
+    { { 8, 20 }, { 0, 5 }, { 0, 5 }, { 0, 5 }, { 8, 20 }, { 0, 5 } },
     SameTest -> SameQ,
     TestID   -> "NotebookTools-SelectedTools"
 ]
@@ -321,7 +322,7 @@ VerificationTest[
         <| Wolfram`Chatbook`ChatModes`Common`$notebookAssistanceWorkspaceSettings, "MaxToolResponses" -> 30 |>,
         True
     ],
-    { 9, 30 },
+    { 8, 30 },
     SameTest -> SameQ,
     TestID   -> "NotebookTools-MaxToolResponses-Larger"
 ]

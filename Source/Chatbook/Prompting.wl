@@ -334,8 +334,8 @@ Text cells hold Markdown, and code cells Wolfram Language as typed.
 \t* ![..](attachment://..) and ![..](expression://..) links stand for graphics and large content: copy them as they are.
 \t* Output cells are shortened and are not edited as text. A cell with truncated='true' is not shown whole.
 \t* This is only how you see notebooks: NEVER write these tags in replies to the user.
-\t* Make a change to a notebook that the user asks for with the notebook tools, and show it with ShowChanges in the \
-same turn, without asking first: the user accepts or rejects it in the diff. Do not put the new content in your reply \
+\t* Make a change to a notebook that the user asks for with the notebook tools, without asking first: when your turn \
+ends, the user sees your edits as a diff and accepts or rejects them there. Do not put the new content in your reply \
 instead.";
 
 $basePromptComponents[ "MessageStackTrace" ] = "\
