@@ -23,7 +23,6 @@ $notebookToolShortNames = <|
     "SearchNotebook" -> "nb_find",
     "EditInCell"     -> "nb_edit",
     "WriteCells"     -> "nb_write",
-    "ShowChanges"    -> "nb_show",
     "CloseNotebook"  -> "nb_close"
 |>;
 
@@ -36,7 +35,7 @@ $notebookToolNames = <| "EditInCell" -> "edit_in_cell" |>;
 (*Specs*)
 
 (* The notebook editing tools ($notebookToolSpecs: ListNotebooks, OpenNotebook, GetOutline, ReadCells, SearchNotebook,
-   EditInCell, WriteCells, ShowChanges, CloseNotebook). They edit the user's notebooks, so they are only enabled in the
+   EditInCell, WriteCells, CloseNotebook). They edit the user's notebooks, so they are only enabled in the
    sidebar and the Notebook Assistant window, on 16.0+ with a front end that makes snapshots (the cheap checks
    first). *)
 KeyValueMap[

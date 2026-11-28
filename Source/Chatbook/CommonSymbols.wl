@@ -410,6 +410,7 @@ BeginPackage[ "Wolfram`Chatbook`Common`" ];
 `setCV;
 `setCurrentValue;
 `setProgressDisplay;
+`showChatEdits;
 `simpleResultQ;
 `simpleToolRequestParser;
 `skillToolQ;

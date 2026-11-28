@@ -115,7 +115,7 @@ $defaultToolOrder = {
 (* The notebook editing tools (Tools/NotebookTools.wl): *)
 $notebookTools := Keys @ Wolfram`Chatbook`Tools`NotebookTools`$notebookToolSpecs;
 
-(* One notebook edit takes several tool calls (read, edit, fix, show the changes), so a chat that has the notebook
+(* One notebook edit takes several tool calls (read, edit, fix), so a chat that has the notebook
    tools allows at least this many tool responses per turn (the AI Assistant allows 5): *)
 $notebookToolResponses = 20;
 
@@ -129,7 +129,7 @@ $toolNameAliases = <|
 
 (* Removed tools that settings saved by older versions can still name (chat notebooks popped out from the history of
    the Notebook Assistant got the window's "Tools"): *)
-$removedToolNames = { "NotebookEditor" };
+$removedToolNames = { "NotebookEditor", "ShowChanges" };
 
 $installedToolExtraKeys = {
     "Description",

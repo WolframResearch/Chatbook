@@ -34,12 +34,12 @@ VerificationTest[
     (* CI runs every test file in one kernel and one context: these helpers are only defined here *)
     ClearAll[
         nbt, nbtFE, nbtList, nbtWrite, nbtWithFE, nbtCells, nbtStyles, nbtChat, nbtEvaluator, nbtRespond, nbtEdit,
-        nbtWriteCells, nbtEditCell, nbtRealFE, nbtShowsDiffQ
+        nbtWriteCells, nbtEditCell, nbtShow, nbtRealFE, nbtShowsDiffQ
     ];
 
     $nbtNames = {
         "ListNotebooks", "OpenNotebook", "GetOutline", "ReadCells", "SearchNotebook", "EditInCell", "WriteCells",
-        "ShowChanges", "CloseNotebook"
+        "CloseNotebook"
     };
     $nbtTools = AssociationMap[ Wolfram`Chatbook`$DefaultTools, $nbtNames ];
 
@@ -47,17 +47,21 @@ VerificationTest[
     nbt[ name_String, args_Association ] := Replace[ $nbtTools[ name ][ args ], KeyValuePattern[ "String" -> text_String ] :> text ];
     nbt[ name_String ] := nbt[ name, <| |> ];
 
-    (* The result of an editing tool without what all of them have: the line about the snapshot that the first edit of
-       a notebook opens, and the last line about ShowChanges (NotebookTools-SnapshotAtFirstEdit has the two) *)
+    (* The result of an editing tool without the line about the snapshot that the first edit of a notebook opens
+       (NotebookTools-SnapshotAtFirstEdit has it) *)
     nbtEdit[ name_String, args_Association ] := StringDelete[
         nbt[ name, args ],
-        { StartOfString ~~ "Opened s" ~~ DigitCharacter.. ~~ " (" ~~ Shortest[ __ ] ~~ "), a snapshot of the notebook.\n\n", $nbtNotShown ~~ EndOfString }
+        StartOfString ~~ "Opened s" ~~ DigitCharacter.. ~~ " (" ~~ Shortest[ __ ] ~~ "), a snapshot of the notebook.\n\n"
     ];
     nbtWriteCells[ cells_String, more___Rule ] := nbtEdit[ "WriteCells", <| "cells" -> cells, more |> ];
     nbtEditCell[ cell_String, edits_, more___Rule ] := nbtEdit[
         "EditInCell",
         <| "cell" -> cell, "edits" -> (<| "oldText" -> First @ #, "newText" -> Last @ # |> & /@ Flatten @ { edits }), more |>
     ];
+
+    (* Shows the edits of the chat's snapshots, as the end of a turn does, and gives the handles of the snapshots that
+       are still open *)
+    nbtShow[ ] := (Wolfram`Chatbook`Common`showChatEdits[ ]; Keys @ Wolfram`Chatbook`Tools`NotebookTools`Private`$snapshots);
 
     (* The user's notebook: cells with the ExpressionUUIDs u1, u2, ... *)
     $nbtSource = NotebookObject[ "abcdef11-0000-4000-8000-000000000001" ];
@@ -90,7 +94,7 @@ VerificationTest[
     ];
     nbtFE[ "Excluded", _ ] := $nbtExcluded;
     nbtList[ nb_ ] := Lookup[ $nbtNotebooks, nb, Lookup[ $nbtSources, nb, { } ] ];
-    nbtFE[ "Cells", nb_ ] := CellObject[ #, "instance" ] & /@ nbtList[ nb ][[ All, 1 ]];
+    nbtFE[ "Cells", nb_ ] := If[ nb === $nbtClosedSource, $Failed, CellObject[ #, "instance" ] & /@ nbtList[ nb ][[ All, 1 ]] ];
     nbtFE[ "Cells", nb_, style_ ] := CellObject[ First @ #, "instance" ] & /@ Select[ nbtList @ nb, MatchQ[ Last @ #, Cell[ __, style, ___ ] ] & ];
     nbtFE[ "Read", nb_, cells_List ] := Lookup[ Association[ Rule @@@ nbtList @ nb ], First /@ cells ];
     nbtFE[ "Locks", nb_, cells_List ] := { FreeQ[ #, Editable -> False ], FreeQ[ #, Deletable -> False ] } & /@ nbtFE[ "Read", nb, cells ];
@@ -140,7 +144,9 @@ VerificationTest[
             $nbtDiffResult = 1,
             $nbtDiffCells  = <| |>,
             $nbtExcluded   = False,
-            $nbtWriteFails = False
+            $nbtWriteFails = False,
+            (* a notebook that the user closed: the front end gives $Failed for its cells *)
+            $nbtClosedSource = None
         },
         eval
     ];
@@ -209,8 +215,7 @@ VerificationTest[
     nbtShowsDiffQ[ source_NotebookObject ] :=
         Wolfram`Chatbook`Common`sufficientVersionQ[ 16.0 ] && MatchQ[ Cells @ source, { CellObject[ _String, ___ ].. } ];
 
-    (* How a result that leaves edits in a snapshot ends, and what WriteCells gives if it changes nothing *)
-    $nbtNotShown = "\n\nThe user does not see this yet: call ShowChanges when your edits are done, before you reply.";
+    (* What WriteCells gives if it changes nothing *)
     $nbtNothing  = "Nothing was changed: the cells read as before. Attributes that a tag leaves out keep their values: to remove one, give it empty, e.g. <cell id='c3' CellTags=''/>.";
 
     $nbtNew   = "<cell style='Text'>\nNew text\n</cell>";
@@ -227,7 +232,7 @@ VerificationTest[
 (* ::Section::Closed:: *)
 (*Registration*)
 
-(* The nine tools are default tools, in order, hidden from the tool manager. Each is found by the machine name a model
+(* The eight tools are default tools, in order, hidden from the tool manager. Each is found by the machine name a model
    calls it by (EditInCell's canonical name from "edit_incell" would be "EditIncell", so its "Name" is "edit_in_cell"). *)
 VerificationTest[
     {
@@ -244,9 +249,9 @@ VerificationTest[
         { True },
         {
             "list_notebooks", "open_notebook", "get_outline", "read_cells", "search_notebook", "edit_in_cell",
-            "write_cells", "show_changes", "close_notebook"
+            "write_cells", "close_notebook"
         },
-        { "nb_list", "nb_open", "nb_outline", "nb_cells", "nb_find", "nb_edit", "nb_write", "nb_show", "nb_close" },
+        { "nb_list", "nb_open", "nb_outline", "nb_cells", "nb_find", "nb_edit", "nb_write", "nb_close" },
         True
     },
     SameTest -> MatchQ,
@@ -277,7 +282,6 @@ VerificationTest[
         "SearchNotebook" -> { { "query", "notebook", "regex", "cells", "styles", "limit" }, { "query" } },
         "EditInCell"     -> { { "cell", "edits", "notebook", "evaluate" }, { "cell", "edits" } },
         "WriteCells"     -> { { "cells", "notebook", "evaluate" }, { "cells" } },
-        "ShowChanges"    -> { { "notebook" }, { } },
         "CloseNotebook"  -> { { "notebook" }, { } }
     |>,
     SameTest -> MatchQ,
@@ -285,13 +289,13 @@ VerificationTest[
 ]
 
 (* Every request of a sidebar or Notebook Assistant chat carries the tools' descriptions and parameter help (see the
-   performance rules in AGENTS.md): their size stays bounded (4896 characters when this test was written) *)
+   performance rules in AGENTS.md): their size stays bounded (4571 characters when this test was written) *)
 VerificationTest[
     Total @ StringLength @ Flatten @ {
         #[ "Description" ] & /@ Values @ $nbtTools,
         Cases[ #[ "Data" ][ "Parameters" ] & /@ Values @ $nbtTools, KeyValuePattern[ "Help" -> help_String ] :> help, Infinity ]
     },
-    _Integer? (LessEqualThan[ 4900 ]),
+    _Integer? (LessEqualThan[ 4600 ]),
     SameTest -> MatchQ,
     TestID   -> "NotebookTools-PromptSize"
 ]
@@ -314,7 +318,7 @@ VerificationTest[
                         ],
                         Names[ "Wolfram`Chatbook`Tools`NotebookTools`Private`" <> # ] === { } &
                     ],
-                    { "notebookToolsSupportedQ", "withNotebookCellSyntax" }
+                    { "notebookToolsSupportedQ", "showChatEdits", "withNotebookCellSyntax" }
                 ]
             },
             NotebookClose @ nb
@@ -437,9 +441,8 @@ VerificationTest[
     TestID   -> "NotebookTools-DefaultNotebook"
 ]
 
-(* The first edit makes the snapshot, of the notebook as the user has it then, and says so, and that the user does not
-   see the edit yet. After it the reading tools read the snapshot, which has the edit, also when they name the
-   notebook. *)
+(* The first edit makes the snapshot, of the notebook as the user has it then, and says so. After it the reading tools
+   read the snapshot, which has the edit, also when they name the notebook. *)
 VerificationTest[
     nbtWithFE @ {
         nbt[ "ReadCells", <| "cells" -> "c5" |> ],
@@ -454,7 +457,7 @@ VerificationTest[
     },
     {
         "<cell id='c5' style='Section'>\nEquations of motion\n</cell>",
-        "Opened s1 (\"Hamiltonian Mechanics\"), a snapshot of the notebook.\n\nEdited c5 of s1. It now reads:\n<cell id='c5' style='Section'>\nEquations of rest\n</cell>" <> $nbtNotShown,
+        "Opened s1 (\"Hamiltonian Mechanics\"), a snapshot of the notebook.\n\nEdited c5 of s1. It now reads:\n<cell id='c5' style='Section'>\nEquations of rest\n</cell>",
         1,
         Cell[ "Lagrangian Mechanics", "Title" ],
         "<cell id='c5' style='Section'>\nEquations of rest\n</cell>",
@@ -472,14 +475,14 @@ VerificationTest[
         nbtEditCell[ "c2", "Pendulum" -> "x" ],
         nbt[ "ReadCells", <| "cells" -> "c2" |> ]; nbt[ "WriteCells", <| "cells" -> $nbtText2 |> ],
         { $nbtCount, $nbtClosed, Wolfram`Chatbook`Tools`NotebookTools`Private`$snapshots },
-        nbt[ "ShowChanges" ],
+        { nbtShow[ ], $nbtShown },
         nbtWriteCells @ $nbtNew
     },
     {
         "The oldText \"Pendulum\" does not occur in the content of c2. Copy it exactly from ReadCells. Nothing was written.",
         $nbtNothing,
         { 2, { NotebookObject[ "snapshot-1" ], NotebookObject[ "snapshot-2" ] }, <| |> },
-        "No snapshot is open.",
+        { { }, { } },
         "Wrote to s1: new c7 (Text) at the end."
     },
     SameTest -> MatchQ,
@@ -501,7 +504,7 @@ VerificationTest[
         nbtWriteCells @ $nbtNew; nbtWriteCells[ $nbtNew, "notebook" -> "12345678" ]; nbt[ "GetOutline" ],
         StringStartsQ[ nbt[ "GetOutline", <| "notebook" -> "12345678" |> ], "s2 (\"Other\"), 2 cells" ],
         nbt[ "GetOutline", <| "notebook" -> "s7" |> ],
-        nbt[ "ShowChanges", <| "notebook" -> "s7" |> ],
+        nbt[ "CloseNotebook", <| "notebook" -> "s7" |> ],
         $nbtCount
     },
     {
@@ -521,16 +524,16 @@ VerificationTest[
     TestID   -> "NotebookTools-NotebookArgument"
 ]
 
-(* Without a notebook that the user is working in, the tools say what to do, and ShowChanges and CloseNotebook open
-   nothing *)
+(* Without a notebook that the user is working in, the tools say what to do, and CloseNotebook and the end of the
+   turn open nothing *)
 VerificationTest[
     nbtWithFE @ Block[ { $nbtUser = None },
-        { nbt[ "ReadCells" ], nbt[ "ShowChanges" ], nbt[ "CloseNotebook" ], $nbtCount }
+        { nbt[ "ReadCells" ], nbt[ "CloseNotebook" ], nbtShow[ ], $nbtCount }
     ],
     {
         "The notebook the user is working in was not found. OpenNotebook opens a notebook that ListNotebooks lists.",
         "No snapshot is open.",
-        "No snapshot is open.",
+        { },
         0
     },
     SameTest -> MatchQ,
@@ -677,7 +680,7 @@ VerificationTest[
         }
     ],
     {
-        "3 snapshots are open already, the most there can be: s1 (\"Hamiltonian Mechanics\"), s2 (\"Untitled\"), s3 (\"Untitled\"). Show the changes of one with ShowChanges, or close one with CloseNotebook, before opening another.",
+        "3 snapshots are open already, the most there can be: s1 (\"Hamiltonian Mechanics\"), s2 (\"Untitled\"), s3 (\"Untitled\"). Close one with CloseNotebook before opening another.",
         "Closed s3; its edits were discarded.",
         "No snapshot is open.",
         True,
@@ -1262,9 +1265,9 @@ VerificationTest[
     nbtWithFE @ {
         nbt[ "WriteCells", <| "cells" -> nbt[ "ReadCells", <| "cells" -> "c2, c3" |> ] <> "\n<cell id='c5'/>" |> ],
         $nbtWrites,
-        nbt[ "ShowChanges" ]
+        nbtShow[ ]; $nbtShown
     },
-    { $nbtNothing, { }, "No snapshot is open." },
+    { $nbtNothing, { }, { } },
     SameTest -> MatchQ,
     TestID   -> "NotebookTools-WriteCells-Unchanged"
 ]
@@ -1625,71 +1628,127 @@ VerificationTest[
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
-(*ShowChanges*)
+(*Showing the Edits*)
 
-(* ShowChanges shows the user their notebook as a comparison against the snapshot, of which CellDiff reads only the
-   changed cells (it is given the ExpressionUUIDs of the edited ones), and closes the snapshot. If it can't be shown,
-   the snapshot stays open. *)
+(* At the end of a turn the user is shown their notebook as a comparison against the snapshot, of which CellDiff reads
+   only the changed cells (it is given the ExpressionUUIDs of the edited ones), and the snapshot is closed. If it can't
+   be shown, a message says so and the snapshot stays open. *)
 VerificationTest[
     nbtWithFE[
         nbtEditCell[ "c1", "Mechanics" -> "Dynamics" ];
         nbtWriteCells @ $nbtNew;
         {
             Block[ { $nbtDiffResult = Failure[ "DiffShown", <| "MessageTemplate" -> "`1` already shows a notebook diff.", "MessageParameters" -> { "It" } |> ] },
-                nbt[ "ShowChanges" ]
+                nbtShow[ ]
             ],
             $nbtClosed,
-            nbt[ "ShowChanges" ],
+            nbtShow[ ],
             $nbtShown,
             $nbtClosed,
-            nbt[ "ShowChanges" ]
+            nbtShow[ ]
         }
     ],
     {
-        "The changes of s1 (\"Hamiltonian Mechanics\") could not be shown: It already shows a notebook diff. It is still open.",
+        { "s1" },
         { },
-        "The user now sees \"Hamiltonian Mechanics\" as a diff against your edits, and accepts or rejects each change there. s1 is closed.",
+        { },
         { { $nbtSource, NotebookObject[ "snapshot-1" ], { "u1" } }, { $nbtSource, NotebookObject[ "snapshot-1" ], { "u1" } } },
         { NotebookObject[ "snapshot-1" ] },
-        "No snapshot is open."
+        { }
+    },
+    { Chatbook::ShowEditsFailed },
+    SameTest -> MatchQ,
+    TestID   -> "NotebookTools-ShowEdits"
+]
+
+(* The end of a turn shows the edits of that chat's snapshots only, and leaves a snapshot without edits open (one of
+   a new notebook or of a file, which later turns read). A new cell is no edited cell: the comparison finds it, since
+   only the snapshot has it. *)
+VerificationTest[
+    nbtWithFE @ {
+        nbtChat[ "chat-1", nbtWriteCells @ $nbtNew; nbt[ "OpenNotebook" ] ];
+        nbtChat[ "chat-2", nbtShow[ ] ],
+        $nbtShown,
+        nbtChat[ "chat-1", nbtShow[ ] ],
+        $nbtShown
+    },
+    {
+        { "s1", "s2" },
+        { },
+        { "s2" },
+        { { $nbtSource, NotebookObject[ "snapshot-1" ], { } } }
     },
     SameTest -> MatchQ,
-    TestID   -> "NotebookTools-ShowChanges"
+    TestID   -> "NotebookTools-ShowEdits-ChatSnapshots"
 ]
 
 (* A notebook that the user excluded from chats after the snapshot was made is not shown the edits: nothing is
-   written to it, and the snapshot stays open *)
+   written to it, and the snapshot is closed, which discards them *)
 VerificationTest[
     nbtWithFE[
         nbtEditCell[ "c1", "Mechanics" -> "Dynamics" ];
-        {
-            Block[ { $nbtExcluded = True }, nbt[ "ShowChanges" ] ],
-            { $nbtShown, $nbtClosed },
-            StringEndsQ[ nbt[ "ShowChanges" ], " s1 is closed." ]
-        }
+        { Block[ { $nbtExcluded = True }, nbtShow[ ] ], $nbtShown, $nbtClosed }
     ],
-    {
-        "\"Hamiltonian Mechanics\" is a notebook that the user excluded from AI chats, so it is not read or edited. s1 is still open: close it with CloseNotebook.",
-        { { }, { } },
-        True
-    },
+    { { }, { }, { NotebookObject[ "snapshot-1" ] } },
     SameTest -> MatchQ,
-    TestID   -> "NotebookTools-ShowChanges-ExcludedSince"
+    TestID   -> "NotebookTools-ShowEdits-ExcludedSince"
 ]
 
-(* If the comparison marks no cell (the edits only changed cell tags, or the notebook already had them), the result
-   says what became of the edits and that there is nothing to accept *)
+(* A notebook that the user closed before the turn ended can't be shown the edits either: the snapshot is closed,
+   with no message, rather than kept for later turns, whose tool calls would read and edit it *)
 VerificationTest[
-    nbtWithFE @ Block[ { $nbtDiffResult = 0 },
-        nbtWriteCells[ "<cell id='c2' CellTags=''/>" ];
-        { nbt[ "ShowChanges" ], $nbtClosed }
+    nbtWithFE[
+        nbtEditCell[ "c1", "Mechanics" -> "Dynamics" ];
+        { Block[ { $nbtClosedSource = $nbtSource }, nbtShow[ ] ], $nbtShown, $nbtClosed }
     ],
-    {
-        "\"Hamiltonian Mechanics\" shows no diff, since no cell differs in content, style or options. A change of cell tags is applied as it is, a change of a cell label alone is not applied, and any other change the notebook already had. The user has nothing to accept or reject. s1 is closed.",
-        { NotebookObject[ "snapshot-1" ] }
-    },
+    { { }, { }, { NotebookObject[ "snapshot-1" ] } },
     SameTest -> MatchQ,
-    TestID   -> "NotebookTools-ShowChanges-NothingMarked"
+    TestID   -> "NotebookTools-ShowEdits-ClosedSince"
+]
+
+(* A chat shows the edits when its turn ends, with no tool call for it: here a headless chat (AgentEvaluate, with the
+   service replaced by a script) in which the model writes a cell and then replies. The tool is a stand-in for
+   WriteCells, which this front end and a headless chat do not enable. *)
+VerificationTest[
+    nbtWithFE @ Module[ { calls = 0, chunks, submit, result },
+        chunks = {
+            {
+                <| "BodyChunkProcessed" -> { <|
+                    "ResponseID"        -> "resp",
+                    "ToolRequestsChunk" -> { LLMToolRequest[ "add_cells", { "cells" -> $nbtNew }, "RequestID" -> "call" ] }
+                |> } |>,
+                <| "BodyChunkProcessed" -> { <| "ResponseID" -> "resp", "FinishReason" -> "completed" |> } |>
+            },
+            { <| "BodyChunkProcessed" -> { <| "ResponseID" -> "resp", "ContentChunk" -> "Done", "Type" -> "Text" |> } |> }
+        };
+        submit[ messages_, config_, opts___ ] := Module[ { handlers },
+            handlers = Lookup[ { opts }, HandlerFunctions ];
+            calls++;
+            Scan[ handlers[ "BodyChunkReceived" ], chunks[[ calls ]] ];
+            handlers[ "TaskFinished" ][ <| "TaskStatus" -> "Finished", "EventName" -> "TaskFinished", "StatusCode" -> 200 |> ];
+            None
+        ];
+        (* A tool that is given in the settings stays in the tool box for the session, so the tool box is restored: *)
+        result = Block[ { Wolfram`Chatbook`Common`$responsesAPIAvailable = True },
+            Internal`InheritedBlock[ { Wolfram`Chatbook`Tools`Private`$toolBox },
+                Wolfram`Chatbook`AgentEvaluate[
+                    "Add a cell",
+                    <|
+                        "Model"               -> <| "Service" -> "OpenAI", "Name" -> "gpt-5.2" |>,
+                        "Authentication"      -> Automatic,
+                        "LLMEvaluator"        -> "PlainChat",
+                        "ToolsEnabled"        -> True,
+                        "Tools"               -> { LLMTool[ { "add_cells", "Writes cells." }, { "cells" -> "String" }, nbt[ "WriteCells", # ] & ] },
+                        "ProcessingFunctions" -> <| "ChatSubmit" -> submit |>
+                    |>
+                ]
+            ]
+        ];
+        { calls, result, $nbtShown, Keys @ Wolfram`Chatbook`Tools`NotebookTools`Private`$snapshots }
+    ],
+    { 2, _String? (StringEndsQ[ "Done" ]), { { $nbtSource, NotebookObject[ "snapshot-1" ], { } } }, { } },
+    SameTest -> MatchQ,
+    TestID   -> "NotebookTools-ShowEdits-EndOfTurn"
 ]
 
 (* If the changed cells alone do not do (CellDiff then asks for the whole snapshot, which NotebookGet does not give
@@ -1702,10 +1761,10 @@ VerificationTest[
         nbtEditCell[ "c1", "Mechanics" -> "Dynamics" ];
         nbtWriteCells[ "<cell id='c5' before='c2'/>\n" <> $nbtNew <> "\n<cell id='c4' delete='true'/>" ];
         $nbtSources[ $nbtSource ] = ReplacePart[ $nbtSources @ $nbtSource, { 6, 2 } -> Cell[ BoxData @ RowBox @ { "g", "[", "x", "]" }, "Input" ] ];
-        { StringEndsQ[ nbt[ "ShowChanges" ], " s1 is closed." ], Most /@ $nbtShown, Last @ Last @ $nbtShown, $nbtClosed }
+        { nbtShow[ ], Most /@ $nbtShown, Last @ Last @ $nbtShown, $nbtClosed }
     ],
     {
-        True,
+        { },
         { { $nbtSource, NotebookObject[ "snapshot-1" ] }, { $nbtSource } },
         Notebook @ {
             Cell[ "Hamiltonian Dynamics", "Title", ExpressionUUID -> "u1" ],
@@ -1718,7 +1777,7 @@ VerificationTest[
         { NotebookObject[ "snapshot-1" ] }
     },
     SameTest -> MatchQ,
-    TestID   -> "NotebookTools-ShowChanges-WholeNotebook"
+    TestID   -> "NotebookTools-ShowEdits-WholeNotebook"
 ]
 
 (* The moved cells are those outside of the longest run of cells that the notebook and the snapshot have in the same
@@ -1730,7 +1789,7 @@ VerificationTest[
             $nbtSources    = <| $nbtSource -> Table[ { "u" <> ToString @ i, Cell[ "Cell " <> ToString @ i, "Text" ] }, { i, 12 } ] |>
         },
         nbt[ "WriteCells", <| "cells" -> StringRiffle[ "<cell id='c" <> ToString @ # <> "' before='c2'/>" & /@ Range[ 3, 11 ], "\n" ] |> ];
-        nbt[ "ShowChanges" ];
+        nbtShow[ ];
         Cases[ Last @ Last @ $nbtShown, Cell[ text_, ___, ExpressionUUID -> uuid_ ] :> { text, StringStartsQ[ uuid, "u" ] }, { 2 } ]
     ],
     Join[
@@ -1739,23 +1798,23 @@ VerificationTest[
         { { "Cell 2", False }, { "Cell 12", True } }
     ],
     SameTest -> MatchQ,
-    TestID   -> "NotebookTools-ShowChanges-MovedCells"
+    TestID   -> "NotebookTools-ShowEdits-MovedCells"
 ]
 
 (* A new notebook has no source to compare with: it is shown as it is, as a Notebook expression of its cells *)
 VerificationTest[
     nbtWithFE[
         nbt[ "OpenNotebook" ];
-        { nbtWriteCells[ "<cell style='Title'>\nA title\n</cell>\n" <> $nbtNew ], nbtCells[ ], nbt[ "ShowChanges" ], $nbtShown }
+        { nbtWriteCells[ "<cell style='Title'>\nA title\n</cell>\n" <> $nbtNew ], nbtCells[ ], nbtShow[ ], $nbtShown }
     ],
     {
         "Wrote to s1: new c1 (Title), c2 (Text) at the end.",
         { Cell[ "A title", "Title" ], Cell[ "New text", "Text" ] },
-        "The user now sees the new notebook. s1 is closed.",
+        { },
         { { None, Notebook @ { Cell[ "A title", "Title", ExpressionUUID -> _String ], Cell[ "New text", "Text", ExpressionUUID -> _String ] } } }
     },
     SameTest -> MatchQ,
-    TestID   -> "NotebookTools-ShowChanges-NewNotebook"
+    TestID   -> "NotebookTools-ShowEdits-NewNotebook"
 ]
 
 (* A notebook that still shows the changes of a comparison is not edited: the first edit makes no snapshot, and says
@@ -1771,7 +1830,7 @@ VerificationTest[
         }
     ],
     {
-        "\"Hamiltonian Mechanics\" still shows the changes of an earlier ShowChanges, which the user has not all accepted or rejected. It can't be edited until they have: tell the user to accept or reject the changes that are shown (the toolbar has Accept All and Reject All), and make this edit after that. Nothing was written.",
+        "\"Hamiltonian Mechanics\" still shows earlier changes, which the user has not all accepted or rejected. It can't be edited until they have: tell the user to accept or reject the changes that are shown (the toolbar has Accept All and Reject All), and make this edit after that. Nothing was written.",
         True,
         { 0, { } },
         "<cell id='c5' style='Section'>\nEquations of motion\n</cell>",
@@ -1794,17 +1853,15 @@ VerificationTest[
                 nbtRespond[ "I'll add a cell.\n/nb_write\ncells: <cell id='c5'/>\n<cell style='Text'>\nA backslash \\\\ and \[Alpha]: done.\n</cell>\nevaluate: false" ],
                 nbtCells[ ][[ 6 ]],
                 nbtRespond[ "/nb_edit\nc6\n[{\"oldText\": \"f[x]\", \"newText\": \"g[\\\"y\\\"]\"}]" ],
-                Developer`ReadRawJSONString[ nbtRespond[ "/nb_list" ] ][ "snapshots" ][[ All, "edited" ]],
-                nbtRespond[ "/nb_show" ]
+                Developer`ReadRawJSONString[ nbtRespond[ "/nb_list" ] ][ "snapshots" ][[ All, "edited" ]]
             }
         ]
     ],
     {
-        "Opened s1 (\"Hamiltonian Mechanics\"), a snapshot of the notebook.\n\nWrote to s1: new c7 (Text) after c5." <> $nbtNotShown,
+        "Opened s1 (\"Hamiltonian Mechanics\"), a snapshot of the notebook.\n\nWrote to s1: new c7 (Text) after c5.",
         Cell[ "A backslash \\ and \[Alpha]: done.", "Text" ],
-        "Edited c6 of s1. It now reads:\n<cell id='c6' style='Input'>\ng[\"y\"]\n</cell>" <> $nbtNotShown,
-        { True },
-        "The user now sees \"Hamiltonian Mechanics\" as a diff against your edits, and accepts or rejects each change there. s1 is closed."
+        "Edited c6 of s1. It now reads:\n<cell id='c6' style='Input'>\ng[\"y\"]\n</cell>",
+        { True }
     },
     SameTest -> MatchQ,
     TestID   -> "NotebookTools-SimpleToolCalls"
@@ -1892,8 +1949,8 @@ VerificationTest[
 ]
 
 (* The tools on a real notebook, with only the snapshot made up (a hidden copy): the notebook is read as it is, an
-   edit and new cells end up in the snapshot, and ShowChanges has CellDiff show the source as a comparison, which marks
-   the two changes. While the notebook shows them, it is not edited. A new notebook is shown as a notebook that is
+   edit and new cells end up in the snapshot, and the end of the turn has CellDiff show the source as a comparison,
+   which marks the two changes. While the notebook shows them, it is not edited. A new notebook is shown as a notebook that is
    visible. *)
 VerificationTest[
     Module[ { source, copies = { }, listed, id },
@@ -1910,13 +1967,13 @@ VerificationTest[
                         nbtEditCell[ "c2", "Some" -> "More", "notebook" -> id ],
                         nbtWriteCells[ "<cell style='Text' before='c1'>\nA preface\n</cell>" ],
                         First /@ NotebookRead @ Cells @ First @ copies,
-                        nbt[ "ShowChanges" ],
+                        nbtShow[ ],
                         { ! FreeQ[ NotebookGet @ source, "More text" ], Length @ Cells[ source, CellTags -> "NotebookDiff" ] },
                         nbtWriteCells[ $nbtNew, "notebook" -> id ],
                         nbt[ "OpenNotebook" ]; nbtWriteCells @ $nbtNew,
                         With[ { before = Notebooks[ ] },
                             {
-                                nbt[ "ShowChanges" ],
+                                nbtShow[ ],
                                 With[ { new = Complement[ Notebooks[ ], before ] },
                                     copies = Join[ copies, new ];
                                     { First /@ NotebookRead @ Cells @ First @ new, AbsoluteCurrentValue[ First @ new, Visible ] }
@@ -1935,11 +1992,11 @@ VerificationTest[
         "Edited c2 of s1. It now reads:\n<cell id='c2' style='Text'>\nMore text\n</cell>",
         "Wrote to s1: new c3 (Text) at the start.",
         { "A preface", "A title", "More text" },
-        _String? (StringEndsQ[ " as a diff against your edits, and accepts or rejects each change there. s1 is closed." ]),
+        { },
         { True, 2 },
-        _String? (StringContainsQ[ " still shows the changes of an earlier ShowChanges" ]),
+        _String? (StringContainsQ[ " still shows earlier changes, which the user has not all accepted or rejected." ]),
         "Wrote to s2: new c1 (Text) at the end.",
-        { "The user now sees the new notebook. s2 is closed.", { { "New text" }, True } }
+        { { }, { { "New text" }, True } }
     },
     SameTest -> MatchQ,
     TestID   -> "NotebookTools-FrontEnd-Tools"
@@ -1964,7 +2021,7 @@ VerificationTest[
                         nbt[ "OpenNotebook", <| "notebook" -> id |> ];
                         nbtEditCell[ "c7", "four" -> "FOUR", "notebook" -> id ];
                         nbtWriteCells[ "<cell id='c5' before='c3'/>" ],
-                        StringEndsQ[ nbt[ "ShowChanges" ], " as a diff against your edits, and accepts or rejects each change there. s1 is closed." ],
+                        nbtShow[ ],
                         Length @ Cells @ source,
                         Length /@ { Cells[ source, CellTags -> "NotebookDiff" ], Cells[ source, CellTags -> "NotebookDiffDeleted" ], Cells[ source, CellTags -> "NotebookDiffInserted" ] },
                         First /@ NotebookRead @ Cells[ source, CellTags -> "NotebookDiffInserted" ],
@@ -1977,7 +2034,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | {
         "Wrote to s1: moved c5.",
-        True,
+        { },
         9,
         { 3, 1, 1 },
         { "three" },
@@ -1987,9 +2044,8 @@ VerificationTest[
     TestID   -> "NotebookTools-FrontEnd-Move"
 ]
 
-(* An edit that only changes cell tags is applied by the comparison as it is: no cell is marked, the result says that
-   there is nothing to accept, and the notebook has the stylesheet and the dynamic expression that it had (the
-   comparison sets its own). An edit of the content of a cell marks it, and the comparison's options stay until the
+(* An edit that only changes cell tags is applied by the comparison as it is: no cell is marked, and the notebook has
+   the stylesheet and the dynamic expression that it had (the comparison sets its own). An edit of the content of a cell marks it, and the comparison's options stay until the
    user resolves it. *)
 VerificationTest[
     Module[ { source, copies = { }, id, options },
@@ -2002,11 +2058,11 @@ VerificationTest[
                     id = ToLowerCase @ StringTake[ First @ source, 8 ];
                     {
                         nbtWriteCells[ "<cell id='c2' CellTags='new'/>", "notebook" -> id ],
-                        StringContainsQ[ nbt[ "ShowChanges" ], " shows no diff, since no cell differs" ],
+                        nbtShow[ ]; Length @ Cells[ source, CellTags -> "NotebookDiff" ],
                         Rest @ NotebookRead[ Cells[ source ][[ 2 ]] ],
                         Options[ source, { StyleDefinitions, NotebookDynamicExpression } ] === options,
                         nbtWriteCells[ "<cell id='c1' style='Chapter'/>", "notebook" -> id ];
-                        StringContainsQ[ nbt[ "ShowChanges" ], " as a diff against your edits" ],
+                        nbtShow[ ]; Length @ Cells[ source, CellTags -> "NotebookDiff" ] > 0,
                         Options[ source, { StyleDefinitions, NotebookDynamicExpression } ] === options
                     }
                 ],
@@ -2014,7 +2070,7 @@ VerificationTest[
             ]
         ]
     ],
-    Missing[ "TestSkipped" ] | { "Wrote to s1: changed c2.", True, Cell[ "Text", CellTags -> "new" ], True, True, False },
+    Missing[ "TestSkipped" ] | { "Wrote to s1: changed c2.", 0, Cell[ "Text", CellTags -> "new" ], True, True, False },
     SameTest -> MatchQ,
     TestID   -> "NotebookTools-FrontEnd-NothingMarked"
 ]

@@ -1019,7 +1019,7 @@ $$joinedTags = $$joinedTag | { $$joinedTag.. };
 (*withoutDiffOptions*)
 withoutDiffOptions // beginDefinition;
 
-(* A cell of a notebook that shows the changes of a notebook comparison (CellDiff, see ShowChanges in
+(* A cell of a notebook that shows the changes of a notebook comparison (CellDiff, see "Showing the Edits" in
    docs/notebook-tools.md) has the comparison's tags, and options whose names start with CellDiff (the symbols need
    not be System symbols in this kernel). They are not the user's, so the tag of the cell does not show them.
    Not handled: the CellFrame of a cell that the comparison shows whole behind a colored frame. *)
