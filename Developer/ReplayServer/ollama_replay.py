@@ -10,8 +10,8 @@ in chunks of --chunk characters every --delay seconds.
 
 A script is a JSON file with a list of turns; each turn is a list of steps:
     {"turns": [[step, ...], [step, ...], ...], "chunk": 12, "delay": 0.03}
-The turn that answers a request is the number of assistant messages after the last user message (so the first turn
-answers the user's prompt, the second answers the first tool result, and so on); the last turn is repeated after that.
+The turn that answers a request is the number of tool calls after the last user message (so the first turn answers the
+user's prompt, the second answers the first tool result, and so on); the last turn is repeated after that.
 "chunk", "delay" and "stop" are optional and override the command line (--chunk, --delay, --no-stop). Steps:
     {"content": "text"}     streamed as message.content in chunks of --chunk characters
                             (write "<think>...</think>" here for inline reasoning)
@@ -62,13 +62,16 @@ def log(entry):
 
 
 def turn_index(messages):
-    """The number of assistant messages after the last user message."""
+    """The number of tool calls after the last user message. Chatbook merges a turn's earlier tool calls and their
+    results into one assistant message, so the calls in each assistant message are counted, not the messages."""
     n = 0
     for m in reversed(messages):
         if m.get("role") == "user":
             break
         if m.get("role") == "assistant":
-            n += 1
+            text = str(m.get("content") or "")
+            calls = text.count("\n/exec") + text.count("ENDTOOLCALL") + len(m.get("tool_calls") or [])
+            n += max(calls, 1)
     return n
 
 

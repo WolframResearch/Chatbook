@@ -16,7 +16,7 @@ A [link](https://www.wolfram.com) in **bold** text with $$\lim_{x \to 2} f(x) = 
 
 | Function | File | Called by | Needs |
 |---|---|---|---|
-| `CellToString` with `"IncludeXML"` (cell tags) and `"PreserveBoxes"` (exact bodies) | `Serialization.wl` (the tag), `CellSyntax/ExactBodies.wl` (the bodies) | The notebook tools (`cellText`), the notebook context of a chat that has the tools (`withNotebookCellSyntax`), the assistant's warm-up (`initializeCellSyntax`) | No front end. Code needs CodeParser, which the first read loads (about 0.8 s from the MX build; the warm-up does it). |
+| `CellToString` with `"IncludeXML"` (cell tags) and `"PreserveBoxes"` (exact bodies) | `Serialization.wl` (the tag), `CellSyntax/ExactBodies.wl` (the bodies) | The notebook tools (`cellText`), the notebook context of a chat that has the tools (`withNotebookCellSyntax`), the assistant's warm-up (`initializeCellSyntax`) | No front end. Code needs CodeParser, which the first read loads (about 0.4 s from the MX build; the warm-up does it). |
 | `cellsFromString` | `CellSyntax/CellsFromString.wl` | The notebook tools (WriteCells, EditInCell) | A front end for code, the chat formatter for a table, the TeX input assistant for a formula, the evaluator tool for `<MakeBoxes>` and `<ToBoxes>` |
 | `evaluateToBoxes` | same | The notebook tools (`evaluate`) | The evaluator tool |
 

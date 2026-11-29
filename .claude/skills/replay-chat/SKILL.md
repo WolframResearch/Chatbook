@@ -61,6 +61,10 @@ All of them accept `"Settings" -> <|...|>` for extra chat settings (e.g. `"LLMEv
 Always confirm the chat really went to the server: the log must show `/api/chat` requests. If it doesn't, the chat
 went to the default model, which makes a real (paid) request and gives a different answer.
 
+- A chat only reaches the server if Ollama is a registered LLMServices service: check
+  `` LLMServices`RegisteredServiceQ[LLMServices`ChatSubmit, "Ollama"] `` in the front end's kernel. The user's own
+  LLMServices registrations can set Ollama to `None`. Don't change them with `RegisterService`: it writes the user's
+  persistent settings.
 - The sidebar creates its chat cell asynchronously, which can't happen while the kernel is busy, so
   `ReplayUseServer[..., "Sidebar" -> True]` must be a separate evaluation. It returns `$Failed` while the sidebar
   isn't ready; wait a second and retry.
@@ -88,9 +92,10 @@ client-side stop). Then look at it: `$fe cells ReplayChat`, `$fe screenshot ...`
 ]}
 ```
 
-- **Turns.** The turn used for a request is the number of assistant messages since the last user message, so turn 0
-  answers the prompt, turn 1 the first tool result, and so on; the last turn repeats after that. A new prompt in the
-  same chat starts at turn 0 again.
+- **Turns.** The turn used for a request is the number of tool calls since the last user message, so turn 0 answers
+  the prompt, turn 1 the first tool result, and so on; the last turn repeats after that. The server counts the calls
+  in the assistant messages, because Chatbook merges a turn's earlier calls and their results into one assistant
+  message. A new prompt in the same chat starts at turn 0 again.
 - **Steps.** `content` (plain response text), `thinking` (reasoning the provider reports separately; Chatbook shows it
   as a reasoning block), `pause` (seconds of silence, e.g. a slow model or a long tool argument), and `tool`. For
   stress tests there are also `chunks` and `fuzz` (see [Stress-testing the formatter](#stress-testing-the-formatter)).
