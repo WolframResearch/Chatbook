@@ -349,3 +349,116 @@ VerificationTest[
     SameTest -> MatchQ,
     TestID   -> "GridBox-WideTableDefaultLimit-GH#1236"
 ]
+
+(* ::**************************************************************************************************************:: *)
+(* ::Section::Closed:: *)
+(*Backslash Escapes*)
+
+(* Text, chat input and code keep "\n" and "\t" as written, instead of getting a real newline and tab: *)
+VerificationTest[
+    CellToString @ Cell[ "How do I split on \\n?", "ChatInput" ],
+    "How do I split on \\n?",
+    SameTest -> MatchQ,
+    TestID   -> "BackslashEscapes-ChatInput-GH#1827"
+]
+
+VerificationTest[
+    CellToString @ Cell[ "Use \\theta here.", "Text" ],
+    "Use \\theta here.",
+    SameTest -> MatchQ,
+    TestID   -> "BackslashEscapes-Text-GH#1827"
+]
+
+VerificationTest[
+    CellToString @ First @ FormatChatOutput[
+        "Use `StringSplit[s, \"\\n\"]`, `\"C:\\\\temp\"` or `C:\\temp`. Type \\n.",
+        <| "Status" -> "Finished" |>
+    ],
+    "Use ``StringSplit[s, \"\\n\"]``, ``\"C:\\\\temp\"`` or ``C:\\temp``. Type \\n.",
+    SameTest -> MatchQ,
+    TestID   -> "BackslashEscapes-InlineCode-GH#1827"
+]
+
+VerificationTest[
+    CellToString @ First @ FormatChatOutput[ "```python\nprint(\"a\\nb\\tc\")\n```", <| "Status" -> "Finished" |> ],
+    _String? (StringContainsQ[ "print(\"a\\nb\\tc\")" ]),
+    SameTest -> MatchQ,
+    TestID   -> "BackslashEscapes-CodeBlock-GH#1827"
+]
+
+VerificationTest[
+    CellToString @ First @ FormatChatOutput[
+        "| a | b |\n|---|---|\n| `StringSplit[s, \"\\n\"]` | `C:\\temp` |",
+        <| "Status" -> "Finished" |>
+    ],
+    _String? (StringContainsQ[ #, "StringSplit[s, \"\\n\"]" ] && StringContainsQ[ #, "C:\\temp" ] &),
+    SameTest -> MatchQ,
+    TestID   -> "BackslashEscapes-Table-GH#1827"
+]
+
+VerificationTest[
+    CellToString @ Cell[ BoxData @ RowBox @ { "x", "=", "\"C:\\\\temp\"" }, "Input" ],
+    "```wl\nx = \"C:\\\\temp\"\n```",
+    SameTest -> MatchQ,
+    TestID   -> "BackslashEscapes-InputCell-GH#1827"
+]
+
+VerificationTest[
+    CellToString @ Cell[ BoxData @ RowBox @ { "s", "=", "\"a\\nb\"" }, "Input" ],
+    "```wl\ns = \"a\\nb\"\n```",
+    SameTest -> MatchQ,
+    TestID   -> "BackslashEscapes-InputCellNewline-GH#1827"
+]
+
+(* Output cells still show strings on several lines, but leave an escaped backslash alone: *)
+VerificationTest[
+    CellToString @ Cell[ BoxData[ "\"a\\nb\"" ], "Output" ],
+    "```wl\n\"a\nb\"\n```",
+    SameTest -> MatchQ,
+    TestID   -> "BackslashEscapes-OutputMultilineString-GH#1827"
+]
+
+VerificationTest[
+    CellToString @ Cell[ BoxData[ "\"C:\\\\temp\"" ], "Output" ],
+    "```wl\n\"C:\\\\temp\"\n```",
+    SameTest -> MatchQ,
+    TestID   -> "BackslashEscapes-OutputEscapedBackslash-GH#1827"
+]
+
+VerificationTest[
+    CellToString @ Cell[ BoxData[ "\"a\\nb\"" ], "Print" ],
+    "```wl\n\"a\nb\"\n```",
+    SameTest -> MatchQ,
+    TestID   -> "BackslashEscapes-PrintMultilineString-GH#1827"
+]
+
+(* Echo cells lose their style before their contents are serialized: *)
+VerificationTest[
+    CellToString @ Cell[ BoxData[ "\"a\\nb\"" ], "Echo" ],
+    "```wl\n>>\n\"a\nb\"\n```",
+    SameTest -> MatchQ,
+    TestID   -> "BackslashEscapes-EchoMultilineString-GH#1827"
+]
+
+VerificationTest[
+    CellToString[ Cell[ BoxData[ "\"a\\nb\"" ], "Echo" ], "IncludeXML" -> True ],
+    "<cell id='c1' style='Echo'>\n\"a\nb\"\n</cell>",
+    SameTest -> MatchQ,
+    TestID   -> "BackslashEscapes-EchoCellTagBody-GH#1827"
+]
+
+(* Cells inside of an output cell are treated as output too: *)
+VerificationTest[
+    CellToString @ Cell[ BoxData @ RowBox @ { "{", Cell @ BoxData[ "\"a\\nb\"" ], "}" }, "Output" ],
+    "```wl\n{\"a\nb\"}\n```",
+    SameTest -> MatchQ,
+    TestID   -> "BackslashEscapes-NestedOutputCell-GH#1827"
+]
+
+(* A string with linear syntax is read with ToExpression, which already turns escapes into characters: *)
+VerificationTest[
+    CellToString @ Cell[ BoxData[ "\"C:\\\\temp \\!\\(\\*SuperscriptBox[\\\"x\\\", \\\"2\\\"]\\)\"" ], "Output" ],
+    _String? (StringContainsQ[ #, "C:\\temp" ] && StringFreeQ[ #, "\t" ] &),
+    SameTest -> MatchQ,
+    TestID   -> "BackslashEscapes-StandardFormString-GH#1827"
+]
