@@ -152,6 +152,7 @@ $CellToStringDebug = False;
 (* Can be redefined locally depending on cell style *)
 $showStringCharacters = True;
 $inlineCode           = False;
+$unescapeWhitespace   = False;
 
 (* Replacement rules that are applied to the cell before serialization: *)
 $conversionRules = None;
@@ -720,12 +721,12 @@ cellToString[ cell_Cell? codeBlockQ ] /; ! TrueQ @ $delimitedCodeBlock := Enclos
 cellToString[ Cell[ s_String, "Print", ___ ] ] /; ! TrueQ @ $delimitedCodeBlock :=
     "```\n"<>s<>"\n```";
 
-(* Add a cell label for Echo cells *)
+(* Add a cell label for Echo cells. The style is dropped, so $unescapeWhitespace is set here. *)
 cellToString[ Cell[ a__, "Echo", b___ ] ] :=
-    cellToString @ Cell[ a, b, CellLabel -> ">>" ];
+    Block[ { $unescapeWhitespace = True }, cellToString @ Cell[ a, b, CellLabel -> ">>" ] ];
 
 cellToString[ Cell[ a__, "EchoTiming", b___ ] ] :=
-    cellToString @ Cell[ a, b, CellLabel -> "\:231A" ];
+    Block[ { $unescapeWhitespace = True }, cellToString @ Cell[ a, b, CellLabel -> "\:231A" ] ];
 
 cellToString[ Cell[
     a__,
@@ -737,11 +738,13 @@ cellToString[ Cell[
         ___
     ],
     c___
-] ] := cellToString @ Cell[
-    a, b, c,
-    CellLabel -> StringReplace[
-        fasterCellToString @ dingbat,
-        { "\[RightGuillemet]" -> ">>", "\[LeftGuillemet]" -> "<<" }
+] ] := Block[ { $unescapeWhitespace = True },
+    cellToString @ Cell[
+        a, b, c,
+        CellLabel -> StringReplace[
+            fasterCellToString @ dingbat,
+            { "\[RightGuillemet]" -> ">>", "\[LeftGuillemet]" -> "<<" }
+        ]
     ]
 ];
 
@@ -1092,7 +1095,8 @@ lossyBody[ cell_Cell ] :=
                 $preserveCellBoxes  = False,
                 $graphicsLinks      = True,
                 $chatInputIndicator = False,
-                $delimitedCodeBlock = codeBlockQ @ bare
+                $delimitedCodeBlock = codeBlockQ @ bare,
+                $unescapeWhitespace = unescapeWhitespaceQ @ cell (* bareCell drops Echo styles *)
             },
             Replace[ cellToString @ bare, Except[ _String ] :> "" ]
         ];
@@ -1400,9 +1404,10 @@ boxToString[ s_String ] /;
 boxToString[ a_String ] /;
     StringLength @ a < $maxStandardFormStringLength && StringMatchQ[ a, "\""~~___~~("\\!"|"\!")~~___~~"\"" ] :=
         With[ { res = ToString @ ToExpression[ a, InputForm ] },
+            (* ToExpression has already turned escapes into characters, so niceWhitespace isn't needed here *)
             If[ TrueQ @ $showStringCharacters,
-                niceWhitespace @ res,
-                niceWhitespace @ StringReplace[ StringTrim[ res, "\"" ], { "\\\"" -> "\"" } ]
+                res,
+                StringReplace[ StringTrim[ res, "\"" ], { "\\\"" -> "\"" } ]
             ] /; FreeQ[ res, s_String /; StringContainsQ[ s, ("\\!"|"\!") ] ]
         ];
 
@@ -1423,7 +1428,14 @@ boxToString[ a: { ___String } ] := StringJoin[ boxToString /@ a ];
 (* ::Subsubsubsubsection::Closed:: *)
 (*niceWhitespace*)
 niceWhitespace // beginDefinition;
-niceWhitespace[ s_String ] := StringReplace[ s, { "\\n" -> "\n", "\\t" -> "\t" } ];
+
+(* In output cells, show strings such as "a\nb" on several lines. Elsewhere (text, chat input, code), "\n" and "\t"
+   are kept as written. An escaped backslash is matched first, so "C:\\temp" isn't changed. *)
+niceWhitespace[ s_String ] /; TrueQ @ $unescapeWhitespace :=
+    StringReplace[ s, { "\\\\" -> "\\\\", "\\n" -> "\n", "\\t" -> "\t" } ];
+
+niceWhitespace[ s_String ] := s;
+
 niceWhitespace // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
@@ -3317,7 +3329,8 @@ boxToString[ cell: Cell[ a_, ___ ] ] :=
     Block[
         {
             $showStringCharacters = showStringCharactersQ @ cell,
-            $escapeMarkdown       = escapeMarkdownCharactersQ @ cell
+            $escapeMarkdown       = escapeMarkdownCharactersQ @ cell,
+            $unescapeWhitespace   = unescapeWhitespaceQ @ cell
         },
         boxToString @ a
     ];
@@ -3741,6 +3754,12 @@ escapeMarkdownCharactersQ[ Cell[ __, "TextTableForm", ___ ] ] := False;
 escapeMarkdownCharactersQ[ cell_? codeBlockQ ] := False;
 escapeMarkdownCharactersQ[ Cell[ _BoxData, ___ ] ] := False;
 escapeMarkdownCharactersQ[ ___ ] := True;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*unescapeWhitespaceQ*)
+unescapeWhitespaceQ[ Cell[ __, $$outputStyle | "EchoTiming" | "EchoBefore" | "EchoAfter", ___ ] ] := True;
+unescapeWhitespaceQ[ ___ ] := TrueQ @ $unescapeWhitespace;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)

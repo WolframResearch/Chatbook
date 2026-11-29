@@ -226,7 +226,7 @@ Each item was reproduced against main (375156fb). **[not encoded]** means no tes
 - **Observed:** {"Text", ChatCodeBlock containing "More"}
 - **Expected:** Plain text (code-block area)
 
-## Inline (36)
+## Inline (35)
 
 ### Emphasis around inline code at paragraph level is not applied; markers shown literally [not encoded]
 
@@ -365,12 +365,6 @@ Each item was reproduced against main (375156fb). **[not encoded]** means no tes
 - **Repro:** MarkdownRoundTrip /@ {"Use `f[x_] := x^2` here", "Use `#` here", "Use `a*b*c` here", "Use `Wolfram`Chatbook`` here", "Use `*` here", "Use ``a`b`` here"}
 - **Observed:** "Use ``f[x\\_] := x^2`` here", "Use ``\\#`` here", "Use ``a\\*b\\*c`` here", "Use ``Wolfram\\`Chatbook\\``` here", "Use `` * `` here", "Use ``a\\`b`` here". Re-formatting gives the same boxes (Inline-RoundTrip-Reformat-Stable), but the chat history shows backslashes inside code (verified)
 - **Expected:** Code content serialized verbatim, e.g. "``f[x_] := x^2``"
-
-### Serializer turns backslash-t / backslash-n in text into tab / newline [not encoded]
-
-- **Repro:** `CellToString[Cell[TextData[{"a \\textit{x} b"}], "ChatOutput"]]; MarkdownRoundTrip["\\textit{a{b}c}"]; CellToString[Cell[TextData[{"a \\n b"}], "ChatOutput"]]`
-- **Observed:** "a <TAB>extit{x} b"; "extit{a{b}c}" (the leading tab is trimmed away); "a <newline> b". The formatter output is correct; Serialization.wl interprets the escape sequences (verified)
-- **Expected:** Backslashes preserved: "a \\textit{x} b"
 
 ### Serializer spacing around some inline items [not encoded]
 
