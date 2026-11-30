@@ -13,7 +13,7 @@ assistant window, sidebar, chat bar, chat notebooks) can be exercised and inspec
 | `fe_macos.py` | macOS: the same through Quartz and the Accessibility API (CoreGraphics/ApplicationServices via `ctypes`; no PyObjC or cliclick needed) |
 | `fe_image.py` | PNG encoding and downscaling shared by them |
 | `LinkSnooperLog.java` | Runs J/Link's LinkSnooper with its output in a log file, for logging the MathLink traffic between the front end and a kernel (`fe.py snoop`, see [below](#logging-mathlink-traffic)) |
-| `test_fe.py` | End-to-end smoke test: launches a front end, exercises the client, stops it (`python3 test_fe.py`, about two minutes; on Windows it uses the real mouse and keyboard) |
+| `test_fe.py` | End-to-end smoke test: launches a front end, exercises the client, stops it (`python3 test_fe.py`, about two minutes; on Windows and macOS it uses the real mouse and keyboard) |
 
 ## Two ways to get a server
 
@@ -305,8 +305,7 @@ differences:
   (also `command`, `super`, `win`) is the Command key, `alt`/`meta`/`option` is Option, and `ctrl` is Control. Text is
   typed as Unicode characters (independent of the keyboard layout); key names are the X11 ones, as elsewhere. `key`
   with a single character uses the US keyboard layout.
-* **Processes.** `stop` ends the front end's process group (the front end and its kernels). The memory check before
-  `launch` is skipped on macOS.
+* **Processes.** The memory check before `launch` is skipped on macOS.
 
 ## Caveats
 

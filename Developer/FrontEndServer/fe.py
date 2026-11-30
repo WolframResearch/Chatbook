@@ -2058,7 +2058,7 @@ def cmd_drag(args):
 
 def ensure_front_end_at(server, d, x, y, force=False):
     """Refuse to send mouse input to a point where another application's window is in front (where it can be found:
-    on Windows). On a shared desktop, the click would go to that application."""
+    on Windows and macOS). On a shared desktop, the click would go to that application."""
     pid = server.info.get("FrontEndPID")
     if force or not pid or not hasattr(d, "window_at"):
         return

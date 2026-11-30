@@ -134,11 +134,6 @@ def _signatures():
         f = getattr(lib, name)
         f.argtypes, f.restype = args, res
     libc.proc_pidpath.argtypes = [c_int, ctypes.c_char_p, c_uint32]
-    try:  # private, but stable: the process that macOS's privacy permissions (TCC) are checked for
-        libc.responsibility_get_pid_responsible_for_pid.argtypes = [c_int]
-        libc.responsibility_get_pid_responsible_for_pid.restype = c_int
-    except AttributeError:
-        pass
 
 
 _signatures()
@@ -175,32 +170,11 @@ def _process_path(pid):
     return buf.value.decode("utf-8", "replace") if libc.proc_pidpath(pid, buf, 4096) > 0 else None
 
 
-def _parent_pid(pid):
-    try:
-        out = subprocess.run(["ps", "-o", "ppid=", "-p", str(pid)], capture_output=True, text=True, timeout=5).stdout
-        return int(out.strip() or 0)
-    except (OSError, ValueError, subprocess.SubprocessError):
-        return 0
-
-
 def responsible_app():
-    """The program that macOS asks the user to grant privacy permissions to on behalf of this process: the app bundle
-    of the nearest app among its responsible process and that process's ancestors (e.g. Terminal.app), else the
-    responsible process's executable."""
-    try:
-        pid = libc.responsibility_get_pid_responsible_for_pid(os.getpid())
-    except AttributeError:
-        pid = -1
-    pid = pid if pid > 0 else os.getpid()
-    first = _process_path(pid) or "this program"
-    for _ in range(20):
-        path = _process_path(pid) or ""
-        if ".app/" in path:
-            return path.split(".app/")[0] + ".app"
-        pid = _parent_pid(pid)
-        if pid <= 1:
-            break
-    return f"{first} (or the app that started it, such as your terminal, editor or agent app)"
+    """The program to grant privacy permissions to, as far as this process can tell (macOS checks the app that
+    started it, which the message mentions)."""
+    path = _process_path(os.getpid()) or "this program"
+    return f"{path} (or the app that started it, such as your terminal, editor or agent app)"
 
 
 def require_permission(kind):
@@ -319,7 +293,10 @@ class Display:
             })
         return found
 
-    TITLE_BAR = 28  # points: the title bar of a standard macOS window (macOS 11 and later)
+    # Points: the title bar of a standard macOS window. Confirmed on macOS 15.8 with Wolfram 16.0 for "Normal" and
+    # "ModelessDialog" frames (the Notebook Assistant window is "Normal"). Palettes have a 19 pt title bar but are on
+    # layer 3, so they are reported as popups (as override_redirect) and are not matched to notebooks.
+    TITLE_BAR = 28
 
     def _title_bar(self, w):
         return self.TITLE_BAR if w["bounds"][3] > self.TITLE_BAR else 0
@@ -349,6 +326,7 @@ class Display:
         """The window that would receive a click at a screen point (by the Accessibility API's hit testing), or
         None. A window of another process is reported by the frontmost window of that process at the point."""
         require_permission("Accessibility")
+        # No messaging timeout here (unlike _ax_app): a busy front end may delay a click by macOS's default (~6 s).
         system = ax.AXUIElementCreateSystemWide()
         element = c_void_p()
         try:
