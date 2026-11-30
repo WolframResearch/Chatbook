@@ -180,13 +180,39 @@ reevaluateToolExpressions // endDefinition;
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
 (*Installed Tools*)
-$installedTools := Association @ Cases[
-    GetInstalledResourceData[ "LLMTool" ],
+(* Building the tools takes about 0.3 s (mostly addExtraToolData), and they're looked up for every tool call (e.g. by
+   the tool request parsers), so they're cached for the installed resource data they were made from. That data is
+   cached by GetInstalledResourceData and replaced when tools are installed or uninstalled (see invalidateCache in
+   ResourceInstaller.wl), which also gives new tools here. Only one entry is kept: *)
+$installedTools := installedTools @ GetInstalledResourceData[ "LLMTool" ];
+
+installedTools // beginDefinition;
+
+installedTools[ data_ ] /; data === First @ $installedToolsCache :=
+    Last @ $installedToolsCache;
+
+installedTools[ data_ ] :=
+    With[ { tools = makeInstalledTools @ data },
+        $installedToolsCache = { data, tools };
+        tools
+    ];
+
+installedTools // endDefinition;
+
+$installedToolsCache = { None, <| |> };
+
+
+makeInstalledTools // beginDefinition;
+
+makeInstalledTools[ data_ ] := Association @ Cases[
+    data,
     as: KeyValuePattern[ "Tool" -> tool0_ ] :>
         With[ { tool = Quiet @ tool0 },
             (toolName @ tool -> addExtraToolData[ tool, as ]) /; MatchQ[ tool, _LLMTool ]
         ]
 ];
+
+makeInstalledTools // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
