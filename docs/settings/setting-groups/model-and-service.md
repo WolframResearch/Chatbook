@@ -19,7 +19,7 @@ The value can be specified in three ways:
 Model is resolved **first** in the topological sort order (`$autoSettingKeyPriority` explicitly prepends `"Model"`). During `resolveAutoSettings` (`Settings.wl`), the model is resolved via `resolveFullModelSpec` (`Models.wl`):
 
 1. Already-resolved models (with `"ResolvedModel" -> True`) are returned unchanged.
-2. `{service, name}` lists and plain strings (as OpenAI models) are converted to Associations.
+2. `{service, name}` lists and plain strings (as OpenAI models) are converted to Associations. An explicit `Automatic` (or `Inherited`) is resolved as `$DefaultModel`, the same as an unset `"Model"`.
 3. **LLMKit service** with unspecified name: substitutes the actual backing service and model from `$defaultLLMKitService`/`$defaultLLMKitModelName` and sets `"Authentication" -> "LLMKit"`. The model name is the first entry of `$llmKitPreferredModels` (`Models.wl`, currently only `gpt-5.4`) that LLMKit lists as available for the user's subscription. Models that need the responses endpoint (`"ResponsesRequired"` in `$modelAutoSettings`: the `"GPT6Plus"` family, e.g. `gpt-6.2-sol`) are skipped when the installed paclets don't support it (`$responsesAPIAvailable`), and the last entry is used when none of them is listed and usable. None of them is in the list yet: one will be added before `gpt-5.4` once it has been tested end to end with LLMKit, since the default would switch as soon as the server lists it.
 4. **Other services** with `"Name" -> Automatic`: calls `chooseDefaultModelName` (`Models.wl`), which tries in order:
    - The `$DefaultModel` name if the service matches

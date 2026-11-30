@@ -150,6 +150,40 @@ VerificationTest[
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
+(*#1838*)
+(* An explicit "Model" -> Automatic resolves the same as an unset "Model" ($DefaultModel): *)
+VerificationTest[
+    Wolfram`Chatbook`Common`resolveAutoSettings[
+        <| Wolfram`Chatbook`Common`$defaultChatSettings, "Model" -> Automatic |>
+    ][ "Model" ],
+    Wolfram`Chatbook`Common`resolveAutoSettings[ Wolfram`Chatbook`Common`$defaultChatSettings ][ "Model" ],
+    TestID   -> "ResolveAutoSettings-AutomaticModel-GH#1838"
+]
+
+VerificationTest[
+    Block[ { Wolfram`Chatbook`$DefaultModel = "gpt-4o" },
+        Wolfram`Chatbook`Common`resolveAutoSettings[
+            <| Wolfram`Chatbook`Common`$defaultChatSettings, "Model" -> Automatic |>
+        ][ "Model" ]
+    ],
+    KeyValuePattern @ { "Service" -> "OpenAI", "Name" -> "gpt-4o", "ResolvedModel" -> True },
+    SameTest -> MatchQ,
+    TestID   -> "ResolveAutoSettings-AutomaticModel-StringDefault-GH#1838"
+]
+
+VerificationTest[
+    Block[ { Wolfram`Chatbook`$DefaultModel = { "OpenAI", "gpt-4o" } },
+        Wolfram`Chatbook`Common`resolveAutoSettings[
+            <| Wolfram`Chatbook`Common`$defaultChatSettings, "Model" -> Automatic |>
+        ][ "Model" ]
+    ],
+    KeyValuePattern @ { "Service" -> "OpenAI", "Name" -> "gpt-4o", "ResolvedModel" -> True },
+    SameTest -> MatchQ,
+    TestID   -> "ResolveAutoSettings-AutomaticModel-ListDefault-GH#1838"
+]
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
 (*#1750*)
 (* :!CodeAnalysis::BeginBlock:: *)
 (* :!CodeAnalysis::Disable::PrivateContextSymbol:: *)
