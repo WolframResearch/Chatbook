@@ -24,12 +24,10 @@ tr[name_?StringQ] := Dynamic[FEPrivate`FrontEndResource["ChatbookStrings", name]
 
 Cell[
     StyleData[ "Notebook" ],
-    TaggingRules           -> <| "ChatNotebookSettings" -> <| |> |>,
-    CellInsertionPointCell -> $cellInsertionPointCell,
+    TaggingRules -> <| "ChatNotebookSettings" -> <| |> |>,
 
     CellTrayWidgets -> <|
         "GearMenu"     -> <| "Condition" -> False |>,
-        "ChatIncluded" -> <| "Condition" -> False, "Content" -> $includedCellWidget |>,
         "ChatWidget"   -> <|
             "Type"    -> "Focus",
             "Content" -> Cell[ BoxData @ TemplateBox[ { }, "ChatWidgetButton" ], "ChatWidget" ]
@@ -40,13 +38,7 @@ Cell[
         "CellBracket" -> contextMenu[ { $excludeMenuItem, Delimiter }, "CellBracket" ],
         "CellGroup"   -> contextMenu[ { $excludeMenuItem, Delimiter }, "CellGroup" ],
         "CellRange"   -> contextMenu[ { $excludeMenuItem, Delimiter }, "CellRange" ]
-    |>,
-
-    PrivateCellOptions -> {
-        "AccentStyle" -> {
-            CellTrayWidgets -> <| "ChatIncluded" -> <| "Condition" -> True |> |>
-        }
-    }
+    |>
 ]
 
 
@@ -128,11 +120,12 @@ Cell[
     StyleData[ "FramedChatCell", StyleDefinitions -> StyleData[ "NotebookAssistant`Text" ] ],
     AutoQuoteCharacters      -> { },
     CellFrame                -> 1.75,
-    CellFrameColor           -> color @ "FramedChatCellFrame",
+    CellFrameColor           -> color @ "Blue_ECF0F5_48505F",
     CellFrameMargins         -> { { 12, 25 }, { 8, 8 } },
     CellFrameRoundingRadius  -> 8,
     PasteAutoQuoteCharacters -> { },
     ShowCellLabel            -> False,
+    ShowGroupOpener          -> { },
     TaggingRules             -> <| "ChatNotebookSettings" -> <| |> |>
 ]
 
@@ -144,7 +137,7 @@ Cell[
 
 Cell[
     StyleData[ "ChatInput", StyleDefinitions -> StyleData[ "FramedChatCell" ] ],
-    CellFrameColor        -> color @ "ChatInputFrame",
+    CellFrameColor        -> color @ "Blue_B1D5E8_607D8F",
     CellFrameLabelMargins -> -32,
     CellGroupingRules     -> "InputGrouping",
     CellMargins           -> { { 66, 32 }, { 1, 8 } },
@@ -160,7 +153,7 @@ Cell[
             Cell[
                 BoxData[
                     DynamicBox[ FEPrivate`FrontEndResource[ "ChatbookExpressions", "SendChatButton" ][ #1, { 24, 24 }, 12, 18 ] ]&[
-                        color @ "ChatInputFrame"
+                        color @ "Blue_B1D5E8_607D8F"
                     ]
                 ],
                 Background -> None
@@ -196,19 +189,6 @@ Cell[
         { "KeyDown", "\\" } :> With[ { $CellContext`cell = EvaluationCell[ ] },
             Quiet @ Needs[ "Wolfram`Chatbook`" -> None ];
             Symbol[ "Wolfram`Chatbook`ChatbookAction" ][ "InsertInlineReference", "WLTemplate", $CellContext`cell ]
-        ]
-        ,
-        (* NOTE: MouseEntered/Exited actions are removed from the version of this style in CoreExtensions.nb, see StyleSheetBuilder.wl. *)
-        (* Highlight cells that will be included in chat context: *)
-        "MouseEntered" :> With[ { $CellContext`cell = EvaluationCell[ ] },
-            Quiet @ Needs[ "Wolfram`Chatbook`" -> None ];
-            Symbol[ "Wolfram`Chatbook`ChatbookAction" ][ "AccentIncludedCells", $CellContext`cell ]
-        ]
-        ,
-        (* Remove cell highlights: *)
-        "MouseExited" :> With[ { $CellContext`cell = EvaluationCell[ ] },
-            Quiet @ Needs[ "Wolfram`Chatbook`" -> None ];
-            Symbol[ "Wolfram`Chatbook`ChatbookAction" ][ "RemoveCellAccents", $CellContext`cell ]
         ]
         ,
         (* the following three events swap the effects of Enter and Shift+Enter, PassEventsDown -> False is also needed *)
@@ -306,12 +286,12 @@ Cell[
 
 Cell[
     StyleData[ "ChatOutput", StyleDefinitions -> StyleData[ "FramedChatCell" ] ],
-    Background           -> color @ "ChatOutputBackground",
+    Background           -> color @ "Blue_F9FDFF_1D1F21",
     CellAutoOverwrite    -> True,
     CellDingbat          -> TemplateBox[ { }, "ChatOutputCellDingbat" ],
     CellDingbatMargin    -> 6.5, (* the ChatInput dingbat is a button with frame margins so nudge over the output *)
     CellElementSpacings  -> { "CellMinHeight" -> 0, "ClosedCellHeight" -> 0 },
-    CellFrameColor       -> color @ "ChatOutputFrame",
+    CellFrameColor       -> color @ "Blue_EBF3F7_37424A",
     CellGroupingRules    -> "OutputGrouping",
     CellMargins          -> { { 66, 25 }, { 12, 5 } },
     CodeAssistOptions    -> { "AutoDetectHyperlinks" -> False },
@@ -332,7 +312,7 @@ Cell[
                     ImageSize -> Automatic ],
                 "ChatFeedback" ] |>
     |>,
-    menuInitializer[ "ChatOutput", color @ "ChatOutputMenuButtonBackgroundHover" ]
+    menuInitializer[ "ChatOutput", LightDarkSwitched[ RGBColor[ "#ECF0F5" ], RGBColor[ "#282C35" ] ] ]
 ]
 
 
@@ -354,9 +334,9 @@ Cell[
 
 Cell[
     StyleData[ "AssistantOutput", StyleDefinitions -> StyleData[ "ChatOutput" ] ],
-    Background     -> color @ "AssistantOutputBackground",
-    CellFrameColor -> color @ "AssistantOutputFrame",
-    assistantMenuInitializer[ "AssistantOutput", color @ "AssistantOutputMenuButtonBackgroundHover" ]
+    Background     -> LightDarkSwitched[ RGBColor[ "#EDF2F7" ], RGBColor[ "#3F4856" ] ],
+    CellFrameColor -> color @ "Blue_D0DEEC_4F5C6F",
+    assistantMenuInitializer[ "AssistantOutput", color @ "Blue_D0DEEC_4F5C6F" ]
 ]
 
 
@@ -367,9 +347,9 @@ Cell[
 
 Cell[
     StyleData[ "AssistantOutputWarning", StyleDefinitions -> StyleData[ "AssistantOutput" ] ],
-    Background     -> color @ "AssistantOutputWarningBackground",
-    CellFrameColor -> color @ "AssistantOutputWarningFrame",
-    assistantMenuInitializer[ "AssistantOutput", color @ "AssistantOutputWarningMenuButtonBackgroundHover" ]
+    Background     -> LightDarkSwitched[ RGBColor[ "#FDFAF4" ], RGBColor[ "#4B4A2E" ] ],
+    CellFrameColor -> color @ "Orange_F1E7DE_5D5442",
+    assistantMenuInitializer[ "AssistantOutput", color @ "Orange_F1E7DE_5D5442" ]
 ]
 
 
@@ -380,9 +360,9 @@ Cell[
 
 Cell[
     StyleData[ "AssistantOutputError", StyleDefinitions -> StyleData[ "AssistantOutput" ] ],
-    Background     -> color @ "AssistantOutputErrorBackground",
-    CellFrameColor -> color @ "AssistantOutputErrorFrame",
-    assistantMenuInitializer[ "AssistantOutput", color @ "AssistantOutputErrorMenuButtonBackgroundHover" ]
+    Background     -> LightDarkSwitched[ RGBColor[ "#FDF4F4" ], RGBColor[ "#733126" ] ],
+    CellFrameColor -> color @ "Red_F1DEDE_804840",
+    assistantMenuInitializer[ "AssistantOutput", color @ "Red_F1DEDE_804840" ]
 ]
 
 
@@ -402,7 +382,7 @@ Cell[
     StyleData[ "ChatBlockDivider" ],
     MenuSortingValue    -> 1546,
     CellFrame           -> { { 0, 0 }, { 0, 8 } },
-    CellFrameColor      -> color @ "ChatBlockDividerFrame",
+    CellFrameColor      -> color @ "Gray75_54",
     CellFrameLabels     -> { { TemplateBox[ { }, "ChatDelimiterCellDingbat" ], None }, { None, None } },
     CellFrameMargins    -> 4,
     CellGroupingRules   -> { "SectionGrouping", 30 },
@@ -410,7 +390,7 @@ Cell[
     CellTrayWidgets     -> <| "ChatWidget" -> <| "Visible" -> False |> |>,
     CounterAssignments  -> { { "ChatInputCount", 0 } },
     CounterIncrements   -> "Section",
-    FontColor           -> color @ "ChatBlockDividerFont",
+    FontColor           -> color @ "Gray20_94",
     FontFamily          -> "Source Sans Pro",
     FontSize            -> 28,
     FontWeight          -> "DemiBold",
@@ -431,7 +411,7 @@ Cell[
 Cell[
     StyleData[ "ChatDelimiter" ],
     MenuSortingValue    -> 1547,
-    Background          -> color @ "ChatDelimiterBackground",
+    Background          -> LightDarkSwitched[ GrayLevel[ 0.95 ], GrayLevel[ 0.2438 ] ],
     CellElementSpacings -> { "CellMinHeight" -> 6 },
     CellFrameLabels     -> { { TemplateBox[ { }, "ChatDelimiterCellDingbat" ], None }, { None, None } },
     CellFrameMargins    -> { { 20, 20 }, { 2, 2 } },
@@ -521,7 +501,7 @@ Cell[
 Cell[
     StyleData[ "ChatPreformatted" ],
     AutoQuoteCharacters      -> { },
-    Background               -> color @ "ChatPreformattedBackground",
+    Background               -> color @ "Gray100_26",
     CellFrame                -> None,
     CellMargins              -> { { 66, 10 }, { 8, 8 } },
     CodeAssistOptions        -> { "AutoDetectHyperlinks" -> False },
@@ -557,13 +537,19 @@ Cell[
 
 With[
     {
-        frameColor = color @ "ChatCodeBlockTemplateFrame",
-        bg1        = color @ "ChatCodeBlockTemplateBackgroundTop",
-        bg2        = color @ "ChatCodeBlockTemplateBackgroundBottom"
+        frameColor = color @ "Gray93_32",
+        bg1        = color @ "Gray100_10",
+        bg2        = color @ "Blue_FCFDFF_232A32"
     },
 
+(* The buttons are drawn by the front end and only call the kernel when clicked (see codeBlockButtonBoxes). Cloud
+   notebooks use "ChatCodeBlockTemplateCloud" instead (see codeBlockTemplate). *)
+{
+    chatCodeBlockTemplateCell[ "ChatCodeBlockTemplate", Wolfram`Chatbook`Common`codeBlockButtonBoxes[ "Chatbook" ] ],
+    chatCodeBlockTemplateCell[ "ChatCodeBlockTemplateCloud", Wolfram`Chatbook`Common`codeBlockButtonBoxes[ "Cloud" ] ]
+} /. chatCodeBlockTemplateCell[ name_, buttons_ ] :>
 Cell[
-    StyleData[ "ChatCodeBlockTemplate" ],
+    StyleData[ name ],
     TemplateBoxOptions -> {
         DisplayFunction -> Function @
         GridBox[
@@ -579,7 +565,7 @@ Cell[
                     ] },
                 {
                     FrameBox[
-                        DynamicBox[ ToBoxes @ Wolfram`Chatbook`Common`floatingButtonGrid[ #1, #2 ] ],
+                        buttons,
                         Background   -> bg2,
                         FrameMargins -> { { 7, 2 }, { 2, 2 } },
                         FrameStyle   -> Directive[ AbsoluteThickness[ 1 ], frameColor ],
@@ -600,9 +586,9 @@ Cell[
 
 With[
     {
-        frameColor = color @ "ChatCodeBlockTemplateFrame",
-        bg1        = color @ "ChatCodeBlockTemplateBackgroundTop",
-        bg2        = color @ "ChatCodeBlockTemplateBackgroundBottom"
+        frameColor = color @ "Gray93_32",
+        bg1        = color @ "Gray100_10",
+        bg2        = color @ "Blue_FCFDFF_232A32"
     },
 
 Cell[
@@ -647,8 +633,8 @@ Cell[
 
 With[
     {
-        frameColor = color @ "ChatCodeInlineTemplateFrame",
-        bg1 =        color @ "ChatCodeInlineTemplateBackground"
+        frameColor = color @ "Gray93_32",
+        bg1 =        color @ "Gray100_26"
     },
 
 Cell[
@@ -679,8 +665,8 @@ Cell[
     FontFamily -> "Source Sans Pro",
     FontColor  -> With[
         {
-            hover   = color @ "LinkFontHover",
-            default = color @ "LinkFont" },
+            hover   = LightDarkSwitched[ RGBColor[ "#DA6525" ], RGBColor[ "#FAA685" ] ],
+            default = color @ "Blue_0549A6_48AAF2" },
         Dynamic @ If[ CurrentValue[ "MouseOver" ], hover, default ] ]
 ]
 
@@ -690,7 +676,7 @@ Cell[
 (*TextRefLink*)
 
 
-With[ { fc = color @ "LinkFont" },
+With[ { fc = color @ "Blue_0549A6_48AAF2" },
 
 Cell[
     StyleData[ "TextRefLink" ],
@@ -752,7 +738,7 @@ Cell[
 
 With[
     {
-        frameColor = color @ "ChatOutputMenuButtonFrameHover"
+        frameColor = LightDarkSwitched[ GrayLevel[ 1, 0 ], GrayLevel[ 0.2192, 0 ] ]
     },
 
 Cell[
@@ -801,7 +787,7 @@ Cell[
 
 With[
     {
-        delimiterColor = color @ "ChatMenuItemDelimiter"
+        delimiterColor = color @ "Gray90_35"
     },
 
 Cell[
@@ -844,10 +830,10 @@ Cell[
 
 With[
     {
-        frameHover   = color @ "ChatMenuItemFrameHover",
-        frameDefault = color @ "ChatMenuItemFrame",
-        bgHover      = color @ "ChatMenuItemBackgroundHover",
-        bgDefault    = color @ "ChatMenuItemBackground"
+        frameHover   = color @ "Gray80_47",
+        frameDefault = color @ "Gray98_19",
+        bgHover      = color @ "Gray100_26",
+        bgDefault    = color @ "Gray98_19"
     },
 
 Cell[
@@ -898,7 +884,7 @@ Cell[
 
 With[
     {
-        bg = color @ "ChatMenuSectionBackground"
+        bg = LightDarkSwitched[ GrayLevel[ 0.937 ], GrayLevel[ 0.2314 ] ]
     },
 
 Cell[
@@ -960,7 +946,7 @@ Cell[
 
 Cell[
     StyleData[ "ChatMenuLabel" ],
-    FontColor       -> color @ "ChatMenuLabelFont",
+    FontColor       -> color @ "Gray20_94",
     FontFamily      -> "Source Sans Pro",
     FontSize        -> 13,
     FontWeight      -> Plain,
@@ -977,7 +963,7 @@ Cell[
 Cell[
     StyleData[ "ChatMenuSectionLabel", StyleDefinitions -> StyleData[ "ChatMenuLabel" ] ],
     FontSize  -> 13,
-    FontColor -> color @ "ChatMenuSectionLabelFont"
+    FontColor -> color @ "Gray35_86"
 ]
 
 
@@ -1132,9 +1118,9 @@ Cell[
             FrameBox[
                 #,
                 BaseStyle      -> { "Text", Editable -> False, Selectable -> False },
-                Background     -> color @ "UserMessageBoxBackground",
+                Background     -> color @ "Gray100_10",
                 FrameMargins   -> { { 8, 15 }, { 8, 8 } },
-                FrameStyle     -> color @ "UserMessageBoxFrame",
+                FrameStyle     -> color @ "Blue_D4F0FF_344858",
                 RoundingRadius -> 10,
                 StripOnInput   -> False
             ],
@@ -1319,12 +1305,12 @@ Cell[
 (* TODO: unclear if this style is serialized into pre-14.1 chatbooks, so hang on to it, but exclude from CoreExtensions. *)
 Cell[
     StyleData[ "InlineReferenceText", StyleDefinitions -> StyleData[ "NotebookAssistant`Text" ] ],
-    FontColor -> color @ "InlineReferenceTextFont" (* only shows up in 14.1 *)
+    FontColor -> color @ "Gray20_94" (* only shows up in 14.1 *)
 ]
 
 Cell[
     StyleData[ "NotebookAssistant`InlineReferenceText", StyleDefinitions -> StyleData[ "NotebookAssistant`Text" ] ],
-    FontColor -> color @ "NotebookAssistant`InlineReferenceTextFont"
+    FontColor -> color @ "Gray20_94"
 ]
 
 
@@ -1374,7 +1360,9 @@ Cell[
                     Quiet @ Needs[ "Wolfram`Chatbook`" -> None ];
                     Catch[ Symbol[ "Wolfram`Chatbook`ChatbookAction" ][ "WidgetSend", $CellContext`cell ], _ ]
                 ],
-                Appearance -> $suppressButtonAppearance
+                Appearance -> $suppressButtonAppearance,
+                (* The first chat in a kernel can take longer than the preemptive evaluation timeout: *)
+                Method     -> "Queued"
             ]
         ]
     }
@@ -1388,7 +1376,7 @@ Cell[
 
 With[
     {
-        fontColor = color @ "ChatCounterLabelFont"
+        fontColor = LightDarkSwitched[ RGBColor[ "#8DB5EC" ], RGBColor[ "#769FDA" ] ]
     },
 
 Cell[
@@ -1414,8 +1402,8 @@ Cell[
 
 With[
     {
-        bg         = color @ "DiscardedMaterialOpenerBackground",
-        frameColor = color @ "DiscardedMaterialOpenerFrame"
+        bg         = color @ "Blue_F2F7FC_2D3646",
+        frameColor = color @ "Blue_E8EEF3_4A545F"
     },
 
 Cell[
@@ -1575,8 +1563,8 @@ Cell[
 
 With[
     {
-        font1      = color @ "ThinkingOpenerFont",
-        font1hover = color @ "ThinkingOpenerFontHover"
+        font1      = color @ "Gray47_78",
+        font1hover = color @ "Gray39_83"
     },
 Cell[
     StyleData[ "ThinkingOpener" ],
@@ -1607,7 +1595,7 @@ Cell[
                                                 BaseStyle -> { FontColor -> font1, FontFamily -> "Source Sans Pro", FontSize -> 13.5 },
                                                 ImageSize -> Automatic,
                                                 FrameMargins -> 0
-                                            ], 
+                                            ],
                                             MouseAppearanceTag[ "Arrow" ]
                                         ],
                                         EventHandlerTag @ {
@@ -1647,7 +1635,7 @@ Cell[
                                                 BaseStyle -> { FontColor -> font1, FontFamily -> "Source Sans Pro", FontSize -> 13.5 },
                                                 ImageSize -> Automatic,
                                                 FrameMargins -> 0
-                                            ], 
+                                            ],
                                             MouseAppearanceTag[ "Arrow" ]
                                         ],
                                         EventHandlerTag @ {
@@ -1696,7 +1684,7 @@ Cell[
                                                 BaseStyle -> { FontColor -> font1, FontFamily -> "Source Sans Pro", FontSize -> 13.5 },
                                                 ImageSize -> Automatic,
                                                 FrameMargins -> 0
-                                            ], 
+                                            ],
                                             MouseAppearanceTag[ "Arrow" ]
                                         ],
                                         EventHandlerTag @ {
@@ -1742,8 +1730,8 @@ Cell[
 
 With[
     {
-        font1      = color @ "ThinkingOpenerFont",
-        font1hover = color @ "ThinkingOpenerFontHover"
+        font1      = color @ "Gray47_78",
+        font1hover = color @ "Gray39_83"
     },
 
 Cell[
@@ -1775,7 +1763,7 @@ Cell[
                                                 BaseStyle -> { FontColor -> font1, FontFamily -> "Source Sans Pro", FontSize -> 13.5 },
                                                 ImageSize -> Automatic,
                                                 FrameMargins -> 0
-                                            ], 
+                                            ],
                                             MouseAppearanceTag[ "Arrow" ]
                                         ],
                                         EventHandlerTag @ {
@@ -1815,7 +1803,7 @@ Cell[
                                                 BaseStyle -> { FontColor -> font1, FontFamily -> "Source Sans Pro", FontSize -> 13.5 },
                                                 ImageSize -> Automatic,
                                                 FrameMargins -> 0
-                                            ], 
+                                            ],
                                             MouseAppearanceTag[ "Arrow" ]
                                         ],
                                         EventHandlerTag @ {
@@ -1864,7 +1852,7 @@ Cell[
                                                 BaseStyle -> { FontColor -> font1, FontFamily -> "Source Sans Pro", FontSize -> 13.5 },
                                                 ImageSize -> Automatic,
                                                 FrameMargins -> 0
-                                            ], 
+                                            ],
                                             MouseAppearanceTag[ "Arrow" ]
                                         ],
                                         EventHandlerTag @ {
@@ -1903,6 +1891,39 @@ Cell[
 ]
 
 
+With[ { font1 = color[ "Gray47_78" ] },
+    Cell[
+        StyleData[ "EmptyThoughts" ],
+        TemplateBoxOptions -> {
+            DisplayFunction -> Function[
+                StyleBox[
+                    PaneBox[
+                        PaneBox[
+                            StyleBox[ #2, FontSlant -> "Italic" ],
+                            BaseStyle -> {
+                                FontColor -> font1,
+                                FontFamily -> "Source Sans Pro",
+                                FontSize -> 13.5
+                            },
+                            ImageSize -> Automatic,
+                            FrameMargins -> 0
+                        ],
+                        Alignment -> Automatic,
+                        ImageSize -> Automatic,
+                        ImageMargins -> { { 0, 0 }, { 10, 10 } },
+                        BaseStyle -> { },
+                        DefaultBaseStyle -> "OpenerView",
+                        BaselinePosition -> Baseline
+                    ],
+                    Deployed -> False,
+                    StripOnInput -> False
+                ]
+            ]
+        }
+    ]
+]
+
+
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
 (*ThinkingContent*)
@@ -1910,9 +1931,9 @@ Cell[
 
 With[
     {
-        font    = color @ "ThinkingContentFont",
-        divider = color @ "ThinkingContentDivider",
-        bg      = color @ "ThinkingContentBackground"
+        font    = color @ "Gray35_86",
+        divider = color @ "Gray82_46",
+        bg      = color @ "Gray100_26"
     },
 
 Cell[
@@ -1939,6 +1960,383 @@ Cell[
 ]
 
 ]
+
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*ChatToolCall*)
+
+
+(* Tool calls in chat output (see makeToolCallTemplate in Formatting/ToolCalls.wl). The cell only has the arguments:
+       "ChatToolCall": { iconName, displayName, inputBoxes, outputBoxes, "Finished"|"Cancelled" }
+   The open state is { TaggingRules, "Open" } of the "InlineToolCall" cell, and the Raw tab shows its "ToolCall" tagging
+   rule. Everything the template evaluates runs in the front end (Evaluator -> None) or its "System" kernel, so they work
+   while the main kernel is busy or has quit (only the tool call's own content may need it, see toolCallContent). The
+   hover variables only exist while displayed. The parts below use the template's slots (#1, ...), and they're inserted
+   into the display functions at the end. *)
+
+(* :!CodeAnalysis::BeginBlock:: *)
+(* :!CodeAnalysis::Disable::UnscopedObjectError:: *)
+
+
+$toolCallColors = <|
+    "Default"  -> LightDarkSwitched[ RGBColor[ 0.404, 0.545, 0.624 ], RGBColor[ 0.545, 0.639, 0.706 ] ],
+    "Default2" -> LightDarkSwitched[ RGBColor[ 0.702, 0.784, 0.831 ], RGBColor[ 0.404, 0.478, 0.525 ] ],
+    "Hover"    -> LightDarkSwitched[ RGBColor[ 0.537, 0.784, 0.91  ], RGBColor[ 0.702, 0.878, 0.98  ] ],
+    "Pressed"  -> LightDarkSwitched[ RGBColor[ 0.38,  0.651, 0.788 ], RGBColor[ 0.545, 0.784, 0.91  ] ]
+|>;
+
+
+(* The color for the mouse state of a row, where `hover` is set by the row's event handler: *)
+toolCallMouseColor[ hover_Symbol, default_ ] :=
+    With[ { h = $toolCallColors[ "Hover" ], p = $toolCallColors[ "Pressed" ], d = default },
+        Dynamic[ FEPrivate`If[ hover, FEPrivate`If[ CurrentValue[ "MouseButtonTest" ], p, h ], d ], Evaluator -> None ]
+    ];
+
+
+$toolCallOpenQ = Dynamic[ TrueQ @ CurrentValue[ EvaluationCell[ ], { TaggingRules, "Open" } ], Evaluator -> None ];
+
+
+(* The color is a DynamicBox of its own in the graphics. A DynamicBox around the GraphicsBox doesn't evaluate the
+   FEPrivate`If in its primitives (with or without Evaluator -> None), so it was drawn as an invalid directive (black, with
+   a "not a graphics primitive or directive" message). The chevron uses the "Default2" color, not the row's FontColor: *)
+toolCallChevron[ hover_Symbol, direction_ ] :=
+    With[
+        {
+            h = $toolCallColors[ "Hover" ],
+            p = $toolCallColors[ "Pressed" ],
+            d = $toolCallColors[ "Default2" ],
+            line = Replace[ direction, {
+                Right -> { { 0, -1 }, { 1, 0 }, { 0, 1 } },
+                Down  -> { { -1, 0 }, { 0, -1 }, { 1, 0 } },
+                Up    -> { { -1, 0 }, { 0, 1 }, { 1, 0 } }
+            } ],
+            thickness = If[ direction === Right, 0.6, 0.3 ],
+            padding   = If[ direction === Right, { { 3, 2 }, { 1, 1 } }, { { 1, 1 }, { 2, 3 } } ]
+        },
+        GraphicsBox[
+            {
+                DynamicBox[
+                    FEPrivate`If[ hover, FEPrivate`If[ CurrentValue[ "MouseButtonTest" ], p, h ], d ],
+                    Evaluator -> None
+                ],
+                CapForm[ "Round" ],
+                Thickness[ thickness ],
+                LineBox[ line ]
+            },
+            AspectRatio      -> Full,
+            ImageSize        -> { 8, 8 },
+            ImagePadding     -> padding,
+            BaselinePosition -> Center -> Center
+        ]
+    ];
+
+
+(* The icon takes the row's FontColor, so it follows the mouse state: *)
+$toolCallIconPane = PaneBox[
+    DynamicBox[
+        FEPrivate`FrontEndResource[ "ChatbookExpressions", FEPrivate`StringJoin[ "ToolIconCall", #1 ] ][ CurrentValue[ FontColor ] ],
+        Evaluator -> None
+    ],
+    Alignment        -> { Left, Center },
+    BaselinePosition -> Scaled[ 0.27 ],
+    ContentPadding   -> False,
+    FrameMargins     -> { { 0, 0 }, { 0, 0 } },
+    ImageMargins     -> { { 0, 2 }, { 2, 2 } },
+    ImageSize        -> { 20, 20 },
+    ImageSizeAction  -> "ShrinkToFit"
+];
+
+
+(* Fills the tool name into a "Used `1`" style template, like trTemplate. It's evaluated by the "System" kernel, and has
+   no slots (#), since it's part of a template's display function: *)
+$toolCallLabelFunction = Function[
+    { Typeset`name, Typeset`template },
+    Style[
+        If[ StringQ @ Typeset`template,
+            Row @ MapIndexed[
+                Function[ { Typeset`s, Typeset`i }, If[ EvenQ @ First @ Typeset`i, Typeset`name, Typeset`s ] ],
+                StringSplit[ Typeset`template, "`", All ]
+            ],
+            Typeset`name
+        ],
+        ShowStringCharacters -> False
+    ]
+];
+
+
+(* The display name (#2) is a plain string, which is filled into the label in the "System" kernel. `resource` is held, so
+   it can depend on the template arguments (e.g. the state #5): *)
+toolCallLabel // Attributes = { HoldFirst };
+toolCallLabel[ resource_ ] := With[ { f = $toolCallLabelFunction },
+    DynamicBox[
+        ToBoxes[ f[ Style[ #2, FontWeight -> "Plain" ], FrontEndResource[ "ChatbookStrings", resource ] ], StandardForm ],
+        Evaluator      -> "System",
+        TrackedSymbols :> { }
+    ]
+];
+
+
+$toolCallFinishedLabel = toolCallLabel @ If[ #5 === "Cancelled", "FormattingToolCancelledTemplate", "FormattingToolUsedTemplate" ];
+
+
+(* A clickable row that toggles the open state: *)
+toolCallRow[ hover_Symbol, items_List ] := TagBox[
+    TagBox[
+        ButtonBox[
+            StyleBox[
+                GridBox[
+                    { items },
+                    GridBoxAlignment -> { "Columns" -> { { Left } }, "Rows" -> { { Baseline } } },
+                    AutoDelete       -> False,
+                    GridBoxItemSize  -> { "Columns" -> { { Automatic } }, "Rows" -> { { Automatic } } },
+                    GridBoxSpacings  -> { "Columns" -> { Automatic, 0.5, 0.2, { 0.05 } } },
+                    BaselinePosition -> { 1, 1 }
+                ],
+                FontColor            -> toolCallMouseColor[ hover, $toolCallColors[ "Default" ] ],
+                FontFamily           -> "Source Sans Pro",
+                FontSize             -> 13,
+                ShowStringCharacters -> False
+            ],
+            ButtonFunction :> (
+                FEPrivate`Set[
+                    CurrentValue[ EvaluationCell[ ], { TaggingRules, "Open" } ],
+                    FEPrivate`If[ FEPrivate`SameQ[ CurrentValue[ EvaluationCell[ ], { TaggingRules, "Open" } ], True ], False, True ]
+                ];
+                (* Null result: the front end reports non-Null results as an "unknown packet" when Evaluator -> None *)
+                Null
+            ),
+            Alignment        -> Left,
+            Appearance       -> None,
+            BaselinePosition -> Baseline,
+            Evaluator        -> None,
+            Method           -> "Preemptive"
+        ],
+        MouseAppearanceTag[ "LinkHand" ]
+    ],
+    EventHandlerTag @ {
+        "MouseEntered" :> FEPrivate`Set[ hover, True ],
+        "MouseExited"  :> FEPrivate`Set[ hover, False ],
+        Method         -> "Preemptive",
+        PassEventsDown -> True,
+        PassEventsUp   -> True
+    }
+];
+
+
+(* The input and output (#3, #4) can have dynamic content that's evaluated in the main kernel, such as the buttons of a
+   code block. It's updated asynchronously, so opening a tool call doesn't wait for a busy main kernel (e.g. while the
+   response streams). See also toolCallHeader. *)
+toolCallContent[ boxes_ ] := StyleBox[ boxes, DynamicBoxOptions -> { SynchronousUpdating -> False }, StripOnInput -> False ];
+
+
+$toolCallWidePane = PaneBox[
+    PaneBox[
+        toolCallContent[ #4 ],
+        ImageSize -> Dynamic[
+            FEPrivate`If[
+                FEPrivate`Greater[ 0.9 * AbsoluteCurrentValue[ { WindowSize, 1 } ], 600 ],
+                0.9 * AbsoluteCurrentValue[ { WindowSize, 1 } ],
+                600
+            ],
+            Evaluator -> None
+        ]
+    ],
+    AppearanceElements -> None,
+    ImageSize          -> { Scaled[ 1 ], UpTo[ 400 ] },
+    Scrollbars         -> Automatic
+];
+
+
+toolCallSectionHeader[ label_String ] := ItemBox[
+    PaneBox[ StyleBox[ label, FontSize -> 11 ], FrameMargins -> { { 5, 5 }, { 1, 1 } } ],
+    ItemSize   -> Fit,
+    Background -> color @ "Gray95_15"
+];
+
+
+toolCallSection[ boxes_ ] := FrameBox[
+    boxes,
+    Background   -> color @ "Gray100_10",
+    FrameMargins -> 5,
+    FrameStyle   -> None,
+    ImageSize    -> { Scaled[ 1 ], Automatic }
+];
+
+
+(* The Raw tab shows the tool call string from the cell's tagging rules: *)
+$toolCallRawView = FrameBox[
+    toolCallSection @ Cell[
+        BoxData @ PaneBox[
+            PaneBox[
+                DynamicBox[
+                    ToBoxes[ CurrentValue[ EvaluationCell[ ], { TaggingRules, "ToolCall" } ], StandardForm ],
+                    Evaluator      -> "System",
+                    TrackedSymbols :> { }
+                ],
+                ImageSize -> Dynamic[
+                    FEPrivate`If[
+                        FEPrivate`Greater[ 0.9 * AbsoluteCurrentValue[ { WindowSize, 1 } ], 600 ],
+                        0.9 * AbsoluteCurrentValue[ { WindowSize, 1 } ],
+                        600
+                    ],
+                    Evaluator -> None
+                ]
+            ],
+            AppearanceElements -> None,
+            ImageSize          -> { Scaled[ 1 ], UpTo[ 400 ] },
+            Scrollbars         -> Automatic
+        ],
+        "Text", "RawToolCall",
+        Background -> None,
+        FontSize   -> 11
+    ],
+    Background   -> color @ "Gray100_10",
+    FrameMargins -> 10,
+    FrameStyle   -> None
+];
+
+
+(* The Interpreted tab shows the input (#3) and `output` (the result, #4): *)
+toolCallInterpretedView[ output_ ] := FrameBox[
+    GridBox[
+        {
+            { toolCallSectionHeader[ "\"INPUT\"" ] },
+            { toolCallSection @ toolCallContent[ #3 ] },
+            { toolCallSectionHeader[ "\"OUTPUT\"" ] },
+            { toolCallSection @ output }
+        },
+        DefaultBaseStyle -> "Column",
+        GridBoxAlignment -> { "Columns" -> { { Left } } },
+        GridBoxItemSize  -> { "Columns" -> { { Automatic } }, "Rows" -> { { Automatic } } }
+    ],
+    Background   -> color @ "Gray100_10",
+    BaseStyle    -> { Editable -> False },
+    FrameMargins -> 10,
+    FrameStyle   -> None
+];
+
+
+$toolCallResultView = Cell[
+    BoxData @ $toolCallWidePane,
+    "Text",
+    Background      -> None,
+    FrameBoxOptions -> { BaselinePosition -> Automatic },
+    LineBreakWithin -> Automatic,
+    PaneBoxOptions  -> { BaselinePosition -> Automatic }
+];
+
+
+$toolCallDivider = ItemBox[
+    TagBox[
+        ButtonBox[
+            "\"\"",
+            ButtonFunction :> (
+                FEPrivate`Set[ CurrentValue[ EvaluationCell[ ], { TaggingRules, "Open" } ], False ];
+                Null
+            ),
+            Appearance -> {
+                "Default" -> FrontEnd`FileName[ { "Chatbook" }, "VerticalDividerToolDefault.9.png" ],
+                "Hover"   -> FrontEnd`FileName[ { "Chatbook" }, "VerticalDividerToolHover.9.png" ],
+                "Pressed" -> FrontEnd`FileName[ { "Chatbook" }, "VerticalDividerToolPressed.9.png" ]
+            },
+            Evaluator -> None,
+            Method    -> "Preemptive"
+        ],
+        MouseAppearanceTag[ "LinkHand" ]
+    ],
+    ItemMargins -> { { 3.5, 0 }, { 0, 0 } }
+];
+
+
+$toolCallGridOptions = Sequence[
+    GridBoxAlignment -> { "Columns" -> { { Left } }, "Rows" -> { { Baseline } } },
+    AutoDelete       -> False,
+    GridBoxItemSize  -> { "Columns" -> { { Automatic } }, "Rows" -> { { Automatic } } },
+    BaselinePosition -> { 1, 1 },
+    BaseStyle        -> { ShowStringCharacters -> False }
+];
+
+
+(* A row has its own DynamicModule for its hover variable. The input and output (#3, #4) are outside of it: before the
+   front end evaluates a Dynamic in a DynamicModule that needs the main kernel (e.g. the buttons of a code block), it sends
+   the module's variables to the main kernel, and it waits for that even when the Dynamic updates asynchronously. *)
+toolCallHeader[ items_ ] := With[ { row = toolCallRow[ Typeset`hover$$, items ] },
+    DynamicModuleBox[
+        { Typeset`hover$$ = False },
+        row,
+        DynamicModuleValues :> { },
+        UnsavedVariables    :> { Typeset`hover$$ }
+    ]
+];
+
+
+(* The closed and open views of a tool call, with its `label`. The open view has the Raw and Interpreted tabs, where
+   `output` is the output section: *)
+toolCallClosedView[ label_ ] := GridBox[
+    { { toolCallHeader @ { toolCallChevron[ Typeset`hover$$, Right ], $toolCallIconPane, label } } },
+    $toolCallGridOptions
+];
+
+
+toolCallOpenView[ label_, output_ ] := GridBox[
+    {
+        {
+            toolCallHeader @ { toolCallChevron[ Typeset`hover$$, Down ], $toolCallIconPane, label },
+            "\[SpanFromLeft]"
+        },
+        {
+            $toolCallDivider,
+            TabViewBox[
+                { { 1, "\"Raw\"" -> $toolCallRawView }, { 2, "\"Interpreted\"" -> toolCallInterpretedView @ output } },
+                2,
+                ImageSize  -> Automatic,
+                LabelStyle -> { FontSize -> 12 }
+            ]
+        },
+        {
+            toolCallHeader @ {
+                toolCallChevron[ Typeset`hover$$, Up ],
+                DynamicBox[
+                    ToBoxes[ FEPrivate`FrontEndResource[ "ChatbookStrings", "FormattingHide" ], StandardForm ],
+                    Evaluator -> None
+                ]
+            },
+            "\[SpanFromLeft]"
+        }
+    },
+    $toolCallGridOptions,
+    GridBoxSpacings -> { "Columns" -> { { 0.6 } }, "Rows" -> { { 0.5 } } }
+];
+
+
+toolCallDisplayFunction[ closed_, open_ ] := Function @ Evaluate @ StyleBox[
+    PaneSelectorBox[
+        { False -> closed, True -> open },
+        $toolCallOpenQ,
+        BaselinePosition -> Baseline,
+        DefaultBaseStyle -> "OpenerView",
+        ImageMargins     -> 0,
+        ImageSize        -> Automatic
+    ],
+    Deployed     -> False,
+    StripOnInput -> False
+];
+
+
+Cell[
+    StyleData[ "ChatToolCall" ],
+    TemplateBoxOptions -> {
+        DisplayFunction -> toolCallDisplayFunction[
+            toolCallClosedView @ $toolCallFinishedLabel,
+            toolCallOpenView[ $toolCallFinishedLabel, $toolCallResultView ]
+        ]
+    }
+]
+
+
+(* :!CodeAnalysis::EndBlock:: *)
+
 
 
 (* ::Section::Closed:: *)

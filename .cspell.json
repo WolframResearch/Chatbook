@@ -1,11 +1,13 @@
 {
     "words": [
         "AIAPI",
+        "apriori",
         "Astley",
         "Astro",
         "Autoload",
         "Bezier",
         "Birdnardo",
+        "Chatbar",
         "Chatbook",
         "Checkmark",
         "Checkmarked",
@@ -60,6 +62,7 @@
         "moonshotai",
         "Mousedown",
         "mtext",
+        "Multimodal",
         "Nemotron",
         "NFKC",
         "noicon",
@@ -129,7 +132,8 @@
         "wolframresearch",
         "wolframscript",
         "wstp",
-        "wxfl"
+        "wxfl",
+        "xhigh"
     ],
     "ignoreRegExpList": [
         "\\:\\:[a-z]+", // message names

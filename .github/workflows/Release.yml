@@ -6,7 +6,7 @@ on:
     branches: [release/paclet]
 
 concurrency:
-  group: ${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 env:
@@ -23,7 +23,7 @@ jobs:
     timeout-minutes: 30
 
     container:
-      image: wolframresearch/wolframengine:14.3.0
+      image: wolframresearch/wolframengine:15.0.0
       options: --user root
 
     env:
@@ -38,10 +38,13 @@ jobs:
         apt-get update && apt-get install -y unzip
         mkdir -p Assets/Snippets/Streamable/Documentation
         mkdir -p Assets/Snippets/Streamable/ResourceSystem
-        curl -L -o /tmp/Documentation.zip "https://www.wolframcloud.com/obj/wolframai-content/StreamableSnippets/Documentation/14-3-0-11967661.zip"
-        curl -L -o /tmp/ResourceSystem.zip "https://www.wolframcloud.com/obj/wolframai-content/StreamableSnippets/ResourceSystem/1-0-0.zip"
+        mkdir -p Assets/Snippets/Streamable/Descriptions
+        curl -L -o /tmp/Documentation.zip "https://www.wolframcloud.com/obj/wolframai-content/StreamableSnippets/Documentation/15-0-0-13528852.zip"
+        curl -L -o /tmp/ResourceSystem.zip "https://www.wolframcloud.com/obj/wolframai-content/StreamableSnippets/ResourceSystem/1-1-0.zip"
+        curl -L -o /tmp/Descriptions.zip "https://www.wolframcloud.com/obj/wolframai-content/StreamableSnippets/Descriptions/1-0-0.zip"
         unzip -o /tmp/Documentation.zip -d Assets/Snippets/Streamable/Documentation
         unzip -o /tmp/ResourceSystem.zip -d Assets/Snippets/Streamable/ResourceSystem
+        unzip -o /tmp/Descriptions.zip -d Assets/Snippets/Streamable/Descriptions
 
     - name: Build
       run: wolframscript -f Scripts/BuildPaclet.wls --check=true --snippets=false
@@ -61,7 +64,7 @@ jobs:
     timeout-minutes: 30
 
     container:
-      image: wolframresearch/wolframengine:14.3.0
+      image: wolframresearch/wolframengine:15.0.0
       options: --user root
 
     env:
@@ -85,10 +88,13 @@ jobs:
         apt-get update && apt-get install -y unzip
         mkdir -p Assets/Snippets/Streamable/Documentation
         mkdir -p Assets/Snippets/Streamable/ResourceSystem
-        curl -L -o /tmp/Documentation.zip "https://www.wolframcloud.com/obj/wolframai-content/StreamableSnippets/Documentation/14-3-0-11967661.zip"
-        curl -L -o /tmp/ResourceSystem.zip "https://www.wolframcloud.com/obj/wolframai-content/StreamableSnippets/ResourceSystem/1-0-0.zip"
+        mkdir -p Assets/Snippets/Streamable/Descriptions
+        curl -L -o /tmp/Documentation.zip "https://www.wolframcloud.com/obj/wolframai-content/StreamableSnippets/Documentation/15-0-0-13528852.zip"
+        curl -L -o /tmp/ResourceSystem.zip "https://www.wolframcloud.com/obj/wolframai-content/StreamableSnippets/ResourceSystem/1-1-0.zip"
+        curl -L -o /tmp/Descriptions.zip "https://www.wolframcloud.com/obj/wolframai-content/StreamableSnippets/Descriptions/1-0-0.zip"
         unzip -o /tmp/Documentation.zip -d Assets/Snippets/Streamable/Documentation
         unzip -o /tmp/ResourceSystem.zip -d Assets/Snippets/Streamable/ResourceSystem
+        unzip -o /tmp/Descriptions.zip -d Assets/Snippets/Streamable/Descriptions
 
     - name: Build
       run: wolframscript -f Scripts/BuildPaclet.wls --check=false --snippets=false

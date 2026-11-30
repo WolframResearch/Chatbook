@@ -52,6 +52,7 @@ Many settings default to `Automatic`, meaning they are resolved at runtime based
 | `"Authentication"` | `Automatic` | Authentication method for the LLM service. |
 | `"EnableLLMServices"` | `Automatic` | Whether Chatbook uses the `LLMServices` framework for LLM communication. |
 | `"Multimodal"` | `Automatic` | Whether multimodal (image) input is supported, controlling whether graphics and images in notebook cells are encoded and included in messages sent to the LLM. |
+| `"RequestMethod"` | `Automatic` | Which API endpoint is used for chat requests: `"ChatCompletions"` or `"Responses"`. |
 
 See additional details in [Model and Service Settings](setting-groups/model-and-service.md).
 
@@ -66,6 +67,7 @@ See additional details in [Model and Service Settings](setting-groups/model-and-
 | `"MaxTokens"` | `Automatic` | Maximum number of tokens the LLM may generate in its response (output token limit). |
 | `"MaxContextTokens"` | `Automatic` | Maximum token capacity of the context window, used internally for token budgeting and context management. |
 | `"Reasoning"` | `Automatic` | Controls the reasoning/thinking effort level for models that support extended thinking. |
+| `"RefusalFallbackModel"` | `Automatic` | Name of the model that cybersecurity-related requests are retried on when they are refused by a model's safety classifiers, or `None` to disable the retry. |
 | `"StopTokens"` | `Automatic` | Stop sequences that signal the LLM to stop generating. |
 | `"TokenBudgetMultiplier"` | `Automatic` | Multiplier applied to `MaxContextTokens` to produce the working token budget for chat message construction. |
 
@@ -100,7 +102,8 @@ See additional details in [Chat Behavior Settings](setting-groups/chat-behavior.
 | `"Prompts"` | `{}` | A list of custom prompt strings to append to the system prompt. |
 | `"PromptGenerators"` | `Automatic` | List of prompt generators used to augment the conversation with additional context before sending messages to the LLM. |
 | `"PromptGeneratorsEnabled"` | `Automatic` | **Not yet implemented.** Intended to control which prompt generators are enabled. |
-| `"PromptGeneratorMessagePosition"` | `2` | Position in the message list where prompt generator messages are inserted. |
+| `"PromptCacheOptimization"` | `Automatic` | Whether to build requests so that earlier messages are sent unchanged and new information is only appended, which allows LLM providers to reuse cached prompt prefixes. `Automatic` resolves to `True`, except for some services and models. |
+| `"PromptGeneratorMessagePosition"` | `2` | Position in the message list where prompt generator messages are inserted. Ignored when `"PromptCacheOptimization"` is `True`. |
 | `"PromptGeneratorMessageRole"` | `"System"` | Message role assigned to prompt generator messages when they are inserted into the conversation. |
 | `"DiscourageExtraToolCalls"` | `Automatic` | Whether to include a base prompt component discouraging unnecessary tool calls. |
 
@@ -111,19 +114,20 @@ See additional details in [Prompting Settings](setting-groups/prompting.md).
 | Setting | Default | Description |
 | ------- | ------- | ----------- |
 | `"Tools"` | `Automatic` | Tool definitions available to the LLM, resolved as a list of `LLMTool` objects. |
+| `"Skills"` | `Automatic` | Agent skills available to the LLM, resolved as a list of `LLMSkill` objects. Skills are listed in the system prompt and loaded with the `ActivateSkill` tool. |
 | `"ToolsEnabled"` | `Automatic` | Whether tools are enabled for the current chat. |
 | `"ToolMethod"` | `Automatic` | Mechanism for tool calling (`"Service"`, `"Simple"`, `"Textual"`, `"JSON"`, or `Automatic`). |
 | `"HybridToolMethod"` | `Automatic` | Whether to combine service-level and prompt-based tool calling. |
 | `"ToolOptions"` | `$DefaultToolOptions` | Per-tool option overrides mapping tool names to option associations. |
 | `"ToolSelectionType"` | `<\|\|>` | Per-tool global override: `All` (always enabled), `None` (always disabled), or `Inherited` (per-persona). |
 | `"ToolCallFrequency"` | `Automatic` | How often the LLM should use tools (`Automatic` or a number between `0` and `1`). |
-| `"ToolCallRetryMessage"` | `Automatic` | Whether to append a retry-guidance system message after each tool response. |
+| `"ToolCallRetryMessage"` | `Automatic` | Whether to append a retry-guidance system message after each tool response (with `"PromptCacheOptimization"`, the guidance is in the system prompt instead). |
 | `"ToolExamplePrompt"` | `Automatic` | Tool example prompt included in the system prompt to demonstrate tool usage patterns. |
 | `"ToolCallExamplePromptStyle"` | `Automatic` | Template style for tool call examples in the system prompt. |
 | `"ToolResponseRole"` | `Automatic` | Message role assigned to tool response messages sent back to the LLM. |
 | `"ToolResponseStyle"` | `Automatic` | How tool response content is wrapped/formatted before being sent back to the LLM. |
 | `"SplitToolResponseMessages"` | `Automatic` | Whether to split tool responses into separate messages. |
-| `"MaxToolResponses"` | `5` | Maximum number of tool responses allowed per chat turn. |
+| `"MaxToolResponses"` | `5` | Maximum number of tool responses allowed per chat turn (at least 20 when the notebook tools are selected). |
 | `"SendToolResponse"` | `Automatic` | Whether to send tool responses back to the LLM for further processing. |
 | `"EndToken"` | `Automatic` | End-of-turn token that signals the LLM has finished its response. |
 
@@ -151,7 +155,7 @@ See additional details in [Formatting & Output Settings](setting-groups/formatti
 | Setting | Default | Description |
 | ------- | ------- | ----------- |
 | `"LLMEvaluator"` | `"CodeAssistant"` | The persona (LLM evaluator) to use, determining the system prompt, available tools, and other settings. |
-| `"PersonaFavorites"` | N/A | List of persona names marked as favorites, controlling persona selector menu ordering. |
+| `"PersonaFavorites"` | `$corePersonaNames` | List of persona names marked as favorites, controlling persona selector menu ordering. |
 | `"VisiblePersonas"` | `$corePersonaNames` | List of persona names controlling which personas appear in the persona selector UI. |
 | `"ChatDrivenNotebook"` | `False` | **Deprecated.** Whether the notebook operates in "chat-driven" mode. |
 | `"InitialChatCell"` | `True` | Whether to create an initial empty chat input cell when opening a new chat notebook. |
@@ -219,11 +223,11 @@ These are the fallback values from `$modelAutoSettings[Automatic, Automatic]` wh
 | `"EndToken"` | `"/end"` |
 | `"ExcludedBasePrompts"` | `{ParentList}` |
 | `"PresencePenalty"` | `0.1` |
+| `"PromptCacheOptimization"` | `True` |
 | `"ReplaceUnicodeCharacters"` | `False` |
 | `"ShowProgressText"` | `True` |
 | `"SplitToolResponseMessages"` | `False` |
 | `"Temperature"` | `0.7` |
-| `"ToolResponseRole"` | `"System"` |
 
 ### Non-Inherited Persona Values
 

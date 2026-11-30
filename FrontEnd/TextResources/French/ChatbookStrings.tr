@@ -5,6 +5,7 @@
 "OKButton" -> "Ok",
 "CancelButton" -> "Annuler",
 "DeleteButton" -> "Supprimer",
+"Retry" -> "R\[EAcute]essayer",
 "SaveChangesButton" -> "Enregistrer les modifications",
 "SendButton" -> "Envoyer",
 "URLButton" -> "URL",
@@ -73,10 +74,17 @@
 "FormattingToolUsing" -> "Utilisation de ",
 "FormattingToolUsed" -> "Utilisant ",
 "FormattingToolUsingLoading" -> "Utilisation de l\[CloseCurlyQuote]outil\[Ellipsis]",
+"FormattingToolCancelled" -> " annul\[EAcute]",
+"FormattingToolCancelledUnnamed" -> "Appel d\[CloseCurlyQuote]outil annul\[EAcute]",
+"FormattingToolUsingTemplate" -> "Utilisation de `1`",
+"FormattingToolUsedTemplate" -> "`1` utilis\[EAcute]",
+"FormattingToolCancelledTemplate" -> "`1` annul\[EAcute]",
 "FormattingThinkingActive" -> "En train de r\[EAcute]fl\[EAcute]chir\[Ellipsis]",
 "FormattingThinkingComplete" -> "A r\[EAcute]fl\[EAcute]chi pendant `time` secondes",
+"FormattingThinkingCompleteSingular" -> "A r\[EAcute]fl\[EAcute]chi pendant une seconde",
 "FormattingThinkingCompleteFallback" -> "R\[EAcute]flexion",
 "FormattingHide" -> "Cacher",
+"FormattingDiscardedMaterial" -> "Mat\[EAcute]riel rejet\[EAcute]",
 
 "InlineReferencesFieldHint" -> "Nom de l\[CloseCurlyQuote]invite",
 "InlineReferencesInsertLabel" -> "Ins\[EAcute]rer\[NonBreakingSpace]:",
@@ -104,9 +112,12 @@
 "PreferencesContentPersonasTab" -> "Personnages",
 "PreferencesContentServicesTab" -> "Services",
 "PreferencesContentToolsTab" -> "Outils",
+"PreferencesContentAllowAILabel" -> "Autoriser le syst\[EGrave]me Wolfram \[AGrave] acc\[EAcute]der \[AGrave] des services d\[CloseCurlyQuote]IA",
 "PreferencesContentEnableAssistanceLabel" -> "Activer l\[CloseCurlyQuote]assistance automatique",
 "PreferencesContentEnableAssistanceTooltip" -> "Si cette option est activ\[EAcute]e, des suggestions automatiques fournies par l\[CloseCurlyQuote]IA seront ajout\[EAcute]es en fonction des r\[EAcute]sultats de l\[CloseCurlyQuote]\[EAcute]valuation.",
 "PreferencesContentAIDisabledByAdmin" -> "Les fonctionnalit\[EAcute]s de l\[CloseCurlyQuote]IA ont \[EAcute]t\[EAcute] d\[EAcute]sactiv\[EAcute]es par un administrateur.",
+"PreferencesContentAIDisabledByUser" -> "Les fonctionnalit\[EAcute]s d\[CloseCurlyQuote]IA ont \[EAcute]t\[EAcute] d\[EAcute]sactiv\[EAcute]es.",
+"PreferencesContentAIDisabled" -> "Les fonctionnalit\[EAcute]s d\[CloseCurlyQuote]IA ont \[EAcute]t\[EAcute] d\[EAcute]sactiv\[EAcute]es. \[RightGuillemet]",
 "PreferencesContentAIDisabledLearnMore" -> "En savoir plus \[RightGuillemet]",
 "PreferencesContentPersonaLabel" -> "Personnage\[NonBreakingSpace]:",
 "PreferencesContentLLMServiceLabel" -> "Service LLM\[NonBreakingSpace]:",
@@ -166,6 +177,7 @@
 "ToolManagerTooltipNonDeletable1" -> "`name` est un outil int\[EAcute]gr\[EAcute] et ne peut pas \[EHat]tre supprim\[EAcute].",
 "ToolManagerTooltipNonDeletable2" -> "`name` est fourni par le personnage `persona` et ne peut pas \[EHat]tre supprim\[EAcute] s\[EAcute]par\[EAcute]ment.",
 "ToolManagerDeleteTool" -> "Supprimer l\[CloseCurlyQuote]outil",
+"ToolManagerToolsDisabled" -> "Les outils sont d\[EAcute]sactiv\[EAcute]s dans les param\[EGrave]tres de Chat actuels.",
 
 "UIInitializeChatbook" -> "Initialisation\[Ellipsis]",
 "UIEnableChatFeatures" -> "Activer les fonctions de chat de l\[CloseCurlyQuote]IA",
@@ -241,10 +253,9 @@
 "ChatbarOptionsMinimized" -> "R\[EAcute]duit",
 "ChatbarOptionsOff" -> "D\[EAcute]sactiv\[EAcute]",
 "ChatbarOptionsSignOut" -> "Se d\[EAcute]connecter",
-"ChatbarOptionsGettingData" -> "Retrieving user profile\[Ellipsis]",
+"ChatbarOptionsGettingData" -> "R\[EAcute]cup\[EAcute]ration du profil utilisateur\[Ellipsis]",
 
-"MenuItemShowNotebookAssistanceWindow" -> "AI Assistant Chat\[Ellipsis]",
-"MenuItemShowNotebookAssistanceInline" -> "AI Assistant for Selection",
+"MenuItemShowNotebookAssistanceWindow" -> "Chat AI Assistant\[Ellipsis]",
 "MenuItemShowContentSuggestions" -> "Suggestion de contenu par l\[CloseCurlyQuote]IA",
 
 "SidebarToolbarButtonTooltipHideSidebar" -> "Masquer l\[CloseCurlyQuote]assistant du notebook",
@@ -264,6 +275,7 @@
 "WorkspaceToolbarButtonTooltipOpenAsChatbook" -> "Ouvrir en tant que notebook de Chat",
 "WorkspaceSourcesOpenNotebooks" -> "Ouvrir les notebooks",
 "WorkspaceSourcesNoOpenNotebooks" -> "Aucun autre notebook n\[CloseCurlyQuote]est actuellement ouvert.",
+"WorkspaceHistoryNone" -> "Aucun historique de Chat",
 "WorkspaceHistoryPageTemplate" -> "Page `1` de `2`",
 "WorkspaceHistoryFirstPage" -> "Premi\[EGrave]re page",
 "WorkspaceHistoryPreviousPage" -> "Page pr\[EAcute]c\[EAcute]dente",
@@ -271,6 +283,7 @@
 "WorkspaceHistoryLastPage" -> "Derni\[EGrave]re page",
 "WorkspaceHistoryTitle" -> "Historique",
 "WorkspaceHistoryFieldHint" -> "Recherche",
+"WorkspaceHistoryLoadFailed" -> "Ce Chat n\[CloseCurlyQuote]a pas pu \[EHat]tre charg\[EAcute].",
 
 "WorkspaceOutputRaftCopyAsTooltip" -> "Copier la r\[EAcute]ponse dans le presse\[Hyphen]papiers\[Ellipsis]",
 "WorkspaceOutputRaftCopyAs" -> "Copier la r\[EAcute]ponse en tant que\[Ellipsis]",
@@ -291,9 +304,6 @@
 "WorkspaceFocusIndicatorMenuTooltip" -> "Choisissez un notebook sur lequel vous vous concentrerez pour obtenir un contexte suppl\[EAcute]mentaire.",
 "WorkspaceFocusIndicatorMenuAutomatic" -> "Choisir automatiquement",
 
-"InlineChatButtonTooltipClose" -> "Fermer",
-"InlineChatButtonTooltipViewNotebookAssist" -> "Voir dans le chat de l\[CloseCurlyQuote]assistant du notebook",
-
 "NotebookAssistanceInputGettingStarted" -> "Aide\[Hyphen]moi \[AGrave] d\[EAcute]marrer",
 "NotebookAssistanceInputErrorMessage" -> "Qu\[CloseCurlyQuote]est\[Hyphen]ce qui n\[CloseCurlyQuote]a pas fonctionn\[EAcute]\[NonBreakingSpace]?",
 
@@ -305,7 +315,11 @@
 "ProgressTextWaitingForResponse" -> "Attente||R\[EAcute]ception||\[CapitalEAcute]coute||Maintien||Traitement||V\[EAcute]rification",
 "ProgressTextGeneratingSuggestions" -> "G\[EAcute]n\[EAcute]ration de suggestions",
 "ProgressTextDownloadingSnippet" -> "T\[EAcute]l\[EAcute]chargement de l\[CloseCurlyQuote]extrait de documentation `1`",
-"ProgressTextDownloadingSnippets" -> "T\[EAcute]l\[EAcute]chargement des extraits de la documentation `1`"
+"ProgressTextDownloadingSnippets" -> "T\[EAcute]l\[EAcute]chargement des extraits de la documentation `1`",
+"DownloadRedownloadPrompt" -> "Certains fichiers install\[EAcute]s localement semblent \[EHat]tre incomplets ou corrompus :\n\n`1`\n\nSouhaitez\[Hyphen]vous les t\[EAcute]l\[EAcute]charger \[AGrave] nouveau ?",
+"DownloadRetryPrompt" -> "Le t\[EAcute]l\[EAcute]chargement de certaines ressources de recherche s\[EAcute]mantique ne s\[CloseCurlyQuote]est pas termin\[EAcute]. Souhaitez\[Hyphen]vous r\[EAcute]essayer ?",
+"ProgressTextDownloadingSearchIndices" -> "T\[EAcute]l\[EAcute]chargement des indices de recherche s\[EAcute]mantique\[Ellipsis]",
+"ProgressTextUnpackingFiles" -> "D\[EAcute]compression des fichiers\[Ellipsis]"
 }
 @|
 @|

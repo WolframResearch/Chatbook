@@ -19,7 +19,6 @@ Needs[ "Wolfram`Chatbook`UI`"               ];
 (*Configuration*)
 $preferencesWidth        = 640;
 $cloudPreferencesHeight  = 415;
-$cloudEvaluationNotebook = None;
 
 $preferencesPages = { "Services", "Notebooks", "Personas", "Tools" };
 $$preferencesPage = Alternatives @@ $preferencesPages;
@@ -43,10 +42,14 @@ $displayedPreferencesPages := $preferencesPages;
 createPreferencesContent // beginDefinition;
 
 createPreferencesContent[ ] := Enclose[
-    Module[ { tabs, tabView, reset },
+    Module[ { tabs, tabView, reset, allowAICheckbox },
         (* Retrieve the dynamic content for each preferences tab, confirming that it matches the expected types: *)
-        DynamicModule[ { tab, dmPrefCache, default, service, model, state, serviceSelector = $loadingPopupMenu, modelNameSelector = $loadingPopupMenu },
-            
+        allowAICheckbox = If[ sufficientVersionQ[ 16.0 ], Pane[ allowAISettings[ ], FrameMargins -> { { 10, 10 }, { 0, 0 } } ], Nothing ];
+
+        (* buildID makes each rebuild's boxes unique, so the front end replaces the DynamicModule and runs its
+           Initialization again instead of keeping the old instance with stale service and model values: *)
+        DynamicModule[ { buildID = CreateUUID[ ], tab, dmPrefCache, default, service, model, state, serviceSelector = $loadingPopupMenu, modelNameSelector = $loadingPopupMenu },
+
             tabs = createTabViewTabs[ $displayedPreferencesPages, dmPrefCache, default, service, model, state, serviceSelector, modelNameSelector ];
 
             (* Create a TabView for the preferences content, with the tab state stored in the FE's private options: *)
@@ -67,6 +70,7 @@ createPreferencesContent[ ] := Enclose[
             makeScrollableInCloud @ Grid[
                 {
                     $verticalSpacer,
+                    If[ allowAICheckbox === Nothing, Nothing, { allowAICheckbox, SpanFromLeft } ],
                     { tabView, "" },
                     $verticalSpacer,
                     { reset, SpanFromLeft },
@@ -75,24 +79,28 @@ createPreferencesContent[ ] := Enclose[
                 Alignment  -> Left,
                 BaseStyle  -> "defaultGrid",  (* Defined in the SystemDialog stylesheet *)
                 AutoDelete -> False,
-                FrameStyle -> { AbsoluteThickness[ 1 ], color @ "PreferencesContentFrame" },
-                Dividers   -> { False, { 4 -> True } },
+                FrameStyle -> { AbsoluteThickness[ 1 ], color @ "Gray90_33" },
+                Dividers   -> { False, { If[ allowAICheckbox === Nothing, 4, 5 ] -> True } },
                 Spacings   -> { 0, 0.7 }
             ],
 
             Initialization   :> (
                 dmPrefCache = CurrentChatSettings[ $FrontEnd ];
                 tab = Lookup[ dmPrefCache, "CurrentPreferencesTab", "Services", Replace[ #, $$unspecified -> "Services" ]& ];
-                
+
                 default = Lookup[ dmPrefCache, "Model" ];
                 service = ConfirmBy[ extractServiceName @ default, StringQ, "ServiceName" ];
                 model   = ConfirmMatch[ extractModelName @ default, _String | Automatic, "ModelName" ];
                 state   = If[ modelListCachedQ @ service, "Loaded", "Loading" ];
-                
+
                 serviceSelector = makeServiceSelector[
                     <|
                         $availableServices,
-                        "LLMKit" -> <| "Service" -> "Wolfram AI Access", "Icon" -> chatbookExpression["llmkit-dialog-sm"] |>
+                        "LLMKit" -> <|
+                            "Service" -> "Wolfram AI Access",
+                            (* CLOUD-27832: ImageSizeAction doesn't work, so resize Graphics before displaying it. This change does not affect Desktop. *)
+                            "Icon" -> Replace[ chatbookExpression[ "llmkit-dialog-sm" ], RawBoxes[ a_[ b___, ImageSize -> _, c___ ] ] :> RawBoxes[ a[ b, ImageSize -> { 21, 21 }, c ] ] ]
+                        |>
                     |>,
                     dmPrefCache, service, model, modelNameSelector, state ];
 
@@ -101,8 +109,13 @@ createPreferencesContent[ ] := Enclose[
                 state = "Loaded";
             ),
             SynchronousInitialization -> False,
-            UnsavedVariables          :> { state },
-            Deinitialization          :> (CurrentChatSettings[ $FrontEnd, "CurrentPreferencesTab" ] = tab)
+            UnsavedVariables          :> { buildID, state },
+            (* tab is unset if the content is replaced before its asynchronous Initialization has run: *)
+            Deinitialization          :> If[
+                MatchQ[ tab, $$preferencesPage ] &&
+                    tab =!= Replace[ CurrentChatSettings[ $FrontEnd, "CurrentPreferencesTab" ], $$unspecified -> "Services" ],
+                CurrentChatSettings[ $FrontEnd, "CurrentPreferencesTab" ] = tab
+            ]
 
         ]
     ],
@@ -126,6 +139,58 @@ makeScrollableInCloud[ expr_ ] :=
     Pane @ expr;
 
 makeScrollableInCloud // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*allowAISettings*)
+
+allowAISettings // beginDefinition;
+
+allowAISettings[ ] :=
+    highlightControl[
+        prefsCheckbox[
+            Function[ setAllowExternalLLMConnectivity @ TrueQ @ # ],
+            tr[ "PreferencesContentAllowAILabel" ],
+            Hold @ allowExternalLLMConnectivityQ[ ]
+        ],
+        "Services",
+        "AllowAI"
+    ];
+
+allowAISettings // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*AllowExternalLLMConnectivity*)
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*setAllowExternalLLMConnectivity*)
+setAllowExternalLLMConnectivity // beginDefinition;
+
+setAllowExternalLLMConnectivity[ value: True|False ] := (
+    CurrentValue[ $FrontEnd, "AllowExternalLLMConnectivity" ] = value;
+    (* The front end would also update the kernel, but only after this evaluation finishes: *)
+    setKernelAllowExternalLLMConnectivity @ value;
+    updateDynamics[ "Preferences" ];
+    value
+);
+
+setAllowExternalLLMConnectivity // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*setKernelAllowExternalLLMConnectivity*)
+setKernelAllowExternalLLMConnectivity // beginDefinition;
+
+setKernelAllowExternalLLMConnectivity[ value: True|False ] :=
+    With[ { protected = MemberQ[ Attributes @ System`$AllowExternalLLMConnectivity, Protected ] },
+        Unprotect @ System`$AllowExternalLLMConnectivity;
+        System`$AllowExternalLLMConnectivity = value;
+        If[ protected, Protect @ System`$AllowExternalLLMConnectivity ];
+        value
+    ];
+
+setKernelAllowExternalLLMConnectivity // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
@@ -183,7 +248,7 @@ preferencesContent // endDefinition;
 
 disabledAIOverlayBanner // beginDefinition;
 
-disabledAIOverlayBanner[ ] :=
+disabledAIOverlayBanner[ "Admin" ] :=
 Framed[
     Grid[
         { {
@@ -197,13 +262,13 @@ Framed[
                                 tr @ "PreferencesContentAIDisabledLearnMore",
                                 FontColor ->
                                     Dynamic[ If[ CurrentValue[ "MouseOver" ], #1, #2 ] ]&[
-                                        color @ "PreferencesContentLLMSignInButtonFontHover",
-                                        color @ "PreferencesContentLLMSignInButtonFont"
+                                        color @ "Blue_55B1D8_5BA6C8",
+                                        color @ "Blue_008AC5_3FB9F9"
                                     ],
                                 FontSize  -> 13,
                                 FontSlant -> Italic
                             ],
-                            Beep[ ], (* FIXME *)
+                            SystemOpen @ "https://wolfr.am/AIAccessDisabled",
                             Appearance -> "Suppressed",
                             ImageSize  -> Automatic
                         ]
@@ -218,6 +283,25 @@ Framed[
         Spacings  -> { 1.0, 0 }
     ],
     Alignment      -> { Left, Top },
+    Background     -> color @ "Gray100_10",
+    FrameMargins   -> 14,
+    FrameStyle     -> LightDarkSwitched @ RGBColor["#EBEBEB"],
+    ImageMargins   -> { { 0, 0 }, { 10, 0 } },
+    ImageSize      -> Scaled[ 1 ],
+    RoundingRadius -> 8
+];
+
+disabledAIOverlayBanner[ "User" ] :=
+Framed[
+    Grid[
+        { {
+            chatbookExpression[ "DisabledByAdmin" ], (* same icon as admin *)
+            Style[ tr @ "PreferencesContentAIDisabledByUser", FontSize -> 14 ]
+        } },
+        Alignment -> { Left, Center },
+        Spacings  -> { 1.0, 0 }
+    ],
+    Alignment      -> { Left, Top },
     Background     -> LightDarkSwitched @ GrayLevel[ 1 ],
     FrameMargins   -> 14,
     FrameStyle     -> LightDarkSwitched @ RGBColor["#EBEBEB"],
@@ -227,6 +311,43 @@ Framed[
 ];
 
 disabledAIOverlayBanner // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*localAIOnly*)
+
+localAIOnly // beginDefinition;
+
+localAIOnly[ ] := Which[
+    (* if disabled via license *)
+    Lookup[
+        First[ Select[ CurrentValue[ "ActivationInformation" ], #Status === "Active"& ], <| |> ],
+        "Features",
+        True, (* i.e. there's no active license, in which case I don't know how you got here *)
+        !MemberQ[ #, "LLMSupport" ]&
+    ],
+        { True, "Admin" },
+
+    (* if disabled via ERP *)
+    Lookup[
+        Lookup[ CurrentValue[ "WolframAccountInformation" ], "ServerMetadata", <| |>, Replace[ #, Except[ _Association?AssociationQ ] -> <| |> ]& ],
+        "LLMFeaturesPermitted",
+        False,
+        # === False&
+    ],
+        { True, "Admin" },
+
+    (* if disabled via Preferences checkbox. Don't read CurrentValue[ $FrontEnd, "AllowExternalLLMConnectivity" ] here:
+       this runs while building the preferences content, and that read makes the content rebuild whenever any
+       $FrontEnd option changes. *)
+    ! allowExternalLLMConnectivityQ[ ],
+        { True, "User" },
+
+    True,
+        { False, "Unused" }
+];
+
+localAIOnly // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
@@ -270,35 +391,11 @@ If[ $preferencesContentEnabledQ,
     Pros: easier to implement; does not push down reset button
     Cons: Enabled -> False does not disable all mouse-hover elements (e.g. tooltips, also can delete installed personas) *)
 
-localAIOnly[ ] := Which[
-    (* if disabled via license *)
-    Lookup[
-        First[ Select[ CurrentValue[ "ActivationInformation" ], #Status === "Active"& ], <| |> ],
-        "Features",
-        True, (* i.e. there's no active license, in which case I don't know how you got here *)
-        !MemberQ[ #, "LLMSupport" ]&
-    ],
-        True,
-    
-    (* if disabled via ERP *)
-    Lookup[
-        Lookup[ CurrentValue[ "WolframAccountInformation" ], "ServerMetadata", <| |>, Replace[ #, Except[ _Association?AssociationQ ] -> <| |> ]& ],
-        "LLMFeaturesPermitted",
-        False,
-        # === False&
-    ],
-        True,
-
-    True,
-        False
-];
-
-
-disabledAIOverlay[ content_, localAIOnlyQ_ ] :=
+disabledAIOverlay[ content_, { localAIOnlyQ_, type_String } ] :=
 If[ TrueQ @ localAIOnlyQ, (* Cloud may not be aware of new licence bit *)
     Grid[
         {
-            { disabledAIOverlayBanner[ ] },
+            { disabledAIOverlayBanner @ type },
             {
                  (* "controlText" isn't a 1-to-1 match with the enabled state, but it's close *)
                 RawBoxes @ Cell[ BoxData @ ToBoxes @
@@ -336,7 +433,7 @@ Attributes[ notebookSettingsPanel ] = { HoldAll };
 notebookSettingsPanel[ dmPrefCache_, default_, service_, model_, state_, serviceSelector_, modelNameSelector_ ] :=
     DynamicModule[
         (* Display a progress indicator until content is loaded via initialization: *)
-        { display = ProgressIndicator[ Appearance -> { "Percolate", color @ "PreferencesContentProgressIndicator" } ] },
+        { display = ProgressIndicator[ Appearance -> { "Percolate", color @ "Gray85_39" } ] },
         Dynamic @ display,
         (* createNotebookSettingsPanel is called to initialize the content of the panel: *)
         Initialization :> (display = disabledAIOverlay[
@@ -427,7 +524,7 @@ createNotebookSettingsPanel[ dmPrefCache_, default_, service_, model_, state_, s
             Spacings  -> { 0, 0.7 }
         ];
 
-        
+
         Pane[
             content,
             FrameMargins -> { { 8, 8 }, { 13, 13 } },
@@ -510,7 +607,7 @@ makePersonaSelector0[ Dynamic[ dmPrefCache_ ], personas: { (_String -> _).. } ] 
                 Function[ dmPrefCache[ "LLMEvaluator" ] = CurrentChatSettings[ $FrontEnd, "LLMEvaluator" ] = # ],
                 personas,
                 Hold @ Lookup[ dmPrefCache, "LLMEvaluator" ],
-                MenuStyle -> { "controlText", FontColor -> color @ "PreferencesContentFont_2" }
+                MenuStyle -> { "controlText", FontColor -> color @ "Gray0_100" }
             ]
         },
         "Notebooks",
@@ -554,7 +651,11 @@ makeModelSelector0[ type_String, dmPrefCache_, default_, service_, model_, state
             type,
             <|
                 $availableServices,
-                "LLMKit" -> <| "Service" -> "Wolfram AI Access", "Icon" -> chatbookExpression["llmkit-dialog-sm"] |>
+                "LLMKit" -> <|
+                    "Service" -> "Wolfram AI Access",
+                    (* CLOUD-27832: ImageSizeAction doesn't work, so resize Graphics before displaying it. This change does not affect Desktop. *)
+                    "Icon" -> Replace[ chatbookExpression[ "llmkit-dialog-sm" ], RawBoxes[ a_[ b___, ImageSize -> _, c___ ] ] :> RawBoxes[ a[ b, ImageSize -> { 21, 21 }, c ] ] ]
+                |>
             |>
         },
         dmPrefCache, default, service, model, state, serviceSelector, modelNameSelector
@@ -609,22 +710,55 @@ makeServiceSelector // beginDefinition;
 
 Attributes[ makeServiceSelector ] = { HoldRest };
 
+(* The PopupMenu setter is a synchronous preemptive evaluation that blocks the front end, so it only makes cheap
+   assignments. The model list download and settings writes happen in the asynchronous DynamicWrapper instead. *)
 makeServiceSelector[ services_, dmPrefCache_, service_, model_, modelNameSelector_, state_ ] :=
-    PopupMenu[
-        Dynamic[
-            extractServiceName @ Lookup[ dmPrefCache, "Model" ],
-            Function[ serviceSelectCallback[ #, dmPrefCache, service, model, modelNameSelector, state ] ]
-        ],
-        (* ensure LLMKit is first in the popup followed by a delimiter *)
-        Replace[
-            KeyValueMap[
-                popupValue[ #1, #2[ "Service" ], #2[ "Icon" ] ] &,
-                DeleteCases[ services, KeyValuePattern[ "Hidden" -> True ] ]
+    DynamicModule[ { pending = None },
+        DynamicWrapper[
+            PopupMenu[
+                Dynamic[
+                    Replace[ pending, Except[ _String ] :> extractServiceName @ Lookup[ dmPrefCache, "Model" ] ],
+                    Function[ serviceSelectSetter[ #, service, state, pending ] ],
+                    TrackedSymbols :> { pending, dmPrefCache }
+                ],
+                (* ensure LLMKit is first in the popup followed by a delimiter *)
+                Replace[
+                    KeyValueMap[
+                        popupValue[ #1, #2[ "Service" ], #2[ "Icon" ] ] &,
+                        DeleteCases[ services, KeyValuePattern[ "Hidden" -> True ] ]
+                    ],
+                    { a___, b:("LLMKit" -> _), c___ } :> { b, Delimiter, a, c } ]
             ],
-            { a___, b:("LLMKit" -> _), c___ } :> { b, Delimiter, a, c } ]
+            (* Each evaluation handles at most one selection. Only the setter sets pending to a string, so a new pass
+               needs a new user selection. If the user picks a different service while this one is loading, pending
+               is left as is: the change to the tracked symbol makes the front end evaluate this again for it. *)
+            If[ StringQ @ pending,
+                With[ { selected = pending },
+                    serviceSelectCallback[ selected, dmPrefCache, service, model, modelNameSelector, state ];
+                    If[ pending === selected, pending = None ]
+                ]
+            ],
+            SynchronousUpdating -> False,
+            TrackedSymbols      :> { pending }
+        ]
     ];
 
 makeServiceSelector // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsubsubsection::Closed:: *)
+(*serviceSelectSetter*)
+serviceSelectSetter // beginDefinition;
+
+Attributes[ serviceSelectSetter ] = { HoldRest };
+
+serviceSelectSetter[ selected_String, service_, state_, pending_ ] := catchAlways[
+    service = selected;
+    If[ ! modelListCachedQ @ selected, state = "Loading" ];
+    pending = selected;
+];
+
+serviceSelectSetter // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsubsubsection::Closed:: *)
@@ -665,7 +799,7 @@ makeModelNameSelector // beginDefinition;
 Attributes[ makeModelNameSelector ] = { HoldAll };
 
 makeModelNameSelector[ dmPrefCache_, service_, model_, modelNameSelector_, state_ ] := Enclose[
-    Catch @ Module[ { models, current, default, fallback },
+    Catch @ Module[ { models, current, items },
 
         ensureServiceName[ service, Dynamic @ dmPrefCache ];
         ConfirmAssert[ StringQ @ service, "ServiceName" ];
@@ -705,22 +839,28 @@ makeModelNameSelector[ dmPrefCache_, service_, model_, modelNameSelector_, state
             ]
         ];
 
-        current  = extractModelName @ CurrentChatSettings[ $FrontEnd, "Model" ];
-        default  = ConfirmBy[ getServiceDefaultModel[ Dynamic @ dmPrefCache, service ], StringQ, "DefaultName" ];
-        fallback = <| "Service" -> service, "Name" -> default |>;
+        (* Building the selector must never write settings, so a stored model name that the service doesn't list
+           (fine-tuned, custom endpoint, set in code) is shown as an extra entry instead of being replaced: *)
+        current = extractModelName @ Lookup[ dmPrefCache, "Model" ];
+        items   = Block[ { $noIcons = TrueQ @ $cloudNotebooks },
+            Map[ popupValue[ #[ "Name" ], #[ "DisplayName" ], #[ "Icon" ] ] &, models ]
+        ];
 
-        If[ ! MemberQ[ models, KeyValuePattern[ "Name" -> current ] ],
-            dmPrefCache[ "Model" ] = CurrentChatSettings[ $FrontEnd, "Model" ] = fallback
+        Which[
+            StringQ @ current && ! MemberQ[ models, KeyValuePattern[ "Name" -> current ] ],
+                items = Join[ { popupValue @ current, Delimiter }, items ],
+            ! StringQ @ current,
+                items = Join[ { Automatic -> tr[ "Automatic" ], Delimiter }, items ]
         ];
 
         PopupMenu[
             Dynamic[
                 extractModelName @ Lookup[ dmPrefCache, "Model" ],
-                Function[ modelSelectCallback[ #, dmPrefCache, service, model ] ]
+                Function[
+                    If[ StringQ @ #, modelSelectCallback[ #, dmPrefCache, service, model ] ]
+                ]
             ],
-            Block[ { $noIcons = TrueQ @ $cloudNotebooks },
-                Map[ popupValue[ #[ "Name" ], #[ "DisplayName" ], #[ "Icon" ] ] &, models ]
-            ],
+            items,
             ImageSize -> Automatic
         ]
     ],
@@ -767,10 +907,13 @@ serviceConnectButton[
             Quiet[
                 Wolfram`LLMFunctions`APIs`Common`ConnectToService @ service
             ],
-            _ServiceObject :>
+            _ServiceObject :> (
+                (* The service was just connected, so a recently cached failure no longer applies: *)
+                clearNoModelListCache @ service;
                 If[ ListQ @ getServiceModelList @ service,
                     serviceSelectCallback[ service, dmPrefCache, service, model, modelNameSelector, state ]
                 ]
+            )
         ],
         Method -> "Queued"
     ];
@@ -798,7 +941,7 @@ modelSelectCallback[ selected_String(* The value chosen via PopupMenu *), dmPref
     (* Remember the selected model for the given service, so it will be automatically chosen
        when choosing this service again: *)
     dmPrefCache[ "ServiceDefaultModel" ] = CurrentChatSettings[ $FrontEnd, "ServiceDefaultModel" ] = Append[
-        Lookup[ dmPrefCache, "ServiceDefaultModel" ],
+        Replace[ Lookup[ dmPrefCache, "ServiceDefaultModel" ], Except[ _? AssociationQ ] :> <| |> ],
         service -> model
     ];
     ,
@@ -909,7 +1052,7 @@ makeInstructionsContent[ Dynamic[ dmPrefCache_ ] ] :=
                             BaseStyle        -> {
                                 "controlText",
                                 AutoSpacing -> False,
-                                FontColor   -> color @ "PreferencesContentFont_2",
+                                FontColor   -> color @ "Gray0_100",
                                 FontSize    -> 13
                             }
                         ],
@@ -947,7 +1090,8 @@ makeInstructionsContent[ Dynamic[ dmPrefCache_ ] ] :=
                     Dynamic @ modified,
                     ImageSize -> Automatic
                 ]
-            }
+            },
+            BaseStyle -> { LineIndent -> 0, LinebreakAdjustments -> { 1, 10, 1, 0, 10 } }
         ]
     ];
 
@@ -1095,7 +1239,7 @@ makeMultimodalMenu[ Dynamic[ dmPrefCache_ ] ] := highlightControl[
     Grid[
         {
             {
-                Style[ tr[ "PreferencesContentEnableMultimodalLabel" ], "leadinText", FontColor -> color @ "PreferencesContentFont_2" ],
+                Style[ tr[ "PreferencesContentEnableMultimodalLabel" ], "leadinText", FontColor -> color @ "Gray0_100" ],
                 prefsPopupMenu[
                     Function[ dmPrefCache[ "Multimodal" ] = CurrentChatSettings[ $FrontEnd, "Multimodal" ] = # ],
                     {
@@ -1104,7 +1248,7 @@ makeMultimodalMenu[ Dynamic[ dmPrefCache_ ] ] := highlightControl[
                         False     -> tr[ "EnabledNever"   ]
                     },
                     Hold @ Replace[ Lookup[ dmPrefCache, "Multimodal" ], Except[ Automatic|True|False ] -> Automatic ],
-                    MenuStyle -> { "controlText", FontColor -> color @ "PreferencesContentFont_2" }
+                    MenuStyle -> { "controlText", FontColor -> color @ "Gray0_100" }
                 ]
             }
         },
@@ -1126,7 +1270,7 @@ makeToolsEnabledMenu[ Dynamic[ dmPrefCache_ ] ] := highlightControl[
     Grid[
         {
             {
-                Style[ tr[ "PreferencesContentEnableTools" ], "leadinText", FontColor -> color @ "PreferencesContentFont_2" ],
+                Style[ tr[ "PreferencesContentEnableTools" ], "leadinText", FontColor -> color @ "Gray0_100" ],
                 prefsPopupMenu[
                     Function[ dmPrefCache[ "ToolsEnabled" ] = CurrentChatSettings[ $FrontEnd, "ToolsEnabled" ] = # ],
                     {
@@ -1135,7 +1279,7 @@ makeToolsEnabledMenu[ Dynamic[ dmPrefCache_ ] ] := highlightControl[
                         False     -> tr[ "EnabledNever"   ]
                     },
                     Hold @ Replace[ Lookup[ dmPrefCache, "ToolsEnabled" ], Except[ Automatic|True|False ] -> Automatic ],
-                    MenuStyle -> { "controlText", FontColor -> color @ "PreferencesContentFont_2" }
+                    MenuStyle -> { "controlText", FontColor -> color @ "Gray0_100" }
                 ]
             }
         },
@@ -1159,7 +1303,7 @@ makeToolCallFrequencySelector[ Dynamic[ dmPrefCache_ ] ] := highlightControl[
         Grid[
             {
                 {
-                    Style[ tr[ "PreferencesContentToolCallFrequency" ], "leadinText", FontColor -> color @ "PreferencesContentFont_2" ],
+                    Style[ tr[ "PreferencesContentToolCallFrequency" ], "leadinText", FontColor -> color @ "Gray0_100" ],
                     PopupMenu[
                         Dynamic[
                             type,
@@ -1178,7 +1322,7 @@ makeToolCallFrequencySelector[ Dynamic[ dmPrefCache_ ] ] := highlightControl[
                             Automatic -> tr[ "Automatic" ],
                             "Custom"  -> tr[ "Custom"    ]
                         },
-                        MenuStyle -> { "controlText", FontColor -> color @ "PreferencesContentFont_2" }
+                        MenuStyle -> { "controlText", FontColor -> color @ "Gray0_100" }
                     ],
                     PaneSelector[
                         {
@@ -1216,7 +1360,7 @@ makeToolCallFrequencySelector[ Dynamic[ dmPrefCache_ ] ] := highlightControl[
             BaselinePosition -> 1,
             Spacings         -> 0.5
         ],
-        Initialization :> 
+        Initialization :>
             With[ { val = Lookup[ dmPrefCache, "ToolCallFrequency" ] },
                 type      = If[ NumberQ @ val, "Custom", Automatic ];
                 frequency = If[ NumberQ @ val, val, 0.5 ];
@@ -1323,16 +1467,16 @@ servicesSettingsPanel0[ dmPrefCache_, default_, service_, model_, state_, servic
                         Dynamic[ RawBoxes[ FEPrivate`FrontEndResource[ "FEBitmaps", "ProductSelectorInfo" ][ #2, 14 ] ] ],
                         Dynamic[ RawBoxes[ FEPrivate`FrontEndResource[ "FEBitmaps", "ProductSelectorInfo" ][ #3, 14 ] ] ]
                     ]&[
-                        color @ "PreferencesContentServicesNAInfoIcon",
-                        color @ "PreferencesContentServicesNAInfoIconHover",
-                        color @ "PreferencesContentServicesNAInfoIconPressed"
+                        color @ "Gray54_71",
+                        LightDarkSwitched[ GrayLevel[ 0.692 ], GrayLevel[ 0.5671 ] ],
+                        color @ "Gray35_86"
                     ],
                     Pane[ tr[ "PreferencesContentLLMKitLearnMoreTooltip" ], ImageSize -> UpTo[ 274 ] ],
                     TooltipStyle -> {
-                        Background       -> color @ "PreferencesContentServicesNAInfoTooltipBackground",
-                        CellFrameColor   -> color @ "PreferencesContentServicesNAInfoTooltipFrame",
+                        Background       -> color @ "Gray94_20",
+                        CellFrameColor   -> LightDarkSwitched[ GrayLevel[ 0.8196 ], GrayLevel[ 0.4265 ] ],
                         CellFrameMargins -> 5,
-                        FontColor        -> color @ "PreferencesContentFont_1",
+                        FontColor        -> color @ "Gray20_94",
                         FontFamily       -> "Roboto",
                         FontSize         -> 11 } ],
                 Wolfram`LLMFunctions`Common`OpenLLMKitURL @ "Learn",
@@ -1364,17 +1508,42 @@ servicesSettingsPanel0 // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
+(*getServiceData*)
+getServiceData // beginDefinition;
+
+(* This check can't be a condition on its own definition, since a definition without arguments always comes first: *)
+getServiceData[ ] := If[ llmRequestsAllowedQ[ ], getServiceData0[ ], $Failed ];
+
+getServiceData // endDefinition;
+
+
+getServiceData0 // beginDefinition;
+
+getServiceData0[ ] := With[
+    { rawData = Quiet[ ServiceExecute[ "LLMKit", "RawAccess", ProgressReporting -> False ], ServiceExecute::extllm ] },
+    If[ AssociationQ @ rawData && Lookup[ rawData, "data", False, AssociationQ ],
+        rawData[ "data" ]
+        ,
+        $Failed
+    ]
+]
+
+getServiceData0 // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
 (*makeLLMPanel*)
 makeLLMPanel // beginDefinition;
 
 (* :!CodeAnalysis::BeginBlock:: *)
 (* :!CodeAnalysis::Disable::NoVariables::DynamicModule:: *)
 makeLLMPanel[ ] :=
-    Module[ { subscribeButton, username, signInButton, manageButton, upgradeToProOrResearchButton, upgradeToResearchButton },
+Module[ { retryButton, subscribeButton, username, signInButton, manageButton, upgradeToProOrResearchButton, upgradeToResearchButton },
+    DynamicModule[ { Typeset`cachedUserData = None, Typeset`subscriptionLevel = None },
         subscribeButton =
             Button[
                 redDialogButtonLabel[ tr[ "PreferencesContentLLMKitSubscribeButton" ], FrameMargins -> { { 17, 17 }, { 7, 7 } } ],
-                Wolfram`LLMFunctions`Common`OpenLLMKitURL @ "Buy",
+                If[ AssociationQ @ Typeset`cachedUserData, SystemOpen @ Lookup[ Typeset`cachedUserData, "buyNowUrl", "https://www.wolfram.com/notebook-assistant-llm-kit#pricing" ], Beep[ ] ],
                 Appearance       -> "Suppressed",
                 BaseStyle        -> "DialogTextCommon",
                 BaselinePosition -> Baseline,
@@ -1389,13 +1558,13 @@ makeLLMPanel[ ] :=
                         Grid[
                             { {
                                 RawBoxes[ DynamicBox[ FEPrivate`FrontEndResource[ "FEBitmaps", "GenericUserIcon" ][ # ] ] ]&[
-                                    color @ "PreferencesContentFont_1"
+                                    color @ "Gray20_94"
                                 ],
                                 If[ $CloudEvaluation, Dynamic[ $CloudAccountName ], Dynamic[ FrontEnd`CurrentValue["WolframCloudFullUserName"] ] ] } },
                             Alignment -> { Left, Baseline },
-                            BaseStyle -> { FontColor -> color @ "PreferencesContentFont_1", FontSize -> 14 },
+                            BaseStyle -> { FontColor -> color @ "Gray20_94", FontSize -> 14 },
                             BaselinePosition -> { 1, 2 } ] },
-                Dynamic[ Wolfram`LLMFunctions`Common`CloudAuthenticatedQ[ ] ],
+                Dynamic[ $CloudUserID =!= None ],
                 BaselinePosition -> Baseline,
                 ImageSize        -> Automatic ];
 
@@ -1405,12 +1574,29 @@ makeLLMPanel[ ] :=
                     tr[ "PreferencesContentLLMKitSignInButton" ],
                     FontColor ->
                         Dynamic[ If[ CurrentValue[ "MouseOver" ], #1, #2 ] ]&[
-                            color @ "PreferencesContentLLMSignInButtonFontHover",
-                            color @ "PreferencesContentLLMSignInButtonFont"
+                            color @ "Blue_55B1D8_5BA6C8",
+                            color @ "Blue_008AC5_3FB9F9"
                         ]
                 ],
                 CloudConnect[ ];
-                If[ Wolfram`LLMFunctions`Common`CloudAuthenticatedQ[ ], Wolfram`LLMFunctions`Common`UpdateLLMKitInfo[ ] ],
+                If[ $CloudUserID =!= None && Not @ AssociationQ @ Typeset`cachedUserData, Typeset`cachedUserData = getServiceData[ ] ],
+                Appearance       -> "Suppressed",
+                BaseStyle        -> "DialogTextCommon",
+                BaselinePosition -> Baseline,
+                ImageSize        -> Automatic,
+                Method           -> "Queued" ];
+
+        retryButton =
+            Button[
+                Style[
+                    tr[ "Retry" ],
+                    FontColor ->
+                        Dynamic[ If[ CurrentValue[ "MouseOver" ], #1, #2 ] ]&[
+                            color @ "Blue_55B1D8_5BA6C8",
+                            color @ "Blue_008AC5_3FB9F9"
+                        ]
+                ],
+                Typeset`cachedUserData = getServiceData[ ],
                 Appearance       -> "Suppressed",
                 BaseStyle        -> "DialogTextCommon",
                 BaselinePosition -> Baseline,
@@ -1422,10 +1608,10 @@ makeLLMPanel[ ] :=
                 Style[
                     tr[ "PreferencesContentLLMKitEnabledManage" ],
                     FontColor -> (Dynamic[ If[ CurrentValue[ "MouseOver" ], #1, #2 ] ]&[
-                        color @ "PreferencesContentFont_1",
-                        color @ "PreferencesContentFont_3" ])
+                        color @ "Gray20_94",
+                        color @ "Gray54_71" ])
                 ],
-                Wolfram`LLMFunctions`Common`OpenLLMKitURL @ "Manage",
+                If[ AssociationQ @ Typeset`cachedUserData, SystemOpen @ Lookup[ Typeset`cachedUserData, "manageSubscriptionUrl", "https://account.wolfram.com/products" ], Beep[ ] ],
                 Appearance -> "Suppressed",
                 BaseStyle  -> "DialogTextCommon",
                 Method     -> "Queued",
@@ -1434,18 +1620,18 @@ makeLLMPanel[ ] :=
         upgradeToProOrResearchButton =
             Button[
                 Style[
-                    StringReplace[
-                        FrontEndResource[ "ChatbookStrings", "PreferencesContentLLMKitUpgradePro" ],
-                        {
-                            "`SubscriptionLevelPro`"      :> ToString[ Style[ "Pro",      FontWeight -> "Bold" ], StandardForm ],
-                            "`SubscriptionLevelResearch`" :> ToString[ Style[ "Research", FontWeight -> "Bold" ], StandardForm ]
-                        }
+                    trTemplate[
+                        "PreferencesContentLLMKitUpgradePro",
+                        <|
+                            "SubscriptionLevelPro"      -> Style[ "Pro",      FontWeight -> "Bold" ],
+                            "SubscriptionLevelResearch" -> Style[ "Research", FontWeight -> "Bold" ]
+                        |>
                     ],
                     FontColor -> (Dynamic[ If[ CurrentValue[ "MouseOver" ], #1, #2 ] ]&[
-                        color @ "PreferencesContentFont_1",
-                        color @ "PreferencesContentFont_3" ])
+                        color @ "Gray20_94",
+                        color @ "Gray54_71" ])
                 ],
-                Lookup[ chatbarUserData[ ], "upgradeURL", "https://account.test.wolfram.com/manage/plan" ],
+                If[ AssociationQ @ Typeset`cachedUserData, SystemOpen @ Lookup[ Typeset`cachedUserData, "upgradeUrl", "https://account.wolfram.com/manage/plan" ], Beep[ ] ],
                 Appearance -> "Suppressed",
                 BaseStyle  -> "DialogTextCommon",
                 Method     -> "Queued",
@@ -1454,15 +1640,15 @@ makeLLMPanel[ ] :=
         upgradeToResearchButton =
             Button[
                 Style[
-                    StringReplace[
-                        FrontEndResource[ "ChatbookStrings", "PreferencesContentLLMKitUpgradeResearch" ],
-                        "`SubscriptionLevelResearch`" :> ToString[ Style[ "Research", FontWeight -> "Bold" ], StandardForm ]
+                    trTemplate[
+                        "PreferencesContentLLMKitUpgradeResearch",
+                        <| "SubscriptionLevelResearch" -> Style[ "Research", FontWeight -> "Bold" ] |>
                     ],
                     FontColor -> (Dynamic[ If[ CurrentValue[ "MouseOver" ], #1, #2 ] ]&[
-                        color @ "PreferencesContentFont_1",
-                        color @ "PreferencesContentFont_3" ])
+                        color @ "Gray20_94",
+                        color @ "Gray54_71" ])
                 ],
-                Lookup[ chatbarUserData[ ], "upgradeURL", "https://account.test.wolfram.com/manage/plan" ],
+                If[ AssociationQ @ Typeset`cachedUserData, SystemOpen @ Lookup[ Typeset`cachedUserData, "upgradeUrl", "https://account.wolfram.com/manage/plan" ], Beep[ ] ],
                 Appearance -> "Suppressed",
                 BaseStyle  -> "DialogTextCommon",
                 Method     -> "Queued",
@@ -1476,11 +1662,23 @@ makeLLMPanel[ ] :=
                             {
                                 (* We need to quickly check whether we have a subscription without the need for setting up a channel listener. *)
                                 "Loading" ->
-                                    DynamicModule[ { },
-                                        (* Display a progress indicator until $LLMKitInfo is set via initialization *)
-                                        ProgressIndicator[ Appearance -> { "Percolate", color @ "PreferencesContentProgressIndicator" } ],
-                                        Initialization :> ( Wolfram`LLMFunctions`Common`UpdateLLMKitInfo[ ] ),
-                                        SynchronousInitialization -> False
+                                    DynamicWrapper[
+                                        (* Display a progress indicator until LLMKit user data is set via initialization *)
+                                        ProgressIndicator[ Appearance -> { "Percolate", color @ "Gray85_39" } ]
+                                        ,
+                                        If[ Typeset`cachedUserData === None || FailureQ @ Typeset`cachedUserData, Typeset`cachedUserData = getServiceData[ ] ]
+                                        ,
+                                        SynchronousUpdating -> False
+                                    ],
+                                "Retry" ->
+                                    Grid[
+                                        {
+                                            { tr[ "PreferencesContentLLMKitNoSubscription" ] },
+                                            { retryButton }
+                                        },
+                                        Alignment        -> { Left, Baseline },
+                                        BaseStyle        -> { "DialogText", FontColor -> color @ "Gray54_71", LineIndent -> 0, LinebreakAdjustments -> { 1, 10, 1, 0, 10 } },
+                                        BaselinePosition -> { 1, 1 }
                                     ],
                                 "NotCloudConnected" ->
                                     Grid[
@@ -1489,7 +1687,7 @@ makeLLMPanel[ ] :=
                                             { subscribeButton, tr[ "PreferencesContentLLMKitSignInOr" ], signInButton }
                                         },
                                         Alignment        -> { Left, Baseline },
-                                        BaseStyle        -> { "DialogText", FontColor -> color @ "PreferencesContentFont_3" },
+                                        BaseStyle        -> { "DialogText", FontColor -> color @ "Gray54_71", LineIndent -> 0, LinebreakAdjustments -> { 1, 10, 1, 0, 10 } },
                                         BaselinePosition -> { 1, 1 }
                                     ],
                                 "CloudConnectedButNotSubscribed" ->
@@ -1499,71 +1697,75 @@ makeLLMPanel[ ] :=
                                             { subscribeButton }
                                         },
                                         Alignment        -> { Left, Baseline },
-                                        BaseStyle        -> { "DialogText", FontColor -> color @ "PreferencesContentFont_3" },
+                                        BaseStyle        -> { "DialogText", FontColor -> color @ "Gray54_71", LineIndent -> 0, LinebreakAdjustments -> { 1, 10, 1, 0, 10 } },
                                         BaselinePosition -> { 1, 1 }
                                     ],
                                 "CloudConnectedAndSubscribed" ->
-                                    DynamicModule[ { Typeset`subscriptionLevel = "Loading" },
-                                        Grid[
-                                            {
-                                                {
-                                                    chatbookExpression[ "CheckmarkGreen" ],
-                                                    Style[
-                                                        PaneSelector[
+                                    DynamicModule[ { Typeset`display = ProgressIndicator[ Appearance -> { "Percolate", color @ "Gray85_39" } ] },
+                                        With[ { mb = manageButton, urb = upgradeToResearchButton, uprb = upgradeToProOrResearchButton, progressColor = color @ "Gray85_39", titleColor = color @ "Gray20_94", fontColor = color @ "Gray54_71" },
+                                            DynamicWrapper[
+                                                Dynamic @ Typeset`display
+                                                ,
+                                                If[ Typeset`subscriptionLevel === None,
+                                                    Typeset`display = ProgressIndicator[ Appearance -> { "Percolate", progressColor } ];
+                                                    Typeset`subscriptionLevel = Lookup[ Typeset`cachedUserData, "accessLevel", "Basic" ];
+                                                    Typeset`display =
+                                                        Grid[
                                                             {
-                                                                "Loading"  -> ProgressIndicator[ Appearance -> { "Percolate", color @ "PreferencesContentProgressIndicator" } ],
-                                                                "Basic"    -> StringReplace[ FrontEndResource[ "ChatbookStrings", "PreferencesContentLLMKitEnabledTitle" ], "`SubscriptionLevel`" :> "Basic" ],
-                                                                "Pro"      -> StringReplace[ FrontEndResource[ "ChatbookStrings", "PreferencesContentLLMKitEnabledTitle" ], "`SubscriptionLevel`" :> "Pro" ],
-                                                                "Research" -> StringReplace[ FrontEndResource[ "ChatbookStrings", "PreferencesContentLLMKitEnabledTitle" ], "`SubscriptionLevel`" :> "Research" ]
+                                                                {
+                                                                    chatbookExpression[ "CheckmarkGreen" ],
+                                                                    Style[
+                                                                        trTemplate[ "PreferencesContentLLMKitEnabledTitle", <| "SubscriptionLevel" -> Typeset`subscriptionLevel |> ],
+                                                                        FontColor -> titleColor ] },
+                                                                {
+                                                                    "",
+                                                                    Switch[ Sort @ Flatten @ Lookup[ Typeset`cachedUserData, "upgradeOptions", { }, Lookup[ #, "level", { } ]& ],
+                                                                        { "Pro", "Research" }, uprb,
+                                                                        { "Research" },        urb,
+                                                                        { },                   mb,
+                                                                        _,                     mb
+                                                                    ]
+                                                                }
                                                             },
-                                                            Dynamic @ Typeset`subscriptionLevel,
-                                                            ImageSize -> Automatic
-                                                        ],
-                                                        FontColor -> color @ "PreferencesContentFont_1" ] },
-                                                {
-                                                    "",
-                                                    PaneSelector[
-                                                        {
-                                                            "Loading"  -> ProgressIndicator[ Appearance -> { "Percolate", color @ "PreferencesContentProgressIndicator" } ],
-                                                            "Basic"    -> upgradeToProOrResearchButton,
-                                                            "Pro"      -> upgradeToResearchButton,
-                                                            "Research" -> manageButton
-                                                        },
-                                                        Dynamic @ Typeset`subscriptionLevel,
-                                                        ImageSize -> Automatic
-                                                    ]
-                                                }
-                                            },
-                                            Alignment        -> { Left, Baseline },
-                                            BaseStyle        -> { "DialogTextCommon", FontColor -> color @ "PreferencesContentFont_3" },
-                                            BaselinePosition -> { 1, 2 },
-                                            Spacings         -> { 0.25, 0.5 }
-                                        ],
-                                    Initialization :> (Typeset`subscriptionLevel = Lookup[ chatbarUserData[ ], "tier", "Basic" ]),
-                                    SynchronousInitialization -> False
-                                ]
+                                                            Alignment        -> { Left, Baseline },
+                                                            BaseStyle        -> { "DialogTextCommon", FontColor -> fontColor, LineIndent -> 0, LinebreakAdjustments -> { 1, 10, 1, 0, 10 } },
+                                                            BaselinePosition -> { 1, 2 },
+                                                            Spacings         -> { 0.25, 0.5 }
+                                                        ];
+                                                ]
+                                                ,
+                                                SynchronousUpdating -> False
+                                            ]
+                                        ]
+                                    ]
                             },
                             Dynamic[
                                 Which[
-                                    !Wolfram`LLMFunctions`Common`CloudAuthenticatedQ[ ], "NotCloudConnected",
-                                    TrueQ[ Wolfram`LLMFunctions`Common`$LLMKitInfo[ "userHasSubscription" ] ], "CloudConnectedAndSubscribed",
-                                    !AssociationQ[ Wolfram`LLMFunctions`Common`$LLMKitInfo ], "Loading",
-                                    True, "CloudConnectedButNotSubscribed" ] ],
+                                    $CloudUserID === None, Typeset`cachedUserData = None; Typeset`subscriptionLevel = None; "NotCloudConnected",
+                                    FailureQ @ Typeset`cachedUserData, "Retry",
+                                    !AssociationQ[ Typeset`cachedUserData ], "Loading",
+                                    Lookup[ Typeset`cachedUserData, "userHasSubscription", False, TrueQ ], "CloudConnectedAndSubscribed",
+                                    True, "CloudConnectedButNotSubscribed"
+                                ]
+                            ],
                             BaselinePosition -> Baseline,
-                            ImageSize -> Automatic ],
+                            ImageSize        -> Automatic ],
                         "",
                         username
                     }
                 },
                 Alignment -> { Left, Baseline },
-                ItemSize -> { { Automatic, Fit, Automatic } },
-                Spacings -> { Automatic, 0.7 } ],
-            Background -> color @ "PreferencesContentBackground",
-            FrameMargins -> { { 15, 15 }, { 15, 10 } },
-            FrameStyle -> color @ "PreferencesContentServicesLLMKitFrame",
-            ImageSize -> Scaled[ 1 ],
+                BaseStyle -> { LineIndent -> 0, LinebreakAdjustments -> { 1, 10, 1, 0, 10 } },
+                ItemSize  -> { { Automatic, Fit, Automatic } },
+                Spacings  -> { Automatic, 0.7 }
+            ],
+            Background     -> color @ "Gray100_10",
+            FrameMargins   -> { { 15, 15 }, { 15, 10 } },
+            FrameStyle     -> LightDarkSwitched[ GrayLevel[ 0.898 ], GrayLevel[ 0.2666 ] ],
+            ImageSize      -> Scaled[ 1 ],
             RoundingRadius -> 3 ]
-    ];
+    ]
+];
 (* :!CodeAnalysis::EndBlock:: *)
 
 makeLLMPanel // endDefinition;
@@ -1574,7 +1776,8 @@ makeLLMPanel // endDefinition;
 makeServiceGrid // beginDefinition;
 
 makeServiceGrid[ Dynamic[ dmPrefCache_ ] ] :=
-DynamicModule[ { display = ProgressIndicator[ Appearance -> { "Percolate", color @ "PreferencesContentProgressIndicator" } ] },
+With[ { background = color @ "Gray100_10", divider = LightDarkSwitched[ GrayLevel[ 0.898 ], GrayLevel[ 0.2039 ] ] },
+DynamicModule[ { display = ProgressIndicator[ Appearance -> { "Percolate", color @ "Gray85_39" } ] },
     Framed[
         Pane[
             Dynamic @ display,
@@ -1583,9 +1786,9 @@ DynamicModule[ { display = ProgressIndicator[ Appearance -> { "Percolate", color
             Scrollbars -> { False, Automatic },
             ImageSize -> { Scaled[ 1 ], UpTo[ 150 ] }
         ],
-        Background -> color @ "PreferencesContentBackground",
+        Background -> background,
         FrameMargins -> 0,
-        FrameStyle -> color @ "PreferencesContentFrame",
+        FrameStyle -> color @ "Gray90_33",
         ImageSize -> Scaled[ 1 ],
         RoundingRadius -> 3
     ],
@@ -1593,14 +1796,15 @@ DynamicModule[ { display = ProgressIndicator[ Appearance -> { "Percolate", color
         Grid[
             KeyValueMap[ makeServiceGridRow[ Dynamic @ dmPrefCache, #1, #2 ]&, DeleteCases[ $availableServices, KeyValuePattern[ "Hidden" -> True ] ] ],
             Alignment  -> { Left, Baseline },
-            Background -> { { }, { { color @ "PreferencesContentBackground" } } },
+            Background -> { { }, { { background } } },
             ItemSize   -> { { Automatic, Automatic, Scaled[ 0.3 ], Fit, Automatic }, Automatic },
             Dividers   -> { { }, { False, { True }, False } },
-            FrameStyle -> color @ "PreferencesContentDirectServiceConnectionsDelimiter",
+            FrameStyle -> divider,
             Spacings   -> { Automatic, 0.7 }
         ]
     ),
     SynchronousInitialization -> False
+]
 ]
 
 makeServiceGrid // endDefinition;
@@ -1611,59 +1815,10 @@ makeServiceGrid // endDefinition;
 makeServiceGridRow // beginDefinition;
 
 makeServiceGridRow[ Dynamic[ dmPrefCache_ ], name_String, data_Association ] := {
-    makeServiceAuthenticationDisplay[ Dynamic @ dmPrefCache, name, resizeMenuIcon @ inlineChatbookExpressions @ serviceIcon @ data ]
+    makeServiceAuthenticationDisplay[ Dynamic @ dmPrefCache, name, resizeMenuIcon @ serviceIcon @ data ]
 };
 
 makeServiceGridRow // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsubsection::Closed:: *)
-(*deleteServiceButton*)
-deleteServiceButton // beginDefinition;
-
-deleteServiceButton[ _, "OpenAI" ] := Framed[
-    Button[
-        chatbookExpression[ "ToolManagerBin", color @ "PreferencesContentServicesDeleteIconAlt" ],
-        Null,
-        Enabled -> False,
-        $deleteServiceButtonOptions
-    ],
-    $deleteServiceButtonFrameOptions
-];
-
-deleteServiceButton[ Dynamic[ dmPrefCache_ ], service_String ] := Tooltip[
-    Framed[
-        Button[
-            $trashBin,
-            Needs[ "LLMServices`" -> None ];
-            LLMServices`UnregisterService @ service;
-            disconnectService[ Dynamic @ dmPrefCache, service ];
-            updateDynamics[ { "Services", "Preferences" } ],
-            $deleteServiceButtonOptions
-        ],
-        $deleteServiceButtonFrameOptions
-    ],
-    tr[ "PreferencesContentUnregisterTooltip" ]
-];
-
-deleteServiceButton // endDefinition;
-
-
-$deleteServiceButtonOptions = Sequence[
-    Appearance     -> "Suppressed",
-    ContentPadding -> False,
-    FrameMargins   -> 0,
-    ImageMargins   -> 0,
-    Method         -> "Queued"
-];
-
-
-$deleteServiceButtonFrameOptions = Sequence[
-    ContentPadding -> False,
-    FrameMargins   -> 0,
-    FrameStyle     -> Transparent,
-    ImageMargins   -> 0
-];
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
@@ -1672,7 +1827,7 @@ makeServiceAuthenticationDisplay // beginDefinition;
 
 makeServiceAuthenticationDisplay[ Dynamic[ dmPrefCache_ ], service_String, icon_ ] :=
     DynamicModule[ { display },
-        display = ProgressIndicator[ Appearance -> { "Percolate", color @ "PreferencesContentProgressIndicator" } ];
+        display = ProgressIndicator[ Appearance -> { "Percolate", color @ "Gray85_39" } ];
         Dynamic[ display, TrackedSymbols :> { display } ],
         Initialization :> createServiceAuthenticationDisplay[ Dynamic @ dmPrefCache, service, icon, Dynamic[ display ] ],
         SynchronousInitialization -> False
@@ -1700,9 +1855,9 @@ createServiceAuthenticationDisplay[ Dynamic[ dmPrefCache_ ], service_, icon_, Dy
                 {
                     Spacer[ 5 ],
                     If[ type === "None",
-                        Overlay[ { icon, Graphics[ Background -> color @ "PreferencesContentServicesIconFade_1", ImageSize -> { 21, 21 } ] } ],
+                        Overlay[ { icon, Graphics[ Background -> LightDarkSwitched[ GrayLevel[ 1, 0.5 ], GrayLevel[ 0.098, 0.5 ] ], ImageSize -> { 21, 21 } ] } ],
                         icon ],
-                    Style[ service, FontColor -> color @ "PreferencesContentServicesIconFade_2", FontOpacity -> If[ type === "None", 0.5, 1 ] ],
+                    Style[ service, FontColor -> color @ "Gray0_100", FontOpacity -> If[ type === "None", 0.5, 1 ] ],
                     Pane[ "", ImageSize -> Scaled[ 1. ] ],
                     connectOrDisconnectButton[ Dynamic @ dmPrefCache, service, type, icon, Dynamic @ display ]
                 }
@@ -1724,7 +1879,7 @@ connectOrDisconnectButton // beginDefinition;
 connectOrDisconnectButton[ Dynamic[ dmPrefCache_ ], service_String, "None", icon_, Dynamic[ display_ ] ] :=
     Button[
         tr[ "ConnectButton" ],
-        display = ProgressIndicator[ Appearance -> { "Percolate", color @ "PreferencesContentProgressIndicator" } ];
+        display = ProgressIndicator[ Appearance -> { "Percolate", color @ "Gray85_39" } ];
         clearConnectionCache[ service, False ];
         Quiet[
             Wolfram`LLMFunctions`APIs`Common`ConnectToService @ service
@@ -1736,7 +1891,7 @@ connectOrDisconnectButton[ Dynamic[ dmPrefCache_ ], service_String, "None", icon
 connectOrDisconnectButton[ Dynamic[ dmPrefCache_ ], service_String, "SystemCredential"|"Environment"|"ServiceConnect", icon_, Dynamic[ display_ ] ] :=
     Button[
         tr[ "DisconnectButton" ],
-        display = ProgressIndicator[ Appearance -> { "Percolate", color @ "PreferencesContentProgressIndicator" } ];
+        display = ProgressIndicator[ Appearance -> { "Percolate", color @ "Gray85_39" } ];
         disconnectService[ Dynamic @ dmPrefCache, service ];
         createServiceAuthenticationDisplay[ Dynamic @ dmPrefCache, service, icon, Dynamic @ display ],
         Method -> "Queued"
@@ -1755,7 +1910,7 @@ personaSettingsPanel // beginDefinition;
 
 personaSettingsPanel[ Dynamic[ dmPrefCache_ ] ] :=
     DynamicModule[
-        { display = ProgressIndicator[ Appearance -> { "Percolate", color @ "PreferencesContentProgressIndicator" } ] },
+        { display = ProgressIndicator[ Appearance -> { "Percolate", color @ "Gray85_39" } ] },
         Dynamic @ display,
         Initialization            :> (display = disabledAIOverlay[ CreatePersonaManagerPanel[ ], localAIOnly[ ] ]),
         SynchronousInitialization -> False,
@@ -1776,7 +1931,7 @@ toolSettingsPanel // beginDefinition;
 (* CreateLLMToolManagerPanel manages scope by itself; no need to pass cached global prefs to it *)
 toolSettingsPanel[ Dynamic[ dmPrefCache_ ] ] :=
     DynamicModule[
-        { display = ProgressIndicator[ Appearance -> { "Percolate", color @ "PreferencesContentProgressIndicator" } ] },
+        { display = ProgressIndicator[ Appearance -> { "Percolate", color @ "Gray85_39" } ] },
         Dynamic @ display,
         Initialization            :> (display = disabledAIOverlay[ CreateLLMToolManagerPanel[ "GlobalScopeOnly" -> True ], localAIOnly[ ] ]),
         SynchronousInitialization -> False,
@@ -1793,8 +1948,8 @@ toolSettingsPanel // endDefinition;
 (* ::Subsection::Closed:: *)
 (*subsectionText*)
 subsectionText // beginDefinition;
-subsectionText[ text_ ] /; $CloudEvaluation := Style[ text, "subsectionText", FontColor -> color @ "PreferencesContentFont_1", FontSize -> 16, FontWeight -> "DemiBold" ];
-subsectionText[ text_ ] := Style[ text, "subsectionText", FontColor -> color @ "PreferencesContentFont_1" ];
+subsectionText[ text_ ] /; $CloudEvaluation := Style[ text, "subsectionText", FontColor -> color @ "Gray20_94", FontSize -> 16, FontWeight -> "DemiBold" ];
+subsectionText[ text_ ] := Style[ text, "subsectionText", FontColor -> color @ "Gray20_94" ];
 subsectionText // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
@@ -1808,7 +1963,7 @@ prefsInputField[ None, update_Function, type_, Hold[ initialValue_ ], opts: Opti
 prefsInputField[ label_, update_Function, type_, Hold[ initialValue_ ], opts: OptionsPattern[ ] ] := Grid[
     { { label, prefsInputField0[ update, type, Hold @ initialValue, opts ] } },
     Alignment -> { Automatic, Baseline },
-    BaseStyle -> { "leadinText", FontColor -> color @ "PreferencesContentFont_2" },
+    BaseStyle -> { "leadinText", FontColor -> color @ "Gray0_100" },
     Spacings  -> 0.5
 ];
 
@@ -1827,7 +1982,7 @@ DynamicModule[ { localValue },
                     opts,
                     Alignment        -> { Left, Top },
                     Appearance       -> "Frameless",
-                    BaseStyle        -> { "controlText", FontColor -> color @ "PreferencesContentFont_2" },
+                    BaseStyle        -> { "controlText", FontColor -> color @ "Gray0_100" },
                     ContinuousAction -> False,
                     Enabled          -> Automatic,
                     FrameMargins     -> { { 6, 6 }, { 4, 4 } },
@@ -1837,12 +1992,12 @@ DynamicModule[ { localValue },
             ]
         ],
         Alignment        -> { Left, Center },
-        Background       -> color @ "PreferencesContentInputFieldBackground",
-        BaseStyle        -> color @ "PreferencesContentFont_2",
+        Background       -> color @ "Gray100_10",
+        BaseStyle        -> color @ "Gray0_100",
         (* The following FrameBoxOptions do not work well in cloud, so disable if needed: *)
         BaselinePosition -> If[ TrueQ @ $CloudEvaluation, Automatic, Top -> Scaled[ 1.3 ] ],
         FrameMargins     -> 0,
-        FrameStyle       -> { AbsoluteThickness[ 1. ], color @ "PreferencesContentInputFieldFrame" },
+        FrameStyle       -> { AbsoluteThickness[ 1. ], color @ "Gray80_47" },
         RoundingRadius   -> 3
     ],
     Initialization            :> (localValue = initialValue),
@@ -1865,7 +2020,7 @@ DynamicModule[ { localValue = None },
                 Dynamic[ localValue, Function[ localValue = #; args ] ],
                 { True -> label, False -> label },
                 BaselinePosition -> Scaled[ 0.2 ],
-                BaseStyle        -> { "checkboxText", FontColor -> color @ "PreferencesContentFont_2" }
+                BaseStyle        -> { "checkboxText", FontColor -> color @ "Gray0_100" }
             ]
         } },
         Alignment -> { Left, Center },
@@ -1915,7 +2070,7 @@ popupValue[ value_String, label: Except[ $$unspecified ] ] :=
 popupValue[ value_String, label: Except[ $$unspecified ], icon: Except[ $$unspecified ] ] :=
     If[ TrueQ @ $noIcons,
         value -> label,
-        value -> Row[ { resizeMenuIcon @ inlineChatbookExpressions @ icon, label }, Spacer[ 1 ] ]
+        value -> Row[ { resizeMenuIcon @ icon, label }, Spacer[ 1 ] ]
     ];
 
 popupValue // endDefinition;
@@ -1981,6 +2136,13 @@ getServiceDefaultModel[ Dynamic[ dmPrefCache_ ], service_String ] := Enclose[
         (* If the service has not been selected before, choose a default model by service name and save it: *)
         If[ ! StringQ @ name,
             name = ConfirmMatch[ chooseDefaultModelName @ service, _String|Automatic, "DefaultName" ];
+            If[ name === Automatic,
+                (* Never prompt for an API key here; makeModelNameSelector shows a connect button instead: *)
+                Replace[
+                    Block[ { $allowConnectionDialog = False }, getServiceModelList @ service ],
+                    { KeyValuePattern[ "Name" -> s_String ], ___ } :> (name = s)
+                ]
+            ];
             lastSelected[ service ] = name;
             dmPrefCache[ "ServiceDefaultModel" ] = CurrentChatSettings[ $FrontEnd, "ServiceDefaultModel" ] = lastSelected;
         ];
@@ -2008,7 +2170,10 @@ disconnectService[ Dynamic[ dmPrefCache_ ], service_String ] :=
         SetEnvironment[ key -> None ];
         clearConnectionCache @ service;
         If[ extractServiceName @ Lookup[ dmPrefCache, "Model" ] === service,
-            dmPrefCache[ "Model" ] = CurrentChatSettings[ $FrontEnd, "Model" ] = $DefaultModel
+            dmPrefCache[ "Model" ] = CurrentChatSettings[ $FrontEnd, "Model" ] = $DefaultModel;
+            (* Rebuild the panel so the service and model selectors show the new default model: *)
+            updateDynamics[ "Preferences" ];
+            forceRefreshCloudPreferences[ ]
         ];
         updateDynamics[ "Services" ]
     ];
@@ -2052,12 +2217,7 @@ credentialKey // endDefinition;
 (*savedConnectionQ*)
 savedConnectionQ // beginDefinition;
 
-savedConnectionQ[ service_String ] /; ! serviceFrameworkAvailable[ ] := (
-    Needs[ "OAuth`" -> None ];
-    MatchQ[ ServiceConnections`SavedConnections @ service, { __ } ]
-);
-
-savedConnectionQ[ service_String ] /; serviceFrameworkAvailable[ ] :=
+savedConnectionQ[ service_String ] :=
     MatchQ[ serviceObjects @ service, { __ } ];
 
 savedConnectionQ // endDefinition;
@@ -2069,12 +2229,7 @@ serviceObjects := serviceObjects = Symbol[ "System`ServiceObjects" ];
 (*serviceConnectionQ*)
 serviceConnectionQ // beginDefinition;
 
-serviceConnectionQ[ service_String ] /; ! serviceFrameworkAvailable[ ] := (
-    Needs[ "OAuth`" -> None ];
-    MatchQ[ ServiceConnections`ServiceConnections @ service, { __ } ]
-);
-
-serviceConnectionQ[ service_String ] /; serviceFrameworkAvailable[ ] :=
+serviceConnectionQ[ service_String ] :=
     savedConnectionQ @ service;
 
 serviceConnectionQ // endDefinition;
@@ -2087,20 +2242,7 @@ clearConnectionCache // beginDefinition;
 clearConnectionCache[ service_String ] :=
     clearConnectionCache[ service, True ];
 
-clearConnectionCache[ service_String, delete: True|False ] /; ! serviceFrameworkAvailable[ ] := (
-    Needs[ "Wolfram`LLMFunctions`" -> None ];
-    If[ delete,
-        Needs[ "OAuth`" -> None ];
-        ServiceConnections`DeleteConnection /@ ServiceConnections`SavedConnections @ service;
-        ServiceConnections`DeleteConnection /@ ServiceConnections`ServiceConnections @ service;
-    ];
-    If[ AssociationQ @ Wolfram`LLMFunctions`APIs`Common`$ConnectionCache,
-        KeyDropFrom[ Wolfram`LLMFunctions`APIs`Common`$ConnectionCache, service ]
-    ];
-    InvalidateServiceCache[ ];
-);
-
-clearConnectionCache[ service_String, delete: True|False ] /; serviceFrameworkAvailable[ ] := (
+clearConnectionCache[ service_String, delete: True|False ] := (
     Needs[ "Wolfram`LLMFunctions`" -> None ];
     If[ delete,
         DeleteObject @ serviceObjects @ service;
@@ -2117,7 +2259,7 @@ clearConnectionCache // endDefinition;
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
 (*$loadingPopupMenu*)
-$loadingPopupMenu = PopupMenu[ "x", { "x" -> ProgressIndicator[ Appearance -> { "Percolate", color @ "PreferencesContentProgressIndicator" } ] }, Enabled -> False ];
+$loadingPopupMenu = PopupMenu[ "x", { "x" -> ProgressIndicator[ Appearance -> { "Percolate", color @ "Gray85_39" } ] }, Enabled -> False ];
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
@@ -2126,20 +2268,12 @@ $verticalSpacer = { Pane[ "", ImageSize -> { Automatic, 20 } ], SpanFromLeft };
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
-(*$trashBin*)
-$trashBin := Mouseover[
-    chatbookExpression[ "ToolManagerBin", color @ "PreferencesContentServicesDeleteIcon" ],
-    chatbookExpression[ "ToolManagerBin", color @ "PreferencesContentServicesDeleteIconHover" ]
-];
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsection::Closed:: *)
 (*resetButton*)
 resetButton[ Dynamic[ tab_ ], Dynamic[ dmPrefCache_ ] ] :=
     Module[ { icon, label },
         icon = Style[
             Dynamic[ RawBoxes @ FEPrivate`FrontEndResource[ "FEBitmaps", "SyntaxColorResetIcon" ][ # ] ]&[
-                color @ "PreferencesContentResetButtonIcon"
+                color @ "Gray39_83"
             ],
             GraphicsBoxOptions -> { BaselinePosition -> Scaled[ 0.1 ] }
         ];
@@ -2147,7 +2281,7 @@ resetButton[ Dynamic[ tab_ ], Dynamic[ dmPrefCache_ ] ] :=
         label = Grid[
             { { icon, Dynamic @ FEPrivate`FrontEndResource[ "PreferencesDialog", "ResetAllSettingsText" ] } },
             Alignment -> { Automatic, Baseline },
-            BaseStyle -> { FontColor -> color @ "PreferencesContentFont_2" }
+            BaseStyle -> { FontColor -> color @ "Gray0_100" }
         ];
 
         Button[
@@ -2159,7 +2293,7 @@ resetButton[ Dynamic[ tab_ ], Dynamic[ dmPrefCache_ ] ] :=
             BaseStyle -> {
                 FontFamily -> Dynamic @ FrontEnd`CurrentValue[ "ControlsFontFamily" ],
                 FontSize   -> Dynamic @ FrontEnd`CurrentValue[ "ControlsFontSize" ],
-                FontColor  -> color @ "PreferencesContentFont_2"
+                FontColor  -> color @ "Gray0_100"
             },
             ImageSize -> Automatic,
             Method    -> "Queued"
@@ -2169,18 +2303,44 @@ resetButton[ Dynamic[ tab_ ], Dynamic[ dmPrefCache_ ] ] :=
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
 (*resetChatPreferences*)
+(* These must match the controls shown on the Notebooks tab, plus "Assistance" (see below). The model selector is shared
+   with the Services tab, so resetting either tab resets the model; updateDynamics[ "Preferences" ] rebuilds both tabs so
+   they show the new value. The cloud preferences cell doesn't track that trigger, so forceRefreshCloudPreferences
+   rebuilds it instead. *)
+$notebooksTabSettingKeys = {
+    (* The "Assistance" checkbox is currently hidden (see makeDefaultSettingsContent), but versions that showed it may
+       have stored "Assistance" -> True globally, and this reset is the only way to clear that from the UI: *)
+    "Assistance",
+    "AutoFormat",
+    "ChatHistoryLength",
+    "IncludeHistory",
+    "LLMEvaluator",
+    "MergeMessages",
+    "Model",
+    "Multimodal",
+    "OpenAIAPICompletionURL",
+    "ServiceDefaultModel",
+    "Temperature",
+    "ToolCallFrequency",
+    "ToolsEnabled",
+    "UserInstructions"
+};
+
+$personasTabSettingKeys = { "PersonaFavorites", "VisiblePersonas" };
+
 resetChatPreferences // beginDefinition;
 
 resetChatPreferences[ Dynamic[ dmPrefCache_ ], "Notebooks" ] := (
-    CurrentChatSettings[ $FrontEnd ] = Inherited;
+    unsetChatSettingsKeys[ $FrontEnd, $notebooksTabSettingKeys ];
     dmPrefCache = CurrentChatSettings[ $FrontEnd ];
     updateDynamics[ "Preferences" ];
+    forceRefreshCloudPreferences[ ];
 );
 
 resetChatPreferences[ Dynamic[ dmPrefCache_ ], "Personas" ] := (
     (* TODO: choice dialog to uninstall personas *)
-    dmPrefCache[ "VisiblePersonas"  ] = CurrentChatSettings[ $FrontEnd, "VisiblePersonas"  ] = $corePersonaNames;
-    dmPrefCache[ "PersonaFavorites" ] = CurrentChatSettings[ $FrontEnd, "PersonaFavorites" ] = $corePersonaNames;
+    unsetChatSettingsKeys[ $FrontEnd, $personasTabSettingKeys ];
+    dmPrefCache = CurrentChatSettings[ $FrontEnd ];
     updateDynamics[ "Personas" ];
 );
 
@@ -2202,6 +2362,8 @@ resetChatPreferences[ Dynamic[ dmPrefCache_ ], "Services" ] := (
     Needs[ "LLMServices`" -> None ];
     LLMServices`ResetServices[ ];
     InvalidateServiceCache[ ];
+    updateDynamics[ "Preferences" ];
+    forceRefreshCloudPreferences[ ];
 );
 
 resetChatPreferences // endDefinition;

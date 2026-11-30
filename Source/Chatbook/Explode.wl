@@ -81,7 +81,7 @@ explodeCell[ textData_List ] := Enclose[
     Module[ { processed, grouped, post },
         processed = ConfirmMatch[ preprocessExplodedCells @ textData, $$textDataList, "Preprocessing" ];
         grouped = ConfirmMatch[ regroupCells @ processed, $$textDataList, "RegroupCells" ];
-        post = ConfirmMatch[ Flatten[ postProcessExplodedCells /@ grouped ], { __Cell }, "PostProcessing" ];
+        post = ConfirmMatch[ Flatten[ postProcessExplodedCells /@ grouped ], { ___Cell }, "PostProcessing" ];
         SequenceReplace[
             post,
             { Cell[ caption_? captionQ, "Text", a___ ], input: Cell[ __, "Input"|"Code", ___ ] } :>
@@ -162,7 +162,7 @@ postProcessExplodedCells // endDefinition;
 (* ::Subsection::Closed:: *)
 (*$preprocessingRules*)
 $preprocessingRules := $preprocessingRules = Dispatch @ {
-    (* Workspace/Inline chat template boxes: *)
+    (* Workspace chat template boxes: *)
     Cell[ BoxData @ TemplateBox[ { Cell[ text_, ___ ] }, "AssistantMessageBox" ], ___ ] :> text,
     TemplateBox[ { Cell[ text_, ___ ] }, "AssistantMessageBox", ___ ] :> text,
 
@@ -217,14 +217,18 @@ $preprocessingRules := $preprocessingRules = Dispatch @ {
     (* Remove "ChatCodeBlockTemplate" template boxes: *)
     TemplateBox[ { cell_Cell, ___ }, "ChatCodeBlockTemplate" | "NotebookAssistant`Sidebar`ChatCodeBlockTemplate", ___ ] :> cell,
 
+    (* Remove the shebang line header of scripts: *)
+    Cell[ BoxData[ GridBox[ { _, { cell_Cell } }, ___ ], ___ ], ___, TaggingRules -> KeyValuePattern[ "ShebangLine" -> _ ], ___ ] :>
+        cell,
+
     (* Remove nested cells: *)
     Cell @ BoxData[ cell_Cell, ___ ] :> cell,
 
     Cell[ TextData @ { StyleBox[ "\[Bullet]", ___ ], " ", content___ }, "InlineItem", ___ ] :>
-        Cell[ TextData @ content, "Item" ],
+        Cell[ TextData @ { content }, "Item" ],
 
     Cell[ TextData @ { _String, StyleBox[ "\[Bullet]", ___ ], " ", content___ }, "InlineSubitem", ___ ] :>
-        Cell[ TextData @ content, "Subitem" ],
+        Cell[ TextData @ { content }, "Subitem" ],
 
     (* Format text tables: *)
     Cell[ content__, "TextTableForm", opts: OptionsPattern[ ] ] :>

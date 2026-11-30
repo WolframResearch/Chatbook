@@ -5,8 +5,10 @@ on:
   push:
     branches: [main]
 
+# Scope the group to this workflow: workflow_run and workflow_dispatch runs use refs/heads/main as github.ref,
+# so a group of just ${{ github.ref }} would let these workflows cancel each other.
 concurrency:
-  group: ${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 env:
@@ -22,7 +24,7 @@ jobs:
     timeout-minutes: 15
 
     container:
-      image: wolframresearch/wolframengine:14.3.0
+      image: wolframresearch/wolframengine:15.0.0
       options: --user root
 
     steps:

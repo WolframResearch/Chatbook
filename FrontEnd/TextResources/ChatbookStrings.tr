@@ -5,6 +5,7 @@
 "OKButton" -> "OK",
 "CancelButton" -> "Cancel",
 "DeleteButton" -> "Delete",
+"Retry" -> "Retry",
 "SaveChangesButton" -> "Save Changes",
 "SendButton" -> "Send",
 "URLButton" -> "URL",
@@ -73,10 +74,17 @@
 "FormattingToolUsing" -> "Using ",
 "FormattingToolUsed" -> "Used ",
 "FormattingToolUsingLoading" -> "Using tool\[Ellipsis]",
+"FormattingToolCancelled" -> "Cancelled ",
+"FormattingToolCancelledUnnamed" -> "Cancelled tool call",
+"FormattingToolUsingTemplate" -> "Using `1`",
+"FormattingToolUsedTemplate" -> "Used `1`",
+"FormattingToolCancelledTemplate" -> "Cancelled `1`",
 "FormattingThinkingActive" -> "Thinking\[Ellipsis]",
 "FormattingThinkingComplete" -> "Thought for `time` seconds",
+"FormattingThinkingCompleteSingular" -> "Thought for a second",
 "FormattingThinkingCompleteFallback" -> "Thought",
 "FormattingHide" -> "Hide",
+"FormattingDiscardedMaterial" -> "Discarded material",
 
 "InlineReferencesFieldHint" -> "PromptName",
 "InlineReferencesInsertLabel" -> "Insert:",
@@ -104,9 +112,12 @@
 "PreferencesContentPersonasTab" -> "Personas",
 "PreferencesContentServicesTab" -> "Services",
 "PreferencesContentToolsTab" -> "Tools",
+"PreferencesContentAllowAILabel" -> "Allow the Wolfram System to access AI services",
 "PreferencesContentEnableAssistanceLabel" -> "Enable automatic assistance",
 "PreferencesContentEnableAssistanceTooltip" -> "If enabled, automatic AI provided suggestions will be added following evaluation results.",
 "PreferencesContentAIDisabledByAdmin" -> "AI features have been disabled by an administrator.",
+"PreferencesContentAIDisabledByUser" -> "AI features have been disabled.",
+"PreferencesContentAIDisabled" -> "AI features have been disabled. \[RightGuillemet]",
 "PreferencesContentAIDisabledLearnMore" -> "Learn more \[RightGuillemet]",
 "PreferencesContentPersonaLabel" -> "Persona:",
 "PreferencesContentLLMServiceLabel" -> "LLM Service:",
@@ -166,6 +177,7 @@
 "ToolManagerTooltipNonDeletable1" -> "`name` is a built-in tool and cannot be deleted.",
 "ToolManagerTooltipNonDeletable2" -> "`name` is provided by the persona `persona` and cannot be deleted separately.",
 "ToolManagerDeleteTool" -> "Delete Tool",
+"ToolManagerToolsDisabled" -> "Tools are disabled in the current chat settings.",
 
 "UIInitializeChatbook" -> "Initializing\[Ellipsis]",
 "UIEnableChatFeatures" -> "Enable AI Chat Features",
@@ -244,7 +256,6 @@
 "ChatbarOptionsGettingData" -> "Retrieving user profile\[Ellipsis]",
 
 "MenuItemShowNotebookAssistanceWindow" -> "AI Assistant Chat\[Ellipsis]",
-"MenuItemShowNotebookAssistanceInline" -> "AI Assistant for Selection",
 "MenuItemShowContentSuggestions" -> "AI Content Suggestion",
 
 "SidebarToolbarButtonTooltipHideSidebar" -> "Hide notebook assistant",
@@ -264,6 +275,7 @@
 "WorkspaceToolbarButtonTooltipOpenAsChatbook" -> "Open as a Chat Notebook",
 "WorkspaceSourcesOpenNotebooks" -> "Open Notebooks",
 "WorkspaceSourcesNoOpenNotebooks" -> "No other notebooks are currently open.",
+"WorkspaceHistoryNone" -> "No chat history",
 "WorkspaceHistoryPageTemplate" -> "Page `1` of `2`",
 "WorkspaceHistoryFirstPage" -> "First page",
 "WorkspaceHistoryPreviousPage" -> "Previous page",
@@ -271,6 +283,7 @@
 "WorkspaceHistoryLastPage" -> "Last page",
 "WorkspaceHistoryTitle" -> "History",
 "WorkspaceHistoryFieldHint" -> "Search",
+"WorkspaceHistoryLoadFailed" -> "That chat could not be loaded.",
 
 "WorkspaceOutputRaftCopyAsTooltip" -> "Copy response to clipboard\[Ellipsis]",
 "WorkspaceOutputRaftCopyAs" -> "Copy response as\[Ellipsis]",
@@ -291,9 +304,6 @@
 "WorkspaceFocusIndicatorMenuTooltip" -> "Choose a notebook to focus on for additional context",
 "WorkspaceFocusIndicatorMenuAutomatic" -> "Choose Automatically",
 
-"InlineChatButtonTooltipClose" -> "Close",
-"InlineChatButtonTooltipViewNotebookAssist" -> "View in Notebook Assistance Chat",
-
 "NotebookAssistanceInputGettingStarted" -> "Help me get started",
 "NotebookAssistanceInputErrorMessage" -> "What went wrong?",
 
@@ -305,7 +315,11 @@
 "ProgressTextWaitingForResponse" -> "Waiting||Receiving||Listening||Holding||Processing||Checking",
 "ProgressTextGeneratingSuggestions" -> "Generating suggestions",
 "ProgressTextDownloadingSnippet" -> "Downloading `1` documentation snippet",
-"ProgressTextDownloadingSnippets" -> "Downloading `1` documentation snippets"
+"ProgressTextDownloadingSnippets" -> "Downloading `1` documentation snippets",
+"DownloadRedownloadPrompt" -> "Some locally installed files appear to be incomplete or corrupt:\n\n`1`\n\nWould you like to download them again?",
+"DownloadRetryPrompt" -> "The download of some semantic search resources did not complete. Would you like to try again?",
+"ProgressTextDownloadingSearchIndices" -> "Downloading semantic search indices\[Ellipsis]",
+"ProgressTextUnpackingFiles" -> "Unpacking files\[Ellipsis]"
 }
 @|
 @|

@@ -31,6 +31,7 @@ $tokenPressure               = 0.0;
 $reservedTokens              = 500; (* TODO: determine this at submit time *)
 $cellStringBudget            = Automatic;
 $initialCellStringBudget     = $defaultMaxCellStringLength;
+$maxTokenCountCacheSize      = 5000;
 $$validMessageResult         = _Association? AssociationQ | _Missing | Nothing;
 $$validMessageResults        = $$validMessageResult | { $$validMessageResult ... };
 
@@ -41,7 +42,10 @@ $$inlineModifierCell = Alternatives[
 
 $$promptArgumentToken = Alternatives[ ">", "^", "^^" ];
 
-$promptTemplate = StringTemplate[ "%%Pre%%\n\n%%Group%%\n\n%%Base%%\n\n%%Tools%%\n\n%%Post%%", Delimiters -> "%%" ];
+$promptTemplate = StringTemplate[
+    "%%Pre%%\n\n%%Group%%\n\n%%Base%%\n\n%%Tools%%\n\n%%Skills%%\n\n%%Post%%",
+    Delimiters -> "%%"
+];
 
 $cellRole = Automatic;
 
@@ -127,8 +131,10 @@ augmentChatMessages[ messages0_, settings_, opts_Association? AssociationQ ] := 
             "ResolvedBasePrompt"
         ];
 
+        (* Without prompt cache optimization, messages from an earlier AugmentChatMessages get new generated prompts, not
+           that request's: *)
         messages = ConfirmMatch[
-            Flatten @ { makeCurrentRole @ resolved, messages0 },
+            Flatten @ { makeCurrentRole @ resolved, KeyDrop[ messages0, "PromptGenerated" ] },
             $$chatMessages,
             "Messages"
         ];
@@ -209,9 +215,6 @@ constructMessages // beginDefinition;
 
 constructMessages[ _Association? AssociationQ, { } ] := { };
 
-constructMessages[ settings_Association? AssociationQ, cells: { __CellObject } ] /; $InlineChat :=
-    constructInlineMessages @ settings;
-
 constructMessages[ settings_Association? AssociationQ, cells: { __CellObject } ] :=
     constructMessages[ settings, notebookRead @ cells ];
 
@@ -226,54 +229,39 @@ constructMessages[ settings_Association? AssociationQ, cells: { __Cell } ] :=
 
 constructMessages[ settings_Association? AssociationQ, messages0: { __Association } ] :=
     Enclose @ Module[
-        { prompted, base, messages, merged, genRole, genPos, generatedPrompts, generatedMessages, combined, processed },
+        { prompted, base, messages, merged, genRole, combined, processed, outgoing },
 
-        If[ settings[ "ToolMethod" ] === "Service", needsBasePrompt[ "ServiceToolCallRetry" ] ];
-        If[ settings[ "AutoFormat" ], needsBasePrompt[ "Formatting" ] ];
-        If[ discourageExtraToolCallsQ @ settings, needsBasePrompt[ "DiscourageExtraToolCalls" ] ];
-        needsBasePrompt @ settings;
+        needsSettingsBasePrompts @ settings;
 
         prompted = addPrompts[
             settings,
             Replace[
-                DeleteCases[ messages0, KeyValuePattern[ "Temporary" -> True ] ],
+                DeleteCases[ messages0, _? (droppedTemporaryMessageQ[ settings, # ] &) ],
                 as: KeyValuePattern[ "HoldTemporary" -> True ] :>
                     <| KeyDrop[ as, "HoldTemporary" ], "Temporary" -> True |>,
                 { 1 }
             ]
         ];
 
-        messages = prompted /.
-            s_String :> RuleCondition @ StringTrim @ StringReplace[
-                s,
-                "\nENDRESULT(" ~~ Repeated[ LetterCharacter|DigitCharacter, $tinyHashLength ] ~~ ")\n" :>
-                    "\nENDRESULT\n"
-            ];
+        (* Tool call IDs ("ENDRESULT(id)") are kept here: prepareMessagesForLLM removes them, or uses them as the
+           request IDs for the "Service" tool method. *)
+        messages = prompted /. s_String :> RuleCondition @ StringTrim @ s;
 
         merged = If[ TrueQ @ Lookup[ settings, "MergeMessages" ],
                      ConfirmMatch[ mergeMessageData @ messages, $$chatMessages, "Merged" ],
                      messages
                  ];
 
-        genRole = settings[ "PromptGeneratorMessageRole"     ];
-        genPos  = settings[ "PromptGeneratorMessagePosition" ];
+        genRole = settings[ "PromptGeneratorMessageRole" ];
 
         If[ ! MatchQ[ genRole, "System"|"Assistant"|"User" ],
             throwFailure[ "InvalidPromptGeneratorRole", genRole ]
         ];
 
-        generatedPrompts = ConfirmMatch[ applyPromptGenerators[ settings, merged ], { ___String }, "Generated" ];
-
-        generatedMessages = Splice @ ConfirmMatch[
-            <| "Role" -> genRole, "Content" -> #, "Temporary" -> True |> & /@ generatedPrompts,
-            $$chatMessages,
-            "GeneratedMessages"
-        ];
-
         combined = ConfirmMatch[
-            Check[
-                Insert[ merged, generatedMessages, genPos ],
-                throwFailure[ "InvalidPromptGeneratorPosition", genPos ]
+            If[ promptCacheOptimizationQ @ settings,
+                addTurnMessages[ settings, merged ],
+                insertGeneratedPrompts[ settings, messages0, merged ]
             ],
             $$chatMessages,
             "Combined"
@@ -282,7 +270,7 @@ constructMessages[ settings_Association? AssociationQ, messages0: { __Associatio
         removeBasePrompt @ settings[ "ExcludedBasePrompts" ];
 
         base = ConfirmBy[
-            "<base-prompt>" <> $basePrompt <> "</base-prompt>",
+            "<base-prompt>" <> If[ promptCacheOptimizationQ @ settings, promptCacheBasePrompt[ ], $basePrompt ] <> "</base-prompt>",
             StringQ,
             "BasePrompt"
         ];
@@ -302,15 +290,71 @@ constructMessages[ settings_Association? AssociationQ, messages0: { __Associatio
 
         processed //= Select @ nonEmptyMessageQ;
 
+        (* The requests that follow tool calls are rebuilt from these messages (settings[ "Data", "Messages" ]), so they
+           keep their images. Code that writes them to the front end removes the images with revertMultimodalContent. *)
         Sow[ <| "Messages" -> processed |>, $chatDataTag ];
 
         $lastSettings = settings;
         $lastMessages = processed;
 
-        processed
+        outgoing = foldContextImageMessage @ processed;
+        If[ TrueQ @ Lookup[ settings, "MergeMessages" ], mergeOutgoingMessageData @ outgoing, outgoing ]
     ];
 
 constructMessages // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*droppedTemporaryMessageQ*)
+(* Temporary messages are regenerated for each request, except for the turn messages kept for prompt caching: *)
+droppedTemporaryMessageQ // beginDefinition;
+(* Notebook content that was sent earlier in the conversation (see ChatModes/Context.wl) is not sent again after the user
+   turns off notebook content: *)
+droppedTemporaryMessageQ[ settings_, KeyValuePattern[ "NotebookContext" -> True ] ] /;
+    ! TrueQ @ settings[ "AllowSelectionContext" ] := True;
+droppedTemporaryMessageQ[ settings_, message_ ] /; promptCacheMessageQ @ message := ! promptCacheOptimizationQ @ settings;
+droppedTemporaryMessageQ[ settings_, KeyValuePattern[ "Temporary" -> True ] ] := True;
+droppedTemporaryMessageQ[ settings_, _ ] := False;
+droppedTemporaryMessageQ // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*insertGeneratedPrompts*)
+insertGeneratedPrompts // beginDefinition;
+
+insertGeneratedPrompts[ settings_Association, messages0_List, merged_List ] := Enclose[
+    Module[ { genRole, genPos, generatedPrompts, generatedMessages },
+        genRole = settings[ "PromptGeneratorMessageRole"     ];
+        genPos  = settings[ "PromptGeneratorMessagePosition" ];
+
+        (* Prompt generators run once per chat request: the requests that follow tool calls get the messages of the
+           first request back (settings[ "Data", "Messages" ]), so they reuse its generated prompts.
+           NOTE: if the first request had no generated prompts, the generators run again after a tool call. *)
+        generatedPrompts = ConfirmMatch[
+            Replace[
+                Cases[ messages0, KeyValuePattern @ { "PromptGenerated" -> True, "Content" -> content_ } :> content ],
+                { } :> applyPromptGenerators[ settings, merged ]
+            ],
+            { ___String },
+            "Generated"
+        ];
+
+        generatedMessages = Splice @ ConfirmMatch[
+            <| "Role" -> genRole, "Content" -> #, "Temporary" -> True, "PromptGenerated" -> True |> & /@
+                generatedPrompts,
+            $$chatMessages,
+            "GeneratedMessages"
+        ];
+
+        Check[
+            Insert[ merged, generatedMessages, genPos ],
+            throwFailure[ "InvalidPromptGeneratorPosition", genPos ]
+        ]
+    ],
+    throwInternalFailure
+];
+
+insertGeneratedPrompts // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
@@ -345,39 +389,28 @@ dynamicOutputCellQ // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
-(*constructInlineMessages*)
-constructInlineMessages // beginDefinition;
-
-constructInlineMessages[ settings_ ] :=
-    constructInlineMessages[ settings, $inlineChatState ];
-
-constructInlineMessages[ settings_, state_Association ] :=
-    constructInlineMessages[ settings, state, state[ "MessageCells" ] ];
-
-constructInlineMessages[ settings_, state_, Dynamic[ cells_ ] ] :=
-    constructInlineMessages[ settings, state, cells ];
-
-constructInlineMessages[ settings_, state_, cells: { __Cell } ] :=
-    constructMessages[ settings, cells ];
-
-constructInlineMessages // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsubsection::Closed:: *)
 (*addPrompts*)
 addPrompts // beginDefinition;
 
 addPrompts[ settings_Association, messages_List ] := Enclose[
-    Module[ { custom, workspace, inline, sidebar, prompt },
-        custom    = ConfirmMatch[ assembleCustomPrompt @ settings, None|_String, "Custom"    ];
-        workspace = ConfirmMatch[ getWorkspacePrompt @ settings  , None|_String, "Workspace" ];
-        inline    = ConfirmMatch[ getInlineChatPrompt @ settings , None|_String, "Inline"    ];
-        sidebar   = ConfirmMatch[ getSidebarPrompt @ settings    , None|_String, "Sidebar"   ];
-        prompt    = StringRiffle[ Select[ { custom, workspace, inline, sidebar }, StringQ ], "\n\n" ];
-        addPrompts[ prompt, messages ]
+    Block[ { $contextImages = { } },
+        Module[ { cache, custom, workspace, sidebar, prompt, withImages },
+            cache      = promptCacheOptimizationQ @ settings;
+            custom     = ConfirmMatch[ assembleCustomPrompt @ settings, None|_String, "Custom"    ];
+            (* With prompt cache optimization, the notebook context of workspace and sidebar chats is sent once per
+               conversation instead (see notebookContextTurnMessages in ChatModes/Context.wl): *)
+            workspace  = ConfirmMatch[ If[ cache, None, getWorkspacePrompt @ settings ], None|_String, "Workspace" ];
+            sidebar    = ConfirmMatch[ If[ cache, None, getSidebarPrompt @ settings ], None|_String, "Sidebar" ];
+            prompt     = StringRiffle[ Select[ { custom, workspace, sidebar }, StringQ ], "\n\n" ];
+            withImages = ConfirmMatch[ addContextImages[ messages, $contextImages ], _List, "WithImages" ];
+            addPrompts[ prompt, withImages ]
+        ]
     ],
     throwInternalFailure
 ];
+
+addPrompts[ None|"", { sysMessage_? addedPromptsMessageQ, messages___ } ] :=
+    { <| sysMessage, "Content" -> replaceAddedPrompts[ sysMessage[ "Content" ], None ] |>, messages };
 
 addPrompts[ None|"", messages_List ] :=
     messages;
@@ -385,18 +418,211 @@ addPrompts[ None|"", messages_List ] :=
 addPrompts[ prompt_String, { sysMessage: KeyValuePattern[ "Role" -> "System" ], messages___ } ] := Enclose[
     Module[ { systemPrompt, newPrompt, newMessage },
         systemPrompt = ConfirmBy[ Lookup[ sysMessage, "Content" ]             , StringQ     , "SystemPrompt" ];
-        newPrompt    = ConfirmBy[ StringJoin[ systemPrompt, "\n\n", prompt ]  , StringQ     , "NewPrompt"    ];
+        newPrompt    = ConfirmBy[ replaceAddedPrompts[ systemPrompt, prompt ] , StringQ     , "NewPrompt"    ];
         newMessage   = ConfirmBy[ Append[ sysMessage, "Content" -> newPrompt ], AssociationQ, "NewMessage"   ];
         { newMessage, messages }
     ]
 ];
 
 addPrompts[ prompt_String, { messages___ } ] := {
-    <| "Role" -> "System", "Content" -> prompt |>,
+    <| "Role" -> "System", "Content" -> wrapAddedPrompts @ prompt |>,
     messages
 };
 
 addPrompts // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*addedPromptsMessageQ*)
+addedPromptsMessageQ // beginDefinition;
+
+addedPromptsMessageQ[ KeyValuePattern @ { "Role" -> "System", "Content" -> s_String } ] :=
+    StringContainsQ[ s, $addedPromptsOpen ];
+
+addedPromptsMessageQ[ _ ] :=
+    False;
+
+addedPromptsMessageQ // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*replaceAddedPrompts*)
+replaceAddedPrompts // beginDefinition;
+
+replaceAddedPrompts[ systemPrompt_String, prompt_ ] := StringRiffle[
+    Select[
+        { StringTrim @ removeAddedPrompts @ systemPrompt, wrapAddedPrompts @ prompt },
+        StringQ @ # && # =!= "" &
+    ],
+    "\n\n"
+];
+
+replaceAddedPrompts // endDefinition;
+
+
+wrapAddedPrompts // beginDefinition;
+wrapAddedPrompts[ None|"" ] := None;
+wrapAddedPrompts[ prompt_String ] := $addedPromptsOpen <> prompt <> $addedPromptsClose;
+wrapAddedPrompts // endDefinition;
+
+
+removeAddedPrompts // beginDefinition;
+removeAddedPrompts[ s_String ] := StringDelete[ s, $addedPromptsOpen ~~ ___ ~~ $addedPromptsClose ];
+removeAddedPrompts // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*removeAddedPromptTags*)
+removeAddedPromptTags // beginDefinition;
+
+removeAddedPromptTags[ messages_List ] := Replace[
+    messages,
+    {
+        message: KeyValuePattern @ { "Role" -> "System", "Content" -> content_ } :> <|
+            message,
+            "Content" -> removeAddedPromptTags0 @ content
+        |>,
+        message: KeyValuePattern @ { "role" -> "system", "content" -> content_ } :> <|
+            message,
+            "content" -> removeAddedPromptTags0 @ content
+        |>
+    },
+    { 1 }
+];
+
+removeAddedPromptTags // endDefinition;
+
+
+removeAddedPromptTags0 // beginDefinition;
+
+removeAddedPromptTags0[ content_ ] := ReplaceAll[
+    content,
+    s_String :> RuleCondition @ StringDelete[ s, { $addedPromptsOpen, $addedPromptsClose } ]
+];
+
+removeAddedPromptTags0 // endDefinition;
+
+$addedPromptsOpen  = "<added-prompts>";
+$addedPromptsClose = "</added-prompts>";
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*addContextImages*)
+addContextImages // beginDefinition;
+
+addContextImages[ messages_List, { } ] :=
+    messages;
+
+addContextImages[ messages_List, images: { __List } ] := Enclose[
+    Module[ { positions },
+        positions = Position[
+            messages,
+            KeyValuePattern[ "Role" -> "User" ]? (! toolMessageQ @ # &),
+            { 1 },
+            Heads -> False
+        ];
+        If[ positions === { },
+            messages,
+            ConfirmMatch[ Insert[ messages, makeContextImageMessage @ images, Last @ positions ], _List, "Inserted" ]
+        ]
+    ],
+    throwInternalFailure
+];
+
+addContextImages // endDefinition;
+
+
+makeContextImageMessage // beginDefinition;
+
+makeContextImageMessage[ images_List ] := <|
+    "Role"      -> "User",
+    "Content"   -> Flatten @ {
+        <|
+            "Type" -> "Text",
+            "Data" -> If[ TrueQ @ notebookToolsSelectedQ[ ], $contextImageLinksLabel, $contextImagesLabel ]
+        |>,
+        Replace[
+            images,
+            {
+                { link_String, img_ } :> { <| "Type" -> "Text", "Data" -> "\n" <> link |>, img },
+                { _, img_ } :> img
+            },
+            { 1 }
+        ]
+    },
+    "Temporary" -> True
+|>;
+
+makeContextImageMessage // endDefinition;
+
+$contextImagesLabel = "\
+[Original images for the MarkdownImageBoxes in the notebook context. Each image follows its markdown link. \
+The user's message follows the images.]";
+
+(* A chat with the notebook tools gets the notebook context in the cell syntax (see withContextCellSyntax), where an
+   image is only its link: *)
+$contextImageLinksLabel = "\
+[Original images for the image links in the notebook context. Each image follows its link. \
+The user's message follows the images.]";
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*foldContextImageMessage*)
+foldContextImageMessage // beginDefinition;
+
+foldContextImageMessage[ messages_List ] := Module[ { imagePosition, relativeInputPosition, imageIndex, inputIndex },
+    imagePosition = FirstPosition[ messages, _? contextImageMessageQ, Missing[ "NotFound" ], { 1 } ];
+    If[ MissingQ @ imagePosition, Return @ messages ];
+
+    imageIndex = First @ imagePosition;
+    relativeInputPosition = FirstPosition[
+        Drop[ messages, imageIndex ],
+        message: KeyValuePattern[ "Role" -> "User" ] /; ! temporaryMessageQ @ message,
+        Missing[ "NotFound" ],
+        { 1 }
+    ];
+    If[ MissingQ @ relativeInputPosition, Return @ messages ];
+
+    inputIndex = imageIndex + First @ relativeInputPosition;
+    Delete[
+        ReplacePart[
+            messages,
+            inputIndex -> <|
+                messages[[ inputIndex ]],
+                "Content" -> Join[
+                    messages[[ imageIndex, "Content" ]],
+                    toContentPartList @ messages[[ inputIndex, "Content" ]]
+                ]
+            |>
+        ],
+        imageIndex
+    ]
+];
+
+foldContextImageMessage[ other_ ] :=
+    other;
+
+foldContextImageMessage // endDefinition;
+
+
+contextImageMessageQ // beginDefinition;
+
+contextImageMessageQ[ KeyValuePattern @ {
+    "Role"      -> "User",
+    "Content"   -> { KeyValuePattern[ "Data" -> $contextImagesLabel | $contextImageLinksLabel ], ___ },
+    "Temporary" -> True
+} ] := True;
+
+contextImageMessageQ[ _ ] := False;
+
+contextImageMessageQ // endDefinition;
+
+
+toContentPartList // beginDefinition;
+toContentPartList[ content_String ] := { <| "Type" -> "Text", "Data" -> content |> };
+toContentPartList[ content_Association ] := { content };
+toContentPartList[ content_List ] := Replace[ content, s_String :> <| "Type" -> "Text", "Data" -> s |>, { 1 } ];
+toContentPartList // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
@@ -489,20 +715,13 @@ makeChatMessages[ settings_, cells_, includeSystem_ ] /; $chatState :=
     ];
 
 makeChatMessages[ settings_, cells_, includeSystem_ ] :=
-    Block[
-        {
-            $multimodalMessages      = TrueQ @ settings[ "Multimodal" ],
-            $tokenBudget             = makeTokenBudget @ settings,
-            $tokenPressure           = 0.0,
-            $initialCellStringBudget = makeCellStringBudget @ settings,
-            $chatInputIndicator      = mixedContentQ @ cells,
-            $cellStringBudget, $conversionRules
-        },
-        $conversionRules = settings[ "ConversionRules" ];
-        $cellStringBudget = $initialCellStringBudget;
-        If[ includeSystem && settings[ "BasePrompt" ] =!= None, tokenCheckedMessage[ settings, $fullBasePrompt ] ];
-        (* FIXME: need to account for persona/tool prompting as well *)
-        makeChatMessages0[ settings, cells, includeSystem ]
+    withTokenBudget[
+        settings,
+        Block[ { $chatInputIndicator = mixedContentQ @ cells },
+            If[ includeSystem && settings[ "BasePrompt" ] =!= None, tokenCheckedMessage[ settings, $fullBasePrompt ] ];
+            (* FIXME: need to account for persona/tool prompting as well *)
+            makeChatMessages0[ settings, cells, includeSystem ]
+        ]
     ];
 
 makeChatMessages // endDefinition;
@@ -517,14 +736,25 @@ makeChatMessages0[ settings_, { cells___, cell_ ? promptFunctionCellQ }, include
 
 makeChatMessages0[ settings0_, cells_List, includeSystem_ ] := Enclose[
     Module[ { settings, role, message, toMessage0, toMessage, cell, history, messages },
-        settings   = ConfirmBy[ <| settings0, "HistoryPosition" -> 0, "Cells" -> cells |>, AssociationQ, "Settings" ];
+        settings = ConfirmBy[
+            <|
+                settings0,
+                "HistoryPosition" -> 0,
+                "Cells"           -> cells,
+                (* Without a system message, cells are serialized for something other than chat history (e.g. the
+                   notebook context or NotebookReader pages), so the history limits for prompt caching don't apply: *)
+                If[ TrueQ @ includeSystem, Nothing, "PromptCacheOptimization" -> False ]
+            |>,
+            AssociationQ,
+            "Settings"
+        ];
         role       = If[ TrueQ @ includeSystem, makeCurrentRole @ settings, Missing[ ] ];
         cell       = ConfirmMatch[ Last[ cells, $Failed ], _Cell, "Cell" ];
         toMessage0 = Confirm[ getCellMessageFunction @ settings, "CellMessageFunction" ];
 
         toMessage = Function @ With[
             { msg = toMessage0[ #1, <| #2, "TokenBudget" -> $tokenBudget, "TokenPressure" -> $tokenPressure |> ] },
-            tokenCheckedMessage[ settings, msg ]
+            tokenCheckedMessage[ #2, msg ]
         ];
 
         message = ConfirmMatch[
@@ -534,10 +764,18 @@ makeChatMessages0[ settings0_, cells_List, includeSystem_ ] := Enclose[
             "Message"
         ];
 
+        (* Cells are converted newest first, so that older cells are the first to be shortened by the token budget: *)
         history = ConfirmMatch[
-            Reverse @ Flatten @ MapIndexed[
-                toMessage[ #1, <| settings, "HistoryPosition" -> First[ #2 ] |> ] &,
-                Reverse @ Most @ cells
+            Flatten @ Reverse @ blockTrimmedHistory[
+                settings,
+                MapIndexed[
+                    withTurnMessages[
+                        settings,
+                        #1,
+                        toMessage[ #1, <| settings, "HistoryPosition" -> First[ #2 ] |> ]
+                    ] &,
+                    Reverse @ Most @ cells
+                ]
             ],
             $$validMessageResults,
             "History"
@@ -551,6 +789,105 @@ makeChatMessages0[ settings0_, cells_List, includeSystem_ ] := Enclose[
 ];
 
 makeChatMessages0 // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*blockTrimmedHistory*)
+(* With prompt cache optimization, the cells that don't fit in the token budget are left out in blocks counted from the
+   start of the conversation. Otherwise, the oldest message that is sent (and the number of excised cells) would change
+   with every new message, and each request would miss the cache after the system prompt. This way, the history stays
+   the same for several requests. Blocks are larger for larger budgets (one cell for each 2^13 tokens, but at least
+   $historyTrimBlockSize cells). The history is given as one group of messages per cell, newest first: *)
+$historyTrimBlockSize = 8;
+
+blockTrimmedHistory // beginDefinition;
+
+blockTrimmedHistory[ settings_? promptCacheOptimizationQ, groups_List ] /; $cellStringBudget === 0 :=
+    Module[ { count, kept, size, dropped },
+        count   = Length @ groups;
+        (* The oldest cell that was kept may be missing turn messages that didn't fit, so it is left out too: *)
+        kept    = Max[ 0, LengthWhile[ groups, ! excisedCellGroupQ @ # & ] - 1 ];
+        size    = historyTrimBlockSize @ settings;
+        dropped = Min[ count, size * Ceiling[ (count - kept) / size ] ];
+        Join[ Take[ groups, count - dropped ], ConstantArray[ $excisedCellMessage, dropped ] ]
+    ];
+
+blockTrimmedHistory[ settings_, groups_List ] := groups;
+
+blockTrimmedHistory // endDefinition;
+
+
+historyTrimBlockSize // beginDefinition;
+
+historyTrimBlockSize[ KeyValuePattern[ "MaxContextTokens" -> n_? NumberQ ] ] :=
+    Max[ $historyTrimBlockSize, Ceiling[ n / 2^13 ] ];
+
+historyTrimBlockSize[ _ ] := $historyTrimBlockSize;
+
+historyTrimBlockSize // endDefinition;
+
+
+$excisedCellMessage = <| "Role" -> "System", "Content" -> "[Cell Excised]" |>;
+
+excisedCellGroupQ // beginDefinition;
+
+excisedCellGroupQ[ group_ ] :=
+    MatchQ[ Last[ Flatten @ { group }, None ], KeyValuePattern[ "Content" -> "[Cell Excised]" ] ];
+
+excisedCellGroupQ // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*withTurnMessages*)
+(* Inserts the messages that were added to the turn of a chat output cell (see PromptCache.wl) before the cell's message.
+   The cell's message has already been converted, so it is counted against the token budget before these messages: *)
+withTurnMessages // beginDefinition;
+
+withTurnMessages[ settings_, cell_Cell, message_ ] :=
+    With[ { turnMessages = promptCacheHistoryMessages[ settings, cell ] },
+        If[ turnMessages === { },
+            message,
+            Flatten @ {
+                dropOrphanContextImages @ Reverse[ fittedTurnMessage[ settings, # ] & /@ Reverse @ turnMessages ],
+                message
+            }
+        ]
+    ];
+
+withTurnMessages // endDefinition;
+
+(* The images of a notebook context are a separate message (see fullNotebookContextMessages in ChatModes/Context.wl).
+   They are smaller than the context message, so they can fit in the token budget when it doesn't. They are left out
+   then, so that the conversation doesn't seem to have a notebook context, which is then sent again. Their tokens have
+   already been counted against the budget, which only makes the budget a bit smaller in this rare case: *)
+dropOrphanContextImages // beginDefinition;
+
+dropOrphanContextImages[ messages_List ] :=
+    If[ MemberQ[ messages, KeyValuePattern @ { "Role" -> "System", "NotebookContext" -> True } ],
+        messages,
+        DeleteCases[ messages, KeyValuePattern[ "NotebookContext" -> True ] ]
+    ];
+
+dropOrphanContextImages // endDefinition;
+
+(* Turn messages are only included when they fit in the token budget as they are. Shortening them would give different
+   text in every request, and they are not needed without the messages they were made for. When one doesn't fit, the
+   history ends there, so that smaller older messages don't take its place: *)
+fittedTurnMessage // beginDefinition;
+
+fittedTurnMessage[ settings_, message_ ] :=
+    Which[
+        $cellStringBudget === 0, Nothing,
+        TrueQ[ tokenCount[ settings, message ] > $tokenBudget ], endHistory[ ]; Nothing,
+        True, tokenCheckedMessage[ settings, message ]
+    ];
+
+fittedTurnMessage // endDefinition;
+
+(* No more history messages are added (older cells are excised): *)
+endHistory // beginDefinition;
+endHistory[ ] := ( $tokenBudget = 0; $cellStringBudget = 0; );
+endHistory // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
@@ -578,6 +915,30 @@ makeCellStringBudget[ settings_Association ] := makeCellStringBudget @ settings[
 makeCellStringBudget[ max: $$size ] := max;
 makeCellStringBudget[ Except[ $$size ] ] := $defaultMaxCellStringLength;
 makeCellStringBudget // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*withTokenBudget*)
+withTokenBudget // beginDefinition;
+withTokenBudget // Attributes = { HoldRest };
+
+(* Evaluates eval with a new token budget made from settings. In a chat, the budget is otherwise shared by everything
+   that's serialized, since resolveAutoSettings only sets it once. *)
+withTokenBudget[ settings_Association, eval_ ] :=
+    Block[
+        {
+            $multimodalMessages      = TrueQ @ settings[ "Multimodal" ],
+            $tokenBudget             = makeTokenBudget @ settings,
+            $tokenPressure           = 0.0,
+            $initialCellStringBudget = makeCellStringBudget @ settings,
+            $cellStringBudget, $conversionRules
+        },
+        $conversionRules  = settings[ "ConversionRules" ];
+        $cellStringBudget = $initialCellStringBudget;
+        eval
+    ];
+
+withTokenBudget // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
@@ -648,6 +1009,12 @@ tokenCheckedMessage[ as_Association, message_ ] := Enclose[
         budget = ConfirmMatch[ $tokenBudget, $$size, "Budget" ];
 
         If[ count > budget,
+            (* With prompt cache optimization, a history message is not shortened to fit, since it would be shortened by
+               a different amount in every request. It is left out with all older messages instead: *)
+            If[ cachedHistoryMessageQ[ as, message ],
+                endHistory[ ];
+                Throw @ <| KeyTake[ message, "Role" ], "Content" -> "[Cell Excised]" |>
+            ];
             resized = cutMessageContent[ as, message, count, budget ];
             ConfirmAssert[ resized =!= message, "Resized" ];
             Throw @ tokenCheckedMessage[ as, resized ]
@@ -655,9 +1022,12 @@ tokenCheckedMessage[ as_Association, message_ ] := Enclose[
 
         $tokenBudget      = Max[ 0, budget - count ];
         $tokenPressure    = 1.0 - ($tokenBudget / as[ "MaxContextTokens" ]);
-        $cellStringBudget = If[ $tokenBudget < $reservedTokens,
-                                0,
-                                Ceiling[ (1 - $tokenPressure) * $initialCellStringBudget ]
+        $cellStringBudget = Which[
+                                $tokenBudget < $reservedTokens, 0,
+                                (* Older messages would be shortened by a different amount after every new message,
+                                   so they wouldn't be sent the same way in later requests: *)
+                                promptCacheOptimizationQ @ as, $initialCellStringBudget,
+                                True, Ceiling[ (1 - $tokenPressure) * $initialCellStringBudget ]
                             ];
 
         Internal`StuffBag[
@@ -681,15 +1051,32 @@ tokenCheckedMessage // endDefinition;
 
 $tokenBudgetLog = Internal`Bag[ ];
 
+
+cachedHistoryMessageQ // beginDefinition;
+
+cachedHistoryMessageQ[ as_? promptCacheOptimizationQ, _Association ] :=
+    TrueQ[ as[ "HistoryPosition" ] > 0 ];
+
+cachedHistoryMessageQ[ _, _ ] := False;
+
+cachedHistoryMessageQ // endDefinition;
+
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
 (*cutMessageContent*)
 cutMessageContent // beginDefinition;
 
 cutMessageContent[ as_, message: KeyValuePattern[ "Content" -> content_String ], count_, budget_ ] := Enclose[
-    Module[ { scale, resized },
-        scale   = ConfirmBy[ 0.9 * N[ budget / count ], NumberQ, "Scale" ];
-        resized = ConfirmBy[ truncateString[ content, Floor[ scale * StringLength @ content ] ], StringQ, "Resized" ];
+    Module[ { scale, length, resized },
+        scale  = ConfirmBy[ 0.9 * N[ budget / count ], NumberQ, "Scale" ];
+        length = Floor[ scale * StringLength @ content ];
+        (* A few characters can't be shortened any further (and wouldn't say anything), so nothing is left of the
+           content when the budget is that small: *)
+        resized = ConfirmBy[
+            If[ length < $minCutMessageLength, "", cutCellString[ content, length ] ],
+            StringQ,
+            "Resized"
+        ];
         <| message, "Content" -> resized |>
     ],
     throwInternalFailure[ cutMessageContent[ as, message, count, budget ], ## ] &
@@ -709,6 +1096,39 @@ cutMessageContent[ as_, message_String, count_, budget_ ] :=
 
 cutMessageContent // endDefinition;
 
+$minCutMessageLength = 20;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsubsection::Closed:: *)
+(*cutCellString*)
+(* The text of a cell shortened to about length characters. A cell in the cell syntax (docs/cell-syntax.md) keeps its
+   tags: its body is shortened, and its tag says so (truncated='true'), so that the body is not taken for the whole
+   cell and written back. Nothing is left of the cell if there is no room for a body. *)
+cutCellString // beginDefinition;
+
+cutCellString[ content_String, length_Integer ] /; TrueQ @ $includeCellXML := First[
+    StringCases[
+        content,
+        StartOfString ~~ tag: ("<cell" ~~ Except[ "\n" ]...) ~~ ">\n" ~~ body___ ~~ "\n</cell>" ~~ EndOfString :>
+            With[ { room = length - StringLength @ tag - 27 },
+                If[ room < $minCutMessageLength,
+                    "",
+                    StringJoin[
+                        tag, If[ StringEndsQ[ tag, " truncated='true'" ], "", " truncated='true'" ], ">\n",
+                        truncateString[ body, room ],
+                        "\n</cell>"
+                    ]
+                ]
+            ],
+        1
+    ],
+    truncateString[ content, length ]
+];
+
+cutCellString[ content_String, length_Integer ] := truncateString[ content, length ];
+
+cutCellString // endDefinition;
+
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
 (*tokenCount*)
@@ -722,30 +1142,79 @@ tokenCount[ as_, messages_List ] :=
     ];
 
 tokenCount[ as_Association, message_ ] := Enclose[
-    Module[ { tokenizer, content },
+    Module[ { tokenizer, content, key },
         tokenizer = getTokenizer @ as;
         content = ConfirmBy[ messageContent @ message, validContentQ, "Content" ];
-        Length @ ConfirmMatch[ applyTokenizer[ tokenizer, content ], _List, "TokenCount" ]
+        key = tokenCountCacheKey[ as, tokenizer, content ];
+        Lookup[
+            $tokenCountCache,
+            Key @ key,
+            cacheTokenCount[ key, Length @ ConfirmMatch[ applyTokenizer[ tokenizer, content ], _List, "TokenCount" ] ]
+        ]
     ],
     throwInternalFailure
 ];
 
 tokenCount // endDefinition;
 
+$tokenCountCache = <| |>;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsubsection::Closed:: *)
+(*tokenCountCacheKey*)
+tokenCountCacheKey // beginDefinition;
+
+(* Token counts are deterministic for a given tokenizer and string, so they can be reused across chats. Counts are only
+   cached for named tokenizers, since a custom tokenizer function might not give the same result for the same input.
+   This relies on entries in $cachedTokenizers never being replaced once they are set.
+   Other content (e.g. images) is not cached, since image token counts are already memoized and hashing large images
+   can cost more than counting them: *)
+tokenCountCacheKey[ as_Association, tokenizer_, content_String ] :=
+    With[ { name = as[ "TokenizerName" ] },
+        { name, TrueQ @ $estimateTokenCounts, Hash @ content } /;
+            StringQ @ name && $cachedTokenizers[ name ] === tokenizer
+    ];
+
+tokenCountCacheKey[ as_, tokenizer_, content_ ] := None;
+
+tokenCountCacheKey // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsubsection::Closed:: *)
+(*cacheTokenCount*)
+cacheTokenCount // beginDefinition;
+
+cacheTokenCount[ None, count_Integer ] := count;
+
+cacheTokenCount[ key_, count_Integer ] := (
+    If[ Length @ $tokenCountCache >= $maxTokenCountCacheSize,
+        (* Keep the cache from growing without bound by discarding the oldest half of the entries: *)
+        $tokenCountCache = Take[ $tokenCountCache, -Floor[ $maxTokenCountCacheSize / 2 ] ]
+    ];
+    $tokenCountCache[ key ] = count
+);
+
+cacheTokenCount // endDefinition;
+
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
 (*logUsage*)
 logUsage // beginDefinition;
 
-logUsage[ KeyValuePattern[ "FullContent" -> response_ ] ] :=
-    logUsage @ response;
+logUsage[ container_ ] :=
+    logUsage[ container, $ChatHandlerData ];
 
-logUsage[ $$progressIndicator ] :=
+(* The chat's handler data can be given explicitly, since $ChatHandlerData might belong to another chat by the time a
+   handler runs: *)
+logUsage[ KeyValuePattern[ "FullContent" -> response_ ], data_ ] :=
+    logUsage[ response, data ];
+
+logUsage[ $$progressIndicator, _ ] :=
     Null;
 
-logUsage[ response_String ] := logUsage[
-    $ChatHandlerData[ "ChatNotebookSettings" ],
-    $ChatHandlerData[ "Messages" ],
+logUsage[ response_String, data_ ] := logUsage[
+    data[ "ChatNotebookSettings" ],
+    data[ "Messages" ],
     response
 ];
 
@@ -789,6 +1258,8 @@ applyTokenizer // beginDefinition;
 applyTokenizer[ tokenizer_, content_String ] := applyTokenizer0[ tokenizer, content ];
 applyTokenizer[ tokenizer_, content_? graphicsQ ] := applyTokenizer0[ tokenizer, content ];
 applyTokenizer[ tokenizer_, content_List ] := Flatten[ applyTokenizer[ tokenizer, # ] & /@ content ];
+(* Reasoning is encrypted, so it can't be counted locally: *)
+applyTokenizer[ tokenizer_, KeyValuePattern[ "Type" -> "Reasoning" ] ] := { };
 applyTokenizer[ tokenizer_, KeyValuePattern[ "Data" -> data_ ] ] := applyTokenizer0[ tokenizer, data ];
 applyTokenizer // endDefinition;
 
@@ -868,18 +1339,49 @@ makeCurrentRole[ as_, base_, name_String ] :=
         makeCurrentRole[ as, base, persona ] /; AssociationQ @ persona
     ];
 
-makeCurrentRole[ as_, base_, persona_Association ] := (
+makeCurrentRole[ as_, base_, persona_Association ] := withStaticBasePrompts[
+    as,
     needsBasePrompt @ base;
     needsBasePrompt @ persona;
-    <| "Role" -> "System", "Content" -> buildSystemPrompt @ Association[ as, KeyDrop[ persona, { "Tools" } ] ] |>
-);
+    <| "Role" -> "System", "Content" -> buildSystemPrompt @ Association[ as, KeyDrop[ persona, { "Skills", "Tools" } ] ] |>
+];
 
-makeCurrentRole[ as_, base_, _ ] := (
+makeCurrentRole[ as_, base_, _ ] := withStaticBasePrompts[
+    as,
     needsBasePrompt @ base;
     <| "Role" -> "System", "Content" -> buildSystemPrompt @ as |>
-);
+];
 
 makeCurrentRole // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*needsSettingsBasePrompts*)
+(* Base prompt components that are determined by the settings rather than by the content of the conversation: *)
+needsSettingsBasePrompts // beginDefinition;
+
+needsSettingsBasePrompts[ settings_Association ] := (
+    If[ settings[ "ToolMethod" ] === "Service", needsBasePrompt[ "ServiceToolCallRetry" ] ];
+    If[ settings[ "AutoFormat" ], needsBasePrompt[ "Formatting" ] ];
+    If[ discourageExtraToolCallsQ @ settings, needsBasePrompt[ "DiscourageExtraToolCalls" ] ];
+    If[ toolSelectedQ[ "WolframLanguageEvaluator" ], needsBasePrompt[ "WolframLanguageEvaluatorTool" ] ];
+    (* With the notebook tools, the notebook context, NotebookReader and the tools show cells in the cell syntax: *)
+    If[ notebookToolsSelectedQ[ ], needsBasePrompt[ "CellSyntax" ] ];
+    (* Replaces the temporary message that is added after tool responses without prompt cache optimization: *)
+    If[ toolCallRetryPromptQ @ settings, needsBasePrompt[ "ToolCallRetry" ] ];
+    needsBasePrompt @ settings
+);
+
+needsSettingsBasePrompts // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*toolCallRetryPromptQ*)
+toolCallRetryPromptQ // beginDefinition;
+toolCallRetryPromptQ[ KeyValuePattern[ "ToolsEnabled" -> False ] ] := False;
+toolCallRetryPromptQ[ KeyValuePattern[ "Tools" -> { } ] ] := False;
+toolCallRetryPromptQ[ settings_Association ] := promptCacheOptimizationQ @ settings && TrueQ @ settings[ "ToolCallRetryMessage" ];
+toolCallRetryPromptQ // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
@@ -891,11 +1393,12 @@ buildSystemPrompt[ as_Association ] := StringReplace[
         $promptTemplate,
         Select[
             <|
-                "Pre"   -> getPrePrompt @ as,
-                "Post"  -> getPostPrompt @ as,
-                "Tools" -> getToolPrompt @ as,
-                "Group" -> getGroupPrompt @ as,
-                "Base"  -> "<base-prompt></base-prompt>"
+                "Pre"    -> getPrePrompt @ as,
+                "Post"   -> getPostPrompt @ as,
+                "Tools"  -> getToolPrompt @ as,
+                "Skills" -> getSkillsPrompt @ as,
+                "Group"  -> getGroupPrompt @ as,
+                "Base"   -> "<base-prompt></base-prompt>"
             |>,
             StringQ
         ]
@@ -1068,7 +1571,13 @@ makeMessageContent // endDefinition;
 (* ::Subsubsection::Closed:: *)
 (*allowedMultimodalRoles*)
 allowedMultimodalRoles // beginDefinition;
+
+(* The responses endpoint only accepts images in user messages. It rejects them in assistant messages (e.g. a plot in an
+   earlier response) and in system messages: *)
+allowedMultimodalRoles[ settings_Association? responsesRequestQ ] := { "User" };
+
 allowedMultimodalRoles[ settings_ ] := allowedMultimodalRoles0 @ toModelName @ settings[ "Model" ];
+
 allowedMultimodalRoles // endDefinition;
 
 
@@ -1089,7 +1598,10 @@ allowedMultimodalRoles0 // endDefinition;
 (*expandMultimodalStrings*)
 expandMultimodalString // beginDefinition;
 
-expandMultimodalString[ string_String ] /; $multimodalMessages := Enclose[
+expandMultimodalString[ string_String ] := expandMultimodalString[ string, Infinity ];
+
+(* At most max images are attached, the first ones of the string. The other links stay as they are: *)
+expandMultimodalString[ string_String, max_ ] /; $multimodalMessages := Enclose[
     Module[ { split, joined, typed },
 
         split = Flatten @ StringSplit[
@@ -1107,14 +1619,16 @@ expandMultimodalString[ string_String ] /; $multimodalMessages := Enclose[
             }
         ];
 
+        split = Delete[ split, Drop[ Position[ split, Except[ _String ], { 1 }, Heads -> False ], UpTo @ max ] ];
+
         joined = Flatten @ Replace[ SplitBy[ split, StringQ ], s: { _String, ___ } :> StringJoin @ s, { 1 } ];
         typed  = ConfirmMatch[ inferMultimodalTypes @ joined, { ___? AssociationQ } | { ___? StringQ }, "Typed" ];
         Replace[ typed, { msg_String } :> msg ]
     ],
-    throwInternalFailure[ expandMultimodalString @ string, ## ] &
+    throwInternalFailure[ expandMultimodalString[ string, max ], ## ] &
 ];
 
-expandMultimodalString[ string_String ] :=
+expandMultimodalString[ string_String, _ ] :=
     string;
 
 expandMultimodalString // endDefinition;
@@ -1255,8 +1769,27 @@ mergeMessageData[ messages_List ] :=
 mergeMessageData // endDefinition;
 
 mergeMessageData0 // beginDefinition;
-mergeMessageData0[ messages_List ] := Flatten[ mergeMessages /@ SplitBy[ messages, Lookup[ "Role" ] ] ];
+mergeMessageData0[ messages_List ] := Flatten[
+    mergeMessages /@ SplitBy[ messages, { Lookup[ #, "Role" ], temporaryMessageQ @ # } & ]
+];
 mergeMessageData0 // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*mergeOutgoingMessageData*)
+mergeOutgoingMessageData // beginDefinition;
+
+mergeOutgoingMessageData[ { sys: KeyValuePattern[ "Role" -> "System" ], rest___ } ] :=
+    Flatten @ { sys, mergeOutgoingMessageData0 @ { rest } };
+
+mergeOutgoingMessageData[ messages_List ] :=
+    mergeOutgoingMessageData0 @ messages;
+
+mergeOutgoingMessageData // endDefinition;
+
+mergeOutgoingMessageData0 // beginDefinition;
+mergeOutgoingMessageData0[ messages_List ] := Flatten[ mergeMessages /@ SplitBy[ messages, Lookup[ "Role" ] ] ];
+mergeOutgoingMessageData0 // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
@@ -1277,7 +1810,7 @@ mergeMessages[ messages: { first_Association, __Association } ] := Enclose[
 
         merged = ConfirmMatch[ mergeCodeBlocks @ content, { (_String|_Association)... }, "Merged" ];
 
-        <| first, "Role" -> role, "Content" -> merged |>
+        <| first, "Role" -> role, "Content" -> merged, mergePromptCacheKeys @ messages |>
     ],
     throwInternalFailure
 ];
@@ -1696,10 +2229,154 @@ $tokenizerDirectory := $tokenizerDirectory = FileNameJoin @ { $thisPaclet[ "Loca
 (* ::Subsubsubsection::Closed:: *)
 (*Pre-cached small tokenizer functions*)
 $cachedTokenizers[ "chat-bison"   ] = ToCharacterCode[ #, "UTF8" ] &;
-$cachedTokenizers[ "gpt-4-vision" ] = If[ graphicsQ @ #, gpt4ImageTokenizer, cachedTokenizer[ "gpt-4" ] ][ # ] &;
-$cachedTokenizers[ "gpt-4o"       ] = If[ graphicsQ @ #, gpt4ImageTokenizer, cachedTokenizer[ "gpt-4o-text" ] ][ # ] &;
-$cachedTokenizers[ "claude-3"     ] = If[ graphicsQ @ #, claude3ImageTokenizer, cachedTokenizer[ "claude" ] ][ # ] &;
-$cachedTokenizers[ "generic"      ] = If[ graphicsQ @ #, { }, cachedTokenizer[ "gpt-2" ][ # ] ] &;
+$cachedTokenizers[ "gpt-4-vision" ] = If[ graphicsQ @ #, gpt4ImageTokenizer, textTokenizer[ "gpt-4" ] ][ # ] &;
+$cachedTokenizers[ "gpt-4o"       ] = If[ graphicsQ @ #, gpt4ImageTokenizer, textTokenizer[ "gpt-4o-text" ] ][ # ] &;
+$cachedTokenizers[ "claude-3"     ] = If[ graphicsQ @ #, claude3ImageTokenizer, textTokenizer[ "claude" ] ][ # ] &;
+$cachedTokenizers[ "generic"      ] = If[ graphicsQ @ #, { }, textTokenizer[ "gpt-2" ][ # ] ] &;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*textTokenizer*)
+(* The tokenizer that the tokenizers above use for text: an estimate of the token count by default (see
+   estimatedTokenizer), or the named tokenizer when $estimateTokenCounts is False. The tokenizers that are not listed
+   above (e.g. "gpt-4o-text" or "gpt-4") always count exactly. *)
+textTokenizer // beginDefinition;
+textTokenizer[ name_String ] := If[ TrueQ @ $estimateTokenCounts, estimatedTokenizer, cachedTokenizer @ name ];
+textTokenizer // endDefinition;
+
+$estimateTokenCounts = True;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*Token Count Estimates*)
+(*
+    Counting tokens exactly needs a NetEncoder whose first use takes about a second in each session, and the
+    tokenizers that we have are not the ones of the current models anyway. Token counts are only used to keep requests
+    within the context window, so an estimate that doesn't undercount is enough.
+
+    The estimate is a weighted sum of character statistics. The weights were fitted so that the estimate is rarely
+    below the larger of the gpt-4o and claude tokenizer counts, on source code (WL and other languages), markdown,
+    documentation snippets, notebook expressions, JSON, numbers, base64, and prose in several languages. Compared to
+    the gpt-4o count, it is about 1.1-1.3 times as high for English text and code, 1.4-1.8 times for German, French,
+    Spanish, Chinese, Japanese and Korean, and 4.5-6 times for Greek, Cyrillic and Arabic text (for which the claude
+    tokenizer gives three to five times as many tokens as gpt-4o). Short strings are also overcounted more. A single
+    English text or piece of code of a few thousand characters is rarely below the gpt-4o count, and then by at most
+    about 12%. Long runs of lowercase letters that aren't words (e.g. DNA sequences) are an exception: they can be
+    counted two to three times too low. It takes about 0.4 microseconds per character.
+*)
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*estimatedTokenizer*)
+(* Tokenizers give a list of tokens, of which only the length is used: *)
+estimatedTokenizer // beginDefinition;
+estimatedTokenizer[ text_String ] := ConstantArray[ 0, estimateTokenCount @ text ];
+estimatedTokenizer // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*estimateTokenCount*)
+estimateTokenCount // beginDefinition;
+estimateTokenCount[ "" ] := 0;
+estimateTokenCount[ text_String ] := Ceiling[ $tokenEstimateWeights . tokenEstimateFeatures @ text ];
+estimateTokenCount // endDefinition;
+
+(* The weights of the counts that tokenEstimateFeatures gives, in the same order: *)
+$tokenEstimateWeights = {
+    0.35, (* words that follow a space *)
+    2.25, (* other words *)
+    1.1,  (* uppercase letters that follow a lowercase letter *)
+    0.15, (* lowercase letters after the first six letters of a word *)
+    0.6,  (* uppercase letters inside a word *)
+    1.25, (* numbers *)
+    0.4,  (* digits *)
+    1.05, (* runs of spaces *)
+    0.02, (* spaces *)
+    0.85, (* newlines and tabs *)
+    0.2,  (* ASCII punctuation *)
+    5.0,  (* control characters and characters from U+0080 to U+036F (accented Latin letters, symbols) *)
+    2.0,  (* characters from U+0370 to U+07FF (Greek, Cyrillic, Armenian, Hebrew, Arabic) *)
+    1.85  (* characters above U+07FF *)
+};
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*tokenEstimateFeatures*)
+(* Everything here is arithmetic on packed arrays of the length of the text, so that long texts are counted quickly.
+   A "word" is a run of ASCII letters, and uppercase after lowercase (as in "ListPlot") starts a new part of it. *)
+tokenEstimateFeatures // beginDefinition;
+
+tokenEstimateFeatures[ text_String ] :=
+    Module[
+        {
+            codes, n, class, previous, lower, upper, letter, digit, space,
+            afterLower, afterLetter, afterDigit, afterSpace, starts, position
+        },
+
+        codes = ToCharacterCode @ text;
+        n     = Length @ codes;
+
+        (* The class of each character (see $characterClasses), and of the character before it: *)
+        class    = $characterClasses[[ Clip[ codes, { 0, 127 } ] + 1 ]];
+        class    = class + UnitStep[ codes - 880 ] + UnitStep[ codes - 2048 ];
+        previous = Prepend[ Most @ class, 0 ];
+
+        lower  = characterClassQ[ class, 1 ];
+        upper  = characterClassQ[ class, 2 ];
+        letter = lower + upper;
+        digit  = characterClassQ[ class, 3 ];
+        space  = characterClassQ[ class, 4 ];
+
+        afterLower  = characterClassQ[ previous, 1 ];
+        afterLetter = afterLower + characterClassQ[ previous, 2 ];
+        afterDigit  = characterClassQ[ previous, 3 ];
+        afterSpace  = characterClassQ[ previous, 4 ];
+
+        (* The position of each letter in its part of a word (0 for the first one): *)
+        starts = Unitize[ (1 - letter) + letter * (1 - afterLetter) + upper * afterLower ];
+        starts[[ 1 ]] = 1;
+        position = Range @ n - Pick[ Range @ n, starts, 1 ][[ Accumulate @ starts ]];
+
+        {
+            Total[ letter * afterSpace ],
+            Total[ letter * (1 - afterLetter) * (1 - afterSpace) ],
+            Total[ upper * afterLower ],
+            Total[ lower * UnitStep[ position - 6 ] ],
+            Total[ upper * afterLetter * (1 - afterLower) ],
+            Total[ digit * (1 - afterDigit) ],
+            Total @ digit,
+            Total[ space * (1 - afterSpace) ],
+            Total @ space,
+            Total @ characterClassQ[ class, 5 ],
+            Total @ characterClassQ[ class, 6 ],
+            Total @ characterClassQ[ class, 7 ],
+            Total @ characterClassQ[ class, 8 ],
+            Total @ characterClassQ[ class, 9 ]
+        }
+    ];
+
+tokenEstimateFeatures // endDefinition;
+
+(* 1 where a character has the given class, and 0 elsewhere: *)
+characterClassQ // beginDefinition;
+characterClassQ[ class_List, k_Integer ] := 1 - Unitize[ class - k ];
+characterClassQ // endDefinition;
+
+(* The classes of the ASCII characters: 1 lowercase letter, 2 uppercase letter, 3 digit, 4 space, 5 newline or tab,
+   6 punctuation, 7 control character. Characters from U+0080 to U+036F also get class 7 (as DEL does, which Clip
+   maps them to), characters from U+0370 to U+07FF class 8, and higher ones class 9. *)
+$characterClasses = Developer`ToPackedArray @ Table[
+    Which[
+        97 <= c <= 122, 1,
+        65 <= c <= 90, 2,
+        48 <= c <= 57, 3,
+        c === 32, 4,
+        MemberQ[ { 9, 10, 13 }, c ], 5,
+        33 <= c <= 126, 6,
+        True, 7
+    ],
+    { c, 0, 127 }
+];
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
@@ -1715,6 +2392,8 @@ tokenizerName[ name_String ] :=
         StringContainsQ[ name, #, IgnoreCase -> True ] &,
         name
     ];
+
+tokenizerName[ Automatic ] := tokenizerName[ "gpt-4o" ];
 
 tokenizerName // endDefinition;
 

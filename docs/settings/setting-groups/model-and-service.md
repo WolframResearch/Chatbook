@@ -4,10 +4,7 @@
 
 ### Default Value
 
-The default is defined via `RuleDelayed` (`:>`) in `$defaultChatSettings` (`Settings.wl`), so `$DefaultModel` is evaluated lazily each time the setting is accessed:
-
-- **Wolfram Engine 14.1+**: `<|"Service" -> "LLMKit", "Name" -> Automatic|>`
-- **Older versions**: `<|"Service" -> "OpenAI", "Name" -> "gpt-4o"|>`
+The default is defined via `RuleDelayed` (`:>`) in `$defaultChatSettings` (`Settings.wl`), so `$DefaultModel` is evaluated lazily each time the setting is accessed. Its value is `<|"Service" -> "LLMKit", "Name" -> Automatic|>`.
 
 ### Accepted Formats
 
@@ -22,8 +19,8 @@ The value can be specified in three ways:
 Model is resolved **first** in the topological sort order (`$autoSettingKeyPriority` explicitly prepends `"Model"`). During `resolveAutoSettings` (`Settings.wl`), the model is resolved via `resolveFullModelSpec` (`Models.wl`):
 
 1. Already-resolved models (with `"ResolvedModel" -> True`) are returned unchanged.
-2. `{service, name}` lists and plain strings are converted to Associations.
-3. **LLMKit service** with unspecified name: substitutes the actual backing service and model from `$defaultLLMKitService`/`$defaultLLMKitModelName` and sets `"Authentication" -> "LLMKit"`.
+2. `{service, name}` lists and plain strings (as OpenAI models) are converted to Associations. An explicit `Automatic` (or `Inherited`) is resolved as `$DefaultModel`, the same as an unset `"Model"`.
+3. **LLMKit service** with unspecified name: substitutes the actual backing service and model from `$defaultLLMKitService`/`$defaultLLMKitModelName` and sets `"Authentication" -> "LLMKit"`. The model name is the first entry of `$llmKitPreferredModels` (`Models.wl`, currently only `gpt-5.4`) that LLMKit lists as available for the user's subscription. Models that need the responses endpoint (`"ResponsesRequired"` in `$modelAutoSettings`: the `"GPT6Plus"` family, e.g. `gpt-6.2-sol`) are skipped when the installed paclets don't support it (`$responsesAPIAvailable`), and the last entry is used when none of them is listed and usable. None of them is in the list yet: one will be added before `gpt-5.4` once it has been tested end to end with LLMKit, since the default would switch as soon as the server lists it.
 4. **Other services** with `"Name" -> Automatic`: calls `chooseDefaultModelName` (`Models.wl`), which tries in order:
    - The `$DefaultModel` name if the service matches
    - The service's registered `"DefaultModel"` property
@@ -66,6 +63,33 @@ Exposed in `PreferencesContent.wl` in both the "Notebooks" tab and the "Services
 
 When `Automatic`, resolves based on the model specification: if the model has an explicit `"Authentication"` field, that value is used; if the model's `"Service"` is `"LLMKit"`, resolves to `"LLMKit"`; otherwise remains `Automatic` (uses the service's default authentication). Depends on `"Model"`. Passed directly to `LLMServices`Chat` and `LLMServices`ChatSubmit` (not via `LLMConfiguration`).
 
+## `"RequestMethod"`
+
+Selects the API endpoint used for chat requests.
+
+### Values
+
+- **`"ChatCompletions"`**: Requests use `LLMServices`ChatSubmit` (or `LLMServices`Chat` when `"ForceSynchronous"` is `True`).
+- **`"Responses"`**: Requests use `LLMServices`ResponseSubmit` (or `LLMServices`Response`). This endpoint returns reasoning summaries along with an encrypted copy of the model's reasoning (a signature), which is sent back to the model in later requests. Requires `Wolfram/LLMFunctions` 2.4.0+ and `LLMConnections` 1.1.0+; if they are not installed, an explicit `"Responses"` setting fails with a `Chatbook::ResponsesAPIUnavailable` message.
+- **`Automatic`**: Resolved by `chooseRequestMethod` (`Settings.wl`). Models with `"EnableResponses" -> True` in `$modelAutoSettings` (set for the `"GPT5"` family and inherited by later GPT models) resolve to `"Responses"` for the `"OpenAI"` service when the required paclets are available (`$responsesAPIAvailable`). With LLMKit (either as the model's service or through `"Authentication" -> "LLMKit"`), only models with `"ResponsesRequired" -> True` resolve to `"Responses"` (the `"GPT6Plus"` family, whose tools don't work with the chat completions endpoint), since the LLMKit server does not support the responses endpoint for the other models yet. `Wolfram/LLMFunctions` registers the endpoint for the `"LLMKit"` service only, so a model of another service with `"Authentication" -> "LLMKit"` can't be used this way. Everything else resolves to `"ChatCompletions"`.
+
+Invalid values produce a `Chatbook::InvalidRequestMethod` message and fall back to `"ChatCompletions"`.
+
+### Reasoning with the Responses Endpoint
+
+- When `"Reasoning"` is a plain effort level (e.g. `"High"`), it is sent as `<| "effort" -> "high", "summary" -> "auto" |>` so that reasoning summaries are included (see `requestReasoningSummaries` in `SendChat.wl`). `"None"` and association values are sent as-is.
+- Stop tokens are not supported by this endpoint, so `"StopTokens"` resolves to `Missing["NotSupported"]` (client-side stop token emulation is used where applicable).
+- Streamed reasoning summaries are written to the response string as `<think type='summary' id='...'>...</think>`. The `id` refers to an entry in `$reasoningData` (`Reasoning.wl`), which stores the signature along with the service and model that produced it.
+- A response can contain several reasoning items in a row (e.g. with high reasoning effort). These are combined into a single summary that stays open until some other output arrives, and its `"Signature"` and `"CallID"` are lists with a value for each item. When building messages, each item is recreated as a separate `<| "Type" -> "Reasoning", "Signature" -> ..., "CallID" -> ... |>` content part.
+- Summaries are displayed with the `"ThinkingOpener"`/`"ThoughtsOpener"` template boxes (or `"EmptyThoughts"`, which only shows the label, when there is no summary text). Their first argument is the markdown-formatted text (as `TextData`, formatted without tool call or think tag rules), and their third argument holds metadata such as `<| "Type" -> "Summary", "ID" -> ..., "Signature" -> ... |>` (or `<| "Type" -> "Literal" |>` for literal `<think>` text). This metadata determines how the box is serialized, and allows the signature to be restored when constructing messages from a notebook in a new kernel session.
+- The time spent on each summary is stored as `"Duration"` (in seconds) with its data and shown in the opener label. The timer starts when the first chunk of a response is received (so it resets for each request, including requests that send tool results), restarts after any non-reasoning output, and stops when the summary ends. Literal `<think>` tags still use the older display-based timing.
+- When constructing messages, summary text is never sent. With the Responses endpoint, each summary is replaced by its reasoning items (`<| "Type" -> "Reasoning", "Signature" -> ..., "CallID" -> ... |>` content parts), but only if the signatures were produced by the same service (signatures can't be decrypted by other services, e.g. OpenAI vs. LLMKit). Otherwise, summaries are removed.
+- `SaveChat` stores the reasoning data referenced by a conversation as `"Reasoning"` attachments (alongside `"Expressions"` and `"ToolCalls"`), and `LoadChat` restores them.
+
+### Dependencies
+
+Depends on `"Authentication"` and `"Model"`. `"StopTokens"` and `"ToolResponseRole"` depend on this setting.
+
 ## `"EnableLLMServices"`
 
 Controls whether Chatbook uses `LLMServices` for chat requests or falls back to direct API calls.
@@ -88,7 +112,7 @@ The setting value is read from `CurrentChatSettings` and assigned to the `$enabl
 Other settings depend on this:
 
 - `HandlerFunctionsKeys` depends on `EnableLLMServices` for resolution order.
-- `Multimodal` depends on both `EnableLLMServices` and `Model`. When LLM Services are disabled but the model supports multimodal, multimodal is enabled directly. When enabled, it additionally checks for multimodal paclet availability.
+- `Multimodal` is declared as depending on both `EnableLLMServices` and `Model` (in `$autoSettingKeyDependencies`), but it resolves from the model alone (see `"Multimodal"` below).
 
 ### Inheritance and Overrides
 
@@ -104,17 +128,7 @@ Controls whether Chatbook includes image data in messages sent to the LLM.
 
 ### Resolution
 
-When `Automatic`, resolved by `multimodalQ` (`Settings.wl`), which evaluates three factors:
-
-1. Whether the model supports multimodal input (via `multimodalModelQ` in `Models.wl`)
-2. Whether LLMServices is enabled (`EnableLLMServices`)
-3. Whether required paclets are available
-
-The resolution logic:
-
-- If the model does not support multimodal, returns `False`.
-- If the model supports multimodal and `EnableLLMServices` is `False`, returns `True` (the direct API path needs no extra paclets).
-- If the model supports multimodal and `EnableLLMServices` is `True`, returns `multimodalPacletsAvailable[]`, which checks that `Wolfram/LLMFunctions` version 1.2.4+ and `ServiceConnection_OpenAI` version 13.3.18+ (with multimodal support) are installed.
+When `Automatic`, resolved by `multimodalQ` (`Settings.wl`), which returns whether the model supports multimodal input (via `multimodalModelQ` in `Models.wl`).
 
 ### Model Detection
 
@@ -126,7 +140,7 @@ The `multimodalModelQ` function (`Models.wl`) determines model capability by:
 
 Model-specific overrides in `$modelAutoSettings`:
 
-- **`True`**: Claude 4, Gemini 2, Gemini 3, GPT-4.1, GPT-5, O1, O3, O4-Mini
+- **`True`**: Claude 4, Claude 5, Gemini 2, Gemini 3, GPT-4.1, GPT-5, O1, O3, O4-Mini
 - **`False`**: O1-Mini, O3-Mini
 
 ### Dependencies
@@ -145,7 +159,7 @@ When `True`, `makeMessageContent` (`ChatMessages.wl`) processes cell content thr
 
 **Image constraints:**
 
-- `allowedMultimodalRoles` (`ChatMessages.wl`) restricts multimodal content to `"User"` role messages for GPT-4o models and allows `All` roles for other models.
+- `allowedMultimodalRoles` (`ChatMessages.wl`) restricts multimodal content to `"User"` role messages for the responses endpoint with any model (it rejects images in assistant and system messages) and for GPT-4o models, and allows `All` roles otherwise. With the responses endpoint, images in a tool's output are sent in a user message: for `"ToolMethod" -> "Service"`, one that follows the tool's output (`toolResponseImagesMessage` in `SendChat.wl`), since the endpoint only gets that output as text.
 - Images are resized via `resizeMultimodalImage` (`ChatMessages.wl`) to fit within `$maxMMImageSize` dimensions before encoding.
 
 **Serialization:** In `Serialization.wl`, the related `$multimodalImages` variable (derived from `$contentTypes`) controls whether graphics boxes are encoded as image URIs (`toMarkdownImageBox`) or replaced with `"[GRAPHIC]"` placeholders, and whether `"Picture"` style cells are serialized as image URIs. Graphics exceeding `$maxBoxSizeForImages` bytes fall back to non-multimodal serialization.

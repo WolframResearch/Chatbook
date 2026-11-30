@@ -13,11 +13,14 @@ Needs[ "Wolfram`Chatbook`UI`"      ];
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
 (*Configuration*)
-(* Add additional supported models here as needed: *)
+(* Add additional supported models here as needed. The first one that LLMKit lists as available is used.
+   TODO: Add "gpt-6.2-sol" (or "gpt-6.1-sol") before "gpt-5.4" once it has been tested end to end with LLMKit. These
+         need the responses endpoint ("ResponsesRequired" in $modelAutoSettings), and nothing tells Chatbook whether
+         the server supports that endpoint, so the default would switch as soon as the server lists the model. *)
 $llmKitPreferredModels = <|
     "Pro"      -> { "gpt-5.4" },
     "Research" -> { "gpt-5.4" },
-    "Basic"    -> { "gpt-5.4-mini" }
+    "Basic"    -> { "gpt-5.4" }
 |>;
 
 $$llmKitAccessLevel = Alternatives @@ Keys @ $llmKitPreferredModels;
@@ -67,12 +70,26 @@ chooseFirstAvailableModel[ level_String, models_ ] := Enclose[
     Module[ { preferred, available },
         preferred = ConfirmMatch[ Lookup[ $llmKitPreferredModels, level ], { __String }, "PreferredModels" ];
         available = ConfirmMatch[ extractModelNames @ models, { ___String }, "AvailableModels" ];
-        FirstCase[ preferred, Alternatives @@ available, First @ preferred ]
+        (* If none of them can be used, choose the last one, which has been supported the longest: *)
+        SelectFirst[ preferred, MemberQ[ available, #1 ] && usableLLMKitModelQ @ #1 &, Last @ preferred ]
     ],
     throwInternalFailure
 ];
 
 chooseFirstAvailableModel // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*usableLLMKitModelQ*)
+(* Models that need the responses endpoint can't be the default if the installed paclets don't support it: *)
+usableLLMKitModelQ // beginDefinition;
+
+usableLLMKitModelQ[ name_String ] := Or[
+    ! TrueQ @ autoModelSetting[ <| "Service" -> "OpenAI", "Name" -> name |>, "ResponsesRequired" ],
+    TrueQ @ $responsesAPIAvailable
+];
+
+usableLLMKitModelQ // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
@@ -213,7 +230,9 @@ toModelName[ KeyValuePattern @ { "Service" -> service_, "Name"|"Model" -> model_
 toModelName[ KeyValuePattern[ "Name"|"Model" -> model_ ] ] :=
     toModelName @ model;
 
-toModelName[ { service_String, name_String } ] := toModelName @ name;
+toModelName[ { service_String, name_ } ] := toModelName @ name;
+
+toModelName[ Automatic ] := Automatic;
 
 toModelName[ name_String? StringQ ] := toModelName[ name ] =
     If[ StringMatchQ[ name, "ft:"~~__~~":"~~__ ],
@@ -277,9 +296,12 @@ multimodalModelQ[ name_String? StringQ ] /; StringStartsQ[ name, "gpt-4-turbo-" 
 multimodalModelQ[ name_String? StringQ ] :=
     StringContainsQ[ toModelName @ name, WordBoundary~~"vision"~~WordBoundary, IgnoreCase -> True ];
 
+multimodalModelQ[ Automatic ] :=
+    False;
+
 multimodalModelQ[ other_ ] :=
     With[ { name = toModelName @ other },
-        multimodalModelQ @ name /; StringQ @ name
+        multimodalModelQ @ name /; MatchQ[ name, _String|Automatic ]
     ];
 
 multimodalModelQ // endDefinition;
@@ -508,13 +530,21 @@ chooseModelFamily0[ wordsPattern[ { "GPT", "5.1", ___ } ] ] := "GPT51";
 chooseModelFamily0[ wordsPattern[ { "GPT", "5.2", ___ } ] ] := "GPT52";
 chooseModelFamily0[ wordsPattern[ { "GPT", "5.3", "Chat", ___ } ] ] := "GPT53Chat";
 chooseModelFamily0[ wordsPattern[ { "GPT", "5.3", ___ } ] ] := "GPT53";
-chooseModelFamily0[ wordsPattern[ { "GPT", "5.4", ___ } ] ] := "GPT54";
-chooseModelFamily0[ wordsPattern[ { "GPT", "5."~~DigitCharacter, ___ } ] ] := "GPT54";
+chooseModelFamily0[ wordsPattern[ { "GPT", "5.4", ___ } ] ] := "GPT54Plus";
+(* These gpt-6 models can turn reasoning off, so they also work without the responses endpoint, as gpt-5.4 does.
+   TODO: Move them to "GPT6Plus" when they no longer need to work without that endpoint (the released paclets don't
+         support it). With it, they repeat tool calls with the hybrid method and do better with native tool calls. *)
+chooseModelFamily0[ wordsPattern[ { "GPT", "6", "Sol"|"Luna", ___ } ] ] := "GPT54Plus";
+chooseModelFamily0[ wordsPattern[ { "GPT", "6.1", "Terra", ___ } ] ] := "GPT54Plus";
+chooseModelFamily0[ wordsPattern[ { "GPT", v: NumberString /; ToExpression[ v ] >= 6, ___ } ] ] := "GPT6Plus";
+chooseModelFamily0[ wordsPattern[ { "GPT", v: NumberString /; ToExpression[ v ] >= 5.4, ___ } ] ] := "GPT54Plus";
 chooseModelFamily0[ wordsPattern[ { "GPT", "5", ___ } ] ] := "GPT5";
 
 chooseModelFamily0[ wordsPattern[ { "Claude", "2.0"|"2.1" } ] ] := "Claude2";
 chooseModelFamily0[ wordsPattern[ { "Claude", "3", ___ } ] ] := "Claude3";
+chooseModelFamily0[ wordsPattern[ { "Claude", "Opus", "4", "7"|"8", ___ } ] ] := "ClaudeOpus47Plus";
 chooseModelFamily0[ wordsPattern[ { "Claude", "Haiku"|"Sonnet"|"Opus", "4", ___ } ] ] := "Claude4";
+chooseModelFamily0[ wordsPattern[ { "Claude", "Haiku"|"Sonnet"|"Opus"|"Fable", "5", ___ } ] ] := "Claude5";
 
 chooseModelFamily0[ wordsPattern[ { "Gemini", "2", ___ } ] ] := "Gemini2";
 chooseModelFamily0[ wordsPattern[ { "Gemini", "3", ___ } ] ] := "Gemini3";
@@ -524,6 +554,7 @@ chooseModelFamily0[ wordsPattern[ { "DeepSeek", ___, "V3"      , $$versionOrPara
 chooseModelFamily0[ wordsPattern[ { "DeepSeek", ___, "Reasoner", $$versionOrParams } ] ] := "DeepSeekReasoner";
 chooseModelFamily0[ wordsPattern[ { "DeepSeek", ___, "R1"      , $$versionOrParams } ] ] := "DeepSeekReasoner";
 chooseModelFamily0[ wordsPattern[ { "DeepSeek", ___, "Coder"   , $$versionOrParams } ] ] := "DeepSeekCoder";
+chooseModelFamily0[ wordsPattern[ { "DeepSeek", $$version, "Flash" } ] ] := "DeepSeekFlash";
 
 chooseModelFamily0[ wordsPattern[ { "Grok", "3", ___ } ] ] := "Grok3";
 chooseModelFamily0[ wordsPattern[ { "Grok", "4.2" | "4.20", ___ } ] ] := "Grok42";
@@ -693,27 +724,6 @@ modelDate[ { ___String } ] :=
 modelDate // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
-(* ::Subsubsection::Closed:: *)
-(*fineTunedModelName*)
-fineTunedModelName // beginDefinition;
-
-fineTunedModelName[ name_String ] :=
-    fineTunedModelName @ StringSplit[ name, ":" ];
-
-fineTunedModelName[ { "ft", rest__ } ] :=
-    fineTunedModelName @ { rest };
-
-fineTunedModelName[ { model_String, id__String } ] :=
-    StringJoin[
-        StringDelete[ modelDisplayName @ model, " ("~~__~~")"~~EndOfString ],
-        " (",
-        Replace[ { id }, "" -> "::", { 1 } ],
-        ")"
-    ];
-
-fineTunedModelName // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
 (*modelIcon*)
 modelIcon // beginDefinition;
@@ -797,15 +807,12 @@ standardizeModelData // endDefinition;
     Choose a default initial model according to the following rules:
         1. If the service name is the same as the one in $DefaultModel, use the model name in $DefaultModel.
         2. If the registered service specifies a "DefaultModel" property, we'll use that.
-        3. If the model list is already cached for the service, we'll use the first model in that list.
-        4. Otherwise, give Automatic to indicate a model name that must be resolved later.
+        3. Otherwise, give Automatic to let the service connection logic handle it.
 *)
 chooseDefaultModelName // beginDefinition;
 chooseDefaultModelName[ service_String ] /; service === $DefaultModel[ "Service" ] := $DefaultModel[ "Name" ];
 chooseDefaultModelName[ service_String ] := chooseDefaultModelName @ $availableServices @ service;
 chooseDefaultModelName[ KeyValuePattern[ "DefaultModel" -> model_ ] ] := toModelName @ model;
-chooseDefaultModelName[ KeyValuePattern[ "CachedModels" -> models_List ] ] := chooseDefaultModelName @ models;
-chooseDefaultModelName[ { model_, ___ } ] := toModelName @ model;
 chooseDefaultModelName[ service_ ] := Automatic;
 chooseDefaultModelName // endDefinition;
 
@@ -823,6 +830,11 @@ resolveFullModelSpec[ settings: KeyValuePattern[ "Model" -> model_ ] ] :=
 resolveFullModelSpec[ { service_String, name_ } ] :=
     resolveFullModelSpec @ <| "Service" -> service, "Name" -> name |>;
 
+(* A model name without a service (e.g. "Model" -> "gpt-4" from SetModel or older chat notebooks) is an OpenAI model,
+   the same as in serviceName and the model menu: *)
+resolveFullModelSpec[ name_String ] :=
+    resolveFullModelSpec @ { "OpenAI", name };
+
 resolveFullModelSpec[ model: KeyValuePattern @ { "Service" -> "LLMKit", "Name" -> $$unspecified } ] :=
     standardizeModelData @ <|
         model,
@@ -839,16 +851,19 @@ resolveFullModelSpec[ model: KeyValuePattern[ "Service" -> "LLMKit" ] ] :=
     |>;
 
 resolveFullModelSpec[ model: KeyValuePattern @ { "Service" -> service_String, "Name" -> Automatic } ] := Enclose[
-    Catch @ Module[ { default, models, name },
+    Catch @ Module[ { default },
         default = ConfirmMatch[ chooseDefaultModelName @ service, Automatic | _String, "Default" ];
         If[ StringQ @ default, Throw @ standardizeModelData @ <| model, "Name" -> default |> ];
-        models = ConfirmMatch[ getServiceModelList @ service, _List | Missing[ "NotConnected" ], "Models" ];
-        If[ MissingQ @ models, throwTop @ $Canceled ];
-        name = ConfirmBy[ chooseDefaultModelName @ models, StringQ, "ResolvedName" ];
-        standardizeModelData @ <| model, "Name" -> name |>
+        model
     ],
     throwInternalFailure
 ];
+
+(* An explicit "Model" -> Automatic means $DefaultModel, the same as an unset "Model": *)
+resolveFullModelSpec[ $$unspecified ] :=
+    With[ { model = $DefaultModel },
+        resolveFullModelSpec @ model /; ! MatchQ[ model, $$unspecified ]
+    ];
 
 resolveFullModelSpec[ model_ ] :=
     With[ { spec = standardizeModelData @ model },

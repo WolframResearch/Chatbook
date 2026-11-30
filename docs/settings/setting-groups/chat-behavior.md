@@ -68,7 +68,7 @@ When `Automatic`, resolved by `chooseMaxCellStringLength` (`Settings.wl`): if `M
 
 ### Implementation
 
-The resolved value is used as the initial `$cellStringBudget` in `makeChatMessages` (`ChatMessages.wl`), which dynamically decreases the budget as messages are added based on token pressure: `$cellStringBudget = Ceiling[(1 - $tokenPressure) * $initialCellStringBudget]`, dropping to `0` when the remaining token budget falls below `$reservedTokens` (500). Each cell is serialized via `CellToString` with `"MaxCellStringLength" -> $cellStringBudget` (`ChatMessages.wl`), which truncates cell content exceeding this limit.
+The resolved value is used as the initial `$cellStringBudget` in `makeChatMessages` (`ChatMessages.wl`), which dynamically decreases the budget as messages are added based on token pressure: `$cellStringBudget = Ceiling[(1 - $tokenPressure) * $initialCellStringBudget]`, dropping to `0` when the remaining token budget falls below `$reservedTokens` (500). When `"PromptCacheOptimization"` is `True`, the budget stays at its initial value for chat history instead (see [`"PromptCacheOptimization"`](prompting.md#promptcacheoptimization)). Each cell is serialized via `CellToString` with `"MaxCellStringLength" -> $cellStringBudget` (`ChatMessages.wl`), which truncates cell content exceeding this limit.
 
 ### Dependent Settings
 
@@ -112,7 +112,6 @@ Additionally, `truncateString` is used throughout `Serialization.wl` for other c
 Special local overrides within `Serialization.wl`:
 
 - `GridBox` table rendering temporarily sets `$maxOutputCellStringLength = 2*$cellPageWidth` for table cell content.
-- `getExamplesString` (documentation example extraction) temporarily sets it to `100` for compact example summaries.
 - Cells matching `$$noTruncateStyle` (`"AlphabeticalListing"`) temporarily set it to `Infinity` to disable truncation entirely.
 
 ### Chat Mode Overrides
@@ -199,12 +198,14 @@ When `Automatic`, resolves via `autoModelSetting` to the model-specific default.
 
 ### Model-Specific Overrides
 
-- **`True`**: All Anthropic models (service-level default in `$modelAutoSettings["Anthropic", Automatic]`), GPT-5.2
-- **`False`**: Global default (from `$modelAutoSettings[Automatic, Automatic]`)
+- **`True`**: All Anthropic models (service-level default in `$modelAutoSettings["Anthropic", Automatic]`); GPT-5.2 and later (set on the `GPT52` family and inherited by `GPT53`, `GPT53Chat`, `GPT54Plus` and `GPT6Plus`)
+- **`False`**: Global default (from `$modelAutoSettings[Automatic, Automatic]`), including GPT-5.1 and earlier
 
 ### Implementation
 
 When `True`, the `replaceUnicodeCharacters` function in `SendChat.wl` performs string replacements on all message content, including strings inside `LLMTool`, `LLMToolRequest`, and `LLMToolResponse` expressions. The replacement is applied in the message preparation pipeline (after role rewriting, before tool response splitting). The check uses `TrueQ`, so only an explicit `True` triggers replacement; `False`, `Automatic`, or any other value leaves messages unchanged.
+
+Each character is replaced with its long name representation, so `\[FreeformPrompt]` (U+F351) is sent to the model as the literal ASCII text `\[FreeformPrompt]`. `autoCorrect` maps that text back to the character when the response is processed (via `$llmAutoCorrectRulesNoMoonshot`), so the round trip is transparent to the rest of the pipeline.
 
 ### Integration Points
 
@@ -247,4 +248,4 @@ When `True`, LLM responses are processed immediately rather than being queued fo
 
 ### Preferences UI
 
-Exposed in the notebook preferences UI as "Enable automatic assistance".
+Not currently exposed in the preferences UI or the sidebar. It can be set with `CurrentChatSettings` or in the notebook's `TaggingRules`. Sending a cell with the "Send to LLM" widget uses assistance mode for that one send only and does not change this setting.

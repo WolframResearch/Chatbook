@@ -28,7 +28,7 @@ Needs[ "Wolfram`Chatbook`ResourceInstaller`" ];
 
 $argumentDivider = "|";
 
-$frameStyle     = Directive[ AbsoluteThickness[ 1 ], RGBColor[ "#a3c9f2" ] ];
+$frameStyle     = Directive[ AbsoluteThickness[ 1 ], color @ "Blue_A3C9F2_5F88B8" ];
 $frameBaseStyle = { "NotebookAssistant`InlineReferenceText", FontSize -> 0.95*Inherited };
 
 $frameOptions = Sequence[
@@ -146,7 +146,7 @@ parsePersona // beginDefinition;
 
 parsePersona[ name_String ] /; MemberQ[ $personaNames, name ] :=
     Append[
-        personaTemplateCell[ name, "Chosen", CreateUUID[ ] ],
+        personaTemplateCell[ name, "Chosen", createUUID[ ] ],
         TaggingRules -> <| "PersonaName" -> name, "PromptArguments" -> { } |>
     ];
 
@@ -163,7 +163,7 @@ parseModifier[ text_String ] := parseModifier @ functionInputSetting @ text;
 
 parseModifier[ { name_String, params___String } ] /; MemberQ[ $modifierNames, name ] :=
     Append[
-        modifierTemplateCell[ name, { params }, "Chosen", CreateUUID[ ] ],
+        modifierTemplateCell[ name, { params }, "Chosen", createUUID[ ] ],
         TaggingRules -> <| "PromptModifierName" -> name, "PromptArguments" -> { params } |>
     ];
 
@@ -180,7 +180,7 @@ parseFunction[ text_String ] := parseFunction @ functionInputSetting @ text;
 
 parseFunction[ { name_String, params___String } ] /; MemberQ[ $functionNames, name ] :=
     Append[
-        functionTemplateCell[ name, { params }, "Chosen", CreateUUID[ ] ],
+        functionTemplateCell[ name, { params }, "Chosen", createUUID[ ] ],
         TaggingRules -> <| "PromptFunctionName" -> name, "PromptArguments" -> { params } |>
     ];
 
@@ -277,7 +277,7 @@ insertModifierInputBox[ cell_CellObject ] :=
 insertModifierInputBox[ parent_CellObject, nbo_NotebookObject ] :=
     Module[ { uuid, cell },
         resolveInlineReferences @ parent;
-        uuid = CreateUUID[ ];
+        uuid = createUUID[ ];
         cell = Cell[ BoxData @ ToBoxes @ modifierInputBox[ "", uuid ], "InlineModifierChooser", Background -> None ];
         NotebookWrite[ nbo, cell ];
         FrontEnd`MoveCursorToInputField[ nbo, uuid ]
@@ -289,7 +289,7 @@ insertModifierInputBox[ args_List, cell_CellObject ] :=
 insertModifierInputBox[ args_List, parent_CellObject, nbo_NotebookObject ] :=
     Module[ { uuid, cell },
         resolveInlineReferences @ ParentCell @ parent;
-        uuid = CreateUUID[ ];
+        uuid = createUUID[ ];
         cell = Cell[ BoxData @ ToBoxes @ modifierInputBox[ args, uuid ], "InlineModifierChooser", Background -> None ];
         NotebookWrite[ parent, cell ];
         FrontEnd`MoveCursorToInputField[ nbo, uuid ]
@@ -435,8 +435,8 @@ staticModifierBox // beginDefinition;
 staticModifierBox[ args_List ] := Button[
     MouseAppearance[
         Mouseover[
-            staticModifierBoxLabel[ args, RGBColor[ "#f1f8ff" ] ],
-            staticModifierBoxLabel[ args, RGBColor[ "#ffffff" ] ]
+            staticModifierBoxLabel[ args, color @ "Blue_F1F8FF_474747" ],
+            staticModifierBoxLabel[ args, color @ "Gray100_31" ]
         ],
         "LinkHand"
     ],
@@ -457,12 +457,12 @@ staticModifierBoxLabel[ { name_, args___ }, background_ ] :=
             Grid[
                 {
                     Flatten @ {
-                        Row @ { RawBoxes @ TemplateBox[ { }, "InlineReferenceIconHash" ], name },
+                        Row @ { chatbookIcon @ "InlineReferenceIconHash", name },
                         styleFunctionArgument /@ { args }
                     }
                 },
                 Dividers   -> { { False, { True }, False }, False },
-                FrameStyle -> RGBColor[ "#a3c9f2" ],
+                FrameStyle -> color @ "Blue_A3C9F2_5F88B8",
                 Spacings   -> 0.5,
                 Alignment  -> { Automatic, Baseline }
             ],
@@ -546,7 +546,7 @@ insertFunctionInputBox[ cell_CellObject ] :=
 insertFunctionInputBox[ parent_CellObject, nbo_NotebookObject ] :=
     Module[ { uuid, cell },
         resolveInlineReferences @ parent;
-        uuid = CreateUUID[ ];
+        uuid = createUUID[ ];
         cell = Cell[ BoxData @ ToBoxes @ functionInputBox[ "", uuid ], "InlineFunctionChooser", Background -> None ];
         NotebookWrite[ nbo, cell ];
         FrontEnd`MoveCursorToInputField[ nbo, uuid ]
@@ -558,7 +558,7 @@ insertFunctionInputBox[ args_List, cell_CellObject ] :=
 insertFunctionInputBox[ args_List, parent_CellObject, nbo_NotebookObject ] :=
     Module[ { uuid, cell },
         resolveInlineReferences @ ParentCell @ parent;
-        uuid = CreateUUID[ ];
+        uuid = createUUID[ ];
         cell = Cell[ BoxData @ ToBoxes @ functionInputBox[ args, uuid ], "InlineFunctionChooser", Background -> None ];
         NotebookWrite[ parent, cell ];
         FrontEnd`MoveCursorToInputField[ nbo, uuid ]
@@ -736,8 +736,8 @@ staticFunctionBox[ { name_String } ] := staticFunctionBox[ { name, ">" } ];
 staticFunctionBox[ args_List ] := Button[
     MouseAppearance[
         Mouseover[
-            staticFunctionBoxLabel[ args, RGBColor[ "#f1f8ff" ] ],
-            staticFunctionBoxLabel[ args, RGBColor[ "#ffffff" ] ]
+            staticFunctionBoxLabel[ args, color @ "Blue_F1F8FF_474747" ],
+            staticFunctionBoxLabel[ args, color @ "Gray100_31" ]
         ],
         "LinkHand"
     ],
@@ -780,7 +780,7 @@ staticFunctionBoxLabel[ { name_, args___ }, background_ ] :=
                     }
                 },
                 Dividers   -> { { False, { True }, False }, False },
-                FrameStyle -> RGBColor[ "#a3c9f2" ],
+                FrameStyle -> color @ "Blue_A3C9F2_5F88B8",
                 Spacings   -> 0.5,
                 Alignment  -> { Automatic, Baseline }
             ],
@@ -796,18 +796,16 @@ staticFunctionBoxLabel // endDefinition;
 
 styleFunctionArgument // beginDefinition;
 
-styleFunctionArgument[ ">" ] := RawBoxes @ TemplateBox[ { }, "InlineReferenceIconRight" ];
-styleFunctionArgument[ "^" ] := RawBoxes @ TemplateBox[ { }, "InlineReferenceIconPrevious" ];
-styleFunctionArgument[ "^^" ] := RawBoxes @ TemplateBox[ { }, "InlineReferenceIconHistory" ];
+styleFunctionArgument[ ">" ] := chatbookIcon @ "InlineReferenceIconRight";
+styleFunctionArgument[ "^" ] := chatbookIcon @ "InlineReferenceIconPrevious";
+styleFunctionArgument[ "^^" ] := chatbookIcon @ "InlineReferenceIconHistory";
 
 styleFunctionArgument[ $argumentDivider ] :=
-    Style[ " " <> $argumentDivider <> " ", FontColor -> GrayLevel[ 0.6 ], FontWeight -> "DemiBold" ];
+    Style[ " " <> $argumentDivider <> " ", FontColor -> color @ "Gray60_68", FontWeight -> "DemiBold" ];
 
 styleFunctionArgument[ argument_ ] := Style[ argument, FontSize -> 0.9*Inherited ];
 
 styleFunctionArgument // endDefinition;
-
-specArg[ expr_, opts___ ] := Style[ expr, opts, FontWeight -> Bold, FontColor -> Gray ];
 
 
 
@@ -825,7 +823,7 @@ insertTrailingFunctionInputBox[ cell_CellObject ] :=
 insertTrailingFunctionInputBox[ parent_CellObject, nbo_NotebookObject ] :=
     Module[ { uuid, cell },
         resolveInlineReferences @ parent;
-        uuid = CreateUUID[ ];
+        uuid = createUUID[ ];
         cell = Cell[
             BoxData @ ToBoxes @ trailingFunctionInputBox[ "", uuid ],
             "InlineTrailingFunctionChooser",
@@ -841,7 +839,7 @@ insertTrailingFunctionInputBox[ args_List, cell_CellObject ] :=
 insertTrailingFunctionInputBox[ args_List, parent_CellObject, nbo_NotebookObject ] :=
     Module[ { uuid, cell },
         resolveInlineReferences @ ParentCell @ parent;
-        uuid = CreateUUID[ ];
+        uuid = createUUID[ ];
         cell = Cell[
             BoxData @ ToBoxes @ trailingFunctionInputBox[ args, uuid ],
             "InlineTrailingFunctionChooser",
@@ -959,8 +957,8 @@ staticTrailingFunctionBox // beginDefinition;
 staticTrailingFunctionBox[ args_List ] := Button[
     MouseAppearance[
         Mouseover[
-            staticTrailingFunctionBoxLabel[ args, RGBColor[ "#f1f8ff" ] ],
-            staticTrailingFunctionBoxLabel[ args, RGBColor[ "#ffffff" ] ]
+            staticTrailingFunctionBoxLabel[ args, color @ "Blue_F1F8FF_474747" ],
+            staticTrailingFunctionBoxLabel[ args, color @ "Gray100_31" ]
         ],
         "LinkHand"
     ],
@@ -977,13 +975,13 @@ staticTrailingFunctionBoxLabel // beginDefinition;
 staticTrailingFunctionBoxLabel[ { name_, args___ }, background_ ] := Style[
     Framed[
         Row @ Flatten @ {
-            Style[ "> ", FontColor -> GrayLevel[ 0.6 ], FontWeight -> Bold ],
+            Style[ "> ", FontColor -> color @ "Gray60_68", FontWeight -> Bold ],
             Riffle[
                 Flatten @ {
                     Style[ name, "StandardForm", "Input" ],
                     Style[ #, FontSize -> 0.9 * Inherited ] & /@ { args }
                 },
-                Style[ "\[ThinSpace]:\[ThinSpace]", FontColor -> GrayLevel[ 0.6 ], FontWeight -> "DemiBold" ]
+                Style[ "\[ThinSpace]:\[ThinSpace]", FontColor -> color @ "Gray60_68", FontWeight -> "DemiBold" ]
             ]
         },
         Background -> background,
@@ -1083,7 +1081,7 @@ insertPersonaInputBox[ cell_CellObject ] := insertPersonaInputBox[ cell, parentN
 insertPersonaInputBox[ parent_CellObject, nbo_NotebookObject ] :=
     Module[ { uuid, cell },
         resolveInlineReferences @ parent;
-        uuid = CreateUUID[ ];
+        uuid = createUUID[ ];
         cell = Cell[ BoxData @ ToBoxes @ personaInputBox[ "", uuid ], "InlinePersonaChooser", Background -> None ];
         NotebookWrite[ nbo, cell ];
         FrontEnd`MoveCursorToInputField[ nbo, uuid ]
@@ -1094,7 +1092,7 @@ insertPersonaInputBox[ name_String, cell_CellObject ] := insertPersonaInputBox[ 
 insertPersonaInputBox[ name_String, parent_CellObject, nbo_NotebookObject ] :=
     Module[ { uuid, cell },
         resolveInlineReferences @ ParentCell @ parent;
-        uuid = CreateUUID[ ];
+        uuid = createUUID[ ];
         cell = Cell[ BoxData @ ToBoxes @ personaInputBox[ name, uuid ], "InlinePersonaChooser", Background -> None ];
         NotebookWrite[ parent, cell ];
         FrontEnd`MoveCursorToInputField[ nbo, uuid ]
@@ -1154,21 +1152,6 @@ personaInputBox[ name_String, uuid_ ] := DynamicModule[ { string = name, cell },
 ];
 
 personaInputBox // endDefinition;
-
-
-
-(* ::Subsubsection::Closed:: *)
-(*processPersonaInput (unused?)*)
-
-
-processPersonaInput // beginDefinition;
-
-processPersonaInput[ string_String, { cell_CellObject }, cell_CellObject ] := Null;
-
-processPersonaInput[ string_String, _List, cell_CellObject ] :=
-    writeStaticPersonaBox[ cell, personaInputSetting @ string ];
-
-processPersonaInput // endDefinition;
 
 
 
@@ -1239,8 +1222,8 @@ staticPersonaBox // beginDefinition;
 staticPersonaBox[ name_String ] := Button[
     MouseAppearance[
         Mouseover[
-            staticPersonaBoxLabel[ name, RGBColor[ "#f1f8ff" ] ],
-            staticPersonaBoxLabel[ name, RGBColor[ "#ffffff" ] ]
+            staticPersonaBoxLabel[ name, color @ "Blue_F1F8FF_474747" ],
+            staticPersonaBoxLabel[ name, color @ "Gray100_31" ]
         ],
         "LinkHand"
     ],
@@ -1257,7 +1240,7 @@ staticPersonaBoxLabel // beginDefinition;
 
 staticPersonaBoxLabel[ name_String, background_ ] := Style[
     Framed[
-        Row @ { RawBoxes @ TemplateBox[ { }, "InlineReferenceIconAt" ], name },
+        Row @ { chatbookIcon @ "InlineReferenceIconAt", name },
         Background -> background,
         $frameOptions
     ],
@@ -1385,7 +1368,7 @@ personaTemplateBoxes[version: 1, input_, state_, uuid_, opts: OptionsPattern[]] 
 				Grid[
 					{
 						{
-							RawBoxes[TemplateBox[{}, "InlineReferenceIconAt"]],
+							chatbookIcon @ "InlineReferenceIconAt",
 							InputField[
 								Dynamic @ input,
 								String,
@@ -1409,7 +1392,7 @@ personaTemplateBoxes[version: 1, input_, state_, uuid_, opts: OptionsPattern[]] 
 					BaselinePosition -> {1,2}
 				],
 				BaselinePosition -> Baseline,
-				FrameStyle -> RGBColor[0.227, 0.553, 0.694],
+				FrameStyle -> LightDarkSwitched[ RGBColor[0.227, 0.553, 0.694], RGBColor[ "#5FBDE3" ] ],
 				ImageMargins -> {{1,1},{0,0}},
 				$frameOptions
 			],
@@ -1426,7 +1409,7 @@ personaTemplateBoxes[version: 1, input_, state_, uuid_, opts: OptionsPattern[]] 
 	Button[
 		NotebookTools`Mousedown @@ MapThread[
 			Framed[
-				Row[{RawBoxes[TemplateBox[{}, "InlineReferenceIconAt"]], input}],
+				Row[{chatbookIcon @ "InlineReferenceIconAt", input}],
 				BaselinePosition -> Baseline,
 				RoundingRadius -> 2,
 				Background -> #1,
@@ -1434,8 +1417,8 @@ personaTemplateBoxes[version: 1, input_, state_, uuid_, opts: OptionsPattern[]] 
 				FrameMargins -> 2,
 				ImageMargins -> {{1,1},{0,0}}]&,
 			{
-				{RGBColor[0.824, 0.918, 0.961], RGBColor[0.925, 0.976, 1.000], RGBColor[0.765, 0.878, 0.925]},
-				{RGBColor[0.227, 0.553, 0.694], RGBColor[0.455, 0.737, 0.863], RGBColor[0.196, 0.510, 0.647]}
+				{LightDarkSwitched[ RGBColor[0.824, 0.918, 0.961], RGBColor[ "#496372" ] ], LightDarkSwitched[ RGBColor[0.925, 0.976, 1.000], RGBColor[ "#577181" ] ], LightDarkSwitched[ RGBColor[0.765, 0.878, 0.925], RGBColor[ "#405A68" ] ]},
+				{LightDarkSwitched[ RGBColor[0.227, 0.553, 0.694], RGBColor[ "#5FBDE3" ] ], LightDarkSwitched[ RGBColor[0.455, 0.737, 0.863], RGBColor[ "#7DD9FF" ] ], LightDarkSwitched[ RGBColor[0.196, 0.510, 0.647], RGBColor[ "#52B2D7" ] ]}
 			}
 		],
 		setPersonaState[state, "Input", input]
@@ -1473,7 +1456,7 @@ insertPersonaTemplate[ cell_CellObject ] := insertPersonaTemplate[ cell, parentN
 insertPersonaTemplate[ parent_CellObject, nbo_NotebookObject ] :=
 	Module[ { uuid, cellExpr },
 		resolveInlineReferences @ parent;
-		uuid = CreateUUID[ ];
+		uuid = createUUID[ ];
 		cellExpr = personaTemplateCell[ "", "Input", uuid ];
 		NotebookWrite[ nbo, cellExpr ];
 		(* FIXME: Can we get rid of the need for this UUID, and use BoxReference-something? *)
@@ -1485,7 +1468,7 @@ insertPersonaTemplate[ name_String, cell_CellObject ] := insertPersonaTemplate[ 
 insertPersonaTemplate[ name_String, parent_CellObject, nbo_NotebookObject ] :=
 	Module[ { uuid, cellExpr },
 		resolveInlineReferences @ ParentCell @ parent;
-		uuid = CreateUUID[ ];
+		uuid = createUUID[ ];
 		cellExpr = personaTemplateCell[ name, "Input", uuid ];
 		NotebookWrite[ parent, cellExpr ];
 		FrontEnd`MoveCursorToInputField[ nbo, uuid ]
@@ -1569,7 +1552,7 @@ modifierTemplateBoxes[version: 1, input_, params_, state_, uuid_, opts: OptionsP
 				Grid[
 					{
 						{
-							RawBoxes[TemplateBox[{}, "InlineReferenceIconHash"]],
+							chatbookIcon @ "InlineReferenceIconHash",
 							InputField[
 								Dynamic[
 									toModifierString[input, params],
@@ -1596,7 +1579,7 @@ modifierTemplateBoxes[version: 1, input_, params_, state_, uuid_, opts: OptionsP
 					BaselinePosition -> {1,2}
 				],
 				BaselinePosition -> Baseline,
-				FrameStyle -> RGBColor[0.529, 0.776, 0.424],
+				FrameStyle -> LightDarkSwitched[ RGBColor[0.529, 0.776, 0.424], RGBColor[ "#6EA357" ] ],
 				ImageMargins -> {{1,1},{0,0}},
 				$frameOptions
 			],
@@ -1616,7 +1599,7 @@ modifierTemplateBoxes[version: 1, input_, params_, state_, uuid_, opts: OptionsP
 		NotebookTools`Mousedown @@ MapThread[
 			Framed[
 				Grid[{{
-					Row[{RawBoxes[TemplateBox[{}, "InlineReferenceIconHash"]], input}],
+					Row[{chatbookIcon @ "InlineReferenceIconHash", input}],
 					Map[
 						Style[#, FontSize -> Inherited * 0.9]&,
 						Replace[params, Except[_List] :> {}]
@@ -1633,8 +1616,8 @@ modifierTemplateBoxes[version: 1, input_, params_, state_, uuid_, opts: OptionsP
 				FrameMargins -> 2,
 				ImageMargins -> {{1,1},{0,0}}]&,
 			{
-				{RGBColor[0.894, 0.965, 0.847], RGBColor[0.961, 1.000, 0.937], RGBColor[0.796, 0.925, 0.733]},
-				{RGBColor[0.529, 0.776, 0.424], RGBColor[0.647, 0.886, 0.545], RGBColor[0.408, 0.671, 0.294]}
+				{LightDarkSwitched[ RGBColor[0.894, 0.965, 0.847], RGBColor[ "#485C3C" ] ], LightDarkSwitched[ RGBColor[0.961, 1.000, 0.937], RGBColor[ "#516645" ] ], LightDarkSwitched[ RGBColor[0.796, 0.925, 0.733], RGBColor[ "#3D5031" ] ]},
+				{LightDarkSwitched[ RGBColor[0.529, 0.776, 0.424], RGBColor[ "#6EA357" ] ], LightDarkSwitched[ RGBColor[0.647, 0.886, 0.545], RGBColor[ "#89BF71" ] ], LightDarkSwitched[ RGBColor[0.408, 0.671, 0.294], RGBColor[ "#54883E" ] ]}
 			}
 		],
 		setModifierState[state, "Input", input, params]
@@ -1679,7 +1662,7 @@ insertModifierTemplate[ cell_CellObject ] :=
 insertModifierTemplate[ parent_CellObject, nbo_NotebookObject ] :=
 	Module[ { uuid, cellExpr },
 		resolveInlineReferences @ parent;
-		uuid = CreateUUID[ ];
+		uuid = createUUID[ ];
 		cellExpr = modifierTemplateCell[ "", {}, "Input", uuid ];
 		NotebookWrite[ nbo, cellExpr ];
 		(* FIXME: Can we get rid of the need for this UUID, and use BoxReference-something? *)
@@ -1691,7 +1674,7 @@ insertModifierTemplate[ name_String, cell_CellObject ] := insertModifierTemplate
 insertModifierTemplate[ name_String, parent_CellObject, nbo_NotebookObject ] :=
 	Module[ { uuid, cellExpr },
 		resolveInlineReferences @ ParentCell @ parent;
-		uuid = CreateUUID[ ];
+		uuid = createUUID[ ];
 		cellExpr = modifierTemplateCell[ name, {}, "Input", uuid ];
 		NotebookWrite[ parent, cellExpr ];
 		FrontEnd`MoveCursorToInputField[ nbo, uuid ]
@@ -1784,7 +1767,7 @@ functionTemplateBoxes[version: 1, input_, params_, state_, uuid_, opts: OptionsP
 				Grid[
 					{
 						{
-							RawBoxes[TemplateBox[{}, "InlineReferenceIconBang"]],
+							chatbookIcon @ "InlineReferenceIconBang",
 							InputField[
 								Dynamic[
 									toFunctionString[input, params],
@@ -1811,7 +1794,7 @@ functionTemplateBoxes[version: 1, input_, params_, state_, uuid_, opts: OptionsP
 					BaselinePosition -> {1,2}
 				],
 				BaselinePosition -> Baseline,
-				FrameStyle -> RGBColor[1.000, 0.608, 0.255],
+				FrameStyle -> LightDarkSwitched[ RGBColor[1.000, 0.608, 0.255], RGBColor[ "#CB8135" ] ],
 				ImageMargins -> {{1,1},{0,0}},
 				$frameOptions
 			],
@@ -1831,13 +1814,13 @@ functionTemplateBoxes[version: 1, input_, params_, state_, uuid_, opts: OptionsP
 		NotebookTools`Mousedown @@ MapThread[
 			Framed[
 				Grid[{{
-					Row[{RawBoxes[TemplateBox[{}, "InlineReferenceIconBang"]], input}],
+					Row[{chatbookIcon @ "InlineReferenceIconBang", input}],
 					Replace[
 						Replace[params, Except[_List] :> {}],
 						{
-							">" :> RawBoxes @ TemplateBox[{}, "InlineReferenceIconRight"],
-							"^" :> RawBoxes @ TemplateBox[{}, "InlineReferenceIconPrevious"],
-							"^^" :> RawBoxes @ TemplateBox[{}, "InlineReferenceIconHistory"],
+							">" :> chatbookIcon @ "InlineReferenceIconRight",
+							"^" :> chatbookIcon @ "InlineReferenceIconPrevious",
+							"^^" :> chatbookIcon @ "InlineReferenceIconHistory",
 							else_ :> Style[else, FontSize -> Inherited * 0.9]
 						},
 						{1}
@@ -1854,8 +1837,8 @@ functionTemplateBoxes[version: 1, input_, params_, state_, uuid_, opts: OptionsP
 				FrameMargins -> 2,
 				ImageMargins -> {{1,1},{0,0}}]&,
 			{
-				{RGBColor[0.988, 0.910, 0.839], RGBColor[1., 0.957, 0.914], RGBColor[0.969, 0.831, 0.718]},
-				{RGBColor[1.000, 0.608, 0.255], RGBColor[1., 0.765, 0.553], RGBColor[0.914, 0.522, 0.169]}
+				{LightDarkSwitched[ RGBColor[0.988, 0.910, 0.839], RGBColor[ "#66542F" ] ], LightDarkSwitched[ RGBColor[1., 0.957, 0.914], RGBColor[ "#6F5D37" ] ], LightDarkSwitched[ RGBColor[0.969, 0.831, 0.718], RGBColor[ "#574622" ] ]},
+				{LightDarkSwitched[ RGBColor[1.000, 0.608, 0.255], RGBColor[ "#CB8135" ] ], LightDarkSwitched[ RGBColor[1., 0.765, 0.553], RGBColor[ "#E99B4E" ] ], LightDarkSwitched[ RGBColor[0.914, 0.522, 0.169], RGBColor[ "#B46D21" ] ]}
 			}
 		],
 		setFunctionState[state, "Input", input, params]
@@ -1900,7 +1883,7 @@ insertFunctionTemplate[ cell_CellObject ] :=
 insertFunctionTemplate[ parent_CellObject, nbo_NotebookObject ] :=
 	Module[ { uuid, cellExpr },
 		resolveInlineReferences @ parent;
-		uuid = CreateUUID[ ];
+		uuid = createUUID[ ];
 		cellExpr = functionTemplateCell[ "", {}, "Input", uuid ];
 		NotebookWrite[ nbo, cellExpr ];
 		(* FIXME: Can we get rid of the need for this UUID, and use BoxReference-something? *)
@@ -1912,7 +1895,7 @@ insertFunctionTemplate[ name_String, cell_CellObject ] := insertFunctionTemplate
 insertFunctionTemplate[ name_String, parent_CellObject, nbo_NotebookObject ] :=
 	Module[ { uuid, cellExpr },
 		resolveInlineReferences @ ParentCell @ parent;
-		uuid = CreateUUID[ ];
+		uuid = createUUID[ ];
 		cellExpr = functionTemplateCell[ name, {}, "Input", uuid ];
 		NotebookWrite[ parent, cellExpr ];
 		FrontEnd`MoveCursorToInputField[ nbo, uuid ]
@@ -1976,7 +1959,7 @@ wlTemplateBoxes[version: 1, input_, state_, uuid_, opts: OptionsPattern[]] /; st
 				Grid[
 					{
 						{
-							RawBoxes[TemplateBox[{}, "AssistantEvaluate"]],
+							chatbookIcon @ "AssistantEvaluate",
 							InputField[
 								Dynamic[ input ],
 								Boxes,
@@ -2004,7 +1987,7 @@ wlTemplateBoxes[version: 1, input_, state_, uuid_, opts: OptionsPattern[]] /; st
 					BaselinePosition -> { 1, 2 }
 				],
 				BaselinePosition -> Baseline,
-				FrameStyle       -> GrayLevel[0.9],
+				FrameStyle       -> color @ "Gray90_36",
 				ImageMargins     -> {{1,1},{0,0}},
 				$frameOptions
 			],
@@ -2025,7 +2008,7 @@ wlTemplateBoxes[ version: 1, input_, state_, uuid_, opts: OptionsPattern[ ] ] /;
                 Grid[
                     {
                         {
-                            RawBoxes @ TemplateBox[ { }, "AssistantEvaluate" ],
+                            chatbookIcon @ "AssistantEvaluate",
                             Style[
                                 RawBoxes @ input,
                                 "Input",
@@ -2048,8 +2031,8 @@ wlTemplateBoxes[ version: 1, input_, state_, uuid_, opts: OptionsPattern[ ] ] /;
                 ImageMargins     -> { { 1, 1 }, { 0, 0 } }
             ] &,
             {
-                { GrayLevel[ 0.95 ], GrayLevel[ 0.975 ], GrayLevel[ 1.0 ] },
-                { GrayLevel[ 0.90 ], GrayLevel[ 0.800 ], GrayLevel[ 0.9 ] }
+                { LightDarkSwitched[ GrayLevel[ 0.95 ], RGBColor[ "#4E4E4E" ] ], LightDarkSwitched[ GrayLevel[ 0.975 ], RGBColor[ "#535353" ] ], LightDarkSwitched[ GrayLevel[ 1.0 ], RGBColor[ "#585858" ] ] },
+                { color @ "Gray90_36", color @ "Gray80_47", color @ "Gray90_36" }
             }
         ],
         setWLState[ state, "Input", input ]
@@ -2088,7 +2071,7 @@ insertWLTemplate[ cell_CellObject ] :=
 insertWLTemplate[ parent_CellObject, nbo_NotebookObject ] :=
 	Module[ { uuid, cellExpr },
 		resolveInlineReferences @ parent;
-		uuid = CreateUUID[ ];
+		uuid = createUUID[ ];
 		cellExpr = wlTemplateCell[ "", "Input", uuid ];
 		NotebookWrite[ nbo, cellExpr ];
 		(* FIXME: Can we get rid of the need for this UUID, and use BoxReference-something? *)
@@ -2100,110 +2083,11 @@ insertWLTemplate[ name_String, cell_CellObject ] := insertWLTemplate[ name, cell
 insertWLTemplate[ name_String, parent_CellObject, nbo_NotebookObject ] :=
 	Module[ { uuid, cellExpr },
 		resolveInlineReferences @ ParentCell @ parent;
-		uuid = CreateUUID[ ];
+		uuid = createUUID[ ];
 		cellExpr = wlTemplateCell[ name, "Input", uuid ];
 		NotebookWrite[ parent, cellExpr ];
 		FrontEnd`MoveCursorToInputField[ nbo, uuid ]
 	];
-
-(* ::**************************************************************************************************************:: *)
-(* ::Section::Closed:: *)
-(*Cloud Docked Cell*)
-
-$cloudInlineReferenceButtons = Block[ { NotebookTools`Mousedown = Mouseover[ #1, #2 ] & },
-    Grid[
-        {
-            {
-                Style[ tr[ "InlineReferencesInsertLabel" ], "Text" ],
-                Button[
-                    First @ personaTemplateBoxes[ 1, "Persona", "Chosen", "PersonaInsertButton" ],
-                    With[ { name = InputString[ tr[ "InlineReferencesInsertPersonaPrompt" ] ], uuid = CreateUUID[ ] },
-                        If[ MemberQ[ $personaNames, name ],
-                            NotebookWrite[
-                                EvaluationNotebook[ ],
-                                Append[
-                                    personaTemplateCell[ name, "Chosen", uuid ],
-                                    TaggingRules -> <| "PersonaName" -> name |>
-                                ]
-                            ];
-                            CurrentValue[
-                                EvaluationNotebook[ ], (* FIXME: figure out how to get selected cell in cloud *)
-                                { TaggingRules, "ChatNotebookSettings", "LLMEvaluator" }
-                            ] = name;
-                            ,
-                            If[ StringQ @ name,
-                                MessageDialog @ trStringTemplate[ "InlineReferencesInsertPersonaFail" ][
-                                    <| "name" -> name |>
-                                ]
-                            ]
-                        ]
-                    ],
-                    Appearance -> $suppressButtonAppearance,
-                    Method     -> "Queued"
-                ],
-                Button[
-                    First @ modifierTemplateBoxes[ 1, "Modifier", { }, "Chosen", "ModifierInsertButton" ],
-                    With[ { s = InputString[ tr[ "InlineReferencesInsertModifierPrompt" ] ], uuid = CreateUUID[ ] },
-                        Replace[
-                            functionInputSetting @ s,
-                            { name_String, args___String } :>
-                                If[ MemberQ[ $modifierNames, name ],
-                                    NotebookWrite[
-                                        EvaluationNotebook[ ],
-                                        Append[
-                                            modifierTemplateCell[ name, { args }, "Chosen", uuid ],
-                                            TaggingRules -> <|
-                                                "PromptModifierName" -> name,
-                                                "PromptArguments"    -> { args }
-                                            |>
-                                        ]
-                                    ]
-                                    ,
-                                    If[ StringQ @ name,
-                                        MessageDialog @ trStringTemplate[ "InlineReferencesInsertModifierFail" ][
-                                            <| "name" -> name |>
-                                        ]
-                                    ]
-                                ]
-                        ]
-                    ],
-                    Appearance -> $suppressButtonAppearance,
-                    Method     -> "Queued"
-                ],
-                Button[
-                    First @ functionTemplateBoxes[ 1, "Function", { }, "Chosen", "FunctionInsertButton" ],
-                    With[ { s = InputString[ tr[ "InlineReferencesInsertFunctionPrompt" ] ], uuid = CreateUUID[ ] },
-                        Replace[
-                            functionInputSetting @ s,
-                            { name_String, args___String } :>
-                                If[ MemberQ[ $functionNames, name ],
-                                    NotebookWrite[
-                                        EvaluationNotebook[ ],
-                                        Append[
-                                            functionTemplateCell[ name, { args }, "Chosen", uuid ],
-                                            TaggingRules -> <|
-                                                "PromptFunctionName" -> name,
-                                                "PromptArguments"    -> { args }
-                                            |>
-                                        ]
-                                    ]
-                                    ,
-                                    If[ StringQ @ name,
-                                        MessageDialog @ trStringTemplate[ "InlineReferencesInsertFunctionFail" ][
-                                            <| "name" -> name |>
-                                        ]
-                                    ]
-                                ]
-                        ]
-                    ],
-                    Appearance -> $suppressButtonAppearance,
-                    Method     -> "Queued"
-                ]
-            }
-        },
-        Spacings -> 0.5
-    ]
-];
 
 
 (* ::Section::Closed:: *)

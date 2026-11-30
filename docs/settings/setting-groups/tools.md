@@ -26,6 +26,29 @@ Resolution only occurs when `ToolsEnabled` is `True`; otherwise the setting rema
    - Per-persona tool selections from `getToolSelections` (stored in `"ToolSelections"`)
    - Per-tool selection types from `getToolSelectionTypes` (stored in `"ToolSelectionType"`)
 3. The resolved `$selectedTools` association (filtered by `toolEnabledQ`, which checks each tool's `"Enabled"` key) is stored as `Values @ $selectedTools` (a list of `LLMTool` objects) back into the `"Tools"` key of the settings.
+4. If any of the [notebook tools](#notebook-tools) is selected, `"MaxToolResponses"` is raised to at least 20 (`notebookToolResponses`).
+
+A built-in tool can be version-gated through its `"Enabled"` and `"Hidden"` keys: `FileReader` wraps `FormatUtilities`LLM`ReadFile` and requires Wolfram 15.1, so on earlier versions it stays in `$DefaultTools` (persona tool lists that name it remain valid) but is filtered out by `toolEnabledQ` and hidden from the tool manager UI.
+
+`"Enabled"` can also limit a tool to certain chat modes. `NotebookReader` (`Tools/DefaultToolDefinitions/NotebookReader.wl`, short name `nb_read`) lets the model read the user's notebook on demand, so it is only enabled in sidebar and Notebook Assistant window chats (`$SidebarChat` or `$WorkspaceChat`, which `resolveAutoSettings0` sets before `resolveTools`). It is hidden from the tool manager UI and is not in any persona's tool list. Instead, the notebook assistance settings (`$notebookAssistanceBaseSettings` in `ChatModes/ShowNotebookAssistance.wl`) add it to `"Tools"`, which personas splice in through `ParentList`. The tool:
+
+- Reads the same notebook as the automatic notebook context: the focused notebook in the Notebook Assistant window, or the notebook that contains the sidebar.
+- With the default `"scope" -> "selection"`, gives the same view as the automatic notebook context (`getContextFromSelection` in `ChatModes/Context.wl`): the cells around the user's selection, marked with `<selection>`. Relative times like "(3 minutes ago)" are left out of the metadata, because tool results stay in the conversation.
+- With `"scope" -> "all"`, gives the notebook from the beginning, up to 50 cells at a time. A page that does not fit in the token budget ends early, so it never skips cells. The optional `"offset"` parameter is the 1-based index of the first cell, and each result says which cells it shows and the offset of the next page.
+- Is not selected when `"AllowSelectionContext"` is not `True` (the user turned notebook content off, e.g. with the sidebar's "Ignore notebook content", which is checked by default). `selectTools` in `Tools/Common.wl` drops it in that case. If it is called anyway, it gives an explanation instead of notebook content, as it does when there is no notebook.
+- Leaves out the "user does not see the output of this tool call" notice that other tool results with images get (`checkMarkdownOutput` in `SendChat.wl`), since the content comes from the user's own notebook.
+- Does not change the chat's own notebook context state (`$contextPrompt`, `$selectionPrompt`, `$contextImages`, and so on).
+- In a chat that has the [notebook tools](#notebook-tools), gives the cells in the cell syntax with the cell ids of those tools, as the automatic notebook context does (see [The Context and the Prompt](../../notebook-tools.md#the-context-and-the-prompt)).
+
+#### Notebook Tools
+
+The notebook tools (ListNotebooks, OpenNotebook, GetOutline, ReadCells, SearchNotebook, EditInCell, WriteCells, CloseNotebook; `Tools/NotebookTools.wl`, registered in `Tools/DefaultToolDefinitions/NotebookTools.wl`) let the model read the user's notebooks and edit them through hidden snapshots, which the user is shown as a comparison when the chat's turn ends. See [Notebook Tools](../../notebook-tools.md). Like NotebookReader, they are listed in `$notebookAssistanceBaseSettings["Tools"]` and in no persona's tool list, and:
+
+- Are enabled only in sidebar and Notebook Assistant window chats, and only where `notebookToolsSupportedQ[]` is `True`: Wolfram 16.0 or later, not in the cloud, with a front end that makes snapshots (probed once per session).
+- Are hidden from the tool manager UI, since they are enabled only in those chats.
+- Are dropped with NotebookReader when `"AllowSelectionContext"` is not `True`, since they read the user's notebooks. So the sidebar only offers them when "Ignore notebook content" is unchecked.
+- Raise `"MaxToolResponses"` to at least 20 when any of them is selected, since one edit takes several calls (read, edit, fix). A larger value is kept.
+- Put the notebook context and NotebookReader results of the chat into the cell syntax when any of them is selected (`notebookToolsSelectedQ`), and add the `"CellSyntax"` base prompt component, which tells the model how to read it (`needsSettingsBasePrompts` in `ChatMessages.wl`).
 
 The `getToolNames` function (`Tools/Common.wl`) determines the initial tool name list through a two-level dispatch:
 
@@ -38,19 +61,25 @@ The `getToolNames` function (`Tools/Common.wl`) determines the initial tool name
 
 Consumed in two places:
 
-1. **`makeLLMConfiguration`** (`SendChat.wl`) — when `ToolMethod` is `"Service"` or `HybridToolMethod` is `True`, tools are passed to `LLMConfiguration` as `"Tools" -> Cases[Flatten @ {as["Tools"]}, _LLMTool]`, enabling the LLM service's native tool calling API. When neither condition holds, tools are omitted from `LLMConfiguration` and tool calling is handled entirely through prompt-based instructions.
+1. **`makeLLMConfiguration`** (`SendChat.wl`) — when `ToolMethod` is `"Service"` or `HybridToolMethod` is `True`, tools are passed to `LLMConfiguration` as `"Tools" -> toCustomTools[as, Cases[Flatten @ {as["Tools"]}, _LLMTool]]` (see [Custom Tools](#custom-tools)), enabling the LLM service's native tool calling API. When neither condition holds, tools are omitted from `LLMConfiguration` and tool calling is handled entirely through prompt-based instructions.
 2. **`constructLLMConfiguration`** (`LLMUtilities.wl`) — tools are read from `settings["Tools"]`, each processed by `addToolPostProcessing`, validated with `ConfirmMatch[..., { ___LLMTool }]`, and passed to the `LLMConfiguration`.
 
 If `WolframLanguageEvaluator` is among the selected tools, `resolveTools` triggers the `"WolframLanguageEvaluatorTool"` base prompt component via `needsBasePrompt`.
 
 ### Persona Overrides
 
-- **CodeAssistant / AgentOne / AgentOneCoder**: `{"WolframLanguageEvaluator", "DocumentationSearcher", "WolframAlpha", ParentList}`
+- **AgentOne / AgentOneCoder**: `{"WolframLanguageEvaluator", "DocumentationSearcher", "DocumentationLookup", "WolframAlpha", ParentList}`
+- **CodeAssistant**: `{"WolframLanguageEvaluator", "DocumentationSearcher", "DocumentationLookup", "WolframAlpha", "WebFetcher", "FileReader", ParentList}`
+- **NotebookAssistant / WolframAIAssistant**: `{"WolframLanguageEvaluator", "DocumentationSearcher", "DocumentationLookup", "WolframAlpha", "CreateNotebook", "WebFetcher", "FileReader", ParentList}`
+- **Wolfie**: `{"WolframLanguageEvaluator", "DocumentationSearcher", "DocumentationLookup", "WolframAlpha", "WebSearcher", "WebFetcher", "FileReader", ParentList}`
+- **Birdnardo**: `{"WolframLanguageEvaluator", "DocumentationSearcher", "DocumentationLookup", "WolframAlpha", "WebSearcher", "WebFetcher", "WebImageSearcher", "FileReader", ParentList}`
 - **WolframAlpha**: `{"WolframAlpha", ParentList}`
-- **PlainChat**: `{"WebSearcher", "WebImageSearcher", "WebFetcher", ParentList}`
+- **PlainChat**: `{"WebSearcher", "WebImageSearcher", "WebFetcher", "FileReader", ParentList}`
 - **CodeWriter**: `{ParentList}`
 - **RawModel**: `None` (no tools)
 - **Wolfie / Birdnardo / NotebookAssistant**: custom tool lists with `ParentList`
+
+The personas with tools list `"DocumentationLookup"` because their `"RelatedDocumentationList"` prompt generator gives a catalog of documentation snippets, which the model retrieves with that tool (see [`"PromptGenerators"`](prompting.md#promptgenerators)).
 
 ### Integration Points
 
@@ -63,6 +92,77 @@ If `WolframLanguageEvaluator` is among the selected tools, `resolveTools` trigge
 ### Preferences UI
 
 Exposed indirectly via the "Tools" tab (`PreferencesContent.wl`), which renders the `toolSettingsPanel` (`ToolManager.wl`) providing a grid interface to install, enable/disable, and configure tools per persona.
+
+## `"Skills"`
+
+[Agent skills](https://agentskills.io) available to the LLM, resolved as a list of `LLMSkill` objects during chat processing. A skill is a directory containing a `SKILL.md` file (YAML frontmatter with a `name` and `description`, followed by markdown instructions) and optional supporting files such as `references/`, `scripts/`, or `assets/`.
+
+### Accepted Values
+
+- **`Automatic`** (default) — the built-in skills that are enabled by default (currently none; see [Built-in Skills](#built-in-skills))
+- **`None`** — no skills
+- **`All`** — all built-in skills, including opt-in skills
+- **`Inherited`** — inherit from parent scope
+- **A skill name** — e.g., `"test-skill"`, or a list of names
+- **List of `LLMSkill` objects**
+- **Mixed list** — names, `LLMSkill` objects, and `ParentList` (which includes the default skills)
+
+After resolution, the value is always a flat list of `LLMSkill` objects (`{ ___LLMSkill }`).
+
+### Resolution
+
+`resolveSkills` (`Skills.wl`) runs in `resolveAutoSettings0` just before `resolveTools`:
+
+1. If `"ToolsEnabled"` is not `True`, the setting resolves to `{}`, since skills can only be activated with a tool call.
+2. Names are looked up in `$DefaultSkills`. Unknown names issue a `Chatbook::SkillNotFound` message and are skipped; other invalid values issue `Chatbook::InvalidSkillSpecification`.
+3. `LLMSkill` objects are used as given. When several skills have the same name, the last one wins.
+
+Chatbook only reads the association inside `LLMSkill[<|...|>]` (`"Name"`, `"Description"`, `"Location"`, and `"Body"`), so it doesn't depend on the `LLMSkill` implementation in LLMFunctions.
+
+### Skill Tool
+
+When at least one skill is resolved, `selectTools` (`Tools/Common.wl`) calls `selectSkillTool`, which adds an `ActivateSkill` tool (machine name `activate_skill`, short name `skill`) to the selected tools. It is removed again when no skills are resolved. The tool is built by `makeSkillTool` for the resolved skills and is not part of `$DefaultTools`, so it doesn't appear in the tool manager. It still counts as a simple tool (`skillToolQ` in `simpleToolQ`), so adding skills doesn't stop `"ToolMethod"` from resolving to `"Simple"`.
+
+The tool takes two parameters:
+
+- **`name`** (required) — an enum of the resolved skill names.
+- **`path`** (optional) — a file to read, relative to the skill directory. It defaults to `SKILL.md`.
+
+Reading `SKILL.md` gives the skill body without its frontmatter, wrapped in `<skill_content name="...">`, followed by the skill directory and a `<skill_resources>` listing of the other files in the skill. The listing skips hidden files, `__pycache__`, and `node_modules`, and shows up to 50 files. Other files are returned in a `<skill_file name="..." path="...">` wrapper and truncated after 2^16 characters. Only UTF-8 text files up to 4 MB can be read. Paths that leave the skill directory or refer to hidden files, `__pycache__`, or `node_modules` are rejected. Errors are returned to the LLM as `"Error: ..."` strings, while the tool call box shows the corresponding `Failure`.
+
+Symbolic links are resolved with `AbsoluteFileName` before reading, since a skill downloaded from elsewhere (e.g. a cloned repository) can contain links to any file on the machine. A file can only be read if its resolved location is inside the resolved skill directory and is not a hidden or ignored file, and the same applies to `SKILL.md` when a skill is loaded. The listing skips links that don't meet this condition and doesn't follow linked directories. The skill directory itself can be a link.
+
+Skills whose `"Location"` is not a directory containing a `SKILL.md` file (e.g., `LLMSkill` objects created in memory) only provide their instructions.
+
+### System Prompt
+
+`getSkillsPrompt` adds a `# Skills` section after the tool instructions in the system prompt (the `Skills` slot of `$promptTemplate` in `ChatMessages.wl`). It lists the `name` and `description` of each resolved skill in an `<available_skills>` block and tells the LLM to call the skill tool when a task matches a skill's description. The section is omitted when there are no resolved skills.
+
+### Built-in Skills
+
+Built-in skills live in `Assets/Skills/<name>/SKILL.md` and are declared as the `"Skills"` asset in `PacletInfo.wl`. They are loaded by `getBuiltInSkills` and available as `$DefaultSkills`, an association of skill names to `LLMSkill` objects. Parsed skills are cached until their `SKILL.md` file is modified.
+
+Importing a skill is slow (the first YAML import loads the importer), so `getSkills` only imports the built-in skills that the setting can use (`builtInSkillPattern`): `Automatic` skips the directories of `$optInSkills`, names only import the matching directories, `All` imports everything, and `None` doesn't look for built-in skills at all. Built-in skills are selected by directory name before they are imported, so a built-in skill's `name` must match its directory name (checked by the `BuiltInSkills-NamesMatchDirectories` test).
+
+The parser is lenient: it strips a byte order mark, normalizes line endings, and retries YAML with unquoted colons in values (e.g. `description: Use when: ...`) as block scalars. The name falls back to the directory name. A skill without a description is skipped.
+
+Skills listed in `$optInSkills` are excluded from `Automatic`, so they are only used when requested by name or with `All`:
+
+- **`test-skill`** — used to check that skills work from end to end. Its instructions contain an activation code, and its `references/verification.md` file contains a verification code, so a chat can confirm that both the instructions and a bundled file were read. Enable it with `"Skills" -> {"test-skill"}`.
+
+### Persona Overrides
+
+- **RawModel**: `None` (no skills)
+
+### Integration Points
+
+- **Dependencies**: Resolved after `"ToolsEnabled"` in `resolveAutoSettings0`.
+- **LLM passthrough**: Not passed to `LLMConfiguration` as `"Skills"`. The skill tool is included in `"Tools"` and the catalog in the system prompt, so `GenerateLLMConfiguration` includes both.
+- **Persona inheritance**: Not listed in `$nonInheritedPersonaValues`, so it is inherited from persona configurations. `makeCurrentRole` drops the persona's unresolved `"Skills"` value along with `"Tools"` when building the system prompt.
+
+### Preferences UI
+
+Not exposed in the preferences UI.
 
 ## `"ToolsEnabled"`
 
@@ -93,10 +193,10 @@ When `Automatic`, resolved per model via `toolsEnabledQ` (`Settings.wl`):
 - **Tool prompt**: `getToolPrompt` (`ChatMessages.wl`) returns `""` when `False`, suppressing tool instructions in the system prompt.
 - **Discourage extra tool calls**: `discourageExtraToolCallsQ` returns `False` when `ToolsEnabled` is `False`.
 - **Response handling**: `checkResponse` (`SendChat.wl`) has a special pattern for `ToolsEnabled -> False` that either writes the result directly or defers it based on `$AutomaticAssistance`.
-- **Stop tokens**: `autoStopTokens` returns `{ "[INFO]" }` when `$AutomaticAssistance` is `True` and `ToolsEnabled` is `False`, otherwise `None`.
+- **Stop tokens**: `chooseStopTokens` (used by `autoStopTokens`) returns `{ "[INFO]" }` when `$AutomaticAssistance` is `True` and `ToolsEnabled` is `False`, otherwise `None`.
 - **Hybrid tool method**: `hybridToolMethodQ` returns `False` when `ToolsEnabled` is `False`.
 - **Tool example prompt style**: `chooseToolExamplePromptStyle` returns `None` when `ToolsEnabled` is `False`.
-- **Tool Manager warning**: `toolModelWarning` (`ToolManager.wl`) displays `$toolsDisabledWarning` when `False`.
+- **Tool Manager warning**: `toolModelWarning` (`ToolManager.wl`) displays the localized `"ToolManagerToolsDisabled"` warning when `False`.
 
 ### Integration Points
 
@@ -122,7 +222,7 @@ Controls the mechanism by which the LLM invokes tools.
 
 ### Resolution
 
-When `Automatic`, resolved by `chooseToolMethod` (`Settings.wl`): if all resolved tools are "simple tools" (members of `$DefaultTools`), resolves to `"Simple"`; otherwise remains `Automatic` (treated as a generic prompt-based method using `ENDTOOLCALL` markers). Automatic resolution happens in `resolveAutoSettings0` after `Tools` has been resolved.
+When `Automatic`, resolved by `chooseToolMethod` (`Settings.wl`): if all resolved tools are "simple tools" (members of `$DefaultTools`, or the `ActivateSkill` tool added for [skills](#skills)), resolves to `"Simple"`; otherwise remains `Automatic` (treated as a generic prompt-based method using `ENDTOOLCALL` markers). Automatic resolution happens in `resolveAutoSettings0` after `Tools` has been resolved.
 
 ### Effects by Method
 
@@ -131,7 +231,7 @@ When `Automatic`, resolved by `chooseToolMethod` (`Settings.wl`): if all resolve
 - Non-`"Service"`: Tool definitions are omitted from `LLMConfiguration`; tool calling is handled through prompt-based instructions.
 
 **Tool Prompts** (`makeToolPrompt` in `Tools/Common.wl`):
-- `"Service"`: Returns `Nothing` (no prompt injection).
+- `"Service"`: The pre, listing and post prompts are `Nothing` (the service gets the tool definitions). The example conversations (`"ToolExamplePrompt"`) are still included.
 - `"Simple"`: Uses `$simpleToolPre`/`$simpleToolListing`/`$simpleToolPost`.
 - Other methods: Uses `$toolPre`/`$toolListing`/`$toolPost`.
 
@@ -142,6 +242,10 @@ When `Automatic`, resolved by `chooseToolMethod` (`Settings.wl`): if all resolve
 **Tool Call Parsing:**
 - `"Simple"`: Uses `simpleToolRequestParser`.
 - Other methods: Uses `toolRequestParser`.
+
+**Structured parameters with `"Simple"`:** Simple tool calls give every parameter as text. A parameter whose interpreter takes a list or an object (`RepeatingElement`, `CompoundElement` or `AnySubset`, such as EditInCell's `edits` among the [notebook tools](#notebook-tools)) is listed with the type `JSON`, and `simpleToolRequestParser` reads its value as JSON (`readJSONParameters` in `Tools/Common.wl`) before the tool's interpreter gets it. A value that isn't a JSON array or object stays a string, so the interpreter reports it.
+
+**Native calls with the hybrid tool method:** `toolRequestToString` (`LLMUtilities.wl`) writes a native tool call into the response text as a Simple tool call: lists and associations as compact JSON, and, for a tool with more than one parameter, each value as a `name: value` line, since a native call can leave out optional parameters or give them in any order, and values without names would be assigned in the tool's parameter order. Only the value of a tool's only parameter is written without its name.
 
 **Tool Response Formatting:**
 - `"Service"`: Tool response role is forced to `"Tool"` regardless of `ToolResponseRole`.
@@ -160,8 +264,21 @@ When `"Service"`, also triggers the `"ServiceToolCallRetry"` base prompt compone
 
 ### Model-Specific Overrides
 
-- **`"Service"`**: Anthropic (general), AzureOpenAI, DeepSeek Chat, OpenAI (general), GPT-3.5, GPT-5, O1, O3, O4-Mini
-- **`Verbatim @ Automatic`** (keeps prompt-based tools, often paired with `HybridToolMethod -> True`): Claude 2, GPT-4o, GPT-4.1, O3-Mini
+- **`"Service"`**: Anthropic (general), AzureOpenAI, DeepSeek Chat, OpenAI (general), GPT-3.5, GPT-5 through GPT-5.3, GPT-6 and later (the `"GPT6Plus"` family), O1, O3, O4-Mini
+- **`Verbatim @ Automatic`** (keeps prompt-based tools, often paired with `HybridToolMethod -> True`): Claude 2, GPT-4o, GPT-4.1, GPT-5.4 through GPT-5.6 (the `"GPT54Plus"` family, which also has gpt-6-sol, gpt-6-luna and gpt-6.1-terra), O3-Mini
+
+### Custom Tools
+
+With the `"Service"` method, a tool's arguments are normally written by the model as JSON, which works poorly for code and long text (escaping mistakes, see the [GPT 5.4 case study](../../model-support-examples/gpt-5-4.md)). The responses endpoint (`"RequestMethod" -> "Responses"`) also has "custom" tools, which take plain text as their input instead. For models with `"EnableCustomTools" -> True` in `$modelAutoSettings` (the `"GPT6Plus"` family, e.g. `gpt-6.2-sol`), the tools listed in `$customToolParameters` (`Tools/Common.wl`: the Wolfram Language evaluator and the notebook creation tool) are given to the service as custom tools, and the text the model writes becomes the value of the tool's single parameter (`"code"` or `"content"`).
+
+This only changes what is exchanged with the service:
+
+- `toCustomTools` replaces the parameter schema of these tools in the `LLMConfiguration` that is sent (`makeLLMConfiguration`), and adds the description of the parameter to the tool's description.
+- `fromCustomToolRequest` converts a custom tool call to a tool call with named parameters as soon as it is received, so the response text, tool evaluation, formatting and saved chats are the same as for any other service tool call.
+- These calls (and the requests of their responses) are converted back when they are sent as chat history (`prepareMessagesForLLM`): `toolStringSplit` creates the calls of earlier messages in that form (`toCustomToolCallData`) and keeps the objects for the following requests, and `toCustomToolCalls` converts the call that was just evaluated.
+- Tool call examples in the system prompt show plain text input for these tools (`formatToolCallExample`).
+
+The original JSON parameter schema is used whenever the request doesn't go to the responses endpoint (e.g. `"RequestMethod" -> "ChatCompletions"`, or when the installed `Wolfram/LLMFunctions` and `LLMConnections` paclets don't support it), and for all other models and services. For the models of the `"GPT6Plus"` family themselves that is not a working fallback: the chat completions endpoint rejects their function tools (see the [case study](../../model-support-examples/gpt-6-1-sol.md#finding-out-what-the-model-accepts)), so without the responses endpoint their tools need `"ToolMethod" -> "Simple"`.
 
 ### Integration Points
 
@@ -195,8 +312,8 @@ When `False`, the `LLMConfiguration` omits tool definitions and relies solely on
 
 ### Model-Specific Overrides
 
-- **`True`**: GPT-4o, GPT-4.1, O3-Mini (which use `ToolMethod -> Verbatim @ Automatic` to keep prompt-based tools alongside service tools)
-- **`False`**: DeepSeek Reasoner, GPT-5, O1, O3, O4-Mini (which use pure `"Service"` tool method or have limited tool support)
+- **`True`**: GPT-4o, GPT-4.1, GPT-5.4 through GPT-5.6 (the `"GPT54Plus"` family, which also has gpt-6-sol, gpt-6-luna and gpt-6.1-terra), O3-Mini (which use `ToolMethod -> Verbatim @ Automatic` to keep prompt-based tools alongside service tools)
+- **`False`**: DeepSeek Reasoner, GPT-5 through GPT-5.3, GPT-6 and later (the `"GPT6Plus"` family), O1, O3, O4-Mini (which use pure `"Service"` tool method or have limited tool support)
 
 ### Integration Points
 
@@ -231,6 +348,8 @@ The default is defined with delayed evaluation (`:>`) in `$defaultChatSettings`,
 During chat processing, `resolveTools` (`Tools/Common.wl`) assigns the resolved value to the `$toolOptions` global variable. Individual tool option values are accessed at runtime through `toolOptionValue[toolName, key]` (`Tools/ToolOptions.wl`), which checks `$toolOptions` first and falls back to `$DefaultToolOptions`.
 
 Tool implementations use this to read their configuration: e.g., `Sandbox.wl` reads `"EvaluationTimeConstraint"`, `"Method"`, `"AllowedReadPaths"`, `"AllowedWritePaths"`, `"AllowedExecutePaths"`, `"AppendURIPrompt"`, and `"PingTimeConstraint"` for `"WolframLanguageEvaluator"`; `WolframAlpha.wl` reads `"DefaultPods"`, `"FoldPods"`, and `"MaxPodByteCount"`; `WebFetcher.wl` reads `"MaxContentLength"`.
+
+The `"WolframLanguageEvaluator"` tool evaluates each top-level expression in its code as a separate input, like an interactive kernel session: CodeParser splits the code without creating symbols, and each input is parsed in the evaluator kernel right before it's evaluated, with its own `In`/`Out` line. `"EvaluationTimeConstraint"` applies to the whole tool call, and evaluation stops at the first input that exceeds the remaining time. Code that was folded with `IconizedObject[code, "label"]` (see the `"CodeFolding"` base prompt component) is evaluated as the code inside; this applies to every `IconizedObject` in the tool's input. `WolframLanguageToolEvaluate` evaluates its code as written.
 
 ### Programmatic Access
 
@@ -347,6 +466,8 @@ When `Automatic`, resolved by `toolCallRetryMessageQ` (`Settings.wl`), which del
 
 When `True`, `makeToolResponseMessage` (`SendChat.wl`) appends `$toolCallRetryMessage` — a system message with `"HoldTemporary" -> True` containing: *"IMPORTANT: If a tool call does not give the expected output, ask the user before retrying unless you are ABSOLUTELY SURE you know how to fix the issue."* The `"HoldTemporary"` flag means this message is included in the current request but not persisted in the conversation history.
 
+When `"PromptCacheOptimization"` is `True`, the same instructions are the `"ToolCallRetry"` base prompt component in the system prompt instead (see `needsSettingsBasePrompts` in `ChatMessages.wl`).
+
 ### Model-Specific Overrides
 
 - **`False`**: GPT-4.1, GPT-5 (and GPT-5.1/GPT-5.2 via inheritance)
@@ -430,7 +551,7 @@ The message role assigned to tool response messages sent back to the LLM.
 
 ### Resolution
 
-When `Automatic`, resolved to `"System"` via the persona default in `$modelAutoSettings[Automatic, Automatic]`. When `ToolMethod` is `"Service"`, the role is forced to `"Tool"` regardless of this setting's value.
+When `Automatic`, model-specific overrides in `$modelAutoSettings` are used first. Otherwise, `chooseToolResponseRole` (`Settings.wl`) resolves it to `"User"` when `"RequestMethod"` is `"Responses"`, and to `"System"` for other request methods. When `ToolMethod` is `"Service"`, it stays `Automatic`, since the role is forced to `"Tool"` regardless of this setting's value.
 
 ### Implementation
 
@@ -446,7 +567,7 @@ Used by `makeToolResponseMessage` (`SendChat.wl`) to set the `"Role"` key. The r
 
 ### Integration Points
 
-- **Dependencies**: None in `$autoSettingKeyDependencies`.
+- **Dependencies**: `"RequestMethod"` and `"ToolMethod"` in `$autoSettingKeyDependencies`.
 - **Model-specific overrides**: As listed above.
 - **LLM passthrough**: Not in `$llmConfigPassedKeys` (used internally for tool response message construction).
 - **Persona inheritance**: Not listed in `$nonInheritedPersonaValues`, so it is inherited from persona configurations.
@@ -516,7 +637,9 @@ Maximum number of tool responses allowed per chat turn before the tool-calling l
 
 During each chat turn, the `$toolCallCount` global variable (`CommonSymbols.wl`) is incremented each time the LLM makes a tool call (`SendChat.wl`), initialized to `0` via `ChatState.wl`. The `sendToolResponseQ` function (`SendChat.wl`) checks whether to continue the tool-calling loop: if `$toolCallCount > n` (where `n` is the `MaxToolResponses` value), it returns `False`, stopping the chat via `throwTop @ StopChat @ cell`.
 
-Note: the comparison uses `>` (not `>=`), so the LLM can make up to `n + 1` tool calls before being stopped.
+Note: the comparison uses `>` (not `>=`), so the LLM can make up to `n + 1` tool calls before being stopped, and the result of the last one is not sent back, which leaves the response without an answer.
+
+With the responses endpoint (`"RequestMethod" -> "Responses"`), the response to the `n`-th tool call is therefore followed by a hint that tells the model to answer with the results it has instead of calling another tool (`lastToolResponseMessage` in `SendChat.wl`, a user role message that is only part of that request). Other endpoints don't get the hint, since services differ in which messages they accept after a tool's output.
 
 ### Model-Specific Overrides
 
@@ -524,7 +647,7 @@ Note: the comparison uses `>` (not `>=`), so the LLM can make up to `n + 1` tool
 
 ### Chat Mode Overrides
 
-NotebookAssistance mode explicitly sets this to `5` in `$notebookAssistanceBaseSettings`.
+NotebookAssistance mode explicitly sets this to `5` in `$notebookAssistanceBaseSettings`. When any of the [notebook tools](#notebook-tools) is selected, `resolveTools` raises it to at least `20` (`$notebookToolResponses` in `Tools/Common.wl`), since one notebook edit takes several tool calls; a larger value is kept.
 
 ### Integration Points
 
@@ -582,7 +705,7 @@ Used in three ways:
 
 3. **Tool call example templates**: `Tools/Examples.wl` uses `$endTokenString` (which prepends `"\n"` to `$endToken`) in assistant message templates across all example styles to show the LLM how to end its turn.
 
-When `None` or empty, the end token is omitted from prompts, stop sequences, and example templates. After receiving a response, `trimStopTokens` in `SendChat.wl` removes stop tokens (including the end token) from the output.
+When `None` or empty, the end token is omitted from prompts, stop sequences, and example templates. After receiving a response, `trimStopTokens` in `SendChat.wl` removes stop tokens (including the end token) from the output. For models that don't support stop tokens, these stop sequences (including the end token) are emulated client-side instead (see `"StopTokens"` in [LLM Parameter Settings](llm-parameters.md)).
 
 ### Model-Specific Overrides
 

@@ -18,6 +18,9 @@ $resizeDingbats            = True;
 $defaultHandlerKeys        = { "Body", "BodyChunk", "BodyChunkProcessed", "StatusCode", "TaskStatus", "EventName" };
 $chatSubmitDroppedHandlers = { "ChatPost", "ChatPre", "Resolved" };
 
+(* Images that one tool result attaches in a multimodal chat. Its other image links are text only: *)
+$maxToolResponseImages = 5;
+
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
 (*Severity Tag String Patterns*)
@@ -30,6 +33,14 @@ $maxTagLength = Max[ StringLength /@ (List @@ $$severityTag) ] + 2;
 (* ::Subsection::Closed:: *)
 (*Initialization*)
 $buffer = "";
+
+(* The last dynamic content that has no split points, or only declined ones (see `splitDynamicContent`): *)
+$dynamicSplitChecked = None;
+
+(* State for emulated stop tokens (used when the model does not support server-side stop tokens): *)
+$emulatedStopBuffer        = "";
+$emulatedStopTriggered     = False;
+$lastEmulatedStopDiscarded = None;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
@@ -54,12 +65,17 @@ AgentEvaluate // endExportedDefinition;
 chatEvaluateHeadless // beginDefinition;
 
 chatEvaluateHeadless[ messages0_, settings_? AssociationQ ] := Enclose[
+    Which[
+        ! allowExternalLLMConnectivityQ[ ], throwFailure[ "ExternalLLMConnectivityDisabled" ],
+        ! allowInternetQ[ ], throwFailure[ "InternetDisabled" ]
+    ];
     Block[ { $headlessChat = True },
         ChatEvaluationBlock[
             Module[ { messages, as, container },
                 messages = ConfirmMatch[ ensureChatMessages @ messages0, $$chatMessages, "Messages" ];
                 as = ConfirmBy[ sendChatHeadless @ messages, AssociationQ, "SendChatHeadless" ];
                 catchAlways @ waitForLastTask @ $CurrentChatSettings;
+                showChatEdits[ ];
                 container = ConfirmBy[ as[ "Container" ], AssociationQ, "Container" ];
                 StringTrim @ ConfirmBy[ container[ "FullContent" ], StringQ, "ResultString" ]
             ],
@@ -155,7 +171,7 @@ sendChatHeadless // endDefinition;
 sendChat // beginDefinition;
 
 sendChat[ evalCell_CellObject, nbo_NotebookObject, appContainer_, settings0_ ] /; $useLLMServices := catchTopAs[ ChatbookAction ] @ Enclose[
-    Module[ { settings, cells0, cells, target, messages, data, persona, cellTags, cellExpr, cellObj, container, task },
+    catchChatStopped @ Module[ { settings, cells0, cells, target, messages, data, deferData, persona, cellTags, cellExpr, cellObj, container, task },
 
         resolveInlineReferences @ evalCell;
 
@@ -178,7 +194,6 @@ sendChat[ evalCell_CellObject, nbo_NotebookObject, appContainer_, settings0_ ] /
         ];
 
         ConfirmBy[ initializeProgressContainer @ container, AssociationQ, "InitializeProgress" ];
-        ClearAttributes[ container, Temporary ];
 
         $reformattedCell = None;
         cellTags = CurrentValue[ evalCell, CellTags ];
@@ -193,15 +208,32 @@ sendChat[ evalCell_CellObject, nbo_NotebookObject, appContainer_, settings0_ ] /
             NotebookDelete @ $lastCellObject;
         ];
 
-        cellObj = $lastCellObject = ConfirmMatch[
+        throwIfChatStopped[ ];
+
+        (* The output cell will refer to the container, so it has to outlive this evaluation (unless the chat was stopped
+           before creating the cell): *)
+        ClearAttributes[ container, Temporary ];
+
+        cellObj = ConfirmMatch[
             createNewChatOutput[ settings, target, cellExpr ],
             _CellObject,
             "CreateOutput"
         ] // LogChatTiming[ "CreateChatOutput" ];
 
-        If[ ! Or[ TrueQ @ $WorkspaceChat, TrueQ @ $InlineChat, TrueQ @ $SidebarChat ],
+        (* StopChat stops the output cell (removing it or restoring its previous page) once it's in $lastCellObject, so
+           it only needs to be stopped here if the chat was stopped before that. PreemptProtect keeps StopChat from
+           running between the assignment and the check: *)
+        If[ PreemptProtect[ $lastCellObject = cellObj; chatStopRequestedQ[ ] ],
+            StopChat @ cellObj;
+            throwIfChatStopped[ ]
+        ];
+
+        If[ ! Or[ TrueQ @ $WorkspaceChat, TrueQ @ $SidebarChat ],
             SelectionMove[ cellObj, After, Cell ] (* mimic the selection behavior of standard cell evaluations *)
         ];
+
+        (* Fail before building the messages, since the request would be blocked anyway: *)
+        If[ ! llmRequestsAllowedQ[ ], throwFailureToChatOutput @ llmRequestsBlockedFailure[ ] ];
 
         If[ ! settings[ "IncludeHistory" ], cells = { evalCell } ];
 
@@ -213,6 +245,9 @@ sendChat[ evalCell_CellObject, nbo_NotebookObject, appContainer_, settings0_ ] /
             ],
             $chatDataTag
         ] // withApproximateProgress[ "CreatingMessages", 0.3 ];
+
+        (* For example, stopped while waiting for the documentation search. StopChat has stopped the output cell: *)
+        throwIfChatStopped[ ];
 
         data = ConfirmBy[ Association @ Flatten @ data, AssociationQ, "Data" ];
 
@@ -226,9 +261,14 @@ sendChat[ evalCell_CellObject, nbo_NotebookObject, appContainer_, settings0_ ] /
         ];
 
         AppendTo[ settings, "Data" -> data ];
-        CurrentChatSettings[ cellObj, "Data" ] = data;
+
+        (* A synchronous submit can process the entire response before returning, which may need the data from the
+           output cell (e.g. StopChat), so writing it is only deferred until after submitting for async requests: *)
+        deferData = asyncChatSubmitQ @ settings;
+        If[ ! deferData, writeChatOutputData[ cellObj, data ] ];
 
         $resultCellCache = <| |>;
+        $staticCodeBlockCache = <| |>;
         $debugLog = Internal`Bag[ ];
 
         (* If[ settings[ "SetCellDingbat" ] && ! TrueQ @ $cloudNotebooks && chatInputCellQ @ evalCell,
@@ -252,6 +292,8 @@ sendChat[ evalCell_CellObject, nbo_NotebookObject, appContainer_, settings0_ ] /
             |>
         ];
 
+        throwIfChatStopped[ ];
+
         task = $lastTask = chatSubmit[
             container,
             prepareMessagesForLLM[ settings, messages ],
@@ -259,8 +301,12 @@ sendChat[ evalCell_CellObject, nbo_NotebookObject, appContainer_, settings0_ ] /
             settings
         ] // withApproximateProgress[ "SendingChat", 0.4 ];
 
+        throwIfChatStopped @ task;
+
         addHandlerArguments[ "Task" -> task ];
 
+        (* Nothing needs the data until the response arrives, so this keeps the front end write off the TTFT path: *)
+        If[ deferData, writeChatOutputData[ cellObj, data ] ];
         CurrentChatSettings[ cellObj, "CellObject" ] = cellObj;
         CurrentChatSettings[ cellObj, "Task"       ] = task;
 
@@ -337,14 +383,20 @@ sendChat[ evalCell_CellObject, nbo_NotebookObject, appContainer_, settings0_ ] :
         container = <|
             "DynamicContent" -> ProgressIndicator[ Appearance -> "Percolate" ],
             "FullContent"    -> ProgressIndicator[ Appearance -> "Percolate" ],
-            "UUID"           -> CreateUUID[ ]
+            "UUID"           -> createUUID[ ]
         |>;
 
         $reformattedCell = None;
         cellTags = CurrentValue[ evalCell, CellTags ];
         cell = activeAIAssistantCell[
             container,
-            Association[ settings, "Container" :> container, "CellObject" :> cellObject, "Task" :> task ],
+            Association[
+                settings,
+                "Data"       -> frontEndChatData @ data,
+                "Container"  :> container,
+                "CellObject" :> cellObject,
+                "Task"       :> task
+            ],
             cellTags
         ];
 
@@ -354,6 +406,7 @@ sendChat[ evalCell_CellObject, nbo_NotebookObject, appContainer_, settings0_ ] :
         ];
 
         $resultCellCache = <| |>;
+        $staticCodeBlockCache = <| |>;
         $debugLog = Internal`Bag[ ];
 
         If[ settings[ "SetCellDingbat" ] && ! TrueQ @ $cloudNotebooks && chatInputCellQ @ evalCell,
@@ -400,6 +453,66 @@ sendChat[ evalCell_CellObject, nbo_NotebookObject, appContainer_, settings0_ ] :
 ];
 
 sendChat // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*asyncChatSubmitQ*)
+asyncChatSubmitQ // beginDefinition;
+
+(* True if chatSubmit only starts the request, so the response is processed later by the task's handler functions: *)
+asyncChatSubmitQ[ settings_Association ] := And[
+    ! TrueQ @ settings[ "ForceSynchronous" ],
+    MatchQ[ settings[ "ProcessingFunctions", "ChatSubmit" ], $$unspecified ]
+];
+
+asyncChatSubmitQ // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*catchChatStopped*)
+(* If the chat is stopped while it's evaluating (see chatStopRequestedQ), sendChat and toolEvaluation end without
+   submitting another request, the same way as a chat that's stopped before its response starts: *)
+catchChatStopped // beginDefinition;
+catchChatStopped // Attributes = { HoldFirst };
+catchChatStopped[ eval_ ] := Catch[ eval, $chatStoppedTag ];
+catchChatStopped // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*throwIfChatStopped*)
+throwIfChatStopped // beginDefinition;
+throwIfChatStopped[ ] := If[ chatStopRequestedQ[ ], Throw[ Null, $chatStoppedTag ] ];
+
+(* StopChat can't remove the task if it runs before the task is in $lastTask. The task can also be a failure, which
+   waitForLastTask doesn't handle, so the chat ends with no task: *)
+throwIfChatStopped[ task_ ] := If[ chatStopRequestedQ[ ], removeTask @ task; $lastTask = None; throwIfChatStopped[ ] ];
+throwIfChatStopped // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*writeChatOutputData*)
+writeChatOutputData // beginDefinition;
+
+(* Cloud notebooks do not use the "Data" property so we skip storing it: *)
+writeChatOutputData[ cell_CellObject, data_Association ] /; $cloudNotebooks := Null;
+
+writeChatOutputData[ cell_CellObject, data_Association ] :=
+    LogChatTiming[ CurrentChatSettings[ cell, "Data" ] = frontEndChatData @ data, "WriteChatOutputData" ];
+
+writeChatOutputData // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*frontEndChatData*)
+frontEndChatData // beginDefinition;
+
+(* The messages keep their images for the requests that follow tool calls, but the output cell doesn't need them: *)
+frontEndChatData[ data: KeyValuePattern[ "Messages" -> messages_List ] ] :=
+    <| data, "Messages" -> revertMultimodalContent @ messages |>;
+
+frontEndChatData[ data_Association ] := data;
+
+frontEndChatData // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
@@ -461,19 +574,21 @@ makeHTTPRequest // endDefinition;
 prepareMessagesForLLM // beginDefinition;
 
 prepareMessagesForLLM[ settings_, messages0_ ] := Enclose[
-    Module[ { messages, newRoles, replaced, split, stringResults, noSources, cleanBase },
+    Module[ { messages, cleanAdded, newRoles, replaced, split, stringResults, noSources, cleanBase, reasoning },
 
         messages      = ConfirmMatch[ prepareMessagesForLLM0[ settings, messages0 ], { ___Association }, "Messages" ];
-        newRoles      = ConfirmMatch[ rewriteMessageRoles[ settings, messages ], { ___Association }, "NewRoles" ];
+        cleanAdded    = ConfirmMatch[ removeAddedPromptTags @ messages, { ___Association }, "CleanAdded" ];
+        newRoles      = ConfirmMatch[ rewriteMessageRoles[ settings, cleanAdded ], { ___Association }, "NewRoles" ];
         replaced      = ConfirmMatch[ replaceUnicodeCharacters[ settings, newRoles ], { ___Association }, "Replaced" ];
         split         = ConfirmMatch[ splitToolResponses[ settings, replaced ], { ___Association }, "Split" ];
         stringResults = ConfirmMatch[ makeStringResults[ settings, split ], { ___Association }, "StringResults" ];
         noSources     = ConfirmMatch[ removeSources @ stringResults, { ___Association }, "NoSources" ];
         cleanBase     = ConfirmMatch[ removeBasePromptTags @ noSources, { ___Association }, "CleanBase" ];
+        reasoning     = ConfirmMatch[ convertReasoningMessages[ settings, cleanBase ], { ___Association }, "Reasoning" ];
 
-        addHandlerArguments[ "SubmittedMessages" -> cleanBase ];
+        addHandlerArguments[ "SubmittedMessages" -> reasoning ];
 
-        cleanBase
+        reasoning
     ],
     throwInternalFailure
 ];
@@ -484,7 +599,7 @@ prepareMessagesForLLM // endDefinition;
 prepareMessagesForLLM0 // beginDefinition;
 
 prepareMessagesForLLM0[ settings: KeyValuePattern[ "ToolMethod" -> "Service" ], messages: { ___Association } ] :=
-    contentFlatten @ rewriteServiceToolCalls[ settings, messages ];
+    contentFlatten @ toCustomToolCalls[ settings, rewriteServiceToolCalls[ settings, messages ] ];
 
 prepareMessagesForLLM0[ settings_, messages: { ___Association } ] :=
     contentFlatten[
@@ -588,12 +703,15 @@ replaceUnicodeCharacters[ data: _List|_Association ] :=
         resp_LLMToolResponse :> RuleCondition @ replaceUnicodeCharacters @ resp
     };
 
-(* FIXME: This should just convert private use area characters to their corresponding ASCII representations *)
 replaceUnicodeCharacters[ content_String ] :=
-    StringReplace[ content, "\[FreeformPrompt]" -> "\:ff1d" ];
+    StringReplace[ content, "\[FreeformPrompt]" -> "\\"<>"[FreeformPrompt]" ];
 
-replaceUnicodeCharacters[ HoldPattern[ h: LLMTool|LLMToolRequest|LLMToolResponse ][ as0_Association, opts___ ] ] :=
-    With[ { as = replaceUnicodeCharacters @ as0 }, h[ as, opts ] ];
+(* Creating these objects takes a few milliseconds each, and this runs for every tool and every tool call of the chat
+   before each request, so the ones that don't change are returned as they are: *)
+replaceUnicodeCharacters[
+    object: HoldPattern[ h: LLMTool|LLMToolRequest|LLMToolResponse ][ as0_Association, opts___ ]
+] :=
+    With[ { as = replaceUnicodeCharacters @ as0 }, If[ as === as0, object, h[ as, opts ] ] ];
 
 replaceUnicodeCharacters // endDefinition;
 
@@ -611,41 +729,71 @@ contentFlatten // endDefinition;
 (*rewriteServiceToolCalls*)
 rewriteServiceToolCalls // beginDefinition;
 
+(* customToolsQ is part of the cache key of every earlier tool call (toolStringSplit), so it's checked once here
+   instead of for each call: *)
 rewriteServiceToolCalls[ settings_, messages_List ] :=
-    Flatten[ rewriteServiceToolCalls[ settings, # ] & /@ messages ];
+    With[ { custom = customToolsQ @ settings },
+        Flatten[ rewriteServiceToolCalls[ settings, custom, # ] & /@ messages ]
+    ];
 
+(* The message for a tool call that is being evaluated ends with that call, which is given in "ToolRequests".
+   Earlier calls in the same response already have results, so they are split like any other assistant message: *)
 rewriteServiceToolCalls[
     settings_,
+    custom_,
     message: HoldPattern @ KeyValuePattern @ {
         "Content"      -> content_String,
         "ToolRequest"  -> True,
-        "ToolRequests" -> requests: { __LLMToolRequest }
+        "ToolRequests" -> { __LLMToolRequest }
     }
-] := <|
-    message,
-    "Content" -> StringDelete[
-        content,
-        "\n"... ~~ StartOfLine ~~ "TOOLCALL: " ~~ ___ ~~ "\nENDARGUMENTS\nENDTOOLCALL" ~~ EndOfString
-    ]
-|>;
+] := serviceToolMessageMerge @ Flatten @ {
+    rewriteServiceToolCalls[
+        settings,
+        custom,
+        <| KeyDrop[ message, { "ToolRequest", "ToolRequests" } ], "Content" -> removeLastToolCall @ content |>
+    ],
+    <| message, "Content" -> { } |>
+};
 
+(* Tool results end with "ENDRESULT(id)", where id is the request ID the tool call was sent with: *)
 rewriteServiceToolCalls[
     settings_,
+    custom_,
     message: KeyValuePattern @ { "Role" -> "Assistant", "Content" -> content_String }
 ] := serviceToolMessageThread[
     message,
     Flatten @ StringSplit[
         content,
-        Shortest[
-            req: ("TOOLCALL: " ~~ __ ~~ "\nENDARGUMENTS") ~~ "\nENDTOOLCALL\nRESULT\n" ~~ result__ ~~ "\nENDRESULT"
-        ] :> toolStringSplit[ req, result ]
+        StringExpression[
+            Shortest[
+                req: ("TOOLCALL: " ~~ __ ~~ "\nENDARGUMENTS") ~~ "\nENDTOOLCALL\nRESULT\n" ~~ result__ ~~ "\nENDRESULT"
+            ],
+            ("(" ~~ id: (LetterCharacter|DigitCharacter).. ~~ ")") | ""
+        ] :> toolStringSplit[ settings, custom, req, result, id ]
     ]
 ];
 
-rewriteServiceToolCalls[ settings_, message_Association ] :=
+rewriteServiceToolCalls[ settings_, custom_, message_Association ] :=
     message;
 
 rewriteServiceToolCalls // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*removeLastToolCall*)
+removeLastToolCall // beginDefinition;
+
+removeLastToolCall[ content_String ] := StringReplace[
+    content,
+    StringExpression[
+        StartOfString,
+        before: Longest[ ___ ],
+        StartOfLine ~~ "TOOLCALL: " ~~ ___ ~~ "\nENDARGUMENTS\nENDTOOLCALL",
+        EndOfString
+    ] :> before
+];
+
+removeLastToolCall // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
@@ -688,30 +836,80 @@ serviceToolMessageMerge // endDefinition;
 (*toolStringSplit*)
 toolStringSplit // beginDefinition;
 
-toolStringSplit[ req_String, result_String ] :=
-    toolStringSplit[ toolRequestParser @ req, result ];
-
-toolStringSplit[ { _, req: HoldPattern @ LLMToolRequest[ as_Association, opts___ ] }, result_String ] :=
-    With[ { id = tinyHash[ req, 9 ] },
-        toolStringSplit[ LLMToolRequest @ <| as, "RequestID" -> id |>, result ]
+(* Creating the request and the response of a tool call takes several milliseconds, and every request needs the ones of
+   all earlier tool calls in the chat again, so they are kept. Their text doesn't change, and the settings only matter
+   for the conversions below. The response's tool is the one that was available when it was created; services only get
+   its request and output. *)
+toolStringSplit[ settings_, custom_, req_String, result_String, id_String ] :=
+    With[ { key = { custom, TrueQ @ settings[ "ReplaceUnicodeCharacters" ], req, result, id } },
+        Lookup[
+            $toolStringSplitCache,
+            Key @ key,
+            cacheToolStringSplit[ key, toolStringSplit[ settings, toolRequestParser @ req, result, id ] ]
+        ]
     ];
 
-toolStringSplit[ req: HoldPattern[ _LLMToolRequest ], result_String ] :=
-    toolStringSplit[ req, getToolByName @ req[ "Name" ], result ];
+(* Results written without an ID, or with a 5 character ID from before 3eee65a8 (MistralAI only accepts 9 characters),
+   get one from the request.
 
-toolStringSplit[ req: HoldPattern[ _LLMToolRequest ], tool: HoldPattern[ _LLMTool ], result_String ] :=
+   Calls of custom tools and special characters are converted here instead of afterwards (toCustomToolCalls and
+   replaceUnicodeCharacters in prepareMessagesForLLM), where the objects would have to be created again for every
+   request. That includes the response's tool, since the descriptions of some tools have special characters. *)
+toolStringSplit[
+    settings_,
+    { _, req: HoldPattern @ LLMToolRequest[ as_Association, opts___ ] },
+    result_String,
+    id_String
+] :=
+    toolStringSplit[
+        settings,
+        LLMToolRequest @ replaceUnicodeCharacters[
+            settings,
+            toCustomToolCallData[
+                settings,
+                <| as, "RequestID" -> If[ StringLength @ id === 9, id, tinyHash[ req, 9 ] ] |>
+            ]
+        ],
+        replaceUnicodeCharacters[ settings, result ]
+    ];
+
+toolStringSplit[ settings_, req: HoldPattern[ _LLMToolRequest ], result_String ] :=
+    toolStringSplit[ settings, req, getToolByName @ req[ "Name" ], result ];
+
+toolStringSplit[ settings_, req: HoldPattern[ _LLMToolRequest ], tool: HoldPattern[ _LLMTool ], result_String ] :=
     {
         req,
         LLMToolResponse @ <|
             "Request"                    -> req,
-            "Tool"                       -> tool,
-            "InterpretedParameterValues" -> Association @ req[ "ParameterValues" ],
+            "Tool"                       -> replaceUnicodeCharacters[ settings, tool ],
+            (* The input of a custom tool is a string instead of parameter values: *)
+            "InterpretedParameterValues" ->
+                Replace[ req[ "ParameterValues" ], p: Except[ _String ] :> Association @ p ],
             "Output"                     -> result,
-            "ResponseString"             -> result
+            "ResponseString"             -> result,
+            (* Without a version, LLMToolResponse runs its legacy updater, which takes about 50 ms: *)
+            "LLMPacletVersion"           -> req[ "Data" ][ "LLMPacletVersion" ]
         |>
     };
 
 toolStringSplit // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsubsection::Closed:: *)
+(*cacheToolStringSplit*)
+cacheToolStringSplit // beginDefinition;
+
+(* The cache is emptied when it's full. The next request of a chat then adds its tool calls again, so a single chat
+   with more tool calls than this would get nothing from the cache: *)
+cacheToolStringSplit[ key_List, value_List ] := (
+    If[ Length @ $toolStringSplitCache >= $toolStringSplitCacheSize, $toolStringSplitCache = <| |> ];
+    $toolStringSplitCache[ key ] = value
+);
+
+cacheToolStringSplit // endDefinition;
+
+$toolStringSplitCache     = <| |>;
+$toolStringSplitCacheSize = 200;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
@@ -748,7 +946,8 @@ convertSystemRoleToUser // endDefinition;
 makeStopTokens // beginDefinition;
 makeStopTokens[ settings_Association ] := makeStopTokens[ settings, settings[ "StopTokens" ] ];
 makeStopTokens[ settings_, None | { } | _Missing ] := Missing[ ];
-makeStopTokens[ settings_, tokens: { __String } ] := tokens;
+(* Explicitly given stop tokens are emulated instead if they aren't supported (see `emulatedStopTokens`): *)
+makeStopTokens[ settings_, tokens: { __String } ] := If[ stopTokensSupportedQ @ settings, tokens, Missing[ ] ];
 makeStopTokens // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
@@ -906,7 +1105,11 @@ chatSubmit // Attributes = { HoldFirst };
 
 chatSubmit[ args__ ] := Quiet[
     If[ ! MatchQ[ $debugLog, _Internal`Bag ], $debugLog = Internal`Bag[ ] ];
-    $receivedToolCall = False;
+    $receivedToolCall      = False;
+    $dynamicSplitChecked   = None;
+    $emulatedStopBuffer    = "";
+    $emulatedStopTriggered = False;
+    resetReasoningStream[ ];
     rasterizeBlock @ chatSubmit0 @ args,
     {
         ServiceConnections`SavedConnections::wname,
@@ -935,20 +1138,22 @@ chatSubmit0[
     cellObject_,
     settings_
 ] /; settings[ "ForceSynchronous" ] := Enclose[
-    Module[ { auth, stop, result, chunks, content },
+    Module[ { auth, stop, emulatedStop, chat, result, chunks, content },
         auth = settings[ "Authentication" ];
         If[ auth === "LLMKit", llmKitCheck[ ] ];
         stop = makeStopTokens @ settings;
+        emulatedStop = emulatedStopTokens @ settings;
+        chat = ConfirmMatch[ chatFunction @ settings, LLMServices`Chat | LLMServices`Response, "ChatFunction" ];
 
         setProgressDisplay[ "WaitingForResponse", 1.0 ];
         result = ConfirmMatch[
             Quiet[
-                LLMServices`Chat[
+                chat[
                     standardizeMessageKeys @ messages,
-                    makeLLMConfiguration @ settings,
+                    makeLLMConfiguration @ requestReasoningSummaries @ settings,
                     Authentication -> auth
                 ],
-                { LLMServices`Chat::unsupported }
+                { LLMServices`Chat::unsupported, LLMServices`Response::llmunsupported }
             ],
             _Association | _Failure,
             "ChatResult"
@@ -957,11 +1162,16 @@ chatSubmit0[
         If[ FailureQ @ result, throwTop @ writeErrorCell[ cellObject, result ] ];
 
         chunks = <|
-            "ContentChunk"      -> Lookup[ result, "Content"     , { } ],
+            "ContentChunk"      -> convertReasoningContent[ settings, Lookup[ result, "Content", { } ] ],
             "ToolRequestsChunk" -> Lookup[ result, "ToolRequests", { } ]
         |>;
 
         content = extractBodyChunks @ chunks;
+
+        (* There's no streaming here, so the whole response is checked for an emulated stop token at once: *)
+        If[ MatchQ[ emulatedStop, { __String } ] && MatchQ[ content, { __String } ],
+            content = { emulatedStopTokenTrim[ container, StringJoin @ content, emulatedStop ] }
+        ];
 
         writeChunk[ <| "ExtractedBodyChunks" -> content |>, Dynamic @ container, cellObject ];
 
@@ -978,28 +1188,30 @@ chatSubmit0[
 chatSubmit0[ container_, messages: { __Association }, cellObject_, settings_ ] := Quiet[
     Needs[ "LLMServices`" -> None ];
     If[ settings[ "Authentication" ] === "LLMKit", llmKitCheck[ ] ];
-    $lastChatSubmitResult = ReleaseHold[
-        $lastChatSubmit = HoldForm @ applyProcessingFunction[
-            settings,
-            "ChatSubmit",
-            HoldComplete[
-                standardizeMessageKeys @ messages,
-                makeLLMConfiguration @ settings,
-                Authentication       -> settings[ "Authentication" ],
-                HandlerFunctions     -> chatHandlers[ container, cellObject, settings ],
-                HandlerFunctionsKeys -> chatHandlerFunctionsKeys @ settings,
-                "TestConnection"     -> False
-            ],
-            <|
-                "Container"             :> container,
-                "Messages"              -> messages,
-                "CellObject"            -> cellObject,
-                "DefaultSubmitFunction" -> LLMServices`ChatSubmit
-            |>,
-            LLMServices`ChatSubmit
+    With[ { submit = chatSubmitFunction @ settings },
+        $lastChatSubmitResult = ReleaseHold[
+            $lastChatSubmit = HoldForm @ applyProcessingFunction[
+                settings,
+                "ChatSubmit",
+                HoldComplete[
+                    standardizeMessageKeys @ messages,
+                    makeLLMConfiguration @ requestReasoningSummaries @ settings,
+                    Authentication       -> settings[ "Authentication" ],
+                    HandlerFunctions     -> chatHandlers[ container, cellObject, settings, messages ],
+                    HandlerFunctionsKeys -> chatHandlerFunctionsKeys @ settings,
+                    "TestConnection"     -> False
+                ],
+                <|
+                    "Container"             :> container,
+                    "Messages"              -> messages,
+                    "CellObject"            -> cellObject,
+                    "DefaultSubmitFunction" -> submit
+                |>,
+                submit
+            ]
         ]
     ],
-    { LLMServices`ChatSubmit::unsupported }
+    { LLMServices`ChatSubmit::unsupported, LLMServices`ResponseSubmit::llmunsupported }
 ];
 
 (* TODO: this definition is obsolete once LLMServices is widely available: *)
@@ -1028,6 +1240,43 @@ chatSubmit0 // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
+(*chatFunction*)
+chatFunction // beginDefinition;
+chatFunction[ settings_Association ] := chatFunction @ requestMethod @ settings;
+chatFunction[ "ChatCompletions" ] := LLMServices`Chat;
+chatFunction[ "Responses" ] := LLMServices`Response;
+chatFunction // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*chatSubmitFunction*)
+chatSubmitFunction // beginDefinition;
+chatSubmitFunction[ settings_Association ] := chatSubmitFunction @ requestMethod @ settings;
+chatSubmitFunction[ "ChatCompletions" ] := LLMServices`ChatSubmit;
+chatSubmitFunction[ "Responses" ] := LLMServices`ResponseSubmit;
+chatSubmitFunction // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*initializeChatSubmit*)
+(* LLMServiceInformation[ f, service ] evaluates f::llmunkser on every call (LLMServices uses Rule, not RuleDelayed, for
+   the message template), and the kernel's first lookup of that undefined message name takes about 0.04 s. Calling it
+   here moves that one-time cost out of the first request. Only the submit function matters, not the service. Nothing
+   is sent. This can be removed once LLMServices no longer evaluates the message name eagerly. *)
+initializeChatSubmit // beginDefinition;
+
+initializeChatSubmit[ settings: KeyValuePattern[ "Model" -> KeyValuePattern[ "Service" -> service_String ] ] ] := (
+    Needs[ "LLMServices`" -> None ];
+    LLMServices`LLMServiceInformation[ chatSubmitFunction @ settings, service ];
+    Null
+);
+
+initializeChatSubmit[ _ ] := Null;
+
+initializeChatSubmit // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
 (*makeLLMConfiguration*)
 makeLLMConfiguration // beginDefinition;
 makeLLMConfiguration[ as_Association ] := (patchServices @ as; makeLLMConfiguration0 @ as);
@@ -1044,7 +1293,7 @@ makeLLMConfiguration0[ as_Association ] /; as[ "ToolMethod" ] === "Service" || a
         as,
         DeleteMissing @ Association[
             KeyTake[ as, $llmConfigPassedKeys ],
-            "Tools"      -> Cases[ Flatten @ { as[ "Tools" ] }, _LLMTool ],
+            "Tools"      -> toCustomTools[ as, Cases[ Flatten @ { as[ "Tools" ] }, _LLMTool ] ],
             "StopTokens" -> makeStopTokens @ as,
             "ToolMethod" -> "Service"
         ] // dropModelUnsupportedParameters[ as ]
@@ -1070,6 +1319,25 @@ $llmConfigPassedKeys = {
     "Reasoning",
     "Temperature"
 };
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*requestReasoningSummaries*)
+
+(* The responses endpoint only includes reasoning summaries when they're requested, so plain effort levels like "High"
+   are expanded to <| "effort" -> "high", "summary" -> "auto" |>. Associations are passed through as-is. *)
+requestReasoningSummaries // beginDefinition;
+
+requestReasoningSummaries[ as: KeyValuePattern @ { "RequestMethod" -> "Responses", "Reasoning" -> effort_String } ] :=
+    If[ ToLowerCase @ effort === "none",
+        as,
+        <| as, "Reasoning" -> <| "effort" -> ToLowerCase @ effort, "summary" -> "auto" |> |>
+    ];
+
+requestReasoningSummaries[ as_Association ] :=
+    as;
+
+requestReasoningSummaries // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
@@ -1140,20 +1408,42 @@ chatHandlers // beginDefinition;
 chatHandlers // Attributes = { HoldFirst };
 
 chatHandlers[ container_, cellObject_, settings_ ] :=
+    chatHandlers[ container, cellObject, settings, None ];
+
+chatHandlers[ container_, cellObject_, settings_, messages_ ] :=
     $lastHandlers = With[
         {
+            (* The output so far and where this response starts in the log, for handling a refused response: *)
+            snapshot      = KeyTake[ container, { "FullContent", "DynamicContent" } ],
+            logStart      = Internal`BagLength @ $debugLog,
             autoOpen      = TrueQ @ $autoOpen,
             alwaysOpen    = TrueQ @ $alwaysOpen,
             autoAssist    = $AutomaticAssistance,
+            (* An auto-assist chat's handlers write its final output cell, and they run outside its chat state, where
+               $headlessChat would otherwise be True: *)
+            headless      = TrueQ @ $headlessChat,
             dynamicSplit  = dynamicSplitQ @ settings,
             handlers      = getHandlerFunctions @ settings,
             useTasks      = feTaskQ @ settings,
             toolFormatter = getToolFormatter @ settings,
-            stop          = makeStopTokens @ settings
+            stop          = makeStopTokens @ settings,
+            emulatedStop  = emulatedStopTokens @ settings,
+            responses     = settings[ "RequestMethod" ] === "Responses",
+            (* The start of the chat action, since catchTop resets $chatStartTime for handler calls made after it: *)
+            startTime     = Replace[ $chatStartTime, Except[ _Real ] :> AbsoluteTime[ ] ],
+            (* This chat's settings and messages for logging usage, since an auto-assist chat's handlers can run after
+               another chat action has replaced $ChatHandlerData. An auto-assist chat submits the request for a tool
+               response from inside its handlers, so those handlers pass theirs on: *)
+            usageData     = Replace[
+                $usageData,
+                Except[ _Association ] :> KeyTake[ $ChatHandlerData, { "ChatNotebookSettings", "Messages" } ]
+            ]
         },
         {
             bodyChunkHandler    = Lookup[ handlers, "BodyChunkReceived", None ],
-            taskFinishedHandler = Lookup[ handlers, "TaskFinished"     , None ]
+            taskFinishedHandler = Lookup[ handlers, "TaskFinished"     , None ],
+            stopEmulation       = MatchQ[ emulatedStop, { __String } ],
+            recordFirstToken    = timeToFirstTokenHandler @ startTime
         },
         <|
             KeyDrop[ handlers, $chatSubmitDroppedHandlers ],
@@ -1162,20 +1452,44 @@ chatHandlers[ container_, cellObject_, settings_ ] :=
                     {
                         $alwaysOpen          = alwaysOpen,
                         $AutomaticAssistance = autoAssist,
+                        $autoAssistHandler   = autoAssist,
                         $autoOpen            = autoOpen,
+                        $chatStartTime       = startTime,
                         $customToolFormatter = toolFormatter,
                         $dynamicSplit        = dynamicSplit,
-                        $settings            = settings
+                        $headlessChat        = headless,
+                        $settings            = settings,
+                        $usageData           = usageData
                     },
-                    If[ ! NumberQ @ $timeToFirstToken,
-                        $timeToFirstToken = AbsoluteTime[ ] - $chatStartTime;
-                        addHandlerArguments[ "TimeToFirstToken" -> Quantity[ $timeToFirstToken, "Seconds" ] ];
-                    ];
-                    With[ { as = <| #, "ExtractedBodyChunks" -> extractBodyChunks @ # |> },
-                        bodyChunkHandler[ as ];
-                        Internal`StuffBag[ $debugLog, $lastStatus = as ];
-                        checkFinishReason[ as ];
-                        writeChunk[ as, Dynamic @ container, cellObject ]
+                    (* If an emulated stop token was previously detected, discard any remaining buffered text: *)
+                    If[ ! (stopEmulation && $emulatedStopTriggered),
+                        With[
+                            {
+                                as = applyEmulatedStopTokens[
+                                    container,
+                                    emulatedStop,
+                                    addExtractedBodyChunks @ If[ responses, convertReasoningChunks[ settings, # ], # ]
+                                ]
+                            },
+                            bodyChunkHandler[ as ];
+                            Internal`StuffBag[ $debugLog, $lastStatus = as ];
+                            checkFinishReason[ as ];
+                            writeChunk[ as, Dynamic @ container, cellObject ];
+                            recordFirstToken @ as;
+                            If[ stopEmulation && $emulatedStopTriggered,
+                                (* An emulated stop token was just detected, so end the streaming task now and
+                                   process the response the same way the "TaskFinished" handler would have: *)
+                                removeTask @ $lastTask;
+                                taskFinishedHandler @ <|
+                                    as,
+                                    "TaskStatus"            -> "Finished",
+                                    "EventName"             -> "TaskFinished",
+                                    "EmulatedStopTriggered" -> True
+                                |>;
+                                logUsage[ container, usageData ];
+                                checkResponse[ $settings, Unevaluated @ container, cellObject, as ]
+                            ]
+                        ]
                     ]
                 ]
             ],
@@ -1184,23 +1498,72 @@ chatHandlers[ container_, cellObject_, settings_ ] :=
                     {
                         $alwaysOpen          = alwaysOpen,
                         $AutomaticAssistance = autoAssist,
+                        $autoAssistHandler   = autoAssist,
                         $autoOpen            = autoOpen,
+                        $chatStartTime       = startTime,
                         $customToolFormatter = toolFormatter,
                         $dynamicSplit        = dynamicSplit,
-                        $settings            = settings
+                        $headlessChat        = headless,
+                        $settings            = settings,
+                        $usageData           = usageData
                     },
-                    taskFinishedHandler[ #1 ];
-                    Internal`StuffBag[ $debugLog, $lastStatus = #1 ];
-                    checkFinishReason[ #1 ];
-                    logUsage @ container;
-                    trimStopTokens[ container, stop ];
-                    checkResponse[ $settings, Unevaluated @ container, cellObject, #1 ]
+                    If[ stopEmulation && $emulatedStopTriggered,
+                        (* The response was already processed when the emulated stop token was detected: *)
+                        Internal`StuffBag[ $debugLog, $lastStatus = #1 ]
+                        ,
+                        taskFinishedHandler[ #1 ];
+                        Internal`StuffBag[ $debugLog, $lastStatus = #1 ];
+                        checkFinishReason[ #1 ];
+                        logUsage[ container, usageData ];
+                        trimStopTokens[ container, stop ];
+                        With[ { refusal = refusalDetails @ logStart },
+                            If[ AssociationQ @ refusal,
+                                handleRefusal[ $settings, Unevaluated @ container, cellObject, messages, snapshot, refusal, #1 ],
+                                checkResponse[ $settings, Unevaluated @ container, cellObject, #1 ]
+                            ]
+                        ]
+                    ]
                 ]
             ]
         |>
     ];
 
 chatHandlers // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*timeToFirstTokenHandler*)
+
+(* Gives a function to call with each body chunk after it has been written. For the first chunk that wrote any content
+   to the output, it records the time since `start` (the start of the chat action) as the "TimeToFirstToken" handler
+   argument, and logs a "TimeToFirstToken" timing entry whose "ChatTime" is the same value. Since $ChatHandlerData is
+   reset for each chat, this happens once per chat, so handlers created for tool call responses do not record it. *)
+timeToFirstTokenHandler // beginDefinition;
+
+timeToFirstTokenHandler[ start_Real ] :=
+    Module[ { pending = ! MatchQ[ $ChatHandlerData, KeyValuePattern[ "TimeToFirstToken" -> _ ] ] },
+        Function[
+            If[ pending && MatchQ[ #[ "ExtractedBodyChunks" ], { __String } ],
+                pending = False;
+                (* Get the time before evaluating Quantity, which can take a while to load on first use: *)
+                With[ { time = AbsoluteTime[ ] - start },
+                    LogChatTiming[
+                        addHandlerArguments[ "TimeToFirstToken" -> Quantity[ time, "Seconds" ] ],
+                        "TimeToFirstToken"
+                    ]
+                ]
+            ]
+        ]
+    ];
+
+timeToFirstTokenHandler // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*addExtractedBodyChunks*)
+addExtractedBodyChunks // beginDefinition;
+addExtractedBodyChunks[ as_Association ] := <| as, "ExtractedBodyChunks" -> extractBodyChunks @ as |>;
+addExtractedBodyChunks // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
@@ -1223,6 +1586,197 @@ trimStopTokens // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
+(*emulatedStopTokens*)
+
+(* Models and endpoints that do not support stop tokens (e.g. gpt-5 and later, or the responses endpoint) cannot be
+   stopped server-side when they write a tool call end token (e.g. "\n/exec" or "ENDTOOLCALL"), so the stop tokens
+   that would have been used need to be detected client-side as content arrives instead. Without this, a model that
+   keeps writing after the end token would bury its tool call in extra text (typically hallucinating the tool result),
+   and even a model that correctly ends its response after writing the end token would leave it trailing, which
+   prevents the tool request parser from identifying the tool call. Gives `None` when there's nothing to emulate. *)
+
+emulatedStopTokens // beginDefinition;
+
+emulatedStopTokens[ settings_Association ] :=
+    emulatedStopTokens[ settings, settings[ "StopTokens" ] ];
+
+(* Automatic stop tokens resolve to `Missing[ "NotSupported" ]` when the model does not support them: *)
+emulatedStopTokens[ settings_, _Missing ] :=
+    Replace[ chooseStopTokens @ settings, Except[ { __String } ] -> None ];
+
+(* Explicitly given stop tokens are kept in the settings even if they aren't supported: *)
+emulatedStopTokens[ settings_, stop: { __String } ] :=
+    If[ stopTokensSupportedQ @ settings, None, stop ];
+
+(* Otherwise there are no stop tokens to use: *)
+emulatedStopTokens[ settings_, _ ] :=
+    None;
+
+emulatedStopTokens // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*applyEmulatedStopTokens*)
+applyEmulatedStopTokens // beginDefinition;
+applyEmulatedStopTokens // Attributes = { HoldFirst };
+
+applyEmulatedStopTokens[ container_, None, as_Association ] :=
+    as;
+
+applyEmulatedStopTokens[
+    container_,
+    stop: { __String },
+    as: KeyValuePattern[ "ExtractedBodyChunks" -> strings: { __String } ]
+] := <| as, "ExtractedBodyChunks" -> { emulatedStopTokenTrim[ container, StringJoin @ strings, stop ] } |>;
+
+applyEmulatedStopTokens[ container_, { __String }, as_Association ] :=
+    as;
+
+applyEmulatedStopTokens // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*emulatedStopTokenTrim*)
+
+(* Accumulates the raw streamed text for the current chat round in `$emulatedStopBuffer` and checks it for stop
+   tokens. The buffer only contains text from the current round, so stop tokens belonging to completed tool calls
+   from earlier rounds (already part of the container content) can never match. If a stop token is found, sets
+   `$emulatedStopTriggered` and returns only the text that comes before it. Since a stop token can arrive split
+   across several chunks, its initial characters may have already been written to the container by previous calls,
+   in which case they are removed from the container content. *)
+
+emulatedStopTokenTrim // beginDefinition;
+emulatedStopTokenTrim // Attributes = { HoldFirst };
+
+emulatedStopTokenTrim[ container_, text_String, stop: { __String } ] := Enclose[
+    Module[ { previous, buffer, positions, start },
+
+        previous  = ConfirmBy[ $emulatedStopBuffer, StringQ, "Buffer" ];
+        buffer    = $emulatedStopBuffer = previous <> text;
+        positions = dropReasoningPositions[ buffer, newStopTokenPositions[ buffer, StringLength @ text, stop ] ];
+
+        If[ positions === { },
+            (* No stop token appears in the response so far, so continue streaming normally: *)
+            text
+            ,
+            (* Otherwise everything from the start of the first stop token onward gets discarded: *)
+            $emulatedStopTriggered = True;
+            start = ConfirmBy[ Min @ positions[[ All, 1 ]], IntegerQ, "Position" ];
+            $lastEmulatedStopDiscarded = StringDrop[ buffer, start - 1 ];
+            If[ start > StringLength @ previous
+                ,
+                (* The stop token begins within the newly received text: *)
+                StringTake[ text, start - StringLength[ previous ] - 1 ]
+                ,
+                (* The stop token started in a previous chunk, so characters that have already been written to the
+                   container need to be removed: *)
+                trimPartialStopToken[ container, StringTake[ buffer, { start, StringLength @ previous } ] ];
+                ""
+            ]
+        ]
+    ],
+    throwInternalFailure
+];
+
+emulatedStopTokenTrim // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*newStopTokenPositions*)
+
+(* Gives the positions of stop tokens in the newly received text: the last `n` characters of `buffer`, plus the
+   preceding `Max[ StringLength /@ stop ] - 1` characters, so that a token that starts before the new text and ends in
+   it is found too. The rest of the buffer was already checked by previous calls without triggering a stop, so any stop
+   tokens there are within reasoning text. Appending text never removes text from a reasoning span (an unclosed span can
+   only grow, and completing a partial opening tag starts a span that extends past the old end), so they don't need to
+   be found again. The result can still include such older tokens if they are shorter than the longest stop token and
+   lie within the overlap (e.g. "/exec" with "ENDTOOLCALL"); `dropReasoningPositions` removes them like any other stop
+   token in reasoning text.
+   This keeps the cost per chunk independent of the length of the response. *)
+newStopTokenPositions // beginDefinition;
+
+(* If a stop was already triggered, the rest of the buffer may have stop tokens outside of reasoning text: *)
+newStopTokenPositions[ buffer_String, n_Integer, stop_ ] /; TrueQ @ $emulatedStopTriggered :=
+    StringPosition[ buffer, stop ];
+
+newStopTokenPositions[ buffer_String, n_Integer, stop: { __String } ] :=
+    With[ { k = Min[ StringLength @ buffer, n + Max[ 0, Max[ StringLength /@ stop ] - 1 ] ] },
+        StringPosition[ StringTake[ buffer, -k ], stop ] + StringLength @ buffer - k
+    ];
+
+newStopTokenPositions // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*dropReasoningPositions*)
+
+(* Removes stop token positions that fall within reasoning text, since server-side stop tokens wouldn't apply to it.
+   This includes reasoning summaries from the responses endpoint, which are streamed as think tags (see
+   `convertReasoningChunks`). A think tag that hasn't been closed yet extends to the end of the string. *)
+
+dropReasoningPositions // beginDefinition;
+
+dropReasoningPositions[ string_String, { } ] :=
+    { };
+
+dropReasoningPositions[ string_String, positions: { { _Integer, _Integer }.. } ] :=
+    With[ { spans = StringPosition[ string, $$reasoningSpan, Overlaps -> False ] },
+        Select[ positions, Function[ pos, NoneTrue[ spans, #[[ 1 ]] <= First @ pos <= #[[ 2 ]] & ] ] ]
+    ];
+
+dropReasoningPositions // endDefinition;
+
+
+$$reasoningSpan = Shortest[
+    StringExpression[
+        Alternatives[ "<think" ~~ $$thinkTagAttributes ~~ ">", "<think>", "<thinking>" ],
+        ___,
+        Alternatives[ "</think>", "</thinking>", EndOfString ]
+    ]
+];
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*trimPartialStopToken*)
+trimPartialStopToken // beginDefinition;
+trimPartialStopToken // Attributes = { HoldFirst };
+
+trimPartialStopToken[ container_, partial_String ] := (
+    If[ StringQ @ container[ "FullContent" ],
+        container[ "FullContent" ] = dropPartialSuffix[ container[ "FullContent" ], partial ]
+    ];
+    If[ StringQ @ container[ "DynamicContent" ],
+        container[ "DynamicContent" ] = dropPartialSuffix[ container[ "DynamicContent" ], partial ]
+    ]
+);
+
+trimPartialStopToken // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*dropPartialSuffix*)
+
+(* Removes the longest trailing portion of `partial` from the end of `string`. The dynamic content may have already
+   had earlier text moved into static output, so it might only end with some of the partial text. *)
+
+dropPartialSuffix // beginDefinition;
+
+dropPartialSuffix[ string_String, partial_String ] :=
+    dropPartialSuffix[ string, partial, StringLength @ partial ];
+
+dropPartialSuffix[ string_String, partial_String, 0 ] :=
+    string;
+
+dropPartialSuffix[ string_String, partial_String, n_Integer ] :=
+    If[ StringEndsQ[ string, StringTake[ partial, -n ] ],
+        StringDrop[ string, -n ],
+        dropPartialSuffix[ string, partial, n - 1 ]
+    ];
+
+dropPartialSuffix // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
 (*checkFinishReason*)
 checkFinishReason // beginDefinition;
 
@@ -1236,6 +1790,146 @@ checkFinishReason[ chunk_String ] :=
     ];
 
 checkFinishReason // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*refusalDetails*)
+
+(* Gives the "stop_details" of a refused response (with "category" and "explanation" keys), <| |> if a refused response
+   has none, or None if the response wasn't refused. `start` is the position of the response in the debug log.
+   LLMConnections only gives the finish reason in processed chunks, so the details come from the raw chunks. These are
+   joined before parsing, since a raw chunk can have more than one event or only part of one. *)
+refusalDetails // beginDefinition;
+
+refusalDetails[ start_Integer ] :=
+    refusalDetails @ Internal`BagPart[ $debugLog, start + 1 ;; ];
+
+refusalDetails[ log_List ] :=
+    If[ MemberQ[ Flatten @ Lookup[ log, "BodyChunkProcessed", { } ], KeyValuePattern[ "FinishReason" -> "refusal" ] ],
+        FirstCase[
+            Quiet[
+                Developer`ReadRawJSONString /@ StringCases[
+                    StringJoin @ Cases[ log, KeyValuePattern[ "BodyChunk" -> s_String ] :> s ],
+                    StartOfLine ~~ "data:" ~~ json: Except[ "\n" ].. :> json
+                ]
+            ],
+            KeyValuePattern[ "delta" -> KeyValuePattern[ "stop_details" -> details_Association ] ] :> details,
+            <| |>
+        ],
+        None
+    ];
+
+refusalDetails // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*handleRefusal*)
+
+(* Claude's safety classifiers can decline a request with a normal response whose stop reason is "refusal", having
+   empty or partial content. Any partial output is discarded, since it's incomplete. Cybersecurity refusals are retried
+   on the model given by the "RefusalFallbackModel" setting, like Claude Code does. This has to be done here because
+   LLMConnections doesn't support the server-side `fallbacks` parameter, and it fails on the content blocks it returns.
+   Other refusals aren't retried, so a notice is written in order to avoid leaving the output empty.
+
+   Note: If DynamicSplit has already written some partial output as static cells, it stays until the final rewrite. *)
+handleRefusal // beginDefinition;
+
+handleRefusal[ settings_, container_Symbol, cell_, messages_List, snapshot_, refusal_Association, as_Association ] /;
+    refusalFallbackQ[ settings, refusal ] :=
+        If[ TrueQ @ $AutomaticAssistance,
+            submitRefusalFallback[ settings, Unevaluated @ container, cell, messages, snapshot ],
+            $nextTaskEvaluation = Hold @ submitRefusalFallback[ settings, Unevaluated @ container, cell, messages, snapshot ]
+        ];
+
+handleRefusal[ settings_, container_Symbol, cell_, messages_, snapshot_, refusal_Association, as_Association ] := (
+    container = <| container, snapshot |>;
+    With[ { text = refusalNotice @ refusal }, writeChunk0[ Dynamic @ container, cell, text, text ] ];
+    checkResponse[ settings, Unevaluated @ container, cell, as ]
+);
+
+handleRefusal // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*refusalFallbackQ*)
+refusalFallbackQ // beginDefinition;
+refusalFallbackQ[ settings_Association, refusal_Association ] := refusalFallbackQ[ settings[ "RefusalFallbackModel" ], refusal ];
+refusalFallbackQ[ _String, KeyValuePattern[ "category" -> "cyber" ] ] := True;
+refusalFallbackQ[ _, _ ] := False;
+refusalFallbackQ // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*refusalNotice*)
+refusalNotice // beginDefinition;
+
+refusalNotice[ KeyValuePattern[ "explanation" -> explanation_String ] ] :=
+    "The model declined to respond to this request: " <> explanation;
+
+refusalNotice[ _ ] :=
+    "The model declined to respond to this request.";
+
+refusalNotice // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*submitRefusalFallback*)
+submitRefusalFallback // beginDefinition;
+
+submitRefusalFallback[ settings_, container_Symbol, cell_, messages_List, snapshot_ ] := Enclose[
+    catchChatStopped @ Module[ { fallback, task },
+
+        fallback = ConfirmBy[ refusalFallbackSettings @ settings, AssociationQ, "Settings" ];
+
+        container = <| container, snapshot |>;
+        updateDynamicDisplay @ container;
+
+        (* Stopped before retrying: *)
+        throwIfChatStopped[ ];
+
+        task = $lastTask = chatSubmit[ container, messages, cell, fallback ];
+
+        throwIfChatStopped @ task;
+
+        addHandlerArguments[ "Task" -> task ];
+
+        If[ MatchQ[ cell, _CellObject ],
+            setCurrentValue[ cell, { TaggingRules, "ChatNotebookSettings", "Task" }, task ]
+        ];
+
+        If[ FailureQ @ task, throwFailureToChatOutput @ task ];
+
+        If[ task === $Canceled, throwTop @ StopChat @ cell ];
+
+        task
+    ],
+    throwInternalFailure
+];
+
+submitRefusalFallback // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*refusalFallbackSettings*)
+
+(* The settings stay on the fallback model for the rest of this chat request (including any tool calls that follow),
+   and the fallback model does not fall back again if it also refuses. *)
+refusalFallbackSettings // beginDefinition;
+
+refusalFallbackSettings[ settings_Association ] := Enclose[
+    <|
+        settings,
+        "Model" -> ConfirmBy[
+            resolveFullModelSpec @ { settings[ "Model", "Service" ], settings[ "RefusalFallbackModel" ] },
+            AssociationQ,
+            "Model"
+        ],
+        "RefusalFallbackModel" -> None
+    |>,
+    throwInternalFailure
+];
+
+refusalFallbackSettings // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
@@ -1328,12 +2022,14 @@ writeChunk0[ Dynamic[ container_ ], cell_, chunk_String, text_String ] := (
 
     (* FIXME: figure out what to do here when there's a custom formatter *)
     With[ { newContent = appendStringContent[ container[ "DynamicContent" ], text ] },
-        If[ Not @ Or[ $InlineChat, Not @ TrueQ @ $dynamicSplit, insufficientVersionQ[ "DynamicSplit" ], $cloudNotebooks ],
+        If[ Not @ Or[ Not @ TrueQ @ $dynamicSplit, $cloudNotebooks ],
             (* Convert as much of the dynamic content as possible to static boxes and write to cell: *)
-            With[ { splitString = DeleteCases[ StringSplit[ newContent, $dynamicSplitRules ], "" ] },
+            With[ { splitString = splitDynamicContent @ newContent },
                 If[ Length @ splitString > 1,
                     writeDynamicChunkAsStatic[ StringJoin @ Most @ splitString, container[ "DynamicBoxObject" ] ];
-                    container[ "DynamicContent" ] = Last @ splitString
+                    container[ "DynamicContent" ] = Last @ splitString;
+                    (* The display still includes the content that was just written as static, so it should refresh: *)
+                    container[ "DynamicUpdatePending" ] = True
                     ,
                     container[ "DynamicContent" ] = newContent
                 ]
@@ -1349,17 +2045,155 @@ writeChunk0[ Dynamic[ container_ ], cell_, chunk_String, text_String ] := (
         errorTaggedQ @ container, processErrorCell[ container, cell ],
         warningTaggedQ @ container, processWarningCell[ container, cell ],
         infoTaggedQ @ container, processInfoCell[ container, cell ],
-        untaggedQ @ container, openChatCell @ cell,
+        untaggedQ @ container, openChatCellOnce[ container, cell ],
         True, Null
-    ]
+    ];
+
+    updateDynamicDisplay @ container
 );
 
-writeChunk0[ Dynamic[ container_ ], cell_, chunk_String, other_ ] :=
-     Internal`StuffBag[ $chunkDebug, <| "chunk" -> chunk, "other" -> other |> ];
+writeChunk0[ Dynamic[ container_ ], cell_, chunk_String, other_ ] := (
+    (* Only keep the most recent unexpected chunks: *)
+    If[ Internal`BagLength @ $chunkDebug >= $maxChunkDebugSize,
+        $chunkDebug = Internal`Bag @ Internal`BagPart[ $chunkDebug, -Floor[ $maxChunkDebugSize / 2 ] ;; ]
+    ];
+    Internal`StuffBag[ $chunkDebug, <| "chunk" -> chunk, "other" -> other |> ]
+);
 
 writeChunk0 // endDefinition;
 
-$chunkDebug = Internal`Bag[ ];
+$chunkDebug        = Internal`Bag[ ];
+$maxChunkDebugSize = 1000;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*splitDynamicContent*)
+
+(* Splits dynamic content at completed code blocks, images, and tool calls (see `$dynamicSplitRules`), so that the
+   completed parts can be written as static content. A split in a think tag is declined (see `thinkTagSplitQ`). The
+   dynamic content can be the entire response so far, so the full split is skipped whenever it's clear that the
+   content has no split points, or only declined ones (see `dynamicSplitSkipQ`). *)
+splitDynamicContent // beginDefinition;
+
+splitDynamicContent[ content_String ] :=
+    If[ dynamicSplitSkipQ[ content, $dynamicSplitChecked ],
+        $dynamicSplitChecked = content;
+        DeleteCases[ { content }, "" ]
+        ,
+        With[ { split = StringSplit[ content, $dynamicSplitRules, All ] },
+            If[ thinkTagSplitQ @ split,
+                (* Only a new match can change a declined split, so the next chunk doesn't need to check again unless it
+                   can complete one (see `dynamicSplitSkipQ`): *)
+                $dynamicSplitChecked = content;
+                { content }
+                ,
+                (* With All, any match gives at least three parts, so a single part means there are no split points: *)
+                $dynamicSplitChecked = If[ Length @ split === 1, content, None ];
+                DeleteCases[ split, "" ]
+            ]
+        ]
+    ];
+
+splitDynamicContent // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*thinkTagSplitQ*)
+
+(* The split rules don't see think tags, so a split in an open think tag isn't a boundary between the parts that the
+   formatter gives for the whole text (quirk 202). `split` is the result of `StringSplit[ content, rules, All ]`, and
+   the static part ends with its last match. Only the tags in the text between the matches count, since a tag in a code
+   block outside the thoughts is code. When a match starts in the thoughts and contains the closing tag (a code fence
+   that opens mid-line and closes after them), the thoughts look open from then on, so every later split is declined.
+   That's needed, since the split rules pair the code fences after it differently from the formatter. *)
+thinkTagSplitQ // beginDefinition;
+
+thinkTagSplitQ[ split_List ] :=
+    With[ { text = StringJoin @ split[[ 1 ;; -2 ;; 2 ]] },
+        StringCount[ text, "<think", IgnoreCase -> True ] > StringCount[ text, "</think", IgnoreCase -> True ]
+    ];
+
+thinkTagSplitQ // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*dynamicSplitSkipQ*)
+
+(* None of the patterns in `$dynamicSplitRules` look past the end of a match, so if `content` starts with `checked`
+   (which has no split points, or only declined ones), any new match in `content` must end after `checked`. Every match
+   ends with "```", "ENDRESULT", or ")" (closing an image or "ENDRESULT(id)"), so if none of these can end after
+   `checked`, the content has the same split points, and isn't split either (`thinkTagSplitQ` only depends on the text
+   up to the last match). See `$dynamicSplitRules` in Formatting/Rules.wl for everything this relies on, including the
+   conditions that also depend on `$ChatHandlerData[ "ToolShortNames" ]`. *)
+dynamicSplitSkipQ // beginDefinition;
+
+dynamicSplitSkipQ[ content_String, checked_String ] /; StringStartsQ[ content, checked ] :=
+    With[
+        {
+            (* The text after `checked`, plus enough of `checked` to include a delimiter that ends after it: *)
+            tail = StringTake[
+                content,
+                -Min[ StringLength @ content, StringLength @ content - StringLength @ checked + $dynamicSplitOverlap ]
+            ]
+        },
+        (* Separate checks for each literal string are much faster than a single check with alternatives: *)
+        ! Or[
+            StringContainsQ[ tail, "```" ],
+            StringContainsQ[ tail, "ENDRESULT" ],
+            And[
+                StringContainsQ[ tail, ")" ],
+                StringContainsQ[ content, "![" ] || StringContainsQ[ content, "ENDRESULT(" ]
+            ]
+        ]
+    ];
+
+dynamicSplitSkipQ[ content_String, _ ] :=
+    False;
+
+dynamicSplitSkipQ // endDefinition;
+
+(* The longest delimiter that can end a match is "ENDRESULT": *)
+$dynamicSplitOverlap = StringLength[ "ENDRESULT" ] - 1;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*updateDynamicDisplay*)
+(* The streaming output display polls the container on a fixed interval (see activeAIAssistantDynamicModule).
+   This refreshes it right away at a few key moments: when the first visible text arrives and after content was
+   written as static (to avoid showing that part twice). Refreshes are triggered at most every
+   `$dynamicTriggerInterval` seconds; a request made too soon stays pending until a later chunk. *)
+$dynamicTriggerInterval = 0.1;
+
+updateDynamicDisplay // beginDefinition;
+updateDynamicDisplay // Attributes = { HoldFirst };
+
+updateDynamicDisplay[ container_ ] :=
+    updateDynamicDisplay[ container, container[ "DynamicTrigger" ] ];
+
+updateDynamicDisplay[ container_, HoldComplete[ trigger_Symbol ] ] :=
+    If[ TrueQ @ Or[
+            (* Show the first visible text as soon as it arrives (the trigger has not fired yet): *)
+            trigger === 0 && visibleTextQ @ container[ "DynamicContent" ],
+            (* Otherwise only refresh for a pending request, at most once per interval: *)
+            TrueQ @ container[ "DynamicUpdatePending" ] && AbsoluteTime[ ] - trigger >= $dynamicTriggerInterval
+        ],
+        container[ "DynamicUpdatePending" ] = False;
+        trigger = AbsoluteTime[ ]
+    ];
+
+(* There's no trigger to update (e.g. cloud notebooks or headless chats): *)
+updateDynamicDisplay[ container_, _ ] :=
+    Null;
+
+updateDynamicDisplay // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*visibleTextQ*)
+visibleTextQ // beginDefinition;
+visibleTextQ[ text_String ] := StringContainsQ[ text, Except[ WhitespaceCharacter ] ];
+visibleTextQ[ _ ] := False;
+visibleTextQ // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
@@ -1380,18 +2214,35 @@ appendStringContent // endDefinition;
 (* ::Subsubsection::Closed:: *)
 (*autoCorrect*)
 autoCorrect // beginDefinition;
-autoCorrect[ string_String ] := StringReplace[ string, $llmAutoCorrectRules ];
+
+(* The Moonshot tool call rule is tried at every whitespace position, which takes about a quarter to a third of the
+   time of a call on typical markdown, so it's only included when the string contains the text that the rule requires: *)
+autoCorrect[ string_String ] /; StringContainsQ[ string, "<|tool_calls_section_begin|>" ] :=
+    StringReplace[ string, $llmAutoCorrectRules ];
+
+autoCorrect[ string_String ] := StringReplace[ string, $llmAutoCorrectRulesNoMoonshot ];
+
 autoCorrect // endDefinition;
 
 
 $$specialBoxName = "AudioBox"|"MarkdownImageBox"|"VideoBox";
 
-$llmAutoCorrectRules := $llmAutoCorrectRules = Flatten @ {
-    StartOfLine ~~ WhitespaceCharacter... ~~ "/command\ncode:" :> "/wl\ncode:",
-    " ".. ~~ "/" ~~ name: Repeated[ Except[ WhitespaceCharacter ], { 1, 80 } ] ~~ " "... ~~ "\n" /; 
-        toolShortNameQ @ name :> 
+(* autoCorrect runs on the whole accumulated text for every chunk, so its rules must not start at every character of a
+   long run and scan the rest of it each time, which took 1-6 s for a run of 20K spaces, newlines or backslashes
+   (#1720). These only match a run from its first character: the lookbehind fails when the character before it is the
+   same. It comes after the first character so that it's only tried there, which is cheaper on typical text. *)
+$$spaces      = " "  ~~ RegularExpression[ "(?<! {2})" ] ~~ " "...;
+$$backslashes = "\\" ~~ RegularExpression[ "(?<!\\\\{2})" ] ~~ "\\"...;
+
+$llmAutoCorrectRulesNoMoonshot := $llmAutoCorrectRulesNoMoonshot = Flatten @ {
+    (* No newlines in the whitespace, since StartOfLine matches at every line in a run of newlines: *)
+    StartOfLine ~~ Except[ "\n", WhitespaceCharacter ]... ~~ "/command\ncode:" :> "/wl\ncode:",
+    $$spaces ~~ "/" ~~ name: Repeated[ Except[ WhitespaceCharacter ], { 1, 80 } ] ~~ " "... ~~ "\n" /;
+        toolShortNameQ @ name :>
             "\n/"<>name<>"\n",
-    "```" ~~ code: Except[ "\n" ].. ~~ "```" :> "``"<>code<>"``",
+    (* Triple backticks used for inline code. The JSON arguments of a service tool call have code blocks on a single
+       line too (e.g. markdown for the notebook creation tool), but those have escaped newlines: *)
+    "```" ~~ code: (Except[ "\n" | "\\" ] | ("\\" ~~ Except[ "n" | "\n" ])).. ~~ "```" :> "``"<>code<>"``",
     "wolfram_language_evaliator" -> "wolfram_language_evaluator",
     "\\!\\(\\*"~~$$specialBoxName~~"[\"" ~~ Shortest[ uri__ ] ~~ "\"]\\)" :> uri,
     "\\!\\("~~$$specialBoxName~~"[\"" ~~ Shortest[ uri__ ] ~~ "\"]\\)" :> uri,
@@ -1399,18 +2250,40 @@ $llmAutoCorrectRules := $llmAutoCorrectRules = Flatten @ {
     "\"\\\\!\\\\("~~$$specialBoxName~~"[\\\"" ~~ Shortest[ uri__ ] ~~ "\\\"]\\\\)\"" :> uri,
     "<" ~~ uri: $$attachmentURI ~~ ">" :> "<!" <> uri <> "!>",
     "!<" ~~ uri: $$attachmentURI ~~ "!>" :> "<!" <> uri <> "!>",
-    "\\uf351" -> "\[FreeformPrompt]",
-    "\\uF351" -> "\[FreeformPrompt]",
+    (* ============ Entity hallucinations or mojibake ============ *)
+    (* Note: If a particular model is frequently using the wrong unicode character instead of \[FreeformPrompt],
+       the proper fix is almost certainly to use the `"ReplaceUnicodeCharacters" -> True` setting rather than add
+       extra rules here. This setting was recently updated to use a pure ASCII representation of the \[FreeformPrompt]
+       character, which should reduce the likelihood of incorrect unicode characters being used instead. *)
+    RegularExpression["\\\\u[Ff]351"] -> "\[FreeformPrompt]",
+    RegularExpression["\\\\u[Ff][Ff]1[Dd]"] -> "\[FreeformPrompt]",
+    (* One rule after the backslashes, so the lookbehind in $$backslashes is only tried once at each backslash. The bare
+       "\:ff1d" is a separate rule, since a rule that can start with an optional run ("\\"... ~~ "\:ff1d") made calls
+       on text over about 2K characters about 1.5 times as slow: *)
+    $$backslashes ~~ Alternatives[
+        "\:ff1d",
+        "[FreeformInput]",
+        "[FreeformEntity]",
+        "[FreeformPrompt]",
+        "[RawEscape][FreeformPrompt]"
+    ] -> "\[FreeformPrompt]",
     "\:ff1d" -> "\[FreeformPrompt]",
-    "\\"<>"[FreeformInput]" -> "\[FreeformPrompt]",
-    "\\"<>"[FreeformEntity]" -> "\[FreeformPrompt]",
+    (* ============================================== *)
     "\n<|image_sentinel|>\n" :> "\n",
     "<|image_sentinel|>" :> "",
     "paclet:ref/ResourceFunction/" :> "https://resources.wolframcloud.com/FunctionRepository/resources/",
     "paclet:ref/resource-function/" :> "https://resources.wolframcloud.com/FunctionRepository/resources/",
+    (* Short resource URIs from the documentation catalog, e.g. "resource:function/" (see $shortURIPrefixes): *)
+    $shortURIExpansionRules,
     StartOfLine ~~ "/functions." -> "/",
     StartOfLine ~~ "[end]" ~~ EndOfLine -> "/end",
-    $longNameCharacters,
+    $longNameCharacters
+};
+
+(* Add new rules to $llmAutoCorrectRulesNoMoonshot, not here: autoCorrect only uses these rules for strings that contain
+   "<|tool_calls_section_begin|>". *)
+$llmAutoCorrectRules := $llmAutoCorrectRules = Flatten @ {
+    $llmAutoCorrectRulesNoMoonshot,
     toolCalls: StringExpression[
         WhitespaceCharacter...,
         "<|tool_calls_section_begin|>",
@@ -1489,15 +2362,17 @@ writeDynamicChunkAsStatic[ static_String, dynamicBox_BoxObject ] := Enclose[
         boxObject = If[ FailureQ @ NotebookRead @ dynamicBox, Missing[ "BoxRemoved", dynamicBox ], dynamicBox ];
 
         If[ MatchQ[ boxObject, Missing[ "BoxRemoved", ___ ] ],
-            throwTop[ Quiet[ TaskRemove @ $lastTask, TaskRemove::timnf ]; Null ]
+            throwTop[ removeTask @ $lastTask; Null ]
         ];
 
-        settings = ConfirmBy[ $ChatHandlerData[ "ChatNotebookSettings" ], AssociationQ, "Settings" ];
+        (* The chat's own settings, which its handlers give in $settings, since an auto-assist chat's handlers can run
+           after another chat action has replaced $ChatHandlerData: *)
+        settings = ConfirmBy[ $settings, AssociationQ, "Settings" ];
 
         reformatted = ConfirmMatch[
             If[ TrueQ @ settings[ "AutoFormat" ],
                 ReplaceAll[
-                    Block[ { $dynamicText = False }, reformatTextData @ static ],
+                    Block[ { $dynamicText = False, $useStaticCodeBlockCache = True }, reformatTextData @ static ],
                     {
                         TemplateBox[ c_, "NotebookAssistant`Sidebar`ChatCodeBlockTemplate", rest___ ] :>
                             If[ TrueQ @ $highlightDynamicContent,
@@ -1578,6 +2453,14 @@ writeResult[ settings_, container_, cell_CellObject, as_Association ] := Enclose
         log = ConfirmMatch[ Internal`BagPart[ $debugLog, All ], { ___Association }, "DebugLog" ];
         processed = StringJoin @ ConfirmMatch[ extractBodyChunks @ log, { ___String } | _Failure, "Processed" ];
         If[ FailureQ @ processed, throwTop @ writeErrorCell[ cell, processed ] ];
+
+        (* The body data is only needed to detect errors, and none of the error checks below can match a response that
+           has content and an OK status, so extracting the body data can be skipped in that case: *)
+        If[ processed =!= "" && ! MatchQ[ as[ "StatusCode" ], Except[ 100|200, _Integer ] ],
+            setLastFullResponseData[ log, processed ];
+            Throw @ writeReformattedCell[ settings, container, cell ]
+        ];
+
         { body, data } = ConfirmMatch[ extractBodyData @ log, { _, _ }, "ExtractBodyData" ];
 
         $lastFullResponseData = <| "Body" -> body, "Processed" -> processed, "Data" -> data |>;
@@ -1599,6 +2482,21 @@ writeResult // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
+(*setLastFullResponseData*)
+setLastFullResponseData // beginDefinition;
+
+(* This is only used for debugging, so the body data is extracted when it's first inspected: *)
+setLastFullResponseData[ log_List, processed_ ] := (
+    $lastFullResponseData := $lastFullResponseData = Replace[
+        extractBodyData @ log,
+        { body_, data_ } :> <| "Body" -> body, "Processed" -> processed, "Data" -> data |>
+    ];
+);
+
+setLastFullResponseData // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
 (*extractBodyData*)
 extractBodyData // beginDefinition;
 
@@ -1617,7 +2515,7 @@ extractBodyData[ log_List ] := Enclose[
         ];
 
         chunks = Cases[ log, KeyValuePattern[ "BodyChunk" -> s: Except[ "", _String ] ] :> s ];
-        folded = Fold[ StringJoin, "", chunks ];
+        folded = StringJoin @ chunks;
         data   = Quiet @ Developer`ReadRawJSONString @ folded;
 
         If[ AssociationQ @ data, Throw @ { folded, data } ];
@@ -1744,7 +2642,7 @@ simpleToolFreeQ // endDefinition;
 toolEvaluation // beginDefinition;
 
 toolEvaluation[ settings_, container_Symbol, cell_, as_Association ] := Enclose[
-    Module[
+    catchChatStopped @ Module[
         {
             string, simple, parser, callPos, toolCall, toolResponse, output,
             messages, roles, response, newMessages, req, toolID, task
@@ -1768,6 +2666,9 @@ toolEvaluation[ settings_, container_Symbol, cell_, as_Association ] := Enclose[
 
         applyHandlerFunction[ settings, "ToolRequestReceived", <| "ToolRequest" -> toolCall |> ];
 
+        (* Stopped before the tool is evaluated: *)
+        throwIfChatStopped[ ];
+
         toolResponse = ConfirmMatch[
             If[ FailureQ @ toolCall,
                 toolCall,
@@ -1776,6 +2677,9 @@ toolEvaluation[ settings_, container_Symbol, cell_, as_Association ] := Enclose[
             _LLMToolResponse | _Failure,
             "GenerateLLMToolResponse"
         ];
+
+        (* Stopped while the tool was evaluating. StopChat has already written the output cell: *)
+        throwIfChatStopped[ ];
 
         toolID = tinyHash[ toolResponse, 9 ];
         toolCall = insertToolID[ toolCall, toolID ];
@@ -1790,17 +2694,16 @@ toolEvaluation[ settings_, container_Symbol, cell_, as_Association ] := Enclose[
             <| "ToolResponse" -> toolResponse, "ToolResponseString" -> output |>
         ];
 
-        messages = ConfirmMatch[
-            removeToolPreferencePrompt @ removeBasePrompt[ settings[ "Data", "Messages" ], { "AutoAssistant" } ],
-            { __Association },
-            "Messages"
-        ];
+        messages = ConfirmMatch[ toolLoopBaseMessages @ settings, { __Association }, "Messages" ];
 
         roles = ConfirmMatch[ allowedMultimodalRoles @ settings, All | { __String }, "Roles" ];
 
+        (* With the responses endpoint, the images in a tool's output are sent in a user message: the one from
+           toolResponseImagesMessage, or the tool response itself, which is a user message there (chooseToolResponseRole).
+           A result can link to many images (the cells of a notebook), so only the first ones are attached: *)
         response =
-            If[ roles === All || MemberQ[ roles, "System" ],
-                expandMultimodalString @ ToString @ output,
+            If[ roles === All || MemberQ[ roles, If[ responsesRequestQ @ settings, "User", "System" ] ],
+                expandMultimodalString[ ToString @ output, $maxToolResponseImages ],
                 ToString @ output
             ];
 
@@ -1812,14 +2715,14 @@ toolEvaluation[ settings_, container_Symbol, cell_, as_Association ] := Enclose[
                 "ToolRequest"  -> True,
                 "ToolRequests" -> { toolCall }
             |>,
-            makeToolResponseMessage[ settings, checkMarkdownOutput @ response, toolResponse ]
+            makeToolResponseMessage[ settings, checkToolMarkdownOutput[ toolCall, response ], toolResponse ]
         };
 
         $finishReason = None;
 
         req = If[ TrueQ @ $useLLMServices,
                   ConfirmMatch[
-                      prepareMessagesForLLM[ settings, constructMessages[ settings, newMessages ] ],
+                      prepareMessagesForLLM[ settings, constructToolResponseMessages[ settings, newMessages ] ],
                       { __Association },
                       "ConstructMessages"
                   ],
@@ -1831,9 +2734,14 @@ toolEvaluation[ settings_, container_Symbol, cell_, as_Association ] := Enclose[
 
         appendToolResult[ container, settings, output, toolID ];
 
+        (* Stopped while the messages were constructed: *)
+        throwIfChatStopped[ ];
+
         If[ ! sendToolResponseQ[ settings, toolResponse ], throwTop @ StopChat @ cell ];
 
         task = $lastTask = chatSubmit[ container, req, cell, settings ];
+
+        throwIfChatStopped @ task;
 
         addHandlerArguments[ "Task" -> task ];
 
@@ -1850,6 +2758,23 @@ toolEvaluation[ settings_, container_Symbol, cell_, as_Association ] := Enclose[
 ];
 
 toolEvaluation // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*toolLoopBaseMessages*)
+(* The messages of the turn's first request, which the request after a tool call starts with. Without prompt cache
+   optimization, the AutoAssistant instructions and the tool call frequency preference are removed from the system
+   prompt. With it, the system prompt can't change, so these are disabled with a hint instead (see disabledPromptHints
+   in PromptCache.wl): *)
+toolLoopBaseMessages // beginDefinition;
+
+toolLoopBaseMessages[ settings_? promptCacheOptimizationQ ] :=
+    settings[ "Data", "Messages" ];
+
+toolLoopBaseMessages[ settings_ ] :=
+    removeToolPreferencePrompt @ removeBasePrompt[ settings[ "Data", "Messages" ], { "AutoAssistant" } ];
+
+toolLoopBaseMessages // endDefinition;
 
 (* $noRepeatMessage = "\
 The user has already been provided with this result, so you do not need to repeat it.
@@ -1959,16 +2884,26 @@ makeToolResponseMessage // beginDefinition;
 makeToolResponseMessage[ settings_, response_, toolResponse_ ] :=
     makeToolResponseMessage[ settings, settings[ "Model" ], response, toolResponse ];
 
-makeToolResponseMessage[ settings_, model_Association, response_, toolResponse_ ] := {
-    makeToolResponseMessage0[
-        If[ settings[ "ToolMethod" ] === "Service", "Tool", settings[ "ToolResponseRole" ] ],
-        settings[ "ToolResponseStyle" ],
-        response,
-        toolResponse
-    ],
-    If[ TrueQ @ settings[ "ToolCallRetryMessage" ], $toolCallRetryMessage, Nothing ](* ,
-    If[ TrueQ @ discourageExtraToolCallsQ @ settings, $discourageExtraToolCallsMessage, Nothing ], *)
-};
+makeToolResponseMessage[ settings_, model_Association, response_, toolResponse_ ] :=
+    With[ { images = toolResponseImagesMessage[ settings, response ] },
+        {
+            makeToolResponseMessage0[
+                If[ settings[ "ToolMethod" ] === "Service", "Tool", settings[ "ToolResponseRole" ] ],
+                settings[ "ToolResponseStyle" ],
+                (* Images that go into their own message are left out here. The content of this message would not be
+                   sent, but the service connection would still encode its images (about 25 ms each): *)
+                If[ AssociationQ @ images, DeleteCases[ response, KeyValuePattern[ "Type" -> "Image" ] ], response ],
+                toolResponse
+            ],
+            images,
+            lastToolResponseMessage @ settings,
+            (* With prompt cache optimization, this is a base prompt component instead (needsSettingsBasePrompts): *)
+            If[ TrueQ @ settings[ "ToolCallRetryMessage" ] && ! promptCacheOptimizationQ @ settings,
+                $toolCallRetryMessage,
+                Nothing
+            ]
+        }
+    ];
 
 makeToolResponseMessage // endDefinition;
 
@@ -2013,6 +2948,58 @@ makeToolResponseMessage0[ role_, style_, response_, toolResponse_ ] := <|
 makeToolResponseMessage0 // endDefinition;
 
 
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsubsection::Closed:: *)
+(*toolResponseImagesMessage*)
+
+(* The responses endpoint gets the output of a service tool call as text only (the content of the tool message is not
+   sent), so a multimodal model would not see the images in it. They are given in a message that follows it instead.
+   Like the tool response's own images, they are only sent in the request that follows the tool call: *)
+toolResponseImagesMessage // beginDefinition;
+
+toolResponseImagesMessage[ settings: KeyValuePattern[ "ToolMethod" -> "Service" ], response_List ] /;
+    responsesRequestQ @ settings :=
+        With[ { images = Cases[ response, KeyValuePattern[ "Type" -> "Image" ] ] },
+            If[ images === { },
+                Nothing,
+                <|
+                    "Role"          -> "User",
+                    "Content"       -> wrapResponse[ "<tool_response_images>", images, "</tool_response_images>" ],
+                    "ToolResponse"  -> True,
+                    "HoldTemporary" -> True
+                |>
+            ]
+        ];
+
+toolResponseImagesMessage[ settings_, response_ ] := Nothing;
+
+toolResponseImagesMessage // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsubsection::Closed:: *)
+(*lastToolResponseMessage*)
+
+(* The response to the last tool call that "MaxToolResponses" allows is sent, but the chat ends at the next tool call
+   without sending its response (see sendToolResponseQ), which would leave the user without an answer. So the model is
+   told to respond instead of calling another tool. Services differ in which messages they accept after a tool's
+   output, so this is only done for the responses endpoint: *)
+lastToolResponseMessage // beginDefinition;
+
+lastToolResponseMessage[ settings: KeyValuePattern[ "MaxToolResponses" -> n_Integer ] ] /;
+    $toolCallCount >= n && responsesRequestQ @ settings :=
+        <| "Role" -> "User", "Content" -> $lastToolResponsePrompt, "ToolResponse" -> True, "HoldTemporary" -> True |>;
+
+lastToolResponseMessage[ _ ] := Nothing;
+
+lastToolResponseMessage // endDefinition;
+
+$lastToolResponsePrompt = "\
+<system-hint>
+This was the last tool call available for this response, so do not make any more tool calls. \
+Respond to the user now with the results you have. If the task is not finished, say what is left to do.
+</system-hint>";
+
+
 $toolCallRetryPrompt = "\
 IMPORTANT: If a tool call does not give the expected output, \
 ask the user before retrying unless you are ABSOLUTELY SURE you know how to fix the issue.";
@@ -2023,17 +3010,6 @@ $toolCallRetryMessage = <|
     "HoldTemporary" -> True
 |>;
 
-$discourageExtraToolCallsPrompt = "\
-IMPORTANT: Do not make any more tool calls unless absolutely necessary! \
-Stop and think about what the user was asking for. \
-Does the tool response give you enough information to answer the user's query? \
-If so, respond to the user now instead of making any additional tool calls.";
-
-$discourageExtraToolCallsMessage = <|
-    "Role"          -> "System",
-    "Content"       -> $discourageExtraToolCallsPrompt,
-    "HoldTemporary" -> True
-|>;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
@@ -2061,11 +3037,31 @@ appendToolCallEndToken // endDefinition;
 toolResponseString // beginDefinition;
 toolResponseString[ HoldPattern @ LLMToolResponse[ as_, ___ ] ] := toolResponseString @ as;
 toolResponseString[ failed_Failure ] := ToString @ failed[ "Message" ];
+(* When the tool can't be called (the tool doesn't exist, or a parameter is missing or can't be interpreted),
+   LLMFunctions 2.4 (Wolfram 16.0) gives a response that holds the Failure. Earlier versions give the Failure itself: *)
+toolResponseString[ KeyValuePattern @ { "InterpretedParameterValues" -> _Failure|_Missing, "Output" -> failed_Failure } ] :=
+    toolResponseString @ failed;
 toolResponseString[ as: KeyValuePattern[ "Output" -> output_ ] ] := toolResponseString[ as, output ];
 toolResponseString[ as_, KeyValuePattern[ "String" -> output_ ] ] := toolResponseString[ as, output ];
 toolResponseString[ as_, output_String ] := output;
 toolResponseString[ as_, output_ ] := makeToolResponseString @ output;
 toolResponseString // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*checkToolMarkdownOutput*)
+checkToolMarkdownOutput // beginDefinition;
+
+(* NotebookReader results come from the user's own notebook, so the user already sees their images.
+   Tool requests use the machine name of the tool (e.g. "notebook_reader"), so compare canonical names: *)
+checkToolMarkdownOutput[ request_LLMToolRequest, output_ ] /;
+    toolName[ request[ "Name" ], "Canonical" ] === "NotebookReader" :=
+        output;
+
+checkToolMarkdownOutput[ _, output_ ] :=
+    checkMarkdownOutput @ output;
+
+checkToolMarkdownOutput // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
@@ -2110,19 +3106,29 @@ appendToolResult // Attributes = { HoldFirst };
 
 appendToolResult[ container_Symbol, KeyValuePattern[ "ToolMethod" -> "Simple" ], output_String, id_String ] :=
     Module[ { append },
-        append = "\n/exec\nRESULT\n"<>output<>"\nENDRESULT(" <> id <> ")\n\n";
+        append = "\n/exec\nRESULT\n"<>escapeToolCallEnd[ output ]<>"\nENDRESULT(" <> id <> ")\n\n";
         container[ "FullContent"    ] = container[ "FullContent"    ] <> append;
         container[ "DynamicContent" ] = container[ "DynamicContent" ] <> append;
     ];
 
 appendToolResult[ container_Symbol, settings_, output_String, id_String ] :=
     Module[ { append },
-        append = "\nENDTOOLCALL\nRESULT\n"<>output<>"\nENDRESULT(" <> id <> ")\n\n";
+        append = "\nENDTOOLCALL\nRESULT\n"<>escapeToolCallEnd[ output ]<>"\nENDRESULT(" <> id <> ")\n\n";
         container[ "FullContent"    ] = container[ "FullContent"    ] <> append;
         container[ "DynamicContent" ] = container[ "DynamicContent" ] <> append;
     ];
 
 appendToolResult // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*escapeToolCallEnd*)
+(* A tool's output can contain the end marker (e.g. when reading a chat notebook), which would end the tool call there.
+   This only changes the response text. The request right after the tool call and the Interpreted view of the tool call
+   (while the result is available) use the original output. The Raw view and later requests show the backslash. *)
+escapeToolCallEnd // beginDefinition;
+escapeToolCallEnd[ output_String ] := StringReplace[ output, "ENDRESULT" -> "END\\RESULT" ];
+escapeToolCallEnd // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
@@ -2309,7 +3315,7 @@ infoTaggedQ[ ___ ] := False;
 untaggedQ // ClearAll;
 untaggedQ[ as_Association? AssociationQ ] := untaggedQ @ as[ "FullContent" ];
 untaggedQ[ s0_String? StringQ ] /; $alwaysOpen :=
-    With[ { s = StringDelete[ $lastUntagged = s0, Whitespace ] },
+    With[ { s = nonWhitespacePrefix[ $lastUntagged = s0 ] },
         Or[ StringStartsQ[ s, Except[ "[" ] ],
             StringLength @ s >= $maxTagLength && ! StringStartsQ[ s, $$tagPrefix, IgnoreCase -> True ]
         ]
@@ -2323,8 +3329,29 @@ untaggedQ[ ___ ] := False;
 taggedQ // ClearAll;
 taggedQ[ s_ ] := taggedQ[ s, $$severityTag ];
 taggedQ[ as_Association? AssociationQ, tag_ ] := taggedQ[ as[ "FullContent" ], tag ];
-taggedQ[ s_String? StringQ, tag_ ] := StringStartsQ[ StringDelete[ s, Whitespace ], "["~~tag~~"]", IgnoreCase -> True ];
+taggedQ[ s_String? StringQ, tag_ ] := StringStartsQ[ nonWhitespacePrefix @ s, "["~~tag~~"]", IgnoreCase -> True ];
 taggedQ[ ___ ] := False;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*nonWhitespacePrefix*)
+(* The tag checks above run on the full response for every chunk, but only need the start of
+   StringDelete[ s, Whitespace ]. This gives a prefix of that string with at least 2 * $maxTagLength characters
+   (or all of them if there are fewer), which is enough for the tag patterns and the length check in untaggedQ,
+   without copying and scanning the whole response. *)
+nonWhitespacePrefix // beginDefinition;
+
+nonWhitespacePrefix[ s_String ] := nonWhitespacePrefix[ s, 4 * $maxTagLength ];
+
+nonWhitespacePrefix[ s_String, n_Integer ] :=
+    With[ { prefix = StringDelete[ StringTake[ s, UpTo[ n ] ], Whitespace ] },
+        If[ StringLength @ prefix >= 2 * $maxTagLength || n >= StringLength @ s,
+            prefix,
+            nonWhitespacePrefix[ s, 2 * n ]
+        ]
+    ];
+
+nonWhitespacePrefix // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
@@ -2423,15 +3450,29 @@ openChatCell[ cell_CellObject ] :=
 openChatCell // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*openChatCellOnce*)
+openChatCellOnce // beginDefinition;
+openChatCellOnce // Attributes = { HoldFirst };
+
+(* Opening is a no-op once the cell is open, so skip the synchronous front end calls on every subsequent chunk: *)
+openChatCellOnce[ container_Symbol? AssociationQ, cell_ ] /; container[ "OpenedCell" ] === cell :=
+    Null;
+
+openChatCellOnce[ container_Symbol? AssociationQ, cell_ ] := (
+    openChatCell @ cell;
+    container[ "OpenedCell" ] = cell;
+);
+
+openChatCellOnce // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
 (*Cells*)
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
 (*WriteChatOutputCell*)
-WriteChatOutputCell[ cell_, new_Cell, info_ ] /; $InlineChat :=
-    writeInlineChatOutputCell[ cell, new, info ];
-
 (* $SidebarChat may be False by the time this function is called so we can't use it in a separate Conditioned definition *)
 WriteChatOutputCell[
     cell_CellObject,
@@ -2485,7 +3526,6 @@ WriteChatOutputCell[ args___ ] :=
 (* ::Subsubsection::Closed:: *)
 (*createNewChatOutput*)
 createNewChatOutput // beginDefinition;
-createNewChatOutput[ settings_, target_, cell_Cell ] /; $InlineChat := createNewInlineOutput[ settings, target, cell ];
 createNewChatOutput[ settings_, None, cell_Cell ] := cellPrint @ cell;
 createNewChatOutput[ settings_, target_, cell_Cell ] /; settings[ "TabbedOutput" ] === False := cellPrint @ cell;
 createNewChatOutput[ settings_, target_CellObject, cell_Cell ] := prepareChatOutputPage[ target, cell ];
@@ -2531,10 +3571,12 @@ prepareChatOutputPage[ target_CellObject, cell_Cell ] := Enclose[
         encoded = ConfirmBy[
             makeMinimalPageData[
                 prevPage,
-                FirstCase[ prevCellExpr, Cell[ ___, TaggingRules -> KeyValuePattern[ { "ChatData" -> cd_ } ], ___ ] :>
-                    BinaryDeserialize @ BaseDecode @ cd,
+                (* Cloud: this formulation works on Cloud and Desktop,  Cell[ ___, TaggingRules -> KeyValuePattern[ { "ChatData" -> cd_ } ], ___ ] does not *)
+                Lookup[
+                    FirstCase[ prevCellExpr, Cell[ ___, TaggingRules -> tr_, ___ ] :> tr, <| |>, { 0, Infinity } ],
+                    "ChatData",
                     <| |>,
-                    { 0, Infinity }
+                    BinaryDeserialize @ BaseDecode @ # &
                 ]
             ],
             StringQ,
@@ -2567,28 +3609,6 @@ prepareChatOutputPage[ target_CellObject, cell_Cell ] := Enclose[
 
 prepareChatOutputPage // endDefinition;
 
-
-deleteFEObjectIfKernelQuit // beginDefinition;
-
-deleteFEObjectIfKernelQuit[ expr_, Hold[ objToDelete_ ] ] :=
-DynamicModule[ { kernelWasQuitQ = False, originalSessionID = $SessionID }, (* front-end boxes memoize the $SessionID that created them *)
-    DynamicWrapper[
-        PaneSelector[
-            { False -> expr, True -> Spacer @ 0 }, (* hide content while we wait for the cell to delete *)
-            Dynamic @ kernelWasQuitQ,
-            ImageSize -> Automatic],
-
-        If[ kernelWasQuitQ, NotebookDelete @ objToDelete ],
-
-        SynchronousUpdating -> False
-    ],
-
-    Initialization :> (kernelWasQuitQ = (originalSessionID =!= $SessionID)) (* whenever the cell re-draws, check the $SessionID *)
-];
-
-deleteFEObjectIfKernelQuit // endDefinition;
-
-
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
 (*activeAIAssistantCell*)
@@ -2600,7 +3620,7 @@ activeAIAssistantCell[ container_, settings_Association? AssociationQ, cellTags_
 
 activeAIAssistantCell[
     container_,
-    settings: KeyValuePattern[ "CellObject" :> cellObject_ ],
+    settings: KeyValuePattern[ "CellObject" :> cellObject_ ], (* Cloud: cellObject is unused *)
     cellTags0_,
     minimized_
 ] /; $cloudNotebooks :=
@@ -2610,59 +3630,46 @@ activeAIAssistantCell[
             reformat  = dynamicAutoFormatQ @ settings,
             task      = Lookup[ settings, "Task" ],
             formatter = getFormattingFunction @ settings,
-            cellTags  = Replace[ cellTags0, Except[ _String | { ___String } ] :> Inherited ],
-            outer     = Which[
-                TrueQ @ $WorkspaceChat, assistantMessageBoxActive[ #, "Workspace" ]&,
-                TrueQ @ $InlineChat,    assistantMessageBoxActive[ #, "Inline" ]&,
-                TrueQ @ $SidebarChat,   assistantMessageBoxActive[ #, "Sidebar" ]&,
-                True,                   # & ]
+            (* Cloud: CurrentValue[_CellObject, CellTags] returns $Failed if none exist *)
+            cellTags  = Replace[ cellTags0, Except[ _String | { ___String } ] :> Inherited ]
         },
-        Module[ { x = 0 },
-            ClearAttributes[ { x, cellObject }, Temporary ];
-            Cell[
-                BoxData @ outer @ ToBoxes @ deleteFEObjectIfKernelQuit[ #, Hold[ ParentCell @ EvaluationCell[ ] ] ]& @
-                    If[ TrueQ @ reformat,
-                        Dynamic[
-                            Refresh[
-                                x++;
-                                If[ MatchQ[ $reformattedCell, _Cell ],
-                                    Pause[ 1 ];
-                                    NotebookWrite[ cellObject, $reformattedCell ];
-                                    Remove[ x, cellObject ];
-                                    ,
-                                    catchTop @ dynamicTextDisplay[ container, formatter, reformat ]
-                                ],
-                                TrackedSymbols :> { x },
-                                UpdateInterval -> 0.4
-                            ],
-                            Deinitialization :> Quiet @ TaskRemove @ task
+        Cell[
+            BoxData @ ToBoxes @
+                DynamicModule[ { x = 0 },
+                    Function[
+                        disp,
+                        If[ TrueQ @ reformat,
+                            Dynamic[ Refresh[ disp, TrackedSymbols :> { x }, UpdateInterval -> 0.4 ], Deinitialization :> Quiet @ TaskRemove @ task ]
+                            ,
+                            Dynamic[ disp, Deinitialization :> Quiet @ TaskRemove @ task ]
                         ],
-                        Dynamic[
-                            x++;
-                            If[ MatchQ[ $reformattedCell, _Cell ],
-                                Pause[ 1 ];
-                                NotebookWrite[ cellObject, $reformattedCell ];
-                                Remove[ x, cellObject ];
-                                ,
-                                catchTop @ dynamicTextDisplay[ container, formatter, reformat ]
-                            ],
-                            Deinitialization :> Quiet @ TaskRemove @ task
+                        HoldAll
+                    ][
+                        x++;
+                        If[ MatchQ[ $reformattedCell, _Cell ],
+                            Pause[ 1 ];
+                            NotebookWrite[ EvaluationCell[ ], $reformattedCell ]; (* rewriting itself in a dynamic is OK on Cloud, not OK on Desktop *)
+                            ,
+                            catchTop @ dynamicTextDisplay[ container, formatter, reformat ]
                         ]
                     ],
-                "Output",
-                "ChatOutput",
-                Sequence @@ Flatten[ { $closedChatCellOptions } ],
-                Selectable      -> False,
-                Editable        -> False,
-                If[ TrueQ @ settings[ "SetCellDingbat" ],
-                    CellDingbat -> Cell[ BoxData @ makeActiveOutputDingbat @ settings, Background -> None ],
-                    Sequence @@ { }
+                    BoxID -> "DynamicTextDisplay"
                 ],
-                CellTags           -> cellTags,
-                CellTrayWidgets    -> <| "ChatFeedback" -> <| "Visible" -> False |> |>,
-                PrivateCellOptions -> { "ContentsOpacity" -> 1 },
-                TaggingRules       -> <| "ChatNotebookSettings" -> toSmallSettings @ settings |>
-            ]
+            "Output",
+            "ChatOutput",
+            Sequence @@ Flatten[ { $closedChatCellOptions } ],
+            Selectable      -> False,
+            Editable        -> False,
+            (* Cloud: bug? the send button does not turn into a stop button, so the dingbat is the only "stop" button *)
+            If[ TrueQ @ settings[ "SetCellDingbat" ],
+                CellDingbat -> Cell[ BoxData @ makeActiveOutputDingbat @ settings, Background -> None ],
+                Sequence @@ { }
+            ],
+            (* Cloud: neither an empty list not Inherited auto-removes the CellTags option *)
+            If[ MatchQ[ cellTags, { } | Inherited ], Sequence @@ { }, CellTags -> cellTags ],
+            CellTrayWidgets    -> <| "ChatFeedback" -> <| "Visible" -> False |> |>,
+            PrivateCellOptions -> { "ContentsOpacity" -> 1 },
+            TaggingRules       -> <| "ChatNotebookSettings" -> toSmallSettings @ settings |>
         ]
     ];
 
@@ -2682,7 +3689,6 @@ activeAIAssistantCell[
             cellTags  = Replace[ cellTags0, Except[ _String | { ___String } ] :> Inherited ],
             outer     = Which[
                 TrueQ @ $WorkspaceChat, assistantMessageBoxActive[ #, "Workspace" ]&,
-                TrueQ @ $InlineChat,    assistantMessageBoxActive[ #, "Inline" ]&,
                 TrueQ @ $SidebarChat,   assistantMessageBoxActive[ #, "Sidebar" ]&,
                 True,                   # & ]
         },
@@ -2697,10 +3703,7 @@ activeAIAssistantCell[
                 } ],
                 Initialization -> None
             ],
-            (* If[ TrueQ @ settings[ "SetCellDingbat" ],
-                CellDingbat -> Cell[ BoxData @ makeActiveOutputDingbat @ settings, Background -> None ],
-                Sequence @@ { }
-            ], *)
+            CellDingbat        -> ToBoxes @ chatbookIcon[ "ChatOutputCellDingbatActive", False ],
             CellEditDuplicate  -> False,
             CellTags           -> cellTags,
             CellTrayWidgets    -> <| "ChatFeedback" -> <| "Visible" -> False |> |>,
@@ -2729,27 +3732,44 @@ activeAIAssistantDynamicModule // beginDefinition;
 
 activeAIAssistantDynamicModule // Attributes = { HoldFirst };
 
+activeAIAssistantDynamicModule[ container_, settings_, task_, formatter_, reformat_ ] :=
+    activeAIAssistantDynamicModule[ container, settings, task, formatter, reformat, createDynamicTrigger @ container ];
+
 (* Let the writeResult function do the final rewrite of the cell; it also ensures the cell is editable before rewrite *)
 activeAIAssistantDynamicModule[
     container_,
     settings_,
     task_,
     formatter_,
-    reformat_
+    reformat_,
+    HoldComplete[ trigger_Symbol ]
 ] :=
-DynamicModule[ { kernelWasQuitQ = False, originalSessionID = $SessionID, dmBox, topCell, finishedSignal = False, cachedDynamicOutput, scrollToEnd = Function[ Null ] },
+DynamicModule[ { kernelWasQuitQ = False, originalSessionID = $SessionID, dmBox, topCell, finishedSignal = False, cachedDynamicOutput, displayedContentHash = None, scrollPending = False, scrollToEnd = Function[ Null ] },
     DynamicWrapper[
         PaneSelector[
             {
                 "Active" -> Dynamic[
-                    If[ KeyExistsQ[ container, "FinishedCell" ],
-                        finishedSignal = True;
-                        cachedDynamicOutput
-                        ,
-                        scrollToEnd[ ];
-                        cachedDynamicOutput = catchTop @ dynamicTextDisplay[ container, formatter, reformat ]
+                    (* The chunk handlers can request an immediate update via the trigger (see updateDynamicDisplay): *)
+                    trigger;
+                    With[ { contentHash = Hash @ container[ "DynamicContent" ] },
+                        Which[
+                            KeyExistsQ[ container, "FinishedCell" ],
+                                finishedSignal = True;
+                                cachedDynamicOutput,
+                            (* Nothing changed since the last update, so there's nothing to reformat: *)
+                            contentHash === displayedContentHash,
+                                (* Scrolling happens before new output is displayed, so scroll once more after it: *)
+                                If[ TrueQ @ scrollPending, scrollPending = False; scrollToEnd[ ] ];
+                                cachedDynamicOutput,
+                            True,
+                                scrollToEnd[ ];
+                                cachedDynamicOutput = catchTop @ dynamicTextDisplay[ container, formatter, reformat ];
+                                displayedContentHash = If[ FailureQ @ cachedDynamicOutput, None, contentHash ];
+                                scrollPending = True;
+                                cachedDynamicOutput
+                        ]
                     ],
-                    TrackedSymbols :> { },
+                    TrackedSymbols :> { trigger },
                     UpdateInterval -> 0.5
                 ],
                 "DeleteMe"   -> Spacer @ 0,                   (* hide content while we wait for the cell to delete *)
@@ -2795,6 +3815,21 @@ DynamicModule[ { kernelWasQuitQ = False, originalSessionID = $SessionID, dmBox, 
 ];
 
 activeAIAssistantDynamicModule // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*createDynamicTrigger*)
+(* Creates a symbol for this chat's output display to track, which `updateDynamicDisplay` sets to request an update. *)
+createDynamicTrigger // beginDefinition;
+createDynamicTrigger // Attributes = { HoldFirst };
+
+createDynamicTrigger[ container_ ] := Module[ { trigger },
+    trigger = 0;
+    If[ AssociationQ @ container, container[ "DynamicTrigger" ] = HoldComplete @ trigger ];
+    HoldComplete @ trigger
+];
+
+createDynamicTrigger // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
@@ -2845,16 +3880,17 @@ dynamicTextDisplay[ container_, formatter_, reformat_ ] /; $highlightDynamicCont
         Framed[ dynamicTextDisplay[ container, formatter, reformat ], FrameStyle -> Purple ]
     ];
 
-dynamicTextDisplay[ container_, formatter_, True ] := With[
-    {
-        data = <|
-            "Status"    -> If[ StringQ @ container[ "DynamicContent" ], "Streaming", "Waiting" ],
-            "Container" :> container,
-            $ChatHandlerData
-        |>
-    },
-    conformToExpression @ ReplaceAll[
-        formatter[ container[ "DynamicContent" ], data ],
+dynamicTextDisplay[ container_, _, _ ] /; AssociationQ @ container && container[ "DynamicContent" ] === None := "";
+
+dynamicTextDisplay[ container_, formatter_, True ] := Module[ { content, data, formatted },
+    content = container[ "DynamicContent" ];
+    data = <|
+        "Status"    -> If[ StringQ @ content, "Streaming", "Waiting" ],
+        "Container" :> container,
+        $ChatHandlerData
+    |>;
+    formatted = ReplaceAll[
+        formatter[ content, data ],
         {
             TemplateBox[ c_, "NotebookAssistant`Sidebar`ChatCodeBlockTemplate", rest___ ] :>
                 If[ TrueQ @ $highlightDynamicContent,
@@ -2867,6 +3903,12 @@ dynamicTextDisplay[ container_, formatter_, True ] := With[
                     TemplateBox[ c, "ChatCodeBlockTemplateActive", rest ]
                 ]
         }
+    ];
+    conformToExpression @ If[
+        dynamicProgressIndicatorQ[ content, formatted ],
+        { formatted, " \n ", Pane[ chatbookIcon[ "PercolateProgressAnimation", False ], Alignment -> Left, ImageSize -> Scaled[ 1 ] ] }
+        ,
+        formatted
     ]
 ];
 
@@ -2878,6 +3920,21 @@ dynamicTextDisplay[ _Symbol, _, _ ] := ProgressIndicator[ Appearance -> "Percola
 dynamicTextDisplay[ other_, _, _ ] := other;
 
 dynamicTextDisplay // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*dynamicProgressIndicatorQ*)
+dynamicProgressIndicatorQ // beginDefinition;
+
+dynamicProgressIndicatorQ[ content_String, formatted_ ] := TrueQ @ And[
+    content =!= "",
+    toolFreeQ[ $ChatHandlerData[ "ChatNotebookSettings", "ToolMethod" ], content ],
+    FreeQ[ formatted, TagBox[ _, "ChatbookActiveToolProgress", ___ ] ]
+];
+
+dynamicProgressIndicatorQ[ _, _ ] := False;
+
+dynamicProgressIndicatorQ // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
@@ -2925,13 +3982,17 @@ makeOutputDingbat // endDefinition;
 (*resizeDingbat*)
 resizeDingbat // beginDefinition;
 
-resizeDingbat[ icon_ ] /; $resizeDingbats := Pane[
-    icon,
-    ContentPadding  -> False,
-    FrameMargins    -> 0,
-    ImageSize       -> { Automatic, 19 },
-    ImageSizeAction -> "ShrinkToFit",
-    Alignment       -> { Center, Center }
+resizeDingbat[ icon_ ] /; $resizeDingbats := If[ $cloudNotebooks,
+    cloudShrinkToFit[ icon, { Automatic, 19 } ]
+    ,
+    Pane[
+        icon,
+        ContentPadding  -> False,
+        FrameMargins    -> 0,
+        ImageSize       -> { Automatic, 19 },
+        ImageSizeAction -> "ShrinkToFit",
+        Alignment       -> { Center, Center }
+    ]
 ];
 
 resizeDingbat[ icon_ ] := icon;
@@ -2982,12 +4043,14 @@ writeReformattedCell[ settings_, string0_String, cell_CellObject ] := Enclose[
             label    = RawBoxes @ TemplateBox[ { }, "MinimizedChat" ];
             pageData = CurrentValue[ cell, { TaggingRules, "PageData" } ];
             cellTags = CurrentValue[ cell, CellTags ];
-            uuid     = CreateUUID[ ];
+            uuid     = createUUID[ ];
             new      = reformatCell[ settings, string, tag, open, label, pageData, cellTags, uuid ];
 
             $lastChatString  = string;
             $reformattedCell = new;
             $lastChatOutput = None;
+
+            If[ $cloudNotebooks, Return[ ] ]; (* Cloud: $reformattedCell becoming a CellObject causes the output to rewrite; does not work on desktop *)
 
             info = addProcessingArguments[
                 "WriteChatOutputCell",
@@ -3059,7 +4122,7 @@ scrollOutputQ // beginDefinition;
 
 scrollOutputQ[ settings_Association ] :=
     TrueQ @ Replace[ settings[ "TrackScrollingWhenPlaced" ],
-                     $$unspecified :> sufficientVersionQ[ "TrackScrollingWhenPlaced" ]
+                     $$unspecified :> True
             ];
 
 scrollOutputQ[ settings_Association, cell_ ] := False;
@@ -3092,7 +4155,7 @@ reformatCell[ settings_, string_, tag_, open_, label_, pageData_, cellTags_, uui
         formatter = Confirm[ getFormattingFunction @ settings, "GetFormattingFunction" ];
         toolFormatter = Confirm[ getToolFormatter @ settings, "GetToolFormatter" ];
 
-        content = Block[ { $customToolFormatter = toolFormatter },
+        content = Block[ { $customToolFormatter = toolFormatter, $useStaticCodeBlockCache = True },
             ConfirmMatch[
                 If[ TrueQ @ settings[ "AutoFormat" ],
                     conformToTextData @ formatter[ string, settings ],
@@ -3136,7 +4199,7 @@ reformatCell[ settings_, string_, tag_, open_, label_, pageData_, cellTags_, uui
             ],
             GeneratedCell     -> True,
             CellAutoOverwrite -> True,
-            CellTags          -> Flatten @ { uuid, cellTags },
+            If[ $cloudNotebooks, Sequence @@ { }, CellTags -> Flatten @ { uuid, cellTags } ],
             TaggingRules      -> rules,
             If[ TrueQ @ open,
                 Sequence @@ { },
@@ -3191,10 +4254,7 @@ attachMinimizedIcon[ chatCell_CellObject, label_ ] :=
         cell = makeMinimizedIconCell[ label, chatCell ];
         NotebookDelete @ Cells[ prev, AttachedCell -> True, CellStyle -> "MinimizedChatIcon" ];
         With[ { prev = prev, cell = cell },
-            If[ TrueQ @ BoxForm`sufficientVersionQ[ 13.2 ],
-                FE`Evaluate @ FEPrivate`AddCellTrayWidget[ prev, "MinimizedChatIcon" -> <| "Content" -> cell |> ],
-                AttachCell[ prev, cell, { "CellBracket", Top }, { 0, 0 }, { Right, Top } ]
-            ]
+            FE`Evaluate @ FEPrivate`AddCellTrayWidget[ prev, "MinimizedChatIcon" -> <| "Content" -> cell |> ]
         ]
     ];
 
@@ -3228,32 +4288,48 @@ makeReformattedCellTaggingRules[
     content_,
     KeyValuePattern @ { "Pages" -> pages_Association, "PageCount" -> count_Integer, "CurrentPage" -> page_Integer }
 ] :=
-    With[ { p = count + 1 },
+    With[ { p = count + 1, chatData = makeCompactChatData[ string, tag, settings ] },
     DeleteCases[ <|
             "CellToStringData" -> string,
             "MessageTag"       -> tag,
-            "ChatData"         -> makeCompactChatData[ string, tag, settings ],
-            "PageData"         -> <|
+            "ChatData"         -> chatData,
+            "HasChatData"      -> hasChatData @ chatData,
+            "PromptCacheID"    -> promptCacheID @ settings,
+            "PageData"         -> If[ $cloudNotebooks, Inherited, <|
                 "Pages"      -> Append[ pages, p -> makeMinimalPageData[ content, settings ] ],
                 "PageCount"  -> p,
                 "CurrentPage"-> p
-            |>
+            |> ]
         |>,
         Inherited
     ]
 ];
 
 makeReformattedCellTaggingRules[ settings_, string_, tag: _String|Inherited, content_, pageData_ ] :=
-    DeleteCases[
-        <|
-            "CellToStringData" -> string,
-            "MessageTag"       -> tag,
-            "ChatData"         -> makeCompactChatData[ string, tag, settings ]
-        |>,
-        Inherited
+    With[ { chatData = makeCompactChatData[ string, tag, settings ] },
+        DeleteCases[
+            <|
+                "CellToStringData" -> string,
+                "MessageTag"       -> tag,
+                "ChatData"         -> chatData,
+                "HasChatData"      -> hasChatData @ chatData,
+                "PromptCacheID"    -> promptCacheID @ settings
+            |>,
+            Inherited
+        ]
     ];
 
 makeReformattedCellTaggingRules // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*hasChatData*)
+hasChatData // beginDefinition;
+(* A small flag that lets UI code check for "ChatData" without transferring it from the front end. chatDataQ trusts
+   it, so code that removes "ChatData" from a cell must also remove this flag: *)
+hasChatData[ _String ] := True;
+hasChatData[ _ ] := Inherited;
+hasChatData // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
@@ -3275,7 +4351,7 @@ makeCompactChatData[
                 "Data" -> Association[
                     data,
                     "Messages" -> revertMultimodalContent @ Append[
-                        messages,
+                        dropReplayedTurnMessages @ messages,
                         <| "Role" -> "Assistant", "Content" -> message |>
                     ]
                 ]
@@ -3284,6 +4360,11 @@ makeCompactChatData[
         ],
         PerformanceGoal -> "Size"
     ];
+
+(* For asynchronous requests, sendChat writes "Data" to the output cell after submitting the request, so a chat that is
+   stopped in between has no data yet, and the final cell is written without it (#1709): *)
+makeCompactChatData[ message_, tag_, as_Association ] /; ! KeyExistsQ[ as, "Data" ] :=
+    Inherited;
 
 makeCompactChatData // endDefinition;
 
@@ -3308,7 +4389,8 @@ BaseEncode @ BinarySerialize[
                     #, "Messages", Missing[ "NoMessages" ],
                     If[ ! MatchQ[ #, { ___Association } ],
                         Missing[ "UnexpectedMessages" ]
-                        , (* remove any surrounding non-user prompts and response messages *)
+                        , (* remove any surrounding non-user prompts and response messages, and the images *)
+                        revertMultimodalContent @
                         If[ MatchQ[ Last @ #, KeyValuePattern[ { "Role" -> Except[ "User" ] } ] ], Most, Identity ] @
                             If[ MatchQ[ First @ #, KeyValuePattern[ { "Role" -> Except[ "User" ] } ] ], Rest, Identity ] @
                                 #
@@ -3363,7 +4445,7 @@ restoreLastPage[ settings_, rules_Association, cellObject_CellObject ] := Enclos
         b64      = ConfirmBy[ pageData[ "Pages", pageData[ "CurrentPage" ] ], StringQ, "Base64" ];
         bytes    = ConfirmBy[ ByteArray @ b64, ByteArrayQ, "ByteArray" ];
         content  = ConfirmMatch[ BinaryDeserialize @ bytes, _TextData | _Association, "TextData" ];
-        uuid     = CreateUUID[ ];
+        uuid     = createUUID[ ];
 
         cell = Cell[
             If[ AssociationQ @ content, Lookup[ content, "Response" ], content ],
@@ -3394,7 +4476,7 @@ restoreLastPage // endDefinition;
 (*attachChatOutputMenu*)
 attachChatOutputMenu // beginDefinition;
 
-attachChatOutputMenu[ cell_CellObject ] /; $cloudNotebooks || $WorkspaceChat || $InlineChat || $SidebarChat := Null;
+attachChatOutputMenu[ cell_CellObject ] /; $cloudNotebooks || $WorkspaceChat || $SidebarChat := Null;
 
 attachChatOutputMenu[ cell_CellObject ] := (
     $lastChatOutput = cell;
@@ -3462,7 +4544,7 @@ errorCell[ as_ ] := Enclose[
     Module[ { text },
         text = ConfirmMatch[ errorText @ as, _String|$$textDataList, "ErrorText" ];
         Cell[
-            BoxData @ toErrorBoxes @ text,
+            BoxData @ toErrorBoxes[ text, errorAction @ as ],
             "Text",
             CellAutoOverwrite -> True,
             CellTrayWidgets   -> <| "ChatFeedback" -> <| "Visible" -> False |> |>,
@@ -3490,6 +4572,22 @@ $$usageLimitCode = Alternatives[
 (* ::Subsubsection::Closed:: *)
 (*toErrorBoxes*)
 toErrorBoxes // beginDefinition;
+
+toErrorBoxes[ text_, None ] := toErrorBoxes @ text;
+
+(* The message text is a button that opens the preferences page with the setting that caused the error: *)
+toErrorBoxes[ text_String, action_String ] := Enclose[
+    Module[ { label, box },
+        label = Row @ { RawBoxes @ $errorIconBox, errorActionButton[ text, action ] };
+        box = ConfirmMatch[
+            errorMessageBox[ label, Appearance -> "Fatal", ImageSize -> { Scaled[ 1 ], Automatic } ],
+            _Framed,
+            "Box"
+        ];
+        ToBoxes @ box
+    ],
+    throwInternalFailure
+];
 
 toErrorBoxes[ text_String ] := Enclose[
     Module[ { label, box },
@@ -3525,6 +4623,50 @@ toErrorBoxes // endDefinition;
 
 
 $errorIconBox = StyleBox[ "\[WarningSign] ", FontColor -> Darker @ Red, FontSize -> 1.5 * Inherited ];
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*errorAction*)
+(* The action of an error cell, if the failure has one (see llmRequestsBlockedFailure): *)
+errorAction // beginDefinition;
+errorAction[ Failure[ _, KeyValuePattern[ "Action" -> action_String ] ] ] := action;
+errorAction[ _ ] := None;
+errorAction // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*errorActionButton*)
+(* The error cell can be saved and opened in a later session, so the button function loads Chatbook if it needs it: *)
+errorActionButton // beginDefinition;
+
+errorActionButton[ text_String, "ExternalLLMConnectivityDisabled" ] := errorActionButton0[
+    text,
+    Needs[ "Wolfram`Chatbook`" -> None ];
+    Symbol[ "Wolfram`Chatbook`ChatbookAction" ][ "OpenPreferences", "Services", "AllowAI" ]
+];
+
+errorActionButton[ text_String, "InternetDisabled" ] := errorActionButton0[
+    text,
+    NotebookTools`OpenPreferencesDialog[ "InternetConnectivity", "AllowDownloads" ]
+];
+
+errorActionButton[ text_String, _String ] := text;
+
+errorActionButton // endDefinition;
+
+
+errorActionButton0 // beginDefinition;
+errorActionButton0 // Attributes = { HoldRest };
+
+errorActionButton0[ text_String, action_ ] := Button[
+    Mouseover[ text, Style[ text, Underlined ] ],
+    action,
+    Appearance -> "Suppressed",
+    ImageSize  -> Automatic,
+    Method     -> "Queued"
+];
+
+errorActionButton0 // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
@@ -3620,32 +4762,12 @@ textLink[ label_, url_String ] := ButtonBox[
 textLink // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
-(* ::Subsubsection::Closed:: *)
-(*errorBoxes*)
-errorBoxes // ClearAll;
-
-(* TODO: define error messages for other documented responses *)
-errorBoxes[ as: KeyValuePattern[ "Error" -> "ServerResponseEmpty" ] ] :=
-    ToBoxes @ messageFailure[ "ServerResponseEmpty", as ];
-
-errorBoxes[ as: KeyValuePattern[ "StatusCode" -> 429 ] ] :=
-    ToBoxes @ messageFailure[ "RateLimitReached", as ];
-
-errorBoxes[ as: KeyValuePattern[ "StatusCode" -> code: Except[ 100|200 ] ] ] :=
-    ToBoxes @ messageFailure[ "UnknownStatusCode", as ];
-
-errorBoxes[ failure_Failure ] :=
-    ToBoxes @ failure;
-
-errorBoxes[ as___ ] :=
-    ToBoxes @ messageFailure[ "UnknownResponse", as ];
-
-(* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
 (*Package Footer*)
 addToMXInitialization[
     $autoSettingKeyPriority;
     $llmAutoCorrectRules;
+    $llmAutoCorrectRulesNoMoonshot;
 ];
 
 (* :!CodeAnalysis::EndBlock:: *)

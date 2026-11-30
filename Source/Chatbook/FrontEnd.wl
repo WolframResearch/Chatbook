@@ -10,9 +10,6 @@ Needs[ "Wolfram`Chatbook`Common`" ];
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
 (*Config*)
-$cloudRasterizerLocation = "/Chatbook/API/RasterizerService";
-
-$checkEvaluationCell := $VersionNumber <= 13.2; (* Flag that determines whether to use workarounds for #187 *)
 
 (* Used to determine whether or not interactive input (e.g. ChoiceDialog, DialogInput) can be used: *)
 $dialogInputAllowed := ! Or[
@@ -22,153 +19,6 @@ $dialogInputAllowed := ! Or[
 ];
 
 $efficientCurrentValue = True;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Section::Closed:: *)
-(*Tasks*)
-
-$feTaskDebug           = False;
-$feTasks               = { };
-$feTaskTrigger         = 0;
-$feTaskLog             = Internal`Bag[ ];
-$feTaskCreationCount   = 0;
-$feTaskEvaluationCount = 0;
-$allTaskWidgetsCleared = False;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsection::Closed:: *)
-(*initFETaskWidget*)
-initFETaskWidget // beginDefinition;
-
-initFETaskWidget[ nbo_NotebookObject ] /; $cloudNotebooks :=
-    Null;
-
-initFETaskWidget[ nbo_NotebookObject ] := (
-    (* Clear the existing task widget first, since there may be more than one chat notebook visible.
-       We don't want to duplicate task execution due to dynamics firing for both. *)
-    clearExistingFETaskWidget[ ];
-    $feTaskWidgetCell = AttachCell[
-        nbo,
-        $feTaskWidgetContent,
-        { Left, Bottom },
-        0,
-        { Left, Bottom },
-        RemovalConditions -> { "EvaluatorQuit" }
-    ]
-);
-
-initFETaskWidget // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsubsection::Closed:: *)
-(*clearExistingFETaskWidget*)
-clearExistingFETaskWidget // beginDefinition;
-
-clearExistingFETaskWidget[ ] :=
-    If[ ! TrueQ @ $allTaskWidgetsCleared
-        ,
-        Scan[
-            NotebookDelete @ Cells[ #, AttachedCell -> True, CellStyle -> "FETaskWidget" ] &,
-            Notebooks[ ]
-        ];
-        $allTaskWidgetsCleared = True
-        ,
-        Quiet @ NotebookDelete @ $feTaskWidgetCell
-    ];
-
-clearExistingFETaskWidget // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsubsection::Closed:: *)
-(*$feTaskWidgetContent*)
-$feTaskWidgetContent = Cell[
-    BoxData @ ToBoxes @ Dynamic[
-        catchAlways[
-            $feTaskTrigger;
-            runFETasks[ ];
-            If[ TrueQ @ $feTaskDebug,
-                $feTaskDebugPanel,
-                Pane[ "", ImageSize -> { 0, 0 } ]
-            ]
-        ]
-        ,
-        TrackedSymbols :> { $feTaskTrigger }
-    ],
-    "FETaskWidget"
-];
-
-$feTaskDebugPanel := Framed[
-    Grid[
-        {
-            {
-                Row @ { "Created: "  , $feTaskCreationCount   },
-                Row @ { "Pending: "  , Length @ $feTasks      },
-                Row @ { "Evaluated: ", $feTaskEvaluationCount }
-            }
-        },
-        BaseStyle  -> { "Text", FontSize -> 12 },
-        Dividers   -> Center,
-        FrameStyle -> color @ "FETaskDebugPanelFrame",
-        Spacings   -> 1
-    ],
-    Background   -> color @ "FETaskDebugPanelBackground",
-    FrameMargins -> { { 5, 5 }, { 0, 0 } },
-    FrameStyle   -> None
-];
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsection::Closed:: *)
-(*createFETask*)
-createFETask // beginDefinition;
-createFETask // Attributes = { HoldFirst };
-
-createFETask[ eval_ ] /; $cloudNotebooks :=
-    eval;
-
-createFETask[ eval_ ] :=
-    With[ { inline = $InlineChat, state = $inlineChatState, id = $chatEvaluationID, t = $chatStartTime },
-        If[ $feTaskDebug, Internal`StuffBag[ $feTaskLog, <| "Task" -> Hold @ eval, "Created" -> AbsoluteTime[ ] |> ] ];
-        (* FIXME: This Block is a bit of a hack: *)
-        AppendTo[
-            $feTasks,
-            Hold @ Block[
-                {
-                    $InlineChat       = inline,
-                    $inlineChatState  = state,
-                    $chatEvaluationID = id,
-                    $chatStartTime    = t
-                },
-                eval
-            ]
-        ];
-        ++$feTaskCreationCount;
-        ++$feTaskTrigger
-    ];
-
-createFETask // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsection::Closed:: *)
-(*runFETasks*)
-runFETasks // beginDefinition;
-
-runFETasks[ ] := runFETasks @ $feTasks;
-runFETasks[ { } ] := $feTaskTrigger;
-
-runFETasks[ { t_, ts___ } ] :=
-    Block[ { createFETask = # & },
-        $feTasks = { ts };
-        runFETasks @ t;
-        ++$feTaskTrigger
-    ];
-
-runFETasks[ Hold[ eval_ ] ] := (
-    If[ $feTaskDebug, Internal`StuffBag[ $feTaskLog, <| "Task" -> Hold @ eval, "Evaluated" -> AbsoluteTime[ ] |> ] ];
-    ++$feTaskEvaluationCount;
-    eval
-);
-
-runFETasks // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
@@ -221,12 +71,6 @@ $evaluationCell :=
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
-(*cellObjectQ*)
-cellObjectQ[ cell_CellObject ] := MatchQ[ Developer`CellInformation @ cell, KeyValuePattern @ { } ];
-cellObjectQ[ ___             ] := False;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsection::Closed:: *)
 (*cellTaggedQ*)
 cellTaggedQ[ cell_CellObject, tag_String       ] := cellTaggedQ[ cell, { tag } ];
 cellTaggedQ[ cell_CellObject, { tags__String } ] := MemberQ[ Flatten @ List @ AbsoluteCurrentValue[ cell, CellTags ], Alternatives @@ {tags} ];
@@ -236,7 +80,6 @@ cellTaggedQ[ ___                               ] := False;
 (* ::Subsection::Closed:: *)
 (*checkEvaluationCell*)
 checkEvaluationCell // beginDefinition;
-checkEvaluationCell[ cell_ ] /; $checkEvaluationCell := rootEvaluationCell @ cell;
 checkEvaluationCell[ $Failed ] := rootEvaluationCell @ $Failed;
 checkEvaluationCell[ cell_CellObject ] := cell;
 checkEvaluationCell // endDefinition;
@@ -507,7 +350,7 @@ notebooksInformation // endDefinition;
 (* ::Subsubsection::Closed:: *)
 (*combineNotebookInfo*)
 combineNotebookInfo // beginDefinition;
-combineNotebookInfo[ a: { $Failed | Missing[ "NotebookClosed", ___ ], ___ } ] := missingNotebook @ a;
+combineNotebookInfo[ a: { ___, $Failed | Missing[ "NotebookClosed", ___ ], ___ } ] := missingNotebook @ a;
 combineNotebookInfo[ a_List ] := With[ { as = Association @ a }, KeySort @ DeleteMissing @ as /; notebookInfoQ @ as ];
 combineNotebookInfo[ a_List ] := missingNotebook @ a;
 combineNotebookInfo // endDefinition;
@@ -516,7 +359,7 @@ combineNotebookInfo // endDefinition;
 (* ::Subsubsection::Closed:: *)
 (*missingNotebook*)
 missingNotebook // beginDefinition;
-missingNotebook[ { _, "NotebookObject" -> nbo_NotebookObject, ___ } ] := missingNotebook @ nbo;
+missingNotebook[ { ___, "NotebookObject" -> nbo_NotebookObject, ___ } ] := missingNotebook @ nbo;
 missingNotebook[ nbo_NotebookObject ] := Missing[ "NotebookClosed", nbo ];
 missingNotebook // endDefinition;
 
@@ -559,24 +402,6 @@ toFileName0[ file_ ] := file;
 toFileName0 // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
-(* ::Subsubsection::Closed:: *)
-(*fromFETimestamp*)
-(* TODO: use this when passing notebook info to the LLM *)
-fromFETimestamp // beginDefinition;
-
-fromFETimestamp[ t_Real ] := Enclose[
-    Module[ { date, string, relative },
-        date     = ConfirmBy[ TimeZoneConvert @ DateObject[ t, TimeZone -> 0 ], DateObjectQ, "Date" ];
-        string   = ConfirmBy[ DateString[ date, { "ISODateTime", ".", "Millisecond" } ], StringQ, "String" ];
-        relative = ConfirmBy[ relativeTimeString @ date, StringQ, "Relative" ];
-        string<>" ("<>relative<>")"
-    ],
-    throwInternalFailure
-];
-
-fromFETimestamp // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
 (*parentCell*)
 parentCell // beginDefinition;
@@ -585,53 +410,6 @@ parentCell[ obj: _CellObject|_BoxObject ] /; $cloudNotebooks := cloudParentCell 
 (* parentCell[ obj: _CellObject ] /; cellTaggedQ[ obj, "SidebarTopCell" ] := $Failed; (* don't let side bar cells recurse to the top *) *)
 parentCell[ obj: _CellObject|_BoxObject ] := ParentCell @ obj;
 parentCell // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsection::Closed:: *)
-(*nextCell*)
-nextCell // beginDefinition;
-nextCell // Options = { CellStyle -> Automatic };
-
-nextCell[ cell_CellObject, opts: OptionsPattern[ ] ] :=
-    If[ TrueQ @ $cloudNotebooks,
-        cloudNextCell[ cell, OptionValue[ CellStyle ] ],
-        NextCell[ cell, opts ]
-    ];
-
-nextCell // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsubsection::Closed:: *)
-(*cloudNextCell*)
-cloudNextCell // beginDefinition;
-
-cloudNextCell[ cell_CellObject, style_ ] :=
-    cloudNextCell[ cell, parentNotebook @ cell, style ];
-
-cloudNextCell[ cell_CellObject, nbo_NotebookObject, style_ ] :=
-    cloudNextCell[ cell, Cells @ nbo, style ];
-
-cloudNextCell[ cell_, { ___, cell_, next_CellObject, ___ }, Automatic ] :=
-    next;
-
-cloudNextCell[ cell_, { ___, cell_, after__CellObject }, style_ ] :=
-    SelectFirst[ { after }, MemberQ[ cellStyles @ #, style ] &, None ];
-
-cloudNextCell[ _CellObject, _, _ ] :=
-    None;
-
-cloudNextCell // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsection::Closed:: *)
-(*previousCell*)
-previousCell // beginDefinition;
-previousCell[ cell_CellObject ] /; $cloudNotebooks := previousCell[ cell, parentNotebook @ cell ];
-previousCell[ cell_CellObject ] := PreviousCell @ cell;
-previousCell[ cell_CellObject, nbo_NotebookObject ] := previousCell[ cell, Cells @ nbo ];
-previousCell[ cell_, { ___, previous_CellObject, cell_, ___ } ] := previous;
-previousCell[ _CellObject, ___ ] := None;
-previousCell // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
@@ -666,7 +444,7 @@ Module[ { cellStack, cellInformation, cellStyles },
     cellStack       = Prepend[ cellStack, cell ]; (* just in case we used topParentCell on a sidebar top-level cell *)
     cellInformation = Developer`CellInformation @ cellStack;
     cellStyles      = Lookup[ #, "Style", { }, Flatten[ { # } ]& ]& /@ cellInformation;
-    
+
     If[ MemberQ[ Last @ cellStyles, "NotebookAssistant`Sidebar`NotebookAssistantSidebarCell" ],
         First[
             Pick[ cellStack, MemberQ[ #, "NotebookAssistant`Sidebar`ChatOutput" | "NotebookAssistant`Sidebar`ChatInput" ]& /@ cellStyles ],
@@ -702,7 +480,7 @@ cloudCellPrint[ cell_Cell ] :=
 
 cloudCellPrint[ Cell[ a__, CellTags -> tags0_, b___ ] ] := Enclose[
     Module[ { uuid, tags, cell, obj },
-        uuid = ConfirmBy[ CreateUUID[ ], StringQ, "UUID" ];
+        uuid = ConfirmBy[ createUUID[ ], StringQ, "UUID" ];
         tags = Select[ Flatten @ { tags0, uuid }, StringQ ];
         cell = Cell[ a, CellTags -> tags, b ];
         CellPrint @ cell;
@@ -738,7 +516,7 @@ cellPrintAfter[ target_CellObject, cell: Cell[ __, ExpressionUUID -> uuid_, ___ 
 );
 
 cellPrintAfter[ target_CellObject, cell_Cell ] :=
-    cellPrintAfter[ target, Append[ cell, ExpressionUUID -> CreateUUID[ ] ] ];
+    cellPrintAfter[ target, Append[ cell, ExpressionUUID -> createUUID[ ] ] ];
 
 cellPrintAfter[ a_, b__ ] := throwInternalFailure @ cellPrintAfter[ a, b ];
 cellPrintAfter[ a_ ][ b___ ] := throwInternalFailure @ cellPrintAfter[ a ][ b ];
@@ -813,63 +591,6 @@ $cloudCellFixes := $cloudCellFixes = Dispatch @ {
 };
 
 (* ::**************************************************************************************************************:: *)
-(* ::Subsection::Closed:: *)
-(*cellReference*)
-cellReference // beginDefinition;
-cellReference[ cell_CellObject ] := Lookup[ $cellReferences, cell, createCellReference @ cell ];
-cellReference[ ref_String      ] := Lookup[ $cellReferences, ref , findCellReference @ ref    ];
-cellReference // endDefinition;
-
-$cellReferences = <| |>;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsubsection::Closed:: *)
-(*createCellReference*)
-createCellReference // beginDefinition;
-
-createCellReference[ cell_CellObject ] :=
-    With[ { ref = tinyHash @ cell },
-        $cellReferences[ cell ] = ref;
-        $cellReferences[ ref ] = cell;
-        ref
-    ];
-
-createCellReference // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsubsection::Closed:: *)
-(*findCellReference*)
-findCellReference // beginDefinition;
-findCellReference[ ref_String ] /; StringLength @ ref > $tinyHashLength := findCellReferenceInString @ ref;
-findCellReference[ ref_String ] := Catch[ findNotebookCell[ ref ] /@ Notebooks[ ]; Missing[ "NotFound" ], $ref ];
-findCellReference // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsubsubsection::Closed:: *)
-(*findCellReferenceInString*)
-findCellReferenceInString // beginDefinition;
-findCellReferenceInString[ s_String ] := findCellReferenceInString[ s, Select[ Keys @ $cellReferences, StringQ ] ];
-findCellReferenceInString[ s_String, refs: { ___String } ] := First[ StringCases[ s, refs, 1 ], Missing[ "NotFound" ] ];
-findCellReferenceInString // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsubsubsection::Closed:: *)
-(*findNotebookCell*)
-findNotebookCell // beginDefinition;
-findNotebookCell[ ref_ ] := findNotebookCell[ ref, # ] &;
-findNotebookCell[ ref_, nbo_ ] := checkCellReference[ ref ] /@ Cells @ nbo;
-findNotebookCell // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsubsubsection::Closed:: *)
-(*checkCellReference*)
-checkCellReference // beginDefinition;
-checkCellReference[ ref_ ] := checkCellReference[ ref, # ] &;
-checkCellReference[ ref_, cell_CellObject ] := With[ { r = cellReference @ cell }, Throw[ cell, $ref ] /; ref === r ];
-checkCellReference[ _, _ ] := Null;
-checkCellReference // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
 (*Notebooks*)
 
@@ -903,37 +624,13 @@ evaluationNotebook // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
-(*withNoRenderUpdates*)
-withNoRenderUpdates // beginDefinition;
-withNoRenderUpdates // Attributes = { HoldRest };
-
-withNoRenderUpdates[ nbo_NotebookObject, evaluation_ ] :=
-    WithCleanup[
-        FrontEndExecute @ FrontEnd`NotebookSuspendScreenUpdates @ nbo,
-        evaluation,
-        FrontEndExecute @ FrontEnd`NotebookResumeScreenUpdates @ nbo
-    ];
-
-withNoRenderUpdates // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsection::Closed:: *)
 (*parentNotebook*)
 parentNotebook // beginDefinition;
 parentNotebook[ obj: _CellObject|_BoxObject ] := parentNotebook[ obj, Notebooks @ obj ];
 parentNotebook[ obj_, nbo_NotebookObject ] := nbo;
-parentNotebook[ obj_CellObject, _? FailureQ ] := tryInlineChatParent @ obj;
+parentNotebook[ _CellObject, _? FailureQ ] := $Failed;
 parentNotebook[ _, fail_ ] := fail;
 parentNotebook // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsubsection::Closed:: *)
-(*tryInlineChatParent*)
-tryInlineChatParent // beginDefinition;
-tryInlineChatParent[ obj_CellObject ] := tryInlineChatParent[ obj, currentChatSettings[ obj, "InlineChatRootCell" ] ];
-tryInlineChatParent[ obj_, cell_CellObject ] := Notebooks @ cell;
-tryInlineChatParent[ _, _ ] := $Failed;
-tryInlineChatParent // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
@@ -971,45 +668,6 @@ appendCellObject // endDefinition;
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
 (*Boxes*)
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsection::Closed:: *)
-(*getBoxObjectFromBoxID*)
-getBoxObjectFromBoxID // beginDefinition;
-
-getBoxObjectFromBoxID[ obj_, None ] :=
-    None;
-
-getBoxObjectFromBoxID[ cell_CellObject, uuid_ ] :=
-    Module[ { nbo, sidebarCell },
-        nbo = parentNotebook @ cell;
-        If[ MatchQ[ nbo, _NotebookObject ],
-            If[ TrueQ @ $SidebarChat,
-                sidebarCell = Last[ ParentCell[ cell, All ], cell ];
-                MathLink`CallFrontEnd @ FrontEnd`BoxReferenceBoxObject[
-                    FE`BoxReference[ nbo, { { uuid } } ],
-                    FE`SearchStart -> sidebarCell,
-                    FE`SearchStop  -> sidebarCell
-                ]
-                ,
-                MathLink`CallFrontEnd @ FrontEnd`BoxReferenceBoxObject[
-                    FE`BoxReference[ nbo, { { uuid } } ],
-                    FE`SearchStart -> "StartFromBeginning",
-                    FE`SearchStop  -> "StopAtEnd"
-                ]
-            ]
-            ,
-            (* Getting the parent notebook can fail if the cell has been deleted: *)
-            If[ ! TrueQ @ cellObjectQ @ cell,
-                (* The cell is actually gone so return an appropriate `Missing` object: *)
-                Missing[ "CellRemoved", cell ],
-                (* The cell still exists, so something happened. Time to panic: *)
-                throwInternalFailure @ getBoxObjectFromBoxID[ cell, uuid ]
-            ]
-        ]
-    ];
-
-getBoxObjectFromBoxID // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
@@ -1057,47 +715,106 @@ compressRasterBoxes // endDefinition;
 openerView[ args___ ] := Verbatim[ openerView[ args ] ] = openerView0[ args ];
 
 openerView0 // beginDefinition;
-openerView0[ { label_, content_ }, initialState_, ___ ] /; ByteCount @ content > 50000 := openerView1[ { label, compressUntilViewed @ content }, initialState ];
-openerView0[ { label_, content_ }, initialState_, ___ ] := openerView1[ { label, content }, initialState ];
+openerView0[ { label_, content_ }, initialState_, rest___ ] := openerView0[ { label, content, "Tool" }, initialState, rest ];
+openerView0[ { label_, content_, type_ }, initialState_, ___ ] /; ByteCount @ content > 50000 := openerView1[ { label, compressUntilViewed @ content, type }, initialState ];
+openerView0[ { label_, content_, type_ }, initialState_, ___ ] := openerView1[ { label, content, type }, initialState ];
 openerView0 // endDefinition;
 
 
-openerView1[ { label_, content_ }, initialState_ ] :=
-DynamicModule[{Typeset`var = initialState},
+openerViewColors // beginDefinition;
+
+openerViewColors[ "Tool" ] := <|
+    "Default"  -> LightDarkSwitched[ RGBColor[ 0.404, 0.545, 0.624 ], RGBColor[ 0.545, 0.639, 0.706 ] ],
+    "Default2" -> LightDarkSwitched[ RGBColor[ 0.702, 0.784, 0.831 ], RGBColor[ 0.404, 0.478, 0.525 ] ],
+    "Hover"    -> LightDarkSwitched[ RGBColor[ 0.537, 0.784, 0.91  ], RGBColor[ 0.702, 0.878, 0.98  ] ],
+    "Pressed"  -> LightDarkSwitched[ RGBColor[ 0.38,  0.651, 0.788 ], RGBColor[ 0.545, 0.784, 0.91  ] ]
+|>;
+
+openerViewColors[ "Discarded" ] := <|
+    "Default"  -> LightDarkSwitched[ GrayLevel[ 0.51 ], GrayLevel[ 0.62 ] ],
+    "Default2" -> LightDarkSwitched[ GrayLevel[ 0.65 ], GrayLevel[ 0.45 ] ],
+    "Hover"    -> LightDarkSwitched[ GrayLevel[ 0.72 ], GrayLevel[ 0.84 ] ],
+    "Pressed"  -> LightDarkSwitched[ GrayLevel[ 0.59 ], GrayLevel[ 0.73 ] ]
+|>;
+
+openerViewColors // endDefinition;
+
+
+openerViewDividerAppearance // beginDefinition;
+
+openerViewDividerAppearance[ "Tool" ] := {
+    "Default" -> FrontEnd`FileName[ { "Chatbook" }, "VerticalDividerToolDefault.9.png" ],
+    "Hover"   -> FrontEnd`FileName[ { "Chatbook" }, "VerticalDividerToolHover.9.png" ],
+    "Pressed" -> FrontEnd`FileName[ { "Chatbook" }, "VerticalDividerToolPressed.9.png" ]
+};
+
+openerViewDividerAppearance[ "Discarded" ] := {
+    "Default" -> FrontEnd`FileName[ { "Chatbook" }, "VerticalDividerDiscardedDefault.9.png" ],
+    "Hover"   -> FrontEnd`FileName[ { "Chatbook" }, "VerticalDividerDiscardedHover.9.png" ],
+    "Pressed" -> FrontEnd`FileName[ { "Chatbook" }, "VerticalDividerDiscardedPressed.9.png" ]
+};
+
+openerViewDividerAppearance // endDefinition;
+
+
+openerDown[ color_ ] := Graphics[
+    { color, CapForm[ "Round" ], Thickness[ 0.3` ], Line[ { { -1, 0 }, { 0, -1 }, { 1, 0 } } ] },
+    AspectRatio -> Full, ImageSize -> { 8, 8 }, ImagePadding -> { { 1, 1 }, { 2, 3 } },  BaselinePosition -> Center -> Center
+]
+
+openerUp[ color_ ] := Graphics[ 
+    { color, CapForm[ "Round" ], Thickness[ 0.3` ], Line[ { { -1, 0 }, { 0, 1 }, { 1, 0 } } ] },
+    AspectRatio -> Full, ImageSize -> { 8, 8 }, ImagePadding -> { { 1, 1 }, { 2, 3 } }, BaselinePosition -> Center -> Center
+]
+
+openerRight[ color_ ] := Graphics[ 
+    { color, CapForm[ "Round" ], Thickness[ 0.6` ], Line[ { { 0, -1 }, { 1, 0 }, { 0, 1 } } ] },
+    AspectRatio -> Full, ImageSize -> { 8, 8 }, ImagePadding -> { { 3, 2 }, { 1, 1 } }, BaselinePosition -> Center -> Center
+]
+
+
+openerView1[ { label_, content_, type_ }, initialState_ ] :=
+With[ { appearance = openerViewDividerAppearance @ type },
+DynamicModule[ { Typeset`var = TrueQ @ initialState },
     Style[
         PaneSelector[
             {
                 False ->
-                    Mouseover[
-                        Framed[
-                            clickableOpenerRow[Dynamic[Typeset`var], label, RGBColor[ 0.55893535, 0.7525889017999999, 0.85595 ]],
-                            $openerFrameOptionsDefault
-                        ],
-                        Framed[
-                            clickableOpenerRow[Dynamic[Typeset`var], label, RGBColor[ 0.53214525, 0.6238195470000001, 0.67275 ]],
-                            $openerFrameOptionsActive
-                        ]
+                    Grid[(* This inert Grid is needed to prevent opener shifting downward when opened *)
+                        {{ clickableOpenerRow[ Dynamic[ Typeset`var ], label, Right, type ] }},
+                        Alignment        -> { Left, Baseline },
+                        BaselinePosition -> { 1, 1 },
+                        BaseStyle        -> { ShowStringCharacters -> False }
                     ],
                 True ->
-                    Framed[
-                        Grid[
+                    Grid[
+                        {
                             {
-                                {
-                                    Mouseover[
-                                        clickableOpenerRow[Dynamic[Typeset`var], label, RGBColor[ 0.55893535, 0.7525889017999999, 0.85595 ]],
-                                        clickableOpenerRow[Dynamic[Typeset`var], label, RGBColor[ 0.53214525, 0.6238195470000001, 0.67275 ]]
-                                    ]
-                                },
-                                {content}},
-                            Alignment        -> { Left, Baseline },
-                            BaselinePosition -> { 1, 1 },
-                            BaseStyle        -> { ShowStringCharacters -> False },
-                            Spacings         -> 0.25
-                        ],
-                        $openerFrameOptionsDefault
+                                clickableOpenerRow[ Dynamic[ Typeset`var ], label, Down, type ],
+                                SpanFromLeft
+                            },
+                            {
+                                Item[
+                                    MouseAppearance[
+                                        Button[ "", Typeset`var = False, Appearance -> appearance ],
+                                        "LinkHand"
+                                    ],
+                                    ItemMargins -> { { 3.5, 0 }, { 0, 0 } }
+                                ],
+                                content
+                            },
+                            {
+                                clickableOpenerRow[ Dynamic[ Typeset`var ], "Hide", Up, type ],
+                                SpanFromLeft
+                            }
+                        },
+                        Alignment        -> { Left, Baseline },
+                        BaselinePosition -> { 1, 1 },
+                        BaseStyle        -> { ShowStringCharacters -> False },
+                        Spacings         -> { 0.6, 0.5 }
                     ]
             },
-            Dynamic[TrueQ[Typeset`var]],
+            Dynamic[ Typeset`var ],
             ImageSize        -> Automatic,
             BaselinePosition -> Baseline,
             DefaultBaseStyle -> "OpenerView",
@@ -1107,61 +824,53 @@ DynamicModule[{Typeset`var = initialState},
         StripOnInput -> False
     ]
 ]
+]
 
-clickableOpenerRow[ Dynamic[var_], label_, color_ ] :=
+
+clickableOpenerRow[ Dynamic[ var_ ], label_, direction_ ] :=
+    clickableOpenerRow[ Dynamic[ var ], label, direction, "Tool" ];
+
+clickableOpenerRow[ Dynamic[ var_ ], label_, direction_, type_ ] :=
+With[ { colors = openerViewColors @ type },
 MouseAppearance[
-    EventHandler[
-        Grid[
-            {
-                Append[
-                    If[ListQ[label], label, {label}],
-                    PaneSelector[
-                        {
-                            True -> RawBoxes @ TemplateBox[ { color }, "DiscardedMaterialCloserIcon" ],
-                            False -> RawBoxes @ TemplateBox[ { color }, "DiscardedMaterialOpenerIcon" ]
-                        },
-                        Dynamic[var],
-                        ImageSize -> Automatic,
-                        BaselinePosition -> Baseline
-                    ]
-                ]
-            },
-            Alignment        -> { Left, Baseline },
-            BaselinePosition -> { 1, 1 },
-            BaseStyle        -> { FontColor -> color, ShowStringCharacters -> False },
-            Spacings         -> 0.25
+    Button[
+        mouseDown[
+            clickableOpenerRow0[ label, direction, colors[ "Default" ], colors[ "Default2" ] ],
+            clickableOpenerRow0[ label, direction, colors[ "Hover"   ], colors[ "Hover"    ] ],
+            clickableOpenerRow0[ label, direction, colors[ "Pressed" ], colors[ "Pressed"  ] ]
         ],
-        "MouseDown"    :> FEPrivate`Set[var, Not[var]], (* Run entirely in front end *)
-        Method         -> "Preemptive",
-        PassEventsDown -> Automatic,
-        PassEventsUp   -> True],
-    "Arrow"]
+        (* Null result: the front end reports non-Null results as an "unknown packet" when Evaluator -> None *)
+        FEPrivate`Set[ var, Not[ var ] ]; Null,
+        Alignment        -> Left,
+        Appearance       -> "Suppressed",
+        BaselinePosition -> Baseline,
+        Evaluator        -> None
+    ],
+    "LinkHand"
+]
+]
 
+clickableOpenerRow0[ label_Function, direction_, color_, chevronColor_ ] :=
+    clickableOpenerRow0[ label @ color, direction, color, chevronColor ];
 
-$openerLabelGridOptions[ ] := Sequence[
+clickableOpenerRow0[ label_, direction_, color_, chevronColor_ ] :=
+Grid[
+    {
+        Prepend[
+            If[ ListQ[ label ], label, { label }],
+            Switch[ direction,
+                Up,    openerUp @ chevronColor,
+                Down,  openerDown @ chevronColor,
+                Right, openerRight @ chevronColor
+            ]
+        ]
+    },
     Alignment        -> { Left, Baseline },
     BaselinePosition -> { 1, 1 },
-    BaseStyle        -> { ShowStringCharacters -> False },
-    Spacings         -> 0.25
-];
+    BaseStyle        -> { FontColor -> color, FontFamily -> "Source Sans Pro", FontSize -> 13, ShowStringCharacters -> False },
+    Spacings         -> { { Automatic, 0.5, 0.2, { 0.05 (* space between "Used/Using" and tool name *) } }, { } }
+]
 
-$openerFrameOptionsDefault := Sequence[
-    BaseStyle      -> { "Text", "IconizedDefaultName", FontSize -> 13, LineBreakWithin -> False },
-    Background     -> RGBColor[ 0.709527, 0.831759396, 0.897, 0.08 ],
-    FrameStyle     -> Directive[ AbsoluteThickness[ 1.5 ], RGBColor[ 0.709527, 0.831759396, 0.897, 0.5 ] ],
-    FrameMargins   -> { { 4, 6 }, { 2, 2 } },
-    ImageMargins   -> { { 0, 0 }, { 8, 8 } },
-    RoundingRadius -> 6
-];
-
-$openerFrameOptionsActive := Sequence[
-    BaseStyle      -> { "Text", "IconizedDefaultName", FontSize -> 13, LineBreakWithin -> False },
-    Background     -> RGBColor[ 0.588353, 0.792198844, 0.901, 0.08 ],
-    FrameStyle     -> Directive[ AbsoluteThickness[ 1.5 ], RGBColor[ 0.588353, 0.792198844, 0.901, 0.5 ] ],
-    FrameMargins   -> { { 4, 6 }, { 2, 2 } },
-    ImageMargins   -> { { 0, 0 }, { 8, 8 } },
-    RoundingRadius -> 6
-];
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
@@ -1170,24 +879,13 @@ $openerFrameOptionsActive := Sequence[
    but doesn't yet contain any inner data to reduce MathLink traffic *)
 fakeOpenerView // beginDefinition;
 
-fakeOpenerView[ label_, showButton_: False ] := Deploy @ Framed[
-    Grid[
-        {
-            Flatten @ {
-                label,
-                If[ TrueQ @ showButton,
-                    RawBoxes @ TemplateBox[ { RGBColor[ 0.53214525, 0.6238195470000001, 0.67275 ] }, "DiscardedMaterialOpenerIcon" ],
-                    Nothing
-                ]
-            }
-        },
-        Alignment        -> { Left, Baseline },
-        BaselinePosition -> { 1, 1 },
-        BaseStyle        -> { FontColor -> RGBColor[ 0.53214525, 0.6238195470000001, 0.67275 ], ShowStringCharacters -> False },
-        Spacings         -> 0.25
-    ],
-    $openerFrameOptionsDefault
-];
+fakeOpenerView[ label_ ] := Deploy @
+    clickableOpenerRow0[
+        label,
+        Right,
+        openerViewColors[ "Tool" ][ "Default"  ],
+        openerViewColors[ "Tool" ][ "Default2" ]
+    ]
 
 fakeOpenerView // endDefinition;
 
@@ -1223,7 +921,7 @@ compressUntilViewed // endDefinition;
 
 (* TODO: move this to the stylesheet *)
 $statelessProgressIndicator =
-    With[ { clock := Clock[ 10, 1.5 ], col = color @ "StatelessProgressIndicator" },
+    With[ { clock := Clock[ 10, 1.5 ], col = color @ "Gray75_54" },
         RawBoxes @ GraphicsBox[
             {
                 col,
@@ -1309,7 +1007,7 @@ $statelessProgressIndicator =
 (* ::Subsection::Closed:: *)
 (*CurrentValue*)
 
-(* CurrentValue[...] = value actually calls CurrentValue twice, requiring two MathLink transactions. 
+(* CurrentValue[...] = value actually calls CurrentValue twice, requiring two MathLink transactions.
     If we only want to set the value and are not using the returned value then only make one MathLink call. *)
 setCurrentValue[ args__, value_ ] := (CurrentValue[ args ] = value) /; value === Inherited  (* Inherited may return values other than Inherited, so don't use a single MathLink call *)
 setCurrentValue[ args__, value_ ] := (CurrentValue[ args ] = value) /; $cloudNotebooks
@@ -1448,7 +1146,6 @@ replaceCellContext // endDefinition;
 (* ::Section::Closed:: *)
 (*Package Footer*)
 addToMXInitialization[
-    $feTaskDebug = False;
     $cloudCellFixes;
 ];
 

@@ -12,8 +12,9 @@ $ContentSuggestions = False;
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
 (*Configuration*)
+$suggestionsAuthentication       = Automatic;
+$suggestionsChatMethod          := If[ $suggestionsService === $fallbackLLMKitService, "ChatService", "Chat" ];
 $suggestionsService             := $llmKitService;
-$suggestionsAuthentication      := "LLMKit";
 $stripWhitespace                 = True;
 $defaultWLContextString          = "";
 $finishReason                    = None;
@@ -21,7 +22,8 @@ $contentSuggestionsProgressWidth = 250;
 
 $contentSuggestionsOverrides = <|
     "MaxCellStringLength"       -> 1000,
-    "MaxOutputCellStringLength" -> 200
+    "MaxOutputCellStringLength" -> 200,
+    "Multimodal"                -> False
 |>;
 
 $maxContextTokens = <|
@@ -75,6 +77,14 @@ Delimiters -> "%%" ];
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
 (*Fill-in-the-Middle Completions*)
+
+
+(*
+    FIM calls `ServiceExecute[$wlFIMService, "RawCompletion", ...]`, so $wlFIMService must be a service
+    that exposes "RawCompletion" (e.g. "Ollama" or a per-provider LLMKit connection). This is not the
+    case for the generic "LLMKit" service on 15.0+, whose chat method is "ChatService" and which does
+    not support FIM-style suffix completion.
+*)
 $wlFIM                 = False;
 $wlFIMService          = "Ollama";
 $wlFIMModel            = "deepseek-coder-v2";
@@ -293,7 +303,10 @@ showContentSuggestions0[ nbo_NotebookObject, root: $$feObj, selectionInfo_Associ
 
             context = withApproximateProgress[
                 ConfirmBy[
-                    Replace[ LogChatTiming @ getSuggestionsContext[ type, nbo, settings ], None -> "" ],
+                    Replace[
+                        Block[ { $contextImages = { } }, LogChatTiming @ getSuggestionsContext[ type, nbo, settings ] ],
+                        None -> ""
+                    ],
                     StringQ,
                     "Context"
                 ],
@@ -433,8 +446,8 @@ contentSuggestionsCell // beginDefinition;
 contentSuggestionsCell[ Dynamic[ container_Symbol ] ] := Cell[
     BoxData @ ToBoxes @ Framed[
         Dynamic[ container(*, Deinitialization :> Quiet @ Remove @ container*) ],
-        Background     -> color @ "ProgressCellBackground",
-        FrameStyle     -> color @ "ProgressCellFrame",
+        Background     -> LightDarkSwitched[ RGBColor[ "#F9FDFF" ], RGBColor[ "#232A32" ] ],
+        FrameStyle     -> color @ "Blue_D5E6F5_293B4D",
         RoundingRadius -> 5
     ],
     "AttachedContentSuggestions",
@@ -519,7 +532,7 @@ generateWLSuggestions[ Dynamic[ container_ ], nbo_, root_CellObject, context0_St
         style = First[ ConfirmMatch[ cellStyles @ root, { ___String }, "Styles" ], "Input" ];
 
         suggestions = DeleteDuplicates @ ConfirmMatch[
-            getWLSuggestions[ style, response ],
+            Replace[ getWLSuggestions[ style, response ], bd_BoxData :> { bd } ],
             { __BoxData },
             "Suggestions"
         ];
@@ -555,7 +568,7 @@ executeWLSuggestions0[ KeyValuePattern @ { "Instructions" -> instructions_, "Con
 executeWLSuggestions0[ instructions_, context_ ] := setServiceCaller[
     LogChatTiming @ suggestionServiceExecute[
         $suggestionsService,
-        "Chat",
+        $suggestionsChatMethod,
         {
             "Messages" -> {
                 <| "Role" -> "System", "Content" -> instructions |>,
@@ -605,7 +618,8 @@ executeWLSuggestionsFIM[ as_Association ] := Enclose[
                             "suffix"  -> suffix,
                             "stream"  -> False,
                             "options" -> $wlFIMOptions
-                        |>
+                        |>,
+                        Authentication -> $wlFIMAuthentication
                     ],
                     $wlFIMSuggestionsCount
                 ],
@@ -891,7 +905,7 @@ generateTextSuggestions[ Dynamic[ container_ ], nbo_, root_CellObject, context0_
         response = setServiceCaller[
             LogChatTiming @ suggestionServiceExecute[
                 $suggestionsService,
-                "Chat",
+                $suggestionsChatMethod,
                 {
                     "Messages" -> {
                         <| "Role" -> "System", "Content" -> instructions |>,
@@ -907,7 +921,7 @@ generateTextSuggestions[ Dynamic[ container_ ], nbo_, root_CellObject, context0_
             "TextSuggestions"
         ];
 
-        suggestions = DeleteDuplicates @ ConfirmMatch[ getTextSuggestions @ response, { __TextData }, "Suggestions" ];
+        suggestions = DeleteDuplicates @ ConfirmMatch[ Replace[ getTextSuggestions @ response, td_TextData :> { td } ], { __TextData }, "Suggestions" ];
 
         $lastSuggestions = suggestions;
 
@@ -1064,7 +1078,7 @@ generateNotebookSuggestions0[ Dynamic[ container_ ], nbo_, root_NotebookObject, 
         response = setServiceCaller[
             LogChatTiming @ suggestionServiceExecute[
                 $suggestionsService,
-                "Chat",
+                $suggestionsChatMethod,
                 {
                     "Messages" -> {
                         <| "Role" -> "System", "Content" -> instructions |>,
@@ -1257,10 +1271,10 @@ formatSuggestions[
                 Column[
                     ReplaceAll[ formatted, Button[ content_, {}, BoxID -> "REPLACEME", rest___ ] :> Button[ formatSuggestionButtonFrame @ content, {}, rest ] ],
                     Dividers   -> { { False }, { False, { True }, False } },
-                    FrameStyle -> color @ "ProgressCellFrame",
+                    FrameStyle -> color @ "Blue_D5E6F5_293B4D",
                     Spacings   -> 0.5
                 ],
-                ImageSize -> Dynamic[ Function[ If[ maxWidth > #, #, maxWidth ] ][ 0.8*AbsoluteCurrentValue[ { WindowSize, 1 } ] ] ]
+                ImageSize -> Dynamic[ Function[ If[ maxWidth > #, #, Max[ maxWidth, 50 ] ] ][ 0.8*AbsoluteCurrentValue[ { WindowSize, 1 } ] ] ]
             ]
         ]
     ],
@@ -1278,8 +1292,7 @@ formatSuggestion[ root: $$feObj, nbo_NotebookObject, styles_ ] :=
     formatSuggestion[ root, nbo, styles, # ] &;
 
 (* This is an EventHandler wrapped around a Button rather than a naked Button to work around a crash *)
-(* bug in 14.1, 453621.  Note the first step might be unnecessary, but I can't prove it, and it's cheap. *)
-(* - FEPrivate`SetWindowCursorVisible[True] dirties the mouse cursor for the window *)
+(* bug in 14.1, 453621. *)
 (* - The EventHandler updates the cursor after it finishes handling the MouseClicked event *)
 (* - While updating the cursor, an internal variable pointing to the current moused-over cell is cleared *)
 (* - Therefore, a bug that leaves that internal variable pointing to a now-deleted inline cell is avoided *)
@@ -1300,21 +1313,18 @@ formatSuggestion[ root: $$feObj, nbo_NotebookObject, { styles___String }, sugges
         ]
     ], {}, BoxID -> "REPLACEME", Alignment -> Left, Appearance -> "Suppressed", Evaluator -> None, ImageSize -> Automatic ],
     "MouseClicked" :> (NotebookDelete @ EvaluationCell[ ];
-    If[$VersionNumber === 14.1, FE`Evaluate[FEPrivate`SetWindowCursorVisible[True]]];
     NotebookWrite[ nbo, suggestion, After ])
 ];
 
 formatSuggestion[ root: $$feObj, nbo_NotebookObject, { styles___String }, suggestion_TextData ] := EventHandler[Button[
     RawBoxes @ Cell[ suggestion, styles, Deployed -> True, Selectable -> False ], {}, BoxID -> "REPLACEME", Alignment -> Left, Appearance -> "Suppressed", Evaluator -> None, ImageSize -> Automatic ],
     "MouseClicked" :> (NotebookDelete @ EvaluationCell[ ];
-    If[$VersionNumber === 14.1, FE`Evaluate[FEPrivate`SetWindowCursorVisible[True]]];
     NotebookWrite[ nbo, suggestion, After ])
 ];
 
 formatSuggestion[ root: $$feObj, nbo_NotebookObject, None, suggestion: Cell[ _CellGroupData ] ] := EventHandler[Button[
     Column[ formatSuggestionCells /@ cellFlatten @ suggestion, Spacings -> 2 ], {}, BoxID -> "REPLACEME", Alignment -> Left, Appearance -> "Suppressed", Evaluator -> None, ImageSize -> Automatic ],
     "MouseClicked" :> (NotebookDelete @ EvaluationCell[ ];
-    If[$VersionNumber === 14.1, FE`Evaluate[FEPrivate`SetWindowCursorVisible[True]]];
     NotebookWrite[ nbo, suggestion, All ])
 ];
 
@@ -1329,8 +1339,8 @@ formatSuggestionButtonFrame[ content_ ] :=
 Framed[
     content,
     ImageSize      -> Scaled[ 1 ],
-    Background     -> (Dynamic[ If[ CurrentValue[ "MouseOver" ], #, Transparent ] ]&[ color @ "ContentSuggestionsBackgroundHover" ]),
-    FrameStyle     -> (Dynamic[ If[ CurrentValue[ "MouseOver" ], #, Transparent ] ]&[ color @ "ContentSuggestionsFrameHover" ]),
+    Background     -> (Dynamic[ If[ CurrentValue[ "MouseOver" ], #, Transparent ] ]&[ LightDarkSwitched[ RGBColor[ "#F2FAFF" ], RGBColor[ "#344150" ] ] ]),
+    FrameStyle     -> (Dynamic[ If[ CurrentValue[ "MouseOver" ], #, Transparent ] ]&[ LightDarkSwitched[ RGBColor[ "#91C7E2" ], RGBColor[ "#5A82AD" ] ] ]),
     RoundingRadius -> 1
 ]
 

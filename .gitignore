@@ -3,6 +3,7 @@
 .mcp.json
 .obsidian/
 *StackHistory.wxf
+bash.exe.stackdump
 Assets/Snippets/Streamable/*
 Assets/VectorDatabases/**/*.usearch
 Assets/VectorDatabases/**/*.wl
@@ -16,3 +17,6 @@ Source/Chatbook/64Bit/Chatbook.mx
 
 # Eclipse project metadata
 .project
+
+# Python bytecode
+__pycache__/

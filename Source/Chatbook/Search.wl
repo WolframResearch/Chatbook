@@ -11,6 +11,7 @@ Needs[ "Wolfram`Chatbook`Common`" ];
 (*Configuration*)
 $rootStorageName    = "Search";
 $chatSearchIndex    = None;
+$chatSearchData     = <| |>;
 $searchIndexVersion = 1;
 
 (* ::**************************************************************************************************************:: *)
@@ -30,28 +31,23 @@ SearchChats[ app: _String|All, query_String, opts: OptionsPattern[ ] ] :=
 SearchChats[ query_String, opts: OptionsPattern[ ] ] :=
     catchMine @ SearchChats[ All, query, opts ];
 
-SearchChats // endDefinition;
+SearchChats // endExportedDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
 (*searchChats*)
 searchChats // beginDefinition;
 
-searchChats[ appName_String, query_String, max_? Positive, cache_ ] := Enclose[
-    Catch @ Module[ { index, flat, values, vectors, embedding, idx, results },
+searchChats[ appSpec: _String|All, query_String, max_? Positive, cache_ ] := Enclose[
+    Catch @ Module[ { index, data, values, nearest, embedding, idx, results },
 
         If[ query === "", Throw @ { } ];
-        index = Values @ ConfirmBy[ loadChatSearchIndex @ appName, AssociationQ, "Load" ];
+        index = ConfirmBy[ loadChatSearchIndex @ appSpec, AssociationQ, "Load" ];
+        data  = ConfirmMatch[ getChatSearchData[ appSpec, index ], { _List, _NearestFunction } | None, "Data" ];
 
-        flat = ConfirmMatch[
-            Flatten[ Thread @ { KeyDrop[ #, "Vectors" ], #Vectors } & /@ index, 1 ],
-            { { _Association, _NumericArray }... },
-            "Flat"
-        ];
+        If[ data === None, Throw @ { } ];
 
-        If[ flat === { }, Throw @ { } ];
-
-        { values, vectors } = ConfirmMatch[ Transpose @ flat, { _, _ }, "Transpose" ];
+        { values, nearest } = data;
 
         embedding = ConfirmBy[
             getEmbedding[ query, "CacheEmbeddings" -> TrueQ @ cache ],
@@ -60,7 +56,7 @@ searchChats[ appName_String, query_String, max_? Positive, cache_ ] := Enclose[
         ];
 
         idx = ConfirmMatch[
-            Nearest[ Normal @ vectors -> "Index", Normal @ embedding, Floor[ 2*max+1 ] ],
+            nearest[ Normal @ embedding, Floor[ 2*max+1 ] ],
             { ___Integer },
             "Nearest"
         ];
@@ -73,6 +69,55 @@ searchChats[ appName_String, query_String, max_? Positive, cache_ ] := Enclose[
 ];
 
 searchChats // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*getChatSearchData*)
+(* Returns the flattened index values and a NearestFunction for their vectors, or None if there are no vectors.
+   A result other than None is cached for the most recently searched app (or All) and reused while its index is
+   unchanged. Any change to the index (add, remove, rebuild, or load from disk) makes it differ from the cached index,
+   so the cache entry stops matching without each of those writers needing to invalidate it. While the index
+   is unchanged, the SameQ check is cheap since both sides are the same expression.
+   For All, the index has an index for each app, and one NearestFunction covers the chats of every app, so results
+   from different apps are ordered by distance. *)
+getChatSearchData // beginDefinition;
+
+getChatSearchData[ appSpec: _String|All, index_Association ] :=
+    With[ { cached = $chatSearchData[ appSpec ] },
+        cached[ "Data" ] /; AssociationQ @ cached && cached[ "Index" ] === index
+    ];
+
+getChatSearchData[ appSpec: _String|All, index_Association ] := Enclose[
+    Catch @ Module[ { chats, flat, values, vectors, nearest },
+
+        chats = If[ appSpec === All, Catenate[ Values /@ Values @ index ], Values @ index ];
+
+        flat = ConfirmMatch[
+            Flatten[ Thread @ { KeyDrop[ #, "Vectors" ], #Vectors } & /@ chats, 1 ],
+            { { _Association, _NumericArray }... },
+            "Flat"
+        ];
+
+        If[ flat === { }, Throw @ None ];
+
+        { values, vectors } = ConfirmMatch[ Transpose @ flat, { _, _ }, "Transpose" ];
+
+        (* Packed reals give the same results, but the NearestFunction then retains a third of the memory: *)
+        nearest = ConfirmMatch[
+            Nearest[ N @ Developer`ToPackedArray[ Normal @ vectors ] -> "Index" ],
+            _NearestFunction,
+            "Nearest"
+        ];
+
+        (* Only one app (or All) is cached at a time to limit memory use: *)
+        $chatSearchData = <| appSpec -> <| "Index" -> index, "Data" -> { values, nearest } |> |>;
+
+        { values, nearest }
+    ],
+    throwInternalFailure
+];
+
+getChatSearchData // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)

@@ -24,13 +24,11 @@ System`HoldCompleteForm;
 `$chatInputStyles;
 `$chatOutputStyles;
 `$excludeHistoryStyles;
-`$nestedCellStyles;
 `$$chatDelimiterStyle;
 `$$chatIgnoredStyle;
 `$$chatInputStyle;
 `$$chatOutputStyle;
 `$$excludeHistoryStyle;
-`$$nestedCellStyle;
 
 `$$serviceCaller;
 `$$cloudObject;
@@ -55,20 +53,24 @@ System`HoldCompleteForm;
 `$$messageContent;
 `$$chatMessage;
 `$$chatMessages;
+`$$thinkTagAttributes;
 `wordsPattern;
 
 `tr;
 `trRaw;
-`trStringTemplate;
-`trExprTemplate;
+`trTemplate;
+`trPaclet;
 
 `$catching;
 `$catchTopTag;
 `beginDefinition;
 `catchAlways;
+`catchHandled;
 `catchMine;
+`catchQuiet;
 `catchTop;
 `catchTopAs;
+`cloudShrinkToFit;
 `endDefinition;
 `endExportedDefinition;
 `importResourceFunction;
@@ -82,14 +84,18 @@ System`HoldCompleteForm;
 `throwTop;
 
 `templateBox;
+`$templateBoxDisplayFunctions;
 `chatbookExpression;
-`inlineChatbookExpressions;
 `chatbookIcon;
 `fancyTooltip;
 `inlineTemplateBox;
 `inlineTemplateBoxes;
 `sufficientVersionQ;
 `insufficientVersionQ;
+`allowExternalLLMConnectivityQ;
+`allowInternetQ;
+`llmRequestsAllowedQ;
+`llmRequestsBlockedFailure;
 `addToMXInitialization;
 `mxInitialize;
 
@@ -118,10 +124,6 @@ $chatIgnoredStyles    = { "ChatExcluded" };
 $chatInputStyles      = { "ChatInput", "SideChat", "ChatQuery", "ChatSystemInput", "NotebookAssistant`Sidebar`ChatInput" };
 $chatOutputStyles     = { "ChatOutput", "AssistantOutput", "AssistantOutputWarning", "AssistantOutputError", "NotebookAssistant`Sidebar`ChatOutput" };
 $excludeHistoryStyles = { "SideChat" };
-$nestedCellStyles     = { "InlineFunctionReference", "InlineModifierReference", "InlinePersonaReference",
-                          "ChatMenu", "ChatWidget", "InheritFromParent"
-                          (* TODO: add a style name to cell dingbat cells and add it here *)
-                        };
 
 $maxChatCells := OptionValue[ CreateChatNotebook, "ChatHistoryLength" ];
 
@@ -131,14 +133,8 @@ $closedChatCellOptions :=
         Sequence @@ { CellMargins -> -2, CellOpen -> False, CellFrame -> 0, ShowCellBracket -> False }
     ];
 
-$versionRequirements = <|
-    "AccentedCells"            -> 14.0,
-    "DynamicSplit"             -> 13.3,
-    "TaskWriteOutput"          -> 14.0,
-    "TrackScrollingWhenPlaced" -> 14.0
-|>;
-
-$mxFlag = Wolfram`ChatbookInternal`$BuildingMX;
+(* Delayed so that loading the MX file gives False: $BuildingMX is only set while building it and isn't saved in it *)
+$mxFlag := TrueQ @ Wolfram`ChatbookInternal`$BuildingMX;
 $resourceFunctionContext = "Wolfram`Chatbook`ResourceFunctions`";
 
 $resourceVersions = <|
@@ -146,10 +142,8 @@ $resourceVersions = <|
     "ClickToCopy"             -> "1.0.0",
     "GPTTokenizer"            -> "1.1.0",
     "MessageFailure"          -> "1.0.1",
-    "RelativeTimeString"      -> "1.0.0",
     "ReplaceContext"          -> "1.0.0",
     "ResourceFunctionMessage" -> "2.1.1",
-    "SecondsToQuantity"       -> "1.2.0",
     "SelectByCurrentValue"    -> "1.0.1"
 |>;
 
@@ -193,7 +187,6 @@ $$chatIgnoredStyle    = cellStylePattern @ $chatIgnoredStyles;
 $$chatInputStyle      = cellStylePattern @ $chatInputStyles;
 $$chatOutputStyle     = cellStylePattern @ $chatOutputStyles;
 $$excludeHistoryStyle = cellStylePattern @ $excludeHistoryStyles;
-$$nestedCellStyle     = cellStylePattern @ $nestedCellStyles;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
@@ -219,6 +212,13 @@ $$chatMessages        = { $$chatMessage... };
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
+(*Reasoning*)
+
+(* Attributes in an opening think tag, e.g. the " type='summary' id='...'" in <think type='summary' id='...'>: *)
+$$thinkTagAttributes = WhitespaceCharacter ~~ Except[ ">" | "<" ]...;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
 (*Misc*)
 wordsPattern[ words_ ] := _String? (containsWordsQ @ words);
 
@@ -233,9 +233,11 @@ KeyValueMap[ Function[ MessageName[ Chatbook, #1 ] = #2 ], <|
     "ConnectionFailure"               -> "Server connection failure: `1`. Please try again later.",
     "ConnectionFailure2"              -> "Could not get a valid response from the server: `1`. Please try again later.",
     "ExpectedInstallableResourceType" -> "Expected a resource of type `1` instead of `2`.",
+    "ExternalLLMConnectivityDisabled" -> "AI features have been disabled. \[RightGuillemet]",
     "IntegratedServiceError"          -> "The `1` service returned an error: `2`",
     "IntegratedServiceUnavailable"    -> "The `1` service is currently not available. Please try again in a few minutes.",
     "Internal"                        -> "An unexpected error occurred. `1`",
+    "InternetDisabled"                -> "Internet access is not allowed. To allow it, set $AllowInternet = True.",
     "InvalidAPIKey"                   -> "Invalid value for API key: `1`",
     "InvalidArguments"                -> "Invalid arguments given for `1` in `2`.",
     "InvalidConversionRules"          -> "`1` is neither a list of replacement rules nor a valid dispatch table, and so cannot be used for replacing.",
@@ -249,6 +251,7 @@ KeyValueMap[ Function[ MessageName[ Chatbook, #1 ] = #2 ], <|
     "InvalidOptionValue"              -> "Invalid value for `1` option: `2`.",
     "InvalidPromptGeneratorPosition"  -> "Invalid position spec for prompt generator messages: `1`.",
     "InvalidPromptGeneratorRole"      -> "Invalid role for prompt generator messages: `1`. Valid values are: \"System\", \"Assistant\", or \"User\".",
+    "InvalidRequestMethod"            -> "Invalid setting for RequestMethod: `1`; using \"ChatCompletions\" instead.",
     "InvalidResourceSpecification"    -> "The argument `1` is not a valid resource specification.",
     "InvalidResourceURL"              -> "The specified URL does not represent a valid resource object.",
     "InvalidRootSettings"             -> "The value `1` is not valid for root chat settings.",
@@ -257,7 +260,6 @@ KeyValueMap[ Function[ MessageName[ Chatbook, #1 ] = #2 ], <|
     "InvalidWriteMethod"              -> "Invalid setting for NotebookWriteMethod: `1`; using default instead.",
     "ModelToolSupport"                -> "The model `1` does not support tools.",
     "NoAPIKey"                        -> "No API key defined.",
-    "NoSandboxKernel"                 -> "Unable to start a sandbox kernel. This may mean that the number of currently running kernels exceeds the limit defined by $LicenseProcesses.",
     "NotImplemented"                  -> "Action \"`1`\" is not implemented.",
     "NotInstallableResourceType"      -> "Resource type `1` is not an installable resource type for chat notebooks. Valid types are `2`.",
     "PersonaDirectoryNotFound"        -> "The directory `2` for persona `1` was not found.",
@@ -265,10 +267,10 @@ KeyValueMap[ Function[ MessageName[ Chatbook, #1 ] = #2 ], <|
     "RateLimitReached"                -> "Rate limit reached for requests. Please try again later.",
     "ResourceNotFound"                -> "Resource `1` not found.",
     "ResourceNotInstalled"            -> "The resource `1` is not installed.",
+    "ResponsesAPIUnavailable"         -> "The \"Responses\" request method requires newer versions of the Wolfram/LLMFunctions and LLMConnections paclets.",
     "ServerMessageHeader"             -> "The server responded with the following message: \n\n",
-    "ServerMessageTemplate"           -> "The server responded with the following message: \n\n`1`",
-    "ServerOverloaded"                -> "The server is currently overloaded with other requests. Please try again later.",
     "ServerResponseEmpty"             -> "No content was received from server.",
+    "ShowEditsFailed"                 -> "The changes to \"`1`\" could not be shown: `2`",
     "ToolNotFound"                    -> "Tool `1` not found.",
     "UnknownResponse"                 -> "Unexpected response from server",
     "UnknownStatusCode"               -> "Unexpected response from server with status code `StatusCode`",
@@ -612,12 +614,11 @@ catchTop[ eval_ ] := catchTop[ eval, Chatbook ];
 catchTop[ eval_, sym_Symbol ] :=
     Block[
         {
-            $chatEvaluationID    = CreateUUID[ ],
+            $chatEvaluationID    = createUUID[ ],
             $currentChatSettings = None,
             $messageSymbol       = Replace[ $messageSymbol, Chatbook -> sym ],
             $catching            = True,
             $failed              = False,
-            $timeToFirstToken    = None,
             catchTop             = # &,
             catchTopAs           = (#1 &) &
         },
@@ -635,6 +636,27 @@ catchAlways // Attributes = { HoldFirst };
 catchAlways[ eval_ ] := catchAlways[ eval, Chatbook ];
 catchAlways[ eval_, sym_Symbol ] := Catch[ catchTop[ eval, sym ], $catchTopTag ];
 catchAlways // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*catchQuiet*)
+(* Like Quiet @ catchAlways @ eval, but a failure that is caught here does not count as a failure of the enclosing
+   catchTop. Otherwise, the messages of any later failures in that catchTop would be silenced too. *)
+catchQuiet // beginDefinition;
+catchQuiet // Attributes = { HoldFirst };
+catchQuiet[ eval_ ] := Block[ { $failed = TrueQ @ $failed }, Quiet @ catchAlways @ eval ];
+catchQuiet // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*catchHandled*)
+(* Like Catch[ eval, $catchTopTag, handler ], for a handler that handles failures (e.g. by returning something else) whose
+   messages have been shown. Such a failure does not count as a failure of the enclosing catchTop, so it doesn't silence
+   the messages of later failures in that catchTop. What the handler throws again goes to the enclosing catchTop. *)
+catchHandled // beginDefinition;
+catchHandled // Attributes = { HoldFirst };
+catchHandled[ eval_, handler_ ] := Block[ { $failed = TrueQ @ $failed }, Catch[ eval, $catchTopTag, handler ] ];
+catchHandled // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
@@ -823,14 +845,9 @@ $priorityFailureKeys = { "Information", "ConfirmationType", "Expression", "Funct
 setServiceCallerAndID // beginDefinition;
 setServiceCallerAndID // Attributes = { HoldFirst };
 
-setServiceCallerAndID[ eval_, uuid_String ] /; serviceFrameworkAvailable[ ] := (
+setServiceCallerAndID[ eval_, uuid_String ] := (
     Quiet @ Needs[ "ServiceFramework`" -> None ];
     Block[ { ServiceFramework`$TransactionID = uuid }, setServiceCaller @ eval ]
-);
-
-setServiceCallerAndID[ eval_, uuid_String ] := (
-    Quiet @ Needs[ "ServiceConnectionUtilities`" -> None ];
-    Block[ { ServiceConnectionUtilities`$TransactionID = uuid }, setServiceCaller @ eval ]
 );
 
 setServiceCallerAndID // endDefinition;
@@ -843,23 +860,13 @@ setServiceCaller // beginDefinition;
 setServiceCaller[ eval_ ] :=
     setServiceCaller[ eval, chatbookServiceCaller[ ] ];
 
-setServiceCaller[ eval_, caller_ ]  /; serviceFrameworkAvailable[ ] := (
+setServiceCaller[ eval_, caller_ ] := (
     Quiet @ Needs[ "ServiceFramework`" -> None ];
     setServiceCaller[ eval, caller, ServiceFramework`$Caller ]
 );
 
-setServiceCaller[ eval_, caller: $$serviceCaller, { current___ } ]  /; serviceFrameworkAvailable[ ] :=
-    Block[ { ServiceFramework`$Caller = DeleteDuplicates @ Flatten @ { current, $chatbookCaller, caller } },
-        eval
-    ];
-
-setServiceCaller[ eval_, caller_ ] := (
-    Quiet @ Needs[ "ServiceConnectionUtilities`" -> None ];
-    setServiceCaller[ eval, caller, ServiceConnectionUtilities`$Caller ]
-);
-
 setServiceCaller[ eval_, caller: $$serviceCaller, { current___ } ] :=
-    Block[ { ServiceConnectionUtilities`$Caller = DeleteDuplicates @ Flatten @ { current, $chatbookCaller, caller } },
+    Block[ { ServiceFramework`$Caller = DeleteDuplicates @ Flatten @ { current, $chatbookCaller, caller } },
         eval
     ];
 
@@ -878,9 +885,8 @@ $chatbookCaller := $chatbookCaller = "Chatbook-" <> $thisPaclet[ "Version" ];
 chatbookServiceCaller // beginDefinition;
 
 chatbookServiceCaller[ ] := Flatten @ {
-    If[ TrueQ @ $InlineChat, "InlineChat", Nothing ],
     If[ TrueQ @ $WorkspaceChat, "WorkspaceChat", Nothing ],
-    If[ TrueQ @ $SidebarChat, "WorkspaceChat", Nothing ],
+    If[ TrueQ @ $SidebarChat, "SidebarChat", Nothing ],
     Replace[ $serviceCaller, Except[ $$serviceCaller ] -> Nothing ]
 };
 
@@ -1256,17 +1262,14 @@ escapePipes[ string_String ] := StringReplace[ string, "|" -> "\\|" ];
 (* ::Subsection::Closed:: *)
 (*chatbookIcon*)
 (*
-    Gets an icon by name.
-    The second argument specifies whether it is returned as a `TemplateBox` or the full expression.
-    For efficiency, only use `False` when a template box cannot be used, i.e. when the stylesheet is not accessible.
+    Gets an icon by name from the "ChatbookExpressions" front end resource.
+    Any arguments after `False` are passed to function resources.
 *)
 chatbookIcon // beginDefinition;
-chatbookIcon[ name_String ] := chatbookIcon[ name, TrueQ @ $inlineChatbookExpressions ];
-chatbookIcon[ name_String, True  ] := chatbookIcon[ name, Lookup[ $chatbookIcons, name ] ];
+chatbookIcon[ name_String ] := chatbookIcon[ name, False ];
 chatbookIcon[ name_String, False ] := Dynamic @ RawBoxes @ FEPrivate`FrontEndResource[ "ChatbookExpressions", name ];
 chatbookIcon[ name_String, False, args__ ] := Dynamic @ RawBoxes @ FEPrivate`FrontEndResource[ "ChatbookExpressions", name ][ args ]; (* Function resources *)
 chatbookIcon[ name_String, False, args__ ] /; $CloudEvaluation := RawBoxes @ FrontEndResource[ "ChatbookExpressions", name ][ args ]; (* CLOUD-25597 *)
-chatbookIcon[ name_String, icon: Except[ _Missing ] ] := icon;
 chatbookIcon // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
@@ -1314,22 +1317,10 @@ inlineTemplateBoxes // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
-(*$chatbookIcons*)
-$chatbookIcons := Enclose[
-    Module[ { file, icons },
-        file = ConfirmBy[ $thisPaclet[ "AssetLocation", "Icons" ], FileExistsQ, "File" ];
-        icons = ConfirmBy[ Developer`ReadWXFFile @ file, AssociationQ, "Icons" ];
-        If[ TrueQ @ $mxFlag, icons, $chatbookIcons = icons ]
-    ],
-    throwInternalFailure[ $chatbookIcons, ## ] &
-];
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsection::Closed:: *)
 (*$templateBoxDisplayFunctions*)
 $templateBoxDisplayFunctions := Enclose[
     Module[ { file, functions },
-        file = ConfirmBy[ $thisPaclet[ "AssetLocation", If[ BoxForm`sufficientVersionQ[ 14.3 ], "DisplayFunctionsDark", "DisplayFunctions" ] ], FileExistsQ, "File" ];
+        file = ConfirmBy[ $thisPaclet[ "AssetLocation", "DisplayFunctions" ], FileExistsQ, "File" ];
         functions = ConfirmBy[ Developer`ReadWXFFile @ file, AssociationQ, "Functions" ];
         If[ TrueQ @ $mxFlag, functions, $templateBoxDisplayFunctions = functions ]
     ],
@@ -1339,17 +1330,7 @@ $templateBoxDisplayFunctions := Enclose[
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
 (*templateBox*)
-$$inlineTemplateBoxName = Alternatives[
-    "ChatCodeBlockButtonPanel",
-    "ChatCodeBlockTemplate",
-    "NotebookAssistant`Sidebar`ChatCodeBlockTemplate"
-];
-
-
 templateBox // beginDefinition;
-
-templateBox[ args_List, name: $$inlineTemplateBoxName ] /; $inlineChatbookExpressions :=
-    inlineChatbookExpressions @ inlineTemplateBox @ TemplateBox[ args, name ];
 
 templateBox[ args_List, name_String ] :=
     TemplateBox[ args, name ];
@@ -1404,24 +1385,64 @@ pacletDataRebuild // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
-(*trStringTemplate*)
-(* Templated strings require the kernel *)
-trStringTemplate // beginDefinition;
-trStringTemplate[ name_? StringQ ] := StringTemplate @ trRaw @ name;
-trStringTemplate // endDefinition;
+(*trTemplate*)
+(* Fills in the slots of a templated text resource, such as "Page `1` of `2`" or "Thought for `time` seconds". Like `tr`,
+   the result is a `Dynamic` that looks up the resource when it's displayed, so it's in the front end's current language.
+   The front end can't fill in slots by itself, so this `Dynamic` is evaluated by the front end's "System" kernel, which
+   is always running, so it needs neither the main kernel nor Chatbook (e.g. when a saved chat is opened). It only uses
+   System functions and has no tracked symbols, so it's evaluated once when displayed.
+   Slots are filled with positional arguments (`1`, `2`, ...) or with the values of an association (`name`). Values can
+   be any expressions, including Dynamic expressions with DynamicModule variables. They're given to the front end as a
+   list of rules, since DynamicModule doesn't localize variables inside an association. *)
+trTemplate // beginDefinition;
+
+trTemplate[ name_? StringQ, as_Association ] :=
+    trTemplate0[ name, KeyValueMap[ ToString @ #1 -> #2 &, as ] ];
+
+trTemplate[ name_? StringQ, args___ ] :=
+    trTemplate0[ name, MapIndexed[ ToString @ First @ #2 -> #1 &, { args } ] ];
+
+trTemplate // endDefinition;
+
+
+trTemplate0 // beginDefinition;
+
+(* The template is split at backticks, so the slot names are at the even positions. The label is saved in notebooks, so
+   it only uses System symbols (the variables are in the Typeset context). Its arguments are the resource name,
+   the slot rules and the template, so it can be matched by these (see Serialization.wl). If the front end doesn't have
+   the resource (e.g. an older Chatbook opening a newer notebook), only the slot values are shown: *)
+$trTemplateFunction = Function[
+    { Typeset`name, Typeset`rules, Typeset`template },
+    Style[
+        If[ StringQ @ Typeset`template,
+            Row @ MapIndexed[
+                If[ EvenQ @ First @ #2, Replace[ #1, Append[ Typeset`rules, _ -> "" ] ], #1 ] &,
+                StringSplit[ Typeset`template, "`", All ]
+            ],
+            Row[ Last /@ Typeset`rules, " " ]
+        ],
+        ShowStringCharacters -> False
+    ]
+];
+
+trTemplate0[ name_String, rules_List ] /; $CloudEvaluation :=
+    $trTemplateFunction[ name, rules, cloudTextResource @ name ];
+
+trTemplate0[ name_String, rules_List ] := With[ { f = $trTemplateFunction },
+    Dynamic[ f[ name, rules, FrontEndResource[ "ChatbookStrings", name ] ], Evaluator -> "System", TrackedSymbols :> { } ]
+];
+
+trTemplate0 // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
-(*trExprTemplate*)
-(* There might be a better way to implement this, but the rationale is we should avoid placing huge
-    expressions or linear syntax within text resource files.
-    The following is compatible with injection into Row or TextData expressions using numbered sequential slots. *)
-trExprTemplate // beginDefinition;
-
-trExprTemplate[ name_? StringQ ] :=
-    TemplateObject @ Splice @ StringSplit[ trRaw @ name, "`" ~~ d: DigitCharacter.. ~~ "`" :> TemplateSlot @ d ];
-
-trExprTemplate // endDefinition;
+(*trPaclet*)
+(* Looks up the English text for `name` in this paclet's own text resources without using a front end. trRaw launches a
+   front end in a headless kernel, which is slow, and that front end resolves text resources from the installed Chatbook
+   paclet, which might not be the one that is loaded: *)
+trPaclet // beginDefinition;
+trPaclet[ name_? StringQ ] := cloudTextResource @ name;
+trPaclet // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
@@ -1544,35 +1565,27 @@ getCloudChatbookExpressions // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
-(*inlineChatbookExpressions*)
-inlineChatbookExpressions // beginDefinition;
-inlineChatbookExpressions[ expr_ ] /; $inlineChatbookExpressions := expr //. $inlineExpressionRules;
-inlineChatbookExpressions[ expr_ ] := expr;
-inlineChatbookExpressions // endDefinition;
+(*cloudShrinkToFit*)
+cloudShrinkToFit[ TemplateBox[ _, s_String, ___ ], size_ ] :=
+    cloudShrinkToFit[ FrontEndResource[ "ChatbookExpressions", s ], size ]
 
+cloudShrinkToFit[ Dynamic[ RawBoxes[ FEPrivate`FrontEndResource[ "ChatbookExpressions", s_String ] ] ], size_ ] := 
+    cloudShrinkToFit[ FrontEndResource[ "ChatbookExpressions", s ], size ]
 
-$inlineChatbookExpressions :=
-    With[ { inline = TrueQ[ $CloudEvaluation && $CloudVersionNumber === "1.70" ] },
-        If[ TrueQ @ $mxFlag, inline, $inlineChatbookExpressions = inline ]
-    ];
+cloudShrinkToFit[ Dynamic[ RawBoxes[ FEPrivate`FrontEndResource[ "ChatbookExpressions", s_String ] ] ], size_ ] := 
+    cloudShrinkToFit[ FrontEndResource[ "ChatbookExpressions", s ], size ]
 
+cloudShrinkToFit[ DynamicBox[ FEPrivate`FrontEndResource[ "ChatbookExpressions", s_String ] ], size_ ] := 
+    cloudShrinkToFit[ FrontEndResource[ "ChatbookExpressions", s ], size ]
 
-$inlineExpressionRules := $inlineExpressionRules =
-    With[ { frontEndResource = FEPrivate`FrontEndResource|FrontEndResource },
-        Dispatch @ {
-            Dynamic[ RawBoxes @ frontEndResource[ "ChatbookExpressions", name_String ], ___ ] :>
-                RuleCondition @ RawBoxes @ cloudChatbookExpression @ name,
+cloudShrinkToFit[ FEPrivate`FrontEndResource[ "ChatbookExpressions", s_String ], size_ ] := 
+    cloudShrinkToFit[ FrontEndResource[ "ChatbookExpressions", s ], size ]
 
-            RawBoxes @ DynamicBox[ frontEndResource[ "ChatbookExpressions", name_String ], ___ ] :>
-                RuleCondition @ RawBoxes @ cloudChatbookExpression @ name,
-
-            DynamicBox[ frontEndResource[ "ChatbookExpressions", name_String ], ___ ] :>
-                RuleCondition @ cloudChatbookExpression @ name,
-
-            frontEndResource[ "ChatbookExpressions", name_String ] :>
-                RuleCondition @ cloudChatbookExpression @ name
-        }
-];
+cloudShrinkToFit[ Graphics[ a___, ImageSize -> _, b___ ], size_ ] := Graphics[ a, ImageSize -> size, b ]
+cloudShrinkToFit[ Graphics[ a___ ], size_ ] := Graphics[ a, ImageSize -> size ]
+cloudShrinkToFit[ GraphicsBox[ a___, ImageSize -> _, b___ ], size_ ] := RawBoxes @ GraphicsBox[ a, ImageSize -> size, b ]
+cloudShrinkToFit[ GraphicsBox[ a___ ], size_ ] := RawBoxes @ GraphicsBox[ a, ImageSize -> size ]
+cloudShrinkToFit[ other_, size_ ] := other
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
@@ -1583,8 +1596,6 @@ $inlineExpressionRules := $inlineExpressionRules =
 (*sufficientVersionQ*)
 sufficientVersionQ // beginDefinition;
 sufficientVersionQ[ version_? NumberQ ] := TrueQ[ $VersionNumber >= version ];
-sufficientVersionQ[ id_String ] := sufficientVersionQ[ id ] = sufficientVersionQ[ id, $versionRequirements[ id ] ];
-sufficientVersionQ[ id_, version_? NumberQ ] := sufficientVersionQ @ version;
 sufficientVersionQ // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
@@ -1592,9 +1603,63 @@ sufficientVersionQ // endDefinition;
 (*insufficientVersionQ*)
 insufficientVersionQ // beginDefinition;
 insufficientVersionQ[ version_? NumberQ ] := TrueQ[ $VersionNumber < version ];
-insufficientVersionQ[ id_String ] := insufficientVersionQ[ id ] = insufficientVersionQ[ id, $versionRequirements[ id ] ];
-insufficientVersionQ[ id_, version_? NumberQ ] := insufficientVersionQ @ version;
 insufficientVersionQ // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*allowExternalLLMConnectivityQ*)
+(* False if LLM requests made through ServiceExecute/LLMServices are blocked by System`$AllowExternalLLMConnectivity
+   (available in 16.0+). This reads only the kernel symbol, so it can be used while building dynamic content without
+   making it depend on front end options: *)
+allowExternalLLMConnectivityQ // beginDefinition;
+allowExternalLLMConnectivityQ[ ] := ! (sufficientVersionQ[ 16.0 ] && System`$AllowExternalLLMConnectivity === False);
+allowExternalLLMConnectivityQ // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*allowInternetQ*)
+(* False if $AllowInternet is False, which blocks every request that the service framework sends (giving messages such
+   as ServiceSubmit::isrv), including requests to a local server such as Ollama. Only the kernel symbol is read, since
+   it's what blocks the requests, and reading the front end's "AllowDownloads" option would be a front end call: *)
+allowInternetQ // beginDefinition;
+allowInternetQ[ ] := $AllowInternet =!= False;
+allowInternetQ // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*llmRequestsAllowedQ*)
+(* True unless LLM requests through the service framework would be blocked by either setting: *)
+llmRequestsAllowedQ // beginDefinition;
+llmRequestsAllowedQ[ ] := allowExternalLLMConnectivityQ[ ] && allowInternetQ[ ];
+llmRequestsAllowedQ // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*llmRequestsBlockedFailure*)
+(* The failure for a chat that is not sent because llmRequestsAllowedQ[ ] is False. It's written to the chat output (in
+   the front end's language) without also issuing a message, since the output already shows it. Its "Action" is the
+   preferences page that has the setting, which clicking the message in the chat output opens (see errorCell): *)
+llmRequestsBlockedFailure // beginDefinition;
+
+llmRequestsBlockedFailure[ ] :=
+    If[ allowExternalLLMConnectivityQ[ ],
+        llmRequestsBlockedFailure[ "InternetDisabled", "ChatbarWolframDisabledInternet" ],
+        llmRequestsBlockedFailure[ "ExternalLLMConnectivityDisabled", "PreferencesContentAIDisabled" ]
+    ];
+
+(* If the front end doesn't have the text resource (e.g. it's using the resources of an older Chatbook), the English
+   text from this paclet is used instead of failing: *)
+llmRequestsBlockedFailure[ tag_String, name_String ] :=
+    Failure[
+        tag,
+        <|
+            "MessageTemplate"   -> Replace[ Quiet @ catchAlways @ trRaw @ name, Except[ _String ] :> trPaclet @ name ],
+            "MessageParameters" -> { },
+            "Action"            -> tag
+        |>
+    ];
+
+llmRequestsBlockedFailure // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
@@ -1644,10 +1709,8 @@ mxInitialize // endDefinition;
 (*Package Footer*)
 addToMXInitialization[
     $debug = False;
-    $chatbookIcons;
     $cloudChatbookExpressions;
     $cloudTextResources;
-    $inlineExpressionRules;
     $releaseID;
     importDependentResourceFunctions[ ];
 ];

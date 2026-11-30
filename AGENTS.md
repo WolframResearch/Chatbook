@@ -7,7 +7,7 @@ This file provides guidance to AI agents (Claude Code, Cursor, etc.) when workin
 Chatbook (`Wolfram/Chatbook`) is a Wolfram Language paclet that adds LLM-powered notebook support to Wolfram. It integrates chat-based AI interactions directly into Wolfram notebooks, with tool use, prompt augmentation, persona management, and sandboxed code evaluation.
 
 - **Language**: Wolfram Language (`.wl` files)
-- **Requires**: Wolfram Engine 14.3+
+- **Requires**: Wolfram Engine 15.0+
 - **Primary Context**: ``Wolfram`Chatbook` ``
 - **License**: MIT
 
@@ -15,7 +15,7 @@ Chatbook (`Wolfram/Chatbook`) is a Wolfram Language paclet that adds LLM-powered
 
 Always use the WolframLanguageContext tool when working with Wolfram Language code to ensure that you are aware of the latest documentation and other Wolfram resources.
 
-When you make changes to paclet source code, you should also write and run tests for the changes you made using the TestReport tool and check your work with the CodeInspector tool.
+When you make nontrivial changes to paclet source code, you should also write and run tests for the changes you made using the TestReport tool and check the updated files (including test files) with the CodeInspector tool. Avoid writing tautological or low-signal tests.
 
 If you need to test changes in the WolframLanguageEvaluator tool, you'll first need to evaluate:
 ```wl
@@ -35,6 +35,22 @@ If a symbol appears to be undefined when you expected otherwise, check to see if
 Names[ "*`nameOfSymbol" ]
 ```
 
+## Performance
+
+Chat responsiveness is a requirement, not an optional optimization. The most sensitive moments are opening the Notebook Assistant and the first chat input in a fresh kernel: that is when users notice delays, and when cold costs (loading resources, building caches, first front end calls) add up. The performance work in #1691–#1736 made the assistant window usable about 1 s after opening instead of 7–10 s, and the first answer token arrive about 5 s sooner; it also removed most of the per-chunk and idle overhead. Don't give these gains back.
+
+- **Only add latency when it's unavoidable.** A change that adds work before the request is sent, for every streamed chunk, after the answer, or to the first chat in a session must be necessary. Its PR must say what it costs, measured cold (first chat after a kernel start) and warm, and why the work can't be avoided, deferred or cached.
+- **Keep work off the first-chat path.** Load resources lazily, or in the assistant's warm-up (`initializeWorkspaceChat` in `ChatModes/UI.wl`, which runs after the input field is usable) instead of when the user sends. Never block the window or its input on the warm-up.
+- **Don't wait for work the answer doesn't need.** Things like chat titles run in the background, not before the first token or while the stop button is showing.
+- **Streaming handlers run for every chunk.** Keep their work proportional to the new text, not to the whole response, and avoid front end calls per chunk.
+- **UI code must stay cheap while idle and on every interaction.**
+  - Give a `Dynamic` an explicit `TrackedSymbols`. With the default, it re-runs whenever a Chatbook global it reads changes, which happens on every Chatbook call.
+  - Don't put animated content (spinners, progress indicators) in a hidden `PaneSelector` default pane; the front end keeps animating it.
+  - Keep typing, hovering and drawing free of kernel round trips, full `CurrentChatSettings` resolutions and scans of every open notebook.
+- **Bound every cache that lives for the session.**
+- **Measure before and after.** Use the `LogChatTiming` entries (`$ChatTimingData`), the `"TimeToFirstToken"` handler argument, and front end runs with the drive-frontend skill: a fresh front end per run, compared against main.
+- **Keep the tests that guard these properties.** Tests such as `NotebookAssistanceWindow.wlt`, `TimeToFirstToken.wlt`, `StreamingDisplay.wlt`, `DynamicSplit.wlt`, `WorkspaceChatInputCell.wlt`, `NotebookFocus.wlt` and `SaveChat.wlt` check them. Don't weaken or delete them to make a change pass.
+
 ## Common Commands
 
 ```shell
@@ -50,12 +66,17 @@ wolframscript -f Scripts/BuildPaclet.wls --check=false --snippets=false --instal
 # Run tests (builds first if needed)
 wolframscript -f Scripts/TestPaclet.wls
 
-# Format/unformat source files
+# Format/unformat notebook files
 wolframscript -f Scripts/FormatFiles.wls
 wolframscript -f Scripts/UnformatFiles.wls
 
 # Check paclet integrity
 wolframscript -f Scripts/CheckPaclet.wls
+
+# Regenerate vector database/snippet download metadata (run after bumping a vector DB or snippet version)
+wolframscript -f Scripts/UpdateDownloadMetadata.wls
+# Check only (no downloads; non-zero exit if out of date). Use -c in Windows PowerShell, which drops "--" arguments.
+wolframscript -f Scripts/UpdateDownloadMetadata.wls --check
 ```
 
 ## Architecture
@@ -78,21 +99,25 @@ PacletInfo.wl defines three kernel extensions loaded in order:
 - **CommonSymbols.wl** — Symbol declarations shared across subpackages
 - **SendChat.wl** — Core chat message sending logic
 - **Serialization.wl** — Chat data serialization/deserialization
-- **Formatting.wl** — LLM response formatting for notebook display
 - **ChatMessages.wl** / **ChatState.wl** — Message history and session state
 - **Settings.wl** — User preferences management; **PreferencesContent.wl** — preferences UI
 - **Sandbox.wl** — Sandboxed Wolfram Language evaluation for LLM-generated code
 - **Storage.wl** — Persistent chat storage; **SearchChats.wl** / **Search.wl** — search
 - **Models.wl** — LLM model definitions and family classification
 - **Prompting.wl** — Base prompt component management and on-demand prompt system
+- **PromptCache.wl** — Prompt cache optimization (the `"PromptCacheOptimization"` setting): turn records that keep messages added to a chat turn (prompt generator results, base prompt hints, notebook context) the same in later requests
 - **Personas.wl** / **PersonaManager.wl** — LLM persona (system prompt) management
+- **Reasoning.wl** — Reasoning summaries and signatures from the Responses API (`"RequestMethod" -> "Responses"`): the `<think type='summary' id='...'>` string representation, stream conversion, and replacing summaries with signatures in outgoing messages
+- **Skills.wl** — Agent skills (`LLMSkill`): `SKILL.md` parsing, the `"Skills"` setting, the skills catalog prompt, and the `ActivateSkill` tool
 - **UI.wl** — Chat UI components; **Actions.wl** — User actions
 - **CreateChatNotebook.wl** / **ConvertChatNotebook.wl** — Notebook creation/conversion
 
 **Subdirectories:**
+- **CellSyntax/** — The syntax that shows cells to an LLM and reads them back (see [cell-syntax.md](docs/cell-syntax.md)): `ExactBodies.wl` (the cell bodies that `CellToString` writes with `"PreserveBoxes"`) and `CellsFromString.wl` (`cellsFromString`, which reads the syntax). `Serialization.wl` loads the two files, which share its ``Wolfram`Chatbook`Serialization`Private` `` context
 - **ChatModes/** — Chat mode extensions (Evaluate, UI, Context, NotebookAssistance, ContentSuggestions)
+- **Formatting/** — LLM response formatting for notebook display (`Formatting.wl` loads the other files, which share its ``Wolfram`Chatbook`Formatting`Private` `` context)
 - **PromptGenerators/** — Prompt augmentation (RelatedDocumentation, WolframAlpha queries, VectorDatabases, NotebookChunking)
-- **Tools/** — LLM tool definitions (WolframLanguageEvaluator, WebSearcher, WebFetcher, DocumentationSearcher, WolframAlpha, NotebookEditor, etc.)
+- **Tools/** — LLM tool definitions (WolframLanguageEvaluator, WebSearcher, WebFetcher, DocumentationSearcher, WolframAlpha, NotebookReader, etc.); the AI Assistant's notebook editing tools are implemented in `Tools/NotebookTools.wl` and registered in `Tools/DefaultToolDefinitions/NotebookTools.wl` (see [notebook-tools.md](docs/notebook-tools.md))
 
 ### Error Handling Pattern
 
@@ -112,7 +137,9 @@ Ten built-in personas in `LLMConfiguration/Personas/`: AgentOne, AgentOneCoder, 
 The Chatbook notebook stylesheet (`FrontEnd/StyleSheets/Chatbook.nb`) is generated programmatically:
 1. Edit style definitions in `Developer/Resources/Styles.wl`
 2. Load `Developer/StylesheetBuilder.wl`
-3. Evaluate `BuildChatbookStylesheet[]`
+3. Evaluate `BuildStylesheets[]`, which builds `Chatbook.nb`, `Wolfram/WorkspaceChat.nb` and `FrontEnd/Assets/Extensions/CoreExtensions.nb` (`BuildChatbookStylesheet[]` only builds `Chatbook.nb`)
+
+UI colors are `LightDarkSwitched` pairs looked up by name with `color["Name"]` (`Source/Chatbook/ColorData.wl`). There is one set of stylesheets and front end resources (in `FrontEnd/`) for both light and dark mode. Front end expression resources (`FrontEnd/TextResources/ChatbookResources.tr`) are built from `Developer/Resources/FrontEndResources` and `Developer/Resources/Icons` with `WriteTextResource[All]` from `Developer/FrontEndResourceBuilder.wl`.
 
 ### Assets
 
@@ -120,6 +147,8 @@ The Chatbook notebook stylesheet (`FrontEnd/StyleSheets/Chatbook.nb`) is generat
 - `Assets/Snippets/Streamable/` — Documentation snippets downloaded during build (not in repo)
 - `Assets/Tokenizers/` — Token counting resources
 - `Assets/AIAssistant/` — AI assistant configurations
+- `Assets/Skills/` — Built-in agent skills (`<name>/SKILL.md` plus supporting files), declared as the `"Skills"` asset in PacletInfo.wl
+- `Assets/CellDiff/` — CellDiff's notebook comparison (a copy of the FE repository's `docs/CellDiff`; keep it in sync), used to show the notebook tools' edits, declared as the `"CellDiff"` asset in PacletInfo.wl
 
 ## Code Conventions
 
@@ -129,14 +158,24 @@ The Chatbook notebook stylesheet (`FrontEnd/StyleSheets/Chatbook.nb`) is generat
 - Pattern variables use `$$` prefix for reusable patterns (e.g., `$$chatInputStyle`, `$$string`)
 - Build scripts use ``Wolfram`PacletCICD` `` for CI/CD utilities
 
-## Testing
+## Code style and review
 
-Tests are in `Tests/` using Wolfram's `VerificationTest` framework. Tests require a FrontEnd (`UsingFrontEnd`) since Chatbook is a notebook-based tool. Test utilities in `Tests/Common.wl` provide `WithTestNotebook`, `CreateTestChatNotebook`, and `CreateChatCells` helpers.
+Code review is the bottleneck, so simple and reviewable beats complete:
+
+- Prefer the smaller design. Do not chase edge cases that are unlikely in practice; note them as a comment instead.
+- After making changes, consider whether it's more complicated than it needs to be. Try to simplify when appropriate.
+- A good PR that gets merged is better than a perfect one that never gets reviewed because it's too large or complex.
+
+## Writing and Running Tests
+
+Use the TestReport MCP tool to run tests.
+
+Always review [testing.md](docs/testing.md) for detailed instructions before modifying or adding tests.
 
 ## CI/CD
 
 GitHub Actions workflows in `.github/workflows/`:
-- **Build.yml** — PR validation: build + test (wolframengine:14.3.0 Docker container)
+- **Build.yml** — PR validation: build + test (wolframengine:15.0.0 Docker container)
 - **Release.yml** — Publish to Wolfram Paclet Repository on push to `release/paclet`
 - **IncrementPacletVersion.yml** — Auto-increments version in PacletInfo.wl on main branch pushes
 
@@ -147,6 +186,8 @@ Developer documentation lives in the `docs/` directory:
 - **[adding-model-support.md](docs/adding-model-support.md)** — Guide for adding support for new LLM models
 - **[model-support-examples/](docs/model-support-examples/)** — Real-world case studies (e.g., GPT 5.4)
 - **[settings/](docs/settings/)** — Complete settings reference with per-group documentation
+- **[notebook-tools.md](docs/notebook-tools.md)** — The AI Assistant's notebook editing tools: the tools, snapshots and the gate, cell ids, evaluation, CellDiff, limits, tests
+- **[cell-syntax.md](docs/cell-syntax.md)** — The syntax that shows cells to an LLM and reads them back: who calls it, guarantees and known gaps, cell tags and exact bodies, `cellsFromString`, what is refused, tests and the corpus measure
 - **[docs-todo.md](docs/docs-todo.md)** — Backlog of documentation still needed
 
 ## Special Considerations
@@ -169,3 +210,11 @@ wolframscript -code 'Print[1 + 1]'
 ```
 
 Both of these will evaluate the code in an entirely separate process.
+
+Note: To print input form from wolframscript, use `Print[ToString[expr, InputForm]]`.
+
+You only need to use this wolframscript fallback if you're certain that your changes will affect the tools, or if the tools stop working as expected. The WolframLanguageEvaluator tool is designed to produce better output for AI than wolframscript.
+
+Setting `$AllowInternet` persists in future sessions. Be sure to set back to `True` if you change it, or only modify it via `Block`.
+
+The `BuildPaclet.wls` script temporarily disables the installed Chatbook paclet. Use `PacletEnable` to restore it if the script was interrupted. Be careful running this script while multiple agents are working on the repo.

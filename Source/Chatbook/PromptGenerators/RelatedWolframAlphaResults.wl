@@ -24,6 +24,7 @@ $instructions       = None;
 $reinterpret        = False;
 $showSteps          = True;
 $includeWLResults  := TrueQ @ toolSelectedQ[ "WolframLanguageEvaluator" ];
+$docsProvided       = False;
 
 $timeouts = <|
     "URLSubmit"   -> 25,
@@ -66,6 +67,7 @@ $$ignoredXMLTag = Alternatives[
     "sources",
     "states",
     "stepbystepcontenttype",
+    "subpodcustomizationdata",
     "userinfoused"
 ];
 (* cSpell: enable *)
@@ -93,18 +95,19 @@ Chatbook::UnhandledWolframAlphaXMLTag = "Unhandled Wolfram Alpha XML tag: ``";
 (*RelatedWolframAlphaResults*)
 RelatedWolframAlphaResults // beginDefinition;
 RelatedWolframAlphaResults // Options = {
-    "AppID"             -> Automatic,
-    "CacheResults"      -> False,
-    "Debug"             -> False,
-    "IncludeWLResults"  -> Automatic,
-    "Instructions"      -> None,
-    "LLMEvaluator"      -> Automatic,
-    "MaxItems"          -> Automatic,
-    "PromptHeader"      -> Automatic,
-    "RandomQueryCount"  -> Automatic,
-    "Reinterpret"       -> False,
-    "RelatedQueryCount" -> Automatic,
-    "SampleQueryCount"  -> Automatic
+    "AppID"                 -> Automatic,
+    "CacheResults"          -> False,
+    "Debug"                 -> False,
+    "DocumentationProvided" -> False, (* Set to True if RelatedDocumentation is also being provided separately *)
+    "IncludeWLResults"      -> Automatic,
+    "Instructions"          -> None,
+    "LLMEvaluator"          -> Automatic,
+    "MaxItems"              -> Automatic,
+    "PromptHeader"          -> Automatic,
+    "RandomQueryCount"      -> Automatic,
+    "Reinterpret"           -> False,
+    "RelatedQueryCount"     -> Automatic,
+    "SampleQueryCount"      -> Automatic
 };
 
 (* ::**************************************************************************************************************:: *)
@@ -159,12 +162,14 @@ RelatedWolframAlphaResults[ prompt_, "Prompt", n_Integer, opts: OptionsPattern[ 
             $generatorLLMConfig = Replace[ OptionValue[ "LLMEvaluator" ], $$unspecified :> $generatorLLMConfig ],
             $usePromptHeader    = Replace[ OptionValue[ "PromptHeader" ], $$unspecified :> $usePromptHeader ],
             $includeWLResults   = Replace[ OptionValue[ "IncludeWLResults" ], $$unspecified :> $includeWLResults ],
+            $docsProvided       = Replace[ OptionValue[ "DocumentationProvided" ], $$unspecified :> $docsProvided ],
             $instructions       = OptionValue[ "Instructions" ],
             $maxItems           = n,
             $sampleQueries      = None,
             $sampleQueryCount   = Replace[ OptionValue[ "SampleQueryCount" ], $$unspecified|None :> 0 ],
             $reinterpret        = Replace[ OptionValue[ "Reinterpret" ], $$unspecified :> $reinterpret ]
         },
+        If[ $docsProvided, $includeWLResults = True ];
         relatedWolframAlphaResultsPrompt[
             ensureChatMessages @ prompt,
             n,
@@ -200,12 +205,14 @@ RelatedWolframAlphaResults[ prompt_, "FullData", n_Integer, opts: OptionsPattern
             $generatorLLMConfig = Replace[ OptionValue[ "LLMEvaluator" ], $$unspecified :> $generatorLLMConfig ],
             $usePromptHeader    = Replace[ OptionValue[ "PromptHeader" ], $$unspecified :> $usePromptHeader ],
             $includeWLResults   = Replace[ OptionValue[ "IncludeWLResults" ], $$unspecified :> $includeWLResults ],
+            $docsProvided       = Replace[ OptionValue[ "DocumentationProvided" ], $$unspecified :> $docsProvided ],
             $instructions       = OptionValue[ "Instructions" ],
             $maxItems           = n,
             $sampleQueries      = None,
             $sampleQueryCount   = Replace[ OptionValue[ "SampleQueryCount" ], $$unspecified|None :> All ],
             $reinterpret        = Replace[ OptionValue[ "Reinterpret" ], $$unspecified :> $reinterpret ]
         },
+        If[ $docsProvided, $includeWLResults = True ];
         relatedWolframAlphaResultsFullData[
             ensureChatMessages @ prompt,
             n,
@@ -237,6 +244,7 @@ Here are some examples of valid Wolfram Alpha queries to give you a sense of wha
 `Examples`
 </examples>
 
+All queries should be written in English.
 Reply with up to `MaxItems` queries each on a separate line and nothing else. \
 Reply with [NONE] if the user's prompt is completely unrelated to anything computational or knowledge-based, \
 e.g. casual conversation.
@@ -251,10 +259,15 @@ Here are some examples of valid Wolfram Alpha queries to give you a sense of wha
 `Examples`
 </examples>
 
+All queries should be written in English.
 Reply with up to `MaxItems` queries each on a separate line and nothing else. \
 Reply with [NONE] if the user's prompt is completely unrelated to anything computational or knowledge-based, \
 e.g. casual conversation.
-Reply with [WL] if the user's prompt would be better answered with Wolfram Language documentation instead.
+Reply with [WL] if the user's prompt would be better answered with Wolfram documentation instead, e.g.
+* asking *how* to do something
+* concerns Wolfram Language functions, syntax, or other programming concepts
+* explicitly asking about Wolfram Language or other Wolfram products
+* looking for examples rather than a concrete answer
 
 `Instructions`" ];
 
@@ -379,10 +392,11 @@ makeMessagePairs // endDefinition;
 (*usingDocumentationQ*)
 usingDocumentationQ // beginDefinition;
 usingDocumentationQ[ ] := usingDocumentationQ @ $ChatHandlerData[ "ChatNotebookSettings", "PromptGenerators" ];
+usingDocumentationQ[ _ ] /; $docsProvided := True;
 usingDocumentationQ[ generators_List ] := AnyTrue[ generators, usingDocumentationQ ];
 usingDocumentationQ[ HoldPattern @ LLMPromptGenerator[ as_, ___ ] ] := usingDocumentationQ @ as;
 usingDocumentationQ[ KeyValuePattern[ "Name" -> name_String ] ] := usingDocumentationQ @ name;
-usingDocumentationQ[ "RelatedDocumentation" ] := True;
+usingDocumentationQ[ "RelatedDocumentation"|"RelatedDocumentationList" ] := True;
 usingDocumentationQ[ _ ] := False;
 usingDocumentationQ // endDefinition;
 
@@ -495,7 +509,7 @@ Here are some additional valid Wolfram|Alpha queries to demonstrate what kinds o
 generateSuggestedQueries // beginDefinition;
 
 generateSuggestedQueries[ prompt_, count_Integer, relatedCount_Integer, randomCount_Integer ] := Enclose[
-    Module[
+    Catch @ Module[
         {
             relevant, all, combined, examples, systemPrompt, systemMessage, messages, transcript, config,
             response, content, confusionScores, confusionScore, queries
@@ -503,9 +517,12 @@ generateSuggestedQueries[ prompt_, count_Integer, relatedCount_Integer, randomCo
 
         relevant = ConfirmMatch[
             Take[ vectorDBSearch[ "WolframAlphaQueries", prompt, "Values" ], UpTo[ relatedCount ] ],
-            { __String },
+            { ___String },
             "RelevantQueries"
         ];
+
+        (* There was nothing to search, or the WolframAlphaQueries database was skipped: *)
+        If[ relevant === { }, $sampleQueries = { }; Throw @ { } ];
 
         all = ConfirmMatch[ $allQueries, { __String }, "AllQueries" ];
 
@@ -739,30 +756,7 @@ makeWolframAlphaURL // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
-(*Wolfram Alpha Private Functions*)
-normalizeWhitespace := normalizeWhitespace = Symbol[ "WolframAlphaClient`Private`customNormalizeWhitespace" ];
-expandData          := expandData          = Symbol[ "WolframAlphaClient`Private`expandData" ];
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsection::Closed:: *)
-(*loadWolframAlphaClient*)
-loadWolframAlphaClient // beginDefinition;
-loadWolframAlphaClient[ ] := loadWolframAlphaClient[ ] = Quiet @ WolframAlpha[ ];
-loadWolframAlphaClient // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Section::Closed:: *)
 (*Direct API Method*)
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsection::Closed:: *)
-(*relatedWolframAlphaResultsContent*)
-relatedWolframAlphaResultsContent // beginDefinition;
-
-relatedWolframAlphaResultsContent[ messages: $$chatMessages, count_, relatedCount_, randomCount_ ] :=
-    relatedWolframAlphaResultsFullData[ messages, count, relatedCount, randomCount ][ "Content" ];
-
-relatedWolframAlphaResultsContent // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
@@ -885,7 +879,8 @@ getWolframAlphaAPIContent0[ queries: { ___String } ] := Enclose[
             waResultID
         ];
 
-        If[ TrueQ @ $cacheResults,
+        (* If the chat was stopped, the wait ended early, so the results might be incomplete: *)
+        If[ TrueQ @ $cacheResults && ! chatStopRequestedQ[ ],
             getWolframAlphaAPIContent0[ queries ] = cleaned,
             cleaned
         ]
@@ -1060,7 +1055,7 @@ getGeoIPRule[ ] :=
                     ], "," ]
         ,
         True,
-        (* I could imagine choosing an external IPv4 address via  
+        (* I could imagine choosing an external IPv4 address via
              "ip" -> SelectFirst[$MachineAddresses, StringFreeQ[#, "::"] && !StringStartsQ[#, "10." | "192.168"]&]
            but I can also imagine that would always be Missing because the router assigns an internal address.
            In this case, the Alpha server can use GeoIP based on the remote IPAddress *)
@@ -1338,6 +1333,11 @@ parsePodContent[ XMLElement[ "mathml", _, xml_ ] ] :=
 
 parsePodContent[ XMLElement[ $$ignoredXMLTag, _, _ ] ] :=
     { };
+
+parsePodContent[ XMLElement[ unhandledTag_String, _, _ ] ] := (
+    If[ TrueQ @ $wolframAlphaDebug, messagePrint[ "UnhandledWolframAlphaXMLTag", unhandledTag ] ];
+    { }
+);
 
 parsePodContent[ _String ] :=
     { };

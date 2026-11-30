@@ -32,6 +32,7 @@ $defaultChatTools0[ "DocumentationSearcher" ] = <|
     toolDefaultData[ "DocumentationSearcher" ],
     "ShortName"          -> "doc_search",
     "Icon"               -> $documentationSearcherIcon,
+    "CallIcon"           -> toolCallIconResource[ "DocumentationSearcher" ],
     "Description"        -> $documentationSearcherDescription,
     "Function"           -> documentationSearch,
     "FormattingFunction" -> documentationSearchFormatter,
@@ -120,6 +121,9 @@ documentationSearchFormatter // endDefinition;
 (*formatDocumentationSearchResults*)
 formatDocumentationSearchResults // beginDefinition;
 
+formatDocumentationSearchResults[ result_String ] /; StringTrim @ result === "" :=
+    result;
+
 formatDocumentationSearchResults[ result_String ] := Enclose[
     Module[ { split },
         split = ConfirmMatch[ StringTrim @ StringSplit[ result, "\n======\n" ], { __String }, "Split" ];
@@ -160,10 +164,12 @@ formatItem // beginDefinition;
 
 formatItem[ link_Hyperlink ] := link;
 
+(* Documentation results are only shown for reference, so \[FreeformPrompt] inputs in them are formatted without
+   making Wolfram|Alpha calls: *)
 formatItem[ text_String ] := Style[
     ReplaceAll[
         ReplaceAll[
-            FormatChatOutput @ text,
+            Block[ { $useFastNLInputFormatting = True }, FormatChatOutput @ text ],
             Cell[
                 BoxData @ TemplateBox[ { cell: Cell[ __, "ChatCode", ___ ], ___ }, "ChatCodeBlockTemplate" | "NotebookAssistant`Sidebar`ChatCodeBlockTemplate", ___ ],
                 "ChatCodeBlock",

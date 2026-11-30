@@ -5,21 +5,21 @@ VerificationTest[
     Needs[ "Wolfram`ChatbookTests`", FileNameJoin @ { DirectoryName[ $TestFileName ], "Common.wl" } ],
     Null,
     SameTest -> MatchQ,
-    TestID   -> "GetDefinitions@@Tests/GenerateLLMConfiguration.wlt:4,1-9,2"
+    TestID   -> "GetDefinitions"
 ]
 
 VerificationTest[
     Needs[ "Wolfram`Chatbook`" ],
     Null,
     SameTest -> MatchQ,
-    TestID   -> "LoadContext@@Tests/GenerateLLMConfiguration.wlt:11,1-16,2"
+    TestID   -> "LoadContext"
 ]
 
 VerificationTest[
     Context @ GenerateLLMConfiguration,
     "Wolfram`Chatbook`",
     SameTest -> MatchQ,
-    TestID   -> "GenerateLLMConfigurationContext@@Tests/GenerateLLMConfiguration.wlt:18,1-23,2"
+    TestID   -> "GenerateLLMConfigurationContext"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -31,7 +31,7 @@ VerificationTest[
     config = Quiet[ GenerateLLMConfiguration[ ], LLMServices`Defaults`Private`LLMFunctions::llmrstrt ],
     HoldPattern @ LLMConfiguration[ _Association? AssociationQ, ___ ],
     SameTest -> MatchQ,
-    TestID   -> "NoArgs@@Tests/GenerateLLMConfiguration.wlt:30,1-35,2"
+    TestID   -> "NoArgs"
 ]
 (* :!CodeAnalysis::EndBlock:: *)
 
@@ -39,21 +39,21 @@ VerificationTest[
     SelectFirst[ config[ "Prompts" ], StringQ ],
     _String? (StringContainsQ[ "Wolfram AI Assistant" ]),
     SameTest -> MatchQ,
-    TestID   -> "NoArgs-Prompt@@Tests/GenerateLLMConfiguration.wlt:38,1-43,2"
+    TestID   -> "NoArgs-Prompt"
 ]
 
 VerificationTest[
     SelectFirst[ GenerateLLMConfiguration[ "NotebookAssistant" ][ "Prompts" ], StringQ ],
     _String? (StringContainsQ[ "Notebook Assistant" ]),
     SameTest -> MatchQ,
-    TestID   -> "Named-Prompt-1@@Tests/GenerateLLMConfiguration.wlt:45,1-50,2"
+    TestID   -> "Named-Prompt-1"
 ]
 
 VerificationTest[
     SelectFirst[ GenerateLLMConfiguration[ "Birdnardo" ][ "Prompts" ], StringQ ],
     _String? (StringContainsQ[ "Birdnardo" ]),
     SameTest -> MatchQ,
-    TestID   -> "Named-Prompt-2@@Tests/GenerateLLMConfiguration.wlt:52,1-57,2"
+    TestID   -> "Named-Prompt-2"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -61,9 +61,16 @@ VerificationTest[
 (*Tools*)
 VerificationTest[
     Sort[ #[ "Data" ][ "CanonicalName" ] & /@ GenerateLLMConfiguration[ "NotebookAssistant" ][ "Tools" ] ],
-    { "CreateNotebook", "DocumentationSearcher", "WebFetcher", "WolframAlpha", "WolframLanguageEvaluator" },
+    {
+        "CreateNotebook",
+        "DocumentationLookup",
+        "DocumentationSearcher",
+        "WebFetcher",
+        "WolframAlpha",
+        "WolframLanguageEvaluator"
+    },
     SameTest -> MatchQ,
-    TestID   -> "Named-Tools@@Tests/GenerateLLMConfiguration.wlt:62,1-67,2"
+    TestID   -> "Named-Tools"
 ]
 
 VerificationTest[
@@ -73,7 +80,7 @@ VerificationTest[
     ],
     { "WebSearcher" },
     SameTest -> MatchQ,
-    TestID   -> "Named-Tools-Filtered@@Tests/GenerateLLMConfiguration.wlt:69,1-77,2"
+    TestID   -> "Named-Tools-Filtered"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -83,22 +90,53 @@ VerificationTest[
     model = GenerateLLMConfiguration[ "NotebookAssistant" ][ "Model" ],
     KeyValuePattern[ "Authentication" -> "LLMKit" ],
     SameTest -> MatchQ,
-    TestID   -> "Model@@Tests/GenerateLLMConfiguration.wlt:82,1-87,2"
+    TestID   -> "Model"
 ]
 
 VerificationTest[
     model[ "Service" ],
-    If[ $VersionNumber >= 14.3, _String? (StringStartsQ[ "LLMKit" ]), _String ],
+    _String? (StringStartsQ[ "LLMKit" ]),
     SameTest -> MatchQ,
-    TestID   -> "Model-Service@@Tests/GenerateLLMConfiguration.wlt:89,1-94,2"
+    TestID   -> "Model-Service"
 ]
 
 VerificationTest[
     model[ "Name" ],
     _String,
     SameTest -> MatchQ,
-    TestID   -> "Model-Name@@Tests/GenerateLLMConfiguration.wlt:96,1-101,2"
+    TestID   -> "Model-Name"
 ]
+
+(* Configurations are used for chat completions requests (e.g. by LLMSynthesize), so their default model is not one
+   that needs the responses endpoint for its tools, even when a chat would use that model. gpt-6.1-sol isn't a
+   preferred LLMKit model yet, so it's added here: *)
+(* :!CodeAnalysis::BeginBlock:: *)
+(* :!CodeAnalysis::Disable::PrivateContextSymbol:: *)
+VerificationTest[
+    Block[
+        {
+            Wolfram`Chatbook`Common`$responsesAPIAvailable = True,
+            Wolfram`Chatbook`Models`Private`$llmKitPreferredModels = <| "Pro" -> { "gpt-6.1-sol", "gpt-5.4" } |>,
+            Wolfram`Chatbook`Common`getLLMKitInfo = Function[
+                <|
+                    "accessLevel"     -> "Pro",
+                    "availableModels" -> {
+                        <| "model" -> "gpt-5.4"    , "type" -> "ChatCompletion" |>,
+                        <| "model" -> "gpt-6.1-sol", "type" -> "ChatCompletion" |>
+                    }
+                |>
+            ]
+        },
+        {
+            Wolfram`Chatbook`Models`Private`defaultLLMKitModelName[ ],
+            GenerateLLMConfiguration[ "NotebookAssistant" ][ "Model" ][ "Name" ]
+        }
+    ],
+    { "gpt-6.1-sol", "gpt-5.4" },
+    SameTest -> MatchQ,
+    TestID   -> "Model-Name-ChatCompletions"
+]
+(* :!CodeAnalysis::EndBlock:: *)
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
@@ -108,5 +146,5 @@ VerificationTest[
     Failure[ "GenerateLLMConfiguration::PersonaNotFound", _ ],
     { GenerateLLMConfiguration::PersonaNotFound },
     SameTest -> MatchQ,
-    TestID   -> "Error-1@@Tests/GenerateLLMConfiguration.wlt:106,1-112,2"
+    TestID   -> "Error-1"
 ]

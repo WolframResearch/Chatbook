@@ -20,12 +20,16 @@ $notebookAssistanceBaseSettings = <|
     "AllowSelectionContext"     -> True,
     "AppName"                   -> "NotebookAssistance",
     "LLMEvaluator"              -> "WolframAIAssistant",
-    "MaxContextTokens"          -> 2^15,
+    "MaxContextTokens"          -> 2^18,
     "MaxToolResponses"          -> 5,
     "Model"                     -> <| "Service" -> "LLMKit", "Name" -> Automatic |>,
-    "PromptGenerators"          -> { "RelatedDocumentation" },
-    "ServiceCaller"             -> "NotebookAssistance",
-    "Tools"                     -> { "NotebookEditor" },
+    "PromptGenerators"          -> { "RelatedDocumentationList" },
+    (* The notebook tools (Tools/NotebookTools.wl) are enabled only where they are supported (their "Enabled"): *)
+    "Tools"                     -> {
+        "NotebookReader",
+        "ListNotebooks", "OpenNotebook", "GetOutline", "ReadCells", "SearchNotebook",
+        "EditInCell", "WriteCells", "CloseNotebook"
+    },
     "ToolOptions"               -> <|
         "WolframLanguageEvaluator" -> <| "AppendURIPrompt" -> True, "Method" -> "Session" |>
     |>
@@ -35,17 +39,10 @@ $notebookAssistanceWorkspaceSettings := <|
     $notebookAssistanceBaseSettings,
     "AutoGenerateTitle"     -> True,
     "AutoSaveConversations" -> True,
-    "ConversationUUID"      -> CreateUUID[ ],
+    "ConversationUUID"      -> createUUID[ ],
     "SetCellDingbat"        -> False,
     "TabbedOutput"          -> False,
     "WorkspaceChat"         -> True
-|>;
-
-$notebookAssistanceInlineSettings := <|
-    $notebookAssistanceBaseSettings,
-    "AutoGenerateTitle"     -> False,
-    "AutoSaveConversations" -> False,
-    "InlineChat"            -> True
 |>;
 
 NotebookAssistanceSidebarSettings // beginDefinition;
@@ -57,18 +54,11 @@ $notebookAssistanceSidebarSettings := <|
     "AllowSelectionContext" -> True,
     "AutoGenerateTitle"     -> True,
     "AutoSaveConversations" -> True,
-    "ConversationUUID"      -> CreateUUID[ ],
+    "ConversationUUID"      -> createUUID[ ],
     "SetCellDingbat"        -> False,
     "TabbedOutput"          -> False,
     "SidebarChat"           -> True
 |>;
-
-$sidebarChatTopLevelOptions := Sequence[
-    TaggingRules        -> <|
-        "ChatNotebookSettings" -> $notebookAssistanceSidebarSettings,
-        "ConversationTitle"    -> ""
-    |>
-];
 
 $workspaceChatNotebookOptions := Sequence[
     DefaultNewCellStyle -> "AutoMoveToChatInputField",
@@ -79,100 +69,20 @@ $workspaceChatNotebookOptions := Sequence[
     |>
 ];
 
-(* TODO: set $serviceCaller from chat settings *)
-
-$$notebookAssistanceMenuItem = "Inline"|"Window"|"ContentSuggestions";
+$$notebookAssistanceMenuItem = "Window"|"ContentSuggestions";
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
 (*EnableNotebookAssistance*)
 EnableNotebookAssistance // beginDefinition;
 
-EnableNotebookAssistance[ ] :=
-    catchMine @ EnableNotebookAssistance @ Automatic;
-
-EnableNotebookAssistance[ Automatic ] := catchMine @
-    If[ $VersionNumber >= 14.1,
-        enableNotebookAssistance @ { "Window", "ContentSuggestions" },
-        enableNotebookAssistance @ { "Window" }
-    ];
-
-EnableNotebookAssistance[ keys: { $$notebookAssistanceMenuItem.. } ] :=
-    catchMine @ enableNotebookAssistance @ DeleteDuplicates @ keys;
-
-EnableNotebookAssistance[ key: $$notebookAssistanceMenuItem ] :=
-    catchMine @ enableNotebookAssistance @ { key };
+(* Menu items were moved into the front end proper for 15.0, so there is nothing left to enable: *)
+EnableNotebookAssistance[ ] := Null;
+EnableNotebookAssistance[ Automatic ] := Null;
+EnableNotebookAssistance[ { $$notebookAssistanceMenuItem.. } ] := Null;
+EnableNotebookAssistance[ $$notebookAssistanceMenuItem ] := Null;
 
 EnableNotebookAssistance // endExportedDefinition;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsection::Closed:: *)
-(*$notebookAssistanceMenuItems*)
-$notebookAssistanceMenuItems = <|
-    "Inline" :> FrontEnd`AddMenuCommands[
-        "OpenHelpLink",
-        {
-            MenuItem[
-                FrontEndResource[ "ChatbookStrings", "MenuItemShowNotebookAssistanceInline" ],
-                FrontEnd`KernelExecute[
-                    Needs[ "Wolfram`Chatbook`" -> None ];
-                    Symbol[ "Wolfram`Chatbook`ShowNotebookAssistance" ][ "Inline" ]
-                ],
-                FrontEnd`MenuEvaluator -> Automatic,
-                FrontEnd`MenuKey[ "'", FrontEnd`Modifiers -> { "Control", "Shift" } ]
-            ]
-        }
-    ],
-
-    "Window" :> FrontEnd`AddMenuCommands[
-        "OpenHelpLink",
-        {
-            MenuItem[
-                FrontEndResource[ "ChatbookStrings", "MenuItemShowNotebookAssistanceWindow" ],
-                FrontEnd`KernelExecute[
-                    Needs[ "Wolfram`Chatbook`" -> None ];
-                    Symbol[ "Wolfram`Chatbook`ShowNotebookAssistance" ][ "Window", "NewChat" -> "Toggle" ]
-                ],
-                FrontEnd`MenuEvaluator -> Automatic,
-                Evaluate[
-                    If[ $OperatingSystem === "MacOSX",
-                        FrontEnd`MenuKey[ "'", FrontEnd`Modifiers -> { "Control" } ],
-                        FrontEnd`MenuKey[ "'", FrontEnd`Modifiers -> { "Command" } ]
-                    ]
-                ]
-            ]
-        }
-    ],
-
-    "ContentSuggestions" :> FrontEnd`AddMenuCommands[
-        "DuplicatePreviousOutput",
-        {
-            MenuItem[
-                FrontEndResource[ "ChatbookStrings", "MenuItemShowContentSuggestions" ],
-                FrontEnd`KernelExecute[
-                    Needs[ "Wolfram`Chatbook`" -> None ];
-                    Symbol[ "Wolfram`Chatbook`ShowContentSuggestions" ][ ]
-                ],
-                FrontEnd`MenuEvaluator -> Automatic,
-                Evaluate[
-                    If[ $OperatingSystem === "MacOSX",
-                        FrontEnd`MenuKey[ "k", FrontEnd`Modifiers -> { "Control" } ],
-                        FrontEnd`MenuKey[ "k", FrontEnd`Modifiers -> { "Command" } ]
-                    ]
-                ],
-                Method -> "Queued"
-            ]
-        }
-    ]
-|>;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsection::Closed:: *)
-(*enableNotebookAssistance*)
-enableNotebookAssistance // beginDefinition;
-enableNotebookAssistance[ k: { $$notebookAssistanceMenuItem.. } ] /; BoxForm`sufficientVersionQ[ 15.0 ] := Null
-enableNotebookAssistance[ k: { $$notebookAssistanceMenuItem.. } ] := FrontEndExecute @ Lookup[ $notebookAssistanceMenuItems, k ];
-enableNotebookAssistance // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
@@ -193,13 +103,13 @@ Chatbook::MissingNotebookAssistanceInput = "No code assistance input defined for
 Chatbook::InvalidExtraInstructions       = "Expected a string or None instead of `1` for ExtraInstructions.";
 
 GeneralUtilities`SetUsage[ ShowNotebookAssistance, "\
-ShowNotebookAssistance[] shows code assistance in a new or existing window.
+ShowNotebookAssistance[] shows code assistance in the sidebar of the currently selected notebook.
 ShowNotebookAssistance[\"type$\"] shows code assistance of the specified type for the currently selected notebook.
 ShowNotebookAssistance[obj$, \"type$\"] shows code assistance of the specified type for the given front end object obj$.
 
-* The value for \"type$\" can be \"Window\", \"Inline\", Automatic, or a string representing a predefined configuration.
-* The value for obj$ can be a NotebookObject or a CellObject.
-* The default value for \"type$\" is \"Window\" when obj$ is a NotebookObject, and \"Inline\" for a CellObject.
+* The value for \"type$\" can be \"Sidebar\", \"Window\", Automatic, or a string representing a predefined configuration.
+* The value for obj$ can be a NotebookObject or a CellObject. A CellObject uses its parent notebook.
+* The default value for \"type$\" is \"Sidebar\".
 * ShowNotebookAssistance accepts the following options:
 | EvaluateInput     | False     | Whether to evaluate the initial chat input                                      |
 | ExtraInstructions | None      | Additional instructions to include in the system prompt for the LLM             |
@@ -207,7 +117,6 @@ ShowNotebookAssistance[obj$, \"type$\"] shows code assistance of the specified t
 | NewChat           | Automatic | Whether to start a new chat                                                     |
 * If EvaluateInput is True, a value must be given for Input or InputName.
 * Specifying NewChat \[Rule] True will clear the existing code assistance chat (if any).
-* The setting for NewChat has no effect for Inline code assistance.
 * Possible values for \"name$\" in Key[\"name$\"] can be found in Keys[$NotebookAssistanceInputs].\
 " ];
 
@@ -215,19 +124,13 @@ ShowNotebookAssistance[obj$, \"type$\"] shows code assistance of the specified t
 (* ::Subsection::Closed:: *)
 (*Defaults*)
 
-(* The zero argument form uses "Window" by default pre 15.0, "Sidebar" otherwise: *)
-ShowNotebookAssistance[ opts: OptionsPattern[ ] ] /; BoxForm`sufficientVersionQ[ 15.0 ] :=
-    catchMine @ ShowNotebookAssistance[ "Sidebar" | "SideBar", opts ];
-
+(* The zero argument form uses "Sidebar" by default: *)
 ShowNotebookAssistance[ opts: OptionsPattern[ ] ] :=
-    catchMine @ ShowNotebookAssistance[ "Window", opts ];
+    catchMine @ ShowNotebookAssistance[ "Sidebar", opts ];
 
-(* Uses "Window" if given a NotebookObject: *)
-ShowNotebookAssistance[ nbo_NotebookObject, opts: OptionsPattern[ ] ] /; BoxForm`sufficientVersionQ[ 15.0 ] :=
-    catchMine @ ShowNotebookAssistance[ nbo, "Sidebar" | "SideBar", opts ];
-
+(* Uses "Sidebar" if given a NotebookObject: *)
 ShowNotebookAssistance[ nbo_NotebookObject, opts: OptionsPattern[ ] ] :=
-    catchMine @ ShowNotebookAssistance[ nbo, "Window", opts ];
+    catchMine @ ShowNotebookAssistance[ nbo, "Sidebar", opts ];
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
@@ -289,46 +192,22 @@ ShowNotebookAssistance[ nbo: _NotebookObject|None, "Window"|Automatic, opts: Opt
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
-(*Inline*)
-ShowNotebookAssistance[ "Inline", opts: OptionsPattern[ ] ] :=
-    catchMine @ withChatState @ LogChatTiming @ ShowNotebookAssistance[ InputNotebook[ ], "Inline", opts ];
-
-ShowNotebookAssistance[ nbo_NotebookObject, "Inline", opts: OptionsPattern[ ] ] :=
-    catchMine @ withChatState @ withExtraInstructions[
-        OptionValue[ "ExtraInstructions" ],
-        showNotebookAssistanceInline[
-            nbo,
-            LogChatTiming @ validateOptionInput @ OptionValue[ "Input" ],
-            OptionValue[ "EvaluateInput" ],
-            OptionValue[ "ChatNotebookSettings" ]
-        ]
-    ];
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsection::Closed:: *)
 (*From CellObjects*)
 
-(* A CellObject uses "Inline" by default: *)
-ShowNotebookAssistance[ cell_CellObject, opts: OptionsPattern[ ] ] :=
-    catchMine @ ShowNotebookAssistance[ cell, "Inline", opts ];
-
-(* If given a CellObject, move selection to the cell, then use "Inline" on the parent notebook: *)
-ShowNotebookAssistance[ cell0_CellObject, "Inline"|Automatic, opts: OptionsPattern[ ] ] := catchMine @ Enclose[
-    withChatState @ Module[ { cell, nbo },
-        (* Use the top-level parent in case cell0 is an attached or inline cell: *)
-        cell = ConfirmMatch[ topParentCell @ cell0, _CellObject, "Cell" ];
+(* A CellObject uses the default type of its parent notebook: *)
+ShowNotebookAssistance[ cell_CellObject, opts: OptionsPattern[ ] ] := catchMine @ Enclose[
+    withChatState @ Module[ { nbo },
         nbo = ConfirmMatch[ parentNotebook @ cell, _NotebookObject, "Notebook" ];
-        SelectionMove[ cell, All, Cell ];
-        ShowNotebookAssistance[ nbo, "Inline", opts ]
+        ShowNotebookAssistance[ nbo, opts ]
     ],
     throwInternalFailure
 ];
 
-(* If given a CellObject, use "Window" on the parent notebook: *)
-ShowNotebookAssistance[ cell_CellObject, "Window", opts: OptionsPattern[ ] ] := catchMine @ Enclose[
+(* If given a CellObject and a type, use that type on the parent notebook: *)
+ShowNotebookAssistance[ cell_CellObject, type: "Sidebar"|"SideBar"|"Window"|Automatic, opts: OptionsPattern[ ] ] := catchMine @ Enclose[
     withChatState @ Module[ { nbo },
         nbo = ConfirmMatch[ parentNotebook @ cell, _NotebookObject, "Notebook" ];
-        ShowNotebookAssistance[ nbo, "Window", opts ]
+        ShowNotebookAssistance[ nbo, type, opts ]
     ],
     throwInternalFailure
 ];
@@ -337,14 +216,6 @@ ShowNotebookAssistance[ cell_CellObject, "Window", opts: OptionsPattern[ ] ] := 
 (* ::Subsection::Closed:: *)
 (*Named Aliases*)
 $aliasRules = <|
-    "ErrorMessage" -> <|
-        "DefaultObject" :> EvaluationCell[ ],
-        "Type"          -> "Inline",
-        "Options"       -> <|
-            "Input"         -> Key[ "ErrorMessage" ],
-            "EvaluateInput" -> True
-        |>
-    |>,
     "GettingStarted" -> <|
         "DefaultObject" :> EvaluationNotebook[ ],
         "Type"          -> "Window",
@@ -354,11 +225,6 @@ $aliasRules = <|
             "NewChat"              -> True,
             "ChatNotebookSettings" -> <| "MinimumResponsesToSave" -> 2 |>
         |>
-    |>,
-    "NotebookToolbarInline" -> <|
-        "DefaultObject" :> EvaluationNotebook[ ],
-        "Type"          -> "Inline",
-        "Options"       -> <| |>
     |>,
     "NotebookToolbarWindow" -> <|
         "DefaultObject" :> EvaluationNotebook[ ],
@@ -394,7 +260,7 @@ ShowNotebookAssistance[ alias: $$alias, opts: OptionsPattern[ ] ] := catchMine @
 
 ShowNotebookAssistance[ obj: _CellObject|_NotebookObject, alias: $$alias, opts: OptionsPattern[ ] ] := catchMine @ Enclose[
     Module[ { type, options },
-        type = ConfirmMatch[ $aliasRules[ alias, "Type" ], "Window"|"Inline", "Type" ];
+        type = ConfirmMatch[ $aliasRules[ alias, "Type" ], "Window", "Type" ];
         options = ConfirmBy[ $aliasRules[ alias, "Options" ], AssociationQ, "Options" ];
         ShowNotebookAssistance[ obj, type, opts, Sequence @@ Normal[ options, Association ] ]
     ],
@@ -413,10 +279,10 @@ autoShowNotebookAssistance // beginDefinition;
 
 (* The cell insertion prompt was deprecated in 15.0 but keep this in case we use the prompt in some other interface. *)
 (* SIDEBAR: "Need help getting started?" prompt in the cell insertion bar *)
-autoShowNotebookAssistance[ "CellInsertionPoint", obj0_, opts: OptionsPattern[ ] ] /; sufficientVersionQ[ 15.0 ] := Enclose[
+autoShowNotebookAssistance[ "CellInsertionPoint", obj0_, opts: OptionsPattern[ ] ] := Enclose[
     Catch @ Module[ { nbo, newCell, uuid, sidebarInfo, sidebarCell, cellObject },
         nbo = ConfirmMatch[ EvaluationNotebook[ ], _NotebookObject, "Notebook" ];
-        uuid = ConfirmBy[ CreateUUID[ ], StringQ, "UUID" ];
+        uuid = ConfirmBy[ createUUID[ ], StringQ, "UUID" ];
 
         sidebarInfo = ConfirmMatch[ With[ { nb = nbo }, FE`Evaluate @ FEPrivate`SidebarExtensionInformation[ nb, "NotebookAssistant" ] ], _Association|None, "SidebarInfo" ];
 
@@ -428,7 +294,7 @@ autoShowNotebookAssistance[ "CellInsertionPoint", obj0_, opts: OptionsPattern[ ]
                 "NotebookAssistant`Sidebar`ChatInput",
                 (* If we were writing this CellObject as a top-level cell then we could use ExpressoinUUID to coerce the front end use a pre-specified UUID.
                     However, the side bar is a more complicated Cell within a Cell and in that case the ExpressoinUUID is dropped. *)
-                CellTags -> uuid 
+                CellTags -> uuid
             ];
 
         If[ sidebarInfo === None,
@@ -446,9 +312,9 @@ autoShowNotebookAssistance[ "CellInsertionPoint", obj0_, opts: OptionsPattern[ ]
                 (* sidebar is currently open: do something sensible *)
                 cellObject = appendCellToSidebarChat[ nbo, sidebarCell, newCell, uuid ];
                 ConfirmMatch[ ChatCellEvaluate[ cellObject, nbo ], _ChatObject|Null, "ChatCellEvaluate" ]
-                
+
                 , (* ELSE the sidebar has been opened before, but isn't now, so open it again as a new chat with the helping prompt *)
-                
+
                 FrontEndTokenExecute[ nbo, "SwitchSidebar", <| "PanelID" -> "NotebookAssistant", "PreferredSize" -> $sidebarChatWidth @ nbo |> ];
                 NotebookDelete @ Cells[ nbo, CellStyle -> "AttachedOverlayMenu", AttachedCell -> True ];
                 NotebookDelete /@ Cells[ sidebarCell, CellTags -> "SidebarSourcesDockedCell" | "SidebarChatTitleCell" ];
@@ -458,7 +324,7 @@ autoShowNotebookAssistance[ "CellInsertionPoint", obj0_, opts: OptionsPattern[ ]
                     },
                     If[ ! MissingQ @ scrollablePaneCell, NotebookDelete /@ Cells[ scrollablePaneCell ] ];
                 ];
-                CurrentChatSettings[ sidebarCell, "ConversationUUID" ] = CreateUUID[ ];
+                CurrentChatSettings[ sidebarCell, "ConversationUUID" ] = createUUID[ ];
                 setCurrentValue[ sidebarCell, { TaggingRules, "ConversationTitle" }, "" ];
                 cellObject = appendCellToSidebarChat[ nbo, sidebarCell, newCell, uuid ];
                 ConfirmMatch[ ChatCellEvaluate[ cellObject, nbo ], _ChatObject|Null, "ChatCellEvaluate" ]
@@ -466,22 +332,6 @@ autoShowNotebookAssistance[ "CellInsertionPoint", obj0_, opts: OptionsPattern[ ]
         ];
 
         Null (* so output from this evaluation passes the ConfirmMatch check in ShowNotebookAssistance *)
-    ],
-    throwInternalFailure
-];
-
-autoShowNotebookAssistance[ "CellInsertionPoint", obj0_, opts: OptionsPattern[ ] ] := Enclose[
-    Catch @ Module[ { nbo, cells, obj },
-        nbo = ConfirmMatch[ EvaluationNotebook[ ], _NotebookObject, "Notebook" ];
-        cells = ConfirmMatch[ Cells @ nbo, { ___CellObject }, "Cells" ];
-        obj = ConfirmMatch[ If[ obj0 === Automatic, nbo, obj0 ], _CellObject|_NotebookObject, "Object" ];
-
-        (* It's an empty notebook, so start workspace chat with the getting started prompt: *)
-        If[ cells === { }, Throw @ ShowNotebookAssistance[ obj, "GettingStarted", opts ] ];
-
-        (* Otherwise open an inline chat without initial evaluation: *)
-        SelectionMove[ nbo, Previous, Cell ];
-        ShowNotebookAssistance[ obj, "Inline", opts ]
     ],
     throwInternalFailure
 ];
@@ -538,52 +388,6 @@ validateOptionInput // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
-(*Inline Notebook Assistance*)
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsection::Closed:: *)
-(*showNotebookAssistanceInline*)
-showNotebookAssistanceInline // beginDefinition;
-
-showNotebookAssistanceInline[ nbo_NotebookObject, input_, evaluate_, settings0_Association ] := Enclose[
-    Module[ { settings, attached },
-
-        settings = ConfirmBy[
-            mergeChatSettings @ { $notebookAssistanceInlineSettings, settings0 },
-            AssociationQ,
-            "Settings"
-        ];
-
-        attached = attachInlineChatInput[ nbo, settings ];
-
-        setInlineInputAndEvaluate[ attached, input, evaluate ]
-    ],
-    throwInternalFailure
-];
-
-showNotebookAssistanceInline[ _ ] :=
-    Beep[ "No notebook selected for code assistance." ];
-
-showNotebookAssistanceInline // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsubsection::Closed:: *)
-(*setInlineInputAndEvaluate*)
-setInlineInputAndEvaluate // beginDefinition;
-
-setInlineInputAndEvaluate[ attached_CellObject, input_, evaluate_ ] := (
-    If[ validInputStringQ @ input, $WorkspaceChatInput = input ];
-    If[ TrueQ @ evaluate, evaluateAttachedInlineChat[ ] ];
-    attached
-);
-
-setInlineInputAndEvaluate[ Null, input_, evaluate_ ] :=
-    Null;
-
-setInlineInputAndEvaluate // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Section::Closed:: *)
 (*Sidebar Notebook Assistance*)
 
 (* ::**************************************************************************************************************:: *)
@@ -610,7 +414,7 @@ showNotebookAssistanceSidebar[ nbo_NotebookObject, input_, evaluate_, toggle_, s
         If[ nbo === MessagesNotebook[ ], Return @ Null ]; (* prevent sidebar from opening in messages window *)
 
         sidebarCell = sidebarCellObject @ nbo; (* if the side bar has been opened once before IN ITS CONTAINING NOTEBOOK than this is a CellObject, else $Failed *)
-        
+
         Which[
             FailureQ @ sidebarCell,
                  (* don't do anything else because this is the first time we've opened the sidebar in this notebook *)
@@ -619,7 +423,7 @@ showNotebookAssistanceSidebar[ nbo_NotebookObject, input_, evaluate_, toggle_, s
                 sidebarCell = sidebarCellObject @ nbo;
                 chatInputCell = First[ Cells[ sidebarCell, CellStyle -> "ChatInputField" ], None ];
                 If[ chatInputCell =!= None, FrontEnd`MoveCursorToInputField[ nbo, "AttachedChatInputField", chatInputCell, chatInputCell ] ],
-            
+
             TrueQ @ toggle,
                 If[ TrueQ @ FE`Evaluate @ FEPrivate`SidebarExtensionInformation[ nbo, { "NotebookAssistant", "Active" } ],
                     FrontEndTokenExecute[ nbo, "HideSidebar" ]
@@ -629,17 +433,17 @@ showNotebookAssistanceSidebar[ nbo_NotebookObject, input_, evaluate_, toggle_, s
                     chatInputCell = First[ Cells[ sidebarCell, CellStyle -> "ChatInputField" ], None ];
                     If[ chatInputCell =!= None, FrontEnd`MoveCursorToInputField[ nbo, "AttachedChatInputField", chatInputCell, chatInputCell ] ]
                 ],
-            
+
             (* The sidebar assistant is persistant to a given notebook. *)
             True,
                 FrontEndTokenExecute[ nbo, "SwitchSidebar", <| "PanelID" -> "NotebookAssistant", "PreferredSize" -> $sidebarChatWidth @ nbo |> ];
                 chatInputCell = First[ Cells[ sidebarCell, CellStyle -> "ChatInputField" ], None ];
                 If[ chatInputCell =!= None, FrontEnd`MoveCursorToInputField[ nbo, "AttachedChatInputField", chatInputCell, chatInputCell ] ];
-                
+
                 (* will we ever need to do this with the sidebar chat...? *)
                 If[ TrueQ @ evaluate,
                     MathLink`CallFrontEnd @ FrontEnd`TriggerControlBoxObject @
-                        MathLink`CallFrontEnd @ FrontEnd`BoxReferenceBoxObject @ FE`BoxReference[ nbo, { "SidebarChatInputCellSendButton" }, FE`SearchStart -> sidebarCell, FE`SearchStop -> sidebarCell ] ]
+                        MathLink`CallFrontEnd @ FrontEnd`BoxReferenceBoxObject @ FE`BoxReference[ nbo, { "NASidebarChatInputCellSendButton" }, FE`SearchStart -> sidebarCell, FE`SearchStop -> sidebarCell ] ]
         ]
     ],
     throwInternalFailure
@@ -662,7 +466,7 @@ showNotebookAssistanceWindow[ source_, input_, evaluate_, new_, settings_Associa
     ];
 
 showNotebookAssistanceWindow[ source_NotebookObject, input_, evaluate_, new_ ] := Enclose[
-    Module[ { current, nbo, movedLastChatToSourcesIndicatorQ },
+    Module[ { current, nbo, movedToHistoryQ },
 
         current = ConfirmMatch[
             LogChatTiming @ findCurrentWorkspaceChat[ "NotebookAssistance" ],
@@ -670,9 +474,12 @@ showNotebookAssistanceWindow[ source_NotebookObject, input_, evaluate_, new_ ] :
             "Existing"
         ];
 
-        movedLastChatToSourcesIndicatorQ = MatchQ[ current, _NotebookObject ] && Cells[ current ] =!= {};
+        (* only checked when the window is replaced, since the notice is only shown in a new window: *)
+        movedToHistoryQ = TrueQ @ new && TrueQ @ previousChatSavedQ @ current;
 
         If[ TrueQ @ new,
+            (* keep any unsent text of the input field for the new window: *)
+            If[ MatchQ[ current, _NotebookObject ], saveWorkspaceChatInput @ current ];
             Quiet @ NotebookClose @ current;
             current = Missing[ "NotFound" ]
         ];
@@ -682,41 +489,7 @@ showNotebookAssistanceWindow[ source_NotebookObject, input_, evaluate_, new_ ] :
                   ConfirmMatch[ LogChatTiming @ attachToLeft[ source, current ], _NotebookObject, "Attached" ]
               ];
 
-        If[ movedLastChatToSourcesIndicatorQ && TrueQ @ new,
-            With[ { nbo = nbo },
-                AttachCell[
-                    nbo,
-                    Cell[ BoxData @ ToBoxes @
-                        Framed[
-                            Button[
-                                MouseAppearance[
-                                    Style[
-                                        Row[ { trExprTemplate["WorkspaceToolbarSourcesSubTitleMoved"][ <| "1" -> chatbookIcon[ "WorkspaceToolbarIconHistorySmall", False ] |> ] } ],
-                                        "WorkspaceChatToolbarTitle",
-                                        FontColor  -> LightDarkSwitched[ RGBColor["#898989"], RGBColor["#898989"] ],
-                                        FontFamily -> "Source Sans Pro",
-                                        FontSlant  -> Italic,
-                                        FontWeight -> Plain
-                                    ],
-                                    "LinkHand"
-                                ], (* using LinkHand to indicate the sub-docked cell is clickable *)
-                                toggleOverlayMenu[ nbo, None, "History" ],
-                                Appearance -> "Suppressed"
-                            ],
-                            Alignment    -> { Center, Center },
-                            Background   -> LightDarkSwitched[ RGBColor["#E5E5E5"], RGBColor["#2C2C2C"] ],
-                            FrameMargins -> { { 7, 7 }, { 4, 4 } },
-                            FrameStyle   -> LightDarkSwitched[ RGBColor["#E5E5E5"], RGBColor["#2C2C2C"] ],
-                            ImageMargins -> 0,
-                            ImageSize    -> Scaled[ 1. ]
-                        ],
-                        "AttachedOverlayMenu",
-                        CellTags -> "MovedLastChatToSourcesIndicator"
-                    ],
-                    { Left, Top }, 0, { Left, Top }
-                ]
-            ]
-        ];
+        If[ movedToHistoryQ, writeWorkspaceChatMovedToHistoryDockedCell @ nbo ];
 
         setNotebookAssistanceEvaluator @ nbo;
 
@@ -736,6 +509,8 @@ showNotebookAssistanceWindow[ None, input_, evaluate_, new_ ] := Enclose[
         ];
 
         If[ TrueQ @ new,
+            (* keep any unsent text of the input field for the new window: *)
+            If[ MatchQ[ current, _NotebookObject ], saveWorkspaceChatInput @ current ];
             Quiet @ NotebookClose @ current;
             current = Missing[ "NotFound" ]
         ];
@@ -757,6 +532,23 @@ showNotebookAssistanceWindow // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
+(*previousChatSavedQ*)
+(* Whether the chat of a window that is being replaced is in History, so it's not lost (it isn't saved when
+   AutoSaveConversations is False or it has fewer than MinimumResponsesToSave responses, and "New Chat" gives the window
+   a new ConversationUUID): *)
+previousChatSavedQ // beginDefinition;
+
+previousChatSavedQ[ nbo_NotebookObject ] :=
+    Cells @ nbo =!= { } &&
+        savedChatQ[ CurrentChatSettings[ nbo, "AppName" ], CurrentChatSettings[ nbo, "ConversationUUID" ] ];
+
+previousChatSavedQ[ _Missing ] :=
+    False;
+
+previousChatSavedQ // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
 (*setNotebookAssistanceEvaluator*)
 setNotebookAssistanceEvaluator // beginDefinition;
 
@@ -772,9 +564,16 @@ setNotebookAssistanceEvaluator // endDefinition;
 (*setWindowInputAndEvaluate*)
 setWindowInputAndEvaluate // beginDefinition;
 
-setWindowInputAndEvaluate[ nbo_NotebookObject, input_, evaluate_ ] := (
-    If[ validInputStringQ @ input, $WorkspaceChatInput = input ];
-    If[ TrueQ @ evaluate, ChatbookAction[ "EvaluateWorkspaceChat", nbo, Dynamic @ $WorkspaceChatInput ] ];
+(* Avoid looking up the input cell (a front end call) when there is nothing to set or evaluate: *)
+setWindowInputAndEvaluate[ nbo_NotebookObject, input_, evaluate_ ] :=
+    If[ validInputStringQ @ input || TrueQ @ evaluate,
+        setWindowInputAndEvaluate[ nbo, input, evaluate, workspaceChatInput @ nbo ],
+        nbo
+    ];
+
+setWindowInputAndEvaluate[ nbo_NotebookObject, input_, evaluate_, Dynamic[ chatInput_ ] ] := (
+    If[ validInputStringQ @ input, chatInput = $WorkspaceChatInput = input ];
+    If[ TrueQ @ evaluate, ChatbookAction[ "EvaluateWorkspaceChat", nbo, Dynamic @ chatInput ] ];
     nbo
 );
 
@@ -820,11 +619,8 @@ attachToLeft[ source_NotebookObject, current_NotebookObject ] := Enclose[
             WindowSize    -> { width, Automatic }
         ];
 
-        If[ (* Starting in Mac 14.2, we can make sure the assistant notebook is on right "space". *)
-            And[
-                BoxForm`sufficientVersionQ[14.2],
-                Internal`CachedSystemInformation["FrontEnd", "OperatingSystem"] === "MacOSX"
-            ],
+        If[ (* On Mac, make sure the assistant notebook is on the right "space". *)
+            Internal`CachedSystemInformation["FrontEnd", "OperatingSystem"] === "MacOSX",
             FE`Evaluate @ Evaluate @ FEPrivate`MoveToActiveDesktop @ current
         ];
 
@@ -904,14 +700,6 @@ findCurrentWorkspaceChat[ appName_String, notebooks: { __NotebookObject } ] := E
 
 
 findCurrentWorkspaceChat // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Section::Closed:: *)
-(*CreateWorkspaceChat*)
-CreateWorkspaceChat // beginDefinition;
-CreateWorkspaceChat[ ] := catchMine @ LogChatTiming @ createWorkspaceChat[ ];
-CreateWorkspaceChat[ nbo_NotebookObject ] := catchMine @ LogChatTiming @ createWorkspaceChat @ nbo;
-CreateWorkspaceChat // endExportedDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)

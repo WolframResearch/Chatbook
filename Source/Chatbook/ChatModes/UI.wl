@@ -17,34 +17,24 @@ System`LightDarkSwitched;
 (*Configuration*)
 $inputFieldPaneMargins       = { { 5, 5 }, { 0, 5 } };
 $inputFieldGridMagnification = Inherited;
-$inputFieldOuterBackground   = color @ "NA_ChatInputFieldBackgroundArea";
-$initialInlineChatWidth      = Scaled[ 0.85 ];
-$initialInlineChatHeight     = UpTo[ 300 ];
-$inputFieldBox               = None;
-$inlineChatScrollPosition    = 0.0;
-$lastScrollPosition          = 0.0;
+$inputFieldOuterBackground   = color @ "Blue_EEF9FF_263541";
 $maxHistoryItems             = 20;
-$messageAuthorImagePadding   = { { 0, 0 }, { 0, 6 } };
+$historyNotice               = None; (* shown above the History overlay, e.g. after a chat failed to load *)
 $sidebarScrollPosition;        (* never has a value, uses Unique to create variables per sidebar *)
 
-$inputFieldOptions = Sequence[
-    Alignment  -> { Automatic, Baseline },
-    Appearance -> "Frameless",
-    BaseStyle  -> { "Text", "TextStyleInputField" }, (* second BaseStyle makes contractions, line wrapping, etc. more text like *)
-    BoxID      -> "AttachedChatInputField",
-    ImageSize  -> { Scaled[ 1 ], Automatic }
-];
+(* the docked cells below the window's top stripe (see writeWorkspaceChatSubDockedCell): *)
+$$workspaceChatSubDockedCellTag = "WorkspaceChatTitleDockedCell" | "WorkspaceChatMovedToHistoryDockedCell";
 
 $inputFieldFrameOptions = Sequence[
     Alignment      -> { Automatic, Baseline },
-    Background     -> color @ "NA_ChatInputFieldBackground",
+    Background     -> color @ "Gray100_10",
     FrameMargins   -> { { 7, 3 }, { 3, 3 } },
-    FrameStyle     -> Directive[ AbsoluteThickness[ 1.75 ], color @ "NA_ChatInputFieldFrame" ],
+    FrameStyle     -> Directive[ AbsoluteThickness[ 1.75 ], color @ "Blue_128ED1_7FC7FB" ],
     RoundingRadius -> 8
 ];
 
 $actionMenuItemOptions = Sequence[
-    BaseStyle      -> { FontColor -> color @ "NA_RaftMenuItemFont", FontSize -> 13 },
+    BaseStyle      -> { FontColor -> color @ "Gray20_94", FontSize -> 13 },
     ImageSize      -> Scaled[ 1. ],
     RoundingRadius -> 2
 ];
@@ -62,8 +52,8 @@ mouseDown[
         chatbookIcon[
             "ChatbarChatBubbleMinimizedIcon",
             False,
-            LightDarkSwitched[ RGBColor[ 0.8784313, 0.9490196, 0.9882352 ], RGBColor[ 0.2039215, 0.2823529, 0.345098 ] ],
-            LightDarkSwitched[ RGBColor[ 0.0705882, 0.5568627, 0.8196078 ], RGBColor[ 0.4980392, 0.7803921, 0.9843137 ] ]
+            color @ "Blue_E0F2FC_344858",
+            color @ "Blue_128ED1_7FC7FB"
         ],
         Alignment      -> { Center, Center },
         Background     -> LightDarkSwitched[ GrayLevel[ 1., 0.5 ], GrayLevel[ 0.0980392, 0.5 ] ],
@@ -73,28 +63,28 @@ mouseDown[
         RoundingRadius -> 8
     ],
     Framed[
-        chatbookIcon[ "ChatbarChatBubbleMinimizedIcon", False, color @ "NA_ChatbarMinimizedButtonIconBackground2", color @ "NA_BlueHueButtonIcon" ],
+        chatbookIcon[ "ChatbarChatBubbleMinimizedIcon", False, color @ "Gray100_10", color @ "Blue_128ED1_7FC7FB" ],
         Alignment      -> { Center, Center },
-        Background     -> color @ "NA_ChatbarMinimizedButtonBackgroundHover",
+        Background     -> color @ "Blue_EEF9FF_263541",
         FrameMargins   -> 0,
-        FrameStyle     -> color @ "NA_ChatbarMinimizedButtonFrameHover",
+        FrameStyle     -> color @ "Blue_B1D5E8_607D8F",
         ImageSize      -> { 32, 32 },
         RoundingRadius -> 8
     ],
     Framed[
-        chatbookIcon[ "ChatbarChatBubbleMinimizedIcon", False, color @ "NA_ChatbarMinimizedButtonIconBackground2", color @ "NA_BlueHueButtonIcon" ],
+        chatbookIcon[ "ChatbarChatBubbleMinimizedIcon", False, color @ "Gray100_10", color @ "Blue_128ED1_7FC7FB" ],
         Alignment      -> { Center, Center },
-        Background     -> color @ "NA_ChatbarMinimizedButtonBackgroundPressed",
+        Background     -> color @ "Blue_E0F2FC_344858",
         FrameMargins   -> 0,
-        FrameStyle     -> color @ "NA_ChatbarMinimizedButtonFramePressed",
+        FrameStyle     -> color @ "Blue_75C2EB_669CBD",
         ImageSize      -> { 32, 32 },
         RoundingRadius -> 8
     ]
 ]
 
-blueHueButtonAppearance[ icon_, imageSize_, frameMargins_:0 ] := blueHueButtonAppearance[ { icon, icon, icon }, imageSize, frameMargins ]
+blueHueButtonAppearance[ icon_, imageSize_, frameMargins_:0, hoverTransparentBG_:False ] := blueHueButtonAppearance[ { icon, icon, icon }, imageSize, frameMargins, hoverTransparentBG ]
 
-blueHueButtonAppearance[ { default_, hover_, pressed_ }, imageSize_, frameMargins_:0 ] :=
+blueHueButtonAppearance[ { default_, hover_, pressed_ }, imageSize_, frameMargins_:0, hoverTransparentBG_:False ] :=
 mouseDown[
     Framed[
         default,
@@ -108,18 +98,18 @@ mouseDown[
     Framed[
         hover,
         Alignment      -> { Center, Center },
-        Background     -> color @ "NA_BlueHueButtonBackgroundHover",
+        Background     -> If[ hoverTransparentBG, Transparent, color @ "Gray100_10" ],
         FrameMargins   -> frameMargins,
-        FrameStyle     -> color @ "NA_BlueHueButtonFrameHover",
+        FrameStyle     -> color @ "Blue_B1D5E8_607D8F",
         ImageSize      -> imageSize,
         RoundingRadius -> 4
     ],
     Framed[
         pressed,
         Alignment      -> { Center, Center },
-        Background     -> color @ "NA_BlueHueButtonBackgroundPressed",
+        Background     -> color @ "Blue_D4F0FF_385061",
         FrameMargins   -> frameMargins,
-        FrameStyle     -> color @ "NA_BlueHueButtonFramePressed",
+        FrameStyle     -> color @ "Blue_75C2EB_669CBD",
         ImageSize      -> imageSize,
         RoundingRadius -> 4
     ]
@@ -150,8 +140,8 @@ makeSidebarChatDockedCell[ ] :=
                     Alignment -> { Automatic, Center },
                     Spacings  -> 0.2
                 ],
-                Background   -> color @ "NA_Toolbar",
-                FrameStyle   -> color @ "NA_Toolbar",
+                Background   -> color @ "Blue_EEF9FF_263541",
+                FrameStyle   -> color @ "Blue_EEF9FF_263541",
                 FrameMargins -> { { 2, 0 }, { 0, 1 } },
                 ImageMargins -> 0
             ],
@@ -204,7 +194,7 @@ writeSidebarChatTitleCell[ nbo_NotebookObject, sidebarCell_CellObject, WindowTit
         cellExpr = Join[
             Insert[
                 DeleteCases[
-                    makeWorkspaceChatSubDockedCellExpression[ content, color @ "NA_ToolbarTitleBackground", "SidebarChatTitleCell" ],
+                    makeWorkspaceChatSubDockedCellExpression[ content, color @ "Blue_DDEFF9_2B658F", "SidebarChatTitleCell" ],
                     _[ Magnification, _ ]
                 ],
                 "NotebookAssistant`Sidebar`ChatTitleCell",
@@ -245,15 +235,6 @@ removeSidebarChatSubDockedCell // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
-(*removeSidebarTopCell*)
-removeSidebarTopCell // beginDefinition;
-
-removeSidebarTopCell[ nbo_NotebookObject, sidebarTopCell_CellObject ] := NotebookDelete @ sidebarTopCell;
-
-removeSidebarTopCell // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsection::Closed:: *)
 (*makeSidebarChatScrollingCell*)
 
 makeSidebarChatScrollingCell // beginDefinition;
@@ -266,7 +247,7 @@ Cell[ BoxData @ ToBoxes @
     Pane[
         Grid[
             {
-                { Style[ tr @ "SidebarOverlayAskAnything" , "TextStyling", FontColor -> color @ "NA_OverlayAskAnythingFontColor", FontFamily -> "Source Sans Pro", FontSize -> 19 ] },
+                { Style[ tr @ "SidebarOverlayAskAnything" , "TextStyling", FontColor -> LightDarkSwitched[ GrayLevel[ 0.5373 ], GrayLevel[ 0.651 ] ], FontFamily -> "Source Sans Pro", FontSize -> 19 ] },
                 { chatbookIcon[ "SidebarAskAnythingArrowIcon" , False ] } },
             Alignment -> { Center, Center },
             Spacings  -> { 0, 0 }
@@ -287,7 +268,7 @@ Cell[ BoxData @ ToBoxes @
         Scrollbars -> { False, False }
     ],
     "NotebookAssistant`Sidebar`ScrollingContentCell",
-    Background    -> color @ "NA_NotebookBackground",
+    Background    -> color @ "Gray100_10",
     CellTags      -> "SidebarScrollingContentCell",
     Deletable     -> True, (* this cell can be replaced so override Deletable -> False inherited from the main sidebar cell *)
     Magnification -> Dynamic[ 0.85*AbsoluteCurrentValue[ nbo, Magnification ] ]
@@ -321,7 +302,7 @@ makeSidebarChatScrollingCell[ nbo_NotebookObject, sidebarCell_CellObject, cells:
                     ScrollPosition -> Dynamic @ sym
                 ],
                 "NotebookAssistant`Sidebar`ScrollingContentCell",
-                Background    -> color @ "NA_NotebookBackground",
+                Background    -> color @ "Gray100_10",
                 CellTags      -> "SidebarScrollingContentCell",
                 Deletable     -> True, (* this cell can be replaced so override Deletable -> False inherited from the main sidebar cell *)
                 Magnification -> Dynamic[ 0.85*AbsoluteCurrentValue[ nbo, Magnification ] ],
@@ -340,9 +321,14 @@ makeSidebarChatScrollingCell // endDefinition
 (*removeSidebarScrollingCellContent*)
 removeSidebarScrollingCellContent // beginDefinition;
 
+(* Replace the whole scrolling cell with an empty one instead of deleting its inline cells one by one: the 16.0 front end
+   on Windows crashes on the next click in the sidebar after the inline cells of a chat with a code block were deleted
+   that way. *)
 removeSidebarScrollingCellContent[ nbo_NotebookObject, sidebarCell_CellObject ] := Module[ { scrollablePaneCell },
     scrollablePaneCell = First[ Cells[ sidebarCell, CellTags -> "SidebarScrollingContentCell" ], Missing @ "NoScrollingSidebarCell" ];
-    If[ ! MissingQ @ scrollablePaneCell, NotebookDelete /@ Cells[ scrollablePaneCell ] ]
+    If[ ! MissingQ @ scrollablePaneCell && Cells @ scrollablePaneCell =!= { },
+        NotebookWrite[ scrollablePaneCell, makeSidebarChatScrollingCell[ nbo, sidebarCell, { } ] ]
+    ]
 ];
 
 removeSidebarScrollingCellContent // endDefinition;
@@ -365,7 +351,8 @@ sidebarHistoryButton[ nbo_, sidebarCell_ ] := Button[
         { { 5, 5 }, { 0, 0 } }
     ],
     toggleOverlayMenu[ nbo, sidebarCell, "History" ],
-    Appearance -> "Suppressed"
+    Appearance -> "Suppressed",
+    BoxID      -> "NASidebarHistoryToggle"
 ];
 
 sidebarHistoryButton // endDefinition;
@@ -384,7 +371,8 @@ sidebarSourcesButton[ nbo_, sidebarCell_ ] := Button[
         { { 5, 5 }, { 0, 0 } }
     ],
     toggleOverlayMenu[ nbo, sidebarCell, "Sources" ],
-    Appearance -> "Suppressed"
+    Appearance -> "Suppressed",
+    BoxID      -> "NASidebarSourcesToggle"
 ];
 
 sidebarSourcesButton // endDefinition;
@@ -407,10 +395,11 @@ sidebarNewChatButton[ nbo_, sidebarCell_ ] :=
         NotebookDelete @ Cells[ nbo, CellStyle -> "AttachedOverlayMenu", AttachedCell -> True ];
         removeSidebarScrollingCellContent[ nbo, sidebarCell ];
         removeSidebarChatSubDockedCell[ nbo, sidebarCell ];
-        CurrentChatSettings[ sidebarCell, "ConversationUUID" ] = CreateUUID[ ];
+        CurrentChatSettings[ sidebarCell, "ConversationUUID" ] = createUUID[ ];
         setCurrentValue[ sidebarCell, { TaggingRules, "ConversationTitle" }, "" ]
         ,
         Appearance -> "Suppressed",
+        BoxID      -> "NASidebarNewChat",
         Method     -> "Queued"
     ];
 
@@ -428,48 +417,52 @@ sidebarOpenAsAssistantWindowButton[ nbo_, sidebarCell_ ] := Button[
         toolbarButtonLabel[ "WorkspaceToolbarIconOpenAsChatbook", None, "SidebarToolbarButtonTooltipOpenAsWindowedAssistant" ],
         { 24, 24 }
     ],
-    With[
-        {
-            newNB = ShowNotebookAssistance[ nbo, "Window",
-                "ChatNotebookSettings" -> KeyDrop[ CurrentValue[ sidebarCell, { TaggingRules, "ChatNotebookSettings" } ], "SidebarChat" ] ]
-        },
-        If[ MatchQ[ newNB, _NotebookObject ],
-            SelectionMove[ newNB, Before, Notebook ];
-            NotebookWrite[
-                newNB,
-                ReplaceRepeated[
-                    NotebookRead @ Cells[ First[ Cells[ sidebarCell, CellTags -> "SidebarScrollingContentCell" ], { } ], CellTags -> "SidebarTopCell" ], (* fail gracefully *)
-                    (* so far there's only one TemplateBox that needs to be unconverted *)
-                    {
-                        Cell[ a___, CellTags -> { b___, "SidebarTopCell", c___ }, d___ ] :>
-                            RuleCondition[ Cell[ a, CellTags -> { b, c }, d ], True ],
-                        Cell[ a___, CellTags -> "SidebarTopCell" | { }, b___ ] :>
-                            RuleCondition[ Cell[ a, b ], True ],
-                        Cell[ a_, b___String, c_String /; StringStartsQ[ c, "NotebookAssistant`Sidebar`" ], d___ ] :>
-                            RuleCondition[ Cell[ a, b, StringReplace[ c, StartOfString ~~ "NotebookAssistant`Sidebar`" -> "" ], d ], True ],
-                        TemplateBox[ a_, b_String /; StringStartsQ[ b, "NotebookAssistant`Sidebar`" ], c___ ] :>
-                            RuleCondition[ TemplateBox[ a, StringReplace[ b, StartOfString ~~ "NotebookAssistant`Sidebar`" -> "" ], c ], True ]
-                    }
-                ]
-            ];
-            attachWorkspaceChatInput @ newNB;
-            With[ { chatTitle = CurrentValue[ sidebarCell, { TaggingRules, "ConversationTitle" } ] },
-                If[ chatTitle =!= "",
-                    setCurrentValue[ newNB, { TaggingRules, "ConversationTitle" }, chatTitle ];
-                    writeWorkspaceChatTitleDockedCell[ newNB, WindowTitle ]
-                ]
-            ];
+    Module[ { newNB, cells, chatTitle, settings },
+        cells = ReplaceRepeated[
+            NotebookRead @ Cells[ First[ Cells[ sidebarCell, CellTags -> "SidebarScrollingContentCell" ], { } ], CellTags -> "SidebarTopCell" ], (* fail gracefully *)
+            (* so far there's only one TemplateBox that needs to be unconverted *)
+            {
+                Cell[ a___, CellTags -> { b___, "SidebarTopCell", c___ }, d___ ] :>
+                    RuleCondition[ Cell[ a, CellTags -> { b, c }, d ], True ],
+                Cell[ a___, CellTags -> "SidebarTopCell" | { }, b___ ] :>
+                    RuleCondition[ Cell[ a, b ], True ],
+                Cell[ a_, b___String, c_String /; StringStartsQ[ c, "NotebookAssistant`Sidebar`" ], d___ ] :>
+                    RuleCondition[ Cell[ a, b, StringReplace[ c, StartOfString ~~ "NotebookAssistant`Sidebar`" -> "" ], d ], True ],
+                TemplateBox[ a_, b_String /; StringStartsQ[ b, "NotebookAssistant`Sidebar`" ], c___ ] :>
+                    RuleCondition[ TemplateBox[ a, StringReplace[ b, StartOfString ~~ "NotebookAssistant`Sidebar`" -> "" ], c ], True ]
+            }
+        ];
+        chatTitle = CurrentValue[ sidebarCell, { TaggingRules, "ConversationTitle" } ];
+        (* read before the sidebar gets a new UUID, so the window keeps the conversation's UUID *)
+        settings = KeyDrop[ CurrentValue[ sidebarCell, { TaggingRules, "ChatNotebookSettings" } ], "SidebarChat" ];
 
-            (* remove sidebar and its content *)
-            NotebookDelete @ Cells[ nbo, CellStyle -> "AttachedOverlayMenu", AttachedCell -> True ];
-            removeSidebarScrollingCellContent[ nbo, sidebarCell ];
-            removeSidebarChatSubDockedCell[ nbo, sidebarCell ];
-            CurrentChatSettings[ sidebarCell, "ConversationUUID" ] = CreateUUID[ ];
-            setCurrentValue[ sidebarCell, { TaggingRules, "ConversationTitle" }, "" ];
-            FrontEndTokenExecute[ nbo, "HideSidebar" ];
+        FrontEndTokenExecute[ nbo, "HideSidebar" ]; (* not displaying the sidebar should reduce dynamics *)
+
+        (* remove everything from the closed sidebar *)
+        NotebookDelete @ Cells[ nbo, CellStyle -> "AttachedOverlayMenu", AttachedCell -> True ];
+        removeSidebarScrollingCellContent[ nbo, sidebarCell ];
+        removeSidebarChatSubDockedCell[ nbo, sidebarCell ];
+        CurrentChatSettings[ sidebarCell, "ConversationUUID" ] = createUUID[ ];
+        setCurrentValue[ sidebarCell, { TaggingRules, "ConversationTitle" }, "" ];
+        
+        If[ MatchQ[ cells, { __Cell } ],
+            (* always open a new workspace window, so the conversation isn't merged into one that's already open: *)
+            newNB = ShowNotebookAssistance[ nbo, "Window", "NewChat" -> True, "ChatNotebookSettings" -> settings ];
+            If[ chatTitle =!= "",
+                setCurrentValue[ newNB, { TaggingRules, "ConversationTitle" }, chatTitle ];
+                writeWorkspaceChatTitleDockedCell[ newNB, WindowTitle ]
+            ];
+            SelectionMove[ newNB, After, Notebook ];
+            NotebookWrite[ newNB, cells ];
+            (* reveal the written cells by moving the chat input field to the bottom of the window: *)
+            attachWorkspaceChatInput @ newNB
+            ,
+            (* there is nothing to move, so just show the assistant window: *)
+            ShowNotebookAssistance[ nbo, "Window" ]
         ]
     ],
     Appearance -> "Suppressed",
+    BoxID      -> "NASidebarOpenAsAssistantWindowButton",
     Method     -> "Queued"
 ];
 
@@ -490,7 +483,8 @@ sidebarHideButton[ nbo_ ] := Button[
     ],
     setCurrentValue[ $FrontEndSession, "ShowNotebookAssistant", False ];
     FrontEndTokenExecute[ nbo, "HideSidebar" ],
-    Appearance -> "Suppressed"
+    Appearance -> "Suppressed",
+    BoxID      -> "NASidebarClose"
 ]
 
 sidebarHideButton // endDefinition;
@@ -502,36 +496,70 @@ sidebarChatInputCellSendButton // beginDefinition;
 
 Attributes[ sidebarChatInputCellSendButton ] = { HoldAll };
 
-sidebarChatInputCellSendButton[ fieldContent_, input_, returnKeyDownQ_, chatEvalCell_ ] :=
-PaneSelector[
+sidebarChatInputCellSendButton[ fieldContent_, input_, returnKeyDownQ_, initializedQ_ ] :=
+With[
     {
-        False ->
-            Button[
-                blueHueButtonAppearance[ chatbookIcon[ "SendChatArrow", False, color @ "NA_BlueHueButtonIcon", 13 ], { 24.5, 24.5 } ],
-                If[ ! validInputStringQ @ fieldContent, fieldContent = "", input = fieldContent; fieldContent = ""; returnKeyDownQ = True ],
-                Appearance   -> "Suppressed",
-                BoxID        -> "SidebarChatInputCellSendButton",
-                FrameMargins -> 0,
-                ImageSize    -> Automatic,
-                Method       -> "Preemptive"
-            ],
-        True ->
-            Button[
-                blueHueButtonAppearance[ chatbookIcon[ "StopChatButton", False, 21 ], { 24.5, 24.5 } ],
-                Needs[ "Wolfram`Chatbook`" -> None ];
-                Symbol[ "Wolfram`Chatbook`ChatbookAction" ][ "StopChat" ],
-                Appearance   -> "Suppressed",
-                FrameMargins -> 0,
-                ImageSize    -> Automatic
-            ]
+        sendButton = Button[
+            blueHueButtonAppearance[ chatbookIcon[ "SendChatArrow", False, color @ "Blue_128ED1_7FC7FB", 13 ], { 24.5, 24.5 } ],
+            If[ ! validInputStringQ @ fieldContent, fieldContent = "", input = fieldContent; fieldContent = ""; returnKeyDownQ = True ],
+            Appearance   -> "Suppressed",
+            BoxID        -> "NASidebarChatInputCellSendButton",
+            FrameMargins -> 0,
+            ImageSize    -> Automatic,
+            Method       -> "Preemptive"
+        ]
     },
-    Dynamic[ Wolfram`Chatbook`$ChatEvaluationCell === chatEvalCell ],
-    Alignment        -> { Automatic, Baseline },
-    BaselinePosition -> Baseline,
-    ImageSize        -> Automatic
+    (* The front end evaluates any kernel Dynamic in a DynamicModule with the module's variables, even if it doesn't use
+       them. When the sidebar is first opened from the menu, that can happen before the kernel knows the variables,
+       which printed FE`ExecuteInDynamicModule::novaldu (chatbar-8). So the kernel Dynamic is only shown once the
+       module's Initialization has run; this check runs in the front end: *)
+    PaneSelector[
+        {
+            False -> sendButton,
+            True  -> PaneSelector[
+                {
+                    False -> sendButton,
+                    True ->
+                        Button[
+                            blueHueButtonAppearance[ chatbookIcon[ "StopChatButton", False, 21 ], { 24.5, 24.5 } ],
+                            Needs[ "Wolfram`Chatbook`" -> None ];
+                            Symbol[ "Wolfram`Chatbook`ChatbookAction" ][ "StopChatIn", ParentCell @ EvaluationCell[ ] ],
+                            Appearance   -> "Suppressed",
+                            BoxID        -> "NASidebarChatInputCellStopButton",
+                            FrameMargins -> 0,
+                            ImageSize    -> Automatic
+                        ]
+                },
+                chatEvaluatingInDynamic @ ParentCell @ EvaluationCell[ ],
+                Alignment        -> { Automatic, Baseline },
+                BaselinePosition -> Baseline,
+                ImageSize        -> Automatic
+            ]
+        },
+        Dynamic @ FEPrivate`SameQ[ initializedQ, True ],
+        Alignment        -> { Automatic, Baseline },
+        BaselinePosition -> Baseline,
+        ImageSize        -> Automatic
+    ]
 ];
 
 sidebarChatInputCellSendButton // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*chatEvaluatingInDynamic*)
+chatEvaluatingInDynamic // beginDefinition;
+chatEvaluatingInDynamic // Attributes = { HoldFirst };
+
+(* The send/stop selectors of the assistant window and the sidebar show Stop only for a chat in their own container
+   (robustness-4). TrueQ keeps the value True or False, since the selectors have no default pane, and TrackedSymbols
+   makes it update only when a chat starts or ends: *)
+chatEvaluatingInDynamic[ container_ ] := Dynamic[
+    TrueQ @ chatEvaluatingInQ @ container,
+    TrackedSymbols :> { Wolfram`Chatbook`$ChatEvaluationCell }
+];
+
+chatEvaluatingInDynamic // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
@@ -544,7 +572,8 @@ makeSidebarChatInputCell[ ] := Cell[
         {
             Typeset`chatInputFieldCell, Typeset`chatEvalCell = { }(* don't use None *), Typeset`nbo, Typeset`sidebarCell,
             Typeset`fieldContent = "", Typeset`returnKeyDownQ = False, Typeset`input,
-            Typeset`focusArea = "" (* initialization is synchronous, else we could use a progress indicator here *)
+            Typeset`focusArea = "", (* initialization is synchronous, else we could use a progress indicator here *)
+            Typeset`initializedQ = False
         },
         EventHandler[
             Pane[
@@ -561,7 +590,7 @@ makeSidebarChatInputCell[ ] := Cell[
                                                 ImageSize          -> { Scaled[ 1 ], UpTo[ 100 ] },
                                                 Scrollbars         -> { False, Automatic }
                                             ],
-                                            sidebarChatInputCellSendButton[ Typeset`fieldContent, Typeset`input, Typeset`returnKeyDownQ, Typeset`chatEvalCell ]
+                                            sidebarChatInputCellSendButton[ Typeset`fieldContent, Typeset`input, Typeset`returnKeyDownQ, Typeset`initializedQ ]
                                         } }, Alignment -> { Left, Center }
                                     ],
                                     $inputFieldFrameOptions
@@ -569,11 +598,19 @@ makeSidebarChatInputCell[ ] := Cell[
                                 ,
                                 If[ TrueQ @ Typeset`returnKeyDownQ,
                                     CurrentValue[ Typeset`sidebarCell, { TaggingRules, "CurrentSelections" } ] = FE`Evaluate @ FEPrivate`GetCurrentSelections @ Typeset`nbo;
-                                    clearOverlayMenus @ Typeset`nbo;
+                                    clearSidebarOverlayMenus @ Typeset`nbo;
                                     Typeset`returnKeyDownQ = False;
                                     Needs[ "Wolfram`Chatbook`" -> None ];
                                     If[ Not @ TrueQ @ $workspaceChatInitialized, initializeWorkspaceChat[ ] ];
-                                    evaluateSidebarChat[ Typeset`nbo, Typeset`sidebarCell, Typeset`input, Dynamic @ Typeset`chatEvalCell ]
+                                    (* the input field is given so that the text of a chat that is stopped before
+                                       its response arrives can be put back (#1710) *)
+                                    evaluateSidebarChat[
+                                        Typeset`nbo,
+                                        Typeset`sidebarCell,
+                                        Typeset`input,
+                                        Dynamic @ Typeset`chatEvalCell,
+                                        Dynamic @ Typeset`fieldContent
+                                    ]
                                 ];
                                 (* spooky action at a distance: regenerating a side bar ChatOutput cell *)
                                 If[ cellTaggedQ[ Typeset`chatInputFieldCell, "RegenerateChatOutput" ],
@@ -617,6 +654,7 @@ makeSidebarChatInputCell[ ] := Cell[
             Typeset`chatInputFieldCell = EvaluationCell[ ];
             Typeset`sidebarCell        = ParentCell @ Typeset`chatInputFieldCell;
             Typeset`focusArea          = focusedNotebookDisplay[ Typeset`nbo, Typeset`sidebarCell ];
+            Typeset`initializedQ       = True;
         )
     ],
     "ChatInputField",
@@ -646,7 +684,7 @@ Overlay[
             Boxes,
             Alignment  -> { Automatic, Baseline },
             Appearance -> "Frameless",
-            BaseStyle  -> { "Text", "TextStyleInputField", FontColor -> LightDarkSwitched @ GrayLevel[ 0.2 ], FontSize  -> 13 },
+            BaseStyle  -> { "Text", "TextStyleInputField", FontColor -> color @ "Gray20_Auto", FontSize  -> 13 },
             BoxID      -> "AttachedChatInputField",
             ContinuousAction -> True,
             ImageSize  -> { Scaled[ 1 ], Automatic }
@@ -657,7 +695,7 @@ Overlay[
                     "",
                     Style[ tr[ "ChatbarFieldHint" ],
                         "Text", "TextStyleInputField",
-                        FontColor       -> LightDarkSwitched @ GrayLevel[ 0.74902 ],
+                        FontColor       -> color @ "Gray75_Auto",
                         FontSize        -> 13,
                         LineBreakWithin -> False
                     ]
@@ -696,7 +734,7 @@ Overlay[
             Alignment        -> { Automatic, Baseline },
             Appearance       -> "Frameless",
             BaselinePosition -> Baseline,
-            BaseStyle        -> { "Text", "TextStyleInputField", FontColor -> LightDarkSwitched @ GrayLevel[ 0.2 ], FontSize -> 15, FontSlant -> "Plain" },
+            BaseStyle        -> { "Text", "TextStyleInputField", FontColor -> color @ "Gray20_Auto", FontSize -> 15, FontSlant -> "Plain" },
             BoxID            -> "AttachedChatInputField",
             ContinuousAction -> True,
             ImageSize        -> size,
@@ -708,11 +746,11 @@ Overlay[
                     PaneSelector[
                         {
                             True  -> chatbookIcon[ "ChatbarChatBubbleIcon", False,
-                                LightDarkSwitched[ RGBColor[ 0.878431, 0.949020, 0.988235 ], RGBColor[ 0.203922, 0.282353, 0.345098 ] ],
-                                LightDarkSwitched[ RGBColor[ 0.070588, 0.556863, 0.819608 ], RGBColor[ 0.498039, 0.780392, 0.984314 ] ]
+                                color @ "Blue_E0F2FC_344858",
+                                color @ "Blue_128ED1_7FC7FB"
                             ],
                             False -> chatbookIcon[ "ChatbarChatBubbleIcon", False,
-                                LightDarkSwitched[ GrayLevel[ 0.976471, 0.5 ], GrayLevel[ 0.2, 0.5 ] ],
+                                Transparent,
                                 LightDarkSwitched[ GrayLevel[ 0.537255, 0.5 ], GrayLevel[ 0.650980, 0.5 ] ]
                             ]
                         },
@@ -757,13 +795,17 @@ Button[
         {
             True  ->
                 blueHueButtonAppearance[
-                    chatbookIcon[ "ChatbarSendIcon", False, LightDarkSwitched[ RGBColor[ 0.0705882, 0.5568627, 0.8196078 ], RGBColor[ 0.4980392, 0.7803921, 0.9843137 ] ] ],
-                    { 24, 24 }
+                    chatbookIcon[ "ChatbarSendIcon", False, color @ "Blue_128ED1_7FC7FB" ],
+                    { 24, 24 },
+                    0,
+                    True
                 ],
             False ->
                 blueHueButtonAppearance[
                     chatbookIcon[ "ChatbarSendIcon", False, LightDarkSwitched[ GrayLevel[ 0.6509803, 0.5 ], GrayLevel[ 0.6509803, 0.5 ] ] ],
-                    { 24, 24 }
+                    { 24, 24 },
+                    0,
+                    True
                 ]
         },
         Dynamic @ activeQ,
@@ -775,7 +817,7 @@ Button[
         With[ { input = fieldContent }, fieldContent = ""; chatbarWriteAndEvaluateChatInputCell[ nbo, chatbarCell, input ] ]
     ],
     Appearance   -> "Suppressed",
-    BoxID        -> "SidebarChatInputCellSendButton",
+    BoxID        -> "NAChatbarChatInputCellSendButton",
     FrameMargins -> 0,
     Method       -> "Preemptive"
 ]
@@ -789,7 +831,7 @@ chatbarMinimizeButton // beginDefinition;
 
 Attributes[ chatbarMinimizeButton ] = { HoldAll };
 
-chatbarMinimizeButton[ chatbarCell_, activeQ_ ] :=
+chatbarMinimizeButton[ chatbarCell_, activeQ_, accessLevel_ ] :=
 Button[
     PaneSelector[
         {
@@ -797,10 +839,12 @@ Button[
                 blueHueButtonAppearance[
                     {
                         chatbookIcon[ "HideChatbarIcon", False, LightDarkSwitched[ GrayLevel[ 0.6509803 ], GrayLevel[ 0.6509803 ] ] ],
-                        chatbookIcon[ "HideChatbarIcon", False, LightDarkSwitched[ RGBColor[ 0.0705882, 0.5568627, 0.8196078 ], RGBColor[ 0.4980392, 0.7803921, 0.9843137 ] ] ],
-                        chatbookIcon[ "HideChatbarIcon", False, LightDarkSwitched[ RGBColor[ 0.0705882, 0.5568627, 0.8196078 ], RGBColor[ 0.4980392, 0.7803921, 0.9843137 ] ] ]
+                        chatbookIcon[ "HideChatbarIcon", False, color @ "Blue_128ED1_7FC7FB" ],
+                        chatbookIcon[ "HideChatbarIcon", False, color @ "Blue_128ED1_7FC7FB" ]
                     },
-                    { 15, 15 }
+                    { 15, 15 },
+                    0,
+                    True
                 ],
             False ->
                 Framed[
@@ -816,7 +860,9 @@ Button[
         Dynamic @ activeQ,
         ImageSize -> Automatic
     ],
+    accessLevel = None; (* force chatbar to replace the tier indicator the next time the chatbar is maximized *)
     CurrentValue[ chatbarCell, { TaggingRules, "MinimizedQ" } ] = True;
+    If[ sufficientVersionQ[ 16.0 ], FE`Evaluate @ FEPrivate`SetAttachedCellPosition[ chatbarCell, { Right, Bottom }, 0, { Right, Bottom } ] ];
     CurrentValue[ $FrontEnd, { PrivateFrontEndOptions, "InterfaceSettings", "NotebookAssistant", "Chatbar", "OpenMinimized" } ] = True;
     With[
         { sel = FE`Evaluate @ FEPrivate`GetCurrentSelections @ EvaluationNotebook[ ] },
@@ -828,36 +874,12 @@ Button[
         ]
     ],
     Appearance   -> "Suppressed",
+    BoxID        -> "NAChatbarMinimizeButton",
     ImageMargins -> { { 1, 0 }, { 1, 0 } },
     ImageSize    -> Automatic
 ]
 
 chatbarMinimizeButton // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsubsection::Closed:: *)
-(*menuTick*)
-menuTick[ Dynamic[ val_ ], text_ ] :=
-Row[
-    {
-        Style[
-            Graphics[
-                Line[ { { -0.4, 0.5 }, { 0, 0 }, { 0.8, 1 } } ],
-                AspectRatio      -> Automatic,
-                BaselinePosition -> (Center -> Center),
-                BaseStyle        -> { AbsoluteThickness[ 1.5 ], LightDarkSwitched[ GrayLevel[ 0.35 ], GrayLevel[ 0.892 ] ], JoinForm[ "Round" ], CapForm[ "Round" ] },
-                ImagePadding     -> { { 2, 2 }, { 2, 2 } },
-                ImageSize        -> { 14, 14 }
-            ],
-            ShowContents -> Dynamic @ val
-        ],
-        Spacer[ 3 ],
-        text
-    },
-    StripOnInput -> True
-]
-
-
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
@@ -867,18 +889,20 @@ chatbarOptionsButton // beginDefinition;
 
 Attributes[ chatbarOptionsButton ] = { HoldRest };
 
-chatbarOptionsButton[ nbo_NotebookObject, chatbarCell_, activeQ_ ] :=
+chatbarOptionsButton[ nbo_NotebookObject, chatbarCell_, activeQ_, accessLevel_ ] :=
 Button[
     PaneSelector[
         {
             True ->
                 blueHueButtonAppearance[
                     {
-                        chatbookIcon[ "ChatbarSettingsIcon", False, color @ "NA_BlueHueButtonIconInactive" ],
-                        chatbookIcon[ "ChatbarSettingsIcon", False, color @ "NA_BlueHueButtonIcon" ],
-                        chatbookIcon[ "ChatbarSettingsIcon", False, color @ "NA_BlueHueButtonIcon" ]
+                        chatbookIcon[ "ChatbarSettingsIcon", False, LightDarkSwitched[ GrayLevel[ 0.651 ], GrayLevel[ 0.651 ] ] ],
+                        chatbookIcon[ "ChatbarSettingsIcon", False, color @ "Blue_128ED1_7FC7FB" ],
+                        chatbookIcon[ "ChatbarSettingsIcon", False, color @ "Blue_128ED1_7FC7FB" ]
                     },
-                    { 15, 15 }
+                    { 15, 15 },
+                    0,
+                    True
                 ],
             False ->
                 Framed[
@@ -894,6 +918,7 @@ Button[
         Dynamic @ activeQ,
         ImageSize -> Automatic
     ],
+    accessLevel = "RECALCULATE"; (* force chatbar to recalculate tier indicator; only replaces it if it differs from the cached value *)
     If[ activeQ && Cells[ nbo, AttachedCell -> True, CellStyle -> "NotebookAssistant`Chatbar`Menu" ] === { }, (* only attach once *)
         AttachCell[
            nbo,
@@ -901,7 +926,10 @@ Button[
                 BoxData @ ToBoxes @ chatbarOptionsDisplay @ nbo,
                 "NotebookAssistant`Chatbar`Menu",
                 Evaluator     -> CurrentValue[ chatbarCell, Evaluator ], (* menu evaluator matches the chatbar's evaluator *)
-                Magnification -> Dynamic @ AbsoluteCurrentValue[ $FrontEndSession, { PrivateFrontEndOptions, "InterfaceSettings", "NotebookAssistant", "Chatbar", "Magnification" } ]
+                Magnification -> Dynamic[
+                    AbsoluteCurrentValue[ nbo, Magnification ]*
+                    AbsoluteCurrentValue[ $FrontEndSession, { PrivateFrontEndOptions, "InterfaceSettings", "NotebookAssistant", "Chatbar", "Magnification" } ]
+                ]
             ],
             Sequence @@ $chatbarOptionsAttachment[ ],
             RemovalConditions -> { "MouseClickOutside" }
@@ -910,12 +938,13 @@ Button[
     Appearance       -> "Suppressed",
     DefaultBaseStyle -> { },
     BaseStyle        -> { },
+    BoxID            -> "NAChatbarOptionsButton",
     ImageMargins     -> { { 1, 0 }, { 0, 1 } },
     ImageSize        -> Automatic,
     Method           -> "Preemptive"
 ]
 
-$chatbarOptionsAttachment[ ] := 
+$chatbarOptionsAttachment[ ] :=
     With[ { offset = If[ $OperatingSystem === "MacOSX", { -15., 55. }, { -13., 45. } ] },
         {
             { Right, Bottom },
@@ -938,17 +967,22 @@ $chatbarAccessFailedData :=
         "tier"         -> "",
         "usage"        -> Missing["Unknown"],
         "daysToReset"  -> "\[LongDash]",
+        "upgradeOptions" -> { },
         "upgradeURL"   -> "https://www.wolfram.com",
         "serviceCreditsOptions" -> { }
     |>;
 
 Clear[ chatbarUserData, getUserValue ]
 
-chatbarUserData[ ] := chatbarUserData @ TrueQ @ cloudCredentialsQ[ ]
+chatbarUserData[ ] := chatbarUserData @ cloudCredentialsQ[ ]
 
 chatbarUserData[ False ] := <| "credentialsQ" -> False |>;
 
-chatbarUserData[ True ] := chatbarUserData @ ServiceExecute[ "LLMKit", "RawAccess", ProgressReporting -> False ]
+(* The request would only issue a message if LLM requests are blocked (e.g. ServiceExecute::isrv): *)
+chatbarUserData[ True ] := chatbarUserData @ If[ llmRequestsAllowedQ[ ],
+    ServiceExecute[ "LLMKit", "RawAccess", ProgressReporting -> False ],
+    $Failed
+]
 
 chatbarUserData[ rawAccessData_ ] := $chatbarAccessFailedData /; Or[
     FailureQ[ rawAccessData ],
@@ -961,7 +995,7 @@ chatbarUserData[ rawAccessData_ ] := $chatbarAccessFailedData /; Or[
     If we've made it this far, credentials are present, and rawAccessData is an
     Association with "success" -> True, and "data" is set to an Association.
 *)
-chatbarUserData[ rawAccessData_ ] := 
+chatbarUserData[ rawAccessData_ ] :=
     With[ { assoc = Lookup[ rawAccessData, "data" ] },
         AssociationMap[ getUserValue[ assoc, # ]&, {
             "credentialsQ",
@@ -969,6 +1003,7 @@ chatbarUserData[ rawAccessData_ ] :=
             "tier",
             "usage",
             "daysToReset",
+            "upgradeOptions",
             "upgradeURL",
             "serviceCreditsOptions"
         } ]
@@ -991,10 +1026,10 @@ getUserValue[ assoc_, "tier" ] :=
     ]
 
 getUserValue[ assoc_, "usage" ] :=
-    Module[ { remaining, allotment, used },
-        { remaining, allotment, used } =
+    Module[ { allotment, used },
+        { allotment, used } =
             Replace[
-                Lookup[ assoc, { "remainingCredits", "allotment", "allotmentUsed" } ],
+                Lookup[ assoc, { "allotment", "allotmentUsed" } ],
                 {
                     a_?NumberQ :> a,
                     a_String?DigitQ :> ToExpression[ a ],
@@ -1002,14 +1037,13 @@ getUserValue[ assoc_, "usage" ] :=
                 },
                 { 1 }
             ];
-        If[ remaining <= 0, remaining = 0 ];
         If[ allotment <= 0, allotment = 1 ]; (* avoid division by zero *)
         If[ used <= 0, used = 0 ];
-        
-        Clip[ (used) / (allotment + remaining), { 0, 1 } ]
+
+        Clip[ used / allotment, { 0, 1 } ]
     ]
 
-getUserValue[ assoc_, "daysToReset" ] := 
+getUserValue[ assoc_, "daysToReset" ] :=
     Module[ { date, remaining },
         date = DateObject @ Lookup[ assoc, "resetTimestamp" ];
         If[
@@ -1023,10 +1057,13 @@ getUserValue[ assoc_, "daysToReset" ] :=
         ]
     ]
 
-getUserValue[ assoc_, "upgradeURL" ] := 
+getUserValue[ assoc_, "upgradeOptions" ] :=
+    Lookup[ assoc, "upgradeOptions", { } ]
+
+getUserValue[ assoc_, "upgradeURL" ] :=
     Lookup[ assoc, "upgradeUrl", "https://www.wolfram.com/wolfram-ai-services" ]
 
-getUserValue[ assoc_, "serviceCreditsOptions" ] := 
+getUserValue[ assoc_, "serviceCreditsOptions" ] :=
     Lookup[ assoc, "serviceCreditsOptions", { } ]
 
 
@@ -1038,9 +1075,9 @@ getUserValue[ assoc_, "serviceCreditsOptions" ] :=
 
 $coWidth = 600;
 $coDividerColor = LightDarkSwitched[ GrayLevel[ 0.90 ], GrayLevel[ 0.29 ] ];
-$coBackground = LightDarkSwitched[ GrayLevel[ 1 ] ];
-$coTitleColor = LightDarkSwitched[ RGBColor[ "#333333" ], RGBColor[ "#F5F5F5" ] ];
-$coTitleAccentColor = LightDarkSwitched[ RGBColor[ "#128ED1" ], RGBColor[ "#7FC7FB" ] ];
+$coBackground = color @ "Gray100_10";
+$coTitleColor = color @ "Gray20_94";
+$coTitleAccentColor = color @ "Blue_128ED1_7FC7FB";
 $coBodyColor = LightDarkSwitched[ RGBColor[ "#646464" ], RGBColor[ "#E5E5E5" ] ];
 $coBodyColorHover = LightDarkSwitched[ RGBColor[ "#898989" ], RGBColor[ "#BFBFBF" ] ];
 
@@ -1178,12 +1215,12 @@ chatbarOptionsUser[ userdata_ ] :=
                 Pane[
                     RawBoxes[
                         DynamicBox[ FEPrivate`FrontEndResource[ "FEBitmaps", "GenericUserIcon" ][ # ] ]&[
-                             LightDarkSwitched[ GrayLevel[ 0.2 ], GrayLevel[ 0.960784 ] ]      
+                             color @ "Gray20_94"
                         ]
                     ],
                     BaselinePosition -> Scaled[ 0.15 ],
                     ImageSize        -> Dynamic[ { Automatic, 1.25*CurrentValue[ "FontLineHeight" ] } ],
-                    ImageSizeAction  -> "ShrinkToFit"                    
+                    ImageSizeAction  -> "ShrinkToFit"
                 ],
                 Lookup[ userdata, "username" ],
                 chatbarOptionsArrowDown[ ]
@@ -1192,8 +1229,8 @@ chatbarOptionsUser[ userdata_ ] :=
         {
             tr[ "ChatbarOptionsSignOut" ] :> (
                 (* Sign out and close the attached cell *)
-                FE`Evaluate[ FEPrivate`WolframCloudSignOut[ ] ];
-                NotebookDelete[ EvaluationCell[ ] ]
+                NotebookDelete[ EvaluationCell[ ] ];
+                CloudDisconnect[ ];
             )
         },
         Appearance       -> None,
@@ -1202,11 +1239,11 @@ chatbarOptionsUser[ userdata_ ] :=
     ]
 
 
-chatbarOptionsArrowDown[ ] := 
+chatbarOptionsArrowDown[ ] :=
     Pane[
         RawBoxes[
             DynamicBox[ FEPrivate`FrontEndResource[ "FEBitmaps", "ArrowDownIcon" ][ # ] ]&[
-                LightDarkSwitched[ GrayLevel[ 0.2 ], GrayLevel[ 0.960784 ] ]
+                color @ "Gray20_94"
             ]
         ],
         BaseStyle -> { Magnification -> Inherited * 0.8 },
@@ -1223,19 +1260,19 @@ chatbarOptionsArrowDown[ ] :=
 
 $cutHeight = 26;
 $cutMargin = 2;
-$cutBlue      = LightDarkSwitched[ RGBColor[ "#128ED1" ], RGBColor[ "#7FC7FB" ] ];
+$cutBlue      = color @ "Blue_128ED1_7FC7FB";
 $cutYellow    = LightDarkSwitched[ RGBColor[ "#FFBB45" ], RGBColor[ "#FFBB45" ] ];
 $cutOrange    = LightDarkSwitched[ RGBColor[ "#FF8945" ], RGBColor[ "#FF8945" ] ];
 $cutRed       = LightDarkSwitched[ RGBColor[ "#ED4047" ], RGBColor[ "#FB5351" ] ];
 $cutGreen     = LightDarkSwitched[ RGBColor[ "#00BF22" ], RGBColor[ "#00BF22" ] ];
-$cutBlueHover = LightDarkSwitched[ RGBColor[ "#75C2EB" ], RGBColor[ "#669CBD" ] ]
-$cutGray      = LightDarkSwitched[ GrayLevel[ 0.75 ] ];
-$cutWhite     = LightDarkSwitched[ GrayLevel[ 1 ] ];
+$cutBlueHover = color @ "Blue_75C2EB_669CBD"
+$cutGray      = color @ "Gray75_Auto";
+$cutWhite     = color @ "Gray100_10";
 
 chatbarUsageThermometerBase[ width_, usage_, label_, size_ : Automatic ] :=
     With[
         {
-            color = Which[
+            barColor = Which[
                 usage >= 0.95, $cutRed,
                 usage >= 0.80, $cutOrange,
                 usage >= 0.75, $cutYellow,
@@ -1248,14 +1285,14 @@ chatbarUsageThermometerBase[ width_, usage_, label_, size_ : Automatic ] :=
                     Framed[
                         Graphics[ { },
                             ImageSize    -> { Max[Sign[usage], (width - 2*$cutMargin) * usage], $cutHeight-2*$cutMargin },
-                            Background   -> color,
+                            Background   -> barColor,
                             ImageMargins -> 0
                         ],
                         Background     -> $cutWhite,
                         BaselinePosition -> Center -> Center,
                         ContentPadding -> False,
                         FrameMargins   -> $cutMargin,
-                        FrameStyle     -> color,
+                        FrameStyle     -> barColor,
                         ImageSize      -> { width, $cutHeight },
                         RoundingRadius -> If[size === Small, 2, 1]
                     ],
@@ -1273,11 +1310,11 @@ chatbarUsageThermometerBase[ width_, usage_, label_, size_ : Automatic ] :=
                             ImageMargins   -> { { $cutMargin, 3*$cutMargin-1 } + {-4,4}, { $cutMargin, $cutMargin } + {-1,1} },
                             ImageSize -> {$cutHeight - 2*$cutMargin, $cutHeight - 2*$cutMargin}
                         ],
-                            
+
                         Framed[ label,
                             Background     -> LightDarkSwitched @ GrayLevel[ 1, 0.8 ],
                             BaselinePosition -> Center -> Center,
-                            BaseStyle      -> { FontSize -> 14, FontFamily -> "Source Sans Pro", FontColor -> LightDarkSwitched[ GrayLevel[ 0.2 ] ] },
+                            BaseStyle      -> { FontSize -> 14, FontFamily -> "Source Sans Pro", FontColor -> color @ "Gray20_Auto" },
                             ContentPadding -> False,
                             FrameMargins   -> {{2,2},{3,2}},
                             FrameStyle     -> LightDarkSwitched @ GrayLevel[ 1, 0 ],
@@ -1323,7 +1360,7 @@ chatbarUsageThermometerCap[ width_, label_, ellipsisQ_ : False ] :=
                                 { { 0, 0 }, { width, 0 } },
                                 { { width, $cutHeight }, { 0, $cutHeight } }
                             } ]
-    
+
                         ]
                     },
                     AspectRatio      -> Full,
@@ -1406,7 +1443,7 @@ chatbarWarningStripe[ tier: "Basic" | "Pro", usage_, daysToReset_ ] :=
             { {
                 Pane[ chatbookIcon[ "ChatbarMenuAlert", False ], BaselinePosition -> Scaled[ 0.2 ] ],
                 tr @ "ChatbarOptionsLimit",
-                Style[ StringTemplate[ trRaw @ "ChatbarOptionsLimitReset" ][ daysToReset ], FontColor -> StandardGray ]
+                Style[ trTemplate[ "ChatbarOptionsLimitReset", daysToReset ], FontColor -> StandardGray ]
             } },
             BaseStyle -> { FontColor -> $cutRed }
         ],
@@ -1422,15 +1459,18 @@ chatbarWarningStripe[ tier_, usage_, daysToReset_ ] := Nothing
 
 
 chatbarUpgradeStripe[ userdata_ ] :=
-    chatbarUpgradeStripe[ userdata, ## ]& @@ Lookup[ userdata, { "tier", "usage", "upgradeURL", "serviceCreditsOptions" } ]
+    If[ Lookup[ userdata, "upgradeOptions" ] === { },
+        Nothing,
+        chatbarUpgradeStripe[ userdata, ## ]& @@ Lookup[ userdata, { "tier", "usage", "upgradeURL", "serviceCreditsOptions" } ]
+    ]
 
 chatbarUpgradeStripe[ userdata_, tier: "Basic", usage_, url_, creditsOptions_ ] :=
     MouseAppearance[
         Button[
             Mouseover[
                 Row[ {
-                    StringForm[
-                        FrontEndResource[ "ChatbookStrings", "ChatbarOptionsUpgradeTwoTemplate" ],
+                    trTemplate[
+                        "ChatbarOptionsUpgradeTwoTemplate",
                         Style[ "Pro", FontColor -> $cutBlue, FontWeight -> "DemiBold" ],
                         Style[ "Research", FontColor -> $cutBlue, FontWeight -> "DemiBold" ]
                     ],
@@ -1438,8 +1478,8 @@ chatbarUpgradeStripe[ userdata_, tier: "Basic", usage_, url_, creditsOptions_ ] 
                 }, BaseStyle -> { FontColor -> $coBodyColor } ]
                 ,
                 Row[ {
-                    StringForm[
-                        FrontEndResource[ "ChatbookStrings", "ChatbarOptionsUpgradeTwoTemplate" ],
+                    trTemplate[
+                        "ChatbarOptionsUpgradeTwoTemplate",
                         Style[ "Pro", FontColor -> $cutBlueHover, FontWeight -> "DemiBold" ],
                         Style[ "Research", FontColor -> $cutBlueHover, FontWeight -> "DemiBold" ]
                     ],
@@ -1450,6 +1490,7 @@ chatbarUpgradeStripe[ userdata_, tier: "Basic", usage_, url_, creditsOptions_ ] 
             SystemOpen @ url,
             Appearance       -> None,
             BaseStyle        -> { },
+            BoxID            -> "NAChatbarUpgradeBasicStripe",
             DefaultBaseStyle -> { },
             ImageSize        -> Automatic,
             Tooltip          -> ToBoxes @ url,
@@ -1465,25 +1506,26 @@ chatbarUpgradeStripe[ userdata_, tier: "Pro", usage_, url_, creditsOptions_ ] :=
                 Button[
                     Mouseover[
                         Row[ {
-                            StringForm[
-                                FrontEndResource[ "ChatbookStrings", "ChatbarOptionsUpgradeTemplate" ],
+                            trTemplate[
+                                "ChatbarOptionsUpgradeTemplate",
                                 Style[ "Research", FontColor -> $cutBlue, FontWeight -> "DemiBold" ]
                             ],
                             Style[ "\[ThickSpace]\[RightGuillemet]", FontColor -> $cutBlue, FontWeight -> "DemiBold" ]
                         }, BaseStyle -> { FontColor -> $coBodyColor } ]
                         ,
                         Row[ {
-                            StringForm[
-                                FrontEndResource[ "ChatbookStrings", "ChatbarOptionsUpgradeTemplate" ],
+                            trTemplate[
+                                "ChatbarOptionsUpgradeTemplate",
                                 Style[ "Research", FontColor -> $cutBlueHover, FontWeight -> "DemiBold" ]
                             ],
                             Style[ "\[ThickSpace]\[RightGuillemet]", FontColor -> $cutBlueHover, FontWeight -> "DemiBold" ]
                         }, BaseStyle -> { FontColor -> $coBodyColorHover } ]
-                    
+
                     ],
                     SystemOpen @ url,
                     Appearance       -> None,
                     BaseStyle        -> { },
+                    BoxID            -> "NAChatbarUpgradeProStripe",
                     DefaultBaseStyle -> { },
                     ImageSize        -> Automatic,
                     Tooltip          -> ToBoxes @ url,
@@ -1508,7 +1550,7 @@ chatbarUpgradeStripe[ userdata_, tier: "Research", usage_, url_, creditsOptions_
 chatbarAddServiceCreditsButton[ userdata_, tier_, creditsOptions_ ] :=
     Module[ { creditChoices, amounts, widths },
         (*
-            creditsChoices contains those elements of creditsOptions which 
+            creditsChoices contains those elements of creditsOptions which
             have appropriate settings for "url" and "amount". We also add
             a "width" key below, for thermometer drawing.
         *)
@@ -1516,12 +1558,12 @@ chatbarAddServiceCreditsButton[ userdata_, tier_, creditsOptions_ ] :=
             creditsOptions,
             AssociationQ[ # ] && StringQ[ Lookup[ #, "url" ] ] && NumericQ[ Lookup[ #, "amount" ] ] &
         ];
-        
+
         (* log-rescale the amounts to get widths from 50 to 250 *)
         amounts = Lookup[ creditChoices, "amount" ] // N;
         widths = Rescale[ Log @ amounts, Log @ MinMax @ amounts, If[ tier === "Pro", { 50, 200 }, { 50, 260 } ] ];
         creditChoices = MapThread[ Append[ #1, "width" -> #2 ]&, { creditChoices, widths } ];
-        
+
         If[ creditChoices === { },
             Nothing,
             With[ { creditChoices = creditChoices },
@@ -1538,6 +1580,7 @@ chatbarAddServiceCreditsButton[ userdata_, tier_, creditsOptions_ ] :=
                         RemovalConditions -> { "MouseClickOutside" }
                     ],
                     Appearance       -> None,
+                    BoxID            -> "NAChatbarAddServiceCreditsButton",
                     BaseStyle        -> { },
                     DefaultBaseStyle -> { },
                     ImageSize        -> Automatic
@@ -1550,7 +1593,7 @@ chatbarAddServiceCreditsButton[ userdata_, tier_, creditsOptions_ ] :=
 chatbarAddServiceCreditsThermometer[ "Pro", width_ ] :=
     Grid[
         { {
-            Block[ { $cutRed = LightDarkSwitched[ GrayLevel[ 0.75 ] ] }, chatbarUsageThermometerBase[ 80, 1, "Pro", Small ] ],
+            Block[ { $cutRed = color @ "Gray75_Auto" }, chatbarUsageThermometerBase[ 80, 1, "Pro", Small ] ],
             Block[ { $cutRed = $cutGreen }, chatbarUsageThermometerBase[ width, 1, "+", Small ] ]
         } },
         BaseStyle -> { Magnification -> 0.8 },
@@ -1561,7 +1604,7 @@ chatbarAddServiceCreditsThermometer[ "Pro", width_ ] :=
 chatbarAddServiceCreditsThermometer[ "Research", width_ ] :=
     Grid[
         { {
-            Block[ { $cutRed = LightDarkSwitched[ GrayLevel[ 0.75 ] ] }, chatbarUsageThermometerBase[ 100, 1, "Research", Small ] ],
+            Block[ { $cutRed = color @ "Gray75_Auto" }, chatbarUsageThermometerBase[ 100, 1, "Research", Small ] ],
             Block[ { $cutRed = $cutGreen }, chatbarUsageThermometerBase[ width, 1, "+", Small ] ]
         } },
         BaseStyle -> { Magnification -> 0.8 },
@@ -1574,7 +1617,7 @@ chatbarAddServiceCreditsDisplay[ userdata_, tier: "Pro", creditChoices_ ] :=
         Grid[
             Append[
                 Table[
-                    { 
+                    {
                         Hyperlink[
                             Row[ { Round @ assoc[ "amount" ], " ", tr @ "ChatbarOptionsCredits" } ],
                             assoc[ "url" ]
@@ -1632,30 +1675,31 @@ chatbarAddServiceCreditsDisplay[ userdata_, tier: "Research", creditChoices_ ] :
 (*chatbarStateSetterBar*)
 
 
+chatbarStateSetterBar // beginDefinition;
+
 chatbarStateSetterBar[ nbo_NotebookObject ] :=
-    DynamicModule[ { localSetting },
-        DynamicWrapper[
-            Pane[
-                Grid[
-                    {
-                        Table[
-                            chatbarStateSetter[ nbo, Dynamic @ localSetting, state ],
-                            { state, { "Full", "Minimized", "Off" } }
-                        ]
-                    }
-                ],
-                ImageMargins -> 0
-            ]
-            ,
-            setChatbarState[ nbo, localSetting ]
-            ,
-            Method         -> "Queued",
-            TrackedSymbols :> { localSetting }
-        ],
-        Initialization   :> (localSetting = "Full") (* the only way to open the menu is from a full state *)
+    DynamicModule[ { localSetting = "Full" }, (* the only way to open the menu is from a full state *)
+        Pane[
+            Grid[
+                {
+                    Table[
+                        chatbarStateSetter[ nbo, Dynamic @ localSetting, state ],
+                        { state, { "Full", "Minimized", "Off" } }
+                    ]
+                }
+            ],
+            ImageMargins -> 0
+        ]
     ];
 
-chatbarStateSetter[ nbo_NotebookObject, Dynamic[ localSetting_ ], state_ ] :=
+chatbarStateSetterBar // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*chatbarStateSetter*)
+chatbarStateSetter // beginDefinition;
+
+chatbarStateSetter[ nbo_NotebookObject, Dynamic[ localSetting_ ], state_String ] :=
     Button[
         Pane[
             Column[
@@ -1672,7 +1716,7 @@ chatbarStateSetter[ nbo_NotebookObject, Dynamic[ localSetting_ ], state_ ] :=
                     Grid[
                         { {
                             RadioButton[
-                                Dynamic @ localSetting,
+                                Dynamic[ localSetting, (localSetting = #; setChatbarState[ nbo, # ])& ],
                                 state
                             ],
                             tr[ "ChatbarOptions" <> state ]
@@ -1686,14 +1730,18 @@ chatbarStateSetter[ nbo_NotebookObject, Dynamic[ localSetting_ ], state_ ] :=
                 Spacings         -> 0.7
             ],
             BaselinePosition -> Baseline,
-            ImageMargins     -> 10            
+            ImageMargins     -> 10
         ],
-        localSetting = state,
+        localSetting = state;
+        setChatbarState[ nbo, state ],
         Appearance       -> "Suppressed",
         BaselinePosition -> Baseline,
         BaseStyle        -> { FontSize -> Inherited-1 },
+        BoxID            -> "NAChatbarSetterState" <> state,
         DefaultBaseStyle -> { }
-    ]
+    ];
+
+chatbarStateSetter // endDefinition;
 
 
 setChatbarState[ nbo_NotebookObject, newValue_ ] := With[ { chatbarCell = First[ Cells[ nbo, AttachedCell -> True, CellStyle -> "ChatInputField" ], $Failed ] },
@@ -1702,11 +1750,13 @@ setChatbarState[ nbo_NotebookObject, newValue_ ] := With[ { chatbarCell = First[
             CurrentValue[ nbo, "ShowChatbar" ] = Inherited;
             CurrentValue[ $FrontEnd, "ShowChatbar" ] = True;
             CurrentValue[ chatbarCell, { TaggingRules, "MinimizedQ" } ] = False;
+            If[ sufficientVersionQ[ 16.0 ], FE`Evaluate @ FEPrivate`SetAttachedCellPosition[ chatbarCell, { Center, Bottom }, 0, { Center, Bottom } ] ];
             CurrentValue[ $FrontEnd, { PrivateFrontEndOptions, "InterfaceSettings", "NotebookAssistant", "Chatbar", "OpenMinimized" } ] = False,
         "Minimized",
             CurrentValue[ nbo, "ShowChatbar" ] = Inherited;
             CurrentValue[ $FrontEnd, "ShowChatbar" ] = True;
             CurrentValue[ chatbarCell, { TaggingRules, "MinimizedQ" } ] = True;
+            If[ sufficientVersionQ[ 16.0 ], FE`Evaluate @ FEPrivate`SetAttachedCellPosition[ chatbarCell, { Right, Bottom }, 0, { Right, Bottom } ] ];
             CurrentValue[ $FrontEnd, { PrivateFrontEndOptions, "InterfaceSettings", "NotebookAssistant", "Chatbar", "OpenMinimized" } ] = True,
         "Off",
             CurrentValue[ nbo, "ShowChatbar" ] = Inherited;
@@ -1728,11 +1778,13 @@ Button[
     blueHueButtonAppearance @ "ChatbarMinimized"
     ,
     CurrentValue[ chatbarCell, { TaggingRules, "MinimizedQ" } ] = False;
+    If[ sufficientVersionQ[ 16.0 ], FE`Evaluate @ FEPrivate`SetAttachedCellPosition[ chatbarCell, { Center, Bottom }, 0, { Center, Bottom } ] ];
     CurrentValue[ $FrontEnd, { PrivateFrontEndOptions, "InterfaceSettings", "NotebookAssistant", "Chatbar", "OpenMinimized" } ] = False;
     With[ { n = nbo, c = chatbarCell },
         FE`Evaluate @ FEPrivate`ExpressionEvaluateQueued @ FrontEnd`MoveCursorToInputField[ n, "AttachedChatInputField", c, c ]
     ],
     Appearance -> "Suppressed",
+    BoxID      -> "NAChatbarMaximizeButton",
     ImageSize  -> Automatic
 ]
 
@@ -1751,25 +1803,34 @@ cloudAuthenticatedQ[ ] := ($CloudUserID =!= None)
 
 (* on desktop FE, check if they have credentials stored (what you see in the splash screen)
    note: $Notebooks is True in a cloud kernel! *)
-cloudCredentialsQ[ ] /; $Notebooks && !$CloudEvaluation := CurrentValue[ "WolframCloudConnected" ]
+cloudCredentialsQ[ ] /; $Notebooks && !$CloudEvaluation := TrueQ @ CurrentValue[ "WolframCloudConnected" ]
 (* in a cloud session, check if there is a user ID set *)
 cloudCredentialsQ[ ] /; $CloudEvaluation := cloudAuthenticatedQ[ ]
 (* we can still check this in a standalone kernel because it will get set by LLMKitDialog *)
 cloudCredentialsQ[ ] /; !($Notebooks || $CloudEvaluation) := cloudAuthenticatedQ[ ]
 
-
+(* :!CodeAnalysis::BeginBlock:: *)
+(* :!CodeAnalysis::Disable::DynamicImageSize:: *)
 makeChatbarChatInputCellContent // beginDefinition;
 
 makeChatbarChatInputCellContent[ ] := makeChatbarChatInputCellContent[ EvaluationNotebook[ ], "" ]
 
-makeChatbarChatInputCellContent[ nbo_NotebookObject, initialText_:"" ] :=
-    Style[ Pane[ #, FrameMargins -> { { 13, 13 }, { 13, 0 } } ], Magnification -> Dynamic @
-        AbsoluteCurrentValue[ $FrontEndSession, { PrivateFrontEndOptions, "InterfaceSettings", "NotebookAssistant", "Chatbar", "Magnification" } ]
+(* The Style's Magnification multiplies by the chatbar magnification, so that value must exist before the content is
+   first formatted; the DynamicModule's Initialization runs after that. Without it (a front end's first chatbar, e.g.
+   with new preferences) the factor is Inherited, an invalid Magnification. *)
+makeChatbarChatInputCellContent[ nbo_NotebookObject, initialText_:"" ] := (
+    initializeChatbarSettings[ ];
+    Style[
+        Pane[ #, FrameMargins -> { { 13, 13 }, { 13, 0 } } ],
+        Magnification -> Dynamic[
+            AbsoluteCurrentValue[ nbo, Magnification ]*
+            AbsoluteCurrentValue[ $FrontEndSession, { PrivateFrontEndOptions, "InterfaceSettings", "NotebookAssistant", "Chatbar", "Magnification" } ]
+        ]
     ]& @
     DynamicModule[
         {
             Typeset`initializedQ = False, Typeset`thisCell, Typeset`activeQ = False, Typeset`selectionWithinQ = False,
-            Typeset`fieldContent = initialText, Typeset`state = "Loading", Typeset`WolframAccountInfo = <||>
+            Typeset`fieldContent = initialText, Typeset`state = "Loading", Typeset`WolframAccountInfo = <||>, Typeset`accessLevel = None
         },
         DynamicWrapper[
             PaneSelector[
@@ -1785,7 +1846,7 @@ makeChatbarChatInputCellContent[ nbo_NotebookObject, initialText_:"" ] :=
                                                 "NoInternet"       -> chatbarNoInternet @ Typeset`activeQ,
                                                 "InternetDisabled" -> chatbarDisabledInternet @ Typeset`activeQ,
                                                 "LocalAIOnly"      -> chatbarLocalAIOnly @ Typeset`activeQ,
-                                                "Enabled"          -> chatbarInputFieldEnabled[ { nbo }, Typeset`thisCell, Typeset`fieldContent, Typeset`activeQ, Typeset`selectionWithinQ ],
+                                                "Enabled"          -> chatbarInputFieldEnabled[ { nbo }, Typeset`thisCell, Typeset`fieldContent, Typeset`activeQ, Typeset`selectionWithinQ, Typeset`accessLevel ],
                                                 "SignInPending"    -> chatbarSignInPending @ Typeset`activeQ,
                                                 "SignIn"           -> chatbarSignIn @ Typeset`activeQ
                                             },
@@ -1793,11 +1854,12 @@ makeChatbarChatInputCellContent[ nbo_NotebookObject, initialText_:"" ] :=
                                             ImageSize -> Automatic
                                         ],
                                         Typeset`state = Which[
-                                            Not @ TrueQ @ CurrentValue[ "AllowDownloads" ],
+                                            (* 476792: VPN can make it seem as if internet is not allowed, but it is. So no longer show these states. *)
+                                            (* Not @ TrueQ @ CurrentValue[ "AllowDownloads" ],
                                                 "InternetDisabled",
 
                                             Not @ TrueQ @ CurrentValue[ "InternetConnectionAvailable" ],
-                                                "NoInternet",
+                                                "NoInternet", *)
 
                                             (* be very generous in allowing AI access; only disable chatbar *)
                                             (* if disabled via license *)
@@ -1808,20 +1870,22 @@ makeChatbarChatInputCellContent[ nbo_NotebookObject, initialText_:"" ] :=
                                                 !MemberQ[ #, "LLMSupport" ]&
                                             ],
                                                 "LocalAIOnly",
-                                            
+
                                             MatchQ[ CurrentValue[ "WolframCloudConnected" ], False | "Pending" ],
                                                 "SignIn",
-                                            
+
                                             (* ======= Check ERP for AI access ======= *)
                                             Typeset`WolframAccountInfo = CurrentValue[ "WolframAccountInformation" ];
 
+                                            (*
                                             (* You must be signed in to get account info; given the ordering of this Which we should technically never hit this case *)
                                             Typeset`WolframAccountInfo === <| |>,
-                                                "SignIn",
+                                                "SignIn",*)
 
+                                            (* 477891: for AKs generated internally, they can get stuck on this state, so remove it
                                             (* if key "ServerMetadata" has missing data then the front end is signed in but hasn't really talked to EPR yet *)
                                             KeyExistsQ[ Typeset`WolframAccountInfo, "ServerMetadata" ] && MissingQ @ Lookup[ Typeset`WolframAccountInfo, "ServerMetadata" ],
-                                                "SignInPending",
+                                                "SignInPending",*)
 
                                             (* fall-through to allowing AI unless ERP is explicitly set as "LLMFeaturesPermitted" -> False *)
                                             Lookup[
@@ -1831,7 +1895,7 @@ makeChatbarChatInputCellContent[ nbo_NotebookObject, initialText_:"" ] :=
                                                 # === False&
                                             ],
                                                 "LocalAIOnly",
-                                            
+
                                             (* ======= success ======= *)
                                             True,
                                                 "Enabled"
@@ -1841,8 +1905,8 @@ makeChatbarChatInputCellContent[ nbo_NotebookObject, initialText_:"" ] :=
                                     ,
                                     Grid[
                                         {
-                                            { chatbarMinimizeButton[ Typeset`thisCell, Typeset`activeQ ] },
-                                            { chatbarOptionsButton[ nbo, Typeset`thisCell, Typeset`activeQ ] }
+                                            { chatbarMinimizeButton[ Typeset`thisCell, Typeset`activeQ, Typeset`accessLevel ] },
+                                            { chatbarOptionsButton[ nbo, Typeset`thisCell, Typeset`activeQ, Typeset`accessLevel ] }
                                         },
                                         Alignment -> { Left, Baseline },
                                         Spacings  -> { 0, 0 }
@@ -1864,6 +1928,16 @@ makeChatbarChatInputCellContent[ nbo_NotebookObject, initialText_:"" ] :=
                             FrameMargins   -> { { 2, 3 }, { 2, 2 } },
                             FrameStyle     -> None,
                             ImageMargins   -> 0,
+                            ImageSize      -> If[ insufficientVersionQ[ 16.0 ],
+                                Automatic
+                                ,
+                                Dynamic @ {
+                                    Min[ AbsoluteCurrentValue[ "DefaultWindowSize" ][[1]], AbsoluteCurrentValue[ "ViewSize" ][[1]] ] /
+                                        AbsoluteCurrentValue[ $FrontEndSession, { PrivateFrontEndOptions, "InterfaceSettings", "NotebookAssistant", "Chatbar", "Magnification" } ]
+                                    - 25,
+                                    Automatic
+                                }
+                            ],
                             RoundingRadius -> 11
                         ],
                     True -> chatbarMaximizeButton[ nbo, Typeset`thisCell ]
@@ -1880,31 +1954,45 @@ makeChatbarChatInputCellContent[ nbo_NotebookObject, initialText_:"" ] :=
         Initialization :> If[ !Typeset`initializedQ,
             Typeset`initializedQ = True;
             Typeset`thisCell = EvaluationCell[ ];
-            FE`Evaluate @ {
-                (* auto-instantiate the magnification and minimized state if they don't yet have $FrontEnd values *)
-                FrontEnd`CurrentValue[
-                    FrontEnd`$FrontEnd,
-                    { PrivateFrontEndOptions, "InterfaceSettings", "NotebookAssistant", "Chatbar", "Magnification" },
-                    FEPrivate`Switch[ FEPrivate`$SystemID, "MacOSX-ARM64", 1., "MacOSX-x86-64", 1., _, .75 ]
-                ],
-                FrontEnd`CurrentValue[
-                    FrontEnd`$FrontEnd,
-                    { PrivateFrontEndOptions, "InterfaceSettings", "NotebookAssistant", "Chatbar", "OpenMinimized" },
-                    False
-                ]
-            };
-            setCurrentValue[
-                Typeset`thisCell,
-                { TaggingRules, "MinimizedQ" },
-                TrueQ @ AbsoluteCurrentValue[
-                    $FrontEndSession,
-                    { PrivateFrontEndOptions, "InterfaceSettings", "NotebookAssistant", "Chatbar", "OpenMinimized" }
+            initializeChatbarSettings[ ];
+            With[{ minQ = TrueQ @ AbsoluteCurrentValue[ $FrontEndSession, { PrivateFrontEndOptions, "InterfaceSettings", "NotebookAssistant", "Chatbar", "OpenMinimized" } ] },
+                setCurrentValue[ Typeset`thisCell, { TaggingRules, "MinimizedQ" }, minQ ];
+                If[ sufficientVersionQ[ 16.0 ],
+                    (* FE`Evaluate holds its argument, so the cell object must be inserted: the 16.0 front end fails
+                       with the unevaluated DynamicModule variable and leaves the minimized chatbar centered *)
+                    With[ { cell = Typeset`thisCell, pos = If[ minQ, { Right, Bottom }, { Center, Bottom } ] },
+                        FE`Evaluate @ FEPrivate`SetAttachedCellPosition[ cell, pos, 0, pos ]
+                    ]
                 ]
             ]
         ]
-    ];
+    ]
+);
 
 makeChatbarChatInputCellContent // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*initializeChatbarSettings*)
+initializeChatbarSettings // beginDefinition;
+
+(* auto-instantiate the magnification and minimized state if they don't yet have $FrontEnd values *)
+initializeChatbarSettings[ ] := FE`Evaluate @ {
+    FrontEnd`CurrentValue[
+        FrontEnd`$FrontEnd,
+        { PrivateFrontEndOptions, "InterfaceSettings", "NotebookAssistant", "Chatbar", "Magnification" },
+        FEPrivate`Switch[ FEPrivate`$SystemID, "MacOSX-ARM64", 1., "MacOSX-x86-64", 1., _, .75 ]
+    ],
+    FrontEnd`CurrentValue[
+        FrontEnd`$FrontEnd,
+        { PrivateFrontEndOptions, "InterfaceSettings", "NotebookAssistant", "Chatbar", "OpenMinimized" },
+        False
+    ]
+};
+
+initializeChatbarSettings // endDefinition;
+
+(* :!CodeAnalysis::EndBlock:: *)
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
@@ -1915,16 +2003,17 @@ chatbarSignInMessage // beginDefinition;
 Attributes[ chatbarSignInMessage ] = { HoldAll };
 
 chatbarSignInMessage[ activeQ_ ] :=
+With[ { activeFont = color @ "Blue_128ED1_7FC7FB", inactiveFont = color @ "Gray20_94" },
 Row[
     {
         PaneSelector[
             {
                 True  -> chatbookIcon[ "ChatbarChatBubbleIcon", False,
-                    LightDarkSwitched[ RGBColor[ "#E0F2FC" ], RGBColor[ "#344858" ] ],
-                    LightDarkSwitched[ RGBColor[ "#128ED1" ], RGBColor[ "#7FC7FB" ] ]
+                    color @ "Blue_E0F2FC_344858",
+                    color @ "Blue_128ED1_7FC7FB"
                 ],
                 False -> chatbookIcon[ "ChatbarChatBubbleIcon", False,
-                    LightDarkSwitched[ GrayLevel[ 0.976471, 0.5 ], GrayLevel[ 0.180392, 0.5 ] ],
+                    Transparent,
                     LightDarkSwitched[ GrayLevel[ 0.537255, 0.5 ], GrayLevel[ 0.756863, 0.5 ] ]
                 ]
             },
@@ -1935,10 +2024,7 @@ Row[
         Style[
             tr @ "ChatbarSignIn",
             "Text", "TextStyleInputField", (* second style makes contractions, line wrapping, etc. more text like *)
-            FontColor -> Dynamic @ If[ activeQ,
-                LightDarkSwitched[ RGBColor[ 0.070588, 0.556863, 0.819608 ], RGBColor[ 0.498039, 0.780392, 0.984314 ] ],
-                LightDarkSwitched[ GrayLevel[ 0.2 ], GrayLevel[ 0.960784 ] ]
-            ],
+            FontColor -> Dynamic @ If[ activeQ, activeFont, inactiveFont ],
             FontFamily      -> "Roboto",
             FontOpacity     -> Dynamic @ If[ activeQ, 1., 0.5 ],
             FontSize        -> 15,
@@ -1948,6 +2034,7 @@ Row[
     },
     Spacer @ 0,
     StripOnInput -> True
+]
 ];
 
 chatbarSignInMessage // endDefinition;
@@ -1961,6 +2048,7 @@ chatbarSignIn // beginDefinition;
 Attributes[ chatbarSignIn ] = { HoldAll };
 
 chatbarSignIn[ activeQ_ ] :=
+With[ { activeBackground = color @ "Blue_D4F0FF_385061", inactiveBackground = color @ "Gray90_29_A50_50" },
 Button[
     PaneSelector[
         {
@@ -1969,10 +2057,7 @@ Button[
                 Framed[
                     chatbarSignInMessage @ activeQ,
                     Alignment      -> { Automatic, Center },
-                    Background     -> Dynamic @ If[ activeQ,
-                        LightDarkSwitched[ RGBColor[ 0.831373, 0.941176, 1. ], RGBColor[ 0.219608, 0.313725, 0.380392 ] ],
-                        LightDarkSwitched[ GrayLevel[ 0.898039, 0.5  ], GrayLevel[ 0.286275, 0.5 ] ]
-                    ],
+                    Background     -> Dynamic @ If[ activeQ, activeBackground, inactiveBackground ],
                     FrameMargins   -> { { 12, 1 }, { 1, 1 } },
                     FrameStyle     -> None,
                     ImageSize      -> { Scaled[ 1 ], 38 },
@@ -1984,8 +2069,10 @@ Button[
     ],
     If[ CurrentValue[ "WolframCloudConnected" ] === "Pending", Null, CloudConnect[ ] ],
     Appearance -> "Suppressed",
+    BoxID      -> "NAChatbarSignIn",
     ImageSize  -> Automatic,
     Method     -> "Queued"
+]
 ];
 
 chatbarSignIn // endDefinition;
@@ -1999,6 +2086,7 @@ chatbarSignInPending // beginDefinition;
 Attributes[ chatbarSignInPending ] = { HoldAll };
 
 chatbarSignInPending[ activeQ_ ] :=
+With[ { activeBackground = color @ "Blue_D4F0FF_385061", inactiveBackground = color @ "Gray90_29_A50_50" },
 Framed[
     Overlay[ {
         chatbarSignInMessage @ activeQ,
@@ -2013,14 +2101,12 @@ Framed[
         ]
     } ],
     Alignment      -> { Automatic, Center },
-    Background     -> Dynamic @ If[ activeQ,
-        LightDarkSwitched[ RGBColor[ 0.831373, 0.941176, 1. ], RGBColor[ 0.219608, 0.313725, 0.380392 ] ],
-        LightDarkSwitched[ GrayLevel[ 0.898039, 0.5  ], GrayLevel[ 0.286275, 0.5 ] ]
-    ],
+    Background     -> Dynamic @ If[ activeQ, activeBackground, inactiveBackground ],
     FrameMargins   -> { { 12, 1 }, { 1, 1 } },
     FrameStyle     -> None,
     ImageSize      -> { Scaled[ 1 ], 38 },
     RoundingRadius -> 9
+]
 ];
 
 chatbarSignInPending // endDefinition;
@@ -2032,6 +2118,13 @@ chatbarSignInPending // endDefinition;
 chatbarDisabledFrame // beginDefinition;
 
 chatbarDisabledFrame[ Dynamic[ activeQ_ ], textResource_String ] :=
+With[
+    {
+        activeFont         = color @ "Blue_128ED1_7FC7FB",
+        inactiveFont       = color @ "Gray20_94",
+        activeBackground   = color @ "Blue_D4F0FF_385061",
+        inactiveBackground = color @ "Gray90_29_A50_50"
+    },
 Framed[
     Row[
         {
@@ -2043,10 +2136,7 @@ Framed[
             ],
             Style[ tr @ textResource,
                 "Text", "TextStyleInputField",
-                FontColor       -> Dynamic @ If[ activeQ,
-                    LightDarkSwitched[ RGBColor[ 0.070588, 0.556863, 0.819608 ], RGBColor[ 0.498039, 0.780392, 0.984314 ] ],
-                    LightDarkSwitched[ GrayLevel[ 0.2 ], GrayLevel[ 0.960784 ] ]
-                ],
+                FontColor       -> Dynamic @ If[ activeQ, activeFont, inactiveFont ],
                 FontFamily      -> "Roboto",
                 FontOpacity     -> Dynamic @ If[ activeQ, 1., 0.5 ],
                 FontSize        -> 15,
@@ -2058,14 +2148,12 @@ Framed[
         StripOnInput -> True
     ],
     Alignment      -> { Automatic, Center },
-    Background     -> Dynamic @ If[ activeQ,
-        LightDarkSwitched[ RGBColor[ 0.831373, 0.941176, 1. ], RGBColor[ 0.219608, 0.313725, 0.380392 ] ],
-        LightDarkSwitched[ GrayLevel[ 0.898039, 0.5  ], GrayLevel[ 0.286275, 0.5 ] ]
-    ],
+    Background     -> Dynamic @ If[ activeQ, activeBackground, inactiveBackground ],
     FrameMargins   -> { { 12, 1 }, { 1, 1 } },
     FrameStyle     -> None,
     ImageSize      -> { Scaled[ 1 ], 38 },
     RoundingRadius -> 9
+]
 ];
 
 chatbarDisabledFrame // endDefinition;
@@ -2083,6 +2171,7 @@ Button[
     chatbarDisabledFrame[ Dynamic @ activeQ, "ChatbarWolframDisabledInternet" ],
     NotebookTools`OpenPreferencesDialog[ { "InternetConnectivity" }, "AllowDownloads" ],
     Appearance -> "Suppressed",
+    BoxID      -> "NAChatbarNoInternetOpenPreferencesButton",
     ImageSize  -> Automatic,
     Method     -> "Queued"
 ];
@@ -2122,6 +2211,7 @@ chatbarLoading // beginDefinition;
 Attributes[ chatbarLoading ] = { HoldAll };
 
 chatbarLoading[ activeQ_ ] :=
+With[ { inactiveBackground = color @ "Gray90_29_A50_50" },
 Button[
     Framed[
         PaneSelector[
@@ -2136,17 +2226,18 @@ Button[
         Alignment      -> { Automatic, Center },
         Background     -> Dynamic @ If[ activeQ,
             LightDarkSwitched[ GrayLevel[ 0.898039 ], GrayLevel[ 0.286275 ] ],
-            LightDarkSwitched[ GrayLevel[ 0.898039, 0.5 ], GrayLevel[ 0.286275, 0.5 ] ]
+            inactiveBackground
         ],
         FrameMargins   -> { { 12, 1 }, { 1, 1 } },
         FrameStyle     -> None,
-        ImageSize      -> { Scaled[ 1 ], 32 },
+        ImageSize      -> { Scaled[ 1 ], 38 },
         RoundingRadius -> 9
     ],
     Null,
     Appearance -> "Suppressed",
     ImageSize  -> Automatic,
     Method     -> "Queued"
+]
 ];
 
 chatbarLoading // endDefinition;
@@ -2159,64 +2250,104 @@ chatbarInputFieldEnabled // beginDefinition;
 
 Attributes[ chatbarInputFieldEnabled ] = { HoldRest };
 
-chatbarInputFieldEnabled[ { nbo_NotebookObject }, chatbarCell_, fieldContent_, activeQ_, selectionWithinQ_ ] :=
+chatbarInputFieldEnabled[ { nbo_NotebookObject }, chatbarCell_, fieldContent_, activeQ_, selectionWithinQ_, accessLevel_ ] :=
+With[ { activeFrame = color @ "Blue_75C2EB_669CBD" },
 RawBoxes @ TagBox[ ToBoxes @ #, "NotebookSelectionSnapshotExclusionZone" ]& @
-DynamicModule[ { userdata },
-    EventHandler[(* pre-emptive mouse-down event for return key *)
-        Framed[
-            Grid[
-                { {
-                    Pane[
-                        chatbarInputField[ Dynamic @ fieldContent, Dynamic @ activeQ, Dynamic @ selectionWithinQ, { Scaled[ 1 ], Automatic } ],
-                        AppearanceElements -> { },
-                        ImageSize          -> { Scaled[ 1 ], UpTo[ 100 ] },
-                        Scrollbars         -> { False, Automatic },
-                        ScrollPosition     -> Dynamic @ scrollPosition
-                    ],
-                    chatbarSendButton[ nbo, chatbarCell, fieldContent, activeQ || fieldContent =!= "" ]
-                } },
-                Alignment        -> { Left, Center },
-                BaselinePosition -> { 1, 1 },
-                Spacings         -> { 0, 0 }
-            ],
-            Alignment      -> { Automatic, Center },
-            Background     -> None,
-            FrameMargins   -> { { 10, 5 }, { 5, 5 } },
-            FrameStyle     -> Dynamic @ If[ activeQ || fieldContent =!= "",
-                LightDarkSwitched[ RGBColor[ 0.458824, 0.760784, 0.921569 ], RGBColor[ 0.4, 0.611765, 0.741176 ] ],
-                LightDarkSwitched[ GrayLevel[ 0.650980, 0.5 ], GrayLevel[ 0.392157, 0.5 ] ]
-            ],
-            RoundingRadius -> 9
-        ],
-        {
-            "ReturnKeyDown" :> If[ ! validInputStringQ @ fieldContent,
-                fieldContent = ""
-                ,
-                With[ { input = fieldContent }, fieldContent = ""; chatbarWriteAndEvaluateChatInputCell[ nbo, chatbarCell, input ] ]
-            ],
-            { "MenuCommand", "HandleShiftReturn" } :> (NotebookWrite[ InputNotebook[ ], "\n" ])
-        },
-        Method         -> "Preemptive",
-        PassEventsDown -> False
-    ],
-    SynchronousInitialization -> False,
-    Initialization :> If[ Cells[ nbo, AttachedCell -> True, CellStyle -> "NotebookAssistant`Chatbar`SubscriptionLevelIndicator" ] === { },
-        userdata = chatbarUserData[ ];
-        If[ !AssociationQ[ userdata ], userdata = <| "credentialsQ" -> False |> ];
-        AttachCell[
-            EvaluationBox[ ],
-            Cell[
-                BoxData @ ToBoxes @ DynamicModule[ { },
-                    chatbarInputFieldEnabledTierIndicator[ Dynamic[ activeQ || fieldContent =!= "" ], Lookup[ userdata, "tier", "Basic" ] ],
-                    InheritScope -> True
+DynamicModule[ { Typeset`serviceData, Typeset`cachedAccessLevel = None },
+    DynamicWrapper[
+        EventHandler[(* pre-emptive mouse-down event for return key *)
+            Framed[
+                Grid[
+                    { {
+                        Pane[
+                            chatbarInputField[ Dynamic @ fieldContent, Dynamic @ activeQ, Dynamic @ selectionWithinQ, { Scaled[ 1 ], Automatic } ],
+                            AppearanceElements -> { },
+                            ImageSize          -> { Scaled[ 1 ], UpTo[ 100 ] },
+                            Scrollbars         -> { False, Automatic },
+                            ScrollPosition     -> Dynamic @ scrollPosition
+                        ],
+                        chatbarSendButton[ nbo, chatbarCell, fieldContent, activeQ || fieldContent =!= "" ]
+                    } },
+                    Alignment        -> { Left, Center },
+                    BaselinePosition -> { 1, 1 },
+                    Spacings         -> { 0, 0 }
                 ],
-                "NotebookAssistant`Chatbar`SubscriptionLevelIndicator",
-                Evaluator     -> "System",
-                Magnification -> Dynamic @ AbsoluteCurrentValue[ $FrontEndSession, { PrivateFrontEndOptions, "InterfaceSettings", "NotebookAssistant", "Chatbar", "Magnification" } ]
+                Alignment      -> { Automatic, Center },
+                Background     -> None,
+                FrameMargins   -> { { 10, 5 }, { 5, 5 } },
+                FrameStyle     -> Dynamic @ If[ activeQ || fieldContent =!= "",
+                    activeFrame,
+                    LightDarkSwitched[ GrayLevel[ 0.650980, 0.5 ], GrayLevel[ 0.392157, 0.5 ] ]
+                ],
+                RoundingRadius -> 9
             ],
-            { Left, Top }, Offset[ { -6, If[ $OperatingSystem === "MacOSX", 9, 7 ] }, Automatic ], { Left, Top }
+            {
+                "ReturnKeyDown" :> If[ ! validInputStringQ @ fieldContent,
+                    fieldContent = ""
+                    ,
+                    With[ { input = fieldContent }, fieldContent = ""; chatbarWriteAndEvaluateChatInputCell[ nbo, chatbarCell, input ] ]
+                ],
+                { "MenuCommand", "HandleShiftReturn" } :> (NotebookWrite[ InputNotebook[ ], "\n" ])
+            },
+            Method         -> "Preemptive",
+            PassEventsDown -> False
         ]
-    ]
+        ,
+        Switch[ accessLevel,
+            None,
+                NotebookDelete /@ Cells[ nbo, AttachedCell -> True, CellStyle -> "NotebookAssistant`Chatbar`SubscriptionLevelIndicator" ];
+                Typeset`serviceData = getServiceData[ ];
+                If[ !AssociationQ[ Typeset`serviceData ], Typeset`serviceData = <| "credentialsQ" -> False |> ];
+                accessLevel = Typeset`cachedAccessLevel = Lookup[ Typeset`serviceData, "accessLevel", "Basic" ];
+                AttachCell[
+                    EvaluationBox[ ],
+                    Cell[
+                        BoxData @ ToBoxes @ DynamicModule[ { },
+                            chatbarInputFieldEnabledTierIndicator[ Dynamic[ activeQ || fieldContent =!= "" ], Typeset`cachedAccessLevel ],
+                            InheritScope -> True
+                        ],
+                        "NotebookAssistant`Chatbar`SubscriptionLevelIndicator",
+                        Evaluator     -> "System",
+                        Magnification -> Dynamic[
+                            AbsoluteCurrentValue[ nbo, Magnification ]*
+                            AbsoluteCurrentValue[ $FrontEndSession, { PrivateFrontEndOptions, "InterfaceSettings", "NotebookAssistant", "Chatbar", "Magnification" } ]
+                        ]
+                    ],
+                    { Left, Top }, Offset[ { -2, If[ $OperatingSystem === "MacOSX", 9, 8 ] }, Automatic ], { Left, Top }
+                ],
+            "RECALCULATE",
+                Typeset`serviceData = getServiceData[ ];
+                If[ !AssociationQ[ Typeset`serviceData ], Typeset`serviceData = <| "credentialsQ" -> False |> ];
+                With[ { newValue = Lookup[ Typeset`serviceData, "accessLevel", "Basic" ] },
+                    If[ newValue =!= Typeset`cachedAccessLevel,
+                        accessLevel = Typeset`cachedAccessLevel = newValue;
+                        NotebookDelete /@ Cells[ nbo, AttachedCell -> True, CellStyle -> "NotebookAssistant`Chatbar`SubscriptionLevelIndicator" ];
+                        AttachCell[
+                            EvaluationBox[ ],
+                            Cell[
+                                BoxData @ ToBoxes @ DynamicModule[ { },
+                                    chatbarInputFieldEnabledTierIndicator[ Dynamic[ activeQ || fieldContent =!= "" ], Typeset`cachedAccessLevel ],
+                                    InheritScope -> True
+                                ],
+                                "NotebookAssistant`Chatbar`SubscriptionLevelIndicator",
+                                Evaluator     -> "System",
+                                Magnification -> Dynamic[
+                                    AbsoluteCurrentValue[ nbo, Magnification ]*
+                                    AbsoluteCurrentValue[ $FrontEndSession, { PrivateFrontEndOptions, "InterfaceSettings", "NotebookAssistant", "Chatbar", "Magnification" } ]
+                                ]
+                            ],
+                            { Left, Top }, Offset[ { -2, If[ $OperatingSystem === "MacOSX", 9, 8 ] }, Automatic ], { Left, Top }
+                        ]
+                    ]
+                ],
+            _,
+                Null
+        ]
+        ,
+        SynchronousUpdating -> False,
+        TrackedSymbols      :> { accessLevel }
+]
+]
 ];
 
 chatbarInputFieldEnabled // endDefinition;
@@ -2231,9 +2362,19 @@ chatbarWriteAndEvaluateChatInputCell[ nbo_NotebookObject, chatbarCell_CellObject
 
         cellObject = None;
         text = makeBoxesInputMoreTextLike @ input;
-        uuid = ConfirmBy[ CreateUUID[ ], StringQ, "UUID" ];
+        uuid = ConfirmBy[ createUUID[ ], StringQ, "UUID" ];
 
-        cellExpr = Cell[ text, "ChatInput", CellTags -> uuid ];
+        cellExpr = Cell[ text, "ChatInput",
+            CellTags -> uuid,
+            (* 476251: chatbar only uses Wolfram services and assistant *)
+            TaggingRules -> <|
+                "ChatNotebookSettings" -> <|
+                    "Model"         -> <| "Service" -> "LLMKit", "Name" -> Automatic |>,
+                    "LLMEvaluator"  -> "WolframAIAssistant",
+                    "ServiceCaller" -> "Chatbar"
+                |>
+            |>
+        ];
 
         currentSelections = Replace[ FE`Evaluate @ FEPrivate`GetCurrentSelections @ nbo, Except[ _Association ] -> <| |> ];
         activeSelection = Lookup[ currentSelections, "ActiveSelection", None ];
@@ -2261,7 +2402,7 @@ chatbarWriteAndEvaluateChatInputCell[ nbo_NotebookObject, chatbarCell_CellObject
 
         cellObject = First[ Cells[ nbo, CellTags -> uuid, CellStyle -> "ChatInput" ], Missing[ "CellNotAvailable" ] ];
         ConfirmMatch[ cellObject, _CellObject, "FooterChatInputCellObject" ];
-        setCurrentValue[ cellObject, CellTags, Inherited ];
+        setCurrentValue[ cellObject, CellTags, { } ];
 
         (* mark chatbar as the source of the chat input/output *)
         setCurrentValue[ chatbarCell, { TaggingRules, "ChatbarChatQ" }, True ];
@@ -2281,24 +2422,26 @@ chatbarWriteAndEvaluateChatInputCell // endDefinition;
 chatbarInputFieldEnabledTierIndicatorFrame // beginDefinition;
 
 chatbarInputFieldEnabledTierIndicatorFrame[ text_, Dynamic[ activeQ_ ] ] :=
+With[ { activeFont = color @ "Blue_128ED1_7FC7FB" },
 Framed[
     Style[
         text,
-        FontColor      -> LightDarkSwitched[ GrayLevel[ 1 ], GrayLevel[ 0.099919 ] ],
-        FontOpacity    -> 1,
-        FontSize       -> 11,
-        FontTracking   -> "SemiCondensed",
-        FontVariations -> { "CapsType" -> "AllCaps" },
-        FontWeight     -> "SemiBold"
+        FontColor      -> Dynamic @ If[ activeQ,
+            activeFont,
+            LightDarkSwitched[GrayLevel[ 0.39215686274509803 ], GrayLevel[ 0.7490196078431373 ] ]
+        ],
+        FontFamily     -> "Roboto Condensed",
+        FontOpacity    -> Dynamic @ If[ activeQ, 1, 0.5 ],
+        FontSize       -> 8,
+        FontTracking   -> 0.3,
+        FontVariations -> { "CapsType" -> "AllCaps" }
     ],
-    Background     -> Dynamic @ If[ activeQ,
-        LightDarkSwitched[ RGBColor[ 0., 0.572549, 0.819608 ], RGBColor[ 0.467133, 0.780131, 0.980079 ] ],
-        LightDarkSwitched[ GrayLevel[ 0.768627 ], GrayLevel[ 0.372549 ] ]
-    ],
-    ContentPadding -> False,
-    FrameMargins   -> { { 6, 6 }, { 3, 3 } },
+    Background     -> ThemeColor[ "Background" ],
+    ContentPadding -> True,
+    FrameMargins   -> { { 2.5, 2.5 }, { 0.33, 0.33 } },
     FrameStyle     -> ThemeColor[ "Background" ],
-    RoundingRadius -> 7
+    RoundingRadius -> 3.3
+]
 ]
 
 chatbarInputFieldEnabledTierIndicatorFrame // endDefinition;
@@ -2309,11 +2452,9 @@ chatbarInputFieldEnabledTierIndicatorFrame // endDefinition;
 
 chatbarInputFieldEnabledTierIndicator // beginDefinition;
 
-chatbarInputFieldEnabledTierIndicator[ Dynamic[ activeQ_ ], "Basic" | "" ] := Graphics[ Background -> None, ImageSize -> { 1, 1 } ]
+chatbarInputFieldEnabledTierIndicator[ Dynamic[ activeQ_ ], s:"Pro"|"Research" ] := chatbarInputFieldEnabledTierIndicatorFrame[ s, Dynamic @ activeQ ]
 
-chatbarInputFieldEnabledTierIndicator[ Dynamic[ activeQ_ ], "Pro" ] := chatbarInputFieldEnabledTierIndicatorFrame[ "Pro", Dynamic @ activeQ ]
-
-chatbarInputFieldEnabledTierIndicator[ Dynamic[ activeQ_ ], "Research" ] := chatbarInputFieldEnabledTierIndicatorFrame[ "Research", Dynamic @ activeQ ]
+chatbarInputFieldEnabledTierIndicator[ Dynamic[ activeQ_ ], _ ] := Graphics[ Background -> None, ImageSize -> { 1, 1 } ]
 
 chatbarInputFieldEnabledTierIndicator // endDefinition;
 
@@ -2343,10 +2484,12 @@ makeWorkspaceChatDockedCell[ ] := With[ { nbo = EvaluationNotebook[ ] },
                 Alignment -> { Automatic, Center },
                 Spacings  -> 0.2
             ],
+            (* asynchronous initialization is a queued (main link) evaluation, so a queued submit from the chat input
+               (Enter key or send button) waits until chat initialization below has finished *)
             SynchronousInitialization :> False,
             Initialization :> If[ Cells[ nbo, AttachedCell -> True, CellStyle -> "ChatInputField" ] === { } || Not @ TrueQ @ $workspaceChatInitialized,
                 withLoadingOverlay[ { nbo, None } ] @ (
-                    (* create the chat input cell first, then initialize chat *)
+                    (* create the chat input cell and move the cursor into it first, so the user can start typing *)
                     Needs[ "Wolfram`Chatbook`" -> None ];
                     With[ { chatInputCell = Symbol[ "Wolfram`Chatbook`ChatbookAction" ][
                                 "AttachWorkspaceChatInput",
@@ -2354,15 +2497,15 @@ makeWorkspaceChatDockedCell[ ] := With[ { nbo = EvaluationNotebook[ ] },
                                 If[ Cells[ nbo ] =!= { }, Bottom, Top ]
                             ]
                         },
-                        If[ Not @ TrueQ @ $workspaceChatInitialized, initializeWorkspaceChat[ ] ];
                         FrontEnd`MoveCursorToInputField[ nbo, "AttachedChatInputField", chatInputCell, chatInputCell ]
-                    ];
-                    restoreVerticalScrollbar @ nbo
-                )
+                    ]
+                );
+                (* then initialize chat (most costly step) without the loading overlay, showing progress in the top stripe *)
+                If[ Not @ TrueQ @ $workspaceChatInitialized, withWorkspaceGlobalProgress[ nbo, initializeWorkspaceChat[ ] ] ]
             ]
         ],
-        Background   -> color @ "NA_Toolbar",
-        FrameStyle   -> color @ "NA_Toolbar",
+        Background   -> color @ "Blue_EEF9FF_263541",
+        FrameStyle   -> color @ "Blue_EEF9FF_263541",
         FrameMargins -> { { 2, 4 }, { 0, 1 } },
         ImageMargins -> 0
     ]
@@ -2396,59 +2539,77 @@ makeWorkspaceChatSubDockedCellExpression // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
-(*writeWorkspaceChatSourcesDockedCell*)
-writeWorkspaceChatSourcesDockedCell // beginDefinition;
+(*writeWorkspaceChatSubDockedCell*)
+(* The window has a single docked cell below the top stripe, which shows either the chat's title or the notice that the
+   previous chat was moved to History, so writing one replaces the other: *)
+writeWorkspaceChatSubDockedCell // beginDefinition;
 
-writeWorkspaceChatSourcesDockedCell[ nbo_NotebookObject, content_ ] := (
-setCurrentValue[ nbo, DockedCells,
-    Replace[
-        DeleteCases[ AbsoluteCurrentValue[ nbo, DockedCells ], Cell[ ___, CellTags -> "WorkspaceChatSourcesDockedCell", ___ ] ],
-        { a:Cell[ ___, "NotebookAssistant`TopStripe", ___ ], b__Cell } :> {
-            a,
-            makeWorkspaceChatSubDockedCellExpression[
-                content,
-                color @ "NA_ToolbarTitleBackground",
-                "WorkspaceChatSourcesDockedCell"
-            ],
-            b
-        }
-    ]
-]
-);
+writeWorkspaceChatSubDockedCell[ nbo_NotebookObject, content_, tag_String ] :=
+    setCurrentValue[ nbo, DockedCells,
+        Replace[
+            DeleteCases[ AbsoluteCurrentValue[ nbo, DockedCells ], Cell[ ___, CellTags -> $$workspaceChatSubDockedCellTag, ___ ] ],
+            { a:Cell[ ___, "NotebookAssistant`TopStripe", ___ ], b__Cell } :> {
+                a,
+                makeWorkspaceChatSubDockedCellExpression[ content, color @ "Blue_DDEFF9_2B658F", tag ],
+                b
+            }
+        ]
+    ];
 
-writeWorkspaceChatSourcesDockedCell // endDefinition;
+writeWorkspaceChatSubDockedCell // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
 (*writeWorkspaceChatTitleDockedCell*)
 writeWorkspaceChatTitleDockedCell // beginDefinition;
 
-writeWorkspaceChatTitleDockedCell[ nbo_NotebookObject, WindowTitle ] := (
-setCurrentValue[ nbo, DockedCells,
-    Replace[
-        DeleteCases[ AbsoluteCurrentValue[ nbo, DockedCells ], Cell[ ___, CellTags -> "WorkspaceChatTitleDockedCell", ___ ] ],
-        { a:Cell[ ___, "NotebookAssistant`TopStripe", ___ ], b__Cell } :> {
-            a,
-            makeWorkspaceChatSubDockedCellExpression[
-                Style[
-                    FE`Evaluate @ FEPrivate`TruncateStringToWidth[
-                        CurrentValue[ nbo, { TaggingRules, "ConversationTitle" } ],
-                        "WorkspaceChatToolbarTitle",
-                        #,
-                        Right
-                    ]&[ AbsoluteCurrentValue[ nbo, { WindowSize, 1 } ] - 10 ],
-                    "WorkspaceChatToolbarTitle"
-                ],
-                color @ "NA_ToolbarTitleBackground",
-                "WorkspaceChatTitleDockedCell"
-            ],
-            b
-        }
-    ]
-]
-);
+writeWorkspaceChatTitleDockedCell[ nbo_NotebookObject, WindowTitle ] :=
+    writeWorkspaceChatSubDockedCell[
+        nbo,
+        Style[
+            FE`Evaluate @ FEPrivate`TruncateStringToWidth[
+                CurrentValue[ nbo, { TaggingRules, "ConversationTitle" } ],
+                "WorkspaceChatToolbarTitle",
+                #,
+                Right
+            ]&[ AbsoluteCurrentValue[ nbo, { WindowSize, 1 } ] - 10 ],
+            "WorkspaceChatToolbarTitle"
+        ],
+        "WorkspaceChatTitleDockedCell"
+    ];
 
 writeWorkspaceChatTitleDockedCell // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*writeWorkspaceChatMovedToHistoryDockedCell*)
+(* Shown in a new window when it replaces one whose chat was saved, until the new chat gets a title: *)
+writeWorkspaceChatMovedToHistoryDockedCell // beginDefinition;
+
+writeWorkspaceChatMovedToHistoryDockedCell[ nbo_NotebookObject ] :=
+    writeWorkspaceChatSubDockedCell[
+        nbo,
+        Button[
+            MouseAppearance[
+                Style[
+                    trTemplate[
+                        "WorkspaceToolbarSourcesSubTitleMoved",
+                        chatbookIcon[ "WorkspaceToolbarIconHistorySmall", False ]
+                    ],
+                    "WorkspaceChatToolbarTitle",
+                    FontSlant  -> Italic,
+                    FontWeight -> Plain
+                ],
+                "LinkHand" (* indicates that the docked cell is clickable *)
+            ],
+            toggleOverlayMenu[ nbo, None, "History" ],
+            Appearance -> "Suppressed",
+            BoxID      -> "NAMovedLastChatToHistory"
+        ],
+        "WorkspaceChatMovedToHistoryDockedCell"
+    ];
+
+writeWorkspaceChatMovedToHistoryDockedCell // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
@@ -2475,7 +2636,8 @@ historyButton[ nbo_NotebookObject ] := Button[
         { { 5, 5 }, { 0, 0 } }
     ],
     toggleOverlayMenu[ nbo, None, "History" ],
-    Appearance -> "Suppressed"
+    Appearance -> "Suppressed",
+    BoxID      -> "NAHistoryToggle"
 ];
 
 historyButton // endDefinition;
@@ -2492,7 +2654,8 @@ sourcesButton[ nbo_NotebookObject ] := Button[
         { { 5, 5 }, { 0, 0 } }
     ],
     toggleOverlayMenu[ nbo, None, "Sources" ],
-    Appearance -> "Suppressed"
+    Appearance -> "Suppressed",
+    BoxID      -> "NASourcesToggle"
 ];
 
 sourcesButton // endDefinition;
@@ -2513,11 +2676,12 @@ newChatButton[ nbo_NotebookObject ] :=
         clearOverlayMenus @ nbo;
         NotebookDelete @ Cells @ nbo;
         removeWorkspaceChatSubDockedCell @ nbo;
-        CurrentChatSettings[ nbo, "ConversationUUID" ] = CreateUUID[ ];
+        CurrentChatSettings[ nbo, "ConversationUUID" ] = createUUID[ ];
         setCurrentValue[ nbo, { TaggingRules, "ConversationTitle" }, "" ];
         moveChatInputToTop @ nbo;
         ,
         Appearance -> "Suppressed",
+        BoxID      -> "NANewChatButton",
         Method     -> "Queued"
     ];
 
@@ -2535,6 +2699,7 @@ openAsChatbookButton[ nbo_NotebookObject ] := Button[
     ],
     popOutChatNB @ nbo,
     Appearance -> "Suppressed",
+    BoxID      -> "NAOpenAsChatbookButton",
     Method     -> "Queued"
 ];
 
@@ -2549,7 +2714,7 @@ toolbarButtonLabel[ iconName_String, label_String, tooltip:_String | None ] :=
 If[ tooltip === None, #, Tooltip[ #, tr @ tooltip ] ]& @
 Grid[
     { {
-        chatbookIcon[ iconName, False, color @ "NA_BlueHueButtonIcon" ],
+        chatbookIcon[ iconName, False, color @ "Blue_128ED1_7FC7FB" ],
         tr @ label
     } },
     Alignment        -> { Left, Baseline },
@@ -2559,7 +2724,7 @@ Grid[
 ]
 
 toolbarButtonLabel[ iconName_String, None, tooltip:_String | None ] :=
-If[ tooltip === None, #, Tooltip[ #, tr @ tooltip ] ]& @ chatbookIcon[ iconName, False, color @ "NA_BlueHueButtonIcon" ]
+If[ tooltip === None, #, Tooltip[ #, tr @ tooltip ] ]& @ chatbookIcon[ iconName, False, color @ "Blue_128ED1_7FC7FB" ]
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
@@ -2579,6 +2744,7 @@ attachWorkspaceChatInput[ nbo_NotebookObject, location : Top|Bottom ] := Enclose
             Throw @ ConfirmMatch[ First[ current, $Failed ], _CellObject, "CurrentCell" ]
         ];
 
+        saveWorkspaceChatInput @ current;
         NotebookDelete @ current;
 
         attached = ConfirmMatch[
@@ -2605,16 +2771,16 @@ attachWorkspaceChatInput // endDefinition;
 workspaceInputField // beginDefinition;
 
 (* FieldHint implemented as an Overlay such that it can appear while the text caret is present in an empty field *)
-workspaceInputField[ Dynamic[ cachedChatInput_ ] ] :=
+workspaceInputField[ Dynamic[ input_ ] ] :=
 Overlay[
     {
         InputField[
-            Dynamic[ $WorkspaceChatInput, Function[ cachedChatInput = $WorkspaceChatInput = # ] ], (* store a local copy of the text in case the kernel was quit *)
+            Dynamic @ input,
             Boxes,
             Alignment        -> { Automatic, Baseline },
             Appearance       -> "Frameless",
             BaselinePosition -> Baseline,
-            BaseStyle        -> { "Text", "TextStyleInputField", FontColor -> LightDarkSwitched @ RGBColor[ "#333333" ], FontSize -> 15, FontSlant -> "Plain" },
+            BaseStyle        -> { "Text", "TextStyleInputField", FontColor -> color @ "Gray20_Auto", FontSize -> 15, FontSlant -> "Plain" },
             BoxID            -> "AttachedChatInputField",
             ContinuousAction -> True,
             ImageSize        -> { Scaled[ 1 ], Automatic }
@@ -2622,10 +2788,10 @@ Overlay[
         With[ { fieldHintBoxes =
             ToBoxes @ Row[
                 {
-                    chatbookIcon[ "ChatIconGeneric", False, LightDarkSwitched @ RGBColor[ "#E0F2FC" ], LightDarkSwitched @ RGBColor[ "#128ED1" ], 13 ],
+                    chatbookIcon[ "ChatIconGeneric", False, color @ "Blue_E0F2FC_344858", color @ "Blue_128ED1_7FC7FB", 13 ],
                     Style[ tr[ "ChatbarFieldHint" ],
                         "Text", "TextStyleInputField",
-                        FontColor       -> LightDarkSwitched @ RGBColor[ "#898989" ],
+                        FontColor       -> color @ "Gray54_Auto",
                         FontSize        -> 15,
                         FontSlant       -> "Plain",
                         LineBreakWithin -> False
@@ -2634,7 +2800,7 @@ Overlay[
                 Spacer @ 0,
                 StripOnInput -> True
             ] },
-            RawBoxes @ DynamicBox @ If[ cachedChatInput === "", fieldHintBoxes, "" ]
+            RawBoxes @ DynamicBox @ If[ input === "", fieldHintBoxes, "" ]
         ]
     },
     { 1, 2 },
@@ -2651,7 +2817,7 @@ workspaceInputField // endDefinition;
 (* :!CodeAnalysis::BeginBlock:: *)
 (* :!CodeAnalysis::Disable::DynamicImageSize:: *)
 attachedWorkspaceChatInputCell[ location_String ] := Cell[
-    BoxData @ ToBoxes @ DynamicModule[ { thisNB, cachedSessionID = $SessionID, cachedChatInput = "", kernelWasQuitQ = False },
+    BoxData @ ToBoxes @ DynamicModule[ { thisNB, thisCell, cachedSessionID = $SessionID, kernelWasQuitQ = False },
         EventHandler[
             Pane[
                 Grid[
@@ -2660,36 +2826,43 @@ attachedWorkspaceChatInputCell[ location_String ] := Cell[
                             Framed[
                                 Grid[
                                     { {
-                                        workspaceInputField[ Dynamic @ cachedChatInput ],
+                                        (* the text is stored in the cell's TaggingRules, so typing does not need the
+                                           kernel once the Initialization below has set thisCell *)
+                                        workspaceInputField[ Dynamic @ CurrentValue[ thisCell, { TaggingRules, "ChatInputString" } ] ],
                                         (* no need to templatize an attached cell as it is ephemeral *)
+                                        (* use explicit keys for both buttons: the front end keeps animating the stop
+                                           button's spinner in the default pane even while it's hidden, which burns CPU
+                                           when idle. With no default pane, nothing shows for a value that matches no
+                                           key, so chatEvaluatingInDynamic always gives True or False *)
                                         PaneSelector[
                                             {
-                                                None -> Button[
-                                                    blueHueButtonAppearance[ chatbookIcon[ "SendChatArrow", False, color @ "NA_BlueHueButtonIcon", 13 ], { 24.5, 24.5 } ],
+                                                False -> Button[
+                                                    blueHueButtonAppearance[ chatbookIcon[ "SendChatArrow", False, color @ "Blue_128ED1_7FC7FB", 13 ], { 24.5, 24.5 } ],
                                                     Needs[ "Wolfram`Chatbook`" -> None ];
-                                                    (* in case kernel was quit and the user hasn't typed something new into the search field, restore it to the cached value *)
+                                                    (* in case kernel was quit *)
                                                     If[ kernelWasQuitQ,
                                                         If[ Not @ TrueQ @ $workspaceChatInitialized, initializeWorkspaceChat[ ] ];
-                                                        If[ $WorkspaceChatInput =!= cachedChatInput, $WorkspaceChatInput = cachedChatInput ];
                                                         kernelWasQuitQ = False ];
                                                     Symbol[ "Wolfram`Chatbook`ChatbookAction" ][
                                                         "EvaluateWorkspaceChat",
                                                         thisNB,
-                                                        Dynamic @ $WorkspaceChatInput
+                                                        Dynamic @ CurrentValue[ thisCell, { TaggingRules, "ChatInputString" } ]
                                                     ],
                                                     Appearance   -> "Suppressed",
+                                                    BoxID        -> "NASendChatButton",
                                                     FrameMargins -> 0,
                                                     Method       -> "Queued"
+                                                ],
+                                                True -> Button[
+                                                    blueHueButtonAppearance[ chatbookIcon[ "StopChatButton", False, 21 ], { 24.5, 24.5 } ],
+                                                    Needs[ "Wolfram`Chatbook`" -> None ];
+                                                    Symbol[ "Wolfram`Chatbook`ChatbookAction" ][ "StopChatIn", EvaluationNotebook[ ] ],
+                                                    Appearance   -> "Suppressed",
+                                                    BoxID        -> "NAStopChatButton",
+                                                    FrameMargins -> 0
                                                 ]
                                             },
-                                            Dynamic @ Wolfram`Chatbook`$ChatEvaluationCell,
-                                            Button[
-                                                blueHueButtonAppearance[ chatbookIcon[ "StopChatButton", False, 21 ], { 24.5, 24.5 } ],
-                                                Needs[ "Wolfram`Chatbook`" -> None ];
-                                                Symbol[ "Wolfram`Chatbook`ChatbookAction" ][ "StopChat" ],
-                                                Appearance   -> "Suppressed",
-                                                FrameMargins -> 0
-                                            ],
+                                            chatEvaluatingInDynamic @ EvaluationNotebook[ ],
                                             Alignment -> { Automatic, Baseline }
                                         ]
                                     } },
@@ -2701,7 +2874,17 @@ attachedWorkspaceChatInputCell[ location_String ] := Cell[
                             ]
                         },
                         {
-                            Item[ Dynamic @ focusedNotebookDisplay[ thisNB, None ], Alignment -> Left ]
+                            (*
+                                The display reads Chatbook globals that change on every catchTop call and during chats
+                                (e.g. catchTop and $currentSettingsCache), so only track thisNB in the kernel. The front
+                                end still tracks the front end values it reads, such as Notebooks[], SelectedNotebook[],
+                                InputNotebook[] and TaggingRules (e.g. the focus menu lock), but not window titles from
+                                NotebookInformation (with any TrackedSymbols), so a renamed notebook shows its new title
+                                after the next tracked change. *)
+                            Item[
+                                Dynamic[ focusedNotebookDisplay[ thisNB, None ], TrackedSymbols :> { thisNB } ],
+                                Alignment -> Left
+                            ]
                         }
                     },
                     Alignment -> { Left, Baseline },
@@ -2722,47 +2905,78 @@ attachedWorkspaceChatInputCell[ location_String ] := Cell[
             {
                 "ReturnKeyDown" :> (
                     Needs[ "Wolfram`Chatbook`" -> None ];
-                    (* in case kernel was quit and the user hasn't typed something new into the search field, restore it to the cached value *)
+                    (* in case kernel was quit *)
                     If[ kernelWasQuitQ,
                         If[ Not @ TrueQ @ $workspaceChatInitialized, initializeWorkspaceChat[ ] ];
-                        If[ $WorkspaceChatInput =!= cachedChatInput, $WorkspaceChatInput = cachedChatInput ];
                         kernelWasQuitQ = False ];
                     Symbol[ "Wolfram`Chatbook`ChatbookAction" ][
                         "EvaluateWorkspaceChat",
                         thisNB,
-                        Dynamic @ $WorkspaceChatInput
+                        Dynamic @ CurrentValue[ thisCell, { TaggingRules, "ChatInputString" } ]
                     ]
                 )
             },
             Method -> "Queued"
         ],
-        Initialization :> (thisNB = EvaluationNotebook[ ]; kernelWasQuitQ = cachedSessionID =!= $SessionID; cachedSessionID = $SessionID)
+        Initialization :> (thisNB = EvaluationNotebook[ ]; thisCell = EvaluationCell[ ]; kernelWasQuitQ = cachedSessionID =!= $SessionID; cachedSessionID = $SessionID)
     ],
     "ChatInputField",
     Background    -> $inputFieldOuterBackground,
     CellTags      -> location,
     Magnification :> AbsoluteCurrentValue[ FrontEnd`EvaluationNotebook[ ], Magnification ],
-    Selectable    -> True
+    Selectable    -> True,
+    TaggingRules  -> <| "ChatInputString" -> $WorkspaceChatInput |>
 ];
 (* :!CodeAnalysis::EndBlock:: *)
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
-(*workspaceChatInitializer*)
-workspaceChatInitializer // beginDefinition;
+(*workspaceChatInput*)
+(*
+    The text of the input field is stored in the TaggingRules of the attached input cell, so typing does not need the
+    kernel. $WorkspaceChatInput is a kernel-side copy of this text: it is updated when the text is set programmatically
+    (e.g. the "Input" option of ShowNotebookAssistance), when it is submitted (cleared), when the input cell is
+    re-attached (e.g. for a new chat or a chat loaded from history), and when ShowNotebookAssistance replaces the window
+    with a new one ("NewChat"). Newly attached input cells start with its value.
+*)
+workspaceChatInput // beginDefinition;
 
-(* :!CodeAnalysis::BeginBlock:: *)
-(* :!CodeAnalysis::Disable::NoVariables::DynamicModule:: *)
-workspaceChatInitializer[ expr_ ] :=
-    DynamicModule[
-        { },
-        expr,
-        Initialization :> initializeWorkspaceChat[ ],
-        SynchronousInitialization -> False
-    ];
-(* :!CodeAnalysis::EndBlock:: *)
+workspaceChatInput[ nbo_NotebookObject ] :=
+    workspaceChatInput @ First[ Cells[ nbo, AttachedCell -> True, CellStyle -> "ChatInputField" ], None ];
 
-workspaceChatInitializer // endDefinition;
+workspaceChatInput[ cell_CellObject ] :=
+    Dynamic @ CurrentValue[ cell, { TaggingRules, "ChatInputString" } ];
+
+(* The input cell has not been attached yet, so it will start with this value: *)
+workspaceChatInput[ None ] :=
+    Dynamic @ $WorkspaceChatInput;
+
+workspaceChatInput // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*saveWorkspaceChatInput*)
+(* Copies the text of the input cell to $WorkspaceChatInput before the cell or its window is removed, so it is kept: *)
+saveWorkspaceChatInput // beginDefinition;
+
+saveWorkspaceChatInput[ nbo_NotebookObject ] :=
+    saveWorkspaceChatInput @ Cells[ nbo, AttachedCell -> True, CellStyle -> "ChatInputField" ];
+
+saveWorkspaceChatInput[ { } | $Failed ] :=
+    Null;
+
+saveWorkspaceChatInput[ { cell_CellObject, ___ } ] :=
+    saveWorkspaceChatInput[ cell, CurrentValue[ cell, { TaggingRules, "ChatInputString" } ] ];
+
+(* The cell does not store its text (e.g. it was attached by an older version of Chatbook), or it can't be read. Either
+   way the value is not copied, since new input cells start with $WorkspaceChatInput: *)
+saveWorkspaceChatInput[ cell_CellObject, Inherited | $Failed ] :=
+    Null;
+
+saveWorkspaceChatInput[ cell_CellObject, input_ ] :=
+    $WorkspaceChatInput = input;
+
+saveWorkspaceChatInput // endDefinition;
 
 $workspaceChatInitialized = False;
 
@@ -2772,14 +2986,102 @@ $workspaceChatInitialized = False;
 initializeWorkspaceChat // beginDefinition;
 
 initializeWorkspaceChat[ ] := LogChatTiming[
-    LogChatTiming[ getEmbeddings[ { "Hello" } ], "InitializeEmbeddings" ];
-    LogChatTiming[ cachedTokenizer[ "gpt-4o-text" ], "InitializeTokenizer" ];
-    LogChatTiming[ $llmKitService, "InitializeLLMKitService" ];
-    $workspaceChatInitialized = True,
+    Module[ { settings },
+        (* Requested first, so that the response arrives while the next steps are running: *)
+        initializationStep[ startLLMKitInfoRequest[ ], "StartLLMKitInfoRequest" ];
+        initializationStep[ getEmbeddings[ { "Hello" } ], "InitializeEmbeddings" ];
+        initializationStep[ $llmKitService, "InitializeLLMKitService" ];
+        settings = initializationStep[ initializeWorkspaceChatSettings[ ], "InitializeSettings" ];
+        initializationStep[ initializeChatSubmit @ settings, "InitializeChatSubmit" ];
+        initializationStep[ initializeRelatedDocumentation @ settings, "InitializeRelatedDocumentation" ];
+        initializationStep[ initializeCellSyntax[ ], "InitializeCellSyntax" ];
+        $workspaceChatInitialized = True
+    ],
     "InitializeWorkspaceChat"
 ];
 
 initializeWorkspaceChat // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*initializationStep*)
+initializationStep // beginDefinition;
+initializationStep // Attributes = { HoldFirst };
+
+(* Ignores failures, so that initialization never shows errors to the user: *)
+initializationStep[ eval_, tag_String ] :=
+    LogChatTiming[ Quiet @ catchAlways @ eval, tag ];
+
+initializationStep // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*initializeCellSyntax*)
+initializeCellSyntax // beginDefinition;
+
+(* A chat with the notebook tools gets the notebook context in the cell syntax (docs/cell-syntax.md), which reads code
+   with CodeParser (joinedQ in CellSyntax/ExactBodies.wl). Its package and its library take about 0.4 s to load in a
+   kernel that does not have them, so one cell is read here, before the first chat. Whether the tools are supported is
+   known by now: resolving the settings has asked for it, which probes the front end once per session. *)
+initializeCellSyntax[ ] :=
+    If[ Wolfram`Chatbook`Tools`NotebookTools`notebookToolsSupportedQ[ ],
+        CellToString[ Cell[ BoxData @ RowBox @ { "a", "b" }, "Input" ], "IncludeXML" -> True, "PreserveBoxes" -> True ]
+    ];
+
+initializeCellSyntax // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*withIsolatedChatState*)
+withIsolatedChatState // beginDefinition;
+withIsolatedChatState // Attributes = { HoldFirst };
+
+(* Evaluates as a chat would, but restores any global chat state afterwards, so that initialization does not
+   overwrite the state of other chats. Asynchronous handlers of a chat that is streaming at the same time can run
+   during this evaluation and would see this state instead of their own, so only use it where chat state is needed: *)
+withIsolatedChatState[ eval_ ] := Block[
+    {
+        $ChatHandlerData = $ChatHandlerData,
+        $lastCellObject  = $lastCellObject,
+        $lastTask        = $lastTask,
+        $tokenBudgetLog  = $tokenBudgetLog
+    },
+    withChatState @ eval
+];
+
+withIsolatedChatState // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*initializeWorkspaceChatSettings*)
+initializeWorkspaceChatSettings // beginDefinition;
+
+initializeWorkspaceChatSettings[ ] :=
+    initializeWorkspaceChatSettings @ cloudAuthenticatedQ[ ];
+
+(* The default model needs LLMKit, which requires being signed in: *)
+initializeWorkspaceChatSettings[ False ] :=
+    Missing[ "NotAuthenticated" ];
+
+(* Resolves the settings used by the notebook assistant and loads the tokenizer for the resolved model: *)
+initializeWorkspaceChatSettings[ True ] := Enclose[
+    Module[ { settings, tokenizer },
+        settings = ConfirmBy[
+            withIsolatedChatState @ resolveAutoSettings @ mergeChatSettings @ {
+                $defaultChatSettings,
+                $notebookAssistanceWorkspaceSettings
+            },
+            AssociationQ,
+            "Settings"
+        ];
+        tokenizer = ConfirmMatch[ getTokenizer @ settings, Except[ $$unspecified ], "Tokenizer" ];
+        ConfirmMatch[ tokenizer[ "Hello" ], _List, "Tokens" ];
+        settings
+    ],
+    throwInternalFailure
+];
+
+initializeWorkspaceChatSettings // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
@@ -2794,6 +3096,7 @@ moveChatInputToTop[ nbo_NotebookObject ] :=
     Catch @ Module[ { attached },
         attached = Cells[ nbo, AttachedCell -> True, CellStyle -> "ChatInputField", CellTags -> "Bottom" ];
         If[ attached === { }, Throw @ Null ];
+        saveWorkspaceChatInput @ attached;
         NotebookDelete @ attached;
         ChatbookAction[ "AttachWorkspaceChatInput", nbo, Top ]
     ];
@@ -2809,6 +3112,7 @@ moveChatInputToBottom[ nbo_NotebookObject ] :=
     Catch @ Module[ { attached },
         attached = Cells[ nbo, AttachedCell -> True, CellStyle -> "ChatInputField", CellTags -> "Top" ];
         If[ attached === { }, Throw @ Null ];
+        saveWorkspaceChatInput @ attached;
         NotebookDelete @ attached;
         ChatbookAction[ "AttachWorkspaceChatInput", nbo, Bottom ]
     ];
@@ -2817,79 +3121,10 @@ moveChatInputToBottom // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
-(*Inline Chat*)
+(*Selection Info*)
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
-(*attachInlineChatInput*)
-attachInlineChatInput // beginDefinition;
-
-attachInlineChatInput[ nbo_NotebookObject ] :=
-    attachInlineChatInput[ nbo, <| |> ];
-
-attachInlineChatInput[ nbo_NotebookObject, settings_Association ] :=
-    If[ TrueQ @ userNotebookQ @ nbo,
-        attachInlineChatInput[ nbo, settings, SelectedCells @ nbo ],
-        Null
-    ];
-
-attachInlineChatInput[ nbo_NotebookObject, settings_Association, { root_CellObject } ] := Enclose[
-    Module[ { selectionInfo, attached },
-
-        NotebookDelete @ $lastAttachedInlineChat;
-        NotebookDelete @ Cells[ nbo, AttachedCell -> True, CellStyle -> "AttachedChatInput" ];
-
-        selectionInfo = ConfirmMatch[
-            getSelectionInfo @ root,
-            None | KeyValuePattern[ "CursorPosition" -> { _Integer, _Integer } ],
-            "SelectionInfo"
-        ];
-
-        $lastScrollPosition       = 0.0;
-        $inlineChatScrollPosition = 0.0;
-
-        (* TODO: Watch the root cell for changes and remove (or disable) the attached chat if cell changed *)
-        attached = ConfirmMatch[
-            AttachCell[
-                NotebookSelection @ nbo,
-                inlineChatInputCell[ root, selectionInfo, settings ],
-                { "WindowCenter", Bottom },
-                0,
-                { Center, Top },
-                RemovalConditions -> { "EvaluatorQuit" }
-            ],
-            _CellObject,
-            "Attach"
-        ];
-
-        SelectionMove[ attached, Before, CellContents ];
-        FrontEndExecute @ FrontEnd`FrontEndToken[ "MoveNextPlaceHolder" ];
-
-        $lastAttachedInlineChat = attached
-    ],
-    throwInternalFailure
-];
-
-(* TODO: moving the selection probably isn't ideal: *)
-attachInlineChatInput[ nbo_NotebookObject, settings_, { } ] := Enclose[
-    Module[ { root },
-        SelectionMove[ nbo, Previous, Cell ];
-        root = Replace[ SelectedCells @ nbo, { cell_CellObject } :> cell ];
-        If[ MatchQ[ root, _CellObject ],
-            attachInlineChatInput[ nbo, settings, { root } ],
-            Null
-        ]
-    ],
-    throwInternalFailure
-];
-
-(* FIXME: Need to handle multiple cell selections *)
-attachInlineChatInput[ nbo_NotebookObject, settings_, { ___ } ] := Null;
-
-attachInlineChatInput // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsubsection::Closed:: *)
 (*getSelectionInfo*)
 getSelectionInfo // beginDefinition;
 
@@ -2923,350 +3158,6 @@ cellHash[ cell_CellObject, KeyValuePattern @ { "DirtiableContentsHash" -> hash_S
 cellHash // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
-(* ::Subsubsection::Closed:: *)
-(*inlineChatInputCell*)
-inlineChatInputCell // beginDefinition;
-
-inlineChatInputCell[ root_CellObject, selectionInfo_, settings_ ] := Cell[
-    BoxData @ inlineTemplateBox @ TemplateBox[
-        {
-            ToBoxes @ DynamicModule[ { messageCells = { }, cell },
-                Dynamic[
-                    Symbol[ "Wolfram`Chatbook`ChatbookAction" ][
-                        "DisplayInlineChat",
-                        cell,
-                        root,
-                        selectionInfo,
-                        Dynamic[ messageCells ]
-                    ]
-                ],
-
-                UnsavedVariables :> { cell },
-
-                (* ParentCell and ParentNotebook do not work for cells attached to NotebookSelection[ ],
-                   so we create temporary overrides here. *)
-                Initialization :> (
-                    cell = EvaluationCell[ ];
-                    parentCell[ cell ] = root;
-                    parentNotebook[ cell ] = parentNotebook @ root;
-                    attachInlineChatButtons[ EvaluationCell[ ], Dynamic @ messageCells ]
-                ),
-
-                Deinitialization :> Quiet[
-                    $inputFieldBox = None;
-                    Unset @ parentCell @ cell;
-                    Unset @ parentNotebook @ cell;
-                    ClearAll @ evaluateAttachedInlineChat;
-                ]
-            ]
-        },
-        "DropShadowPaneBox"
-    ],
-    "AttachedChatInput",
-    Background    -> None,
-    Magnification :> AbsoluteCurrentValue[ FrontEnd`EvaluationNotebook[ ], Magnification ],
-    Selectable    -> True,
-    TaggingRules  -> <| "ChatNotebookSettings" -> settings |>
-];
-
-inlineChatInputCell // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsubsection::Closed:: *)
-(*attachInlineChatButtons*)
-attachInlineChatButtons // beginDefinition;
-
-attachInlineChatButtons[ cell_CellObject, messageCells_Dynamic ] := AttachCell[
-    cell,
-    inlineChatButtonsCell[ cell, messageCells ],
-    { Right, Top },
-    Offset[ { -57, -7 }, 0 ],
-    { Left, Top }
-];
-
-attachInlineChatButtons // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsubsection::Closed:: *)
-(*inlineChatButtonsCell*)
-inlineChatButtonsCell // beginDefinition;
-
-(* TODO: define a template box for this in the stylesheet *)
-inlineChatButtonsCell[ cell_CellObject, messageCells_Dynamic ] :=
-    Cell @ BoxData @ GridBox[
-        { { closeButton @ cell }, { popOutButton[ cell, messageCells ] } },
-        AutoDelete      -> False,
-        GridBoxItemSize -> { "Columns" -> { { 0 } }, "Rows" -> { { 0 } } },
-        GridBoxSpacings -> { "Columns" -> { { 0 } }, "Rows" -> { { 0 } } }
-    ];
-
-inlineChatButtonsCell // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsubsection::Closed:: *)
-(*closeButton*)
-closeButton // beginDefinition;
-
-closeButton[ cell_CellObject ] := ToBoxes @ Button[
-    RawBoxes @ FrameBox[
-        GraphicsBox[
-            {
-                color @ "NA_ChatOutputInlineButtonIcon",
-                AbsoluteThickness[ 1 ],
-                CapForm[ "Round" ],
-                LineBox @ { { { -1, -1 }, { 1, 1 } }, { { 1, -1 }, { -1, 1 } } }
-            },
-            ImagePadding -> { { 0, 1 }, { 1, 0 } },
-            ImageSize    -> { 6, 6 },
-            PlotRange    -> 1
-        ],
-        Alignment      -> { Center, Center },
-        Background     -> color @ "NA_ChatOutputInlineButtonBackground",
-        ContentPadding -> False,
-        FrameMargins   -> None,
-        FrameStyle     -> color @ "NA_ChatOutputInlineButtonFrame",
-        ImageSize      -> { 16, 16 },
-        RoundingRadius -> 2,
-        StripOnInput   -> False
-    ],
-    NotebookDelete @ cell,
-    Appearance -> "Suppressed",
-    Tooltip    -> ToBoxes @ tr[ "InlineChatButtonTooltipClose" ]
-];
-
-closeButton // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsubsection::Closed:: *)
-(*popOutButton*)
-popOutButton // beginDefinition;
-
-popOutButton[ cell_CellObject, messageCells_Dynamic ] := ToBoxes @ Button[
-    RawBoxes @ FrameBox[
-        GraphicsBox[
-            {
-                color @ "NA_ChatOutputInlineButtonIcon",
-                AbsoluteThickness[ 1 ],
-                CapForm[ "Round" ],
-                LineBox @ {
-                    { { -0.4, 0.8 }, { -0.8, 0.8 }, { -0.8, -0.8 }, { 0.8, -0.8 }, { 0.8, -0.4 } },
-                    { { -0.1, -0.1 }, { 1, 1 } },
-                    { { 0.2, 1 }, { 1, 1 }, { 1, 0.2 } }
-                }
-            },
-            ImagePadding -> { { 0, 1 }, { 1, 0 } },
-            ImageSize    -> { 10, 10 },
-            PlotRange    -> 1
-        ],
-        Alignment      -> { Center, Center },
-        Background     -> color @ "NA_ChatOutputInlineButtonBackground",
-        ContentPadding -> False,
-        FrameMargins   -> None,
-        FrameStyle     -> color @ "NA_ChatOutputInlineButtonFrame",
-        ImageSize      -> { 16, 16 },
-        RoundingRadius -> 2,
-        StripOnInput   -> False
-    ],
-    NotebookDelete @ cell;
-    popOutWorkspaceChatNB @ messageCells,
-    Appearance -> "Suppressed",
-    Tooltip    -> ToBoxes @ tr[ "InlineChatButtonTooltipViewNotebookAssist" ]
-];
-
-popOutButton // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsection::Closed:: *)
-(*displayInlineChat*)
-displayInlineChat // beginDefinition;
-
-displayInlineChat[ cell_CellObject, root_CellObject, selectionInfo_, Dynamic[ messageCells_Symbol ] ] :=
-    Module[ { inputField },
-
-        inputField = inlineChatInputField[
-            cell,
-            root,
-            selectionInfo,
-            Dynamic @ CurrentValue[ cell, { TaggingRules, "ChatInputString" } ],
-            Dynamic @ messageCells
-        ];
-
-        displayInlineChatMessages[ messageCells, inputField ]
-    ];
-
-displayInlineChat // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsubsection::Closed:: *)
-(*inlineChatInputField*)
-inlineChatInputField // beginDefinition;
-
-inlineChatInputField[
-    cell_CellObject,
-    root_CellObject,
-    selectionInfo_,
-    Dynamic[ currentInput_ ],
-    Dynamic[ messageCells_ ]
-] := (
-    evaluateAttachedInlineChat[ ] := ChatbookAction[
-        "EvaluateInlineChat",
-        cell,
-        root,
-        selectionInfo,
-        Dynamic @ currentInput,
-        Dynamic @ messageCells
-    ];
-    EventHandler[
-        Pane[
-            Grid[
-                {
-                    {
-                        RawBoxes @ inlineTemplateBox @ TemplateBox[ { }, "ChatIconUser" ],
-                        Framed[
-                            DynamicWrapper[
-                                InputField[ Dynamic @ currentInput, String, $inputFieldOptions ],
-                                $inputFieldBox = EvaluationBox[ ]
-                            ],
-                            $inputFieldFrameOptions
-                        ],
-                        (* FIXME: this needs a custom button *)
-                        RawBoxes @ inlineTemplateBox @
-                            DynamicBox[ FEPrivate`FrontEndResource[ "ChatbookExpressions", "SendChatButton" ][ #1, { 24, 24 }, 12, 18 ] ]&[ RGBColor[ "#a3c9f2" ] ]
-                    }
-                },
-                BaseStyle -> { Magnification -> $inputFieldGridMagnification*0.8 }
-            ],
-            FrameMargins -> $inputFieldPaneMargins
-        ],
-        {
-            "ReturnKeyDown" :> (
-                Needs[ "Wolfram`Chatbook`" -> None ];
-                Symbol[ "Wolfram`Chatbook`ChatbookAction" ][
-                    "EvaluateInlineChat",
-                    cell,
-                    root,
-                    selectionInfo,
-                    Dynamic @ currentInput,
-                    Dynamic @ messageCells
-                ]
-            )
-        },
-        Method -> "Queued"
-    ]
-);
-
-inlineChatInputField // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsubsection::Closed:: *)
-(*moveToInlineChatInputField*)
-moveToInlineChatInputField // beginDefinition;
-
-moveToInlineChatInputField[ ] :=
-    moveToInlineChatInputField @ $inputFieldBox;
-
-moveToInlineChatInputField[ box_BoxObject ] := Quiet @ Catch[
-    SelectionMove[ box, Before, Expression ];
-    FrontEnd`MoveCursorToInputField[ parentNotebook @ box, "AttachedChatInputField" ],
-    _
-];
-
-moveToInlineChatInputField[ None ] := Null;
-
-moveToInlineChatInputField // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsubsection::Closed:: *)
-(*displayInlineChatMessages*)
-displayInlineChatMessages // beginDefinition;
-
-displayInlineChatMessages[ { }, inputField_ ] :=
-    Pane[ inputField, ImageSize -> { $initialInlineChatWidth, Automatic } ];
-
-displayInlineChatMessages[ cells: { __Cell }, inputField_ ] :=
-    DynamicModule[ { w, h, size },
-
-        (* TODO: use cell tagging rules instead so it remembers the size when refreshing *)
-        w = $initialInlineChatWidth;
-        h = $initialInlineChatHeight;
-        size = { w, h };
-
-        Column[
-            {
-                Pane[
-                    Column[
-                        formatInlineMessageCells /@ cells,
-                        Alignment  -> Left,
-                        BaseStyle  -> { Magnification -> 0.8 * Inherited },
-                        ItemSize   -> { Fit, Automatic },
-                        Spacings   -> 0.5
-                    ],
-                    FrameMargins       -> 5,
-                    ImageSize          -> Dynamic[ size, Function[ { w, h } = size = # ] ],
-                    Scrollbars         -> Automatic,
-                    AppearanceElements -> { "ResizeArea" },
-                    ScrollPosition     -> Dynamic[
-                        { 0, $inlineChatScrollPosition },
-                        Function[ $lastScrollPosition = $inlineChatScrollPosition = Last[ # ] ]
-                    ]
-                ],
-                Pane[ inputField, ImageSize -> Dynamic[ { w, Automatic } ] ]
-            },
-            Alignment -> Left
-        ],
-        Initialization :> ($inlineChatScrollPosition = $lastScrollPosition)
-    ];
-
-displayInlineChatMessages // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsubsection::Closed:: *)
-(*scrollInlineChat*)
-scrollInlineChat // beginDefinition;
-scrollInlineChat[ ] := scrollInlineChat[ 500 ];
-scrollInlineChat[ amount_ ] := (scrollInlineChat0 @ amount; updateDynamics[ "InlineChatScrollPane" ]);
-scrollInlineChat // endDefinition;
-
-scrollInlineChat0 // beginDefinition;
-scrollInlineChat0[ amount_ ] := scrollInlineChat0[ amount, $lastScrollPosition ];
-scrollInlineChat0[ amount_? NumberQ, current_? NumberQ ] := $lastScrollPosition = current + amount;
-scrollInlineChat0[ amount_? NumberQ, _  ] := $lastScrollPosition = amount;
-scrollInlineChat0 // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsubsection::Closed:: *)
-(*formatInlineMessageCells*)
-formatInlineMessageCells // beginDefinition;
-
-formatInlineMessageCells[ cell: Cell[ __, "ChatInput", ___ ] ] :=
-    Item[
-        Grid[
-            { { RawBoxes @ cell, Pane[ userImage[ ], ImageMargins -> $messageAuthorImagePadding ] } },
-            Alignment -> { Right, Top }
-        ],
-        Alignment -> Right
-    ];
-
-formatInlineMessageCells[ cell: Cell[ __, "ChatOutput", ___ ] ] :=
-    Block[ { $InlineChat = True },
-        Grid[
-            {
-                {
-                    Pane[ assistantImage[ ], ImageMargins -> $messageAuthorImagePadding ],
-                    RawBoxes @ InputFieldBox[
-                        Append[ DeleteCases[ cell, Background -> _ ], Background -> None ],
-                        Appearance -> None,
-                        ImageSize  -> { Scaled[ 1 ], Automatic }
-                    ]
-                }
-            },
-            Alignment -> { Left, Top }
-        ]
-    ];
-
-formatInlineMessageCells // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
 (*Input Field Movement*)
 
@@ -3275,7 +3166,6 @@ formatInlineMessageCells // endDefinition;
 (*moveToChatInputField*)
 moveToChatInputField // beginDefinition;
 
-(* TODO: support inline chat cells too *)
 moveToChatInputField[ nbo_ ] :=
     moveToChatInputField[ nbo, $WorkspaceChat ];
 
@@ -3388,7 +3278,7 @@ attachAssistantMessageButtons // beginDefinition;
 attachAssistantMessageButtons[ cell_ ] /; $dynamicText || MatchQ[ $ChatEvaluationCell, _CellObject ] := Null;
 
 attachAssistantMessageButtons[ cell_CellObject ] :=
-    attachAssistantMessageButtons[ cell, Or @@ Lookup[ CurrentChatSettings @ cell, { "WorkspaceChat", "SidebarChat" }, False, TrueQ ] ];
+    attachAssistantMessageButtons[ cell, workspaceOrSidebarChatQ @ cell ];
 
 attachAssistantMessageButtons[ cell0_CellObject, True ] := Enclose[
     Catch @ Module[ { cell, includeFeedback, attached, sidebarCellQ },
@@ -3398,7 +3288,7 @@ attachAssistantMessageButtons[ cell0_CellObject, True ] := Enclose[
         sidebarCellQ = cellTaggedQ[ cell, "SidebarTopCell" ];
 
         (* If chat has been reloaded from history, it no longer has the necessary metadata for feedback: *)
-        includeFeedback = StringQ @ CurrentValue[ cell, { TaggingRules, "ChatData" } ];
+        includeFeedback = chatDataQ @ cell;
 
         (* Remove existing attached cell, if any: *)
         NotebookDelete @ Cells[ cell, AttachedCell -> True, CellStyle -> "ChatOutputTrayButtons" ];
@@ -3428,10 +3318,45 @@ attachAssistantMessageButtons // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
+(*workspaceOrSidebarChatQ*)
+workspaceOrSidebarChatQ // beginDefinition;
+
+workspaceOrSidebarChatQ[ cell_CellObject ] := Or[
+    (* These flags are normally inherited from the notebook or the sidebar cell, so try a single lookup for each first: *)
+    TrueQ @ AbsoluteCurrentValue[ cell, { TaggingRules, "ChatNotebookSettings", "WorkspaceChat" } ],
+    TrueQ @ AbsoluteCurrentValue[ cell, { TaggingRules, "ChatNotebookSettings", "SidebarChat" } ],
+    (* Otherwise, resolve the full chat settings for the cell (e.g. to account for chat delimiters): *)
+    Or @@ Lookup[ CurrentChatSettings @ cell, { "WorkspaceChat", "SidebarChat" }, False, TrueQ ]
+];
+
+workspaceOrSidebarChatQ // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*chatDataQ*)
+chatDataQ // beginDefinition;
+
+chatDataQ[ cell_CellObject ] := Or[
+    (* Avoids transferring the encoded chat data (which contains the full message history) just to check for it: *)
+    TrueQ @ CurrentValue[ cell, { TaggingRules, "HasChatData" } ],
+    (* Cells written before the "HasChatData" flag was added: *)
+    StringQ @ CurrentValue[ cell, { TaggingRules, "ChatData" } ]
+];
+
+chatDataQ // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
 (*assistantMessageButtons*)
 assistantMessageButtons // beginDefinition;
 
-assistantMessageButtons[ includeFeedback_, sidebarCellQ_ ] :=
+(*
+    The boxes are cached instead of rerunning ToBoxes on every hover. Besides the arguments, they only depend on
+    $CloudEvaluation (through tr, mouseDown and chatbookIcon), which doesn't change
+    during a desktop session. Everything else in them is resolved by the front end (front end resources and
+    LightDarkSwitched colors), so anything else they start to depend on has to be part of the cache key.
+*)
+assistantMessageButtons[ includeFeedback_, sidebarCellQ_ ] := assistantMessageButtons[ includeFeedback, sidebarCellQ ] =
     ToBoxes @ DynamicModule[ { Typeset`cell },
         Grid[
             { {
@@ -3445,11 +3370,10 @@ assistantMessageButtons[ includeFeedback_, sidebarCellQ_ ] :=
                     If[ Not @ TrueQ @ $workspaceChatInitialized, initializeWorkspaceChat[ ] ]; (* in case kernel was quit *)
                     ChatbookAction[ "RegenerateAssistantMessage", Typeset`cell, sidebarCellQ ],
                     Appearance -> "Suppressed",
+                    BoxID      -> "NARegenerateAssistantMessageButton",
                     Method     -> "Queued"
                 ],
                 Item[ Spacer[ 0 ], ItemSize -> Fit ],
-                (* Waiting for sharing functionality to be implemented: *)
-                (* Tooltip[ assistantShareAsActionMenu[ Dynamic[ Typeset`cell ] ], tr[ "WorkspaceOutputRaftShareAsTooltip" ] ], *)
                 If[ TrueQ @ includeFeedback,
                     Splice @ {
                         Button[
@@ -3459,6 +3383,7 @@ assistantMessageButtons[ includeFeedback_, sidebarCellQ_ ] :=
                             ],
                             ChatbookAction[ "SendFeedback", Typeset`cell, True ],
                             Appearance -> "Suppressed",
+                            BoxID      -> "NAThumbsUpButton",
                             Method     -> "Queued"
                         ],
                         Button[
@@ -3468,6 +3393,7 @@ assistantMessageButtons[ includeFeedback_, sidebarCellQ_ ] :=
                             ],
                             ChatbookAction[ "SendFeedback", Typeset`cell, False ],
                             Appearance -> "Suppressed",
+                            BoxID      -> "NAThumbsDownButton",
                             Method     -> "Queued"
                         ],
                         Spacer[ If[ sidebarCellQ, 40, 27 ] ]
@@ -3490,24 +3416,25 @@ assistantCopyAsActionMenu // beginDefinition;
 (* :!CodeAnalysis::BeginBlock:: *)
 (* :!CodeAnalysis::Disable::NoVariables::DynamicModule:: *)
 assistantCopyAsActionMenu[ Dynamic[ cell_ ] ] :=
+With[ { headerColor = LightDarkSwitched[ GrayLevel[ 0.5373 ], GrayLevel[ 0.7282 ] ], menuBackground = color @ "Gray100_23", menuFrame = color @ "Gray90_36" },
 DynamicModule[ { Typeset`menuActiveQ = False },
     EventHandler[
         PaneSelector[
             {
                 "Default" ->
                     Framed[
-                        chatbookIcon[ "WorkspaceOutputRaftClipboardIcon" , False, color @ "NA_BlueHueButtonIcon" ],
+                        chatbookIcon[ "WorkspaceOutputRaftClipboardIcon" , False, color @ "Blue_128ED1_7FC7FB" ],
                         Background -> None, RoundingRadius -> 4, FrameMargins -> 0, FrameStyle -> None,
                         Alignment -> { Center, Center }, ImageSize -> { 24, 24 } ],
                 "Hover" ->
                     Framed[
-                        chatbookIcon[ "WorkspaceOutputRaftClipboardIcon" , False, color @ "NA_BlueHueButtonIcon" ],
-                        Background -> color @ "NA_BlueHueButtonBackgroundHover", RoundingRadius -> 4, FrameMargins -> 0, FrameStyle -> color @ "NA_BlueHueButtonFrameHover",
+                        chatbookIcon[ "WorkspaceOutputRaftClipboardIcon" , False, color @ "Blue_128ED1_7FC7FB" ],
+                        Background -> color @ "Gray100_10", RoundingRadius -> 4, FrameMargins -> 0, FrameStyle -> color @ "Blue_B1D5E8_607D8F",
                         Alignment -> { Center, Center }, ImageSize -> { 24, 24 } ],
                 "Down" ->
                     Framed[
-                        chatbookIcon[ "WorkspaceOutputRaftClipboardIcon" , False, color @ "NA_BlueHueButtonIcon" ],
-                        Background -> color @ "NA_BlueHueButtonBackgroundPressed", RoundingRadius -> 4, FrameMargins -> 0, FrameStyle -> color @ "NA_BlueHueButtonFramePressed",
+                        chatbookIcon[ "WorkspaceOutputRaftClipboardIcon" , False, color @ "Blue_128ED1_7FC7FB" ],
+                        Background -> color @ "Blue_D4F0FF_385061", RoundingRadius -> 4, FrameMargins -> 0, FrameStyle -> color @ "Blue_75C2EB_669CBD",
                         Alignment -> { Center, Center }, ImageSize -> { 24, 24 } ] },
             Dynamic[
                 Which[
@@ -3524,7 +3451,7 @@ DynamicModule[ { Typeset`menuActiveQ = False },
                             Framed[
                                 Grid[
                                     {
-                                        { Style[ tr[ "WorkspaceOutputRaftCopyAs" ], FontColor -> color @ "NA_RaftMenuHeaderFont", FontSize -> 12 ] },
+                                        { Style[ tr[ "WorkspaceOutputRaftCopyAs" ], FontColor -> headerColor, FontSize -> 12 ] },
                                         { assistantActionMenuItem[ tr[ "WorkspaceOutputRaftCopyAsNotebookCells" ], ChatbookAction[ "CopyExplodedCells", cell ] ] },
                                         { assistantActionMenuItem[ tr[ "WorkspaceOutputRaftCopyAsPlainText" ], ChatbookAction[ "CopyPlainText", cell ] ] },
                                         { assistantActionMenuItem[ tr[ "WorkspaceOutputRaftCopyAsImage" ], ChatbookAction[ "CopyImage", cell ] ] }
@@ -3533,7 +3460,7 @@ DynamicModule[ { Typeset`menuActiveQ = False },
                                     BaseStyle -> { FontFamily -> "Source Sans Pro" },
                                     Spacings  -> { 0, { 0, 0.5, { 0 } } }
                                 ],
-                                Background -> color @ "NA_RaftMenuBackground", FrameStyle -> color @ "NA_RaftMenuFrame", ImageSize -> 158, RoundingRadius -> 4 ],
+                                Background -> menuBackground, FrameStyle -> menuFrame, ImageSize -> 158, RoundingRadius -> 4 ],
                             InheritScope     -> True,
                             Initialization   :> (True), (* Deinitialization won't run without an Init *)
                             Deinitialization :> (Typeset`menuActiveQ = False)
@@ -3546,76 +3473,10 @@ DynamicModule[ { Typeset`menuActiveQ = False },
         PassEventsDown -> True,
         Method -> "Preemptive",
         PassEventsUp -> True ] ]
+]
 (* :!CodeAnalysis::EndBlock:: *)
 
 assistantCopyAsActionMenu // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsubsection::Closed:: *)
-(*assistantShareAsActionMenu*)
-assistantShareAsActionMenu // beginDefinition;
-
-(* :!CodeAnalysis::BeginBlock:: *)
-(* :!CodeAnalysis::Disable::NoVariables::DynamicModule:: *)
-assistantShareAsActionMenu[ Dynamic[ cell_ ] ] :=
-DynamicModule[ { Typeset`menuActiveQ = False },
-    EventHandler[
-        PaneSelector[
-            {
-                "Default" ->
-                    Framed[
-                        chatbookIcon[ "WorkspaceOutputRaftShareIcon" , False, color @ "NA_OutputRaftIcon" ],
-                        Background -> color @ "NA_NotebookBackground", RoundingRadius -> 3, FrameMargins -> 0, FrameStyle -> color @ "NA_NotebookBackground",
-                        Alignment -> { Center, Center }, ImageSize -> { 22, 22 } ],
-                "Hover" ->
-                    Framed[
-                        chatbookIcon[ "WorkspaceOutputRaftShareIcon" , False, color @ "NA_OutputRaftIcon" ],
-                        Background -> color @ "NA_OutputRaftBackgroundHover", RoundingRadius -> 3, FrameMargins -> 0, FrameStyle -> color @ "NA_OutputRaftBackgroundHover",
-                        Alignment -> { Center, Center }, ImageSize -> { 22, 22 } ],
-                "Down" ->
-                    Framed[
-                        chatbookIcon[ "WorkspaceOutputRaftShareIcon" , False, color @ "NA_OutputRaftIconPressed" ],
-                        Background -> color @ "NA_OutputRaftBackgroundPressed", RoundingRadius -> 3, FrameMargins -> 0, FrameStyle -> color @ "NA_OutputRaftBackgroundPressed",
-                        Alignment -> { Center, Center }, ImageSize -> { 22, 22 } ] },
-            Dynamic[
-                Which[
-                    Typeset`menuActiveQ, "Down",
-                    CurrentValue[ "MouseOver" ], "Hover",
-                    True, "Default" ] ],
-            ImageSize -> Automatic ],
-        {
-            "MouseDown" :> (
-                Typeset`menuActiveQ = True;
-                AttachCell[ EvaluationBox[ ],
-                    Cell[ BoxData @ ToBoxes @
-                        DynamicModule[ { },
-                            Framed[
-                                Grid[
-                                    {
-                                        { Style[ tr[ "WorkspaceOutputRaftShareAs" ], FontColor -> color @ "NA_RaftMenuHeaderFont", FontSize -> 12 ] },
-                                        { assistantActionMenuItem[ tr[ "WorkspaceOutputRaftShareAsCloudDeployment" ], ChatbookAction[ "ShareAsCloudDeployment", cell ] ] },
-                                        { assistantActionMenuItem[ tr[ "WorkspaceOutputRaftShareAsPDF" ], ChatbookAction[ "ShareAsPDF", cell ] ] },
-                                        { assistantActionMenuItem[ tr[ "WorkspaceOutputRaftShareAsImage" ], ChatbookAction[ "ShareAsImage", cell ] ] }
-                                    },
-                                    Alignment -> Left,
-                                    BaseStyle -> { FontFamily -> "Source Sans Pro" },
-                                    Spacings -> { 0, { 0, 0.5, { 0 } } }
-                                ],
-                                Background -> color @ "NA_RaftMenuBackground", FrameStyle -> color @ "NA_RaftMenuFrame", ImageSize -> 158, RoundingRadius -> 4 ],
-                            InheritScope -> True,
-                            Initialization :> (True), (* Deinitialization won't run without an Init *)
-                            Deinitialization :> (Typeset`menuActiveQ = False)
-                        ],
-                        CellTags -> "CustomActionMenu",
-                        Magnification -> Inherited * 0.85 ],
-                    { Right, Bottom }, 0, { Right, Top }, (* Because this is an attached cell, it has to exist within the NA window *)
-                    RemovalConditions -> "MouseExit" ]) },
-        PassEventsDown -> True,
-        Method -> "Preemptive",
-        PassEventsUp -> True ] ]
-(* :!CodeAnalysis::EndBlock:: *)
-
-assistantShareAsActionMenu // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
@@ -3628,11 +3489,12 @@ assistantActionMenuItem[ label_, clickAction_ ] :=
 Button[
     mouseDown[
         Framed[ label, $actionMenuItemOptions, Background -> None, FrameStyle -> None ],
-        Framed[ label, $actionMenuItemOptions, Background -> color @ "NA_RaftMenuItemBackgroundHover",   FrameStyle -> color @ "NA_RaftMenuItemFrameHover" ],
-        Framed[ label, $actionMenuItemOptions, Background -> color @ "NA_RaftMenuItemBackgroundPressed", FrameStyle -> color @ "NA_RaftMenuItemFramePressed" ] ],
+        Framed[ label, $actionMenuItemOptions, Background -> color @ "Gray100_23",   FrameStyle -> color @ "Gray82_46" ],
+        Framed[ label, $actionMenuItemOptions, Background -> LightDarkSwitched[ GrayLevel[ 0.9 ], GrayLevel[ 0.0794 ] ], FrameStyle -> color @ "Gray75_54" ] ],
     clickAction;
     NotebookDelete[ Cells[ EvaluationNotebook[ ], AttachedCell -> True, CellTags -> "CustomActionMenu" ] ],
     Appearance -> "Suppressed",
+    BoxID      -> "NAActionMenuItem" <> Replace[ Hold[ clickAction ], { Hold[ ChatbookAction[ s_String, ___ ] ] :> s, _ :> "" } ],
     Method     -> "Queued",
     ImageSize  -> Automatic ]
 
@@ -3646,73 +3508,8 @@ assistantActionMenuItem // endDefinition
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
-(*popOutWorkspaceChatNB*)
-popOutWorkspaceChatNB // beginDefinition;
-
-popOutWorkspaceChatNB[ Dynamic[ cells_ ] ] :=
-    popOutWorkspaceChatNB @ cells;
-
-popOutWorkspaceChatNB[ cells0: { ___Cell } ] := Enclose[
-    Module[ { cells, settings, nbo },
-        NotebookClose @ findCurrentWorkspaceChat[ ];
-
-        cells = cells0 //. $inlineToWorkspaceConversionRules;
-
-        nbo = ConfirmMatch[
-            createWorkspaceChat[ EvaluationNotebook[ ], cells ],
-            _NotebookObject,
-            "Notebook"
-        ];
-
-        moveToChatInputField @ nbo;
-
-        settings = ConfirmBy[ AbsoluteCurrentChatSettings @ nbo, AssociationQ, "Settings" ];
-        If[ TrueQ @ settings[ "AutoSaveConversations" ], SaveChat[ nbo, settings ] ];
-
-        nbo
-    ],
-    throwInternalFailure
-];
-
-popOutWorkspaceChatNB // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsubsection::Closed:: *)
-(*$inlineToWorkspaceConversionRules*)
-$inlineToWorkspaceConversionRules := $inlineToWorkspaceConversionRules = Dispatch @ {
-    Cell[ BoxData @ TemplateBox[ { Cell[ text_ ] }, "UserMessageBox", __ ], "ChatInput", ___ ] :>
-        Cell[
-            BoxData @ TemplateBox[
-                { Cell[ Flatten @ TextData @ text, Background -> None, Selectable -> True, Editable -> True ] },
-                "UserMessageBox"
-            ],
-            "ChatInput"
-        ]
-    ,
-    Cell[
-        BoxData @ TemplateBox[ { Cell[ text_, ___ ] }, "AssistantMessageBox", ___ ],
-        "ChatOutput",
-        ___,
-        TaggingRules -> tags_,
-        ___
-    ] :>
-        Cell[
-            BoxData @ TemplateBox[
-                { Cell[ Flatten @ TextData @ text, Background -> None, Editable -> True, Selectable -> True ] },
-                "AssistantMessageBox"
-            ],
-            "ChatOutput",
-            TaggingRules      -> tags,
-            GeneratedCell     -> True,
-            CellAutoOverwrite -> True
-        ]
-};
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsection::Closed:: *)
 (*SaveAsChatNotebook*)
 SaveAsChatNotebook // beginDefinition;
-(* FIXME: This seems to often lead to a crash in 14.1, so we might need a version check to make this 14.2+ *)
 SaveAsChatNotebook[ nbo_NotebookObject ] := catchMine @ saveAsChatNB @ nbo;
 SaveAsChatNotebook // endExportedDefinition;
 
@@ -3722,31 +3519,27 @@ SaveAsChatNotebook // endExportedDefinition;
 saveAsChatNB // beginDefinition;
 
 saveAsChatNB[ targetObj_NotebookObject ] := Enclose[
-    Catch @ Module[ { cellObjects, title, filepath, cells, settings, nbExpr },
+    Catch @ Module[ { cellObjects, title, filepath, cells, settings, nbExpr, newNBObj, check },
         cellObjects = Cells @ targetObj;
         If[ ! MatchQ[ cellObjects, { __CellObject } ], Throw @ Null ];
         title = Replace[
             CurrentValue[ targetObj, { TaggingRules, "ConversationTitle" } ],
             "" | Except[ _String ] -> None
         ];
-        filepath = SystemDialogInput[
-            "FileSave",
-            If[ title === None,
-                "UntitledChat-" <> DateString[ "ISODate" ] <> ".nb",
-                StringReplace[ title, " " -> "_" ] <> ".nb"
-            ]
+        filepath = If[ title === None,
+            "UntitledChat-" <> DateString[ "ISODate" ] <> ".nb",
+            StringReplace[ title, " " -> "_" ] <> ".nb"
         ];
-        Which[
-            filepath === $Canceled,
-                Null,
-            StringQ @ filepath && StringEndsQ[ filepath, ".nb" ],
-                cells = NotebookRead @ cellObjects;
-                If[ ! MatchQ[ cells, { __Cell } ], Throw @ Null ];
-                settings = CurrentChatSettings @ targetObj;
-                nbExpr = ConfirmMatch[ cellsToChatNB[ cells, settings ], _Notebook, "Converted" ];
-                ConfirmBy[ Export[ filepath, nbExpr, "NB" ], FileExistsQ, "Exported" ],
-            True,
-                Null
+        cells = NotebookRead @ cellObjects;
+        If[ ! MatchQ[ cells, { __Cell } ], Throw @ Null ];
+        settings = CurrentChatSettings @ targetObj;
+        nbExpr = ConfirmMatch[ cellsToChatNB[ cells, settings ], _Notebook, "Converted" ];
+        (* 477359: can't use SystemDialog due to pre-emptive block. Downside is we can't auto-close the new nb. *)
+        WithCleanup[
+            newNBObj = NotebookPut @ nbExpr;
+            check = NotebookSave[ newNBObj, filepath, Interactive -> True ];
+            ,
+            If[ check === $Failed, NotebookClose @ newNBObj ]
         ]
     ],
     throwInternalFailure
@@ -3767,28 +3560,36 @@ popOutChatNB // endDefinition;
 
 popOutChatNB0 // beginDefinition;
 
-popOutChatNB0[ id_, settings_Association ] := Enclose[
+(* a chat that can't be loaded (deleted since History was shown, or unreadable) returns its Missing *)
+popOutChatNB0[ id_, settings_Association ] := Catch[ popOutChatNB1[ id, settings ], $loadFailedTag ];
+
+popOutChatNB0 // endDefinition;
+
+
+popOutChatNB1 // beginDefinition;
+
+popOutChatNB1[ id_, settings_Association ] := Enclose[
     Module[ { loaded, uuid, title, messages, dingbat, cells, options },
-        loaded = ConfirmBy[ LoadChat @ id, AssociationQ, "Loaded" ];
+        loaded = ConfirmBy[ loadSavedChat @ id, AssociationQ, "Loaded" ];
         uuid = ConfirmBy[ loaded[ "ConversationUUID" ], StringQ, "UUID" ];
         title = ConfirmBy[ loaded[ "ConversationTitle" ], StringQ, "Title" ];
         messages = ConfirmBy[ loaded[ "Messages" ], ListQ, "Messages" ];
         dingbat = Cell[ BoxData @ makeOutputDingbat @ settings, Background -> None ];
         cells = ConfirmMatch[ updateCellDingbats[ ChatMessageToCell @ messages, dingbat ], { __Cell }, "Cells" ];
-        options = Sequence @@ Normal[ settings, Association ];
+        options = Sequence @@ Normal[ KeyTake[ settings, $popOutSettings ], Association ];
         ConfirmMatch[ CreateChatNotebook[ cells, options ], _NotebookObject, "Notebook" ]
     ],
     throwInternalFailure
 ];
 
-popOutChatNB0 // endDefinition;
+popOutChatNB1 // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
 (*Overlay Menus*)
 $notebookIcon := (RawBoxes @ DynamicBox[ FEPrivate`FrontEndResource[ "FEBitmaps", "NotebookIcon" ][ #1, #2 ] ])&[
-    color @ "NA_OverlayMenuNotebookIcon_Gray",
-    color @ "NA_OverlayMenuNotebookIcon_Red"
+    color @ "Gray65_63",
+    LightDarkSwitched[ RGBColor[ "#DD1100" ], RGBColor[ "#FF7464" ] ]
 ];
 
 (* ::**************************************************************************************************************:: *)
@@ -3802,6 +3603,17 @@ clearOverlayMenus[ nbo_NotebookObject ] := (
 );
 
 clearOverlayMenus // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*clearSidebarOverlayMenus*)
+clearSidebarOverlayMenus // beginDefinition;
+
+(* Sidebar overlays never hide the vertical scrollbar, so the user's notebook options are left alone: *)
+clearSidebarOverlayMenus[ nbo_NotebookObject ] :=
+    NotebookDelete @ Cells[ nbo, CellStyle -> "AttachedOverlayMenu", AttachedCell -> True ];
+
+clearSidebarOverlayMenus // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
@@ -3845,11 +3657,11 @@ toggleOverlayMenu[ nbo_NotebookObject, sidebarCell_CellObject, name_String ] := 
                                     makeWorkspaceChatSubDockedCellExpression[
                                         Style[
                                             tr[ "WorkspaceToolbarSourcesSubTitle" ],
-                                            FontColor  -> LightDarkSwitched[ RGBColor[ "#898989" ], RGBColor[ "#898989" ] ],
+                                            FontColor  -> LightDarkSwitched[ RGBColor[ "#898989" ], RGBColor[ "#E5E5E5" ] ],
                                             FontFamily -> "Source Sans Pro",
                                             FontSlant  -> Italic
                                         ],
-                                        LightDarkSwitched[ RGBColor[ "#E5E5E5" ], RGBColor[ "#2C2C2C" ] ],
+                                        color @ "Gray98_17",
                                         "SidebarSourcesDockedCell"
                                     ],
                                     _[ Magnification, _ ]
@@ -3904,14 +3716,14 @@ attachOverlayMenu[ nbo_NotebookObject, appContainer:None, name_String ] := Enclo
                         Framed[
                             Style[
                                 tr[ "WorkspaceToolbarSourcesSubTitle" ],
-                                FontColor  -> LightDarkSwitched[ RGBColor[ "#898989" ], RGBColor[ "#898989" ] ],
+                                FontColor  -> LightDarkSwitched[ RGBColor[ "#898989" ], RGBColor[ "#E5E5E5" ] ],
                                 FontFamily -> "Source Sans Pro",
                                 FontSlant  -> Italic
                             ],
                             Alignment    -> { Center, Center },
-                            Background   -> LightDarkSwitched[ RGBColor[ "#E5E5E5" ], RGBColor[ "#2C2C2C" ] ],
+                            Background   -> color @ "Gray98_17",
                             FrameMargins -> { { 7, 7 }, { 4, 4 } },
-                            FrameStyle   -> LightDarkSwitched[ RGBColor[ "#E5E5E5" ], RGBColor[ "#2C2C2C" ] ],
+                            FrameStyle   -> color @ "Gray98_17",
                             ImageMargins -> 0,
                             ImageSize    -> Scaled[ 1. ]
                         ],
@@ -3919,7 +3731,7 @@ attachOverlayMenu[ nbo_NotebookObject, appContainer:None, name_String ] := Enclo
                             nbo,
                             None,
                             ConfirmMatch[ overlayMenu[ nbo, appContainer, name ], Except[ _overlayMenu ], "OverlayMenu" ],
-                            LightDarkSwitched[ RGBColor[ "#FFFFFF" ], RGBColor[ "#191919" ] ]
+                            color @ "Gray100_10"
                         ]
                     },
                     Spacings -> { 0, 0 }
@@ -3928,7 +3740,7 @@ attachOverlayMenu[ nbo_NotebookObject, appContainer:None, name_String ] := Enclo
                     nbo,
                     None,
                     ConfirmMatch[ overlayMenu[ nbo, appContainer, name ], Except[ _overlayMenu ], "OverlayMenu" ],
-                    color @ "NA_ChatInputFieldBackgroundArea"
+                    color @ "Blue_EEF9FF_263541"
                 ]
             ],
             "AttachedOverlayMenu",
@@ -3957,7 +3769,7 @@ attachOverlayMenu[ nbo_NotebookObject, sidebarCell_CellObject, name_String ] := 
                     nbo,
                     sidebarCell,
                     ConfirmMatch[ overlayMenu[ nbo, sidebarCell, name ], Except[ _overlayMenu ], "OverlayMenu" ],
-                    If[ name == "Sources", LightDarkSwitched[ RGBColor[ "#FFFFFF" ], RGBColor[ "#191919" ] ], color @ "NA_ChatInputFieldBackgroundArea" ]
+                    If[ name == "Sources", color @ "Gray100_10", color @ "Blue_EEF9FF_263541" ]
                 ],
                 "AttachedOverlayMenu",
                 CellTags      -> name,
@@ -4006,7 +3818,9 @@ withLoadingOverlay[ { nbo_NotebookObject, appContainer_ }, eval_ ] :=
         WithCleanup[
             attached = attachOverlayMenu[ nbo, appContainer, "Loading" ],
             eval,
-            NotebookDelete @ attached
+            NotebookDelete @ attached;
+            (* the window overlay hides the vertical scrollbar, so it's restored even if eval fails or is aborted *)
+            If[ appContainer === None, restoreVerticalScrollbar @ nbo ]
         ]
     ];
 
@@ -4018,7 +3832,7 @@ withLoadingOverlay // endDefinition;
 loadingOverlay // beginDefinition;
 
 loadingOverlay[ _NotebookObject, appContainer_ ] := Pane[
-    ProgressIndicator[ Appearance -> { "Necklace", color @ "NA_SidebarToolbarFrame" } ],
+    ProgressIndicator[ Appearance -> { "Necklace", color @ "Blue_128ED1_7FC7FB" } ],
     Alignment    -> { Center, Automatic },
     ImageMargins -> { { 0, 0 }, { 0, 50 } },
     ImageSize    -> Scaled[ 1 ]
@@ -4059,7 +3873,9 @@ sourcesOverlay // endDefinition;
 notebookSources // beginDefinition;
 
 (* FIXME: the sources overlay ends up too thin if there are no notebooks open *)
-notebookSources[ appNotebook_, appContainer_ ] := Framed[
+notebookSources[ appNotebook_, appContainer_ ] :=
+With[ { fontColor = color @ "Gray20_94", subtleFontColor = color @ "Gray60_68", frameColor = color @ "Gray82_28" },
+Framed[
     Column[
         {
             Pane[
@@ -4067,80 +3883,93 @@ notebookSources[ appNotebook_, appContainer_ ] := Framed[
                     tr[ "WorkspaceSourcesOpenNotebooks" ],
                     "Text",
                     FontSize   -> 14,
-                    FontColor  -> color @ "NA_OverlayMenuFont",
+                    FontColor  -> color @ "Gray20_94",
                     FontWeight -> Bold
                 ],
                 FrameMargins -> { { 5, 5 }, { 3, 3 } }
             ],
             Pane[
-                Dynamic @ Grid[
-                    Function[ results,
-                        If[ results === { },
-                            { {
-                                Pane[
-                                    Style[ tr[ "WorkspaceSourcesNoOpenNotebooks" ], FontFamily -> "Source Sans Pro", FontSlant -> "Italic" ],
-                                    Alignment -> { Center, Center }, ImageSize -> { Scaled[ 1 ], 30 } ] } },
-                            results ]
-                    ] @
-                    Cases[
-                        SortBy[
-                            If[ appContainer === None,
-                                SourceNotebookObjectInformation[ ]
-                                , (* ELSE the app is a sub-part of its notebook e.g. the side bar, so exclude its notebook *)
-                                Select[ SourceNotebookObjectInformation[ ], #[ "NotebookObject" ] =!= appNotebook& ]
-                            ],
-                            #[ "WindowTitle" ] & ],
-                        KeyValuePattern @ { "NotebookObject" -> nbo_NotebookObject, "WindowTitle" -> title_ } :> {
-                            Spacer[ 3 ],
-                            inclusionCheckbox @ nbo,
-                            Item[
+                (*
+                    The list reads Chatbook globals that change on every catchTop call (e.g. catchTop and
+                    $chatEvaluationID), and the inclusion checkboxes it creates set them again, so tracking them would
+                    re-run the list continuously while the overlay is open. The front end still tracks the front end
+                    values it reads, such as Notebooks[], SelectedNotebook[], InputNotebook[] and TaggingRules, but
+                    not window titles from NotebookInformation, so a renamed notebook shows its new title after the
+                    next tracked change. *)
+                Dynamic[
+                    Grid[
+                        Function[ results,
+                            If[ results === { },
+                                { {
+                                    Pane[
+                                        Style[ tr[ "WorkspaceSourcesNoOpenNotebooks" ], FontFamily -> "Source Sans Pro", FontSlant -> "Italic" ],
+                                        Alignment -> { Center, Center }, ImageSize -> { Scaled[ 1 ], 30 } ] } },
+                                results ]
+                        ] @
+                        Cases[
+                            SortBy[
+                                If[ appContainer === None,
+                                    SourceNotebookObjectInformation[ ]
+                                    , (* ELSE the app is a sub-part of its notebook e.g. the side bar, so exclude its notebook *)
+                                    Select[ SourceNotebookObjectInformation[ ], #[ "NotebookObject" ] =!= appNotebook& ]
+                                ],
+                                #[ "WindowTitle" ] & ],
+                            KeyValuePattern @ { "NotebookObject" -> nbo_NotebookObject, "WindowTitle" -> title_ } :> {
+                                Spacer[ 3 ],
+                                inclusionCheckbox @ nbo,
+                                Item[
+                                    Button[
+                                        MouseAppearance[
+                                            Grid[
+                                                { {
+                                                    $notebookIcon,
+                                                    If[ MatchQ[ title, None|"" ], formatNotebookTitle @ title, Style[ title, fontColor ] ]
+                                                } },
+                                                Alignment -> { Left, Baseline }
+                                            ],
+                                            "LinkHand"
+                                        ],
+                                        ToggleChatInclusion @ nbo,
+                                        Alignment  -> Left,
+                                        Appearance -> "Suppressed",
+                                        BaseStyle  -> { "Text", FontSize -> 14, LineBreakWithin -> False },
+                                        BoxID      -> "NASourcesToggleChatInclusions"
+                                    ],
+                                    ItemSize -> Fit
+                                ],
                                 Button[
                                     MouseAppearance[
-                                        Grid[
-                                            { {
-                                                $notebookIcon,
-                                                If[ MatchQ[ title, None|"" ], formatNotebookTitle @ title, Style[ title, color @ "NA_OverlayMenuFont" ] ]
-                                            } },
-                                            Alignment -> { Left, Baseline }
+                                        Mouseover[
+                                            Style[ "   \[RightGuillemet]   ", FontColor -> subtleFontColor ],
+                                            Style[ "   \[RightGuillemet]   ", FontColor -> fontColor ]
                                         ],
                                         "LinkHand"
                                     ],
-                                    ToggleChatInclusion @ nbo,
-                                    Alignment  -> Left,
+                                    SetSelectedNotebook @ nbo,
+                                    Alignment  -> Right,
                                     Appearance -> "Suppressed",
-                                    BaseStyle  -> { "Text", FontSize -> 14, LineBreakWithin -> False }
-                                ],
-                                ItemSize -> Fit
-                            ],
-                            Button[
-                                MouseAppearance[
-                                    Mouseover[
-                                        Style[ "   \[RightGuillemet]   ", FontColor -> color @ "NA_OverlayMenuFont_2" ],
-                                        Style[ "   \[RightGuillemet]   ", FontColor -> color @ "NA_OverlayMenuFont" ]
-                                    ],
-                                    "LinkHand"
-                                ],
-                                SetSelectedNotebook @ nbo,
-                                Alignment  -> Right,
-                                Appearance -> "Suppressed",
-                                BaseStyle  -> { "Text", FontFamily -> "Source Sans Pro", FontSize -> 22, FontWeight -> "Plain" }
-                            ]
-                        }
+                                    BaseStyle  -> { "Text", FontFamily -> "Source Sans Pro", FontSize -> 22, FontWeight -> "Plain" },
+                                    BoxID      -> "NASourcesGoToNotebook"
+                                ]
+                            }
+                        ],
+                        Alignment -> { Left, Center },
+                        Dividers  -> { False, { False, { frameColor }, False } },
+                        Spacings  -> { Automatic, { 0, { 1 }, 0 } }
                     ],
-                    Alignment -> { Left, Center },
-                    Dividers  -> { False, { False, { color @ "NA_OverlayMenuFrame" }, False } },
-                    Spacings  -> { Automatic, { 0, { 1 }, 0 } }
+                    TrackedSymbols :> { }
                 ],
                 FrameMargins -> { { 0, 0 }, { 5, 5 } }
             ]
         },
         Alignment -> Left,
-        Background -> { color @ "NA_OverlayMenuHeaderBackground", color @ "NA_OverlayMenuBackground" },
-        Dividers -> { None, { 2 -> color @ "NA_OverlayMenuFrame" } }
+        Background -> { color @ "Gray96_23", color @ "Gray100_15" },
+        Dividers -> { None, { 2 -> frameColor } }
     ],
     RoundingRadius -> 3,
     FrameMargins   -> 0,
-    FrameStyle     -> color @ "NA_OverlayMenuFrame"
+    FrameStyle     -> frameColor
+]
 ];
 
 notebookSources // endDefinition;
@@ -4149,7 +3978,7 @@ notebookSources // endDefinition;
 (* ::Subsubsection::Closed:: *)
 (*formatNotebookTitle*)
 formatNotebookTitle // beginDefinition;
-formatNotebookTitle[ None|"" ] := Style[ (*FIXME:TR*)"Unnamed Notebook", FontColor -> color @ "NA_OverlayMenuFont_2", FontSlant -> Italic ];
+formatNotebookTitle[ None|"" ] := Style[ (*FIXME:TR*)"Unnamed Notebook", FontColor -> color @ "Gray60_68", FontSlant -> Italic ];
 formatNotebookTitle[ title_String ] := title;
 formatNotebookTitle // endDefinition;
 
@@ -4158,10 +3987,13 @@ formatNotebookTitle // endDefinition;
 (*inclusionCheckbox*)
 inclusionCheckbox // beginDefinition;
 
+(* CurrentChatSettings sets Chatbook globals via catchMine, so only the front end's TaggingRules tracking should update
+   this (ToggleChatInclusion writes TaggingRules). *)
 inclusionCheckbox[ nbo_NotebookObject ] :=
     Checkbox @ Dynamic[
         ! TrueQ @ CurrentChatSettings[ nbo, "ExcludeFromChat" ],
-        ToggleChatInclusion[ nbo, #1 ] &
+        ToggleChatInclusion[ nbo, #1 ] &,
+        TrackedSymbols :> { }
     ];
 
 inclusionCheckbox // endDefinition;
@@ -4176,14 +4008,20 @@ inclusionCheckbox // endDefinition;
 historyOverlay // beginDefinition;
 
 historyOverlay[ nbo_NotebookObject, appContainer_ ] :=
+    historyOverlay[ nbo, appContainer, $historyNotice ];
+
+historyOverlay[ nbo_NotebookObject, appContainer_, notice_ ] :=
     DynamicModule[ { searching = False, query = "", overlayCell },
-        PaneSelector[
-            {
-                True  -> historySearchView[ nbo, appContainer, Dynamic @ searching, Dynamic @ query, Dynamic @ overlayCell ],
-                False -> historyDefaultView[ nbo, appContainer, Dynamic @ searching ]
-            },
-            Dynamic @ searching,
-            ImageSize -> Automatic
+        withHistoryNotice[
+            PaneSelector[
+                {
+                    True  -> historySearchView[ nbo, appContainer, Dynamic @ searching, Dynamic @ query, Dynamic @ overlayCell ],
+                    False -> historyDefaultView[ nbo, appContainer, Dynamic @ searching ]
+                },
+                Dynamic @ searching,
+                ImageSize -> Automatic
+            ],
+            notice
         ],
 
         Initialization   :> (overlayCell = EvaluationCell[ ]),
@@ -4196,6 +4034,26 @@ historyOverlay[ nbo_NotebookObject, appContainer_ ] :=
     ];
 
 historyOverlay // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*withHistoryNotice*)
+withHistoryNotice // beginDefinition;
+
+withHistoryNotice[ view_, None ] := view;
+
+withHistoryNotice[ view_, notice_ ] := Column[
+    {
+        Pane[
+            Style[ notice, "Text", FontSize -> 13, FontColor -> color @ "Gray65_63", FontSlant -> Italic ],
+            FrameMargins -> { { 5, 5 }, { 0, 3 } }
+        ],
+        view
+    },
+    Spacings -> 0.5
+];
+
+withHistoryNotice // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
@@ -4218,13 +4076,13 @@ historySearchView[ nbo_NotebookObject, appContainer_, Dynamic[ searching_ ], Dyn
             Column[
                 { header, view },
                 Alignment  -> Left,
-                Background -> { color @ "NA_OverlayMenuHeaderBackground", color @ "NA_OverlayMenuBackground" },
-                Dividers   -> { None, { 2 -> color @ "NA_OverlayMenuFrame" } }
+                Background -> { color @ "Gray96_23", color @ "Gray100_15" },
+                Dividers   -> { None, { 2 -> color @ "Gray82_28" } }
             ],
-            Background     -> color @ "NA_OverlayMenuBackground",
+            Background     -> color @ "Gray100_15",
             RoundingRadius -> 3,
             FrameMargins   -> { { 0, 0 }, { 5, 0 } },
-            FrameStyle     -> color @ "NA_OverlayMenuFrame"
+            FrameStyle     -> color @ "Gray82_28"
         ]
     ],
     throwInternalFailure
@@ -4237,9 +4095,12 @@ historySearchView // endDefinition;
 (*makeHistorySearchResults*)
 makeHistorySearchResults // beginDefinition;
 
-makeHistorySearchResults[ nbo_NotebookObject, appContainer_, appName_String, Dynamic[ query_ ] ] := Dynamic[
+(* the results are searched again when saved chats change, e.g. after a chat was deleted or saved elsewhere *)
+makeHistorySearchResults[ nbo_NotebookObject, appContainer_, appName_String, Dynamic[ query_ ] ] := trackedDynamic[
     showSearchResults[ nbo, appContainer, appName, query ],
-    TrackedSymbols :> { query }
+    "SavedChats",
+    SynchronousUpdating -> False, (* searching should not block typing in the search field *)
+    TrackedSymbols      :> { query }
 ];
 
 makeHistorySearchResults // endDefinition;
@@ -4250,9 +4111,10 @@ makeHistorySearchResults // endDefinition;
 showSearchResults // beginDefinition;
 
 showSearchResults[ nbo_, appContainer_, appName_, query_String ] := Enclose[
+    With[ { dividerColor = color @ "Gray82_28" },
     DynamicModule[ { chats, display },
         chats = ConfirmMatch[ SearchChats[ appName, query ], { ___Association }, "Chats" ];
-        display = Pane[ ProgressIndicator[ Appearance -> { "Percolate", color @ "NA_OverlayMenuPercolate" } ], ImageMargins -> 25 ];
+        display = Pane[ ProgressIndicator[ Appearance -> { "Percolate", color @ "Gray75_54" } ], ImageMargins -> 25 ];
 
         DynamicWrapper[
             Dynamic @ display,
@@ -4260,11 +4122,12 @@ showSearchResults[ nbo_, appContainer_, appName_, query_String ] := Enclose[
                 Grid[
                     makeHistoryMenuItem[ Dynamic @ chats, nbo, appContainer ] /@ chats,
                     Alignment -> { Left, Center },
-                    Dividers  -> { False, { False, { color @ "NA_OverlayMenuFrame" }, False } },
+                    Dividers  -> { False, { False, { dividerColor }, False } },
                     Spacings  -> { Automatic, { 0, { 1 }, 0 } }
                 ],
             TrackedSymbols :> { chats }
         ]
+    ]
     ],
     throwInternalFailure
 ];
@@ -4316,7 +4179,7 @@ historyDefaultView // beginDefinition;
 
 historyDefaultView[ nbo_NotebookObject, appContainer_, Dynamic[ searching_ ] ] := Enclose[
     Catch @ Module[ { header, view },
-        DynamicModule[ { page = 1, totalPages = Style[ "\[FilledCircle]", color @ "NA_OverlayMenuPercolate" ] },
+        DynamicModule[ { page = 1, totalPages = Style[ "\[FilledCircle]", color @ "Gray75_54" ] },
             header = ConfirmMatch[ makeHistoryHeader @ historyPagination[ Dynamic @ searching, Dynamic @ page, Dynamic @ totalPages ], _Pane, "Header" ];
             view = ConfirmMatch[ makeDefaultHistoryView[ nbo, appContainer, Dynamic @ page, Dynamic @ totalPages ], _RawBoxes, "View" ];
 
@@ -4324,12 +4187,12 @@ historyDefaultView[ nbo_NotebookObject, appContainer_, Dynamic[ searching_ ] ] :
                 Column[
                     { header, view },
                     Alignment  -> Left,
-                    Background -> { color @ "NA_OverlayMenuHeaderBackground", color @ "NA_OverlayMenuBackground" },
-                    Dividers   -> { None, { 2 -> color @ "NA_OverlayMenuFrame" } }
+                    Background -> { color @ "Gray96_23", color @ "Gray100_15" },
+                    Dividers   -> { None, { 2 -> color @ "Gray82_28" } }
                 ],
                 RoundingRadius -> 3,
                 FrameMargins   -> 0,
-                FrameStyle     -> color @ "NA_OverlayMenuFrame"
+                FrameStyle     -> color @ "Gray82_28"
             ]
         ]
     ],
@@ -4352,14 +4215,16 @@ historyPagination[ Dynamic[ searching_ ], Dynamic[ page_ ], Dynamic[ totalPages_
                     page = 1,
                     Appearance       -> "Suppressed",
                     BaselinePosition -> Baseline,
+                    BoxID            -> "NAHistoryFirstPage",
                     Tooltip          -> tr @ "WorkspaceHistoryFirstPage" ],
                 Button[
                     chatbookIcon @ "WorkspaceHistoryPreviousPage",
                     If[ IntegerQ @ page && page > 1, page -= 1 ],
                     Appearance       -> "Suppressed",
                     BaselinePosition -> Baseline,
+                    BoxID            -> "NAHistoryPageLeft",
                     Tooltip          -> tr @ "WorkspaceHistoryPreviousPage" ],
-                With[ { c1 = color @ "NA_OverlayMenuIcon_Blue", c2 = color @ "NA_OverlayMenuHistoryPaginationIcon" },
+                With[ { c1 = color @ "Blue_66ADD2_66ADD2", c2 = color @ "Gray45_85" },
                     Dynamic[
                         Mouseover[
                             PopupMenu[
@@ -4368,7 +4233,7 @@ historyPagination[ Dynamic[ searching_ ], Dynamic[ page_ ], Dynamic[ totalPages_
                                     Function[ page = # ] ],
                                 If[ IntegerQ @ totalPages && totalPages > 0, Range @ totalPages, { } ],
                                 Style[
-                                    Row[ { trExprTemplate[ "WorkspaceHistoryPageTemplate" ][ <| "1" -> Dynamic[ page ], "2" -> Dynamic[ totalPages ] |> ] } ], (* This is what's actually displayed *)
+                                    trTemplate[ "WorkspaceHistoryPageTemplate", Dynamic[ page ], Dynamic[ totalPages ] ], (* This is what's actually displayed *)
                                     FontColor -> c2 ],
                                 Appearance       -> None,
                                 BaseStyle        -> { FontSize -> 12 },
@@ -4381,7 +4246,7 @@ historyPagination[ Dynamic[ searching_ ], Dynamic[ page_ ], Dynamic[ totalPages_
                                     Function[ page = # ] ],
                                 If[ IntegerQ @ totalPages && totalPages > 0, Range @ totalPages, { } ],
                                 Style[
-                                    Row[ { trExprTemplate[ "WorkspaceHistoryPageTemplate" ][ <| "1" -> Dynamic[ page ], "2" -> Dynamic[ totalPages ] |> ] } ], (* This is what's actually displayed *)
+                                    trTemplate[ "WorkspaceHistoryPageTemplate", Dynamic[ page ], Dynamic[ totalPages ] ], (* This is what's actually displayed *)
                                     FontColor -> c1 ],
                                 Appearance       -> None,
                                 BaseStyle        -> { FontSize -> 12 },
@@ -4398,12 +4263,14 @@ historyPagination[ Dynamic[ searching_ ], Dynamic[ page_ ], Dynamic[ totalPages_
                     If[ IntegerQ @ page && IntegerQ @ totalPages && page < totalPages, page += 1 ],
                     Appearance       -> "Suppressed",
                     BaselinePosition -> Baseline,
+                    BoxID            -> "NAHistoryPageRight",
                     Tooltip          -> tr @ "WorkspaceHistoryNextPage" ],
                 Button[
                     chatbookIcon @ "WorkspaceHistoryLastPage",
                     If[ IntegerQ @ totalPages, page = totalPages, Beep[ ] ],
                     Appearance       -> "Suppressed",
                     BaselinePosition -> Baseline,
+                    BoxID            -> "NAHistoryLastPage",
                     Tooltip          -> tr @ "WorkspaceHistoryLastPage" ]
             } },
             BaselinePosition -> { 1, 2 }
@@ -4423,7 +4290,7 @@ makeDefaultHistoryView // beginDefinition;
 
 makeDefaultHistoryView[ nbo_NotebookObject, appContainer_, Dynamic[ page_ ], Dynamic[ totalPages_ ] ] := Enclose[
     RawBoxes @ ToBoxes @ DynamicModule[ { display },
-        display = Pane[ ProgressIndicator[ Appearance -> { "Percolate", color @ "NA_OverlayMenuPercolate" } ], ImageMargins -> 25 ];
+        display = Pane[ ProgressIndicator[ Appearance -> { "Percolate", color @ "Gray75_54" } ], ImageMargins -> 25 ];
 
         Pane[
             Dynamic[ display, TrackedSymbols :> { display } ],
@@ -4458,35 +4325,64 @@ makeDefaultHistoryView // endDefinition;
 makeDefaultHistoryView0 // beginDefinition;
 
 makeDefaultHistoryView0[ nbo_NotebookObject, appContainer_, Dynamic[ page_ ], Dynamic[ totalPages_ ] ] := Enclose[
-    DynamicModule[ { appName, chats, display },
-        display = Pane[ ProgressIndicator[ Appearance -> { "Percolate", color @ "NA_OverlayMenuPercolate" } ], ImageMargins -> 25 ];
+    DynamicModule[ { appName, chats = None, display },
+        display = Pane[ ProgressIndicator[ Appearance -> { "Percolate", color @ "Gray75_54" } ], ImageMargins -> 25 ];
         appName = ConfirmBy[ CurrentChatSettings[ If[ appContainer === None, nbo, appContainer ], "AppName" ], StringQ, "AppName" ];
-        chats = ConfirmMatch[ ListSavedChats @ appName, { ___Association }, "Chats" ];
 
-        DynamicWrapper[
-            Dynamic @ display,
-            display =
-                Grid[
-                    With[ { pages = Partition[ chats, UpTo @ $maxHistoryItems ] },
-                        totalPages = Length @ pages;
-                        If[ totalPages == 0,
-                            { { "No history" } } (* FIXME: add text resource *)
-                            ,
-                            If[ Not[ IntegerQ @ page && page >= 1 && page <= totalPages ], page = 1 ];
-                            makeHistoryMenuItem[ Dynamic @ chats, nbo, appContainer ] /@ pages[[ page ]]
+        (* chats are read from storage when shown and again whenever saved chats change, e.g. after a chat was deleted
+           in the search view or in another History overlay, or a new chat was saved *)
+        trackedDynamicWrapper[
+            DynamicWrapper[
+                Dynamic @ display,
+                If[ ListQ @ chats,
+                    display =
+                        Grid[
+                            With[ { pages = Partition[ chats, UpTo @ $maxHistoryItems ] },
+                                totalPages = Length @ pages;
+                                If[ totalPages == 0,
+                                    { {
+                                        Item[
+                                            Style[ tr @ "WorkspaceHistoryNone", FontFamily -> "Source Sans Pro", FontSlant  -> Italic ],
+                                            Alignment          -> { Center, Center },
+                                            System`ItemMargins -> 10
+                                        ] } }
+                                    ,
+                                    (* stay on the last page if deleting chats removed the current one *)
+                                    If[ Not[ IntegerQ @ page && page >= 1 && page <= totalPages ],
+                                        page = If[ IntegerQ @ page && page > totalPages, totalPages, 1 ]
+                                    ];
+                                    makeHistoryMenuItem[ Dynamic @ chats, nbo, appContainer ] /@ pages[[ page ]]
+                                ]
+                            ],
+                            Alignment -> { Left, Center },
+                            Dividers  -> { False, { False, { color @ "Gray82_28" }, False } },
+                            Spacings  -> { Automatic, { 0, { 1 }, 0 } }
                         ]
-                    ],
-                    Alignment -> { Left, Center },
-                    Dividers  -> { False, { False, { color @ "NA_OverlayMenuFrame" }, False } },
-                    Spacings  -> { Automatic, { 0, { 1 }, 0 } }
                 ],
-            TrackedSymbols :> { page, chats }
+                TrackedSymbols :> { page, chats }
+            ],
+            chats = readHistoryChats[ appName, chats ],
+            "SavedChats",
+            SynchronousUpdating -> False
         ]
     ],
     throwInternalFailure
 ];
 
 makeDefaultHistoryView0 // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*readHistoryChats*)
+readHistoryChats // beginDefinition;
+
+(* if storage can't be read, the rows that are already shown are kept *)
+readHistoryChats[ appName_String, current_ ] := Replace[
+    catchAlways @ ListSavedChats @ appName,
+    Except[ { ___Association } ] :> If[ ListQ @ current, current, { } ]
+];
+
+readHistoryChats // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
@@ -4497,7 +4393,7 @@ makeHistoryHeader[ extraContent_ ] := Pane[
     Grid[
         {
             {
-                Style[ tr[ "WorkspaceHistoryTitle" ], "Text", FontSize -> 14, FontColor -> color @ "NA_OverlayMenuFont", FontWeight -> Bold ],
+                Style[ tr[ "WorkspaceHistoryTitle" ], "Text", FontSize -> 14, FontColor -> color @ "Gray20_94", FontWeight -> Bold ],
                 extraContent
             }
         },
@@ -4518,7 +4414,8 @@ historySearchButton[ Dynamic[ searching_ ] ] := Button[
     chatbookIcon[ "WorkspaceHistorySearchIcon", False ],
     searching = ! TrueQ @ searching,
     Alignment  -> Right,
-    Appearance -> "Suppressed"
+    Appearance -> "Suppressed",
+    BoxID      -> "NAHistorySearchButton"
 ];
 
 historySearchButton // endDefinition;
@@ -4540,7 +4437,7 @@ makeHistoryMenuItem[ Dynamic[ chats_ ], nbo_NotebookObject, appContainer_, chat_
         default = Grid[
             { {
                 title,
-                Style[ timeString, FontColor -> color @ "NA_OverlayMenuFontSubtle" ]
+                Style[ timeString, FontColor -> color @ "Gray65_63" ]
             } },
             Alignment        -> { { Left, Right }, Baseline },
             BaselinePosition -> { { 1, 1 }, Baseline },
@@ -4557,15 +4454,17 @@ makeHistoryMenuItem[ Dynamic[ chats_ ], nbo_NotebookObject, appContainer_, chat_
                     Appearance       -> "Suppressed",
                     BaseStyle        -> { "Text", FontSize -> 14, LineBreakWithin -> False },
                     BaselinePosition -> Baseline,
+                    BoxID            -> "NAHistoryLoadConversation" <> title,
                     Method           -> "Queued"
                 ],
                 Grid[
                     { {
                         Button[
                             chatbookIcon[ "WorkspaceHistoryPopOutIcon", False ],
-                            popOutChatNB[ chat, CurrentChatSettings @ If[ appContainer === None, nbo, appContainer ] ],
+                            popOutFromHistory[ nbo, appContainer, chat ],
                             Appearance       -> "Suppressed",
                             BaselinePosition -> Center -> Center,
+                            BoxID            -> "NAHistoryPopOutConversation" <> title,
                             Method           -> "Queued"
                         ],
                         Button[
@@ -4574,6 +4473,7 @@ makeHistoryMenuItem[ Dynamic[ chats_ ], nbo_NotebookObject, appContainer_, chat_
                             removeChatFromRows[ Dynamic @ chats, chat ],
                             Appearance       -> "Suppressed",
                             BaselinePosition -> Center -> Center,
+                            BoxID            -> "NAHistoryDeleteConversation" <> title,
                             Method           -> "Queued"
                         ]
                     } },
@@ -4581,7 +4481,7 @@ makeHistoryMenuItem[ Dynamic[ chats_ ], nbo_NotebookObject, appContainer_, chat_
                 ]
             } },
             Alignment        -> { { Left, Right }, Baseline },
-            Background       -> color @ "NA_OverlayMenuItemBackgroundHover",
+            Background       -> LightDarkSwitched[ RGBColor[ "#EDF7FC" ], RGBColor[ "#244357" ] ],
             BaselinePosition -> { { 1, 1 }, Baseline },
             ItemSize         -> Fit
         ];
@@ -4609,19 +4509,45 @@ removeChatFromRows // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
+(*popOutFromHistory*)
+popOutFromHistory // beginDefinition;
+
+popOutFromHistory[ nbo_NotebookObject, appContainer_, chat_Association ] := Replace[
+    popOutChatNB[ chat, CurrentChatSettings @ If[ appContainer === None, nbo, appContainer ] ],
+    missing_Missing :> historyLoadFailed[ nbo, appContainer, missing ]
+];
+
+popOutFromHistory // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
 (*loadConversation*)
 loadConversation // beginDefinition;
 
-loadConversation[ nbo_NotebookObject, None, id_ ] := Enclose[
+(* a chat that can't be loaded (deleted since History was shown, or unreadable) throws its Missing to $loadFailedTag
+   from inside withLoadingOverlay, so History is only reopened after the loading overlay is gone *)
+loadConversation[ nbo_NotebookObject, appContainer_, id_ ] := Catch[
+    loadConversation0[ nbo, appContainer, id ],
+    $loadFailedTag,
+    historyLoadFailed[ nbo, appContainer, #1 ] &
+];
+
+loadConversation // endDefinition;
+
+
+loadConversation0 // beginDefinition;
+
+loadConversation0[ nbo_NotebookObject, None, id_ ] := Enclose[
     Module[ { loaded, uuid, title, messages, cells, cellObjects },
 
-        loaded = ConfirmBy[ LoadChat @ id, AssociationQ, "Loaded" ];
+        loaded = ConfirmBy[ loadSavedChat @ id, AssociationQ, "Loaded" ];
         uuid = ConfirmBy[ loaded[ "ConversationUUID" ], StringQ, "UUID" ];
         title = ConfirmBy[ loaded[ "ConversationTitle" ], StringQ, "Title" ];
         messages = ConfirmBy[ loaded[ "Messages" ], ListQ, "Messages" ];
         cells = ConfirmMatch[ ChatMessageToCell[ messages, "Workspace" ], { __Cell }, "Cells" ];
         cellObjects = ConfirmMatch[ Cells @ nbo, { ___CellObject }, "CellObjects" ];
         ConfirmMatch[ NotebookDelete @ cellObjects, { Null... }, "Delete" ];
+        saveWorkspaceChatInput @ nbo;
         NotebookDelete @ First[ Cells[ nbo, AttachedCell -> True, CellStyle -> "ChatInputField" ], $Failed ];
 
         WithCleanup[
@@ -4643,10 +4569,10 @@ loadConversation[ nbo_NotebookObject, None, id_ ] := Enclose[
 ];
 
 (* if we need to distinguish this further then condition on TrueQ @ CurrentValue[ sidebarCell, { TaggingRules, "ChatNotebookSettings", "SidebarChat" } ] *)
-loadConversation[ nbo_NotebookObject, sidebarCell_CellObject, id_ ] := Enclose[
+loadConversation0[ nbo_NotebookObject, sidebarCell_CellObject, id_ ] := Enclose[
     Module[ { loaded, uuid, title, messages, cells, lastDockedCell, scrollablePaneCell },
         (* load new cells *)
-        loaded = ConfirmBy[ LoadChat @ id, AssociationQ, "Loaded" ];
+        loaded = ConfirmBy[ loadSavedChat @ id, AssociationQ, "Loaded" ];
         uuid = ConfirmBy[ loaded[ "ConversationUUID" ], StringQ, "UUID" ];
         title = ConfirmBy[ loaded[ "ConversationTitle" ], StringQ, "Title" ];
         messages = ConfirmBy[ loaded[ "Messages" ], ListQ, "Messages" ];
@@ -4669,7 +4595,27 @@ loadConversation[ nbo_NotebookObject, sidebarCell_CellObject, id_ ] := Enclose[
     throwInternalFailure
 ];
 
-loadConversation // endDefinition;
+loadConversation0 // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*loadSavedChat*)
+loadSavedChat // beginDefinition;
+loadSavedChat[ id_ ] := Replace[ LoadChat @ id, missing_Missing :> Throw[ missing, $loadFailedTag ] ];
+loadSavedChat // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*historyLoadFailed*)
+historyLoadFailed // beginDefinition;
+
+(* History is reopened from storage, so a chat that no longer exists isn't listed anymore *)
+historyLoadFailed[ nbo_NotebookObject, appContainer_, _Missing ] := (
+    Block[ { $historyNotice = tr[ "WorkspaceHistoryLoadFailed" ] }, attachOverlayMenu[ nbo, appContainer, "History" ] ];
+    Null
+);
+
+historyLoadFailed // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
@@ -4721,56 +4667,11 @@ withWorkspaceGlobalProgress[ nbo_NotebookObject, eval_ ] := Enclose[
 
 withWorkspaceGlobalProgress // endDefinition;
 
-
-(* Work around VertexColors not understanding LightDarkSwitched. *)
-$workspaceChatProgressBar := With[
-    {
-        darkModeQ = AbsoluteCurrentValue[ FrontEnd`EvaluationNotebook[ ], LightDark ] === "Dark"
-    },
-    {(* (* save for posterity *)
-        background  = Replace[ color @ "NA_ProgressBarEdgeColor",   l_LightDarkSwitched :> If[ darkModeQ, Last, First ][ l ] ],
-        colorCenter = Replace[ color @ "NA_ProgressBarCenterColor", l_LightDarkSwitched :> If[ darkModeQ, Last, First ][ l ] ],
-        colorEdges  = Replace[ color @ "NA_ProgressBarEdgeColor",   l_LightDarkSwitched :> If[ darkModeQ, Last, First ][ l ] ],
-        *)
-        background  = Replace[ LightDarkSwitched[ RGBColor[ "#128ED1" ], RGBColor[ "#7FC7FB" ] ], l_LightDarkSwitched :> If[ darkModeQ, Last, First ][ l ] ],
-        colorCenter = Replace[ LightDarkSwitched[ RGBColor[ "#E0F2FC" ], RGBColor[ "#F5F5F5" ] ], l_LightDarkSwitched :> If[ darkModeQ, Last, First ][ l ] ],
-        colorEdges  = Replace[ LightDarkSwitched[ RGBColor[ "#128ED1" ], RGBColor[ "#7FC7FB" ] ], l_LightDarkSwitched :> If[ darkModeQ, Last, First ][ l ] ],
-        duration    = 2.5
-    },
-    Graphics[
-        {
-            Thickness[ 1 ],
-            Dynamic @ TemplateBox[
-                { Clock[ { -0.2, 1.0 }, duration ], Clock[ { 0.0, 1.2 }, duration ] },
-                "WorkspaceChatProgressBar",
-                DisplayFunction -> Function[
-                    LineBox[
-                        {
-                            { #1, 0 },
-                            { (#1 + #2) / 2, 0 },
-                            { #2, 0 }
-                        },
-                        VertexColors -> { colorEdges, colorCenter, colorEdges }
-                    ]
-                ]
-            ]
-        },
-        AspectRatio      -> Full,
-        Background       -> background,
-        ImageMargins     -> 0,
-        ImageSize        -> { Full, 6 },
-        PlotRange        -> { { 0, 1 }, Automatic },
-        PlotRangePadding -> None
-    ]
-];
-
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
 (*Package Footer*)
 addToMXInitialization[
-    $inlineToWorkspaceConversionRules;
     $defaultUserImage;
-    $smallNotebookIcon;
 ];
 
 End[ ];

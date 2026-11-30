@@ -62,8 +62,10 @@ $defaultChatSettings = <|
     "OpenAIAPICompletionURL"         -> "https://api.openai.com/v1/chat/completions",
     "OpenAIKey"                      -> Automatic,
     "OpenToolCallBoxes"              -> Automatic,
+    "PersonaFavorites"               -> $corePersonaNames,
     "PresencePenalty"                -> Automatic,
     "ProcessingFunctions"            :> $DefaultChatProcessingFunctions,
+    "PromptCacheOptimization"        -> Automatic,
     "PromptGeneratorMessagePosition" -> 2,
     "PromptGeneratorMessageRole"     -> "System",
     "PromptGenerators"               -> Automatic,
@@ -71,15 +73,18 @@ $defaultChatSettings = <|
     "Prompts"                        -> { },
     "ProviderPreferences"            -> Automatic,
     "Reasoning"                      -> Automatic,
+    "RefusalFallbackModel"           -> Automatic,
     "ReplaceUnicodeCharacters"       -> Automatic,
+    "RequestMethod"                  -> Automatic,
     "SendToolResponse"               -> Automatic,
     "SetCellDingbat"                 -> True,
     "ShowMinimized"                  -> Automatic,
     "ShowProgressText"               -> Automatic,
+    "Skills"                         -> Automatic,
     "SplitToolResponseMessages"      -> Automatic,
     "StopTokens"                     -> Automatic,
     "StreamingOutputMethod"          -> Automatic,
-    "TabbedOutput"                   -> True, (* TODO: define a "MaxOutputPages" setting *)
+    "TabbedOutput"                   -> Automatic, (* TODO: define a "MaxOutputPages" setting *) (* Cloud is False *)
     "TargetCloudObject"              -> Automatic,
     "Temperature"                    -> Automatic,
     "TimeConstraint"                 -> Automatic,
@@ -152,6 +157,9 @@ $modelAutoSettings = <| |>;
 $modelAutoSettings[ "Anthropic" ] = <| |>;
 
 $modelAutoSettings[ "Anthropic", Automatic ] = <|
+    "PresencePenalty"           -> Missing[ "NotSupported" ],
+    (* LLMConnections moves all system messages into the system prompt, so turn messages would collect there: *)
+    "PromptCacheOptimization"   -> False,
     "ReplaceUnicodeCharacters"  -> True,
     "SplitToolResponseMessages" -> True, (* Temporary workaround for bug 458548 *)
     "ToolMethod"                -> "Service"
@@ -177,6 +185,22 @@ $modelAutoSettings[ "Anthropic", "Claude4" ] = <|
     "Multimodal"       -> True
 |>;
 
+$modelAutoSettings[ "Anthropic", "ClaudeOpus47Plus" ] = <|
+    $modelAutoSettings[ "Anthropic", "Claude4" ],
+    "MaxContextTokens" -> 1000000,
+    "MaxTokens"        -> 64000,
+    "Temperature"      -> Missing[ "NotSupported" ]
+|>;
+
+$modelAutoSettings[ "Anthropic", "Claude5" ] =
+    $modelAutoSettings[ "Anthropic", "ClaudeOpus47Plus" ];
+
+(* Cybersecurity refusals from these models are retried on Claude Opus 4.8: *)
+Scan[
+    ($modelAutoSettings[ "Anthropic", # ] = <| "RefusalFallbackModel" -> "claude-opus-4-8" |>) &,
+    { "ClaudeFable5", "ClaudeFable51", "ClaudeFable52", "ClaudeOpus5", "ClaudeOpus55" }
+];
+
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
 (*AzureOpenAI*)
@@ -193,8 +217,10 @@ $modelAutoSettings[ "AzureOpenAI", Automatic ] = <|
 $modelAutoSettings[ "DeepSeek" ] = <| |>;
 
 $modelAutoSettings[ "DeepSeek", "DeepSeekReasoner" ] = <|
-    "HybridToolMethod" -> False,
-    "ToolResponseRole" -> "User"
+    "HybridToolMethod"        -> False,
+    (* Models that need user role tool responses might not accept the system role turn messages either: *)
+    "PromptCacheOptimization" -> False,
+    "ToolResponseRole"        -> "User"
 |>;
 
 $modelAutoSettings[ "DeepSeek", "DeepSeekChat" ] = <|
@@ -238,9 +264,20 @@ $modelAutoSettings[ "GoogleGemini", Automatic ] = <|
 $modelAutoSettings[ "MistralAI" ] = <| |>;
 
 $modelAutoSettings[ "MistralAI", Automatic ] = <|
-    "EndToken"          -> None,
-    "ToolMethod"        -> "Service",
-    "PresencePenalty"   -> Missing[ "NotSupported" ]
+    "EndToken"                -> None,
+    (* The Mistral API rejects requests that end with a system message, which turn messages would give: *)
+    "PromptCacheOptimization" -> False,
+    "ToolMethod"              -> "Service",
+    "PresencePenalty"         -> Missing[ "NotSupported" ]
+|>;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*Ollama*)
+$modelAutoSettings[ "Ollama" ] = <| |>;
+
+$modelAutoSettings[ "Ollama", Automatic ] = <|
+    "PresencePenalty" -> Missing[ "NotSupported" ]
 |>;
 
 (* ::**************************************************************************************************************:: *)
@@ -263,7 +300,8 @@ $modelAutoSettings[ "OpenAI", Automatic ] = <|
 $modelAutoSettings[ "TogetherAI" ] = <| |>;
 
 $modelAutoSettings[ "TogetherAI", "DeepSeekReasoner" ] = <|
-    "ToolResponseRole" -> "User"
+    "PromptCacheOptimization" -> False,
+    "ToolResponseRole"        -> "User"
 |>;
 
 $modelAutoSettings[ "TogetherAI", "KimiK25" ] = <|
@@ -274,6 +312,23 @@ $modelAutoSettings[ "TogetherAI", "KimiK25" ] = <|
 (* ::Subsubsection::Closed:: *)
 (*OpenRouter*)
 $modelAutoSettings[ "OpenRouter" ] = <| |>;
+
+(*
+  * <https://web.archive.org/web/20260506040101/https://openrouter.ai/deepseek/deepseek-v4-flash>
+    * Reasoning is on by default, only supports effort level "high" and "xhigh".
+    * To turn off, use effort level "none": "Reasoning" -> <| "effort" -> "none" |>
+
+  * 2026-05-05: Tried turning reasoning on with
+        "Reasoning" -> <| "effort" -> "high" |>
+    but the returned reasoning markup is not consistently cleaned. It seems Chatbook only handles well-formed think tags,
+    so sometimes malformed leftover think tags such as `hink>` leak into visible output.
+
+    The easy mitigation seems to be using
+        "Reasoning" -> <| "effort" -> "none" |>
+*)
+$modelAutoSettings[ "OpenRouter", "DeepSeekFlash" ] = <|
+    "Reasoning" -> <| "effort" -> "none" |>
+|>;
 
 $modelAutoSettings[ "OpenRouter", "KimiK25" ] = <|
     "ProviderPreferences" -> <|
@@ -371,11 +426,12 @@ $modelAutoSettings[ Automatic, "GPT41" ] = <|
 (* ::Subsubsubsection::Closed:: *)
 (*gpt-5*)
 $modelAutoSettings[ Automatic, "GPT5" ] = <|
+    "EnableResponses"            -> True,
     "HybridToolMethod"           -> False,
     "MaxContextTokens"           -> 400000,
     "Multimodal"                 -> True,
     "PresencePenalty"            -> Missing[ "NotSupported" ],
-    "Reasoning"                  :> If[ TrueQ @ $gpt5Reasoning, "Minimal", Missing[ "NotSupported" ] ],
+    "Reasoning"                  -> "Minimal",
     "StopTokens"                 -> Missing[ "NotSupported" ],
     "Temperature"                -> Missing[ "NotSupported" ],
     "TokenizerName"              -> "gpt-4o",
@@ -386,7 +442,7 @@ $modelAutoSettings[ Automatic, "GPT5" ] = <|
 
 $modelAutoSettings[ Automatic, "GPT51" ] = <|
     $modelAutoSettings[ Automatic, "GPT5" ],
-    "Reasoning" :> If[ TrueQ @ $gpt5Reasoning, "None", Missing[ "NotSupported" ] ]
+    "Reasoning" -> "None"
 |>;
 
 $modelAutoSettings[ Automatic, "GPT52" ] = <|
@@ -402,24 +458,55 @@ $modelAutoSettings[ Automatic, "GPT53" ] =
 $modelAutoSettings[ Automatic, "GPT53Chat" ] = <|
     $modelAutoSettings[ Automatic, "GPT53" ],
     "MaxContextTokens" -> 128000,
-    "Reasoning" :> If[ TrueQ @ $gpt5Reasoning, "Medium", Missing[ "NotSupported" ] ] (* TODO: Doesn't support parameter value of 'none'. *)
+    "Reasoning" -> "Medium" (* TODO: Doesn't support parameter value of 'none'. *)
 |>;
 
-$modelAutoSettings[ Automatic, "GPT54" ] = <|
+$modelAutoSettings[ Automatic, "GPT54Plus" ] = <|
     $modelAutoSettings[ Automatic, "GPT53" ],
     "EndToken"                   -> None,
     "HybridToolMethod"           -> True,
     "MaxContextTokens"           -> 1050000,
-    "Reasoning"                  -> Missing[ "NotSupported" ], (* Doesn't work with tools in the completions endpoint *)
+    "Reasoning"                  -> "None", (* Doesn't work with tools in the completions endpoint *)
     "ToolCallExamplePromptStyle" -> Automatic,
     "ToolMethod"                 -> Verbatim @ Automatic
+    (* TODO: We need to use "Service" for the tool method due to lack of stop-token support. What blocked this (tool
+       outputs without images, and JSON arguments for code) is solved for the responses endpoint with
+       "EnableCustomTools" (see "GPT6Plus" below), so these models can switch once LLMKit supports that endpoint for
+       them. *)
 |>;
 
 $modelAutoSettings[ Automatic, "GPT54Mini" ] = <|
     "MaxContextTokens" -> 400000
 |>;
 
-$gpt5Reasoning := $gpt5Reasoning = PacletNewerQ[ PacletObject[ "Wolfram/LLMFunctions" ], "2.2.4" ];
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsubsection::Closed:: *)
+(*gpt-6*)
+
+(* The gpt-6 models reason by default, and several always do (gpt-6.1-sol, gpt-6.2-sol and the "astra" models reject
+   the "None" and "Minimal" efforts). The chat completions endpoint doesn't allow function tools together with
+   reasoning, so their tools only work through the responses endpoint. There they are called natively, and the ones
+   that take code or long text are given as custom tools (plain text input instead of JSON, see `toCustomTools`), so
+   the hybrid method isn't needed to avoid JSON syntax errors. Every gpt-6 model accepts these settings, so a new one
+   doesn't need an entry of its own. *)
+$modelAutoSettings[ Automatic, "GPT6Plus" ] = <|
+    $modelAutoSettings[ Automatic, "GPT54Plus" ],
+    "EnableCustomTools"  -> True,
+    "EnabledBasePrompts" -> {
+        "FunctionRepositoryIntegration",
+        "WolframLanguageEvaluatorToolInteractive",
+        (* These models follow their instructions closely, and without these they work out answers themselves when
+           the documentation has a resource function for them, answer a request that leaves something open with only
+           a question, and only show the result of code they evaluated (which the user can't put in a notebook): *)
+        "FunctionRepositoryPreference",
+        "ReasonableAssumptions",
+        "WolframLanguageEvaluatorToolCode"
+    },
+    "HybridToolMethod"   -> False,
+    "Reasoning"          -> "Medium",
+    "ResponsesRequired"  -> True,
+    "ToolMethod"         -> "Service"
+|>;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsubsection::Closed:: *)
@@ -478,7 +565,21 @@ $modelAutoSettings[ Automatic, "O4Mini" ] = <|
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsubsection::Closed:: *)
-(*Kimi K2.5*)
+(* DeepSeek *)
+$modelAutoSettings[ Automatic, "DeepSeekFlash" ] = <|
+    "EndToken"                -> None,
+    "HybridToolMethod"        -> False,
+    "MaxContextTokens"        -> 1048576,
+    "Multimodal"              -> False,
+    "PromptCacheOptimization" -> False,
+    "ToolCallRetryMessage"    -> False,
+    "ToolMethod"              -> "Simple",
+    "ToolResponseRole"        -> "User"
+|>;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsubsection::Closed:: *)
+(* Kimi *)
 $modelAutoSettings[ Automatic, "KimiK25" ] = <|
     "EnabledBasePrompts"   -> { "FunctionRepositoryIntegration", "FunctionRepositoryFunctionSyntax", "ExpressionURIResults" },
     "EndToken"             -> None,
@@ -493,15 +594,18 @@ $modelAutoSettings[ Automatic, "KimiK25" ] = <|
 (* ::Subsubsubsection::Closed:: *)
 (*Local models*)
 $modelAutoSettings[ Automatic, "Qwen" ] = <|
-    "ToolResponseRole" -> "User"
+    "PromptCacheOptimization" -> False,
+    "ToolResponseRole"        -> "User"
 |>;
 
 $modelAutoSettings[ Automatic, "Nemotron" ] = <|
-    "ToolResponseRole" -> "User"
+    "PromptCacheOptimization" -> False,
+    "ToolResponseRole"        -> "User"
 |>;
 
 $modelAutoSettings[ Automatic, "Mistral" ] = <|
-    "ToolResponseRole" -> "User"
+    "PromptCacheOptimization" -> False,
+    "ToolResponseRole"        -> "User"
 |>;
 
 (* ::**************************************************************************************************************:: *)
@@ -514,12 +618,12 @@ $modelAutoSettings[ Automatic, Automatic ] = <|
     "EndToken"                  -> "/end",
     "ExcludedBasePrompts"       -> { ParentList },
     "PresencePenalty"           -> 0.1,
+    "PromptCacheOptimization"   -> True,
     "ProviderPreferences"       -> <| |>,
     "ReplaceUnicodeCharacters"  -> False,
     "ShowProgressText"          -> True,
     "SplitToolResponseMessages" -> False,
-    "Temperature"               -> 0.7,
-    "ToolResponseRole"          -> "System"
+    "Temperature"               -> 0.7
 |>;
 
 (* ::**************************************************************************************************************:: *)
@@ -541,7 +645,7 @@ autoModelSetting[ model0_Association, key_String ] :=
         ]
     ];
 
-autoModelSetting[ service_String, name_String, id_String, family_String, key_String ] :=
+autoModelSetting[ service_String, name_, id_, family_, key_String ] :=
     autoModelSetting[ service, name, id, family, key ] =
         FirstCase[
             Unevaluated @ {
@@ -598,6 +702,14 @@ dropModelUnsupportedParameters[ model_Association, config_Association ] := Enclo
     ],
     throwInternalFailure
 ];
+
+dropModelUnsupportedParameters[ Automatic, config_Association ] :=
+    dropModelUnsupportedParameters[ config[ "Model" ], config ];
+
+dropModelUnsupportedParameters[ model0: Except[ _Association ], config_Association ] :=
+    With[ { model = resolveFullModelSpec @ model0 },
+        dropModelUnsupportedParameters[ model, config ] /; AssociationQ @ model
+    ];
 
 dropModelUnsupportedParameters // endDefinition;
 
@@ -764,8 +876,13 @@ resolveAutoSettings[ settings0_Association ] := Enclose[
             $openToolCallBoxes       = resolved[ "OpenToolCallBoxes" ];
             $experimentalFeatures    = resolved[ "ExperimentalFeatures" ];
             $excludedBasePrompts     = DeleteDuplicates @ Select[ resolved[ "ExcludedBasePrompts" ], StringQ ];
+            (* Folded code is only displayed as intended when the response is formatted in a notebook: *)
+            If[ TrueQ @ $headlessChat || ! TrueQ @ resolved[ "AutoFormat" ],
+                AppendTo[ $excludedBasePrompts, "CodeFolding" ]
+            ];
             $disabledBasePrompts     = Complement[ $disabledBasePrompts, Flatten @ { resolved[ "EnabledBasePrompts" ] } ];
             $endToken                = resolved[ "EndToken" ];
+            $serviceCaller           = resolved[ "ServiceCaller" ];
 
             If[ resolved[ "ShowProgressText" ] || resolved[ "ForceSynchronous" ], $showProgressText = True ];
 
@@ -798,12 +915,17 @@ resolveAutoSettings0[ settings_Association ] := Enclose[
             If[ override[ "WorkspaceChat" ], $WorkspaceChat       = True ];
             If[ override[ "SidebarChat"   ], $SidebarChat         = True ];
         ];
-        result = ConfirmBy[ resolveTools @ KeySort @ override, AssociationQ, "ResolveTools" ];
+        (* Skills are resolved first, since they determine whether the skill tool is included: *)
+        result = ConfirmBy[ resolveSkills @ KeySort @ override, AssociationQ, "ResolveSkills" ];
+        result = ConfirmBy[ resolveTools @ result, AssociationQ, "ResolveTools" ];
         result = ConfirmBy[ resolvePromptGenerators @ result, AssociationQ, "ResolvePromptGenerators" ];
         If[ result[ "ToolMethod" ] === Automatic,
             result[ "ToolMethod" ] = chooseToolMethod @ result
         ];
-        result[ "StopTokens" ] = autoStopTokens @ result;
+        (* Stop tokens depend on the tool method, so they are resolved last unless they were given explicitly: *)
+        If[ MatchQ[ settings[ "StopTokens" ], $$unspecified ],
+            result[ "StopTokens" ] = autoStopTokens @ result
+        ];
 
         ConfirmBy[ inheritModelSettings @ result, AssociationQ, "Result" ]
     ],
@@ -811,6 +933,25 @@ resolveAutoSettings0[ settings_Association ] := Enclose[
 ];
 
 resolveAutoSettings0 // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*autoAssistPossibleQ*)
+(* A cheap check that only gives False if "Assistance" cannot resolve to True in `resolveAutoSettings @ settings`: *)
+autoAssistPossibleQ // beginDefinition;
+
+autoAssistPossibleQ[ settings_Association ] := Or[
+    TrueQ @ settings[ "Assistance" ],
+    (* Persona values take precedence over the given settings: *)
+    With[ { persona = getLLMEvaluator @ settings }, AssociationQ @ persona && TrueQ @ persona[ "Assistance" ] ],
+    (* An Automatic value resolves to False unless there's a model-specific default: *)
+    ! FreeQ[ $modelAutoSettings, _Association? (KeyExistsQ[ "Assistance" ]) ]
+];
+
+(* Let resolveAutoSettings handle anything else: *)
+autoAssistPossibleQ[ _ ] := True;
+
+autoAssistPossibleQ // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
@@ -912,7 +1053,7 @@ resolveAutoSetting0[ as_, name_String ] :=
     ];
 
 (* Otherwise resolve defaults normally: *)
-resolveAutoSetting0[ as_, "AllowSelectionContext"          ] := TrueQ[ $WorkspaceChat || $InlineChat || $SidebarChat ];
+resolveAutoSetting0[ as_, "AllowSelectionContext"          ] := TrueQ[ $WorkspaceChat || $SidebarChat ];
 resolveAutoSetting0[ as_, "AppName"                        ] := $defaultAppName;
 resolveAutoSetting0[ as_, "Assistance"                     ] := False;
 resolveAutoSetting0[ as_, "Authentication"                 ] := autoAuthentication @ as;
@@ -936,8 +1077,10 @@ resolveAutoSetting0[ as_, "OpenToolCallBoxes"              ] := openToolCallBoxe
 resolveAutoSetting0[ as_, "PromptGeneratorMessagePosition" ] := 2;
 resolveAutoSetting0[ as_, "PromptGeneratorMessageRole"     ] := "System";
 resolveAutoSetting0[ as_, "PromptGenerators"               ] := { };
+resolveAutoSetting0[ as_, "RequestMethod"                  ] := chooseRequestMethod @ as;
 resolveAutoSetting0[ as_, "ShowMinimized"                  ] := Automatic;
 resolveAutoSetting0[ as_, "StreamingOutputMethod"          ] := "PartialDynamic";
+resolveAutoSetting0[ as_, "TabbedOutput"                   ] := ! $cloudNotebooks;
 resolveAutoSetting0[ as_, "TokenBudgetMultiplier"          ] := 1;
 resolveAutoSetting0[ as_, "Tokenizer"                      ] := getTokenizer @ as;
 resolveAutoSetting0[ as_, "TokenizerName"                  ] := getTokenizerName @ as;
@@ -945,6 +1088,7 @@ resolveAutoSetting0[ as_, "ToolCallExamplePromptStyle"     ] := chooseToolExampl
 resolveAutoSetting0[ as_, "ToolCallFrequency"              ] := Automatic;
 resolveAutoSetting0[ as_, "ToolCallRetryMessage"           ] := toolCallRetryMessageQ @ as;
 resolveAutoSetting0[ as_, "ToolExamplePrompt"              ] := chooseToolExamplePromptSpec @ as;
+resolveAutoSetting0[ as_, "ToolResponseRole"               ] := chooseToolResponseRole @ as;
 resolveAutoSetting0[ as_, "ToolsEnabled"                   ] := toolsEnabledQ @ as;
 resolveAutoSetting0[ as_, "TrackScrollingWhenPlaced"       ] := scrollOutputQ @ as;
 resolveAutoSetting0[ as_, key_String                       ] := Automatic;
@@ -965,11 +1109,13 @@ $autoSettingKeyDependencies = <|
     "MaxTokens"                  -> "Model",
     "Multimodal"                 -> { "EnableLLMServices", "Model" },
     "OpenToolCallBoxes"          -> "SendToolResponse",
+    "RequestMethod"              -> { "Authentication", "Model" },
     "Tokenizer"                  -> "TokenizerName",
     "TokenizerName"              -> "Model",
     "ToolCallExamplePromptStyle" -> { "Model", "ToolsEnabled" },
     "ToolCallRetryMessage"       -> { "Authentication", "Model" },
     "ToolExamplePrompt"          -> "Model",
+    "ToolResponseRole"           -> { "RequestMethod", "ToolMethod" },
     "Tools"                      -> { "LLMEvaluator", "ToolsEnabled" },
     "ToolsEnabled"               -> { "Model", "ToolCallFrequency" }
 |>;
@@ -993,6 +1139,39 @@ $autoSettingKeyPriority := Enclose[
     * BasePrompt (might not be possible here)
     * ChatContextPreprompt
 *)
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*chooseRequestMethod*)
+(* TODO: This should also choose "Responses" for every "EnableResponses" model with the "LLMKit" service as soon as
+         the server supports it. *)
+chooseRequestMethod // beginDefinition;
+
+(* LLMKit is also used for OpenAI models when authenticating with LLMKit. For now, it only uses the responses endpoint
+   for models that can't use their tools without it ("ResponsesRequired" in $modelAutoSettings): *)
+chooseRequestMethod[ as_Association? llmKitQ ] :=
+    If[ TrueQ @ autoModelSetting[ as, "ResponsesRequired" ] && TrueQ @ $responsesAPIAvailable,
+        "Responses",
+        "ChatCompletions"
+    ];
+
+chooseRequestMethod[ as_Association ] :=
+    chooseRequestMethod[ as, serviceName @ as, TrueQ @ autoModelSetting[ as, "EnableResponses" ] ];
+
+(* Models that support the responses endpoint set "EnableResponses" in $modelAutoSettings: *)
+chooseRequestMethod[ as_, "OpenAI", True ] :=
+    If[ TrueQ @ $responsesAPIAvailable, "Responses", "ChatCompletions" ];
+
+chooseRequestMethod[ as_, service_, enabled_ ] := "ChatCompletions";
+
+chooseRequestMethod // endDefinition;
+
+
+(* The responses endpoint requires LLMFunctions 2.4.0+ and LLMConnections 1.1.0+: *)
+$responsesAPIAvailable := $responsesAPIAvailable = TrueQ @ And[
+    pacletVersionAtLeastQ[ "Wolfram/LLMFunctions", "2.4.0" ],
+    pacletVersionAtLeastQ[ "LLMConnections", "1.1.0" ]
+];
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
@@ -1081,6 +1260,8 @@ chooseToolMethod // endDefinition;
 (* ::Subsubsubsection::Closed:: *)
 (*simpleToolQ*)
 simpleToolQ // beginDefinition;
+(* The skill tool is built for each chat, so it's not in $DefaultTools, but its parameters are simple strings: *)
+simpleToolQ[ tool_? skillToolQ ] := True;
 simpleToolQ[ tool_ ] := simpleToolQ[ tool, $DefaultTools ];
 simpleToolQ[ name_String, default_Association ] := KeyExistsQ[ default, name ];
 simpleToolQ[ tool: HoldPattern[ _LLMTool ], default_Association ] := MemberQ[ default, tool ];
@@ -1147,16 +1328,57 @@ autoToolExamplePromptStyle0 // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
+(*chooseToolResponseRole*)
+chooseToolResponseRole // beginDefinition;
+chooseToolResponseRole[ as_Association ] := chooseToolResponseRole[ as[ "RequestMethod" ], as[ "ToolMethod" ] ];
+chooseToolResponseRole[ _, "Service" ] := Automatic;
+chooseToolResponseRole[ "Responses", _ ] := "User";
+chooseToolResponseRole[ _, _ ] := "System";
+chooseToolResponseRole // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
 (*autoStopTokens*)
 autoStopTokens // beginDefinition;
 
-autoStopTokens[ KeyValuePattern[ "StopTokens" -> Missing[ "NotSupported" ] ] ] :=
-    Missing[ "NotSupported" ];
+autoStopTokens[ as_Association ] :=
+    If[ stopTokensSupportedQ @ as, chooseStopTokens @ as, Missing[ "NotSupported" ] ];
 
-autoStopTokens[ KeyValuePattern[ "ToolsEnabled" -> False ] ] :=
+autoStopTokens // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsubsection::Closed:: *)
+(*stopTokensSupportedQ*)
+stopTokensSupportedQ // beginDefinition;
+
+stopTokensSupportedQ[ KeyValuePattern[ "StopTokens" -> Missing[ "NotSupported" ] ] ] :=
+    False;
+
+(* The responses endpoint does not support stop tokens: *)
+stopTokensSupportedQ[ KeyValuePattern[ "RequestMethod" -> "Responses" ] ] :=
+    False;
+
+(* Explicitly given stop tokens are kept in the settings, so the model needs to be checked too: *)
+stopTokensSupportedQ[ KeyValuePattern[ "Model" -> model_Association ] ] :=
+    autoModelSetting[ model, "StopTokens" ] =!= Missing[ "NotSupported" ];
+
+stopTokensSupportedQ[ _Association ] :=
+    True;
+
+stopTokensSupportedQ // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsubsection::Closed:: *)
+(*chooseStopTokens*)
+
+(* The stop tokens needed for the given settings, regardless of whether the model supports them. When it doesn't,
+   these are detected client-side instead (see `emulatedStopTokens` in SendChat.wl). *)
+chooseStopTokens // beginDefinition;
+
+chooseStopTokens[ KeyValuePattern[ "ToolsEnabled" -> False ] ] :=
     If[ TrueQ @ $AutomaticAssistance, { "[INFO]" }, None ];
 
-autoStopTokens[ as_Association ] := Replace[
+chooseStopTokens[ as_Association ] := Replace[
     DeleteDuplicates @ Flatten @ {
         methodStopTokens[ as[ "ToolMethod" ], as[ "EndToken" ] ],
         styleStopTokens @ as[ "ToolCallExamplePromptStyle" ],
@@ -1165,7 +1387,7 @@ autoStopTokens[ as_Association ] := Replace[
     { } -> None
 ];
 
-autoStopTokens // endDefinition;
+chooseStopTokens // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsubsection::Closed:: *)
@@ -1216,6 +1438,7 @@ autoMaxContextTokens[ as_Association? llmKitQ ] := Min[ 2^16, autoMaxContextToke
 autoMaxContextTokens[ as_Association ] := autoMaxContextTokens[ as, as[ "Model" ] ];
 autoMaxContextTokens[ as_, model_ ] := autoMaxContextTokens[ as, model, toModelName @ model ];
 autoMaxContextTokens[ _, _, name_String ] := autoMaxContextTokens0 @ name;
+autoMaxContextTokens[ _, _, Automatic ] := 2^16;
 autoMaxContextTokens // endDefinition;
 
 autoMaxContextTokens0 // beginDefinition;
@@ -1234,7 +1457,7 @@ autoMaxContextTokens0[ { ___, "chat", "bison", "001"        , ___ } ] := 20000;
 autoMaxContextTokens0[ { ___, "gemini", ___, "pro", "vision", ___ } ] := 12288;
 autoMaxContextTokens0[ { ___, "gemini", ___, "pro"          , ___ } ] := 30720;
 autoMaxContextTokens0[ { ___, "phi3.5"                      , ___ } ] := 2^17;
-autoMaxContextTokens0[ _List                                        ] := 2^12;
+autoMaxContextTokens0[ _List                                        ] := 2^16;
 autoMaxContextTokens0 // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
@@ -1254,12 +1477,18 @@ serviceMaxContextTokens[ settings_Association ] :=
 
 serviceMaxContextTokens[ service_String, name_String ] :=
     Module[ { max },
-        max = Quiet @ ServiceExecute[ service, "ModelContextLength", { "Name" -> name } ];
+        (* Like LLMServices requests, start a local Ollama server if needed instead of asking the user in a dialog: *)
+        max = Quiet @ Block[ { Ollama`IssueDialogsQ = False },
+            ServiceExecute[ service, "ModelContextLength", { "Model" -> name } ]
+        ];
         If[ TrueQ @ Positive @ max,
             serviceMaxContextTokens[ service, name ] = Floor @ max,
             autoMaxContextTokens0 @ name
         ]
     ];
+
+(* The service chooses the model, so there's no specific model to query (same default as autoMaxContextTokens): *)
+serviceMaxContextTokens[ _String, Automatic ] := 2^16;
 
 serviceMaxContextTokens // endDefinition;
 
@@ -1269,7 +1498,7 @@ serviceMaxContextTokens // endDefinition;
 autoMaxTokens // beginDefinition;
 autoMaxTokens[ as_Association ] := autoMaxTokens[ as, as[ "Model" ] ];
 autoMaxTokens[ as_, model_ ] := autoMaxTokens[ as, model, toModelName @ model ];
-autoMaxTokens[ as_, model_, name_String ] := Lookup[ $maxTokensTable, name, Automatic ];
+autoMaxTokens[ as_, model_, name: _String|Automatic ] := Lookup[ $maxTokensTable, name, Automatic ];
 autoMaxTokens // endDefinition;
 
 (* FIXME: this should be something queryable from LLMServices: *)
@@ -1282,58 +1511,8 @@ $maxTokensTable = <|
 (* ::Subsubsection::Closed:: *)
 (*multimodalQ*)
 multimodalQ // beginDefinition;
-multimodalQ[ as_Association ] := multimodalQ[ as, multimodalModelQ @ as[ "Model" ], as[ "EnableLLMServices" ] ];
-multimodalQ[ as_, True , False ] := True;
-multimodalQ[ as_, True , True  ] := multimodalPacletsAvailable[ ];
-multimodalQ[ as_, False, _     ] := False;
+multimodalQ[ as_Association ] := multimodalModelQ @ Lookup[ as, "Model", "UnknownModel" ];
 multimodalQ // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsubsubsection::Closed:: *)
-(*$multimodalPacletsAvailable*)
-multimodalPacletsAvailable // beginDefinition;
-
-multimodalPacletsAvailable[ ] := multimodalPacletsAvailable[ ] = (
-    initTools[ ];
-    multimodalPacletsAvailable[
-        PacletObject[ "Wolfram/LLMFunctions"     ],
-        PacletObject[ "ServiceConnection_OpenAI" ]
-    ]
-);
-
-multimodalPacletsAvailable[ llmFunctions_PacletObject? PacletObjectQ, openAI_PacletObject? PacletObjectQ ] :=
-    TrueQ @ And[
-        PacletNewerQ[ llmFunctions, "1.2.4" ],
-        Or[ PacletNewerQ[ openAI, "13.3.18" ],
-            openAI[ "Version" ] === "13.3.18" && multimodalOpenAIQ @ openAI
-        ]
-    ];
-
-multimodalPacletsAvailable // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsubsubsection::Closed:: *)
-(*multimodalOpenAIQ*)
-multimodalOpenAIQ // beginDefinition;
-
-multimodalOpenAIQ[ openAI_PacletObject ] := Enclose[
-    Catch @ Module[ { dir, file, multimodal },
-
-        dir  = ConfirmBy[ openAI[ "Location" ], DirectoryQ, "Location" ];
-        file = ConfirmBy[ FileNameJoin @ { dir, "Kernel", "OpenAI.m" }, FileExistsQ, "File" ];
-
-        multimodal = WithCleanup[
-            Quiet @ Close @ file,
-            ConfirmMatch[ Find[ file, "data:image/jpeg;base64," ], _String? StringQ | EndOfFile, "Find" ],
-            Quiet @ Close @ file
-        ];
-
-        StringQ @ multimodal
-    ],
-    throwInternalFailure
-];
-
-multimodalOpenAIQ // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
@@ -1788,6 +1967,55 @@ unsetCurrentChatSettings0[ obj: $$feObj, key_? StringQ ] := setCurrentChatSettin
 unsetCurrentChatSettings0 // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*unsetChatSettingsKeys*)
+(* Removes several explicitly stored global settings at once with a single read and a single write,
+   without writing any default values back as explicit settings. In the Cloud, this avoids a settings
+   file round trip for each key. *)
+unsetChatSettingsKeys // beginDefinition;
+unsetChatSettingsKeys[ obj: $$frontEndObject, keys: { ___String } ] /; $CloudEvaluation := unsetChatSettingsKeys0[ obj, keys ];
+unsetChatSettingsKeys[ obj: $$frontEndObject, keys: { ___String } ] := UsingFrontEnd @ unsetChatSettingsKeys0[ obj, keys ];
+unsetChatSettingsKeys // endDefinition;
+
+
+unsetChatSettingsKeys0 // beginDefinition;
+
+unsetChatSettingsKeys0[ obj_, keys_ ] := Enclose[
+    Module[ { stored, remaining },
+        stored    = ConfirmBy[ storedChatSettings @ obj, AssociationQ, "StoredSettings" ];
+        remaining = KeyDrop[ stored, keys ];
+        If[ remaining =!= stored,
+            setCurrentChatSettings1[ obj, If[ remaining === <| |>, Inherited, remaining ] ]
+        ];
+        remaining
+    ],
+    throwInternalFailure
+];
+
+unsetChatSettingsKeys0 // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*storedChatSettings*)
+(* The global settings that are explicitly stored, without inherited or default values. *)
+storedChatSettings // beginDefinition;
+
+storedChatSettings[ $$frontEndObject ] /; $CloudEvaluation :=
+    getGlobalSettingsFile[ ];
+
+storedChatSettings[ obj: $$frontEndObject ] :=
+    toStoredSettingsAssociation @ CurrentValue[ obj, { TaggingRules, "ChatNotebookSettings" } ];
+
+storedChatSettings // endDefinition;
+
+
+toStoredSettingsAssociation // beginDefinition;
+toStoredSettingsAssociation[ as_Association? AssociationQ ] := as;
+toStoredSettingsAssociation[ rules: { (_Rule|_RuleDelayed)... } ] := Association @ rules;
+toStoredSettingsAssociation[ _ ] := <| |>;
+toStoredSettingsAssociation // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
 (*currentChatSettings*)
 currentChatSettings // beginDefinition;
@@ -1826,10 +2054,10 @@ currentChatSettings // endDefinition;
 
 currentChatSettings0 // beginDefinition;
 
-currentChatSettings0[ fe: $$frontEndObject ] /; $CloudEvaluation :=
+currentChatSettings0[ $$frontEndObject ] /; $CloudEvaluation :=
     getGlobalChatSettings[ ];
 
-currentChatSettings0[ fe: $$frontEndObject, key_String ] /; $CloudEvaluation :=
+currentChatSettings0[ $$frontEndObject, key_String ] /; $CloudEvaluation :=
     getGlobalChatSettings[ key ];
 
 currentChatSettings0[ obj: _NotebookObject|_FrontEndObject|$FrontEndSession ] := (
@@ -1984,6 +2212,36 @@ currentChatSettings1 // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
+(*currentChatContainerSetting*)
+(*
+    A cheaper alternative to `currentChatSettings[ cell, key ]` for settings that are only ever set on the chat
+    container, i.e. the notebook (or its stylesheet) or the notebook assistant sidebar cell, such as "WorkspaceChat"
+    and "SidebarChat". It takes a few front end calls regardless of notebook size, since it does not look for a
+    preceding chat delimiter (which needs `Cells @ nbo` and an `AbsoluteCurrentValue` over every preceding cell).
+
+    The cell is expected to be a top-level cell as given by `topParentCell`. For such cells, the result is the same as
+    `currentChatSettings[ cell, key ]` unless a chat delimiter cell sets `key` explicitly.
+*)
+currentChatContainerSetting // beginDefinition;
+
+currentChatContainerSetting[ cell_CellObject, key_String ] :=
+    currentChatContainerSetting[ cell, key, ParentCell[ cell, All ] ];
+
+(* Sidebar chat cells are nested in the sidebar cell, which acts as the notebook for chat settings: *)
+currentChatContainerSetting[ cell_CellObject, key_String, { ___CellObject, sidebar_CellObject } ] :=
+    FirstCase[
+        CurrentValue[ { cell, sidebar }, { TaggingRules, "ChatNotebookSettings", key } ],
+        Except[ Inherited ],
+        currentChatSettings1[ cell, key ]
+    ];
+
+currentChatContainerSetting[ cell_CellObject, key_String, _ ] :=
+    currentChatSettings1[ cell, key ];
+
+currentChatContainerSetting // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
 (*absoluteCurrentValue*)
 absoluteCurrentValue // beginDefinition;
 
@@ -2015,7 +2273,12 @@ absoluteCurrentValue // endDefinition;
 (* ::Subsubsection::Closed:: *)
 (*mergeChatSettings*)
 mergeChatSettings // beginDefinition;
-mergeChatSettings[ a_List ] := mergeChatSettings[ a ] = mergeChatSettings0 @ a //. $mergeSettingsDispatch;
+
+mergeChatSettings[ a_List ] := Replace[
+    cachedMergedChatSettings @ a,
+    _cachedMergedChatSettings :> cacheMergedChatSettings[ a, mergeChatSettings0 @ a //. $mergeSettingsDispatch ]
+];
+
 mergeChatSettings // endDefinition;
 
 mergeChatSettings0 // beginDefinition;
@@ -2037,6 +2300,30 @@ $mergeSettingsDispatch := $mergeSettingsDispatch = Dispatch @ Flatten @ {
 };
 
 (* TODO: need to apply special merging/inheritance for things like "Prompts" *)
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsubsection::Closed:: *)
+(*cacheMergedChatSettings*)
+cacheMergedChatSettings // beginDefinition;
+
+(*
+    Results are stored as DownValues of `cachedMergedChatSettings`, since that's faster to look up than an Association.
+    Each chat brings new inputs (e.g. a new ConversationUUID), so the cache starts over whenever it gets too large.
+*)
+cacheMergedChatSettings[ key_List, merged_ ] := (
+    If[ ++$mergedChatSettingsCacheSize > $maxMergedChatSettingsCacheSize,
+        Clear @ cachedMergedChatSettings;
+        $mergedChatSettingsCacheSize = 1
+    ];
+    cachedMergedChatSettings[ key ] = merged
+);
+
+cacheMergedChatSettings // endDefinition;
+
+(* Start empty whenever this file is loaded, like the previous memo in mergeChatSettings's own definitions: *)
+Clear @ cachedMergedChatSettings;
+$mergedChatSettingsCacheSize    = 0;
+$maxMergedChatSettingsCacheSize = 500;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)

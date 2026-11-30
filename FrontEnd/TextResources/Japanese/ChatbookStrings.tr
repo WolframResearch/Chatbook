@@ -5,6 +5,7 @@
 "OKButton" -> "OK",
 "CancelButton" -> "\:30ad\:30e3\:30f3\:30bb\:30eb",
 "DeleteButton" -> "\:524a\:9664",
+"Retry" -> "\:518D\:8A66\:884C",
 "SaveChangesButton" -> "\:5909\:66f4\:3092\:4fdd\:5b58",
 "SendButton" -> "\:9001\:4fe1",
 "URLButton" -> "URL",
@@ -73,10 +74,17 @@
 "FormattingToolUsing" -> "\:4f7f\:7528\:4e2d\:ff1a",
 "FormattingToolUsed" -> "\:4f7f\:7528\:ff1a",
 "FormattingToolUsingLoading" -> "\:30c4\:30fc\:30eb\:3092\:4f7f\:7528\:3057\:3066\:3044\:307e\:3059\[Ellipsis]",
+"FormattingToolCancelled" -> "\:30ad\:30e3\:30f3\:30bb\:30eb\:ff1a",
+"FormattingToolCancelledUnnamed" -> "\:30c4\:30fc\:30eb\:306e\:547c\:51fa\:3057\:3092\:30ad\:30e3\:30f3\:30bb\:30eb\:3057\:307e\:3057\:305f",
+"FormattingToolUsingTemplate" -> "`1`\:3092\:4f7f\:7528\:3057\:3066\:3044\:307e\:3059",
+"FormattingToolUsedTemplate" -> "`1`\:3092\:4f7f\:7528\:3057\:307e\:3057\:305f",
+"FormattingToolCancelledTemplate" -> "`1`\:3092\:30ad\:30e3\:30f3\:30bb\:30eb\:3057\:307e\:3057\:305f",
 "FormattingThinkingActive" -> "\:8003\:3048\:3066\:3044\:307e\:3059\[Ellipsis]",
 "FormattingThinkingComplete" -> "`time`\:79d2\:9593\:8003\:3048\:307e\:3057\:305f",
+"FormattingThinkingCompleteSingular" -> "1\:79d2\:9593\:8003\:3048\:307e\:3057\:305f",
 "FormattingThinkingCompleteFallback" -> "\:8003\:3048\:307e\:3057\:305f",
 "FormattingHide" -> "\:96a0\:3059",
+"FormattingDiscardedMaterial" -> "\:7834\:68c4\:3055\:308c\:305f\:7269\:8cea",
 
 "InlineReferencesFieldHint" -> "\:30d7\:30ed\:30f3\:30d7\:30c8\:540d",
 "InlineReferencesInsertLabel" -> "\:633f\:5165\:ff1a",
@@ -104,9 +112,12 @@
 "PreferencesContentPersonasTab" -> "\:30da\:30eb\:30bd\:30ca",
 "PreferencesContentServicesTab" -> "\:30b5\:30fc\:30d3\:30b9",
 "PreferencesContentToolsTab" -> "\:30c4\:30fc\:30eb",
+"PreferencesContentAllowAILabel" -> "Wolfram\:30b7\:30b9\:30c6\:30e0\:306eAI\:30b5\:30fc\:30d3\:30b9\:3078\:306e\:30a2\:30af\:30bb\:30b9\:3092\:8a31\:53ef",
 "PreferencesContentEnableAssistanceLabel" -> "\:81ea\:52d5\:30a2\:30b7\:30b9\:30bf\:30f3\:30c8\:3092\:6709\:52b9\:5316",
 "PreferencesContentEnableAssistanceTooltip" -> "\:6709\:52b9\:306b\:3059\:308b\:3068\:ff0cAI\:304c\:81ea\:52d5\:7684\:306b\:63d0\:4f9b\:3059\:308b\:63d0\:6848\:304c\:4ee5\:4e0b\:306e\:8a55\:4fa1\:7d50\:679c\:306b\:8ffd\:52a0\:3055\:308c\:307e\:3059\:ff0e",
 "PreferencesContentAIDisabledByAdmin" -> "AI\:6a5f\:80fd\:306f\:7ba1\:7406\:8005\:306b\:3088\:3063\:3066\:7121\:52b9\:306b\:3055\:308c\:3066\:3044\:307e\:3059",
+"PreferencesContentAIDisabledByUser" -> "AI\:6a5f\:80fd\:306f\:7121\:52b9\:306b\:3055\:308c\:3066\:3044\:307e\:3059\:ff0e",
+"PreferencesContentAIDisabled" -> "AI\:6a5f\:80fd\:306f\:7121\:52b9\:306b\:3055\:308c\:3066\:3044\:307e\:3059\:ff0e \[RightGuillemet]",
 "PreferencesContentAIDisabledLearnMore" -> "\:8a73\:7d30 \[RightGuillemet]",
 "PreferencesContentPersonaLabel" -> "\:30da\:30eb\:30bd\:30ca\:ff1a",
 "PreferencesContentLLMServiceLabel" -> "\:5927\:898f\:6a21\:8a00\:8a9e\:30e2\:30c7\:30eb\:30b5\:30fc\:30d3\:30b9\:ff1a",
@@ -166,6 +177,7 @@
 "ToolManagerTooltipNonDeletable1" -> "`name`\:306f\:7d44\:8fbc\:307f\:306e\:30c4\:30fc\:30eb\:306a\:306e\:3067\:524a\:9664\:3067\:304d\:307e\:305b\:3093\:ff0e",
 "ToolManagerTooltipNonDeletable2" -> "`name`\:306f\:30da\:30eb\:30bd\:30ca`persona`\:306b\:3088\:3063\:3066\:63d0\:4f9b\:3055\:308c\:305f\:3082\:306e\:3067\:ff0c\:500b\:5225\:306b\:524a\:9664\:3059\:308b\:3053\:3068\:306f\:3067\:304d\:307e\:305b\:3093\:ff0e",
 "ToolManagerDeleteTool" -> "\:30c4\:30fc\:30eb\:306e\:524a\:9664",
+"ToolManagerToolsDisabled" -> "\:73fe\:884c\:306e\:30c1\:30e3\:30c3\:30c8\:8a2d\:5b9a\:3067\:306f\:30c4\:30fc\:30eb\:306f\:7121\:52b9\:306b\:306a\:3063\:3066\:3044\:307e\:3059\:ff0e",
 
 "UIInitializeChatbook" -> "\:521d\:671f\:5316\:3057\:3066\:3044\:307e\:3059\[Ellipsis]",
 "UIEnableChatFeatures" -> "AI\:30c1\:30e3\:30c3\:30c8\:6a5f\:80fd\:306e\:6709\:52b9\:5316",
@@ -244,7 +256,6 @@
 "ChatbarOptionsGettingData" -> "\:30E6\:30FC\:30B6\:30D7\:30ED\:30D5\:30A1\:30A4\:30EB\:3092\:53D6\:5F97\:4E2D\[Ellipsis]",
 
 "MenuItemShowNotebookAssistanceWindow" -> "AI Assistant\:30C1\:30E3\:30C3\:30C8\[Ellipsis]",
-"MenuItemShowNotebookAssistanceInline" -> "\:9078\:629E\:7BC4\:56F2\:306EAI Assistant",
 "MenuItemShowContentSuggestions" -> "AI\:306B\:3088\:308B\:30B3\:30F3\:30C6\:30F3\:30C4\:306E\:63D0\:6848",
 
 "SidebarToolbarButtonTooltipHideSidebar" -> "AI Assistant\:3092\:96a0\:3059",
@@ -264,6 +275,7 @@
 "WorkspaceToolbarButtonTooltipOpenAsChatbook" -> "\:30c1\:30e3\:30c3\:30c8\:30ce\:30fc\:30c8\:30d6\:30c3\:30af\:3068\:3057\:3066\:958b\:304f",
 "WorkspaceSourcesOpenNotebooks" -> "\:30ce\:30fc\:30c8\:30d6\:30c3\:30af\:3092\:958b\:304f",
 "WorkspaceSourcesNoOpenNotebooks" -> "\:73fe\:5728\:958b\:3044\:3066\:3044\:308b\:30ce\:30fc\:30c8\:30d6\:30c3\:30af\:306f\:4ed6\:306b\:306f\:3042\:308a\:307e\:305b\:3093\:ff0e",
+"WorkspaceHistoryNone" -> "\:30C1\:30E3\:30C3\:30C8\:5C65\:6B74\:304C\:3042\:308A\:307E\:305B\:3093",
 "WorkspaceHistoryPageTemplate" -> "\:30da\:30fc\:30b8`1`/`2`",
 "WorkspaceHistoryFirstPage" -> "\:6700\:521d\:306e\:30da\:30fc\:30b8",
 "WorkspaceHistoryPreviousPage" -> "\:524d\:306e\:30da\:30fc\:30b8",
@@ -271,6 +283,7 @@
 "WorkspaceHistoryLastPage" -> "\:6700\:5f8c\:306e\:30da\:30fc\:30b8",
 "WorkspaceHistoryTitle" -> "\:5c65\:6b74",
 "WorkspaceHistoryFieldHint" -> "\:691c\:7d22",
+"WorkspaceHistoryLoadFailed" -> "\:305d\:306e\:30c1\:30e3\:30c3\:30c8\:306f\:30ed\:30fc\:30c9\:3067\:304d\:307e\:305b\:3093\:3067\:3057\:305f\:ff0e",
 
 "WorkspaceOutputRaftCopyAsTooltip" -> "\:56de\:7b54\:3092\:30af\:30ea\:30c3\:30d7\:30dc\:30fc\:30c9\:306b\:30b3\:30d4\:30fc\:3059\:308b\[Ellipsis]",
 "WorkspaceOutputRaftCopyAs" -> "\:5225\:306e\:5f62\:5f0f\:3067\:56de\:7b54\:3092\:30b3\:30d4\:30fc\[Ellipsis]",
@@ -291,9 +304,6 @@
 "WorkspaceFocusIndicatorMenuTooltip" -> "\:8ffd\:52a0\:306e\:30b3\:30f3\:30c6\:30ad\:30b9\:30c8\:306e\:305f\:3081\:306b\:7126\:70b9\:3092\:5f53\:3066\:308b\:30ce\:30fc\:30c8\:30d6\:30c3\:30af\:3092\:9078\:629e\:3059\:308b",
 "WorkspaceFocusIndicatorMenuAutomatic" -> "\:81ea\:52d5\:7684\:306b\:9078\:629e\:3059\:308b",
 
-"InlineChatButtonTooltipClose" -> "\:9589\:3058\:308b",
-"InlineChatButtonTooltipViewNotebookAssist" -> "\:30ce\:30fc\:30c8\:30d6\:30c3\:30af\:30a2\:30b7\:30b9\:30bf\:30f3\:30b9\:30c1\:30e3\:30c3\:30c8\:3067\:898b\:308b",
-
 "NotebookAssistanceInputGettingStarted" -> "\:3069\:306E\:3088\:3046\:306B\:59CB\:3081\:307E\:3057\:3087\:3046\:304B\:FF1F",
 "NotebookAssistanceInputErrorMessage" -> "\:4F55\:304C\:9593\:9055\:3063\:3066\:3044\:307E\:3057\:305F\:304B\:FF1F",
 
@@ -306,7 +316,11 @@
 "ProgressTextWaitingForResponse" -> "Waiting||Receiving||Listening||Holding||Processing||Checking",
 "ProgressTextGeneratingSuggestions" -> "\:30b5\:30b8\:30a7\:30b9\:30c1\:30e7\:30f3\:3092\:751f\:6210\:3057\:3066\:3044\:307e\:3059",
 "ProgressTextDownloadingSnippet" -> "`1`\:306e\:30c9\:30ad\:30e5\:30e1\:30f3\:30c8\:306e\:629c\:7c8b\:3092\:30c0\:30a6\:30f3\:30ed\:30fc\:30c9\:3057\:3066\:3044\:307e\:3059",
-"ProgressTextDownloadingSnippets" -> "`1`\:306e\:30c9\:30ad\:30e5\:30e1\:30f3\:30c8\:306e\:629c\:7c8b\:3092\:30c0\:30a6\:30f3\:30ed\:30fc\:30c9\:3057\:3066\:3044\:307e\:3059"
+"ProgressTextDownloadingSnippets" -> "`1`\:306e\:30c9\:30ad\:30e5\:30e1\:30f3\:30c8\:306e\:629c\:7c8b\:3092\:30c0\:30a6\:30f3\:30ed\:30fc\:30c9\:3057\:3066\:3044\:307e\:3059",
+"DownloadRedownloadPrompt" -> "\:30ed\:30fc\:30ab\:30eb\:306b\:30a4\:30f3\:30b9\:30c8\:30fc\:30eb\:3055\:308c\:305f\:30d5\:30a1\:30a4\:30eb\:306e\:4e2d\:306b\:4e0d\:5b8c\:5168\:306a\:3082\:306e\:3042\:308b\:3044\:306f\:7834\:640d\:3057\:305f\:3082\:306e\:304c\:3042\:308b\:3088\:3046\:3067\:3059\:ff1a\n\n`1`\n\n\:3082\:3046\:4e00\:5ea6\:30c0\:30a6\:30f3\:30ed\:30fc\:30c9\:3057\:307e\:3059\:304b\:ff0e",
+"DownloadRetryPrompt" -> "\:610f\:5473\:691c\:7d22\:30ea\:30bd\:30fc\:30b9\:306e\:4e2d\:306b\:30c0\:30a6\:30f3\:30ed\:30fc\:30c9\:304c\:5b8c\:4e86\:3057\:306a\:304b\:3063\:305f\:3082\:306e\:304c\:3042\:308a\:307e\:3059\:ff0e\:3082\:3046\:4e00\:5ea6\:30c0\:30a6\:30f3\:30ed\:30fc\:30c9\:3092\:8a66\:307f\:307e\:3059\:304b\:ff0e",
+"ProgressTextDownloadingSearchIndices" -> "\:610f\:5473\:691c\:7d22\:7d22\:5f15\:3092\:30c0\:30a6\:30f3\:30ed\:30fc\:30c9\:3057\:3066\:3044\:307e\:3059\[Ellipsis]",
+"ProgressTextUnpackingFiles" -> "\:30d5\:30a1\:30a4\:30eb\:3092\:89e3\:51cd\:3057\:3066\:3044\:307e\:3059\[Ellipsis]"
 }
 @|
 @|

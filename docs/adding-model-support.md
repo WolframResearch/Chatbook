@@ -4,7 +4,7 @@ Adding model support to Chatbook ranges from minimal (2 files, ~20 lines) to sub
 
 The core idea: Chatbook classifies models into **families** and resolves their capabilities through a **hierarchical settings table**. Adding support means (a) teaching Chatbook to recognize the model and (b) telling it how the model behaves.
 
-For a real-world example of a simple addition, see [PR #1355](https://github.com/WolframResearch/Chatbook/pull/1355) (Gemini 2/3 support, 2 files, 21 lines). For a complex addition requiring structural changes, see [PR #1120](https://github.com/WolframResearch/Chatbook/pull/1120) (Claude 3.7 Sonnet improvements, 7 files, 151 lines). For a detailed walkthrough covering new settings, on-demand prompts, formatting fixes, and pipeline reordering, see [Case Study: Adding GPT 5.4 Support](model-support-examples/gpt-5-4.md).
+For a real-world example of a simple addition, see [PR #1355](https://github.com/WolframResearch/Chatbook/pull/1355) (Gemini 2/3 support, 2 files, 21 lines). For a complex addition requiring structural changes, see [PR #1120](https://github.com/WolframResearch/Chatbook/pull/1120) (Claude 3.7 Sonnet improvements, 7 files, 151 lines). For a detailed walkthrough covering new settings, on-demand prompts, formatting fixes, and pipeline reordering, see [Case Study: Adding GPT 5.4 Support](model-support-examples/gpt-5-4.md). For a model that needed a different endpoint and native tool calls, see [Case Study: Making gpt-6.1-sol the Default Model](model-support-examples/gpt-6-1-sol.md).
 
 ---
 
@@ -72,7 +72,10 @@ Settings that model configurations commonly override, organized by category. See
 | `"Multimodal"` | Boolean | Whether the model accepts image inputs |
 | `"ToolsEnabled"` | Boolean | Whether the model supports tool/function calling |
 | `"ForceSynchronous"` | Boolean | Force non-streaming (synchronous) API calls |
-| `"Reasoning"` | `"Minimal"` / `"None"` / `Missing["NotSupported"]` | Extended thinking/reasoning mode |
+| `"Reasoning"` | `"None"` / `"Minimal"` / `"Low"` / `"Medium"` / ... / `Missing["NotSupported"]` | Extended thinking/reasoning mode |
+| `"EnableResponses"` | Boolean | Whether the model can use the responses endpoint (`"RequestMethod"`); only honored for the `"OpenAI"` service |
+| `"ResponsesRequired"` | Boolean | The model's tools only work with the responses endpoint, so it's also used with LLMKit, and the model is not chosen as the LLMKit default when the installed paclets don't support the endpoint |
+| `"EnableCustomTools"` | Boolean | With the responses endpoint, give the tools that take code or long text to the service as custom tools (plain text input instead of JSON; see [Custom Tools](settings/setting-groups/tools.md#custom-tools)) |
 
 **Tool configuration:**
 
@@ -83,7 +86,7 @@ Settings that model configurations commonly override, organized by category. See
 | `"ToolResponseRole"` | `"System"` / `"User"` | Message role for tool response messages |
 | `"ToolCallExamplePromptStyle"` | `"Basic"` / `Automatic` | Style of tool usage examples in system prompt |
 | `"ToolExamplePrompt"` | `Automatic` / `None` | Whether to include tool usage examples |
-| `"ToolCallRetryMessage"` | Boolean | Append retry guidance after tool responses |
+| `"ToolCallRetryMessage"` | Boolean | Append retry guidance after tool responses (in the system prompt with `"PromptCacheOptimization"`) |
 | `"SplitToolResponseMessages"` | Boolean | Split mixed content+tool-request messages |
 | `"MaxToolResponses"` | Integer | Maximum tool calls per turn |
 | `"DiscourageExtraToolCalls"` | Boolean | Add prompt text discouraging excessive tool calls |
@@ -105,6 +108,8 @@ Settings that model configurations commonly override, organized by category. See
 | `"ConvertSystemRoleToUser"` | Boolean | Convert system role messages to user role |
 | `"TokenizerName"` | String | Which tokenizer to use for token counting (e.g., `"gpt-4o"`) |
 | `"ExcludedBasePrompts"` | List | Base prompt components to skip for this model |
+
+If a model frequently writes the wrong character in place of a Wolfram Language special character, enable `"ReplaceUnicodeCharacters"` rather than adding auto-correct rules to `$llmAutoCorrectRulesNoMoonshot` in `SendChat.wl`. Sending the ASCII long name avoids the mojibake at its source, whereas rules that repair responses after the fact have to guess at the model's intent and can rewrite valid code. See [Chat Behavior Settings](settings/setting-groups/chat-behavior.md).
 
 Settings whose value is `Missing["NotSupported"]` receive special treatment throughout the system. See [Unsupported Parameters (`Missing["NotSupported"]`)](#unsupported-parameters-missingnotsupported) for details.
 
@@ -335,7 +340,7 @@ $modelAutoSettings[ Automatic, "GPT5" ] = <|
 (* GPT-5.1 inherits from GPT-5, overrides one setting *)
 $modelAutoSettings[ Automatic, "GPT51" ] = <|
     $modelAutoSettings[ Automatic, "GPT5" ],
-    "Reasoning" :> If[ TrueQ @ $gpt5Reasoning, "None", Missing[ "NotSupported" ] ]
+    "Reasoning" -> "None"
 |>;
 
 (* GPT-5.2 inherits from GPT-5.1, adds more overrides *)
@@ -384,12 +389,17 @@ resolveAutoSetting0[ as_, name_String ] :=
     ];
 ```
 
-This means `Missing["NotSupported"]` propagates through the resolved settings as-is. For example, `autoStopTokens` checks for it explicitly and preserves it rather than computing stop tokens:
+This means `Missing["NotSupported"]` propagates through the resolved settings as-is. For example, `autoStopTokens` preserves it rather than computing stop tokens, since `stopTokensSupportedQ` checks for it explicitly:
 
 ```wl
-autoStopTokens[ KeyValuePattern[ "StopTokens" -> Missing[ "NotSupported" ] ] ] :=
-    Missing[ "NotSupported" ];
+autoStopTokens[ as_Association ] :=
+    If[ stopTokensSupportedQ @ as, chooseStopTokens @ as, Missing[ "NotSupported" ] ];
+
+stopTokensSupportedQ[ KeyValuePattern[ "StopTokens" -> Missing[ "NotSupported" ] ] ] :=
+    False;
 ```
+
+For stop tokens, the tokens that would otherwise have been used (from `chooseStopTokens`, or an explicitly given list) are then detected client-side instead (see `emulatedStopTokens` in `SendChat.wl` and `"StopTokens"` in [LLM Parameter Settings](settings/setting-groups/llm-parameters.md#client-side-emulation)).
 
 #### 2. Parameters are stripped before reaching the API
 
@@ -592,10 +602,13 @@ All model families currently defined in `chooseModelFamily0` (`Models.wl`):
 | `"GPT52"` | `{ "GPT", "5.2", ___ }` | `Automatic` (inherits from GPT51) |
 | `"GPT53"` | `{ "GPT", "5.3", ___ }` | `Automatic` (inherits from GPT52) |
 | `"GPT53Chat"` | `{ "GPT", "5.3", "Chat", ___ }` | `Automatic` (inherits from GPT53) |
-| `"GPT54"` | `{ "GPT", "5.4", ___ }` | `Automatic` (inherits from GPT53) |
+| `"GPT54Plus"` | `{ "GPT", version, ___ }` with version 5.4 or later (below 6), and `gpt-6-sol`, `gpt-6-luna`, `gpt-6.1-terra` | `Automatic` (inherits from GPT53) |
+| `"GPT6Plus"` | `{ "GPT", version, ___ }` with version 6 or later | `Automatic` (inherits from GPT54Plus) |
 | `"Claude2"` | `{ "Claude", "2.0"\|"2.1" }` | `Anthropic` |
 | `"Claude3"` | `{ "Claude", "3", ___ }` | `Anthropic` |
 | `"Claude4"` | `{ "Claude", "Haiku"\|"Sonnet"\|"Opus", "4", ___ }` | `Anthropic` |
+| `"ClaudeOpus47Plus"` | `{ "Claude", "Opus", "4", "7"\|"8", ___ }` | `Anthropic` (inherits from Claude4) |
+| `"Claude5"` | `{ "Claude", "Haiku"\|"Sonnet"\|"Opus"\|"Fable", "5", ___ }` | `Anthropic` (inherits from ClaudeOpus47Plus) |
 | `"Gemini2"` | `{ "Gemini", "2", ___ }` | `GoogleGemini` |
 | `"Gemini3"` | `{ "Gemini", "3", ___ }` | `GoogleGemini` |
 | `"DeepSeekChat"` | `{ "DeepSeek", ___, "Chat"\|"V3", ... }` | `DeepSeek` |
