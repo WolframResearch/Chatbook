@@ -54,6 +54,9 @@ $verifiedResult            = True;
 $propagateMessages         = False;
 $segmentLine               = Missing[ "NotAvailable" ];
 $requestedLine             = Automatic;
+$evaluationCells           = False; (* whether the "Cells" property is requested (see the Cells section) *)
+$segmentCells              = None;  (* the bag of the cells of the segment that is being evaluated *)
+$plainEvaluationCells      = False; (* whether Message and Print cells are made as plain data (see the Cells section) *)
 
 (* Code that the AI folded with IconizedObject (see "CodeFolding" in Prompting.wl) is unwrapped before it's evaluated.
    This applies to the evaluator tool, but not to `WolframLanguageToolEvaluate`: its callers (e.g. the MCP server)
@@ -215,8 +218,10 @@ validCodeQ // endDefinition;
 (* ::Subsection::Closed:: *)
 (*validPropertyQ*)
 (* "Line" is the line number for the next input, which can be given as the "Line" option for the next evaluation.
-   The "Line" option can also be None to evaluate without using a line number or recording In/Out history. *)
-$$propertyName = "Packets"|"Result"|"SessionMX"|"String"|"Hints"|"Line";
+   The "Line" option can also be None to evaluate without using a line number or recording In/Out history.
+   "Cells" is HoldCompleteForm[{cell, ...}], the cells that a notebook gets when the code is evaluated in an input cell
+   (see the Cells section). They are only made if the property is named, also not for All. *)
+$$propertyName = "Packets"|"Result"|"SessionMX"|"String"|"Hints"|"Line"|"Cells";
 
 validPropertyQ // beginDefinition;
 validPropertyQ[ $$propertyName ] := True;
@@ -252,7 +257,8 @@ wolframLanguageToolEvaluate[ code_, property_, opts_Association ] := Enclose[
             $writePaths               = getOption[ "AllowedWritePaths"    , opts ],
             $Line                     = getOption[ "Line"                 , opts ],
             (* An explicitly given line number (or None) is also applied to the evaluator kernel: *)
-            $requestedLine            = Replace[ Lookup[ opts, "Line" ], Except[ _Integer|None ] :> Automatic ]
+            $requestedLine            = Replace[ Lookup[ opts, "Line" ], Except[ _Integer|None ] :> Automatic ],
+            $evaluationCells          = MemberQ[ Flatten @ { property }, "Cells" ]
         },
         getProperty[ sandboxEvaluate @ preprocessCodeForTool @ code, property ]
     ],
@@ -300,7 +306,9 @@ getOption[ "MaxCharacterCount", All|Infinity ] := Infinity;
 getOption[ "MaxCharacterCount", count_ ] := throwFailure[ "InvalidOptionValue", "MaxCharacterCount", count ];
 
 getOption[ "TimeConstraint", $$unspecified ] := Infinity;
-getOption[ "TimeConstraint", time_Integer? Positive ] := time;
+getOption[ "TimeConstraint", time: _Integer|_Real|_Rational ] /; time > 0 := time;
+getOption[ "TimeConstraint", time: HoldPattern[ _Quantity ] ] /;
+    Quiet @ TrueQ[ CompatibleUnitQ[ time, "Seconds" ] && timeConstraintSeconds @ time > 0 ] := timeConstraintSeconds @ time;
 getOption[ "TimeConstraint", Infinity ] := Infinity;
 getOption[ "TimeConstraint", time_ ] := throwFailure[ "InvalidOptionValue", "TimeConstraint", time ];
 
@@ -614,18 +622,8 @@ initializeSandboxKernel // endDefinition;
 resetSandboxKernelLine // beginDefinition;
 
 resetSandboxKernelLine[ kernel_LinkObject ] := (
-    With[ { messages = $messageOverrides },
-        LinkWrite[
-            kernel,
-            Unevaluated @ EnterExpressionPacket[
-                (* Redefine some messages to provide hints to the LLM: *)
-                ReleaseHold @ messages;
-
-                (* Reset line number and leave `In[1]:=` in the buffer *)
-                $Line = 0
-            ]
-        ]
-    ];
+    (* Reset line number and leave `In[1]:=` in the buffer *)
+    LinkWrite[ kernel, Unevaluated @ EnterExpressionPacket[ $Line = 0 ] ];
 
     TimeConstrained[
         While[ ! MatchQ[ LinkRead @ kernel, _ReturnExpressionPacket ] ]; True,
@@ -747,17 +745,6 @@ makePaths[ $$unspecified ] := Automatic;
 makePaths // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
-(* ::Subsubsection::Closed:: *)
-(*$messageOverrides*)
-$messageOverrides := $messageOverrides = Flatten @ Apply[
-    HoldComplete,
-    ReadList[
-        PacletObject[ "Wolfram/Chatbook" ][ "AssetLocation", "SandboxMessages" ],
-        HoldComplete @ Expression
-    ]
-];
-
-(* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
 (*Hints*)
 $hintData = <| |>;
@@ -772,6 +759,36 @@ $hintData[ "Retry" ] = <|
 $hintData[ "Retry", "Template" ] = "\
 IMPORTANT! If this tool call failed to provide the desired result for any reason, \
 you MUST write /retry before making the next tool call.";
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*UndefinedSymbols*)
+$hintData[ "UndefinedSymbols" ] = <|
+    "Grouped" -> False
+|>;
+
+$hintData[ "UndefinedSymbols", "Template" ] = StringTemplate[ "Warning: Global `Symbols` undefined.`Search`" ];
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*NaturalLanguage*)
+$hintData[ "NaturalLanguage" ] = <|
+    "Grouped" -> False
+|>;
+
+$hintData[ "NaturalLanguage", "Template" ] = StringTemplate[ "\
+Messages involving `1` were generated. \
+Try using natural language input (\[FreeformPrompt][\"query\"]) to get the correct expression instead." ];
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*Messages*)
+$hintData[ "Messages" ] = <|
+    "Grouped" -> False
+|>;
+
+$hintData[ "Messages", "Template" ] = "\
+Messages were generated which may indicate errors. Use the documentation searcher tool to find solutions.";
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
@@ -1604,7 +1621,7 @@ validCloudEvaluatorQ // endDefinition;
 (*deployCloudEvaluator*)
 deployCloudEvaluator // beginDefinition;
 
-deployCloudEvaluator[ target: $$cloudObject ] := With[ { messages = $messageOverrides },
+deployCloudEvaluator[ target: $$cloudObject ] :=
     CloudDeploy[
         APIFunction[
             {
@@ -1617,9 +1634,6 @@ deployCloudEvaluator[ target: $$cloudObject ] := With[ { messages = $messageOver
 
                 (* Clear existing global symbols *)
                 Remove[ "Global`*" ];
-
-                (* Define custom message text *)
-                ReleaseHold @ messages;
 
                 (* Forward user definitions *)
                 If[ StringQ @ #Definitions,
@@ -1666,8 +1680,7 @@ deployCloudEvaluator[ target: $$cloudObject ] := With[ { messages = $messageOver
         target,
         EvaluationPrivileges -> None,
         Permissions          -> "Private"
-    ]
-];
+    ];
 
 deployCloudEvaluator // endDefinition;
 
@@ -1689,7 +1702,8 @@ sessionEvaluate[ input: $$sandboxInput ] := Enclose[
         records = ConfirmMatch[
             evaluateSegments[
                 input[ "Segments" ],
-                <| "History" -> "Output", "Line" -> $requestedLine |>,
+                (* The message handler of evaluationData makes the message cells (see the Cells section): *)
+                <| "History" -> "Output", "Line" -> $requestedLine, "MessageCells" -> False |>,
                 sessionSegmentEvaluate
             ],
             { __Association },
@@ -1718,7 +1732,7 @@ sessionEvaluate // endDefinition;
 sessionSegmentEvaluate // beginDefinition;
 
 sessionSegmentEvaluate[ program_HoldComplete ] := Enclose[
-    Module[ { response, result },
+    Module[ { response, result, log },
         response = ConfirmBy[
             Block[ { $segmentLine = Missing[ "NotAvailable" ] },
                 With[ { held = program }, evaluationData[ HoldComplete @@ { ReleaseHold @ held } ] ]
@@ -1727,16 +1741,29 @@ sessionSegmentEvaluate[ program_HoldComplete ] := Enclose[
             "Response"
         ];
         result = HoldComplete @@ ConfirmMatch[ Lookup[ response, "Result" ], _HoldComplete|_Hold, "Result" ];
+        log    = ConfirmMatch[ Append[ response[ "OutputLog" ], kernelQuitText @ result ], { ___String }, "OutputLog" ];
         <|
             "Result"    -> ConfirmMatch[ result, HoldComplete[ _Association ], "Initialized" ],
-            "OutputLog" -> ConfirmMatch[ response[ "OutputLog" ], { ___String }, "OutputLog" ],
-            "Packets"   -> TextPacket /@ response[ "OutputLog" ]
+            "OutputLog" -> log,
+            "Packets"   -> TextPacket /@ log
         |>
     ],
     throwInternalFailure
 ];
 
 sessionSegmentEvaluate // endDefinition;
+
+
+(* What the output log says when the code quits the kernel (Exit or Quit), which is intercepted in Session
+   evaluations (see catchEverything) *)
+kernelQuitText // beginDefinition;
+
+kernelQuitText[ HoldComplete[ KeyValuePattern[ "Result" -> HoldComplete[ kernelExit[ code_Integer ] ] ] ] ] :=
+    "General::quit: The kernel quit unexpectedly during evaluation with exit code " <> ToString @ code <> ".";
+
+kernelQuitText[ _ ] := Nothing;
+
+kernelQuitText // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
@@ -1792,18 +1819,6 @@ toSandboxSegments[ code_String ] := Enclose[
 ];
 
 toSandboxSegments // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsection::Closed:: *)
-(*sandboxStatements*)
-sandboxStatements // beginDefinition;
-
-(* The top-level inputs of code as text, as the evaluator splits them (comments alone are no input). The notebook tools
-   evaluate a code cell statement by statement, as the front end does. *)
-sandboxStatements[ code_String ] :=
-    Cases[ toSandboxSegments[ code ][ "Segments" ], KeyValuePattern[ "InputString" -> statement_String ] :> statement ];
-
-sandboxStatements // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
@@ -2633,19 +2648,35 @@ evaluationMessageHandler0[
     Null
 );
 
-(* Already collected the max number of messages, so do nothing: *)
-evaluationMessageHandler0[ _, outputs_Internal`Bag, _ ] /; Internal`BagLength @ outputs > $maxSandboxMessages := (
-    $suppressMessageCollection = True;
-    Null
-);
+(* Already collected the max number of messages, and no cells are made, so do nothing: *)
+evaluationMessageHandler0[ _, outputs_Internal`Bag, _ ] /;
+    Internal`BagLength @ outputs > $maxSandboxMessages && ! MatchQ[ $segmentCells, _Internal`Bag ] := (
+        $suppressMessageCollection = True;
+        Null
+    );
 
-(* Otherwise, collect message text: *)
-evaluationMessageHandler0[ stopped_, outputs_, Hold[ message_, _ ] ] :=
+(* Otherwise, collect message text, unless the max number of messages has been collected, and make its cell if cells
+   are requested (see the Cells section): *)
+evaluationMessageHandler0[ stopped_, outputs_, msg: Hold[ message_, _ ] ] :=
     Block[ { $suppressMessageCollection = True }, (* Any messages occurring in here are not from LLM code *)
         (* If message is General::stop, tag the message in its argument as stopped so it won't be collected again: *)
         checkMessageStop[ stopped, message ];
+        If[ MatchQ[ $segmentCells, _Internal`Bag ], $addSegmentCell[ $messageCell, msg, TrueQ @ $plainEvaluationCells ] ];
+        (* The handler of addMessageHandler only notes printed messages, which Session evaluations don't have, since
+           they run inside Quiet. $segmentNaturalLanguage is only None while a segment is evaluated: *)
+        If[ $segmentNaturalLanguage === None,
+            $segmentNaturalLanguage = FirstCase[
+                msg,
+                nlSymbol: $$naturalLanguageSymbol :> SymbolName @ Unevaluated @ nlSymbol,
+                None,
+                Infinity,
+                Heads -> True
+            ]
+        ];
         (* Create message text and save it: *)
-        Internal`StuffBag[ outputs, makeMessageText @ message ]
+        If[ Internal`BagLength @ outputs <= $maxSandboxMessages,
+            Internal`StuffBag[ outputs, makeMessageText @ message ]
+        ]
     ];
 
 evaluationMessageHandler0 // endDefinition;
@@ -2671,7 +2702,7 @@ makeMessageText // Attributes = { HoldAllComplete };
 
 makeMessageText[ Message[ mn: MessageName[ sym_Symbol, tag__String ], args0___ ] ] :=
     Module[ { template, label, args },
-        template = SelectFirst[ { messageOverrideTemplate @ mn, mn, MessageName[ General, tag ] }, StringQ ];
+        template = SelectFirst[ { mn, MessageName[ General, tag ] }, StringQ ];
         label    = ToString @ Unevaluated @ mn;
         args     = HoldCompleteForm /@ Unevaluated @ { args0 };
         If[ StringQ @ template,
@@ -2681,20 +2712,6 @@ makeMessageText[ Message[ mn: MessageName[ sym_Symbol, tag__String ], args0___ ]
     ];
 
 makeMessageText // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsubsection::Closed:: *)
-(*messageOverrideTemplate*)
-messageOverrideTemplate // beginDefinition;
-messageOverrideTemplate // Attributes = { HoldAllComplete };
-messageOverrideTemplate[ mn_MessageName ] := Lookup[ $messageOverrideTemplates, HoldComplete @ mn ];
-messageOverrideTemplate // endDefinition;
-
-
-$messageOverrideTemplates := $messageOverrideTemplates = Association @ Cases[
-    $messageOverrides,
-    HoldPattern[ mn_MessageName = template_String ] :> (HoldComplete @ mn -> template)
-];
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
@@ -2903,7 +2920,6 @@ catchEverything0[ uncaughtThrow[ uncaught_, $untagged ] ] := (
 
 catchEverything0[ uncaughtThrow[ code_Integer, $kernelExitTag ] ] := (
     $kernelQuit = True;
-    Message[ General::quit, code ];
     makeHeldResultAssociation[ kernelExit @ code, "KernelQuit" ]
 );
 
@@ -2938,11 +2954,12 @@ uncaughtThrow // Attributes = { HoldAllComplete };
    loads them first and the hook is skipped if they still have none. If a later version renames the symbols, Echo
    writes its cells again as it does without this hook. Known gaps: if the symbols become Locked, the InheritedBlock
    fails and so does every Session evaluation with a front end (if Protected, each result gets a Set::write message).
-   Output of parallel subkernels reaches the main kernel as cells and isn't captured. *)
+   Output of parallel subkernels reaches the main kernel as cells and isn't captured.
+   When cells are requested, the hook of cellCapture does this too, so this one is not added. *)
 captureEcho // beginDefinition;
 captureEcho // Attributes = { HoldAllComplete };
 
-captureEcho[ eval_ ] /; $Notebooks && echoLoadedQ[ ] :=
+captureEcho[ eval_ ] /; $Notebooks && ! TrueQ @ $evaluationCells && echoLoadedQ[ ] :=
     Internal`InheritedBlock[ { Language`EchoDump`echoPrint, Language`EchoDump`echoEvaluationPrint },
         PrependTo[
             DownValues @ Language`EchoDump`echoPrint,
@@ -2982,7 +2999,6 @@ echoLoadedQ // endDefinition;
    In[1]:= WolframLanguageToolEvaluate["ContinuedFraction[Pi, 5]", Method -> "Session"]
 
    Out[1]= "Throw::nocatch: Uncaught Throw[{3, 7, 15, 1, 292}] returned to top level.
-   General::messages: Messages were generated which may indicate errors.
 
    Out[1]= Hold[Throw[{3, 7, 15, 1, 292}]]"
    ```
@@ -3301,6 +3317,319 @@ cloudEvaluatorRequestFailure // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
+(*Cells*)
+
+(* The "Cells" property is HoldCompleteForm[{cell, ...}]: the cells that a notebook gets when the code is evaluated in
+   an input cell, in the order they are made. They are only made when the property is requested ($evaluationCells).
+   They are made in the evaluator kernel, by the functions of this section, which are inlined into the segment programs
+   (see makeSegmentProgram). So they only use system symbols, and the symbols that are their variables, such as
+   $segmentCells, the bag of the cells of the segment that is being evaluated (None while our own code runs).
+
+   The cells are held: the evaluator kernel can be a sandbox that runs code that the caller doesn't trust, and anything
+   in a cell (e.g. what a MakeBoxes rule of the code gives) would be evaluated here if they were released.
+
+   As in the front end:
+   - Print makes a Print cell with the boxes of its argument, SequenceForm of several or "" of none. PrintTemporary
+     makes no cell (see segmentEvaluation): the front end deletes those after the evaluation.
+   - Echo, EchoLabel, EchoFunction, EchoTiming and EchoEvaluation make the cells that they CellPrint with a front end.
+   - A message that is printed makes a Message cell, with the box of Internal`MessageTemplate (what
+     Internal`MessageMenuFormatter gives in a notebook) and the arguments formatted as by default. Session evaluations
+     run the code inside Quiet, so there the message handler of evaluationData makes them, for the messages that it
+     keeps for the text. Otherwise the kernel says which messages are printed, but it also says that for the messages
+     after a General::stop, so those are dropped here.
+   - A result that is not Null, and not suppressed with a semicolon, makes an Output cell, whose size is limited by
+     OutputSizeLimit`PrePrint. A result in a text form (InputForm, TeXForm, ...) makes a text cell. What formatting the
+     output prints or the messages that it gives make cells too, and it has the time and memory limits of the input.
+   - The labels are "Out[n]=" ("Out[n]//MatrixForm=" for a form) and "During evaluation of In[n]:=" for Print and
+     Message cells, where n is the line of the first input, which is the label of the input cell (see sandboxCells).
+     With "Line" -> None, no cell has a label.
+   Boxes are made with stdout in StandardForm and with a page width that is not Infinity, which the evaluator kernels
+   have ($withBoxFormat): OutputSizeLimit`PrePrint only limits the size in a box format, and Short only shortens with
+   a page width, also in the arguments of a message.
+   With $plainEvaluationCells, a Message cell is plain boxes of its text and a Print cell has no InterpretationBox, so
+   that the cells of a sandboxed evaluator can be written into a notebook (see evaluateToCells).
+
+   Not made: a cell that the code writes with CellPrint or WriteString, the cells of an input that quits the kernel or
+   throws past its end (Throw, Break), and the cells of parallel subkernels. Messages from parsing are those of
+   ToExpression (ToExpression::sntxi, where the front end gives Syntax::sntxi), and $PrePrint is not applied to
+   outputs. *)
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*cellCapture*)
+cellCapture // beginDefinition;
+
+(* A function that evaluates its second argument, and puts the cells that it makes into the bag that is its first
+   argument. The cells of messages are only made here if messages is True. *)
+cellCapture[ False, _ ] :=
+    Function[ Null, #2, HoldRest ];
+
+cellCapture[ True, messages: True|False ] :=
+    With[
+        {
+            add     = $addSegmentCell,
+            print   = $printCell,
+            message = $messageCell,
+            plain   = TrueQ @ $plainEvaluationCells,
+            fixBox  = Cell[ BoxData[ FormBox[ echoBox_, StandardForm ] ], echoRest___ ] :> Cell[ BoxData @ echoBox, echoRest ]
+        },
+        Function[
+            { bag, eval },
+            Block[ { $segmentCells = bag, $segmentStoppedMessages = <| |> },
+                Internal`HandlerBlock[
+                    (* What is printed while $Output is {} goes nowhere, and makes no cell: *)
+                    { "Wolfram.System.Print.Veto", Function[ If[ $Output =!= { }, add[ print, #, plain ] ]; True ] },
+                    Internal`HandlerBlock[
+                        {
+                            "Message",
+                            Function[
+                                If[ messages && #[[ 2 ]] && $Messages =!= { },
+                                    Replace[
+                                        #,
+                                        {
+                                            HoldPattern @ Hold[ Message[ messageName_, ___ ], _ ] /;
+                                                TrueQ @ $segmentStoppedMessages @ HoldComplete @ messageName :>
+                                                    Null,
+                                            HoldPattern @ Hold[ Message[ General::stop, (HoldForm|HoldCompleteForm)[ stoppedName_ ] ], _ ] :> (
+                                                $segmentStoppedMessages[ HoldComplete @ stoppedName ] = True;
+                                                add[ message, #, plain ]
+                                            ),
+                                            _ :> add[ message, #, plain ]
+                                        }
+                                    ]
+                                ]
+                            ]
+                        },
+                        (* The cells of Echo and its relatives are what they CellPrint when $Notebooks is True. Their
+                           text is what they Print when it is False, which doesn't make a cell. As with captureEcho,
+                           their definitions are loaded before the InheritedBlock, and they are not hooked if they
+                           have none. *)
+                        QuietEcho @ Null;
+                        If[ DownValues @ Language`EchoDump`echoPrint =!= { } &&
+                            DownValues @ Language`EchoDump`echoEvaluationPrint =!= { },
+                            Internal`InheritedBlock[ { Language`EchoDump`echoPrint, Language`EchoDump`echoEvaluationPrint },
+                                PrependTo[
+                                    DownValues @ Language`EchoDump`echoPrint,
+                                    HoldPattern[ Language`EchoDump`echoPrint[ echoArgs___ ] /; MatchQ[ $segmentCells, _Internal`Bag ] ] :>
+                                        With[ { echoCells = $segmentCells },
+                                            Block[ { $segmentCells = None },
+                                                Replace[
+                                                    Quiet @ Block[ { $Notebooks = True, CellPrint = Identity }, Language`EchoDump`echoPrint @ echoArgs ],
+                                                    echoCell_Cell :> Internal`StuffBag[ echoCells, Replace[ echoCell, fixBox ] ]
+                                                ];
+                                                Block[ { $Notebooks = False }, Language`EchoDump`echoPrint @ echoArgs ]
+                                            ]
+                                        ]
+                                ];
+                                PrependTo[
+                                    DownValues @ Language`EchoDump`echoEvaluationPrint,
+                                    HoldPattern[ Language`EchoDump`echoEvaluationPrint[ echoArgs___ ] /; MatchQ[ $segmentCells, _Internal`Bag ] ] :>
+                                        With[ { echoCells = $segmentCells },
+                                            Block[ { $segmentCells = None },
+                                                Replace[
+                                                    Quiet @ Block[ { $Notebooks = True, CellPrint = Identity }, Language`EchoDump`echoEvaluationPrint @ echoArgs ],
+                                                    echoCell_Cell :> Internal`StuffBag[ echoCells, Replace[ echoCell, fixBox ] ]
+                                                ];
+                                                Block[ { $Notebooks = False }, Language`EchoDump`echoEvaluationPrint @ echoArgs ]
+                                            ]
+                                        ]
+                                ];
+                                eval
+                            ],
+                            eval
+                        ]
+                    ]
+                ]
+            ],
+            HoldRest
+        ]
+    ];
+
+cellCapture // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*$withBoxFormat*)
+
+(* Evaluates its argument with stdout as $Output, in StandardForm and with a page width that is not Infinity (see the
+   Cells section) *)
+$withBoxFormat = Function[
+    eval,
+    With[ { stdout = First @ Streams[ "stdout" ] },
+        With[ { options = Options[ stdout, { FormatType, PageWidth } ] },
+            WithCleanup[
+                SetOptions[
+                    stdout,
+                    FormatType -> StandardForm,
+                    PageWidth  -> Replace[ PageWidth /. options, Except[ _Integer? Positive ] -> 78 ]
+                ],
+                Block[ { $Output = { stdout } }, eval ],
+                SetOptions[ stdout, options ]
+            ]
+        ]
+    ],
+    HoldAllComplete
+];
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*$addSegmentCell*)
+
+(* Makes a cell with make (one of the functions below) and puts it into the bag of the segment, unless there is none.
+   What the function prints or the messages that it gives are not part of the evaluation. *)
+$addSegmentCell = Function[
+    { make, data, plain },
+    With[ { bag = $segmentCells },
+        If[ MatchQ[ bag, _Internal`Bag ],
+            Block[ { $segmentCells = None },
+                Replace[ Quiet @ make[ data, plain ], newCell_Cell :> Internal`StuffBag[ bag, newCell ] ]
+            ]
+        ]
+    ]
+];
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*$printCell*)
+
+(* The Print cell of the arguments of Print, given as HoldComplete[args] *)
+$printCell = Function[
+    { held, plain },
+    Cell[
+        BoxData @ Replace[
+            held,
+            {
+                HoldComplete[ ] :> MakeBoxes[ "", StandardForm ],
+                HoldComplete[ printed_ ] :> MakeBoxes[ printed, StandardForm ],
+                HoldComplete[ printed__ ] :> Replace[
+                    MakeBoxes[ SequenceForm[ printed ], StandardForm ],
+                    InterpretationBox[ printBox_, ___ ] /; plain :> printBox
+                ]
+            }
+        ],
+        "Print"
+    ]
+];
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*$messageCell*)
+
+(* The Message cell of a message, given as the handler of messages gets it: Hold[Message[name, args], printed].
+   Its arguments are formatted by $MessagePrePrint if the code set it, as in the front end (the one of
+   addMessagePrePrint is for the text). The name of the evaluator in the box is that of the front end, which a kernel
+   without one doesn't have. It's made when it's first used, since $sandboxMessagePrePrint is defined further down. *)
+$messageCell := $messageCell = With[ { sandbox = $sandboxMessagePrePrint, withFormat = $withBoxFormat },
+    Function[
+        { msg, plain },
+        Replace[
+            msg,
+            HoldPattern @ Hold[ Message[ name: MessageName[ symbol_Symbol, tag_String, ___ ], arguments___ ], _ ] :>
+                With[
+                    {
+                        template = Which[
+                            StringQ @ name, name,
+                            StringQ @ MessageName[ General, tag ], MessageName[ General, tag ],
+                            True, StringJoin[
+                                "-- Message text not found --",
+                                Table[ " (`" <> ToString @ i <> "`)", { i, Length @ HoldComplete @ arguments } ]
+                            ]
+                        ],
+                        format = If[ $MessagePrePrint === Automatic || $MessagePrePrint === $segmentMessagePrePrint,
+                            Function[ argument, Short[ Shallow[ HoldForm @ argument, { 10, 50 } ], 5 ], HoldAllComplete ],
+                            $MessagePrePrint
+                        ]
+                    },
+                    If[ plain,
+                        Cell[
+                            BoxData @ RowBox @ {
+                                StyleBox[ RowBox @ { ToString[ Unevaluated @ symbol, InputForm ], "::", tag }, "MessageName" ],
+                                ": ",
+                                ToString[
+                                    ToString @ StringForm[ template, Sequence @@ (sandbox /@ Unevaluated @ { arguments }) ],
+                                    InputForm
+                                ]
+                            },
+                            "Message",
+                            "MSG"
+                        ],
+                        Cell[
+                            BoxData @ Replace[
+                                withFormat @ Internal`MessageTemplate[
+                                    symbol,
+                                    tag,
+                                    StringForm[ template, Sequence @@ (format /@ Unevaluated @ { arguments }) ],
+                                    StandardForm
+                                ],
+                                TemplateBox[ { before: Repeated[ _, { 7 } ], Except[ _String ], after___ }, rest___ ] :>
+                                    TemplateBox[ { before, "Local", after }, rest ]
+                            ],
+                            "Message"
+                        ]
+                    ]
+                ]
+        ]
+    ]
+];
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*$outputCell*)
+
+(* The Output cell of a result, given as HoldComplete[result], with the label of the line, if it has one. As in the
+   front end, a form of $OutputForms is part of the label, a form that is text (InputForm, TeXForm, ...) gives a text
+   cell, OutputForm and TextForm give OutputFormData, and StandardForm and TraditionalForm format the expression in
+   that form. Without a line, nothing is stored as an output to show in full, so a size-limited output gets another
+   session, which its buttons take for an output that is not available. *)
+$outputCell = With[ { withFormat = $withBoxFormat },
+    Function[
+        { held, line },
+        withFormat @ Module[ { form, label, width, cell },
+            form = Replace[
+                held,
+                {
+                    HoldComplete[ (head_Symbol)[ ___ ] ] /; MemberQ[ $OutputForms, Unevaluated @ head ] :>
+                        "//" <> SymbolName @ Unevaluated @ head,
+                    _ :> ""
+                }
+            ];
+            label = If[ IntegerQ @ line, { CellLabel -> "Out[" <> ToString @ line <> "]" <> form <> "=" }, { } ];
+            width = Replace[ PageWidth /. Options[ First @ $Output, PageWidth ], Except[ _Integer? Positive ] -> 78 ];
+            cell  = Replace[
+                held,
+                {
+                    HoldComplete[ (textForm: InputForm|CForm|FortranForm|MathMLForm|TeXForm)[ expr_, ___ ] ] :>
+                        Cell[ ToString[ Unevaluated @ expr, textForm, PageWidth -> width ], "Output", Sequence @@ label ],
+                    HoldComplete[ (OutputForm|TextForm)[ expr_, ___ ] ] :>
+                        Cell[
+                            OutputFormData[
+                                ToString[ Unevaluated @ expr, InputForm , PageWidth -> width ],
+                                ToString[ Unevaluated @ expr, OutputForm, PageWidth -> width ]
+                            ],
+                            "Output",
+                            Sequence @@ label
+                        ],
+                    HoldComplete[ (boxForm: StandardForm|TraditionalForm)[ expr_ ] ] :>
+                        Cell[ BoxData @ ToBoxes[ Unevaluated @ expr, boxForm ], "Output", Sequence @@ label ],
+                    HoldComplete[ Verbatim[ Sequence ][ results___ ] ] :>
+                        Cell[ BoxData @ MakeBoxes[ Sequence @ results, StandardForm ], "Output", Sequence @@ label ],
+                    HoldComplete[ result_ ] :>
+                        Cell[ BoxData @ ToBoxes @ OutputSizeLimit`PrePrint @ result, "Output", Sequence @@ label ],
+                    HoldComplete[ results___ ] :>
+                        Cell[ BoxData @ MakeBoxes[ Sequence @ results, StandardForm ], "Output", Sequence @@ label ]
+                }
+            ];
+            If[ IntegerQ @ line,
+                cell,
+                cell /. TemplateBox[ data_Association, name: "OutputSizeLimitTemplate", rest___ ] :>
+                    TemplateBox[ <| data, "sessionID" -> None |>, name, rest ]
+            ]
+        ]
+    ]
+];
+
+(* ::**************************************************************************************************************:: *)
+(* ::Section::Closed:: *)
 (*Segment Programs*)
 
 (* A segment program is a self-contained held expression that parses and evaluates one input in the evaluator kernel.
@@ -3310,8 +3639,9 @@ cloudEvaluatorRequestFailure // endDefinition;
     - parses its input string using the evaluator's current $Context, $ContextPath, etc.
     - unwraps code that was folded with IconizedObject (for the evaluator tool)
     - replaces macro placeholders with their expanded expressions
-    - warns about undefined symbols
+    - finds undefined symbols (for the "UndefinedSymbols" hint)
     - evaluates the input with time and memory constraints
+    - makes the cells of the "Cells" property, if it is requested (see the Cells section)
     - records In/Out history and increments $Line
     - returns an association describing the result *)
 
@@ -3337,19 +3667,32 @@ makeSegmentProgram[ segment_Association, opts_Association ] := Enclose[
                 memory    = ConfirmMatch[ $sandboxMemoryConstraint, Automatic|Infinity|_Integer, "Memory" ],
                 memFail   = ConfirmMatch[ memoryConstraintFailure[ ], _Function, "MemoryFailure" ],
                 evaluate  = ConfirmMatch[ segmentEvaluation[ ], _Function, "Evaluation" ],
-                undefined = $undefinedSymbolWarnings,
+                undefined = $undefinedSymbols,
                 initQ     = $initializationTest,
-                unwrap    = TrueQ @ $unwrapFoldedCode
+                unwrap    = TrueQ @ $unwrapFoldedCode,
+                cells     = TrueQ @ $evaluationCells,
+                capture   = ConfirmMatch[
+                    cellCapture[ TrueQ @ $evaluationCells, Lookup[ opts, "MessageCells", True ] ],
+                    _Function,
+                    "Capture"
+                ],
+                output    = If[ TrueQ @ $evaluationCells, $outputCell, None ]
             },
             HoldComplete @ Module[
-                { segmentLine, segmentHeld, segmentSuppressed, segmentStop, segmentMemory, segmentResult },
+                {
+                    segmentLine, segmentHeld, segmentSuppressed, segmentStop, segmentMemory, segmentResult,
+                    segmentCells, segmentUndefined, segmentNaturalLanguage
+                },
 
                 If[ IntegerQ @ start, $Line = start ];
 
                 (* $segmentLine is used to label prints and escaped results in session evaluations: *)
-                segmentLine       = $segmentLine = If[ start === None, None, $Line ];
-                segmentSuppressed = False;
-                segmentStop       = None;
+                segmentLine            = $segmentLine = If[ start === None, None, $Line ];
+                segmentSuppressed      = False;
+                segmentStop            = None;
+                segmentCells           = If[ cells, Internal`Bag[ ], None ];
+                segmentUndefined       = { };
+                segmentNaturalLanguage = None;
 
                 WithCleanup[
                     ReleaseHold @ init;
@@ -3357,104 +3700,121 @@ makeSegmentProgram[ segment_Association, opts_Association ] := Enclose[
                         Quiet[ Unprotect @ $MessageList; $MessageList = { }; Protect @ $MessageList ]
                     ];
 
-                    (* Parse the input in the evaluator's current context: *)
-                    segmentHeld = If[ StringQ @ input, ToExpression[ input, InputForm, HoldComplete ], input ];
+                    (* The cells that the parsing and the evaluation make go to segmentCells: *)
+                    capture[ segmentCells,
 
-                    If[ MatchQ[ segmentHeld, _HoldComplete ],
+                        (* Parse the input in the evaluator's current context: *)
+                        segmentHeld = If[ StringQ @ input, ToExpression[ input, InputForm, HoldComplete ], input ];
 
-                        (* Folded code (see $unwrapFoldedCode) is evaluated as if it were written normally. A string
-                           as the last argument is its label. This applies to every IconizedObject in the input, so
-                           code that's about IconizedObject itself (e.g. a pattern) is changed too. Macros are still
-                           placeholder strings here, so one that's the last of several arguments is taken for the
-                           label: *)
-                        If[ unwrap,
-                            segmentHeld = segmentHeld //. {
-                                HoldPattern @ IconizedObject[ folded__, _String ] :> folded,
-                                HoldPattern @ IconizedObject[ folded__ ] :> folded
-                            }
-                        ];
+                        If[ MatchQ[ segmentHeld, _HoldComplete ],
 
-                        (* Replace macro placeholders with their expanded expressions without evaluating them. A value
-                           that is boxes (the RawBoxes of an expression URI, e.g. a graphic that was read from a
-                           notebook) is the expression that the boxes stand for in this kernel, so that code can
-                           compute with it. Boxes without an interpretation stay RawBoxes: *)
-                        If[ keys =!= { },
-                            segmentHeld = ReplaceAll[
-                                segmentHeld,
-                                key: Alternatives @@ keys :>
-                                    With[
-                                        {
-                                            e = Replace[
-                                                Extract[ values, FirstPosition[ keys, key ], $ConditionHold ],
-                                                $ConditionHold[ RawBoxes[ boxes_ ] ] :> Replace[
-                                                    Quiet @ ToExpression[ boxes, StandardForm, $ConditionHold ],
-                                                    Except[ $ConditionHold[ _ ] ] :> $ConditionHold @ RawBoxes @ boxes
+                            (* Folded code (see $unwrapFoldedCode) is evaluated as if it were written normally. A string
+                               as the last argument is its label. This applies to every IconizedObject in the input, so
+                               code that's about IconizedObject itself (e.g. a pattern) is changed too. Macros are still
+                               placeholder strings here, so one that's the last of several arguments is taken for the
+                               label: *)
+                            If[ unwrap,
+                                segmentHeld = segmentHeld //. {
+                                    HoldPattern @ IconizedObject[ folded__, _String ] :> folded,
+                                    HoldPattern @ IconizedObject[ folded__ ] :> folded
+                                }
+                            ];
+
+                            (* Replace macro placeholders with their expanded expressions without evaluating them. A value
+                               that is boxes (the RawBoxes of an expression URI, e.g. a graphic that was read from a
+                               notebook) is the expression that the boxes stand for in this kernel, so that code can
+                               compute with it. Boxes without an interpretation stay RawBoxes: *)
+                            If[ keys =!= { },
+                                segmentHeld = ReplaceAll[
+                                    segmentHeld,
+                                    key: Alternatives @@ keys :>
+                                        With[
+                                            {
+                                                e = Replace[
+                                                    Extract[ values, FirstPosition[ keys, key ], $ConditionHold ],
+                                                    $ConditionHold[ RawBoxes[ boxes_ ] ] :> Replace[
+                                                        Quiet @ ToExpression[ boxes, StandardForm, $ConditionHold ],
+                                                        Except[ $ConditionHold[ _ ] ] :> $ConditionHold @ RawBoxes @ boxes
+                                                    ]
                                                 ]
-                                            ]
-                                        },
-                                        RuleCondition[ e, True ]
-                                    ]
-                            ]
-                        ];
-
-                        (* Multiple expressions are only possible here if the input could not be split: *)
-                        segmentHeld = Replace[
-                            DeleteCases[ segmentHeld, Null ],
-                            {
-                                HoldComplete[ ] :> HoldComplete @ Null,
-                                HoldComplete[ xs__, CompoundExpression[ x_, Null ] ] :> Replace[
-                                    HoldComplete @ CompoundExpression[ xs, x, Null ],
-                                    HoldPattern[ CompoundExpression[ y_, Null ] ] :> y,
-                                    { 2 }
-                                ],
-                                HoldComplete[ xs__, x_ ] :> Replace[
-                                    HoldComplete @ CompoundExpression[ xs, x ],
-                                    HoldPattern[ CompoundExpression[ y_, Null ] ] :> y,
-                                    { 2 }
+                                            },
+                                            RuleCondition[ e, True ]
+                                        ]
                                 ]
-                            }
-                        ];
+                            ];
 
-                        segmentSuppressed = MatchQ[ segmentHeld, HoldComplete @ CompoundExpression[ ___, Null ] ];
-
-                        If[ history === "Full",
-                            Quiet[
-                                Unprotect[ In, InString ];
-                                If[ StringQ @ string, InString[ segmentLine ] = string ];
-                                Replace[ segmentHeld, HoldComplete[ e_ ] :> (In[ segmentLine ] := e) ];
-                                Protect[ In, InString ]
-                            ]
-                        ];
-
-                        Scan[ Print, messages ];
-                        undefined @ segmentHeld;
-
-                        (* Leave some of the currently available memory for the rest of the system: *)
-                        segmentMemory = Replace[
-                            If[ memory === Automatic, Quiet @ Ceiling[ 0.95 * MemoryAvailable[ ] ], memory ],
-                            Except[ _Integer? Positive ] -> Infinity
-                        ];
-
-                        segmentResult = Replace[
-                            HoldComplete @@ {
-                                CheckAbort[
-                                    TimeConstrained[
-                                        MemoryConstrained[
-                                            evaluate @ segmentHeld,
-                                            segmentMemory,
-                                            segmentStop = "MemoryExceeded"; memFail @ segmentMemory
-                                        ],
-                                        time,
-                                        segmentStop = "TimedOut"; fail
+                            (* Multiple expressions are only possible here if the input could not be split: *)
+                            segmentHeld = Replace[
+                                DeleteCases[ segmentHeld, Null ],
+                                {
+                                    HoldComplete[ ] :> HoldComplete @ Null,
+                                    HoldComplete[ xs__, CompoundExpression[ x_, Null ] ] :> Replace[
+                                        HoldComplete @ CompoundExpression[ xs, x, Null ],
+                                        HoldPattern[ CompoundExpression[ y_, Null ] ] :> y,
+                                        { 2 }
                                     ],
-                                    segmentStop = "Aborted"; $Aborted
-                                ]
-                            },
-                            HoldComplete[ ] :> HoldComplete @ Sequence[ ]
-                        ],
+                                    HoldComplete[ xs__, x_ ] :> Replace[
+                                        HoldComplete @ CompoundExpression[ xs, x ],
+                                        HoldPattern[ CompoundExpression[ y_, Null ] ] :> y,
+                                        { 2 }
+                                    ]
+                                }
+                            ];
 
-                        (* The input could not be parsed, and messages were already issued by ToExpression: *)
-                        segmentResult = HoldComplete @ $Failed
+                            segmentSuppressed = MatchQ[ segmentHeld, HoldComplete @ CompoundExpression[ ___, Null ] ];
+
+                            If[ history === "Full",
+                                Quiet[
+                                    Unprotect[ In, InString ];
+                                    If[ StringQ @ string, InString[ segmentLine ] = string ];
+                                    Replace[ segmentHeld, HoldComplete[ e_ ] :> (In[ segmentLine ] := e) ];
+                                    Protect[ In, InString ]
+                                ]
+                            ];
+
+                            Block[ { $segmentCells = None }, Scan[ Print, messages ] ];
+                            segmentUndefined = undefined @ segmentHeld;
+
+                            (* Leave some of the currently available memory for the rest of the system: *)
+                            segmentMemory = Replace[
+                                If[ memory === Automatic, Quiet @ Ceiling[ 0.95 * MemoryAvailable[ ] ], memory ],
+                                Except[ _Integer? Positive ] -> Infinity
+                            ];
+
+                            (* $segmentNaturalLanguage is set by the message handler of segmentEvaluation: *)
+                            Block[ { $segmentNaturalLanguage = None },
+                                segmentResult = Replace[
+                                    HoldComplete @@ {
+                                        CheckAbort[
+                                            TimeConstrained[
+                                                MemoryConstrained[
+                                                    evaluate @ segmentHeld,
+                                                    segmentMemory,
+                                                    segmentStop = "MemoryExceeded"; memFail @ segmentMemory
+                                                ],
+                                                time,
+                                                segmentStop = "TimedOut"; fail
+                                            ],
+                                            segmentStop = "Aborted"; $Aborted
+                                        ]
+                                    },
+                                    HoldComplete[ ] :> HoldComplete @ Sequence[ ]
+                                ];
+                                segmentNaturalLanguage = $segmentNaturalLanguage
+                            ];
+
+                            (* The output cell is made as in the front end, also for a suppressed input that was
+                               stopped, and with the limits of the input: *)
+                            If[ cells && (StringQ @ segmentStop || ! segmentSuppressed && segmentResult =!= HoldComplete @ Null),
+                                Replace[
+                                    TimeConstrained[ MemoryConstrained[ output[ segmentResult, segmentLine ], segmentMemory ], time ],
+                                    cell_Cell :> Internal`StuffBag[ segmentCells, cell ]
+                                ]
+                            ],
+
+                            (* The input could not be parsed, and messages were already issued by ToExpression: *)
+                            segmentResult = HoldComplete @ $Failed
+                        ]
                     ];
 
                     If[ history =!= None,
@@ -3472,13 +3832,16 @@ makeSegmentProgram[ segment_Association, opts_Association ] := Enclose[
                     ];
 
                     <|
-                        "Line"        -> segmentLine,
+                        "Line"            -> segmentLine,
                         (* $Line is incremented after this, and might have been changed by the evaluation: *)
-                        "NextLine"    -> If[ start === None, $Line, $Line + 1 ],
-                        "Result"      -> segmentResult,
-                        "Initialized" -> Position[ segmentResult, _? initQ, Heads -> True ],
-                        "Suppressed"  -> segmentSuppressed,
-                        "Stop"        -> segmentStop
+                        "NextLine"        -> If[ start === None, $Line, $Line + 1 ],
+                        "Result"          -> segmentResult,
+                        "Initialized"     -> Position[ segmentResult, _? initQ, Heads -> True ],
+                        "Suppressed"      -> segmentSuppressed,
+                        "Stop"            -> segmentStop,
+                        "Undefined"       -> segmentUndefined,
+                        "NaturalLanguage" -> segmentNaturalLanguage,
+                        "Cells"           -> If[ cells, Internal`BagPart[ segmentCells, All ], None ]
                     |>
                     ,
                     If[ history === "Full",
@@ -3521,11 +3884,17 @@ historyOption // endDefinition;
 segmentEvaluation // beginDefinition;
 
 (* A function that evaluates a parsed input. It's constructed with Apply, since substituting the evaluation into a
-   Function in the segment program would rename the Function's variable. *)
+   Function in the segment program would rename the Function's variable. What PrintTemporary prints is shown like
+   what Print prints, but it makes no cell: the front end deletes those after the evaluation. *)
 segmentEvaluation[ ] :=
-    Function @@ Join[
-        HoldComplete @ heldInput,
-        addMessageHandler @ HoldComplete @ Block[ { PrintTemporary = Print }, StackBegin @ ReleaseHold @ heldInput ]
+    With[ { printTemporary = Function[ Null, Block[ { $segmentCells = None }, Print[ ## ] ] ] },
+        Function @@ Join[
+            HoldComplete @ heldInput,
+            addMessageHandler @ HoldComplete @ Block[
+                { PrintTemporary = printTemporary },
+                StackBegin @ ReleaseHold @ heldInput
+            ]
+        ]
     ];
 
 segmentEvaluation // endDefinition;
@@ -3535,8 +3904,12 @@ segmentEvaluation // endDefinition;
 (*addMessageHandler*)
 addMessageHandler // beginDefinition;
 
+(* Notes the kind of expression in the first printed message that has an Entity, Quantity or the like, for the
+   "NaturalLanguage" hint (see addSandboxHints): *)
+(* The symbols are not evaluated: evaluating Entity in a kernel that has not used it yet loads EntityFramework, which
+   fails with messages if that happens in a message handler. *)
 addMessageHandler[ HoldComplete[ eval_ ] ] :=
-    With[ { nlSym = Entity|EntityProperty|EntityClass|Quantity|DateObject|ExampleData },
+    With[ { nlSym = $$naturalLanguageSymbol },
         HoldComplete @ Module[ { $issueNLMessage = False, $nlMessageType },
             WithCleanup[
                 Internal`HandlerBlock[
@@ -3545,18 +3918,27 @@ addMessageHandler[ HoldComplete[ eval_ ] ] :=
                         Function[
                             If[ #[[ 2 ]] && ! FreeQ[ #, nlSym ],
                                 $issueNLMessage = True;
-                                $nlMessageType  = FirstCase[ #, nlSym, None, Infinity, Heads -> True ]
+                                $nlMessageType  = FirstCase[
+                                    #,
+                                    nlSymbol: nlSym :> SymbolName @ Unevaluated @ nlSymbol,
+                                    None,
+                                    Infinity,
+                                    Heads -> True
+                                ]
                             ]
                         ]
                     },
                     eval
                 ],
-                If[ $issueNLMessage, Message[ General::usenl, $nlMessageType ] ]
+                If[ $issueNLMessage, $segmentNaturalLanguage = $nlMessageType ]
             ]
         ]
     ];
 
 addMessageHandler // endDefinition;
+
+(* The kinds of expressions that natural language input can give, for the "NaturalLanguage" hint *)
+$$naturalLanguageSymbol = HoldPattern[ Entity|EntityProperty|EntityClass|Quantity|DateObject|ExampleData ];
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
@@ -3566,7 +3948,7 @@ addMessagePrePrint // beginDefinition;
 (* Format message arguments in InputForm, like messages from the session evaluator: *)
 addMessagePrePrint[ HoldComplete[ program_ ] ] :=
     With[ { mpp = $sandboxMessagePrePrint },
-        HoldComplete @ Block[ { $MessagePrePrint = mpp }, program ]
+        HoldComplete @ Block[ { $MessagePrePrint = mpp, $segmentMessagePrePrint = mpp }, program ]
     ];
 
 addMessagePrePrint // endDefinition;
@@ -3591,11 +3973,12 @@ $sandboxMessagePrePrint = Function[
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
-(*$undefinedSymbolWarnings*)
+(*$undefinedSymbols*)
 
-(* Issues warnings for symbols that are new in the current context and look like they were meant to be functions.
-   Symbols that are being defined or localized in the input are not considered undefined. *)
-$undefinedSymbolWarnings = Function[
+(* The names of the symbols that are new in the current context and look like they were meant to be functions, for
+   the "UndefinedSymbols" hint (see addSandboxHints). Symbols that are being defined or localized in the input are not
+   considered undefined. *)
+$undefinedSymbols = Function[
     held,
     Module[ { bound, undefined },
         bound = Cases[
@@ -3624,14 +4007,7 @@ $undefinedSymbolWarnings = Function[
             Heads -> True
         ];
 
-        Replace[
-            Flatten[ HoldComplete @@ undefined, 1 ],
-            {
-                HoldComplete[ ] :> Null,
-                HoldComplete[ sym_ ] :> Message[ Symbol::undefined, sym ],
-                HoldComplete[ syms__ ] :> Message[ Symbol::undefined2, { syms } ]
-            }
-        ]
+        Replace[ undefined, HoldComplete[ sym_ ] :> SymbolName @ Unevaluated @ sym, { 1 } ]
     ]
 ];
 
@@ -3640,9 +4016,11 @@ $undefinedSymbolWarnings = Function[
 (*verifyResult*)
 verifyResult // beginDefinition;
 
-verifyResult[ as_Association ] := Enclose[
+(* A result is not verified if it is a failure, it is empty, or the code printed a message or used undefined symbols
+   (warnings, see sandboxResultData) *)
+verifyResult[ as_Association, warnings: True|False ] := Enclose[
     Module[ { verified },
-        verified = ConfirmMatch[ verifiedResultQ @ as, True|False, "Verified" ];
+        verified = ConfirmMatch[ ! warnings && verifiedResultQ @ as, True|False, "Verified" ];
         If[ ! verified, ConfirmBy[ needsBasePrompt[ "WolframLanguageEvaluatorToolTrouble" ], StringQ, "RetryPrompt" ] ];
         <| as, "Verified" -> verified |>
     ],
@@ -3691,7 +4069,7 @@ probableFailureQ // endDefinition;
 (*verifiedStringResultQ*)
 verifiedStringResultQ // beginDefinition;
 verifiedStringResultQ[ "" ] := False;
-verifiedStringResultQ[ string_String ] := StringFreeQ[ string, "General::messages" ];
+verifiedStringResultQ[ _String ] := True;
 verifiedStringResultQ[ _ ] := False;
 verifiedStringResultQ // endDefinition;
 
@@ -3714,16 +4092,19 @@ sandboxResultData // beginDefinition;
 (* Combines the evaluation records for each input into the final result data. Like an interactive kernel session,
    outputs are only shown for inputs that are not suppressed with a semicolon and do not evaluate to Null. *)
 sandboxResultData[ records: { __Association } ] := Enclose[
-    Module[ { results, shown, messages, strings, string },
+    Module[ { results, shown, logs, printed, warnings, strings, string, data },
 
         results  = ConfirmMatch[ Lookup[ records, "Result" ], { HoldComplete[ _Association ].. }, "Results" ];
         shown    = ConfirmMatch[ shownOutputs @ results, { ___Integer }, "Shown" ];
-        messages = ConfirmMatch[ outputLogMessages @ Lookup[ records, "OutputLog" ], { { ___String }.. }, "Messages" ];
+        logs     = ConfirmMatch[ Lookup[ records, "OutputLog" ], { { ___String }.. }, "Logs" ];
+        printed  = ! TrueQ @ $kernelQuit && AnyTrue[ Flatten @ logs, messageTextQ ];
+        (* Undefined symbols (the "UndefinedSymbols" hint) were messages before, and they still count as warnings: *)
+        warnings = printed || ! TrueQ @ $kernelQuit && MemberQ[ results, HoldComplete[ KeyValuePattern[ "Undefined" -> { __String } ] ] ];
 
         strings = ConfirmMatch[
             MapThread[
                 segmentResultString,
-                { results, messages, MemberQ[ shown, # ] & /@ Range @ Length @ records }
+                { results, logs, MemberQ[ shown, # ] & /@ Range @ Length @ records }
             ],
             { ___String },
             "Strings"
@@ -3731,20 +4112,92 @@ sandboxResultData[ records: { __Association } ] := Enclose[
 
         string = StringRiffle[ DeleteCases[ strings, "" ], "\n\n" ];
 
-        ConfirmBy[
-            verifyResult @ <|
-                "String"  -> mergeComments @ appendRetryNotice @ checkDocSearchMessageStrings @ string,
-                "Result"  -> sandboxResult @ Last @ results,
-                "Packets" -> Flatten @ Lookup[ records, "Packets", { } ]
-            |>,
-            AssociationQ,
-            "Verified"
-        ]
+        addSandboxHints[ results, printed ];
+
+        data = <|
+            "String"  -> mergeComments @ appendRetryNotice[ string, warnings ],
+            "Result"  -> sandboxResult @ Last @ results,
+            "Packets" -> Flatten @ Lookup[ records, "Packets", { } ]
+        |>;
+
+        If[ TrueQ @ $evaluationCells,
+            data[ "Cells" ] = ConfirmMatch[ sandboxCells @ results, _HoldCompleteForm, "Cells" ]
+        ];
+
+        ConfirmBy[ verifyResult[ data, warnings ], AssociationQ, "Verified" ]
     ],
     throwInternalFailure
 ];
 
 sandboxResultData // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*messageTextQ*)
+messageTextQ // beginDefinition;
+
+(* True for a line of the output log that is a message: *)
+messageTextQ[ text_String ] :=
+    StringStartsQ[ text, Except[ WhitespaceCharacter ].. ~~ "::" ~~ Except[ WhitespaceCharacter ].. ];
+
+messageTextQ // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*sandboxCells*)
+sandboxCells // beginDefinition;
+
+(* The cells of all segments, which are kept held (see the Cells section). Print and Message cells are labeled with the
+   line of the first input, which the front end gives the input cell. *)
+sandboxCells[ results: { HoldComplete[ _Association ].. } ] := Module[ { cells, line, positions },
+    cells = Flatten[
+        Flatten[
+            HoldComplete @@ Cases[ results, HoldComplete[ KeyValuePattern[ "Cells" -> c_List ] ] :> HoldComplete @ c ],
+            1,
+            HoldComplete
+        ],
+        1,
+        List
+    ];
+    line = Replace[ First @ results, { HoldComplete[ KeyValuePattern[ "Line" -> n_Integer ] ] :> n, _ :> None } ];
+    positions = If[ IntegerQ @ line, Position[ cells, Cell[ _, "Print" | "Message", ___ ], { 1 }, Heads -> False ], { } ];
+    Replace[
+        Insert[ cells, CellLabel -> "During evaluation of In[" <> ToString @ line <> "]:=", Append[ #, -1 ] & /@ positions ],
+        HoldComplete[ c___ ] :> HoldCompleteForm @ { c }
+    ]
+];
+
+sandboxCells // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*addSandboxHints*)
+addSandboxHints // beginDefinition;
+
+(* The hints for the undefined symbols that the segments found, the kinds of expressions in their messages that
+   natural language input can give, and, if the code printed a message, the documentation searcher (if the chat has
+   it): *)
+addSandboxHints[ results: { HoldComplete[ _Association ].. }, printed: True|False ] := Module[ { undefined, kinds, search },
+    undefined = DeleteDuplicates @ Flatten @ Cases[
+        results,
+        HoldComplete[ KeyValuePattern[ "Undefined" -> names: { ___String } ] ] :> names
+    ];
+    kinds = DeleteDuplicates @ Cases[ results, HoldComplete[ KeyValuePattern[ "NaturalLanguage" -> kind_String ] ] :> kind ];
+    search = If[ toolSelectedQ[ "DocumentationSearcher" ], " Use the documentation searcher tool to find alternatives.", "" ];
+    If[ undefined =!= { },
+        addEvaluatorHint[
+            "UndefinedSymbols",
+            <|
+                "Symbols" -> If[ Length @ undefined === 1, "symbol " <> First @ undefined <> " is", "symbols " <> StringRiffle[ undefined, ", " ] <> " are" ],
+                "Search"  -> search
+            |>
+        ]
+    ];
+    Scan[ addEvaluatorHint[ "NaturalLanguage", { # } ] &, kinds ];
+    If[ printed && search =!= "", addEvaluatorHint[ "Messages" ] ]
+];
+
+addSandboxHints // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
@@ -3782,30 +4235,6 @@ kernelQuitResultQ[ HoldComplete[ KeyValuePattern[ "Stop" -> "KernelQuit" ] ] ] :
 kernelQuitResultQ[ HoldComplete[ KeyValuePattern[ "Result" -> HoldComplete[ _kernelExit ] ] ] ] := True;
 kernelQuitResultQ[ _ ] := False;
 kernelQuitResultQ // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsubsection::Closed:: *)
-(*outputLogMessages*)
-outputLogMessages // beginDefinition;
-
-(* Prints and messages for each input. The General::messages hint is only added once after the first message. *)
-outputLogMessages[ logs: { { ___String }.. } ] := Enclose[
-    Module[ { flagged, messages, first },
-        flagged = Map[
-            Block[ { $appendGeneralMessage = False }, { makePacketMessage /@ #, $appendGeneralMessage } ] &,
-            logs
-        ];
-        messages = ConfirmMatch[ flagged[[ All, 1 ]], { { ___String }.. }, "Messages" ];
-        first = FirstPosition[ flagged[[ All, 2 ]], True, None, { 1 }, Heads -> False ];
-        If[ MatchQ[ first, { _Integer } ] && ! TrueQ @ $kernelQuit,
-            MapAt[ Append[ #, ConfirmBy[ $generalMessageText, StringQ, "GeneralMessage" ] ] &, messages, first ],
-            messages
-        ]
-    ],
-    throwInternalFailure
-];
-
-outputLogMessages // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
@@ -3963,8 +4392,9 @@ mergeComments // endDefinition;
 (*appendRetryNotice*)
 appendRetryNotice // beginDefinition;
 
-appendRetryNotice[ string_String ] := (
-    If[ $appendRetryNotice =!= False && StringContainsQ[ string, "General::messages" ], addEvaluatorHint[ "Retry" ] ];
+(* The Retry hint is added if the code printed a message or used undefined symbols (warnings, see sandboxResultData) *)
+appendRetryNotice[ string_String, warnings: True|False ] := (
+    If[ $appendRetryNotice =!= False && warnings, addEvaluatorHint[ "Retry" ] ];
     string
 );
 
@@ -4057,19 +4487,6 @@ appendURIQ // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
-(*checkDocSearchMessageStrings*)
-checkDocSearchMessageStrings // beginDefinition;
-checkDocSearchMessageStrings[ string_String ] /; toolSelectedQ[ "DocumentationSearcher" ] := string;
-checkDocSearchMessageStrings[ string_String ] := StringDelete[ string, $docSearchMessageStrings ];
-checkDocSearchMessageStrings // endDefinition;
-
-$docSearchMessageStrings = {
-    " Use the documentation searcher tool to find solutions.",
-    " Use the documentation searcher tool to find alternatives."
-};
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsubsection::Closed:: *)
 (*outputFormQ*)
 outputFormQ // beginDefinition;
 outputFormQ[ $$outputForm[ ___ ] ] := True;
@@ -4121,35 +4538,6 @@ fancyResultQ // Attributes = { HoldAllComplete };
 fancyResultQ[ _Manipulate|_DynamicModule|_Video|_Audio|_Tree ] := True;
 fancyResultQ[ gfx_ ] := graphicsQ @ Unevaluated @ gfx;
 fancyResultQ // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsubsection::Closed:: *)
-(*$generalMessageText*)
-$generalMessageText := Enclose[
-    Module[ { string },
-        string = ConfirmBy[ $messageOverrideTemplates[ HoldComplete[ General::messages ] ], StringQ, "String" ];
-        $generalMessageText = "General::messages: " <> string
-    ],
-    throwInternalFailure @ $generalMessageText &
-];
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsubsubsection::Closed:: *)
-(*makePacketMessage*)
-$$noMessagePacket = _InputNamePacket|_MessagePacket|_OutputNamePacket|_ReturnExpressionPacket|_LinkRead|$Failed;
-
-makePacketMessage // beginDefinition;
-makePacketMessage[ $$noMessagePacket ] := Nothing;
-makePacketMessage[ TextPacket[ text_ ] ] := makePacketMessage @ text;
-
-makePacketMessage[ text_String ] :=
-    If[ StringStartsQ[ text, Except[ WhitespaceCharacter ].. ~~ "::" ~~ Except[ WhitespaceCharacter ].. ],
-        $appendGeneralMessage = True;
-        text,
-        text
-    ];
-
-makePacketMessage // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
@@ -4268,10 +4656,8 @@ AppendURIInstructions // endExportedDefinition;
 Scan[ LinkClose, Select[ Links[ ], sandboxKernelQ ] ];
 
 addToMXInitialization[
-    $generalMessageText;
     $initializationTest;
-    $messageOverrides;
-    $messageOverrideTemplates;
+    $messageCell;
 ];
 
 (* :!CodeAnalysis::EndBlock:: *)

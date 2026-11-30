@@ -2965,8 +2965,26 @@ If[ $localEvaluatorAvailable,
     ]
 ]
 
-(* The notebook tools get what a tag does from evaluateToBoxes: the boxes and what the evaluator printed, or the
-   failure *)
+(* An association in the result of a sandboxed evaluator is plain data only if its keys are strings: *)
+If[ $localEvaluatorAvailable,
+    VerificationTest[
+        csEvaluator[
+            "Local",
+            {
+                csCells[ "<cell style='Input'>\n<ToBoxes>RawBoxes[StyleBox[\"a\", TaggingRules -> <|\"k\" -> 1|>]]</ToBoxes>\n</cell>" ],
+                csMessage[ "<cell style='Input'>\n<ToBoxes>RawBoxes[StyleBox[\"a\", TaggingRules -> <|csKey -> 1|>]]</ToBoxes>\n</cell>" ]
+            }
+        ],
+        {
+            { Cell[ BoxData @ StyleBox[ "a", TaggingRules -> <| "k" -> 1 |> ], "Input" ] },
+            _String? (StringContainsQ[ "The evaluator runs in a sandbox" ])
+        },
+        SameTest -> MatchQ,
+        TestID   -> "Evaluated-SandboxAssociationKeys"
+    ]
+]
+
+(* What a tag does comes from evaluateToBoxes: the boxes and what the evaluator printed, or the failure *)
 VerificationTest[
     csEvaluator[
         "Session",

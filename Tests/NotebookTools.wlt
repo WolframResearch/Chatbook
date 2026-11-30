@@ -161,21 +161,24 @@ VerificationTest[
     nbtChat[ id_String, eval_ ] :=
         Block[ { Wolfram`Chatbook`$ChatHandlerData = <| "ChatNotebookSettings" -> <| "ConversationUUID" -> id |> |> }, eval ];
 
-    (* Evaluates with a made-up evaluator as the evaluator tool of the chat: evaluateToBoxes gives what results has for
-       a statement (the boxes "Null" if it has nothing), and the code is kept. Its other arguments are the form and
-       the tag. *)
+    (* Evaluates with a made-up evaluator as the evaluator tool of the chat: evaluateToCells gives what results has for
+       the code of a cell (no cells if it has nothing), and the code is kept. *)
     nbtEvaluator // Attributes = { HoldRest };
     nbtEvaluator[ results_Association, eval_ ] := Block[
         {
             $nbtEvaluated = { },
             Wolfram`Chatbook`Common`$selectedTools  = <| "WolframLanguageEvaluator" -> True |>,
-            Wolfram`Chatbook`Common`evaluateToBoxes = Function[ { code },
+            Wolfram`Chatbook`Common`evaluateToCells = Function[ { code },
                 AppendTo[ $nbtEvaluated, code ];
-                Lookup[ results, code, <| "Boxes" -> "Null", "Output" -> "\"Null\"" |> ]
+                Lookup[ results, code, <| "Cells" -> { }, "Left" -> { } |> ]
             ]
         },
         eval
     ];
+
+    (* The cells that a made-up evaluator gives *)
+    nbtCellsResult[ cells___Cell ] := <| "Cells" -> { cells }, "Left" -> { } |>;
+    nbtOutput[ boxes_ ] := Cell[ BoxData @ boxes, "Output" ];
 
     (* What Chatbook gives the model for a tool call that is written with the Simple tool method *)
     nbtRespond[ text_String ] := Wolfram`Chatbook`SendChat`Private`toolResponseString @ GenerateLLMToolResponse[
@@ -1367,38 +1370,45 @@ VerificationTest[
 (* ::Section::Closed:: *)
 (*Evaluation*)
 
-(* evaluate: true evaluates the Input and Code cells that the call wrote, and only those, statement by statement. The
-   generated cells right after such a cell are replaced by an Output cell for each statement that gives something.
-   The result shows the outputs and what the evaluator printed. *)
+(* evaluate: true evaluates the Input and Code cells that the call wrote, and only those, each as one input cell. The
+   generated cells right after such a cell are replaced by the cells of the evaluation: its Output cells and its
+   Print, Message and Echo cells. The result shows the new cells. *)
 VerificationTest[
     nbtWithFE @ nbtEvaluator[
         <|
-            "f[x] + 1" -> <| "Boxes" -> RowBox @ { "1", "+", RowBox @ { "f", "[", "x", "]" } }, "Output" -> "f::argx: bad\n\nRowBox[{\"1\", \"+\", RowBox[{\"f\", \"[\", \"x\", \"]\"}]}]" |>,
-            "y" -> <| "Boxes" -> "5", "Output" -> "\"5\"" |>
+            "f[x] + 1\ny = 5;\ny" -> nbtCellsResult[
+                Cell[ BoxData @ RowBox @ { StyleBox[ RowBox @ { "f", "::", "argx" }, "MessageName" ], ": ", "\"bad\"" }, "Message", "MSG" ],
+                nbtOutput @ RowBox @ { "1", "+", RowBox @ { "f", "[", "x", "]" } },
+                nbtOutput[ "5" ]
+            ]
         |>,
         {
             nbt[ "ReadCells" ];
             nbtWriteCells[ "<cell id='c1'>\nA title\n</cell>\n<cell style='Text'>\nText\n</cell>\n<cell id='c3'>\nf[x] + 1\ny = 5;\ny\n</cell>", "evaluate" -> True ],
             $nbtEvaluated,
             nbtStyles[ ],
-            nbtCells[ ][[ { 5, 6 }, 1 ]]
+            nbtCells[ ][[ { 5, 6, 7 }, 1 ]]
         }
     ],
     {
-        "Wrote to s1: changed c1, c3; new c7 (Text) after c1.\n\nEvaluated c3. Its output:\n<cell id='c8' style='Output, EvaluationUnmatched'>\n1 + f[x]\n</cell>\n\n<cell id='c9' style='Output, EvaluationUnmatched'>\n5\n</cell>\nIt printed:\nf::argx: bad",
-        { "f[x] + 1", "y = 5;", "y" },
-        { { "Title" }, { "Text" }, { "Text" }, { "Input" }, { "Output", "EvaluationUnmatched" }, { "Output", "EvaluationUnmatched" }, { "Section" }, { "Input" } },
-        { BoxData @ RowBox @ { "1", "+", RowBox @ { "f", "[", "x", "]" } }, BoxData[ "5" ] }
+        "Wrote to s1: changed c1, c3; new c7 (Text) after c1.\n\nEvaluated c3. Its output:\n<cell id='c8' style='Message, MSG' CellLabel='During evaluation of In[1]:='>\nf::argx: \"bad\"\n</cell>\n\n<cell id='c9' style='Output, EvaluationUnmatched'>\n1 + f[x]\n</cell>\n\n<cell id='c10' style='Output, EvaluationUnmatched'>\n5\n</cell>",
+        { "f[x] + 1\ny = 5;\ny" },
+        { { "Title" }, { "Text" }, { "Text" }, { "Input" }, { "Message", "MSG" }, { "Output", "EvaluationUnmatched" }, { "Output", "EvaluationUnmatched" }, { "Section" }, { "Input" } },
+        {
+            BoxData @ RowBox @ { StyleBox[ RowBox @ { "f", "::", "argx" }, "MessageName" ], ": ", "\"bad\"" },
+            BoxData @ RowBox @ { "1", "+", RowBox @ { "f", "[", "x", "]" } },
+            BoxData[ "5" ]
+        }
     },
     SameTest -> MatchQ,
-    TestID   -> "NotebookTools-Evaluate"
+    TestID   -> "NotebookTools-Evaluate-GH#1900"
 ]
 
 (* A cell is evaluated without being changed by naming it: the result then does not say that nothing was changed. A
    cell that gives nothing loses its outputs. EditInCell evaluates the cell that it edits. *)
 VerificationTest[
     nbtWithFE @ nbtEvaluator[
-        <| "g[x]" -> <| "Boxes" -> "7", "Output" -> "\"7\"" |> |>,
+        <| "g[x]" -> nbtCellsResult @ nbtOutput[ "7" ] |>,
         {
             nbtWriteCells[ "<cell id='c3'/>", "evaluate" -> True ],
             $nbtWrites,
@@ -1418,13 +1428,15 @@ VerificationTest[
     TestID   -> "NotebookTools-Evaluate-Unchanged"
 ]
 
-(* A statement that gives no boxes ends the evaluation of its cell, whose outputs stay as they were. So does an output
+(* An evaluation that was stopped (it ran out of time) leaves the outputs of its cell as they were. So does an output
    that is locked in the notebook: the cell is then not evaluated at all. *)
 VerificationTest[
     nbtWithFE @ nbtEvaluator[
         <|
-            "1" -> <| "Boxes" -> "1", "Output" -> "printed\n\n\"1\"" |>,
-            "Pause[100]" -> Failure[ "CellSyntax", <| "MessageTemplate" -> "`1` gave no boxes: `2`", "MessageParameters" -> { "The code", "it ran out of time" } |> ]
+            "1\nPause[100]\n2" -> Failure[ "CellSyntax", <|
+                "MessageTemplate"   -> "`1` was stopped: `2`. What the evaluator gave: `3`",
+                "MessageParameters" -> { "The code", "it did not finish within the time limit of the evaluator", "Out= 1" }
+            |> ]
         |>,
         {
             nbtEditCell[ "c3", $nbtBody3 -> "1\nPause[100]\n2", "evaluate" -> True ],
@@ -1436,11 +1448,11 @@ VerificationTest[
         }
     ],
     {
-        "Edited c3 of s1. It now reads:\n<cell id='c3' style='Input' CellLabel='In[1]:='>\n1\nPause[100]\n2\n</cell>\n\nc3 was not evaluated to its end, and its outputs are as they were. Cell c3 gave no boxes: it ran out of time\nBefore that it printed:\nprinted",
-        { "1", "Pause[100]" },
+        "Edited c3 of s1. It now reads:\n<cell id='c3' style='Input' CellLabel='In[1]:='>\n1\nPause[100]\n2\n</cell>\n\nc3's outputs are as they were. Cell c3 was stopped: it did not finish within the time limit of the evaluator. What the evaluator gave: Out= 1",
+        { "1\nPause[100]\n2" },
         { { "Title" }, { "Text" }, { "Input" }, { "Output" }, { "Section" }, { "Input" } },
         "c3 was not evaluated: an output of it is locked in the notebook (not deletable), so it can't be replaced.",
-        2
+        1
     },
     SameTest -> MatchQ,
     TestID   -> "NotebookTools-Evaluate-Failure"
@@ -1530,7 +1542,7 @@ VerificationTest[
         },
         {
             nbtEvaluator[
-                <| "nbtProj.nbtProj + 2" -> <| "Boxes" -> RowBox @ { "2", "+", RowBox @ { "nbtProj", ".", "nbtProj" } }, "Output" -> "\"x\"" |> |>,
+                <| "nbtProj.nbtProj + 2" -> nbtCellsResult @ nbtOutput @ RowBox @ { "2", "+", RowBox @ { "nbtProj", ".", "nbtProj" } } |>,
                 nbtEditCell[ "c2", "+ 1" -> "+ 2", "evaluate" -> True ]
             ],
             Block[ { Wolfram`Chatbook`Common`$selectedTools = <| |> }, nbtEditCell[ "c2", "+ 2" -> "+ 3", "evaluate" -> True ] ],
@@ -1547,7 +1559,8 @@ VerificationTest[
 ]
 
 (* An output that an evaluation replaces keeps the label of the output that it replaces if the cell has as many
-   outputs as before (what it printed does not count). Other new outputs have no label. *)
+   outputs as before (Print and Message cells do not count). Other new outputs have no label. A new Print or Message
+   cell is labeled after the label of the input, as the front end labels it. *)
 VerificationTest[
     nbtWithFE @ Block[
         {
@@ -1560,26 +1573,55 @@ VerificationTest[
         },
         {
             nbtEvaluator[
-                <| "a" -> <| "Boxes" -> "10", "Output" -> "\"10\"" |>, "b" -> <| "Boxes" -> "20", "Output" -> "\"20\"" |> |>,
+                <| "a\nb" -> nbtCellsResult[ nbtOutput[ "10" ], Cell[ BoxData @ "\"p\"", "Print" ], nbtOutput[ "20" ] ] |>,
                 nbtWriteCells[ "<cell id='c1'/>", "evaluate" -> True ]
             ],
             nbtCells[ ],
-            nbtEvaluator[ <| "a" -> <| "Boxes" -> "10", "Output" -> "\"10\"" |> |>, nbtWriteCells[ "<cell id='c1'/>", "evaluate" -> True ] ],
+            nbtEvaluator[ <| "a\nb" -> nbtCellsResult @ nbtOutput[ "10" ] |>, nbtWriteCells[ "<cell id='c1'/>", "evaluate" -> True ] ],
             Rest @ nbtCells[ ]
         }
     ],
     {
-        "Evaluated c1. Its output:\n<cell id='c5' style='Output, EvaluationUnmatched' CellLabel='Out[12]//MatrixForm='>\n10\n</cell>\n\n<cell id='c6' style='Output, EvaluationUnmatched' CellLabel='Out[13]='>\n20\n</cell>",
+        "Evaluated c1. Its output:\n<cell id='c5' style='Output, EvaluationUnmatched' CellLabel='Out[12]//MatrixForm='>\n10\n</cell>\n\n<cell id='c6' style='Print' CellLabel='During evaluation of In[12]:='>\n\"p\"\n</cell>\n\n<cell id='c7' style='Output, EvaluationUnmatched' CellLabel='Out[13]='>\n20\n</cell>",
         {
             Cell[ "a\nb", "Input", CellLabel -> "In[12]:=" ],
             Cell[ BoxData @ "10", "Output", "EvaluationUnmatched", CellLabel -> "Out[12]//MatrixForm=" ],
+            Cell[ BoxData @ "\"p\"", "Print", CellLabel -> "During evaluation of In[12]:=" ],
             Cell[ BoxData @ "20", "Output", "EvaluationUnmatched", CellLabel -> "Out[13]=" ]
         },
-        "Evaluated c1. Its output:\n<cell id='c7' style='Output, EvaluationUnmatched'>\n10\n</cell>",
+        "Evaluated c1. Its output:\n<cell id='c8' style='Output, EvaluationUnmatched'>\n10\n</cell>",
         { Cell[ BoxData @ "10", "Output", "EvaluationUnmatched" ] }
     },
     SameTest -> MatchQ,
     TestID   -> "NotebookTools-Evaluate-Labels"
+]
+
+(* The cells of a sandboxed evaluator that are not plain data are left out (see evaluateToCells), and the result says
+   which. Echo cells (also EchoTiming, EchoBefore and EchoAfter) are generated cells, which an evaluation replaces. *)
+VerificationTest[
+    nbtWithFE @ Block[
+        {
+            $nbtSources = <| $nbtSource -> {
+                { "u1", Cell[ "EchoTiming[1]; EchoEvaluation[2]", "Input" ] },
+                { "u2", Cell[ BoxData @ "0.1", "EchoTiming" ] },
+                { "u3", Cell[ BoxData @ "2", "EchoBefore" ] },
+                { "u4", Cell[ BoxData @ "2", "EchoAfter" ] }
+            } |>
+        },
+        {
+            nbtEvaluator[
+                <| "EchoTiming[1]; EchoEvaluation[2]" -> <| "Cells" -> { Cell[ BoxData @ "0.2", "EchoTiming" ] }, "Left" -> { "EchoBefore", "EchoAfter" } |> |>,
+                nbtWriteCells[ "<cell id='c1'/>", "evaluate" -> True ]
+            ],
+            Rest @ nbtCells[ ]
+        }
+    ],
+    {
+        "Evaluated c1. Its output:\n<cell id='c5' style='EchoTiming'>\n0.2\n</cell>\n2 cells that it made were left out (EchoBefore, EchoAfter): the evaluator runs in a sandbox, and only cells that are plain data are written.",
+        { Cell[ BoxData @ "0.2", "EchoTiming" ] }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "NotebookTools-Evaluate-LeftOut-GH#1945"
 ]
 
 (* A box in the code reaches the evaluator as an expression URI of the box, which the evaluator reads as the
@@ -1589,9 +1631,9 @@ VerificationTest[
         <| |>,
         nbt[ "WriteCells", <| "cells" -> "<cell id='c3'/>", "evaluate" -> True |> ];
         Replace[
-            DeleteDuplicates @ StringCases[ First @ $nbtEvaluated, "InlinedExpression[\"" ~~ uri: Except[ "\"" ].. ~~ "\"]" :> uri ],
+            DeleteDuplicates @ StringCases[ First @ $nbtEvaluated, "![boxes](" ~~ uri: Except[ ")" ].. ~~ ")" :> uri ],
             { uri_String } :> {
-                First @ $nbtEvaluated === "H = InlinedExpression[\"" <> uri <> "\"] - g",
+                First @ $nbtEvaluated === "H = ![boxes](" <> uri <> ") - g",
                 Wolfram`Chatbook`GetExpressionURI[ uri, HoldComplete ]
             }
         ]
@@ -1602,9 +1644,9 @@ VerificationTest[
 ]
 
 (* With the evaluator tool, the statements run in its kernel, one after another (the last one leaves nothing of the
-   test in the kernel). The evaluator is the user's session here, as in the AI Assistant, so the output is a plain
-   Output cell. A statement that comes back as it is (its function is not defined, and no cell of the notebook
-   assigns it) is the output of its cell. *)
+   test in the kernel). The evaluator is the user's session here, as in the AI Assistant, so the cells are written as
+   the evaluation makes them: a Print cell and a plain Output cell. A statement that comes back as it is (its function
+   is not defined, and no cell of the notebook assigns it) is the output of its cell. *)
 VerificationTest[
     nbtWithFE @ Block[
         {
@@ -1618,12 +1660,163 @@ VerificationTest[
         }
     ],
     {
-        "Wrote to s1: new c7 (Input) at the end.\n\nEvaluated c7. Its output:\n<cell id='c8' style='Output'>\n42\n</cell>\nIt printed:\ntwice",
+        "Wrote to s1: new c7 (Input) at the end.\n\nEvaluated c7. Its output:\n<cell id='c8' style='Print'>\n\"twice\"\n</cell>\n\n<cell id='c9' style='Output'>\n42\n</cell>",
         Cell[ BoxData[ "42" ], "Output" ],
-        "Edited c6 of s1. It now reads:\n<cell id='c6' style='Input'>\nnbtNotDefined[3, x]\n</cell>\n\nEvaluated c6. Its output:\n<cell id='c9' style='Output'>\nnbtNotDefined[3, x]\n</cell>"
+        "Edited c6 of s1. It now reads:\n<cell id='c6' style='Input'>\nnbtNotDefined[3, x]\n</cell>\n\nEvaluated c6. Its output:\n<cell id='c10' style='Output'>\nnbtNotDefined[3, x]\n</cell>"
     },
     SameTest -> MatchQ,
     TestID   -> "NotebookTools-Evaluate-Evaluator"
+]
+
+(* The result shows the new cells as far as they fit into one result ($readBudget), and says how to read the others
+   (a loop that prints would otherwise give a result of any size): *)
+VerificationTest[
+    nbtWithFE @ nbtEvaluator[
+        <| "Do[Print[i], 100]" -> nbtCellsResult @@ ConstantArray[ Cell[ BoxData[ "\"" <> StringRepeat[ "a", 9000 ] <> "\"" ], "Print" ], 100 ] |>,
+        nbtEditCell[ "c3", $nbtBody3 -> "Do[Print[i], 100]", "evaluate" -> True ]
+    ],
+    _String? (StringLength @ # < 41000 && StringEndsQ[
+        #,
+        "[Not shown: c" ~~ DigitCharacter.. ~~ " and the " ~~ DigitCharacter.. ~~ " cells after it. Read them with ReadCells, cells \"c" ~~ DigitCharacter.. ~~ "-c106\".]"
+    ] &),
+    SameTest -> MatchQ,
+    TestID   -> "NotebookTools-Evaluate-ResultBudget-GH#1900"
+]
+
+(* The check of the result only looks at the boxes of its Output cells (not at their styles), so a result without
+   symbols doesn't read the notebook. When the check keeps the outputs, the result shows the other cells that the
+   evaluation made, which are not written. *)
+VerificationTest[
+    nbtWithFE @ Block[
+        {
+            $nbtSources = <| $nbtSource -> {
+                { "u1", Cell[ "nbtProj = {1, 0}", "Input" ] },
+                { "u2", Cell[ "Print[\"seen\"]; nbtProj + 1", "Input" ] },
+                { "u3", Cell[ BoxData @ "\"old\"", "Output" ] }
+            } |>,
+            Wolfram`Chatbook`Common`$selectedTools = <| "WolframLanguageEvaluator" -> True |>,
+            Wolfram`Chatbook`Common`$toolOptions   = <| "WolframLanguageEvaluator" -> <| $DefaultToolOptions[ "WolframLanguageEvaluator" ], "Method" -> "Session" |> |>,
+            $nbtNames = { }
+        },
+        WithCleanup[
+            {
+                Internal`InheritedBlock[ { Wolfram`Chatbook`Tools`NotebookTools`Private`undefinedSymbols },
+                    PrependTo[
+                        DownValues @ Wolfram`Chatbook`Tools`NotebookTools`Private`undefinedSymbols,
+                        HoldPattern[ Wolfram`Chatbook`Tools`NotebookTools`Private`undefinedSymbols[ _, _, names_ ] ] /;
+                            (AppendTo[ $nbtNames, names ]; False) :> Null
+                    ];
+                    nbtEditCell[ "c2", "nbtProj + 1" -> "1 + 1", "evaluate" -> True ]
+                ],
+                $nbtNames,
+                nbtEditCell[ "c2", "1 + 1" -> "nbtProj + 1", "evaluate" -> True ]
+            },
+            Quiet @ Remove[ "*`nbtProj" ]
+        ]
+    ],
+    {
+        _String? (StringEndsQ[ "<cell id='c5' style='Output'>\n2\n</cell>" ]),
+        { { "2" } },
+        _String? (StringEndsQ[ "but its outputs are as they were." ~~ __ ~~ "\nIt made these cells, which are not written:\n<cell style='Print'>\n\"seen\"\n</cell>" ])
+    },
+    SameTest -> MatchQ,
+    TestID   -> "NotebookTools-Evaluate-NotWritten"
+]
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*evaluateToCells*)
+
+(* The cells of the user's session are written as the evaluation makes them. The environment is that of a front end,
+   where the messages of the evaluation are not issued in the session (PropagateMessages). *)
+nbtEvaluatorTool // Attributes = { HoldRest };
+nbtEvaluatorTool[ method_String, eval_ ] := Block[
+    {
+        $EvaluationEnvironment                = "Session",
+        Wolfram`Chatbook`Common`$toolOptions  = <| "WolframLanguageEvaluator" -> <| $DefaultToolOptions[ "WolframLanguageEvaluator" ], "Method" -> method, "EvaluationTimeConstraint" -> 2 |> |>
+    },
+    eval
+];
+
+VerificationTest[
+    nbtEvaluatorTool[ "Session", Wolfram`Chatbook`Common`evaluateToCells[ "Print[1, 2]; 1/0" ] ],
+    <|
+        "Cells" -> {
+            Cell[ BoxData @ InterpretationBox[ RowBox @ { "1", "\[InvisibleSpace]", "2" }, SequenceForm[ 1, 2 ], Editable -> False ], "Print" ],
+            Cell[ BoxData @ TemplateBox[ { "Power", "infy", _String, ___ }, "MessageTemplate", ___ ], "Message" ],
+            Cell[ BoxData[ "ComplexInfinity" ], "Output" ]
+        },
+        "Left" -> { }
+    |>,
+    SameTest -> MatchQ,
+    TestID   -> "NotebookTools-EvaluateToCells-Session"
+]
+
+(* An empty cell gives no cells (the evaluator refuses empty code): *)
+VerificationTest[
+    nbtEvaluatorTool[ "Session", Wolfram`Chatbook`Common`evaluateToCells[ " \n" ] ],
+    <| "Cells" -> { }, "Left" -> { } |>,
+    SameTest -> MatchQ,
+    TestID   -> "NotebookTools-EvaluateToCells-Empty"
+]
+
+VerificationTest[
+    nbtEvaluatorTool[ "Session", Wolfram`Chatbook`Common`evaluateToCells[ "1\nPause[10]" ] ],
+    Failure[ "CellSyntax", KeyValuePattern[ "MessageParameters" -> { _, "it did not finish within the time limit of the evaluator", _String? (StringContainsQ[ "1" ]) } ] ],
+    SameTest -> MatchQ,
+    TestID   -> "NotebookTools-EvaluateToCells-Stopped"
+]
+
+(* A sandboxed evaluator makes its Message cells as text and its Print cells without the interpretation of
+   SequenceForm, so that they are plain data. Other cells that are not are left out, and an Output cell that is not
+   refuses the cell. These tests launch a sandbox kernel, which isn't possible in every test environment. *)
+VerificationTest[
+    $nbtLocalEvaluator = MatchQ[ Quiet @ WolframLanguageToolEvaluate[ "1 + 1", "Result", Method -> "Local" ], HoldCompleteForm[ 2 ] ],
+    True|False,
+    SameTest -> MatchQ,
+    TestID   -> "NotebookTools-EvaluateToCells-LocalAvailable"
+]
+
+If[ $nbtLocalEvaluator,
+    VerificationTest[
+        nbtEvaluatorTool[ "Local", Wolfram`Chatbook`Common`evaluateToCells[ "Print[1, 2]; 1/0" ] ],
+        <|
+            "Cells" -> {
+                Cell[ BoxData @ RowBox @ { "1", "\[InvisibleSpace]", "2" }, "Print" ],
+                Cell[
+                    BoxData @ RowBox @ {
+                        StyleBox[ RowBox @ { "Power", "::", "infy" }, "MessageName" ],
+                        ": ",
+                        "\"Infinite expression 1/0 encountered.\""
+                    },
+                    "Message",
+                    "MSG"
+                ],
+                Cell[ BoxData[ "ComplexInfinity" ], "Output" ]
+            },
+            "Left" -> { }
+        |>,
+        SameTest -> MatchQ,
+        TestID   -> "NotebookTools-EvaluateToCells-Local"
+    ]
+]
+
+If[ $nbtLocalEvaluator,
+    VerificationTest[
+        nbtEvaluatorTool[ "Local", Wolfram`Chatbook`Common`evaluateToCells[ "EchoEvaluation[1 + 1];" ] ],
+        <| "Cells" -> { }, "Left" -> { "EchoBefore", "EchoAfter" } |>,
+        SameTest -> MatchQ,
+        TestID   -> "NotebookTools-EvaluateToCells-Local-LeftOut"
+    ]
+]
+
+If[ $nbtLocalEvaluator,
+    VerificationTest[
+        nbtEvaluatorTool[ "Local", Wolfram`Chatbook`Common`evaluateToCells[ "Print[2]; Graphics[Disk[]]" ] ],
+        Failure[ "CellSyntax", KeyValuePattern[ "MessageTemplate" -> _String? (StringContainsQ[ "the boxes of an output are not written" ]) ] ],
+        SameTest -> MatchQ,
+        TestID   -> "NotebookTools-EvaluateToCells-Local-Output"
+    ]
 ]
 
 (* ::**************************************************************************************************************:: *)

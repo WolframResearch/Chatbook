@@ -18,10 +18,11 @@ A [link](https://www.wolfram.com) in **bold** text with $$\lim_{x \to 2} f(x) = 
 |---|---|---|---|
 | `CellToString` with `"IncludeXML"` (cell tags) and `"PreserveBoxes"` (exact bodies) | `Serialization.wl` (the tag), `CellSyntax/ExactBodies.wl` (the bodies) | The notebook tools (`cellText`), the notebook context of a chat that has the tools (`withNotebookCellSyntax`), the assistant's warm-up (`initializeCellSyntax`) | No front end. Code needs CodeParser, which the first read loads (about 0.4 s from the MX build; the warm-up does it). |
 | `cellsFromString` | `CellSyntax/CellsFromString.wl` | The notebook tools (WriteCells, EditInCell) | A front end for code, the chat formatter for a table, the TeX input assistant for a formula, the evaluator tool for `<MakeBoxes>` and `<ToBoxes>` |
-| `evaluateToBoxes` | same | The notebook tools (`evaluate`) | The evaluator tool |
+| `evaluateToBoxes` | same | `cellsFromString` (`<MakeBoxes>` and `<ToBoxes>`) | The evaluator tool |
+| `evaluateToCells` | same | The notebook tools (`evaluate`) | The evaluator tool |
 
 - The two files of `CellSyntax/` are loaded by `Serialization.wl` and share its private context.
-- `"PreserveBoxes"` is `True`, `False` or `Automatic` (exact for all but generated cells: `Output`, `Print`, `Echo`, `Message`, `MSG` and chat outputs, which keep the lossy Markdown and its length limit). Without `"IncludeXML"` it gives exact bodies inside the decoration of the default Markdown, for reading only. The defaults of the two options are `$includeCellXML` and `$preserveCellBoxes`, which a caller sets for the code that it calls.
+- `"PreserveBoxes"` is `True`, `False` or `Automatic` (exact for all but generated cells: `Output`, `Print`, `Echo`, `EchoTiming`, `EchoBefore`, `EchoAfter`, `Message`, `MSG` and chat outputs, which keep the lossy Markdown and its length limit). Without `"IncludeXML"` it gives exact bodies inside the decoration of the default Markdown, for reading only. The defaults of the two options are `$includeCellXML` and `$preserveCellBoxes`, which a caller sets for the code that it calls.
 - What changes for chats without the notebook tools is listed in [notebook-tools.md](notebook-tools.md#what-changes-for-chats-without-the-tools).
 
 ## Guarantees and Known Gaps
