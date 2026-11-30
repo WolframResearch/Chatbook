@@ -2277,8 +2277,9 @@ undefinedText // endDefinition;
    "EvaluationUnmatched", the front end's graying of an output that its input did not give in that session. A new
    output has the label of the output that it replaces if the cell has as many outputs as before.
    No Print, Echo or Message cell is written: what the statements printed is only text, which the result shows. If
-   such a cell was deleted or the statements printed something, the result says that the cell now has none, so that
-   a model does not tell the user that its printed output was updated.
+   an output other than an Output cell was deleted or the statements printed something, the result says that the
+   cell now has none until the user evaluates it, so that a model does not tell the user that its printed output was
+   updated.
    The outputs stay as they are
    - if a statement gives no boxes (it ran out of time, or a sandboxed evaluator gave boxes that are not plain data),
    - if the evaluator is the user's session, which only has the definitions that the user has evaluated, and what
@@ -2349,8 +2350,9 @@ evaluateCell[ record_Association, entry_Association ] := Module[
                 "\n\n"
             ]
         ],
-        If[ printed =!= "" || MemberQ[ outputs[[ All, "Cell" ]], Cell[ __, "Print" | "Echo" | "Message" | "MSG", ___ ] ],
-            "\n" <> id <> " now has no Print, Echo or Message cells: evaluate writes only Output cells.",
+        If[ printed =!= "" || AnyTrue[ outputs[[ All, "Cell" ]], ! MatchQ[ #, Cell[ __, "Output", ___ ] ] & ],
+            "\n" <> id <> " now has no Print, Echo or Message cells: evaluate writes only Output cells, so what it " <>
+                "printed is not shown in the notebook until the user evaluates the cell.",
             ""
         ],
         If[ printed === "", "", "\nIt printed:\n" <> printed ]

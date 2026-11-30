@@ -1386,7 +1386,7 @@ VerificationTest[
         }
     ],
     {
-        "Wrote to s1: changed c1, c3; new c7 (Text) after c1.\n\nEvaluated c3. Its output:\n<cell id='c8' style='Output, EvaluationUnmatched'>\n1 + f[x]\n</cell>\n\n<cell id='c9' style='Output, EvaluationUnmatched'>\n5\n</cell>\nc3 now has no Print, Echo or Message cells: evaluate writes only Output cells.\nIt printed:\nf::argx: bad",
+        "Wrote to s1: changed c1, c3; new c7 (Text) after c1.\n\nEvaluated c3. Its output:\n<cell id='c8' style='Output, EvaluationUnmatched'>\n1 + f[x]\n</cell>\n\n<cell id='c9' style='Output, EvaluationUnmatched'>\n5\n</cell>\nc3 now has no Print, Echo or Message cells: evaluate writes only Output cells, so what it printed is not shown in the notebook until the user evaluates the cell.\nIt printed:\nf::argx: bad",
         { "f[x] + 1", "y = 5;", "y" },
         { { "Title" }, { "Text" }, { "Text" }, { "Input" }, { "Output", "EvaluationUnmatched" }, { "Output", "EvaluationUnmatched" }, { "Section" }, { "Input" } },
         { BoxData @ RowBox @ { "1", "+", RowBox @ { "f", "[", "x", "]" } }, BoxData[ "5" ] }
@@ -1570,7 +1570,7 @@ VerificationTest[
         }
     ],
     {
-        "Evaluated c1. Its output:\n<cell id='c5' style='Output, EvaluationUnmatched' CellLabel='Out[12]//MatrixForm='>\n10\n</cell>\n\n<cell id='c6' style='Output, EvaluationUnmatched' CellLabel='Out[13]='>\n20\n</cell>\nc1 now has no Print, Echo or Message cells: evaluate writes only Output cells.",
+        "Evaluated c1. Its output:\n<cell id='c5' style='Output, EvaluationUnmatched' CellLabel='Out[12]//MatrixForm='>\n10\n</cell>\n\n<cell id='c6' style='Output, EvaluationUnmatched' CellLabel='Out[13]='>\n20\n</cell>\nc1 now has no Print, Echo or Message cells: evaluate writes only Output cells, so what it printed is not shown in the notebook until the user evaluates the cell.",
         {
             Cell[ "a\nb", "Input", CellLabel -> "In[12]:=" ],
             Cell[ BoxData @ "10", "Output", "EvaluationUnmatched", CellLabel -> "Out[12]//MatrixForm=" ],
@@ -1619,7 +1619,7 @@ VerificationTest[
         }
     ],
     {
-        "Wrote to s1: new c7 (Input) at the end.\n\nEvaluated c7. Its output:\n<cell id='c8' style='Output'>\n42\n</cell>\nc7 now has no Print, Echo or Message cells: evaluate writes only Output cells.\nIt printed:\ntwice",
+        "Wrote to s1: new c7 (Input) at the end.\n\nEvaluated c7. Its output:\n<cell id='c8' style='Output'>\n42\n</cell>\nc7 now has no Print, Echo or Message cells: evaluate writes only Output cells, so what it printed is not shown in the notebook until the user evaluates the cell.\nIt printed:\ntwice",
         Cell[ BoxData[ "42" ], "Output" ],
         "Edited c6 of s1. It now reads:\n<cell id='c6' style='Input'>\nnbtNotDefined[3, x]\n</cell>\n\nEvaluated c6. Its output:\n<cell id='c9' style='Output'>\nnbtNotDefined[3, x]\n</cell>"
     },
