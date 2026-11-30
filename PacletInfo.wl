@@ -38,7 +38,6 @@ PacletObject[ <|
                 { "CellDiff"            , "CellDiff"                 },
                 { "DisplayFunctions"    , "DisplayFunctions.wxf"     },
                 { "Snippets"            , "Snippets"                 },
-                { "SandboxMessages"     , "SandboxMessages.wl"       },
                 { "Skills"              , "Skills"                   },
                 { "TemplateBoxOptions"  , "TemplateBoxOptions.wxf"   },
                 { "Tokenizers"          , "Tokenizers"               },

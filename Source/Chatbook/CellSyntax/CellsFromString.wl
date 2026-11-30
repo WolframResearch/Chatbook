@@ -1307,10 +1307,13 @@ dataQ // beginDefinition;
 (* The rule for data that the model writes (<RawBoxes>, new options, results of a sandboxed evaluator): True for a
    held expression that does nothing when it is shown, evaluated or clicked. Every head is one of plain data, every
    symbol is inert, no option holds code, no box acts and no string has linear syntax (which the front end reads in the
-   text of boxes). Nothing of it is evaluated here. *)
+   text of boxes). An association that is already made (atomic) only has strings as keys, which the other tests don't
+   look at; one that is not made yet is the parts that they look at.
+   Nothing of it is evaluated here. *)
 dataQ[ held_HoldComplete ] :=
     With[ { data = held /. $$arithmetic -> 0 },
         And[
+            FreeQ[ data, a_Association /; AtomQ @ Unevaluated @ a && ! MatchQ[ Keys[ a, HoldComplete ], { HoldComplete[ _String ]... } ] ],
             FreeQ[ data, $$codeOption | $$actingBox | _String? (StringContainsQ[ $$linearSyntax ]) ],
             FreeQ[ data, _Symbol? activeSymbolQ, { 1, Infinity }, Heads -> True ],
             FreeQ[ data, head_[ ___ ] /; ! MatchQ[ Unevaluated @ head, $$dataHead ], { 1, Infinity } ]
@@ -1496,6 +1499,80 @@ or write the code as an Input cell for the user to evaluate.", what ]
 );
 
 resultBoxes // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*evaluateToCells*)
+evaluateToCells // beginDefinition;
+
+(* What evaluate: true of the notebook tools does with the code of a cell (see evaluateCell): evaluates it like an
+   input cell, in the kernel of the evaluator tool with the settings of the chat, and gives
+   <| "Cells" -> the cells that a notebook gets, "Left" -> the styles of the cells that were left out |>, or a Failure
+   if the evaluation was stopped or gave no cells.
+   The cells of the user's session are written as they are, since the model's code runs there anyway. Those of a
+   sandboxed evaluator follow the rule of resultBoxes: they are made as plain data where that is possible (a Message
+   cell as its text, a Print cell without the InterpretationBox of SequenceForm, see $plainEvaluationCells), and only
+   released in this kernel if they are plain data (dataQ). The others are left out, except an Output cell: then the
+   outputs of the cell stay as they were, as for a result that is not plain data. *)
+evaluateToCells[ code_String ] := Catch[
+    Module[ { sandboxed, result, held, cells, left },
+        sandboxed = ! useSessionQ[ ];
+        result = Block[ { $plainEvaluationCells = sandboxed },
+            WolframLanguageToolEvaluate[
+                code,
+                { "Cells", "Result", "String" },
+                Sequence @@ Map[
+                    # -> toolOptionValue[ "WolframLanguageEvaluator", # ] &,
+                    { "Method", "AllowedReadPaths", "AllowedWritePaths", "AllowedExecutePaths" }
+                ],
+                "TimeConstraint"        -> toolOptionValue[ "WolframLanguageEvaluator", "EvaluationTimeConstraint" ],
+                "Line"                  -> None,
+                "AppendURIInstructions" -> False
+            ]
+        ];
+        If[ ! MatchQ[ result, KeyValuePattern[ "Cells" -> _HoldCompleteForm ] ],
+            refuse[ "`1` was not evaluated: the evaluator gave no cells." ]
+        ];
+        Replace[
+            result[ "Result" ],
+            (HoldCompleteForm[ Failure[ tag_String, _ ] ] | Failure[ tag_String, _ ]) /; MatchQ[ tag, $$stoppedTag ] :>
+                refuse[
+                    "`1` was stopped: `2`. What the evaluator gave: `3`",
+                    Lookup[ $stoppedReasons, tag, "the evaluator is not available" ],
+                    StringTake[ Replace[ result[ "String" ], Except[ _String ] -> "" ], UpTo[ 500 ] ]
+                ]
+        ];
+        If[ ! sandboxed,
+            <| "Cells" -> ReleaseHold @ result[ "Cells" ], "Left" -> { } |>,
+            held  = Extract[ result[ "Cells" ], Position[ result[ "Cells" ], _Cell, { 2 }, Heads -> False ], HoldComplete ];
+            cells = ReleaseHold @ Select[ held, dataQ ];
+            left  = Cases[ Select[ held, ! dataQ @ # & ], HoldComplete @ Cell[ _, style_String, ___ ] :> style ];
+            If[ MemberQ[ left, "Output" ],
+                refuse[ "`1`: the boxes of an output are not written. The evaluator runs in a sandbox, and they are \
+not only boxes and plain data: they have a TemplateBox, dynamic content, options that hold code, graphics or other \
+expressions. Write a result that is only typeset (numbers, formulas, grids), \
+or write the code as an Input cell for the user to evaluate." ]
+            ];
+            <| "Cells" -> cells, "Left" -> left |>
+        ]
+    ],
+    $refused
+];
+
+evaluateToCells // endDefinition;
+
+(* The tags of the failures that stop an evaluation of the evaluator (WolframLanguageToolEvaluate), and what they
+   mean *)
+$stoppedReasons = <|
+    "EvaluationTimeExceeded"   -> "it did not finish within the time limit of the evaluator",
+    "MemoryConstraintExceeded" -> "it ran out of memory",
+    "KernelQuit"               -> "the kernel quit"
+|>;
+
+$$stoppedTag = Alternatives[
+    "EvaluationTimeExceeded", "MemoryConstraintExceeded", "KernelQuit",
+    "NoSandboxKernel", "CloudEvaluatorUnavailable", "CloudEvaluatorRequestFailed"
+];
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)

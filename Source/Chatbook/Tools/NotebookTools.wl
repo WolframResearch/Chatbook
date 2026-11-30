@@ -46,7 +46,6 @@ $searchTimeLimit  = 10;    (* seconds that one search may take *)
 $snippetLength    = 160;   (* characters of the line of a match that SearchNotebook shows *)
 $maxQuotedLength  = 80;    (* characters of an argument that an error message repeats *)
 $maxPlaces        = 12;    (* places of a text in a cell that an error message lists *)
-$outputLength     = 500;   (* characters of what the evaluator printed for one cell that a result shows *)
 $maxSnapshots     = 10;    (* snapshots open at a time (they are hidden notebooks in the front end) *)
 $maxCellTables    = 20;    (* tables of cell ids that are kept: one for each chat and notebook *)
 
@@ -2270,13 +2269,16 @@ undefinedText[ id_String, missing_Association ] := StringJoin[
 undefinedText // endDefinition;
 
 
-(* Evaluates a cell statement by statement, as the front end does. Its outputs (outputEntries) are replaced by an
-   Output cell for each statement that gives something, whatever that is: also a statement that is its own result
-   (Sin[x], a list of numbers). Unless the evaluator is the user's session, the new cells also have the style
-   "EvaluationUnmatched", the front end's graying of an output that its input did not give in that session. A new
-   output has the label of the output that it replaces if the cell has as many outputs as before.
+(* Evaluates a cell as the front end does (evaluateToCells), and replaces its outputs (outputEntries) by the cells
+   that the evaluation makes: an Output cell for each statement that gives something, whatever that is (also a
+   statement that is its own result, Sin[x], a list of numbers), and the Print, Message and Echo cells. Unless the
+   evaluator is the user's session, the new Output cells also have the style "EvaluationUnmatched", the front end's
+   graying of an output that its input did not give in that session. A new Output cell has the label of the Output
+   cell that it replaces if the cell has as many as before, and Print and Message cells are labeled after the label of
+   the cell, as the front end labels them.
    The outputs stay as they are
-   - if a statement gives no boxes (it ran out of time, or a sandboxed evaluator gave boxes that are not plain data),
+   - if the evaluation was stopped (it ran out of time), or a sandboxed evaluator gave an output that is not plain
+     data (see evaluateToCells, which leaves out its other cells that are not plain data),
    - if the evaluator is the user's session, which only has the definitions that the user has evaluated, and what
      the statements gave still holds a symbol that a cell of the notebook defines and the kernel has no value for
      (undefinedSymbols). The text then says once for the cell which cells to evaluate first. A sandboxed evaluator
@@ -2285,48 +2287,37 @@ undefinedText // endDefinition;
 evaluateCell // beginDefinition;
 
 evaluateCell[ record_Association, entry_Association ] := Module[
-    { id, outputs, results, failure, printed, missing, boxes, labels, new },
+    { id, outputs, result, cells, missing, labels, new },
     id      = entry[ "ID" ];
     outputs = outputEntries[ record, entry ];
     If[ lockedEntries[ record, outputs ] =!= { },
         Return[ id <> " was not evaluated: an output of it is locked in the notebook (not deletable), so it can't be replaced.", Module ]
     ];
-    results = { };
-    failure = None;
-    Do[
-        Replace[
-            evaluateToBoxes[ statement, "StandardForm", "ToBoxes" ],
-            {
-                result: KeyValuePattern[ "Boxes" -> _ ] :> AppendTo[ results, result ],
-                other_ :> (failure = other; Break[ ])
-            }
-        ],
-        { statement, sandboxStatements @ cellCode @ entry }
+    result  = evaluateToCells @ cellCode @ entry;
+    cells   = If[ FailureQ @ result, { }, result[ "Cells" ] ];
+    missing = If[ useSessionQ[ ] && ! FailureQ @ result,
+        undefinedSymbols[ record, entry, Cases[ Cases[ cells, Cell[ _, "Output", ___ ] ], _String, Infinity ] ],
+        <| |>
     ];
-    printed = StringTrim @ StringRiffle[ printedOutput /@ Lookup[ results, "Output", { } ], "\n" ];
-    If[ StringLength @ printed > $outputLength, printed = StringTake[ printed, $outputLength ] <> "\[Ellipsis]" ];
-    boxes   = Lookup[ results, "Boxes", { } ];
-    missing = If[ useSessionQ[ ], undefinedSymbols[ record, entry, Cases[ boxes, _String, Infinity ] ], <| |> ];
-    If[ failure =!= None || missing =!= <| |>,
+    If[ FailureQ @ result || missing =!= <| |>,
         Return[
             StringJoin[
                 id,
-                If[ failure === None,
-                    " was evaluated, but its outputs are as they were.",
-                    " was not evaluated to its end, and its outputs are as they were. " <>
-                        Replace[ failureMessage[ failure, "Cell " <> id ], "" -> "The evaluator gave no result." ]
+                If[ FailureQ @ result,
+                    "'s outputs are as they were. " <>
+                        Replace[ failureMessage[ result, "Cell " <> id ], "" -> "The evaluator gave no result." ],
+                    " was evaluated, but its outputs are as they were."
                 ],
-                undefinedText[ id, missing ],
-                If[ printed === "", "", If[ failure === None, "\nIt printed:\n", "\nBefore that it printed:\n" ] <> printed ]
+                undefinedText[ id, missing ]
             ],
             Module
         ]
     ];
-    boxes  = DeleteCases[ boxes, "Null" ];
     labels = Cases[ #, HoldPattern[ CellLabel -> _String ] ] & /@ Cases[ outputs[[ All, "Cell" ]], Cell[ __, "Output", ___ ] ];
-    new    = MapThread[
-        Cell[ BoxData @ #1, "Output", Sequence @@ If[ useSessionQ[ ], { }, { "EvaluationUnmatched" } ], Sequence @@ #2, ExpressionUUID -> CreateUUID[ ] ] &,
-        { boxes, If[ Length @ labels === Length @ boxes, labels, ConstantArray[ { }, Length @ boxes ] ] }
+    new    = newOutputCells[
+        cells,
+        If[ Length @ labels === Count[ cells, Cell[ _, "Output", ___ ] ], labels, { } ],
+        Cases[ entry[ "Cell" ], HoldPattern[ CellLabel -> label_String ] :> CellLabel -> "During evaluation of " <> label ]
     ];
     applyWrites[
         record,
@@ -2345,11 +2336,53 @@ evaluateCell[ record_Association, entry_Association ] := Module[
                 "\n\n"
             ]
         ],
-        If[ printed === "", "", "\nIt printed:\n" <> printed ]
+        leftOutText @ result[ "Left" ]
     ]
 ];
 
 evaluateCell // endDefinition;
+
+
+(* The cells of an evaluation as they are written: Output cells get the labels of the outputs that they replace (one
+   list of options for each, or none) and "EvaluationUnmatched" unless the evaluator is the user's session, Print and
+   Message cells get the label after the label of the input (printLabel), and each cell gets an ExpressionUUID. *)
+newOutputCells // beginDefinition;
+
+newOutputCells[ cells_List, labels_List, printLabel_List ] := Module[ { count = 0 },
+    Replace[
+        cells,
+        {
+            Cell[ content_, "Output", options___ ] :> Cell[
+                content,
+                "Output",
+                Sequence @@ If[ useSessionQ[ ], { }, { "EvaluationUnmatched" } ],
+                Sequence @@ If[ labels === { }, { }, labels[[ ++count ]] ],
+                options,
+                ExpressionUUID -> CreateUUID[ ]
+            ],
+            Cell[ content_, style: "Print" | "Message", options___ ] :>
+                Cell[ content, style, options, Sequence @@ printLabel, ExpressionUUID -> CreateUUID[ ] ],
+            Cell[ content_, options___ ] :>
+                Cell[ content, options, ExpressionUUID -> CreateUUID[ ] ]
+        },
+        { 1 }
+    ]
+];
+
+newOutputCells // endDefinition;
+
+
+(* What the result says about the cells of a sandboxed evaluator that evaluateToCells left out *)
+leftOutText // beginDefinition;
+leftOutText[ { } ] := "";
+leftOutText[ styles: { __String } ] := StringJoin[
+    "\n",
+    If[ Length @ styles === 1, "1 cell that it made was", ToString @ Length @ styles <> " cells that it made were" ],
+    " left out (",
+    StringRiffle[ styles, ", " ],
+    "): the evaluator runs in a sandbox, and only cells that are plain data are written."
+];
+leftOutText // endDefinition;
 
 
 (* The outputs of a cell: the generated cells right after it among the cells of the notebook, which are read one at a
@@ -2386,14 +2419,6 @@ cellCode[ entry_Association ] := StringReplace[
 
 cellCode // endDefinition;
 
-
-(* What the evaluator printed for a statement: its output text is that, a blank line and the result *)
-printedOutput // beginDefinition;
-
-printedOutput[ output_String ] :=
-    Replace[ StringSplit[ output, "\n\n" ], { { printed__, _ } :> StringRiffle[ { printed }, "\n\n" ], _ -> "" } ];
-
-printedOutput // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)

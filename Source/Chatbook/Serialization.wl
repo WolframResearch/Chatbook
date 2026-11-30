@@ -257,7 +257,7 @@ $exactBodyMarker = "ExactBodyOfTheCell";
 $$hiddenCellOption = ExpressionUUID | CellChangeTimes | CellID | GeneratedCell | CellAutoOverwrite | CellObject;
 
 (* Cells with these styles are made by evaluation, so "PreserveBoxes" -> Automatic leaves their bodies lossy *)
-$$generatedCellStyle = "Output" | "Print" | "Echo" | "Message" | "MSG" | $$chatOutputStyle;
+$$generatedCellStyle = "Output" | "Print" | "Echo" | "EchoTiming" | "EchoBefore" | "EchoAfter" | "Message" | "MSG" | $$chatOutputStyle;
 
 (* The start of a cell tag, which no body holds *)
 $$cellTagStart = "<" ~~ ("/" | "") ~~ "cell";
