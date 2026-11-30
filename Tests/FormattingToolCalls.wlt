@@ -219,12 +219,18 @@ VerificationTest[
     (* A tool that doesn't exist: *)
     $tcUnknownToolResponse = tcFailedResponse[
         LLMToolRequest[ "nope", { "n" -> "1" }, "nope" ],
-        Missing[ "ToolNotAvailable" ],
+        Missing[ "ToolNotAvailable", "nope" ],
         Missing[ "ToolNotAvailable", "nope" ],
         Failure[ "InvalidLLMToolRequestName", <|
             "MessageTemplate"   -> "No tool with name `1` found from tool list.",
             "MessageParameters" -> { "nope" }
         |> ]
+    ];
+
+    (* The tags of the Failures in the failed tool calls of formatted output: *)
+    tcFailureTags[ md_String ] := Cases[
+        tcCells @ md,
+        Cell[ BoxData @ FrameBox[ InterpretationBox[ _, Failure[ tag_, _ ], ___ ], ___ ], "FailedToolCall", ___ ] :> tag
     ];
 
     (* Handler data for the "Simple" tool method, where tools are called with commands like "/wl": *)
@@ -1239,19 +1245,17 @@ VerificationTest[
     Block[
         {
             Wolfram`Chatbook`Common`$toolEvaluationResults = <|
-                "tc0208" -> $tcBadParameterResponse,
-                "tc0209" -> $tcUnknownToolResponse
+                "tc0212" -> $tcBadParameterResponse,
+                "tc0213" -> $tcUnknownToolResponse
             |>
         },
         {
-            tcStyles[ "Text\n\nTOOLCALL: integer_tool\n{\"n\":\"abc\"}\nRESULT\nfail\nENDRESULT(tc0208)\n\nAfter" ],
-            Cases[
-                tcCells[ "TOOLCALL: nope\n{\"n\":\"1\"}\nRESULT\nfail\nENDRESULT(tc0209)" ],
-                Cell[ BoxData @ FrameBox[ InterpretationBox[ _, Failure[ tag_, _ ], ___ ], ___ ], "FailedToolCall", ___ ] :> tag
-            ]
+            tcStyles[ "Text\n\nTOOLCALL: integer_tool\n{\"n\":\"abc\"}\nRESULT\nfail\nENDRESULT(tc0212)\n\nAfter" ],
+            tcFailureTags[ "TOOLCALL: integer_tool\n{\"n\":\"abc\"}\nRESULT\nfail\nENDRESULT(tc0212)" ],
+            tcFailureTags[ "TOOLCALL: nope\n{\"n\":\"1\"}\nRESULT\nfail\nENDRESULT(tc0213)" ]
         }
     ],
-    { { "Text\n", "FailedToolCall", "\nAfter" }, { "InvalidLLMToolRequestName" } },
+    { { "Text\n", "FailedToolCall", "\nAfter" }, { "InvalidLLMToolParameter" }, { "InvalidLLMToolRequestName" } },
     SameTest -> MatchQ,
     TestID   -> "ToolCalls-Evaluation-Results-Failed-Response-GH#1898"
 ]
@@ -1264,7 +1268,7 @@ VerificationTest[
         "No tool with name nope found from tool list."
     },
     SameTest -> MatchQ,
-    TestID   -> "ToolCalls-Failed-Response-String-GH#1898"
+    TestID   -> "ToolCalls-Evaluation-Results-Failed-Response-String-GH#1898"
 ]
 
 (* The same with the response that LLMFunctions gives (the Failure itself before Wolfram 16.0): *)
@@ -1278,34 +1282,44 @@ VerificationTest[
         },
         {
             Wolfram`Chatbook`SendChat`Private`toolResponseString @ response,
-            Block[ { Wolfram`Chatbook`Common`$toolEvaluationResults = <| "tc0210" -> response |> },
-                tcStyles[ "TOOLCALL: integer_tool\n{\"n\":\"abc\"}\nRESULT\nfail\nENDRESULT(tc0210)" ]
+            Block[ { Wolfram`Chatbook`Common`$toolEvaluationResults = <| "tc0214" -> response |> },
+                tcStyles[ "TOOLCALL: integer_tool\n{\"n\":\"abc\"}\nRESULT\nfail\nENDRESULT(tc0214)" ]
             ]
         }
     ],
     { "In the parameter \"n\", could not interpret value \"abc\" with the interpreter type Integer.", { "FailedToolCall" } },
     SameTest -> MatchQ,
-    TestID   -> "ToolCalls-Failed-Response-LLMFunctions-GH#1898"
+    TestID   -> "ToolCalls-Evaluation-Results-Failed-Response-LLMFunctions-GH#1898"
 ]
 
-(* A tool that was called and gave a Failure as its output is a normal tool call: *)
+(* A tool that was called and gave a Failure as its output is a normal tool call, and its result is the Failure itself
+   (not only its message): *)
 VerificationTest[
     With[
         {
             response = GenerateLLMToolResponse[
                 LLMConfiguration @ <|
-                    "Tools" -> { LLMTool[ { "failing_tool", "Fails" }, { "n" -> "Integer" }, Failure[ "Oops", <| |> ] & ] }
+                    "Tools" -> {
+                        LLMTool[
+                            { "failing_tool", "Fails" },
+                            { "n" -> "Integer" },
+                            Failure[ "Oops", <| "MessageTemplate" -> "Something went wrong" |> ] &
+                        ]
+                    }
                 |>,
                 LLMToolRequest[ "failing_tool", { "n" -> "1" }, "failing" ]
             ]
         },
-        Block[ { Wolfram`Chatbook`Common`$toolEvaluationResults = <| "tc0211" -> response |> },
-            tcStyles[ "TOOLCALL: failing_tool\n{\"n\":\"1\"}\nRESULT\nfail\nENDRESULT(tc0211)" ]
-        ]
+        {
+            Wolfram`Chatbook`SendChat`Private`toolResponseString @ response,
+            Block[ { Wolfram`Chatbook`Common`$toolEvaluationResults = <| "tc0215" -> response |> },
+                tcStyles[ "TOOLCALL: failing_tool\n{\"n\":\"1\"}\nRESULT\nfail\nENDRESULT(tc0215)" ]
+            ]
+        }
     ],
-    { "InlineToolCall" },
+    { _String? (StringStartsQ[ "Failure[\"Oops\"" ]), { "InlineToolCall" } },
     SameTest -> MatchQ,
-    TestID   -> "ToolCalls-Evaluation-Results-Failure-Output"
+    TestID   -> "ToolCalls-Evaluation-Results-Failure-Output-GH#1898"
 ]
 
 (* ::**************************************************************************************************************:: *)
