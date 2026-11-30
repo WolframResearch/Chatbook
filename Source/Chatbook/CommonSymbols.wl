@@ -125,6 +125,8 @@ BeginPackage[ "Wolfram`Chatbook`Common`" ];
 `$toolEvaluationResults;
 `$toolOptions;
 `$toolResultStringLength;
+`$trimTextDataEnds;
+`$pendingToolCall;
 `$useFastNLInputFormatting;
 `$useLLMServices;
 `$useRasterCache;

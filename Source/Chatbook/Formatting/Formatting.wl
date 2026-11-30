@@ -29,6 +29,8 @@ $wlCodeString = Longest @ Alternatives[
 $resultCellCache         = <| |>;
 $staticCodeBlockCache    = <| |>;
 $useStaticCodeBlockCache = False;
+$trimTextDataEnds        = True;
+$pendingToolCall         = False;
 
 (* When True, \[FreeformPrompt] inputs are formatted without a Wolfram|Alpha call, as they are while streaming: *)
 $useFastNLInputFormatting = False;
