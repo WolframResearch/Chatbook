@@ -3037,6 +3037,10 @@ appendToolCallEndToken // endDefinition;
 toolResponseString // beginDefinition;
 toolResponseString[ HoldPattern @ LLMToolResponse[ as_, ___ ] ] := toolResponseString @ as;
 toolResponseString[ failed_Failure ] := ToString @ failed[ "Message" ];
+(* When the tool can't be called (the tool doesn't exist, or a parameter is missing or can't be interpreted),
+   LLMFunctions 2.4 (Wolfram 16.0) gives a response that holds the Failure. Earlier versions give the Failure itself: *)
+toolResponseString[ KeyValuePattern @ { "InterpretedParameterValues" -> _Failure|_Missing, "Output" -> failed_Failure } ] :=
+    toolResponseString @ failed;
 toolResponseString[ as: KeyValuePattern[ "Output" -> output_ ] ] := toolResponseString[ as, output ];
 toolResponseString[ as_, KeyValuePattern[ "String" -> output_ ] ] := toolResponseString[ as, output ];
 toolResponseString[ as_, output_String ] := output;

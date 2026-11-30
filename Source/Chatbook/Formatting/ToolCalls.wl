@@ -191,6 +191,10 @@ parseFullToolCallString[ id_String, resp: HoldPattern[ _LLMToolResponse ], strin
         string
     ];
 
+(* The tool couldn't be called (see toolResponseString): *)
+parseFullToolCallString[ id_String, _, _Failure|_Missing, failed_Failure, string_ ] :=
+    failed;
+
 parseFullToolCallString[ id_String, tool: HoldPattern[ _LLMTool ], parameters_Association, output_, string_ ] :=
     $lastFullParsed = <|
         "ID"                 -> id,

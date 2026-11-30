@@ -691,12 +691,13 @@ VerificationTest[
     TestID   -> "SkillTool-GenerateLLMToolResponse"
 ]
 
+(* LLMFunctions gives a Failure (or, from Wolfram 16.0, a response that holds it), and the model gets its message: *)
 VerificationTest[
-    GenerateLLMToolResponse[
+    Wolfram`Chatbook`SendChat`Private`toolResponseString @ GenerateLLMToolResponse[
         LLMConfiguration @ <| "Tools" -> { $skillTool } |>,
         LLMToolRequest[ "activate_skill", { "name" -> "not-a-skill" } ]
     ],
-    _Failure,
+    _String? (StringStartsQ[ "In the parameter \"name\", could not interpret value \"not-a-skill\"" ]),
     SameTest -> MatchQ,
     TestID   -> "SkillTool-GenerateLLMToolResponse-InvalidName"
 ]
