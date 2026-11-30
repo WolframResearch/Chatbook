@@ -456,7 +456,9 @@ VerificationTest[
 (*Echo*)
 
 (* With a front end, Echo writes its cells with CellPrint instead of Print. These tests stand in for a front end:
-   $Notebooks is True, and CellPrint records the cells it gets instead of sending them to a front end. *)
+   $Notebooks is True, and CellPrint records the cells it gets instead of sending them to a front end.
+   EchoFormatting-FrontEnd-GH#1899 also checks that Echo's definitions are loaded before the hook, but only if it is
+   the first use of Echo in the kernel, as it is now that no earlier test file evaluates Echo. *)
 withEchoFrontEnd // Attributes = { HoldFirst };
 withEchoFrontEnd[ eval_ ] := Module[ { cells = { } },
     Internal`InheritedBlock[ { CellPrint },
@@ -467,7 +469,12 @@ withEchoFrontEnd[ eval_ ] := Module[ { cells = { } },
 ];
 
 VerificationTest[
-    withEchoFrontEnd @ WolframLanguageToolEvaluate[ "Echo[3]; Print[\"p\"]; 7", "String", Method -> "Session", Line -> 1 ],
+    withEchoFrontEnd @ WolframLanguageToolEvaluate[
+        "Echo[3]; Print[\"p\"]; 7",
+        "String",
+        Method -> "Session",
+        Line   -> 1
+    ],
     { "During evaluation of In[1]:= >> 3\nDuring evaluation of In[1]:= p\n\nOut[1]= 7", { } },
     SameTest -> MatchQ,
     TestID   -> "EchoFormatting-FrontEnd-GH#1899"

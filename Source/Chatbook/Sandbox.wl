@@ -2936,7 +2936,9 @@ uncaughtThrow // Attributes = { HoldAllComplete };
    This hooks the two internal symbols that QuietEcho blocks. Echo loads their definitions on first use, and a first
    use inside the InheritedBlock would delete them for the rest of the session when the block ends, so echoLoadedQ
    loads them first and the hook is skipped if they still have none. If a later version renames the symbols, Echo
-   writes its cells again as it does without this hook. Known gap: if they become Locked, the InheritedBlock fails. *)
+   writes its cells again as it does without this hook. Known gaps: if the symbols become Locked, the InheritedBlock
+   fails and so does every Session evaluation with a front end (if Protected, each result gets a Set::write message).
+   Output of parallel subkernels reaches the main kernel as cells and isn't captured. *)
 captureEcho // beginDefinition;
 captureEcho // Attributes = { HoldAllComplete };
 
@@ -2960,6 +2962,7 @@ captureEcho[ eval_ ] := eval;
 captureEcho // endDefinition;
 
 
+(* Loads the definitions of Echo, which it otherwise loads on first use, and says whether they are there. *)
 echoLoadedQ // beginDefinition;
 
 echoLoadedQ[ ] := (
