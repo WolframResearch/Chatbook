@@ -2562,7 +2562,7 @@ evaluationData[ eval_ ] := Enclose[
             { "Message", evaluationMessageHandler[ stopped, outputs ] },
             Internal`HandlerBlock[
                 { "Wolfram.System.Print.Veto", evaluationPrintHandler @ outputs },
-                result = quiet @ Quiet[ catchEverything @ eval, $stackTag::begin ]
+                result = quiet @ Quiet[ catchEverything @ captureEcho @ eval, $stackTag::begin ]
             ]
         ];
         ConfirmAssert[ result =!= $fail, "EvaluationFailure" ];
@@ -2925,6 +2925,52 @@ catchEverything0 // endDefinition;
 
 contained // Attributes = { SequenceHold };
 uncaughtThrow // Attributes = { HoldAllComplete };
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*captureEcho*)
+(* With a front end, Echo and EchoEvaluation write their cells with CellPrint instead of Print, so the print handler of
+   evaluationData doesn't see them (GH#1899). In eval, they print as they do without a front end, which the handler
+   collects (and keeps out of the notebook).
+
+   This hooks the two internal symbols that QuietEcho blocks. Echo loads their definitions on first use, and a first
+   use inside the InheritedBlock would delete them for the rest of the session when the block ends, so echoLoadedQ
+   loads them first and the hook is skipped if they still have none. If a later version renames the symbols, Echo
+   writes its cells again as it does without this hook. Known gaps: if the symbols become Locked, the InheritedBlock
+   fails and so does every Session evaluation with a front end (if Protected, each result gets a Set::write message).
+   Output of parallel subkernels reaches the main kernel as cells and isn't captured. *)
+captureEcho // beginDefinition;
+captureEcho // Attributes = { HoldAllComplete };
+
+captureEcho[ eval_ ] /; $Notebooks && echoLoadedQ[ ] :=
+    Internal`InheritedBlock[ { Language`EchoDump`echoPrint, Language`EchoDump`echoEvaluationPrint },
+        PrependTo[
+            DownValues @ Language`EchoDump`echoPrint,
+            HoldPattern[ Language`EchoDump`echoPrint[ args___ ] /; $Notebooks ] :>
+                Block[ { $Notebooks = False }, Language`EchoDump`echoPrint @ args ]
+        ];
+        PrependTo[
+            DownValues @ Language`EchoDump`echoEvaluationPrint,
+            HoldPattern[ Language`EchoDump`echoEvaluationPrint[ args___ ] /; $Notebooks ] :>
+                Block[ { $Notebooks = False }, Language`EchoDump`echoEvaluationPrint @ args ]
+        ];
+        eval
+    ];
+
+captureEcho[ eval_ ] := eval;
+
+captureEcho // endDefinition;
+
+
+(* Loads the definitions of Echo, which it otherwise loads on first use, and says whether they are there. *)
+echoLoadedQ // beginDefinition;
+
+echoLoadedQ[ ] := (
+    QuietEcho @ Null;
+    DownValues @ Language`EchoDump`echoPrint =!= { } && DownValues @ Language`EchoDump`echoEvaluationPrint =!= { }
+);
+
+echoLoadedQ // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
