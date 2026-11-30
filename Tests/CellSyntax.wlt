@@ -1547,6 +1547,75 @@ VerificationTest[
     TestID   -> "Automatic-GraphicsForMultimodalChats"
 ]
 
+(* An output that is longer than its limit is cut in the middle, and the cut can go through an image link: one of those
+   that a cell tag has for each graphic, or one of the default markdown, which has them for up to five graphics. Wherever
+   the cut falls (the text before or after the graphics moves it), a multimodal chat gets the images of the whole links,
+   and a cut link stays text. A cut link whose address kept a scheme and the key of another link failed the chat: *)
+VerificationTest[
+    csStores @ Module[ { image, quoted, tagged, markdown, texts, contents },
+        image[ r_ ] := ToBoxes @ Image @ { { { r, 0., 0. } } };
+        quoted[ c_, n_ ] := "\"" <> StringRepeat[ c, n ] <> "\"";
+        tagged = Table[
+            CellToString[
+                Cell[ BoxData @ RowBox @ { "{", RowBox @ Riffle[ Prepend[ Table[ image[ r / 20 ], { r, 20 } ], StringRepeat[ "a", m ] ], "," ], "}" }, "Output" ],
+                "IncludeXML" -> True, "PreserveBoxes" -> Automatic
+            ],
+            { m, 38 }
+        ];
+        markdown = Table[
+            CellToString[
+                Cell[ BoxData @ RowBox @ { "{", RowBox @ Riffle[ { quoted[ "a", 190 ], image[ 1. ], quoted[ "b", 300 ], image[ 0.5 ], quoted[ "c", s ] }, "," ], "}" }, "Output" ],
+                "ContentTypes" -> { "Text", "Image" }
+            ],
+            { s, 200, 230 }
+        ];
+        texts    = Join[ tagged, markdown ];
+        contents = Block[ { Wolfram`Chatbook`Common`$multimodalMessages = True }, Wolfram`Chatbook`Common`expandMultimodalString /@ texts ];
+        {
+            (* In each form, some cuts left a scheme and a key in one address: *)
+            AnyTrue[ #, StringContainsQ[ "](attachment://" ~~ Except[ ")" | "\n" ].. ~~ " ... " ~~ Except[ ")" | "\n" ].. ~~ "://" ] ] & /@ { tagged, markdown },
+            (* The text is kept, and there is an image for each whole link (a content without images is a string): *)
+            MapThread[
+                Function[ { text, content },
+                    With[ { parts = Flatten @ { content } },
+                        StringJoin @ Cases[ parts, s_String | KeyValuePattern @ { "Type" -> "Text", "Data" -> s_String } :> s ] === text &&
+                            Count[ parts, KeyValuePattern[ "Type" -> "Image" ] ] === StringCount[ text, "](attachment://content-" ~~ WordCharacter.. ~~ ")" ]
+                    ]
+                ],
+                { texts, contents }
+            ]
+        }
+    ],
+    { { True, True }, { True .. } },
+    SameTest -> MatchQ,
+    TestID   -> "Automatic-CutGraphicsLinks"
+]
+
+(* Only a whole link to an image gets the image: one whose address is a scheme and the key, or the key alone (as the
+   formatter writes the image of a reply). A link whose address was cut, or has more than a scheme before the key, stays
+   text, even if it ends with the key of an image. A link that is not an image does not take the image of the next one: *)
+VerificationTest[
+    csStores @ Block[ { Wolfram`Chatbook`Common`$multimodalMessages = True },
+        Module[ { link, key, data, expand, images },
+            link   = MakeExpressionURI @ Image @ { { 0.5 } };
+            key    = csKey @ link;
+            data   = MakeExpressionURI[ "expression", "Range", Range[ 1000 ] ];
+            expand = Wolfram`Chatbook`Common`expandMultimodalString;
+            images = Count[ expand @ #, KeyValuePattern[ "Type" -> "Image" ] ] &;
+            {
+                expand[ # ] === # & @ StringJoin[ "{Labeled[![Image](attachment://c ... ://", key, "), 11, {}]}" ],
+                expand[ # ] === # & @ StringJoin[ "a ![x](foo://bar://", key, ") b" ],
+                images @ StringJoin[ "a ![Image](attachment ... t://", key, ") b ", link ],
+                images @ StringJoin[ "a ![Image](", key, ") b" ],
+                images @ StringJoin[ data, " and ![Plot](", key, ") then ", link ]
+            }
+        ]
+    ],
+    { True, True, 1, 1, 2 },
+    SameTest -> MatchQ,
+    TestID   -> "Automatic-BrokenGraphicsLinks"
+]
+
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
 (*Selections*)
