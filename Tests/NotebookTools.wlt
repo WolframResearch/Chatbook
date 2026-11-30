@@ -1001,7 +1001,7 @@ VerificationTest[
         "Edit 1 has no oldText. To insert text, give the text next to it as oldText and both as newText.",
         "s1 has no cell \"c9\". GetOutline gives the ids of its cells.",
         "The parameter edits must be a list of edits {oldText, newText, count}, e.g. [{\"oldText\": \"a\", \"newText\": \"b\"}].",
-        "c4 is a generated cell (an output, a message, a print): its content is not written as text. Write its Input cell with evaluate: true, which replaces its outputs. A tag without content moves a generated cell as it is (<cell id='c48' after='c47'/>) or deletes it (<cell id='c48' delete='true'/>). Nothing was written.",
+        "c4 is a generated cell (an output, a message, a print): its content is not written as text. Write its Input cell with evaluate: true, which replaces its outputs with Output cells only: its Print, Echo and Message cells are deleted and not written again. A tag without content moves a generated cell as it is (<cell id='c48' after='c47'/>) or deletes it (<cell id='c48' delete='true'/>). Nothing was written.",
         "The oldText \"a\n</cell>\n<cell style='Text'>\nb\" does not occur in the content of c2. Copy it exactly from ReadCells. Nothing was written.",
         { }
     },
@@ -1369,7 +1369,8 @@ VerificationTest[
 
 (* evaluate: true evaluates the Input and Code cells that the call wrote, and only those, statement by statement. The
    generated cells right after such a cell are replaced by an Output cell for each statement that gives something.
-   The result shows the outputs and what the evaluator printed. *)
+   The result shows the outputs and what the evaluator printed, and says that the cell now has no Print, Echo or
+   Message cells, since none is written. *)
 VerificationTest[
     nbtWithFE @ nbtEvaluator[
         <|
@@ -1385,7 +1386,7 @@ VerificationTest[
         }
     ],
     {
-        "Wrote to s1: changed c1, c3; new c7 (Text) after c1.\n\nEvaluated c3. Its output:\n<cell id='c8' style='Output, EvaluationUnmatched'>\n1 + f[x]\n</cell>\n\n<cell id='c9' style='Output, EvaluationUnmatched'>\n5\n</cell>\nIt printed:\nf::argx: bad",
+        "Wrote to s1: changed c1, c3; new c7 (Text) after c1.\n\nEvaluated c3. Its output:\n<cell id='c8' style='Output, EvaluationUnmatched'>\n1 + f[x]\n</cell>\n\n<cell id='c9' style='Output, EvaluationUnmatched'>\n5\n</cell>\nc3 now has no Print, Echo or Message cells: evaluate writes only Output cells.\nIt printed:\nf::argx: bad",
         { "f[x] + 1", "y = 5;", "y" },
         { { "Title" }, { "Text" }, { "Text" }, { "Input" }, { "Output", "EvaluationUnmatched" }, { "Output", "EvaluationUnmatched" }, { "Section" }, { "Input" } },
         { BoxData @ RowBox @ { "1", "+", RowBox @ { "f", "[", "x", "]" } }, BoxData[ "5" ] }
@@ -1569,7 +1570,7 @@ VerificationTest[
         }
     ],
     {
-        "Evaluated c1. Its output:\n<cell id='c5' style='Output, EvaluationUnmatched' CellLabel='Out[12]//MatrixForm='>\n10\n</cell>\n\n<cell id='c6' style='Output, EvaluationUnmatched' CellLabel='Out[13]='>\n20\n</cell>",
+        "Evaluated c1. Its output:\n<cell id='c5' style='Output, EvaluationUnmatched' CellLabel='Out[12]//MatrixForm='>\n10\n</cell>\n\n<cell id='c6' style='Output, EvaluationUnmatched' CellLabel='Out[13]='>\n20\n</cell>\nc1 now has no Print, Echo or Message cells: evaluate writes only Output cells.",
         {
             Cell[ "a\nb", "Input", CellLabel -> "In[12]:=" ],
             Cell[ BoxData @ "10", "Output", "EvaluationUnmatched", CellLabel -> "Out[12]//MatrixForm=" ],
@@ -1618,7 +1619,7 @@ VerificationTest[
         }
     ],
     {
-        "Wrote to s1: new c7 (Input) at the end.\n\nEvaluated c7. Its output:\n<cell id='c8' style='Output'>\n42\n</cell>\nIt printed:\ntwice",
+        "Wrote to s1: new c7 (Input) at the end.\n\nEvaluated c7. Its output:\n<cell id='c8' style='Output'>\n42\n</cell>\nc7 now has no Print, Echo or Message cells: evaluate writes only Output cells.\nIt printed:\ntwice",
         Cell[ BoxData[ "42" ], "Output" ],
         "Edited c6 of s1. It now reads:\n<cell id='c6' style='Input'>\nnbtNotDefined[3, x]\n</cell>\n\nEvaluated c6. Its output:\n<cell id='c9' style='Output'>\nnbtNotDefined[3, x]\n</cell>"
     },

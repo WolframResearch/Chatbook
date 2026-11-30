@@ -1381,7 +1381,8 @@ generatedCellQ // endDefinition;
 
 $generatedCellText = "\
 `1` is a generated cell (an output, a message, a print): its content is not written as text. Write its Input cell \
-with evaluate: true, which replaces its outputs. A tag without content moves a generated cell as it is \
+with evaluate: true, which replaces its outputs with Output cells only: its Print, Echo and Message cells are deleted \
+and not written again. A tag without content moves a generated cell as it is \
 (<cell id='c48' after='c47'/>) or deletes it (<cell id='c48' delete='true'/>). Nothing was written.";
 
 
@@ -2275,6 +2276,9 @@ undefinedText // endDefinition;
    (Sin[x], a list of numbers). Unless the evaluator is the user's session, the new cells also have the style
    "EvaluationUnmatched", the front end's graying of an output that its input did not give in that session. A new
    output has the label of the output that it replaces if the cell has as many outputs as before.
+   No Print, Echo or Message cell is written: what the statements printed is only text, which the result shows. If
+   such a cell was deleted or the statements printed something, the result says that the cell now has none, so that
+   a model does not tell the user that its printed output was updated.
    The outputs stay as they are
    - if a statement gives no boxes (it ran out of time, or a sandboxed evaluator gave boxes that are not plain data),
    - if the evaluator is the user's session, which only has the definitions that the user has evaluated, and what
@@ -2344,6 +2348,10 @@ evaluateCell[ record_Association, entry_Association ] := Module[
                 readEntries[ record, Select[ notebookCells @ record, MemberQ[ cellUUID /@ new, #[ "UUID" ] ] & ], $cellLength ][[ All, "Text" ]],
                 "\n\n"
             ]
+        ],
+        If[ printed =!= "" || MemberQ[ outputs[[ All, "Cell" ]], Cell[ __, "Print" | "Echo" | "Message" | "MSG", ___ ] ],
+            "\n" <> id <> " now has no Print, Echo or Message cells: evaluate writes only Output cells.",
+            ""
         ],
         If[ printed === "", "", "\nIt printed:\n" <> printed ]
     ]
