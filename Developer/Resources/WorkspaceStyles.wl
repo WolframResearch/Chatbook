@@ -213,7 +213,7 @@ Cell[
                         ImageSize    -> { Full, Automatic }
                     ]
                 },
-                { chatCodeBlockTemplateButtonFrame[ DynamicBox[ ToBoxes @ Wolfram`Chatbook`Common`floatingButtonGrid[ #1, #2 ], SingleEvaluation -> True ] ] }
+                { chatCodeBlockTemplateButtonFrame[ Wolfram`Chatbook`Common`codeBlockButtonBoxes[ "Workspace" ] ] }
             },
             DefaultBaseStyle -> "Column",
             GridBoxAlignment -> { "Columns" -> { { Left } } },

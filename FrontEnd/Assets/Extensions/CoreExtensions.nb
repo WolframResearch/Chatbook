@@ -11,7 +11,7 @@ Notebook[
   Cell["Chatbook Core.nb Extensions", "Title"],
   Cell[
    StyleData["ChatStyleSheetInformation"],
-   TaggingRules -> <|"StyleSheetVersion" -> "2.7.147.4003933787"|>
+   TaggingRules -> <|"StyleSheetVersion" -> "2.7.181.4005024890"|>
   ],
   Cell[
    StyleData["NotebookAssistant`Text"],
@@ -1508,6 +1508,2154 @@ Notebook[
   ],
   Cell[
    StyleData["ChatCodeBlockTemplate"],
+   TemplateBoxOptions -> {
+    DisplayFunction ->
+     (Function[
+      GridBox[
+       {
+        {
+         FrameBox[
+          #1,
+          Background ->
+           LightDarkSwitched[GrayLevel[1], GrayLevel[0.098]],
+          FrameMargins -> {{10, 10}, {6, 6}},
+          FrameStyle ->
+           Directive[
+            AbsoluteThickness[1],
+            LightDarkSwitched[GrayLevel[0.9294], GrayLevel[0.3232]]
+           ],
+          ImageMargins -> {{0, 0}, {0, 8}},
+          ImageSize -> {Full, Automatic}
+         ]
+        },
+        {
+         FrameBox[
+          PaneSelectorBox[
+           {
+            True ->
+             TagBox[
+              GridBox[
+               {
+                {
+                 ButtonBox[
+                  TooltipBox[
+                   TagBox[
+                    DynamicModuleBox[
+                     {Typeset`down$$ = False},
+                     TagBox[
+                      PaneSelectorBox[
+                       {
+                        "Default" ->
+                         FrameBox[
+                          TagBox[
+                           GridBox[
+                            {
+                             {
+                              PaneBox[
+                               DynamicBox[
+                                FEPrivate`FrontEndResource[
+                                 "ChatbookExpressions",
+                                 "AssistantCopyBelow"
+                                ]
+                               ],
+                               ImageSize -> {24, 24},
+                               ImageSizeAction -> "ShrinkToFit",
+                               Alignment -> {Center, Center},
+                               BaselinePosition -> Baseline
+                              ],
+                              StyleBox[
+                               DynamicBox[
+                                ToBoxes[
+                                 FEPrivate`FrontEndResource[
+                                  "ChatbookStrings",
+                                  "FormattingInsertContentLabel"
+                                 ],
+                                 StandardForm
+                                ]
+                               ],
+                               FontColor ->
+                                LightDarkSwitched[GrayLevel[0.2], GrayLevel[0.9432]],
+                               FontFamily -> "Source Sans Pro",
+                               FontSize -> 12,
+                               StripOnInput -> False
+                              ]
+                             }
+                            },
+                            GridBoxAlignment -> {"Columns" -> {{Left}}, "Rows" -> {{Baseline}}},
+                            AutoDelete -> False,
+                            GridBoxItemSize -> {"Columns" -> {{Automatic}}, "Rows" -> {{Automatic}}},
+                            GridBoxSpacings -> {"Columns" -> {{0}}, "Rows" -> {{0}}},
+                            BaselinePosition -> {1, 2}
+                           ],
+                           "Grid"
+                          ],
+                          FrameStyle -> None,
+                          Background -> None,
+                          BaselinePosition -> Baseline,
+                          FrameMargins -> {{0, 4}, {0, 0}},
+                          RoundingRadius -> 2,
+                          StripOnInput -> False
+                         ],
+                        "Hover" ->
+                         FrameBox[
+                          TagBox[
+                           GridBox[
+                            {
+                             {
+                              PaneBox[
+                               DynamicBox[
+                                FEPrivate`FrontEndResource[
+                                 "ChatbookExpressions",
+                                 "AssistantCopyBelow"
+                                ]
+                               ],
+                               ImageSize -> {24, 24},
+                               ImageSizeAction -> "ShrinkToFit",
+                               Alignment -> {Center, Center},
+                               BaselinePosition -> Baseline
+                              ],
+                              StyleBox[
+                               DynamicBox[
+                                ToBoxes[
+                                 FEPrivate`FrontEndResource[
+                                  "ChatbookStrings",
+                                  "FormattingInsertContentLabel"
+                                 ],
+                                 StandardForm
+                                ]
+                               ],
+                               FontColor ->
+                                LightDarkSwitched[GrayLevel[0.2], GrayLevel[0.9432]],
+                               FontFamily -> "Source Sans Pro",
+                               FontSize -> 12,
+                               StripOnInput -> False
+                              ]
+                             }
+                            },
+                            GridBoxAlignment -> {"Columns" -> {{Left}}, "Rows" -> {{Baseline}}},
+                            AutoDelete -> False,
+                            GridBoxItemSize -> {"Columns" -> {{Automatic}}, "Rows" -> {{Automatic}}},
+                            GridBoxSpacings -> {"Columns" -> {{0}}, "Rows" -> {{0}}},
+                            BaselinePosition -> {1, 2}
+                           ],
+                           "Grid"
+                          ],
+                          FrameStyle ->
+                           LightDarkSwitched[
+                            RGBColor[0.694118, 0.835294, 0.909804],
+                            RGBColor[0.376471, 0.490196, 0.560784]
+                           ],
+                          Background ->
+                           LightDarkSwitched[GrayLevel[1], GrayLevel[0.098]],
+                          BaselinePosition -> Baseline,
+                          FrameMargins -> {{0, 4}, {0, 0}},
+                          RoundingRadius -> 2,
+                          StripOnInput -> False
+                         ],
+                        "Down" ->
+                         FrameBox[
+                          TagBox[
+                           GridBox[
+                            {
+                             {
+                              PaneBox[
+                               DynamicBox[
+                                FEPrivate`FrontEndResource[
+                                 "ChatbookExpressions",
+                                 "AssistantCopyBelow"
+                                ]
+                               ],
+                               ImageSize -> {24, 24},
+                               ImageSizeAction -> "ShrinkToFit",
+                               Alignment -> {Center, Center},
+                               BaselinePosition -> Baseline
+                              ],
+                              StyleBox[
+                               DynamicBox[
+                                ToBoxes[
+                                 FEPrivate`FrontEndResource[
+                                  "ChatbookStrings",
+                                  "FormattingInsertContentLabel"
+                                 ],
+                                 StandardForm
+                                ]
+                               ],
+                               FontColor ->
+                                LightDarkSwitched[GrayLevel[0.2], GrayLevel[0.9432]],
+                               FontFamily -> "Source Sans Pro",
+                               FontSize -> 12,
+                               StripOnInput -> False
+                              ]
+                             }
+                            },
+                            GridBoxAlignment -> {"Columns" -> {{Left}}, "Rows" -> {{Baseline}}},
+                            AutoDelete -> False,
+                            GridBoxItemSize -> {"Columns" -> {{Automatic}}, "Rows" -> {{Automatic}}},
+                            GridBoxSpacings -> {"Columns" -> {{0}}, "Rows" -> {{0}}},
+                            BaselinePosition -> {1, 2}
+                           ],
+                           "Grid"
+                          ],
+                          FrameStyle ->
+                           LightDarkSwitched[
+                            RGBColor[0.458824, 0.760784, 0.921569],
+                            RGBColor[0.4, 0.611765, 0.741176]
+                           ],
+                          Background ->
+                           LightDarkSwitched[
+                            RGBColor[0.831373, 0.941176, 1.0],
+                            RGBColor[0.219608, 0.313725, 0.380392]
+                           ],
+                          BaselinePosition -> Baseline,
+                          FrameMargins -> {{0, 4}, {0, 0}},
+                          RoundingRadius -> 2,
+                          StripOnInput -> False
+                         ]
+                       },
+                       Dynamic[
+                        Which[
+                         CurrentValue["MouseOver"] && Typeset`down$$,
+                         "Down",
+                         CurrentValue["MouseOver"],
+                         "Hover",
+                         True,
+                         "Default"
+                        ]
+                       ],
+                       BaselinePosition -> Baseline,
+                       ImageSize -> Automatic,
+                       FrameMargins -> 0
+                      ],
+                      EventHandlerTag[
+                       {
+                        "MouseDown" :> FEPrivate`Set[Typeset`down$$, True],
+                        "MouseUp" :> FEPrivate`Set[Typeset`down$$, False],
+                        PassEventsDown -> True,
+                        Method -> "Preemptive",
+                        PassEventsUp -> True
+                       }
+                      ]
+                     ],
+                     DynamicModuleValues :> { }
+                    ],
+                    MouseAppearanceTag["LinkHand"]
+                   ],
+                   FrameBox[
+                    StyleBox[
+                     DynamicBox[
+                      ToBoxes[
+                       FEPrivate`FrontEndResource[
+                        "ChatbookStrings",
+                        "FormattingInsertContentTooltip"
+                       ],
+                       StandardForm
+                      ]
+                     ],
+                     "Text",
+                     FontColor ->
+                      LightDarkSwitched[GrayLevel[0.5373], GrayLevel[0.7111]],
+                     FontSize -> 12,
+                     FontWeight -> "Plain",
+                     FontTracking -> "Plain",
+                     StripOnInput -> False
+                    ],
+                    Background ->
+                     LightDarkSwitched[GrayLevel[0.98], GrayLevel[0.1922]],
+                    FrameStyle ->
+                     LightDarkSwitched[GrayLevel[0.898], GrayLevel[0.364]],
+                    FrameMargins -> 8,
+                    StripOnInput -> False
+                   ],
+                   TooltipDelay -> 0.15,
+                   TooltipStyle -> {Background -> None, CellFrame -> 0}
+                  ],
+                  ButtonFunction :>
+                   (Quiet[Needs["Wolfram`Chatbook`" -> None]];
+                   Symbol["Wolfram`Chatbook`ChatbookAction"][
+                    "CodeBlockButton",
+                    "Insert",
+                    EvaluationCell[]
+                   ]),
+                  Appearance ->
+                   Dynamic[
+                    FEPrivate`FrontEndResource[
+                     "FEExpressions",
+                     "SuppressMouseDownNinePatchAppearance"
+                    ]
+                   ],
+                  BaselinePosition -> Baseline,
+                  Evaluator -> Automatic,
+                  Method -> "Preemptive"
+                 ],
+                 ButtonBox[
+                  TooltipBox[
+                   TagBox[
+                    DynamicModuleBox[
+                     {Typeset`down$$ = False},
+                     TagBox[
+                      PaneSelectorBox[
+                       {
+                        "Default" ->
+                         FrameBox[
+                          TagBox[
+                           GridBox[
+                            {
+                             {
+                              PaneBox[
+                               DynamicBox[
+                                FEPrivate`FrontEndResource[
+                                 "ChatbookExpressions",
+                                 "AssistantCopyClipboard"
+                                ]
+                               ],
+                               ImageSize -> {24, 24},
+                               ImageSizeAction -> "ShrinkToFit",
+                               Alignment -> {Center, Center},
+                               BaselinePosition -> Baseline
+                              ],
+                              StyleBox[
+                               DynamicBox[
+                                ToBoxes[
+                                 FEPrivate`FrontEndResource[
+                                  "ChatbookStrings",
+                                  "FormattingCopyToClipboardLabel"
+                                 ],
+                                 StandardForm
+                                ]
+                               ],
+                               FontColor ->
+                                LightDarkSwitched[GrayLevel[0.2], GrayLevel[0.9432]],
+                               FontFamily -> "Source Sans Pro",
+                               FontSize -> 12,
+                               StripOnInput -> False
+                              ]
+                             }
+                            },
+                            GridBoxAlignment -> {"Columns" -> {{Left}}, "Rows" -> {{Baseline}}},
+                            AutoDelete -> False,
+                            GridBoxItemSize -> {"Columns" -> {{Automatic}}, "Rows" -> {{Automatic}}},
+                            GridBoxSpacings -> {"Columns" -> {{0}}, "Rows" -> {{0}}},
+                            BaselinePosition -> {1, 2}
+                           ],
+                           "Grid"
+                          ],
+                          FrameStyle -> None,
+                          Background -> None,
+                          BaselinePosition -> Baseline,
+                          FrameMargins -> {{0, 4}, {0, 0}},
+                          RoundingRadius -> 2,
+                          StripOnInput -> False
+                         ],
+                        "Hover" ->
+                         FrameBox[
+                          TagBox[
+                           GridBox[
+                            {
+                             {
+                              PaneBox[
+                               DynamicBox[
+                                FEPrivate`FrontEndResource[
+                                 "ChatbookExpressions",
+                                 "AssistantCopyClipboard"
+                                ]
+                               ],
+                               ImageSize -> {24, 24},
+                               ImageSizeAction -> "ShrinkToFit",
+                               Alignment -> {Center, Center},
+                               BaselinePosition -> Baseline
+                              ],
+                              StyleBox[
+                               DynamicBox[
+                                ToBoxes[
+                                 FEPrivate`FrontEndResource[
+                                  "ChatbookStrings",
+                                  "FormattingCopyToClipboardLabel"
+                                 ],
+                                 StandardForm
+                                ]
+                               ],
+                               FontColor ->
+                                LightDarkSwitched[GrayLevel[0.2], GrayLevel[0.9432]],
+                               FontFamily -> "Source Sans Pro",
+                               FontSize -> 12,
+                               StripOnInput -> False
+                              ]
+                             }
+                            },
+                            GridBoxAlignment -> {"Columns" -> {{Left}}, "Rows" -> {{Baseline}}},
+                            AutoDelete -> False,
+                            GridBoxItemSize -> {"Columns" -> {{Automatic}}, "Rows" -> {{Automatic}}},
+                            GridBoxSpacings -> {"Columns" -> {{0}}, "Rows" -> {{0}}},
+                            BaselinePosition -> {1, 2}
+                           ],
+                           "Grid"
+                          ],
+                          FrameStyle ->
+                           LightDarkSwitched[
+                            RGBColor[0.694118, 0.835294, 0.909804],
+                            RGBColor[0.376471, 0.490196, 0.560784]
+                           ],
+                          Background ->
+                           LightDarkSwitched[GrayLevel[1], GrayLevel[0.098]],
+                          BaselinePosition -> Baseline,
+                          FrameMargins -> {{0, 4}, {0, 0}},
+                          RoundingRadius -> 2,
+                          StripOnInput -> False
+                         ],
+                        "Down" ->
+                         FrameBox[
+                          TagBox[
+                           GridBox[
+                            {
+                             {
+                              PaneBox[
+                               DynamicBox[
+                                FEPrivate`FrontEndResource[
+                                 "ChatbookExpressions",
+                                 "AssistantCopyClipboard"
+                                ]
+                               ],
+                               ImageSize -> {24, 24},
+                               ImageSizeAction -> "ShrinkToFit",
+                               Alignment -> {Center, Center},
+                               BaselinePosition -> Baseline
+                              ],
+                              StyleBox[
+                               DynamicBox[
+                                ToBoxes[
+                                 FEPrivate`FrontEndResource[
+                                  "ChatbookStrings",
+                                  "FormattingCopyToClipboardLabel"
+                                 ],
+                                 StandardForm
+                                ]
+                               ],
+                               FontColor ->
+                                LightDarkSwitched[GrayLevel[0.2], GrayLevel[0.9432]],
+                               FontFamily -> "Source Sans Pro",
+                               FontSize -> 12,
+                               StripOnInput -> False
+                              ]
+                             }
+                            },
+                            GridBoxAlignment -> {"Columns" -> {{Left}}, "Rows" -> {{Baseline}}},
+                            AutoDelete -> False,
+                            GridBoxItemSize -> {"Columns" -> {{Automatic}}, "Rows" -> {{Automatic}}},
+                            GridBoxSpacings -> {"Columns" -> {{0}}, "Rows" -> {{0}}},
+                            BaselinePosition -> {1, 2}
+                           ],
+                           "Grid"
+                          ],
+                          FrameStyle ->
+                           LightDarkSwitched[
+                            RGBColor[0.458824, 0.760784, 0.921569],
+                            RGBColor[0.4, 0.611765, 0.741176]
+                           ],
+                          Background ->
+                           LightDarkSwitched[
+                            RGBColor[0.831373, 0.941176, 1.0],
+                            RGBColor[0.219608, 0.313725, 0.380392]
+                           ],
+                          BaselinePosition -> Baseline,
+                          FrameMargins -> {{0, 4}, {0, 0}},
+                          RoundingRadius -> 2,
+                          StripOnInput -> False
+                         ]
+                       },
+                       Dynamic[
+                        Which[
+                         CurrentValue["MouseOver"] && Typeset`down$$,
+                         "Down",
+                         CurrentValue["MouseOver"],
+                         "Hover",
+                         True,
+                         "Default"
+                        ]
+                       ],
+                       BaselinePosition -> Baseline,
+                       ImageSize -> Automatic,
+                       FrameMargins -> 0
+                      ],
+                      EventHandlerTag[
+                       {
+                        "MouseDown" :> FEPrivate`Set[Typeset`down$$, True],
+                        "MouseUp" :> FEPrivate`Set[Typeset`down$$, False],
+                        PassEventsDown -> True,
+                        Method -> "Preemptive",
+                        PassEventsUp -> True
+                       }
+                      ]
+                     ],
+                     DynamicModuleValues :> { }
+                    ],
+                    MouseAppearanceTag["LinkHand"]
+                   ],
+                   FrameBox[
+                    StyleBox[
+                     DynamicBox[
+                      ToBoxes[
+                       FEPrivate`FrontEndResource[
+                        "ChatbookStrings",
+                        "FormattingCopyToClipboardTooltip"
+                       ],
+                       StandardForm
+                      ]
+                     ],
+                     "Text",
+                     FontColor ->
+                      LightDarkSwitched[GrayLevel[0.5373], GrayLevel[0.7111]],
+                     FontSize -> 12,
+                     FontWeight -> "Plain",
+                     FontTracking -> "Plain",
+                     StripOnInput -> False
+                    ],
+                    Background ->
+                     LightDarkSwitched[GrayLevel[0.98], GrayLevel[0.1922]],
+                    FrameStyle ->
+                     LightDarkSwitched[GrayLevel[0.898], GrayLevel[0.364]],
+                    FrameMargins -> 8,
+                    StripOnInput -> False
+                   ],
+                   TooltipDelay -> 0.15,
+                   TooltipStyle -> {Background -> None, CellFrame -> 0}
+                  ],
+                  ButtonFunction :>
+                   (Quiet[Needs["Wolfram`Chatbook`" -> None]];
+                   Symbol["Wolfram`Chatbook`ChatbookAction"][
+                    "CodeBlockButton",
+                    "Copy",
+                    EvaluationCell[]
+                   ]),
+                  Appearance ->
+                   Dynamic[
+                    FEPrivate`FrontEndResource[
+                     "FEExpressions",
+                     "SuppressMouseDownNinePatchAppearance"
+                    ]
+                   ],
+                  BaselinePosition -> Baseline,
+                  Evaluator -> Automatic,
+                  Method -> "Preemptive"
+                 ]
+                }
+               },
+               GridBoxAlignment -> {"Rows" -> {{Top}}},
+               AutoDelete -> False,
+               GridBoxItemSize -> {"Columns" -> {{Automatic}}, "Rows" -> {{Automatic}}},
+               GridBoxSpacings -> {"Columns" -> {{0.2}}}
+              ],
+              "Grid"
+             ],
+            False ->
+             TagBox[
+              GridBox[
+               {
+                {
+                 PaneSelectorBox[
+                  {
+                   "Wolfram" ->
+                    ButtonBox[
+                     TooltipBox[
+                      TagBox[
+                       DynamicModuleBox[
+                        {Typeset`down$$ = False},
+                        TagBox[
+                         PaneSelectorBox[
+                          {
+                           "Default" ->
+                            FrameBox[
+                             TagBox[
+                              GridBox[
+                               {
+                                {
+                                 PaneBox[
+                                  DynamicBox[
+                                   FEPrivate`FrontEndResource[
+                                    "ChatbookExpressions",
+                                    "AssistantEvaluate"
+                                   ]
+                                  ],
+                                  ImageSize -> {24, 24},
+                                  ImageSizeAction -> "ShrinkToFit",
+                                  Alignment -> {Center, Center},
+                                  BaselinePosition -> Baseline
+                                 ],
+                                 StyleBox[
+                                  DynamicBox[
+                                   ToBoxes[
+                                    FEPrivate`FrontEndResource[
+                                     "ChatbookStrings",
+                                     "FormattingInsertContentAndEvaluateLabel"
+                                    ],
+                                    StandardForm
+                                   ]
+                                  ],
+                                  FontColor ->
+                                   LightDarkSwitched[GrayLevel[0.2], GrayLevel[0.9432]],
+                                  FontFamily -> "Source Sans Pro",
+                                  FontSize -> 12,
+                                  StripOnInput -> False
+                                 ]
+                                }
+                               },
+                               GridBoxAlignment -> {"Columns" -> {{Left}}, "Rows" -> {{Baseline}}},
+                               AutoDelete -> False,
+                               GridBoxItemSize -> {"Columns" -> {{Automatic}}, "Rows" -> {{Automatic}}},
+                               GridBoxSpacings -> {"Columns" -> {{0}}, "Rows" -> {{0}}},
+                               BaselinePosition -> {1, 2}
+                              ],
+                              "Grid"
+                             ],
+                             FrameStyle -> None,
+                             Background -> None,
+                             BaselinePosition -> Baseline,
+                             FrameMargins -> {{0, 4}, {0, 0}},
+                             RoundingRadius -> 2,
+                             StripOnInput -> False
+                            ],
+                           "Hover" ->
+                            FrameBox[
+                             TagBox[
+                              GridBox[
+                               {
+                                {
+                                 PaneBox[
+                                  DynamicBox[
+                                   FEPrivate`FrontEndResource[
+                                    "ChatbookExpressions",
+                                    "AssistantEvaluate"
+                                   ]
+                                  ],
+                                  ImageSize -> {24, 24},
+                                  ImageSizeAction -> "ShrinkToFit",
+                                  Alignment -> {Center, Center},
+                                  BaselinePosition -> Baseline
+                                 ],
+                                 StyleBox[
+                                  DynamicBox[
+                                   ToBoxes[
+                                    FEPrivate`FrontEndResource[
+                                     "ChatbookStrings",
+                                     "FormattingInsertContentAndEvaluateLabel"
+                                    ],
+                                    StandardForm
+                                   ]
+                                  ],
+                                  FontColor ->
+                                   LightDarkSwitched[GrayLevel[0.2], GrayLevel[0.9432]],
+                                  FontFamily -> "Source Sans Pro",
+                                  FontSize -> 12,
+                                  StripOnInput -> False
+                                 ]
+                                }
+                               },
+                               GridBoxAlignment -> {"Columns" -> {{Left}}, "Rows" -> {{Baseline}}},
+                               AutoDelete -> False,
+                               GridBoxItemSize -> {"Columns" -> {{Automatic}}, "Rows" -> {{Automatic}}},
+                               GridBoxSpacings -> {"Columns" -> {{0}}, "Rows" -> {{0}}},
+                               BaselinePosition -> {1, 2}
+                              ],
+                              "Grid"
+                             ],
+                             FrameStyle ->
+                              LightDarkSwitched[
+                               RGBColor[0.694118, 0.835294, 0.909804],
+                               RGBColor[0.376471, 0.490196, 0.560784]
+                              ],
+                             Background ->
+                              LightDarkSwitched[GrayLevel[1], GrayLevel[0.098]],
+                             BaselinePosition -> Baseline,
+                             FrameMargins -> {{0, 4}, {0, 0}},
+                             RoundingRadius -> 2,
+                             StripOnInput -> False
+                            ],
+                           "Down" ->
+                            FrameBox[
+                             TagBox[
+                              GridBox[
+                               {
+                                {
+                                 PaneBox[
+                                  DynamicBox[
+                                   FEPrivate`FrontEndResource[
+                                    "ChatbookExpressions",
+                                    "AssistantEvaluate"
+                                   ]
+                                  ],
+                                  ImageSize -> {24, 24},
+                                  ImageSizeAction -> "ShrinkToFit",
+                                  Alignment -> {Center, Center},
+                                  BaselinePosition -> Baseline
+                                 ],
+                                 StyleBox[
+                                  DynamicBox[
+                                   ToBoxes[
+                                    FEPrivate`FrontEndResource[
+                                     "ChatbookStrings",
+                                     "FormattingInsertContentAndEvaluateLabel"
+                                    ],
+                                    StandardForm
+                                   ]
+                                  ],
+                                  FontColor ->
+                                   LightDarkSwitched[GrayLevel[0.2], GrayLevel[0.9432]],
+                                  FontFamily -> "Source Sans Pro",
+                                  FontSize -> 12,
+                                  StripOnInput -> False
+                                 ]
+                                }
+                               },
+                               GridBoxAlignment -> {"Columns" -> {{Left}}, "Rows" -> {{Baseline}}},
+                               AutoDelete -> False,
+                               GridBoxItemSize -> {"Columns" -> {{Automatic}}, "Rows" -> {{Automatic}}},
+                               GridBoxSpacings -> {"Columns" -> {{0}}, "Rows" -> {{0}}},
+                               BaselinePosition -> {1, 2}
+                              ],
+                              "Grid"
+                             ],
+                             FrameStyle ->
+                              LightDarkSwitched[
+                               RGBColor[0.458824, 0.760784, 0.921569],
+                               RGBColor[0.4, 0.611765, 0.741176]
+                              ],
+                             Background ->
+                              LightDarkSwitched[
+                               RGBColor[0.831373, 0.941176, 1.0],
+                               RGBColor[0.219608, 0.313725, 0.380392]
+                              ],
+                             BaselinePosition -> Baseline,
+                             FrameMargins -> {{0, 4}, {0, 0}},
+                             RoundingRadius -> 2,
+                             StripOnInput -> False
+                            ]
+                          },
+                          Dynamic[
+                           Which[
+                            CurrentValue["MouseOver"] && Typeset`down$$,
+                            "Down",
+                            CurrentValue["MouseOver"],
+                            "Hover",
+                            True,
+                            "Default"
+                           ]
+                          ],
+                          BaselinePosition -> Baseline,
+                          ImageSize -> Automatic,
+                          FrameMargins -> 0
+                         ],
+                         EventHandlerTag[
+                          {
+                           "MouseDown" :> FEPrivate`Set[Typeset`down$$, True],
+                           "MouseUp" :> FEPrivate`Set[Typeset`down$$, False],
+                           PassEventsDown -> True,
+                           Method -> "Preemptive",
+                           PassEventsUp -> True
+                          }
+                         ]
+                        ],
+                        DynamicModuleValues :> { }
+                       ],
+                       MouseAppearanceTag["LinkHand"]
+                      ],
+                      FrameBox[
+                       StyleBox[
+                        DynamicBox[
+                         ToBoxes[
+                          FEPrivate`FrontEndResource[
+                           "ChatbookStrings",
+                           "FormattingInsertContentAndEvaluateTooltip"
+                          ],
+                          StandardForm
+                         ]
+                        ],
+                        "Text",
+                        FontColor ->
+                         LightDarkSwitched[GrayLevel[0.5373], GrayLevel[0.7111]],
+                        FontSize -> 12,
+                        FontWeight -> "Plain",
+                        FontTracking -> "Plain",
+                        StripOnInput -> False
+                       ],
+                       Background ->
+                        LightDarkSwitched[GrayLevel[0.98], GrayLevel[0.1922]],
+                       FrameStyle ->
+                        LightDarkSwitched[GrayLevel[0.898], GrayLevel[0.364]],
+                       FrameMargins -> 8,
+                       StripOnInput -> False
+                      ],
+                      TooltipDelay -> 0.15,
+                      TooltipStyle -> {Background -> None, CellFrame -> 0}
+                     ],
+                     ButtonFunction :>
+                      (Quiet[Needs["Wolfram`Chatbook`" -> None]];
+                      Symbol["Wolfram`Chatbook`ChatbookAction"][
+                       "CodeBlockButton",
+                       "Evaluate",
+                       EvaluationCell[]
+                      ]),
+                     Appearance ->
+                      Dynamic[
+                       FEPrivate`FrontEndResource[
+                        "FEExpressions",
+                        "SuppressMouseDownNinePatchAppearance"
+                       ]
+                      ],
+                     BaselinePosition -> Baseline,
+                     Evaluator -> Automatic,
+                     Method -> "Preemptive"
+                    ],
+                   "External" ->
+                    ButtonBox[
+                     TooltipBox[
+                      TagBox[
+                       DynamicModuleBox[
+                        {Typeset`down$$ = False},
+                        TagBox[
+                         PaneSelectorBox[
+                          {
+                           "Default" ->
+                            FrameBox[
+                             TagBox[
+                              GridBox[
+                               {
+                                {
+                                 PaneBox[
+                                  PaneSelectorBox[
+                                   {
+                                    "Wolfram" ->
+                                     DynamicBox[
+                                      FEPrivate`FrontEndResource[
+                                       "ChatbookExpressions",
+                                       "WorkspaceCodeBlockInsertAndEvaluate"
+                                      ],
+                                      Evaluator -> None
+                                     ],
+                                    "Java" ->
+                                     DynamicBox[
+                                      FEPrivate`FrontEndResource[
+                                       "ChatbookExpressions",
+                                       "ExternalLanguageIconJava"
+                                      ],
+                                      Evaluator -> None
+                                     ],
+                                    "Julia" ->
+                                     DynamicBox[
+                                      FEPrivate`FrontEndResource[
+                                       "ChatbookExpressions",
+                                       "ExternalLanguageIconJulia"
+                                      ],
+                                      Evaluator -> None
+                                     ],
+                                    "Jupyter" ->
+                                     DynamicBox[
+                                      FEPrivate`FrontEndResource[
+                                       "ChatbookExpressions",
+                                       "ExternalLanguageIconJupyter"
+                                      ],
+                                      Evaluator -> None
+                                     ],
+                                    "NodeJS" ->
+                                     DynamicBox[
+                                      FEPrivate`FrontEndResource[
+                                       "ChatbookExpressions",
+                                       "ExternalLanguageIconNodeJS"
+                                      ],
+                                      Evaluator -> None
+                                     ],
+                                    "Octave" ->
+                                     DynamicBox[
+                                      FEPrivate`FrontEndResource[
+                                       "ChatbookExpressions",
+                                       "ExternalLanguageIconOctave"
+                                      ],
+                                      Evaluator -> None
+                                     ],
+                                    "Python" ->
+                                     DynamicBox[
+                                      FEPrivate`FrontEndResource[
+                                       "ChatbookExpressions",
+                                       "ExternalLanguageIconPython"
+                                      ],
+                                      Evaluator -> None
+                                     ],
+                                    "R" ->
+                                     DynamicBox[
+                                      FEPrivate`FrontEndResource[
+                                       "ChatbookExpressions",
+                                       "ExternalLanguageIconR"
+                                      ],
+                                      Evaluator -> None
+                                     ],
+                                    "Ruby" ->
+                                     DynamicBox[
+                                      FEPrivate`FrontEndResource[
+                                       "ChatbookExpressions",
+                                       "ExternalLanguageIconRuby"
+                                      ],
+                                      Evaluator -> None
+                                     ],
+                                    "Shell" ->
+                                     DynamicBox[
+                                      FEPrivate`FrontEndResource[
+                                       "ChatbookExpressions",
+                                       "ExternalLanguageIconShell"
+                                      ],
+                                      Evaluator -> None
+                                     ],
+                                    "SQL-JDBC" ->
+                                     DynamicBox[
+                                      FEPrivate`FrontEndResource[
+                                       "ChatbookExpressions",
+                                       "ExternalLanguageIconSQLJDBC"
+                                      ],
+                                      Evaluator -> None
+                                     ],
+                                    "SQL" ->
+                                     DynamicBox[
+                                      FEPrivate`FrontEndResource[
+                                       "ChatbookExpressions",
+                                       "ExternalLanguageIconSQL"
+                                      ],
+                                      Evaluator -> None
+                                     ],
+                                    "SQLite" ->
+                                     DynamicBox[
+                                      FEPrivate`FrontEndResource[
+                                       "ChatbookExpressions",
+                                       "ExternalLanguageIconSQLite"
+                                      ],
+                                      Evaluator -> None
+                                     ]
+                                   },
+                                   Dynamic[
+                                    FEPrivate`Switch[
+                                     FEPrivate`ToLowerCase[#2],
+                                     "wolfram language",
+                                     "Wolfram",
+                                     "wolfram_language_evaluator",
+                                     "Wolfram",
+                                     "wolfram_language",
+                                     "Wolfram",
+                                     "wolframlanguage",
+                                     "Wolfram",
+                                     "wolfram",
+                                     "Wolfram",
+                                     "mathematica",
+                                     "Wolfram",
+                                     "wl",
+                                     "Wolfram",
+                                     "js",
+                                     "NodeJS",
+                                     "javascript",
+                                     "NodeJS",
+                                     "npm",
+                                     "NodeJS",
+                                     "node",
+                                     "NodeJS",
+                                     "bash",
+                                     "Shell",
+                                     "sh",
+                                     "Shell",
+                                     "java",
+                                     "Java",
+                                     "julia",
+                                     "Julia",
+                                     "jupyter",
+                                     "Jupyter",
+                                     "nodejs",
+                                     "NodeJS",
+                                     "octave",
+                                     "Octave",
+                                     "python",
+                                     "Python",
+                                     "r",
+                                     "R",
+                                     "ruby",
+                                     "Ruby",
+                                     "shell",
+                                     "Shell",
+                                     "sql-jdbc",
+                                     "SQL-JDBC",
+                                     "sql",
+                                     "SQL",
+                                     "sqlite",
+                                     "SQLite",
+                                     Blank[],
+                                     None
+                                    ],
+                                    Evaluator -> None
+                                   ],
+                                   BaselinePosition -> Baseline,
+                                   ImageSize -> Automatic
+                                  ],
+                                  ImageSize -> {24, 24},
+                                  ImageSizeAction -> "ShrinkToFit",
+                                  Alignment -> {Center, Center},
+                                  BaselinePosition -> Baseline
+                                 ],
+                                 StyleBox[
+                                  DynamicBox[
+                                   ToBoxes[
+                                    FEPrivate`FrontEndResource[
+                                     "ChatbookStrings",
+                                     "FormattingInsertContentAndEvaluateLabel"
+                                    ],
+                                    StandardForm
+                                   ]
+                                  ],
+                                  FontColor ->
+                                   LightDarkSwitched[GrayLevel[0.2], GrayLevel[0.9432]],
+                                  FontFamily -> "Source Sans Pro",
+                                  FontSize -> 12,
+                                  StripOnInput -> False
+                                 ]
+                                }
+                               },
+                               GridBoxAlignment -> {"Columns" -> {{Left}}, "Rows" -> {{Baseline}}},
+                               AutoDelete -> False,
+                               GridBoxItemSize -> {"Columns" -> {{Automatic}}, "Rows" -> {{Automatic}}},
+                               GridBoxSpacings -> {"Columns" -> {{0}}, "Rows" -> {{0}}},
+                               BaselinePosition -> {1, 2}
+                              ],
+                              "Grid"
+                             ],
+                             FrameStyle -> None,
+                             Background -> None,
+                             BaselinePosition -> Baseline,
+                             FrameMargins -> {{0, 4}, {0, 0}},
+                             RoundingRadius -> 2,
+                             StripOnInput -> False
+                            ],
+                           "Hover" ->
+                            FrameBox[
+                             TagBox[
+                              GridBox[
+                               {
+                                {
+                                 PaneBox[
+                                  PaneSelectorBox[
+                                   {
+                                    "Wolfram" ->
+                                     DynamicBox[
+                                      FEPrivate`FrontEndResource[
+                                       "ChatbookExpressions",
+                                       "WorkspaceCodeBlockInsertAndEvaluate"
+                                      ],
+                                      Evaluator -> None
+                                     ],
+                                    "Java" ->
+                                     DynamicBox[
+                                      FEPrivate`FrontEndResource[
+                                       "ChatbookExpressions",
+                                       "ExternalLanguageIconJava"
+                                      ],
+                                      Evaluator -> None
+                                     ],
+                                    "Julia" ->
+                                     DynamicBox[
+                                      FEPrivate`FrontEndResource[
+                                       "ChatbookExpressions",
+                                       "ExternalLanguageIconJulia"
+                                      ],
+                                      Evaluator -> None
+                                     ],
+                                    "Jupyter" ->
+                                     DynamicBox[
+                                      FEPrivate`FrontEndResource[
+                                       "ChatbookExpressions",
+                                       "ExternalLanguageIconJupyter"
+                                      ],
+                                      Evaluator -> None
+                                     ],
+                                    "NodeJS" ->
+                                     DynamicBox[
+                                      FEPrivate`FrontEndResource[
+                                       "ChatbookExpressions",
+                                       "ExternalLanguageIconNodeJS"
+                                      ],
+                                      Evaluator -> None
+                                     ],
+                                    "Octave" ->
+                                     DynamicBox[
+                                      FEPrivate`FrontEndResource[
+                                       "ChatbookExpressions",
+                                       "ExternalLanguageIconOctave"
+                                      ],
+                                      Evaluator -> None
+                                     ],
+                                    "Python" ->
+                                     DynamicBox[
+                                      FEPrivate`FrontEndResource[
+                                       "ChatbookExpressions",
+                                       "ExternalLanguageIconPython"
+                                      ],
+                                      Evaluator -> None
+                                     ],
+                                    "R" ->
+                                     DynamicBox[
+                                      FEPrivate`FrontEndResource[
+                                       "ChatbookExpressions",
+                                       "ExternalLanguageIconR"
+                                      ],
+                                      Evaluator -> None
+                                     ],
+                                    "Ruby" ->
+                                     DynamicBox[
+                                      FEPrivate`FrontEndResource[
+                                       "ChatbookExpressions",
+                                       "ExternalLanguageIconRuby"
+                                      ],
+                                      Evaluator -> None
+                                     ],
+                                    "Shell" ->
+                                     DynamicBox[
+                                      FEPrivate`FrontEndResource[
+                                       "ChatbookExpressions",
+                                       "ExternalLanguageIconShell"
+                                      ],
+                                      Evaluator -> None
+                                     ],
+                                    "SQL-JDBC" ->
+                                     DynamicBox[
+                                      FEPrivate`FrontEndResource[
+                                       "ChatbookExpressions",
+                                       "ExternalLanguageIconSQLJDBC"
+                                      ],
+                                      Evaluator -> None
+                                     ],
+                                    "SQL" ->
+                                     DynamicBox[
+                                      FEPrivate`FrontEndResource[
+                                       "ChatbookExpressions",
+                                       "ExternalLanguageIconSQL"
+                                      ],
+                                      Evaluator -> None
+                                     ],
+                                    "SQLite" ->
+                                     DynamicBox[
+                                      FEPrivate`FrontEndResource[
+                                       "ChatbookExpressions",
+                                       "ExternalLanguageIconSQLite"
+                                      ],
+                                      Evaluator -> None
+                                     ]
+                                   },
+                                   Dynamic[
+                                    FEPrivate`Switch[
+                                     FEPrivate`ToLowerCase[#2],
+                                     "wolfram language",
+                                     "Wolfram",
+                                     "wolfram_language_evaluator",
+                                     "Wolfram",
+                                     "wolfram_language",
+                                     "Wolfram",
+                                     "wolframlanguage",
+                                     "Wolfram",
+                                     "wolfram",
+                                     "Wolfram",
+                                     "mathematica",
+                                     "Wolfram",
+                                     "wl",
+                                     "Wolfram",
+                                     "js",
+                                     "NodeJS",
+                                     "javascript",
+                                     "NodeJS",
+                                     "npm",
+                                     "NodeJS",
+                                     "node",
+                                     "NodeJS",
+                                     "bash",
+                                     "Shell",
+                                     "sh",
+                                     "Shell",
+                                     "java",
+                                     "Java",
+                                     "julia",
+                                     "Julia",
+                                     "jupyter",
+                                     "Jupyter",
+                                     "nodejs",
+                                     "NodeJS",
+                                     "octave",
+                                     "Octave",
+                                     "python",
+                                     "Python",
+                                     "r",
+                                     "R",
+                                     "ruby",
+                                     "Ruby",
+                                     "shell",
+                                     "Shell",
+                                     "sql-jdbc",
+                                     "SQL-JDBC",
+                                     "sql",
+                                     "SQL",
+                                     "sqlite",
+                                     "SQLite",
+                                     Blank[],
+                                     None
+                                    ],
+                                    Evaluator -> None
+                                   ],
+                                   BaselinePosition -> Baseline,
+                                   ImageSize -> Automatic
+                                  ],
+                                  ImageSize -> {24, 24},
+                                  ImageSizeAction -> "ShrinkToFit",
+                                  Alignment -> {Center, Center},
+                                  BaselinePosition -> Baseline
+                                 ],
+                                 StyleBox[
+                                  DynamicBox[
+                                   ToBoxes[
+                                    FEPrivate`FrontEndResource[
+                                     "ChatbookStrings",
+                                     "FormattingInsertContentAndEvaluateLabel"
+                                    ],
+                                    StandardForm
+                                   ]
+                                  ],
+                                  FontColor ->
+                                   LightDarkSwitched[GrayLevel[0.2], GrayLevel[0.9432]],
+                                  FontFamily -> "Source Sans Pro",
+                                  FontSize -> 12,
+                                  StripOnInput -> False
+                                 ]
+                                }
+                               },
+                               GridBoxAlignment -> {"Columns" -> {{Left}}, "Rows" -> {{Baseline}}},
+                               AutoDelete -> False,
+                               GridBoxItemSize -> {"Columns" -> {{Automatic}}, "Rows" -> {{Automatic}}},
+                               GridBoxSpacings -> {"Columns" -> {{0}}, "Rows" -> {{0}}},
+                               BaselinePosition -> {1, 2}
+                              ],
+                              "Grid"
+                             ],
+                             FrameStyle ->
+                              LightDarkSwitched[
+                               RGBColor[0.694118, 0.835294, 0.909804],
+                               RGBColor[0.376471, 0.490196, 0.560784]
+                              ],
+                             Background ->
+                              LightDarkSwitched[GrayLevel[1], GrayLevel[0.098]],
+                             BaselinePosition -> Baseline,
+                             FrameMargins -> {{0, 4}, {0, 0}},
+                             RoundingRadius -> 2,
+                             StripOnInput -> False
+                            ],
+                           "Down" ->
+                            FrameBox[
+                             TagBox[
+                              GridBox[
+                               {
+                                {
+                                 PaneBox[
+                                  PaneSelectorBox[
+                                   {
+                                    "Wolfram" ->
+                                     DynamicBox[
+                                      FEPrivate`FrontEndResource[
+                                       "ChatbookExpressions",
+                                       "WorkspaceCodeBlockInsertAndEvaluate"
+                                      ],
+                                      Evaluator -> None
+                                     ],
+                                    "Java" ->
+                                     DynamicBox[
+                                      FEPrivate`FrontEndResource[
+                                       "ChatbookExpressions",
+                                       "ExternalLanguageIconJava"
+                                      ],
+                                      Evaluator -> None
+                                     ],
+                                    "Julia" ->
+                                     DynamicBox[
+                                      FEPrivate`FrontEndResource[
+                                       "ChatbookExpressions",
+                                       "ExternalLanguageIconJulia"
+                                      ],
+                                      Evaluator -> None
+                                     ],
+                                    "Jupyter" ->
+                                     DynamicBox[
+                                      FEPrivate`FrontEndResource[
+                                       "ChatbookExpressions",
+                                       "ExternalLanguageIconJupyter"
+                                      ],
+                                      Evaluator -> None
+                                     ],
+                                    "NodeJS" ->
+                                     DynamicBox[
+                                      FEPrivate`FrontEndResource[
+                                       "ChatbookExpressions",
+                                       "ExternalLanguageIconNodeJS"
+                                      ],
+                                      Evaluator -> None
+                                     ],
+                                    "Octave" ->
+                                     DynamicBox[
+                                      FEPrivate`FrontEndResource[
+                                       "ChatbookExpressions",
+                                       "ExternalLanguageIconOctave"
+                                      ],
+                                      Evaluator -> None
+                                     ],
+                                    "Python" ->
+                                     DynamicBox[
+                                      FEPrivate`FrontEndResource[
+                                       "ChatbookExpressions",
+                                       "ExternalLanguageIconPython"
+                                      ],
+                                      Evaluator -> None
+                                     ],
+                                    "R" ->
+                                     DynamicBox[
+                                      FEPrivate`FrontEndResource[
+                                       "ChatbookExpressions",
+                                       "ExternalLanguageIconR"
+                                      ],
+                                      Evaluator -> None
+                                     ],
+                                    "Ruby" ->
+                                     DynamicBox[
+                                      FEPrivate`FrontEndResource[
+                                       "ChatbookExpressions",
+                                       "ExternalLanguageIconRuby"
+                                      ],
+                                      Evaluator -> None
+                                     ],
+                                    "Shell" ->
+                                     DynamicBox[
+                                      FEPrivate`FrontEndResource[
+                                       "ChatbookExpressions",
+                                       "ExternalLanguageIconShell"
+                                      ],
+                                      Evaluator -> None
+                                     ],
+                                    "SQL-JDBC" ->
+                                     DynamicBox[
+                                      FEPrivate`FrontEndResource[
+                                       "ChatbookExpressions",
+                                       "ExternalLanguageIconSQLJDBC"
+                                      ],
+                                      Evaluator -> None
+                                     ],
+                                    "SQL" ->
+                                     DynamicBox[
+                                      FEPrivate`FrontEndResource[
+                                       "ChatbookExpressions",
+                                       "ExternalLanguageIconSQL"
+                                      ],
+                                      Evaluator -> None
+                                     ],
+                                    "SQLite" ->
+                                     DynamicBox[
+                                      FEPrivate`FrontEndResource[
+                                       "ChatbookExpressions",
+                                       "ExternalLanguageIconSQLite"
+                                      ],
+                                      Evaluator -> None
+                                     ]
+                                   },
+                                   Dynamic[
+                                    FEPrivate`Switch[
+                                     FEPrivate`ToLowerCase[#2],
+                                     "wolfram language",
+                                     "Wolfram",
+                                     "wolfram_language_evaluator",
+                                     "Wolfram",
+                                     "wolfram_language",
+                                     "Wolfram",
+                                     "wolframlanguage",
+                                     "Wolfram",
+                                     "wolfram",
+                                     "Wolfram",
+                                     "mathematica",
+                                     "Wolfram",
+                                     "wl",
+                                     "Wolfram",
+                                     "js",
+                                     "NodeJS",
+                                     "javascript",
+                                     "NodeJS",
+                                     "npm",
+                                     "NodeJS",
+                                     "node",
+                                     "NodeJS",
+                                     "bash",
+                                     "Shell",
+                                     "sh",
+                                     "Shell",
+                                     "java",
+                                     "Java",
+                                     "julia",
+                                     "Julia",
+                                     "jupyter",
+                                     "Jupyter",
+                                     "nodejs",
+                                     "NodeJS",
+                                     "octave",
+                                     "Octave",
+                                     "python",
+                                     "Python",
+                                     "r",
+                                     "R",
+                                     "ruby",
+                                     "Ruby",
+                                     "shell",
+                                     "Shell",
+                                     "sql-jdbc",
+                                     "SQL-JDBC",
+                                     "sql",
+                                     "SQL",
+                                     "sqlite",
+                                     "SQLite",
+                                     Blank[],
+                                     None
+                                    ],
+                                    Evaluator -> None
+                                   ],
+                                   BaselinePosition -> Baseline,
+                                   ImageSize -> Automatic
+                                  ],
+                                  ImageSize -> {24, 24},
+                                  ImageSizeAction -> "ShrinkToFit",
+                                  Alignment -> {Center, Center},
+                                  BaselinePosition -> Baseline
+                                 ],
+                                 StyleBox[
+                                  DynamicBox[
+                                   ToBoxes[
+                                    FEPrivate`FrontEndResource[
+                                     "ChatbookStrings",
+                                     "FormattingInsertContentAndEvaluateLabel"
+                                    ],
+                                    StandardForm
+                                   ]
+                                  ],
+                                  FontColor ->
+                                   LightDarkSwitched[GrayLevel[0.2], GrayLevel[0.9432]],
+                                  FontFamily -> "Source Sans Pro",
+                                  FontSize -> 12,
+                                  StripOnInput -> False
+                                 ]
+                                }
+                               },
+                               GridBoxAlignment -> {"Columns" -> {{Left}}, "Rows" -> {{Baseline}}},
+                               AutoDelete -> False,
+                               GridBoxItemSize -> {"Columns" -> {{Automatic}}, "Rows" -> {{Automatic}}},
+                               GridBoxSpacings -> {"Columns" -> {{0}}, "Rows" -> {{0}}},
+                               BaselinePosition -> {1, 2}
+                              ],
+                              "Grid"
+                             ],
+                             FrameStyle ->
+                              LightDarkSwitched[
+                               RGBColor[0.458824, 0.760784, 0.921569],
+                               RGBColor[0.4, 0.611765, 0.741176]
+                              ],
+                             Background ->
+                              LightDarkSwitched[
+                               RGBColor[0.831373, 0.941176, 1.0],
+                               RGBColor[0.219608, 0.313725, 0.380392]
+                              ],
+                             BaselinePosition -> Baseline,
+                             FrameMargins -> {{0, 4}, {0, 0}},
+                             RoundingRadius -> 2,
+                             StripOnInput -> False
+                            ]
+                          },
+                          Dynamic[
+                           Which[
+                            CurrentValue["MouseOver"] && Typeset`down$$,
+                            "Down",
+                            CurrentValue["MouseOver"],
+                            "Hover",
+                            True,
+                            "Default"
+                           ]
+                          ],
+                          BaselinePosition -> Baseline,
+                          ImageSize -> Automatic,
+                          FrameMargins -> 0
+                         ],
+                         EventHandlerTag[
+                          {
+                           "MouseDown" :> FEPrivate`Set[Typeset`down$$, True],
+                           "MouseUp" :> FEPrivate`Set[Typeset`down$$, False],
+                           PassEventsDown -> True,
+                           Method -> "Preemptive",
+                           PassEventsUp -> True
+                          }
+                         ]
+                        ],
+                        DynamicModuleValues :> { }
+                       ],
+                       MouseAppearanceTag["LinkHand"]
+                      ],
+                      FrameBox[
+                       StyleBox[
+                        DynamicBox[
+                         ToBoxes[
+                          FEPrivate`FrontEndResource[
+                           "ChatbookStrings",
+                           "FormattingInsertContentAndEvaluateTooltip"
+                          ],
+                          StandardForm
+                         ]
+                        ],
+                        "Text",
+                        FontColor ->
+                         LightDarkSwitched[GrayLevel[0.5373], GrayLevel[0.7111]],
+                        FontSize -> 12,
+                        FontWeight -> "Plain",
+                        FontTracking -> "Plain",
+                        StripOnInput -> False
+                       ],
+                       Background ->
+                        LightDarkSwitched[GrayLevel[0.98], GrayLevel[0.1922]],
+                       FrameStyle ->
+                        LightDarkSwitched[GrayLevel[0.898], GrayLevel[0.364]],
+                       FrameMargins -> 8,
+                       StripOnInput -> False
+                      ],
+                      TooltipDelay -> 0.15,
+                      TooltipStyle -> {Background -> None, CellFrame -> 0}
+                     ],
+                     ButtonFunction :>
+                      (Quiet[Needs["Wolfram`Chatbook`" -> None]];
+                      Symbol["Wolfram`Chatbook`ChatbookAction"][
+                       "CodeBlockButton",
+                       "Evaluate",
+                       EvaluationCell[]
+                      ]),
+                     Appearance ->
+                      Dynamic[
+                       FEPrivate`FrontEndResource[
+                        "FEExpressions",
+                        "SuppressMouseDownNinePatchAppearance"
+                       ]
+                      ],
+                     BaselinePosition -> Baseline,
+                     Evaluator -> Automatic,
+                     Method -> "Preemptive"
+                    ]
+                  },
+                  Dynamic[
+                   FEPrivate`Switch[
+                    FEPrivate`Switch[
+                     FEPrivate`ToLowerCase[#2],
+                     "wolfram language",
+                     "Wolfram",
+                     "wolfram_language_evaluator",
+                     "Wolfram",
+                     "wolfram_language",
+                     "Wolfram",
+                     "wolframlanguage",
+                     "Wolfram",
+                     "wolfram",
+                     "Wolfram",
+                     "mathematica",
+                     "Wolfram",
+                     "wl",
+                     "Wolfram",
+                     "js",
+                     "NodeJS",
+                     "javascript",
+                     "NodeJS",
+                     "npm",
+                     "NodeJS",
+                     "node",
+                     "NodeJS",
+                     "bash",
+                     "Shell",
+                     "sh",
+                     "Shell",
+                     "java",
+                     "Java",
+                     "julia",
+                     "Julia",
+                     "jupyter",
+                     "Jupyter",
+                     "nodejs",
+                     "NodeJS",
+                     "octave",
+                     "Octave",
+                     "python",
+                     "Python",
+                     "r",
+                     "R",
+                     "ruby",
+                     "Ruby",
+                     "shell",
+                     "Shell",
+                     "sql-jdbc",
+                     "SQL-JDBC",
+                     "sql",
+                     "SQL",
+                     "sqlite",
+                     "SQLite",
+                     Blank[],
+                     None
+                    ],
+                    "Wolfram",
+                    "Wolfram",
+                    None,
+                    None,
+                    Blank[],
+                    "External"
+                   ],
+                   Evaluator -> None
+                  ],
+                  BaselinePosition -> Baseline,
+                  ImageSize -> Automatic
+                 ],
+                 ButtonBox[
+                  TooltipBox[
+                   TagBox[
+                    DynamicModuleBox[
+                     {Typeset`down$$ = False},
+                     TagBox[
+                      PaneSelectorBox[
+                       {
+                        "Default" ->
+                         FrameBox[
+                          TagBox[
+                           GridBox[
+                            {
+                             {
+                              PaneBox[
+                               DynamicBox[
+                                FEPrivate`FrontEndResource[
+                                 "ChatbookExpressions",
+                                 "AssistantCopyBelow"
+                                ]
+                               ],
+                               ImageSize -> {24, 24},
+                               ImageSizeAction -> "ShrinkToFit",
+                               Alignment -> {Center, Center},
+                               BaselinePosition -> Baseline
+                              ],
+                              StyleBox[
+                               DynamicBox[
+                                ToBoxes[
+                                 FEPrivate`FrontEndResource[
+                                  "ChatbookStrings",
+                                  "FormattingInsertContentLabel"
+                                 ],
+                                 StandardForm
+                                ]
+                               ],
+                               FontColor ->
+                                LightDarkSwitched[GrayLevel[0.2], GrayLevel[0.9432]],
+                               FontFamily -> "Source Sans Pro",
+                               FontSize -> 12,
+                               StripOnInput -> False
+                              ]
+                             }
+                            },
+                            GridBoxAlignment -> {"Columns" -> {{Left}}, "Rows" -> {{Baseline}}},
+                            AutoDelete -> False,
+                            GridBoxItemSize -> {"Columns" -> {{Automatic}}, "Rows" -> {{Automatic}}},
+                            GridBoxSpacings -> {"Columns" -> {{0}}, "Rows" -> {{0}}},
+                            BaselinePosition -> {1, 2}
+                           ],
+                           "Grid"
+                          ],
+                          FrameStyle -> None,
+                          Background -> None,
+                          BaselinePosition -> Baseline,
+                          FrameMargins -> {{0, 4}, {0, 0}},
+                          RoundingRadius -> 2,
+                          StripOnInput -> False
+                         ],
+                        "Hover" ->
+                         FrameBox[
+                          TagBox[
+                           GridBox[
+                            {
+                             {
+                              PaneBox[
+                               DynamicBox[
+                                FEPrivate`FrontEndResource[
+                                 "ChatbookExpressions",
+                                 "AssistantCopyBelow"
+                                ]
+                               ],
+                               ImageSize -> {24, 24},
+                               ImageSizeAction -> "ShrinkToFit",
+                               Alignment -> {Center, Center},
+                               BaselinePosition -> Baseline
+                              ],
+                              StyleBox[
+                               DynamicBox[
+                                ToBoxes[
+                                 FEPrivate`FrontEndResource[
+                                  "ChatbookStrings",
+                                  "FormattingInsertContentLabel"
+                                 ],
+                                 StandardForm
+                                ]
+                               ],
+                               FontColor ->
+                                LightDarkSwitched[GrayLevel[0.2], GrayLevel[0.9432]],
+                               FontFamily -> "Source Sans Pro",
+                               FontSize -> 12,
+                               StripOnInput -> False
+                              ]
+                             }
+                            },
+                            GridBoxAlignment -> {"Columns" -> {{Left}}, "Rows" -> {{Baseline}}},
+                            AutoDelete -> False,
+                            GridBoxItemSize -> {"Columns" -> {{Automatic}}, "Rows" -> {{Automatic}}},
+                            GridBoxSpacings -> {"Columns" -> {{0}}, "Rows" -> {{0}}},
+                            BaselinePosition -> {1, 2}
+                           ],
+                           "Grid"
+                          ],
+                          FrameStyle ->
+                           LightDarkSwitched[
+                            RGBColor[0.694118, 0.835294, 0.909804],
+                            RGBColor[0.376471, 0.490196, 0.560784]
+                           ],
+                          Background ->
+                           LightDarkSwitched[GrayLevel[1], GrayLevel[0.098]],
+                          BaselinePosition -> Baseline,
+                          FrameMargins -> {{0, 4}, {0, 0}},
+                          RoundingRadius -> 2,
+                          StripOnInput -> False
+                         ],
+                        "Down" ->
+                         FrameBox[
+                          TagBox[
+                           GridBox[
+                            {
+                             {
+                              PaneBox[
+                               DynamicBox[
+                                FEPrivate`FrontEndResource[
+                                 "ChatbookExpressions",
+                                 "AssistantCopyBelow"
+                                ]
+                               ],
+                               ImageSize -> {24, 24},
+                               ImageSizeAction -> "ShrinkToFit",
+                               Alignment -> {Center, Center},
+                               BaselinePosition -> Baseline
+                              ],
+                              StyleBox[
+                               DynamicBox[
+                                ToBoxes[
+                                 FEPrivate`FrontEndResource[
+                                  "ChatbookStrings",
+                                  "FormattingInsertContentLabel"
+                                 ],
+                                 StandardForm
+                                ]
+                               ],
+                               FontColor ->
+                                LightDarkSwitched[GrayLevel[0.2], GrayLevel[0.9432]],
+                               FontFamily -> "Source Sans Pro",
+                               FontSize -> 12,
+                               StripOnInput -> False
+                              ]
+                             }
+                            },
+                            GridBoxAlignment -> {"Columns" -> {{Left}}, "Rows" -> {{Baseline}}},
+                            AutoDelete -> False,
+                            GridBoxItemSize -> {"Columns" -> {{Automatic}}, "Rows" -> {{Automatic}}},
+                            GridBoxSpacings -> {"Columns" -> {{0}}, "Rows" -> {{0}}},
+                            BaselinePosition -> {1, 2}
+                           ],
+                           "Grid"
+                          ],
+                          FrameStyle ->
+                           LightDarkSwitched[
+                            RGBColor[0.458824, 0.760784, 0.921569],
+                            RGBColor[0.4, 0.611765, 0.741176]
+                           ],
+                          Background ->
+                           LightDarkSwitched[
+                            RGBColor[0.831373, 0.941176, 1.0],
+                            RGBColor[0.219608, 0.313725, 0.380392]
+                           ],
+                          BaselinePosition -> Baseline,
+                          FrameMargins -> {{0, 4}, {0, 0}},
+                          RoundingRadius -> 2,
+                          StripOnInput -> False
+                         ]
+                       },
+                       Dynamic[
+                        Which[
+                         CurrentValue["MouseOver"] && Typeset`down$$,
+                         "Down",
+                         CurrentValue["MouseOver"],
+                         "Hover",
+                         True,
+                         "Default"
+                        ]
+                       ],
+                       BaselinePosition -> Baseline,
+                       ImageSize -> Automatic,
+                       FrameMargins -> 0
+                      ],
+                      EventHandlerTag[
+                       {
+                        "MouseDown" :> FEPrivate`Set[Typeset`down$$, True],
+                        "MouseUp" :> FEPrivate`Set[Typeset`down$$, False],
+                        PassEventsDown -> True,
+                        Method -> "Preemptive",
+                        PassEventsUp -> True
+                       }
+                      ]
+                     ],
+                     DynamicModuleValues :> { }
+                    ],
+                    MouseAppearanceTag["LinkHand"]
+                   ],
+                   FrameBox[
+                    StyleBox[
+                     DynamicBox[
+                      ToBoxes[
+                       FEPrivate`FrontEndResource[
+                        "ChatbookStrings",
+                        "FormattingInsertContentTooltip"
+                       ],
+                       StandardForm
+                      ]
+                     ],
+                     "Text",
+                     FontColor ->
+                      LightDarkSwitched[GrayLevel[0.5373], GrayLevel[0.7111]],
+                     FontSize -> 12,
+                     FontWeight -> "Plain",
+                     FontTracking -> "Plain",
+                     StripOnInput -> False
+                    ],
+                    Background ->
+                     LightDarkSwitched[GrayLevel[0.98], GrayLevel[0.1922]],
+                    FrameStyle ->
+                     LightDarkSwitched[GrayLevel[0.898], GrayLevel[0.364]],
+                    FrameMargins -> 8,
+                    StripOnInput -> False
+                   ],
+                   TooltipDelay -> 0.15,
+                   TooltipStyle -> {Background -> None, CellFrame -> 0}
+                  ],
+                  ButtonFunction :>
+                   (Quiet[Needs["Wolfram`Chatbook`" -> None]];
+                   Symbol["Wolfram`Chatbook`ChatbookAction"][
+                    "CodeBlockButton",
+                    "Insert",
+                    EvaluationCell[]
+                   ]),
+                  Appearance ->
+                   Dynamic[
+                    FEPrivate`FrontEndResource[
+                     "FEExpressions",
+                     "SuppressMouseDownNinePatchAppearance"
+                    ]
+                   ],
+                  BaselinePosition -> Baseline,
+                  Evaluator -> Automatic,
+                  Method -> "Preemptive"
+                 ],
+                 ButtonBox[
+                  TooltipBox[
+                   TagBox[
+                    DynamicModuleBox[
+                     {Typeset`down$$ = False},
+                     TagBox[
+                      PaneSelectorBox[
+                       {
+                        "Default" ->
+                         FrameBox[
+                          TagBox[
+                           GridBox[
+                            {
+                             {
+                              PaneBox[
+                               DynamicBox[
+                                FEPrivate`FrontEndResource[
+                                 "ChatbookExpressions",
+                                 "AssistantCopyClipboard"
+                                ]
+                               ],
+                               ImageSize -> {24, 24},
+                               ImageSizeAction -> "ShrinkToFit",
+                               Alignment -> {Center, Center},
+                               BaselinePosition -> Baseline
+                              ],
+                              StyleBox[
+                               DynamicBox[
+                                ToBoxes[
+                                 FEPrivate`FrontEndResource[
+                                  "ChatbookStrings",
+                                  "FormattingCopyToClipboardLabel"
+                                 ],
+                                 StandardForm
+                                ]
+                               ],
+                               FontColor ->
+                                LightDarkSwitched[GrayLevel[0.2], GrayLevel[0.9432]],
+                               FontFamily -> "Source Sans Pro",
+                               FontSize -> 12,
+                               StripOnInput -> False
+                              ]
+                             }
+                            },
+                            GridBoxAlignment -> {"Columns" -> {{Left}}, "Rows" -> {{Baseline}}},
+                            AutoDelete -> False,
+                            GridBoxItemSize -> {"Columns" -> {{Automatic}}, "Rows" -> {{Automatic}}},
+                            GridBoxSpacings -> {"Columns" -> {{0}}, "Rows" -> {{0}}},
+                            BaselinePosition -> {1, 2}
+                           ],
+                           "Grid"
+                          ],
+                          FrameStyle -> None,
+                          Background -> None,
+                          BaselinePosition -> Baseline,
+                          FrameMargins -> {{0, 4}, {0, 0}},
+                          RoundingRadius -> 2,
+                          StripOnInput -> False
+                         ],
+                        "Hover" ->
+                         FrameBox[
+                          TagBox[
+                           GridBox[
+                            {
+                             {
+                              PaneBox[
+                               DynamicBox[
+                                FEPrivate`FrontEndResource[
+                                 "ChatbookExpressions",
+                                 "AssistantCopyClipboard"
+                                ]
+                               ],
+                               ImageSize -> {24, 24},
+                               ImageSizeAction -> "ShrinkToFit",
+                               Alignment -> {Center, Center},
+                               BaselinePosition -> Baseline
+                              ],
+                              StyleBox[
+                               DynamicBox[
+                                ToBoxes[
+                                 FEPrivate`FrontEndResource[
+                                  "ChatbookStrings",
+                                  "FormattingCopyToClipboardLabel"
+                                 ],
+                                 StandardForm
+                                ]
+                               ],
+                               FontColor ->
+                                LightDarkSwitched[GrayLevel[0.2], GrayLevel[0.9432]],
+                               FontFamily -> "Source Sans Pro",
+                               FontSize -> 12,
+                               StripOnInput -> False
+                              ]
+                             }
+                            },
+                            GridBoxAlignment -> {"Columns" -> {{Left}}, "Rows" -> {{Baseline}}},
+                            AutoDelete -> False,
+                            GridBoxItemSize -> {"Columns" -> {{Automatic}}, "Rows" -> {{Automatic}}},
+                            GridBoxSpacings -> {"Columns" -> {{0}}, "Rows" -> {{0}}},
+                            BaselinePosition -> {1, 2}
+                           ],
+                           "Grid"
+                          ],
+                          FrameStyle ->
+                           LightDarkSwitched[
+                            RGBColor[0.694118, 0.835294, 0.909804],
+                            RGBColor[0.376471, 0.490196, 0.560784]
+                           ],
+                          Background ->
+                           LightDarkSwitched[GrayLevel[1], GrayLevel[0.098]],
+                          BaselinePosition -> Baseline,
+                          FrameMargins -> {{0, 4}, {0, 0}},
+                          RoundingRadius -> 2,
+                          StripOnInput -> False
+                         ],
+                        "Down" ->
+                         FrameBox[
+                          TagBox[
+                           GridBox[
+                            {
+                             {
+                              PaneBox[
+                               DynamicBox[
+                                FEPrivate`FrontEndResource[
+                                 "ChatbookExpressions",
+                                 "AssistantCopyClipboard"
+                                ]
+                               ],
+                               ImageSize -> {24, 24},
+                               ImageSizeAction -> "ShrinkToFit",
+                               Alignment -> {Center, Center},
+                               BaselinePosition -> Baseline
+                              ],
+                              StyleBox[
+                               DynamicBox[
+                                ToBoxes[
+                                 FEPrivate`FrontEndResource[
+                                  "ChatbookStrings",
+                                  "FormattingCopyToClipboardLabel"
+                                 ],
+                                 StandardForm
+                                ]
+                               ],
+                               FontColor ->
+                                LightDarkSwitched[GrayLevel[0.2], GrayLevel[0.9432]],
+                               FontFamily -> "Source Sans Pro",
+                               FontSize -> 12,
+                               StripOnInput -> False
+                              ]
+                             }
+                            },
+                            GridBoxAlignment -> {"Columns" -> {{Left}}, "Rows" -> {{Baseline}}},
+                            AutoDelete -> False,
+                            GridBoxItemSize -> {"Columns" -> {{Automatic}}, "Rows" -> {{Automatic}}},
+                            GridBoxSpacings -> {"Columns" -> {{0}}, "Rows" -> {{0}}},
+                            BaselinePosition -> {1, 2}
+                           ],
+                           "Grid"
+                          ],
+                          FrameStyle ->
+                           LightDarkSwitched[
+                            RGBColor[0.458824, 0.760784, 0.921569],
+                            RGBColor[0.4, 0.611765, 0.741176]
+                           ],
+                          Background ->
+                           LightDarkSwitched[
+                            RGBColor[0.831373, 0.941176, 1.0],
+                            RGBColor[0.219608, 0.313725, 0.380392]
+                           ],
+                          BaselinePosition -> Baseline,
+                          FrameMargins -> {{0, 4}, {0, 0}},
+                          RoundingRadius -> 2,
+                          StripOnInput -> False
+                         ]
+                       },
+                       Dynamic[
+                        Which[
+                         CurrentValue["MouseOver"] && Typeset`down$$,
+                         "Down",
+                         CurrentValue["MouseOver"],
+                         "Hover",
+                         True,
+                         "Default"
+                        ]
+                       ],
+                       BaselinePosition -> Baseline,
+                       ImageSize -> Automatic,
+                       FrameMargins -> 0
+                      ],
+                      EventHandlerTag[
+                       {
+                        "MouseDown" :> FEPrivate`Set[Typeset`down$$, True],
+                        "MouseUp" :> FEPrivate`Set[Typeset`down$$, False],
+                        PassEventsDown -> True,
+                        Method -> "Preemptive",
+                        PassEventsUp -> True
+                       }
+                      ]
+                     ],
+                     DynamicModuleValues :> { }
+                    ],
+                    MouseAppearanceTag["LinkHand"]
+                   ],
+                   FrameBox[
+                    StyleBox[
+                     DynamicBox[
+                      ToBoxes[
+                       FEPrivate`FrontEndResource[
+                        "ChatbookStrings",
+                        "FormattingCopyToClipboardTooltip"
+                       ],
+                       StandardForm
+                      ]
+                     ],
+                     "Text",
+                     FontColor ->
+                      LightDarkSwitched[GrayLevel[0.5373], GrayLevel[0.7111]],
+                     FontSize -> 12,
+                     FontWeight -> "Plain",
+                     FontTracking -> "Plain",
+                     StripOnInput -> False
+                    ],
+                    Background ->
+                     LightDarkSwitched[GrayLevel[0.98], GrayLevel[0.1922]],
+                    FrameStyle ->
+                     LightDarkSwitched[GrayLevel[0.898], GrayLevel[0.364]],
+                    FrameMargins -> 8,
+                    StripOnInput -> False
+                   ],
+                   TooltipDelay -> 0.15,
+                   TooltipStyle -> {Background -> None, CellFrame -> 0}
+                  ],
+                  ButtonFunction :>
+                   (Quiet[Needs["Wolfram`Chatbook`" -> None]];
+                   Symbol["Wolfram`Chatbook`ChatbookAction"][
+                    "CodeBlockButton",
+                    "Copy",
+                    EvaluationCell[]
+                   ]),
+                  Appearance ->
+                   Dynamic[
+                    FEPrivate`FrontEndResource[
+                     "FEExpressions",
+                     "SuppressMouseDownNinePatchAppearance"
+                    ]
+                   ],
+                  BaselinePosition -> Baseline,
+                  Evaluator -> Automatic,
+                  Method -> "Preemptive"
+                 ]
+                }
+               },
+               GridBoxAlignment -> {"Rows" -> {{Top}}},
+               AutoDelete -> False,
+               GridBoxItemSize -> {"Columns" -> {{Automatic}}, "Rows" -> {{Automatic}}},
+               GridBoxSpacings -> {"Columns" -> {{0.2}}}
+              ],
+              "Grid"
+             ]
+           },
+           Dynamic[
+            FEPrivate`MemberQ[
+             {"text", "plaintext"},
+             FEPrivate`ToLowerCase[#2]
+            ],
+            Evaluator -> None
+           ],
+           ImageSize -> Automatic
+          ],
+          Background ->
+           LightDarkSwitched[
+            RGBColor[0.988235, 0.992157, 1.0],
+            RGBColor[0.137255, 0.164706, 0.196078]
+           ],
+          FrameMargins -> {{7, 2}, {2, 2}},
+          FrameStyle ->
+           Directive[
+            AbsoluteThickness[1],
+            LightDarkSwitched[GrayLevel[0.9294], GrayLevel[0.3232]]
+           ],
+          ImageMargins -> {{0, 0}, {8, -1}},
+          ImageSize -> {Full, Automatic}
+         ]
+        }
+       },
+       DefaultBaseStyle -> "Column",
+       GridBoxAlignment -> {"Columns" -> {{Left}}},
+       GridBoxItemSize -> {"Columns" -> {{Automatic}}, "Rows" -> {{Automatic}}},
+       GridBoxSpacings -> {"Columns" -> {{0}}, "Rows" -> {{0}}}
+      ]
+     ])
+   }
+  ],
+  Cell[
+   StyleData["ChatCodeBlockTemplateCloud"],
    TemplateBoxOptions -> {
     DisplayFunction ->
      (Function[
@@ -4790,9 +6938,1355 @@ Notebook[
         },
         {
          FrameBox[
-          DynamicBox[
-           ToBoxes[Wolfram`Chatbook`Common`floatingButtonGrid[#1, #2]],
-           SingleEvaluation -> True
+          PaneSelectorBox[
+           {
+            True ->
+             TagBox[
+              GridBox[
+               {
+                {
+                 ButtonBox[
+                  TooltipBox[
+                   TagBox[
+                    DynamicModuleBox[
+                     {Typeset`down$$ = False},
+                     TagBox[
+                      PaneSelectorBox[
+                       {
+                        "Default" ->
+                         FrameBox[
+                          TagBox[
+                           GridBox[
+                            {
+                             {
+                              PaneBox[
+                               DynamicBox[
+                                FEPrivate`FrontEndResource[
+                                 "ChatbookExpressions",
+                                 "WorkspaceCodeBlockCopy"
+                                ]
+                               ],
+                               ImageSize -> {24, 24},
+                               ImageSizeAction -> "ShrinkToFit",
+                               Alignment -> {Center, Center},
+                               BaselinePosition -> Baseline
+                              ],
+                              StyleBox[
+                               DynamicBox[
+                                ToBoxes[
+                                 FEPrivate`FrontEndResource[
+                                  "ChatbookStrings",
+                                  "FormattingCopyToClipboardLabel"
+                                 ],
+                                 StandardForm
+                                ]
+                               ],
+                               FontColor ->
+                                LightDarkSwitched[GrayLevel[0.2], GrayLevel[0.9432]],
+                               FontFamily -> "Source Sans Pro",
+                               FontSize -> 12,
+                               StripOnInput -> False
+                              ]
+                             }
+                            },
+                            GridBoxAlignment -> {"Columns" -> {{Left}}, "Rows" -> {{Baseline}}},
+                            AutoDelete -> False,
+                            GridBoxItemSize -> {"Columns" -> {{Automatic}}, "Rows" -> {{Automatic}}},
+                            GridBoxSpacings -> {"Columns" -> {{0}}, "Rows" -> {{0}}},
+                            BaselinePosition -> {1, 2}
+                           ],
+                           "Grid"
+                          ],
+                          FrameStyle -> None,
+                          Background -> None,
+                          BaselinePosition -> Baseline,
+                          FrameMargins -> {{0, 4}, {0, 0}},
+                          RoundingRadius -> 2,
+                          StripOnInput -> False
+                         ],
+                        "Hover" ->
+                         FrameBox[
+                          TagBox[
+                           GridBox[
+                            {
+                             {
+                              PaneBox[
+                               DynamicBox[
+                                FEPrivate`FrontEndResource[
+                                 "ChatbookExpressions",
+                                 "WorkspaceCodeBlockCopy"
+                                ]
+                               ],
+                               ImageSize -> {24, 24},
+                               ImageSizeAction -> "ShrinkToFit",
+                               Alignment -> {Center, Center},
+                               BaselinePosition -> Baseline
+                              ],
+                              StyleBox[
+                               DynamicBox[
+                                ToBoxes[
+                                 FEPrivate`FrontEndResource[
+                                  "ChatbookStrings",
+                                  "FormattingCopyToClipboardLabel"
+                                 ],
+                                 StandardForm
+                                ]
+                               ],
+                               FontColor ->
+                                LightDarkSwitched[GrayLevel[0.2], GrayLevel[0.9432]],
+                               FontFamily -> "Source Sans Pro",
+                               FontSize -> 12,
+                               StripOnInput -> False
+                              ]
+                             }
+                            },
+                            GridBoxAlignment -> {"Columns" -> {{Left}}, "Rows" -> {{Baseline}}},
+                            AutoDelete -> False,
+                            GridBoxItemSize -> {"Columns" -> {{Automatic}}, "Rows" -> {{Automatic}}},
+                            GridBoxSpacings -> {"Columns" -> {{0}}, "Rows" -> {{0}}},
+                            BaselinePosition -> {1, 2}
+                           ],
+                           "Grid"
+                          ],
+                          FrameStyle ->
+                           LightDarkSwitched[
+                            RGBColor[0.694118, 0.835294, 0.909804],
+                            RGBColor[0.376471, 0.490196, 0.560784]
+                           ],
+                          Background ->
+                           LightDarkSwitched[GrayLevel[1], GrayLevel[0.098]],
+                          BaselinePosition -> Baseline,
+                          FrameMargins -> {{0, 4}, {0, 0}},
+                          RoundingRadius -> 2,
+                          StripOnInput -> False
+                         ],
+                        "Down" ->
+                         FrameBox[
+                          TagBox[
+                           GridBox[
+                            {
+                             {
+                              PaneBox[
+                               DynamicBox[
+                                FEPrivate`FrontEndResource[
+                                 "ChatbookExpressions",
+                                 "WorkspaceCodeBlockCopy"
+                                ]
+                               ],
+                               ImageSize -> {24, 24},
+                               ImageSizeAction -> "ShrinkToFit",
+                               Alignment -> {Center, Center},
+                               BaselinePosition -> Baseline
+                              ],
+                              StyleBox[
+                               DynamicBox[
+                                ToBoxes[
+                                 FEPrivate`FrontEndResource[
+                                  "ChatbookStrings",
+                                  "FormattingCopyToClipboardLabel"
+                                 ],
+                                 StandardForm
+                                ]
+                               ],
+                               FontColor ->
+                                LightDarkSwitched[GrayLevel[0.2], GrayLevel[0.9432]],
+                               FontFamily -> "Source Sans Pro",
+                               FontSize -> 12,
+                               StripOnInput -> False
+                              ]
+                             }
+                            },
+                            GridBoxAlignment -> {"Columns" -> {{Left}}, "Rows" -> {{Baseline}}},
+                            AutoDelete -> False,
+                            GridBoxItemSize -> {"Columns" -> {{Automatic}}, "Rows" -> {{Automatic}}},
+                            GridBoxSpacings -> {"Columns" -> {{0}}, "Rows" -> {{0}}},
+                            BaselinePosition -> {1, 2}
+                           ],
+                           "Grid"
+                          ],
+                          FrameStyle ->
+                           LightDarkSwitched[
+                            RGBColor[0.458824, 0.760784, 0.921569],
+                            RGBColor[0.4, 0.611765, 0.741176]
+                           ],
+                          Background ->
+                           LightDarkSwitched[
+                            RGBColor[0.831373, 0.941176, 1.0],
+                            RGBColor[0.219608, 0.313725, 0.380392]
+                           ],
+                          BaselinePosition -> Baseline,
+                          FrameMargins -> {{0, 4}, {0, 0}},
+                          RoundingRadius -> 2,
+                          StripOnInput -> False
+                         ]
+                       },
+                       Dynamic[
+                        Which[
+                         CurrentValue["MouseOver"] && Typeset`down$$,
+                         "Down",
+                         CurrentValue["MouseOver"],
+                         "Hover",
+                         True,
+                         "Default"
+                        ]
+                       ],
+                       BaselinePosition -> Baseline,
+                       ImageSize -> Automatic,
+                       FrameMargins -> 0
+                      ],
+                      EventHandlerTag[
+                       {
+                        "MouseDown" :> FEPrivate`Set[Typeset`down$$, True],
+                        "MouseUp" :> FEPrivate`Set[Typeset`down$$, False],
+                        PassEventsDown -> True,
+                        Method -> "Preemptive",
+                        PassEventsUp -> True
+                       }
+                      ]
+                     ],
+                     DynamicModuleValues :> { }
+                    ],
+                    MouseAppearanceTag["LinkHand"]
+                   ],
+                   FrameBox[
+                    StyleBox[
+                     DynamicBox[
+                      ToBoxes[
+                       FEPrivate`FrontEndResource[
+                        "ChatbookStrings",
+                        "FormattingCopyToClipboardTooltip"
+                       ],
+                       StandardForm
+                      ]
+                     ],
+                     "Text",
+                     FontColor ->
+                      LightDarkSwitched[GrayLevel[0.5373], GrayLevel[0.7111]],
+                     FontSize -> 12,
+                     FontWeight -> "Plain",
+                     FontTracking -> "Plain",
+                     StripOnInput -> False
+                    ],
+                    Background ->
+                     LightDarkSwitched[GrayLevel[0.98], GrayLevel[0.1922]],
+                    FrameStyle ->
+                     LightDarkSwitched[GrayLevel[0.898], GrayLevel[0.364]],
+                    FrameMargins -> 8,
+                    StripOnInput -> False
+                   ],
+                   TooltipDelay -> 0.15,
+                   TooltipStyle -> {Background -> None, CellFrame -> 0}
+                  ],
+                  ButtonFunction :>
+                   (Quiet[Needs["Wolfram`Chatbook`" -> None]];
+                   Symbol["Wolfram`Chatbook`ChatbookAction"][
+                    "CodeBlockButton",
+                    "Copy",
+                    EvaluationCell[]
+                   ]),
+                  Appearance ->
+                   Dynamic[
+                    FEPrivate`FrontEndResource[
+                     "FEExpressions",
+                     "SuppressMouseDownNinePatchAppearance"
+                    ]
+                   ],
+                  BaselinePosition -> Baseline,
+                  Evaluator -> Automatic,
+                  Method -> "Preemptive"
+                 ]
+                }
+               },
+               GridBoxAlignment -> {"Rows" -> {{Top}}},
+               AutoDelete -> False,
+               GridBoxItemSize -> {"Columns" -> {{Automatic}}, "Rows" -> {{Automatic}}},
+               GridBoxSpacings -> {"Columns" -> {{0.2}}}
+              ],
+              "Grid"
+             ],
+            False ->
+             TagBox[
+              GridBox[
+               {
+                {
+                 ButtonBox[
+                  TooltipBox[
+                   TagBox[
+                    DynamicModuleBox[
+                     {Typeset`down$$ = False},
+                     TagBox[
+                      PaneSelectorBox[
+                       {
+                        "Default" ->
+                         FrameBox[
+                          TagBox[
+                           GridBox[
+                            {
+                             {
+                              PaneBox[
+                               DynamicBox[
+                                FEPrivate`FrontEndResource[
+                                 "ChatbookExpressions",
+                                 "WorkspaceCodeBlockCopy"
+                                ]
+                               ],
+                               ImageSize -> {24, 24},
+                               ImageSizeAction -> "ShrinkToFit",
+                               Alignment -> {Center, Center},
+                               BaselinePosition -> Baseline
+                              ],
+                              StyleBox[
+                               DynamicBox[
+                                ToBoxes[
+                                 FEPrivate`FrontEndResource[
+                                  "ChatbookStrings",
+                                  "FormattingCopyToClipboardLabel"
+                                 ],
+                                 StandardForm
+                                ]
+                               ],
+                               FontColor ->
+                                LightDarkSwitched[GrayLevel[0.2], GrayLevel[0.9432]],
+                               FontFamily -> "Source Sans Pro",
+                               FontSize -> 12,
+                               StripOnInput -> False
+                              ]
+                             }
+                            },
+                            GridBoxAlignment -> {"Columns" -> {{Left}}, "Rows" -> {{Baseline}}},
+                            AutoDelete -> False,
+                            GridBoxItemSize -> {"Columns" -> {{Automatic}}, "Rows" -> {{Automatic}}},
+                            GridBoxSpacings -> {"Columns" -> {{0}}, "Rows" -> {{0}}},
+                            BaselinePosition -> {1, 2}
+                           ],
+                           "Grid"
+                          ],
+                          FrameStyle -> None,
+                          Background -> None,
+                          BaselinePosition -> Baseline,
+                          FrameMargins -> {{0, 4}, {0, 0}},
+                          RoundingRadius -> 2,
+                          StripOnInput -> False
+                         ],
+                        "Hover" ->
+                         FrameBox[
+                          TagBox[
+                           GridBox[
+                            {
+                             {
+                              PaneBox[
+                               DynamicBox[
+                                FEPrivate`FrontEndResource[
+                                 "ChatbookExpressions",
+                                 "WorkspaceCodeBlockCopy"
+                                ]
+                               ],
+                               ImageSize -> {24, 24},
+                               ImageSizeAction -> "ShrinkToFit",
+                               Alignment -> {Center, Center},
+                               BaselinePosition -> Baseline
+                              ],
+                              StyleBox[
+                               DynamicBox[
+                                ToBoxes[
+                                 FEPrivate`FrontEndResource[
+                                  "ChatbookStrings",
+                                  "FormattingCopyToClipboardLabel"
+                                 ],
+                                 StandardForm
+                                ]
+                               ],
+                               FontColor ->
+                                LightDarkSwitched[GrayLevel[0.2], GrayLevel[0.9432]],
+                               FontFamily -> "Source Sans Pro",
+                               FontSize -> 12,
+                               StripOnInput -> False
+                              ]
+                             }
+                            },
+                            GridBoxAlignment -> {"Columns" -> {{Left}}, "Rows" -> {{Baseline}}},
+                            AutoDelete -> False,
+                            GridBoxItemSize -> {"Columns" -> {{Automatic}}, "Rows" -> {{Automatic}}},
+                            GridBoxSpacings -> {"Columns" -> {{0}}, "Rows" -> {{0}}},
+                            BaselinePosition -> {1, 2}
+                           ],
+                           "Grid"
+                          ],
+                          FrameStyle ->
+                           LightDarkSwitched[
+                            RGBColor[0.694118, 0.835294, 0.909804],
+                            RGBColor[0.376471, 0.490196, 0.560784]
+                           ],
+                          Background ->
+                           LightDarkSwitched[GrayLevel[1], GrayLevel[0.098]],
+                          BaselinePosition -> Baseline,
+                          FrameMargins -> {{0, 4}, {0, 0}},
+                          RoundingRadius -> 2,
+                          StripOnInput -> False
+                         ],
+                        "Down" ->
+                         FrameBox[
+                          TagBox[
+                           GridBox[
+                            {
+                             {
+                              PaneBox[
+                               DynamicBox[
+                                FEPrivate`FrontEndResource[
+                                 "ChatbookExpressions",
+                                 "WorkspaceCodeBlockCopy"
+                                ]
+                               ],
+                               ImageSize -> {24, 24},
+                               ImageSizeAction -> "ShrinkToFit",
+                               Alignment -> {Center, Center},
+                               BaselinePosition -> Baseline
+                              ],
+                              StyleBox[
+                               DynamicBox[
+                                ToBoxes[
+                                 FEPrivate`FrontEndResource[
+                                  "ChatbookStrings",
+                                  "FormattingCopyToClipboardLabel"
+                                 ],
+                                 StandardForm
+                                ]
+                               ],
+                               FontColor ->
+                                LightDarkSwitched[GrayLevel[0.2], GrayLevel[0.9432]],
+                               FontFamily -> "Source Sans Pro",
+                               FontSize -> 12,
+                               StripOnInput -> False
+                              ]
+                             }
+                            },
+                            GridBoxAlignment -> {"Columns" -> {{Left}}, "Rows" -> {{Baseline}}},
+                            AutoDelete -> False,
+                            GridBoxItemSize -> {"Columns" -> {{Automatic}}, "Rows" -> {{Automatic}}},
+                            GridBoxSpacings -> {"Columns" -> {{0}}, "Rows" -> {{0}}},
+                            BaselinePosition -> {1, 2}
+                           ],
+                           "Grid"
+                          ],
+                          FrameStyle ->
+                           LightDarkSwitched[
+                            RGBColor[0.458824, 0.760784, 0.921569],
+                            RGBColor[0.4, 0.611765, 0.741176]
+                           ],
+                          Background ->
+                           LightDarkSwitched[
+                            RGBColor[0.831373, 0.941176, 1.0],
+                            RGBColor[0.219608, 0.313725, 0.380392]
+                           ],
+                          BaselinePosition -> Baseline,
+                          FrameMargins -> {{0, 4}, {0, 0}},
+                          RoundingRadius -> 2,
+                          StripOnInput -> False
+                         ]
+                       },
+                       Dynamic[
+                        Which[
+                         CurrentValue["MouseOver"] && Typeset`down$$,
+                         "Down",
+                         CurrentValue["MouseOver"],
+                         "Hover",
+                         True,
+                         "Default"
+                        ]
+                       ],
+                       BaselinePosition -> Baseline,
+                       ImageSize -> Automatic,
+                       FrameMargins -> 0
+                      ],
+                      EventHandlerTag[
+                       {
+                        "MouseDown" :> FEPrivate`Set[Typeset`down$$, True],
+                        "MouseUp" :> FEPrivate`Set[Typeset`down$$, False],
+                        PassEventsDown -> True,
+                        Method -> "Preemptive",
+                        PassEventsUp -> True
+                       }
+                      ]
+                     ],
+                     DynamicModuleValues :> { }
+                    ],
+                    MouseAppearanceTag["LinkHand"]
+                   ],
+                   FrameBox[
+                    StyleBox[
+                     DynamicBox[
+                      ToBoxes[
+                       FEPrivate`FrontEndResource[
+                        "ChatbookStrings",
+                        "FormattingCopyToClipboardTooltip"
+                       ],
+                       StandardForm
+                      ]
+                     ],
+                     "Text",
+                     FontColor ->
+                      LightDarkSwitched[GrayLevel[0.5373], GrayLevel[0.7111]],
+                     FontSize -> 12,
+                     FontWeight -> "Plain",
+                     FontTracking -> "Plain",
+                     StripOnInput -> False
+                    ],
+                    Background ->
+                     LightDarkSwitched[GrayLevel[0.98], GrayLevel[0.1922]],
+                    FrameStyle ->
+                     LightDarkSwitched[GrayLevel[0.898], GrayLevel[0.364]],
+                    FrameMargins -> 8,
+                    StripOnInput -> False
+                   ],
+                   TooltipDelay -> 0.15,
+                   TooltipStyle -> {Background -> None, CellFrame -> 0}
+                  ],
+                  ButtonFunction :>
+                   (Quiet[Needs["Wolfram`Chatbook`" -> None]];
+                   Symbol["Wolfram`Chatbook`ChatbookAction"][
+                    "CodeBlockButton",
+                    "Copy",
+                    EvaluationCell[]
+                   ]),
+                  Appearance ->
+                   Dynamic[
+                    FEPrivate`FrontEndResource[
+                     "FEExpressions",
+                     "SuppressMouseDownNinePatchAppearance"
+                    ]
+                   ],
+                  BaselinePosition -> Baseline,
+                  Evaluator -> Automatic,
+                  Method -> "Preemptive"
+                 ],
+                 PaneSelectorBox[
+                  {
+                   True ->
+                    ButtonBox[
+                     TooltipBox[
+                      TagBox[
+                       DynamicModuleBox[
+                        {Typeset`down$$ = False},
+                        TagBox[
+                         PaneSelectorBox[
+                          {
+                           "Default" ->
+                            FrameBox[
+                             TagBox[
+                              GridBox[
+                               {
+                                {
+                                 PaneBox[
+                                  PaneSelectorBox[
+                                   {
+                                    "Wolfram" ->
+                                     DynamicBox[
+                                      FEPrivate`FrontEndResource[
+                                       "ChatbookExpressions",
+                                       "WorkspaceCodeBlockInsertAndEvaluate"
+                                      ],
+                                      Evaluator -> None
+                                     ],
+                                    "Java" ->
+                                     DynamicBox[
+                                      FEPrivate`FrontEndResource[
+                                       "ChatbookExpressions",
+                                       "ExternalLanguageIconJava"
+                                      ],
+                                      Evaluator -> None
+                                     ],
+                                    "Julia" ->
+                                     DynamicBox[
+                                      FEPrivate`FrontEndResource[
+                                       "ChatbookExpressions",
+                                       "ExternalLanguageIconJulia"
+                                      ],
+                                      Evaluator -> None
+                                     ],
+                                    "Jupyter" ->
+                                     DynamicBox[
+                                      FEPrivate`FrontEndResource[
+                                       "ChatbookExpressions",
+                                       "ExternalLanguageIconJupyter"
+                                      ],
+                                      Evaluator -> None
+                                     ],
+                                    "NodeJS" ->
+                                     DynamicBox[
+                                      FEPrivate`FrontEndResource[
+                                       "ChatbookExpressions",
+                                       "ExternalLanguageIconNodeJS"
+                                      ],
+                                      Evaluator -> None
+                                     ],
+                                    "Octave" ->
+                                     DynamicBox[
+                                      FEPrivate`FrontEndResource[
+                                       "ChatbookExpressions",
+                                       "ExternalLanguageIconOctave"
+                                      ],
+                                      Evaluator -> None
+                                     ],
+                                    "Python" ->
+                                     DynamicBox[
+                                      FEPrivate`FrontEndResource[
+                                       "ChatbookExpressions",
+                                       "ExternalLanguageIconPython"
+                                      ],
+                                      Evaluator -> None
+                                     ],
+                                    "R" ->
+                                     DynamicBox[
+                                      FEPrivate`FrontEndResource[
+                                       "ChatbookExpressions",
+                                       "ExternalLanguageIconR"
+                                      ],
+                                      Evaluator -> None
+                                     ],
+                                    "Ruby" ->
+                                     DynamicBox[
+                                      FEPrivate`FrontEndResource[
+                                       "ChatbookExpressions",
+                                       "ExternalLanguageIconRuby"
+                                      ],
+                                      Evaluator -> None
+                                     ],
+                                    "Shell" ->
+                                     DynamicBox[
+                                      FEPrivate`FrontEndResource[
+                                       "ChatbookExpressions",
+                                       "ExternalLanguageIconShell"
+                                      ],
+                                      Evaluator -> None
+                                     ],
+                                    "SQL-JDBC" ->
+                                     DynamicBox[
+                                      FEPrivate`FrontEndResource[
+                                       "ChatbookExpressions",
+                                       "ExternalLanguageIconSQLJDBC"
+                                      ],
+                                      Evaluator -> None
+                                     ],
+                                    "SQL" ->
+                                     DynamicBox[
+                                      FEPrivate`FrontEndResource[
+                                       "ChatbookExpressions",
+                                       "ExternalLanguageIconSQL"
+                                      ],
+                                      Evaluator -> None
+                                     ],
+                                    "SQLite" ->
+                                     DynamicBox[
+                                      FEPrivate`FrontEndResource[
+                                       "ChatbookExpressions",
+                                       "ExternalLanguageIconSQLite"
+                                      ],
+                                      Evaluator -> None
+                                     ]
+                                   },
+                                   Dynamic[
+                                    FEPrivate`Switch[
+                                     FEPrivate`ToLowerCase[#2],
+                                     "wolfram language",
+                                     "Wolfram",
+                                     "wolfram_language_evaluator",
+                                     "Wolfram",
+                                     "wolfram_language",
+                                     "Wolfram",
+                                     "wolframlanguage",
+                                     "Wolfram",
+                                     "wolfram",
+                                     "Wolfram",
+                                     "mathematica",
+                                     "Wolfram",
+                                     "wl",
+                                     "Wolfram",
+                                     "js",
+                                     "NodeJS",
+                                     "javascript",
+                                     "NodeJS",
+                                     "npm",
+                                     "NodeJS",
+                                     "node",
+                                     "NodeJS",
+                                     "bash",
+                                     "Shell",
+                                     "sh",
+                                     "Shell",
+                                     "java",
+                                     "Java",
+                                     "julia",
+                                     "Julia",
+                                     "jupyter",
+                                     "Jupyter",
+                                     "nodejs",
+                                     "NodeJS",
+                                     "octave",
+                                     "Octave",
+                                     "python",
+                                     "Python",
+                                     "r",
+                                     "R",
+                                     "ruby",
+                                     "Ruby",
+                                     "shell",
+                                     "Shell",
+                                     "sql-jdbc",
+                                     "SQL-JDBC",
+                                     "sql",
+                                     "SQL",
+                                     "sqlite",
+                                     "SQLite",
+                                     Blank[],
+                                     None
+                                    ],
+                                    Evaluator -> None
+                                   ],
+                                   BaselinePosition -> Baseline,
+                                   ImageSize -> Automatic
+                                  ],
+                                  ImageSize -> {24, 24},
+                                  ImageSizeAction -> "ShrinkToFit",
+                                  Alignment -> {Center, Center},
+                                  BaselinePosition -> Baseline
+                                 ],
+                                 StyleBox[
+                                  DynamicBox[
+                                   ToBoxes[
+                                    FEPrivate`FrontEndResource[
+                                     "ChatbookStrings",
+                                     "FormattingInsertContentAndEvaluateLabel"
+                                    ],
+                                    StandardForm
+                                   ]
+                                  ],
+                                  FontColor ->
+                                   LightDarkSwitched[GrayLevel[0.2], GrayLevel[0.9432]],
+                                  FontFamily -> "Source Sans Pro",
+                                  FontSize -> 12,
+                                  StripOnInput -> False
+                                 ]
+                                }
+                               },
+                               GridBoxAlignment -> {"Columns" -> {{Left}}, "Rows" -> {{Baseline}}},
+                               AutoDelete -> False,
+                               GridBoxItemSize -> {"Columns" -> {{Automatic}}, "Rows" -> {{Automatic}}},
+                               GridBoxSpacings -> {"Columns" -> {{0}}, "Rows" -> {{0}}},
+                               BaselinePosition -> {1, 2}
+                              ],
+                              "Grid"
+                             ],
+                             FrameStyle -> None,
+                             Background -> None,
+                             BaselinePosition -> Baseline,
+                             FrameMargins -> {{0, 4}, {0, 0}},
+                             RoundingRadius -> 2,
+                             StripOnInput -> False
+                            ],
+                           "Hover" ->
+                            FrameBox[
+                             TagBox[
+                              GridBox[
+                               {
+                                {
+                                 PaneBox[
+                                  PaneSelectorBox[
+                                   {
+                                    "Wolfram" ->
+                                     DynamicBox[
+                                      FEPrivate`FrontEndResource[
+                                       "ChatbookExpressions",
+                                       "WorkspaceCodeBlockInsertAndEvaluate"
+                                      ],
+                                      Evaluator -> None
+                                     ],
+                                    "Java" ->
+                                     DynamicBox[
+                                      FEPrivate`FrontEndResource[
+                                       "ChatbookExpressions",
+                                       "ExternalLanguageIconJava"
+                                      ],
+                                      Evaluator -> None
+                                     ],
+                                    "Julia" ->
+                                     DynamicBox[
+                                      FEPrivate`FrontEndResource[
+                                       "ChatbookExpressions",
+                                       "ExternalLanguageIconJulia"
+                                      ],
+                                      Evaluator -> None
+                                     ],
+                                    "Jupyter" ->
+                                     DynamicBox[
+                                      FEPrivate`FrontEndResource[
+                                       "ChatbookExpressions",
+                                       "ExternalLanguageIconJupyter"
+                                      ],
+                                      Evaluator -> None
+                                     ],
+                                    "NodeJS" ->
+                                     DynamicBox[
+                                      FEPrivate`FrontEndResource[
+                                       "ChatbookExpressions",
+                                       "ExternalLanguageIconNodeJS"
+                                      ],
+                                      Evaluator -> None
+                                     ],
+                                    "Octave" ->
+                                     DynamicBox[
+                                      FEPrivate`FrontEndResource[
+                                       "ChatbookExpressions",
+                                       "ExternalLanguageIconOctave"
+                                      ],
+                                      Evaluator -> None
+                                     ],
+                                    "Python" ->
+                                     DynamicBox[
+                                      FEPrivate`FrontEndResource[
+                                       "ChatbookExpressions",
+                                       "ExternalLanguageIconPython"
+                                      ],
+                                      Evaluator -> None
+                                     ],
+                                    "R" ->
+                                     DynamicBox[
+                                      FEPrivate`FrontEndResource[
+                                       "ChatbookExpressions",
+                                       "ExternalLanguageIconR"
+                                      ],
+                                      Evaluator -> None
+                                     ],
+                                    "Ruby" ->
+                                     DynamicBox[
+                                      FEPrivate`FrontEndResource[
+                                       "ChatbookExpressions",
+                                       "ExternalLanguageIconRuby"
+                                      ],
+                                      Evaluator -> None
+                                     ],
+                                    "Shell" ->
+                                     DynamicBox[
+                                      FEPrivate`FrontEndResource[
+                                       "ChatbookExpressions",
+                                       "ExternalLanguageIconShell"
+                                      ],
+                                      Evaluator -> None
+                                     ],
+                                    "SQL-JDBC" ->
+                                     DynamicBox[
+                                      FEPrivate`FrontEndResource[
+                                       "ChatbookExpressions",
+                                       "ExternalLanguageIconSQLJDBC"
+                                      ],
+                                      Evaluator -> None
+                                     ],
+                                    "SQL" ->
+                                     DynamicBox[
+                                      FEPrivate`FrontEndResource[
+                                       "ChatbookExpressions",
+                                       "ExternalLanguageIconSQL"
+                                      ],
+                                      Evaluator -> None
+                                     ],
+                                    "SQLite" ->
+                                     DynamicBox[
+                                      FEPrivate`FrontEndResource[
+                                       "ChatbookExpressions",
+                                       "ExternalLanguageIconSQLite"
+                                      ],
+                                      Evaluator -> None
+                                     ]
+                                   },
+                                   Dynamic[
+                                    FEPrivate`Switch[
+                                     FEPrivate`ToLowerCase[#2],
+                                     "wolfram language",
+                                     "Wolfram",
+                                     "wolfram_language_evaluator",
+                                     "Wolfram",
+                                     "wolfram_language",
+                                     "Wolfram",
+                                     "wolframlanguage",
+                                     "Wolfram",
+                                     "wolfram",
+                                     "Wolfram",
+                                     "mathematica",
+                                     "Wolfram",
+                                     "wl",
+                                     "Wolfram",
+                                     "js",
+                                     "NodeJS",
+                                     "javascript",
+                                     "NodeJS",
+                                     "npm",
+                                     "NodeJS",
+                                     "node",
+                                     "NodeJS",
+                                     "bash",
+                                     "Shell",
+                                     "sh",
+                                     "Shell",
+                                     "java",
+                                     "Java",
+                                     "julia",
+                                     "Julia",
+                                     "jupyter",
+                                     "Jupyter",
+                                     "nodejs",
+                                     "NodeJS",
+                                     "octave",
+                                     "Octave",
+                                     "python",
+                                     "Python",
+                                     "r",
+                                     "R",
+                                     "ruby",
+                                     "Ruby",
+                                     "shell",
+                                     "Shell",
+                                     "sql-jdbc",
+                                     "SQL-JDBC",
+                                     "sql",
+                                     "SQL",
+                                     "sqlite",
+                                     "SQLite",
+                                     Blank[],
+                                     None
+                                    ],
+                                    Evaluator -> None
+                                   ],
+                                   BaselinePosition -> Baseline,
+                                   ImageSize -> Automatic
+                                  ],
+                                  ImageSize -> {24, 24},
+                                  ImageSizeAction -> "ShrinkToFit",
+                                  Alignment -> {Center, Center},
+                                  BaselinePosition -> Baseline
+                                 ],
+                                 StyleBox[
+                                  DynamicBox[
+                                   ToBoxes[
+                                    FEPrivate`FrontEndResource[
+                                     "ChatbookStrings",
+                                     "FormattingInsertContentAndEvaluateLabel"
+                                    ],
+                                    StandardForm
+                                   ]
+                                  ],
+                                  FontColor ->
+                                   LightDarkSwitched[GrayLevel[0.2], GrayLevel[0.9432]],
+                                  FontFamily -> "Source Sans Pro",
+                                  FontSize -> 12,
+                                  StripOnInput -> False
+                                 ]
+                                }
+                               },
+                               GridBoxAlignment -> {"Columns" -> {{Left}}, "Rows" -> {{Baseline}}},
+                               AutoDelete -> False,
+                               GridBoxItemSize -> {"Columns" -> {{Automatic}}, "Rows" -> {{Automatic}}},
+                               GridBoxSpacings -> {"Columns" -> {{0}}, "Rows" -> {{0}}},
+                               BaselinePosition -> {1, 2}
+                              ],
+                              "Grid"
+                             ],
+                             FrameStyle ->
+                              LightDarkSwitched[
+                               RGBColor[0.694118, 0.835294, 0.909804],
+                               RGBColor[0.376471, 0.490196, 0.560784]
+                              ],
+                             Background ->
+                              LightDarkSwitched[GrayLevel[1], GrayLevel[0.098]],
+                             BaselinePosition -> Baseline,
+                             FrameMargins -> {{0, 4}, {0, 0}},
+                             RoundingRadius -> 2,
+                             StripOnInput -> False
+                            ],
+                           "Down" ->
+                            FrameBox[
+                             TagBox[
+                              GridBox[
+                               {
+                                {
+                                 PaneBox[
+                                  PaneSelectorBox[
+                                   {
+                                    "Wolfram" ->
+                                     DynamicBox[
+                                      FEPrivate`FrontEndResource[
+                                       "ChatbookExpressions",
+                                       "WorkspaceCodeBlockInsertAndEvaluate"
+                                      ],
+                                      Evaluator -> None
+                                     ],
+                                    "Java" ->
+                                     DynamicBox[
+                                      FEPrivate`FrontEndResource[
+                                       "ChatbookExpressions",
+                                       "ExternalLanguageIconJava"
+                                      ],
+                                      Evaluator -> None
+                                     ],
+                                    "Julia" ->
+                                     DynamicBox[
+                                      FEPrivate`FrontEndResource[
+                                       "ChatbookExpressions",
+                                       "ExternalLanguageIconJulia"
+                                      ],
+                                      Evaluator -> None
+                                     ],
+                                    "Jupyter" ->
+                                     DynamicBox[
+                                      FEPrivate`FrontEndResource[
+                                       "ChatbookExpressions",
+                                       "ExternalLanguageIconJupyter"
+                                      ],
+                                      Evaluator -> None
+                                     ],
+                                    "NodeJS" ->
+                                     DynamicBox[
+                                      FEPrivate`FrontEndResource[
+                                       "ChatbookExpressions",
+                                       "ExternalLanguageIconNodeJS"
+                                      ],
+                                      Evaluator -> None
+                                     ],
+                                    "Octave" ->
+                                     DynamicBox[
+                                      FEPrivate`FrontEndResource[
+                                       "ChatbookExpressions",
+                                       "ExternalLanguageIconOctave"
+                                      ],
+                                      Evaluator -> None
+                                     ],
+                                    "Python" ->
+                                     DynamicBox[
+                                      FEPrivate`FrontEndResource[
+                                       "ChatbookExpressions",
+                                       "ExternalLanguageIconPython"
+                                      ],
+                                      Evaluator -> None
+                                     ],
+                                    "R" ->
+                                     DynamicBox[
+                                      FEPrivate`FrontEndResource[
+                                       "ChatbookExpressions",
+                                       "ExternalLanguageIconR"
+                                      ],
+                                      Evaluator -> None
+                                     ],
+                                    "Ruby" ->
+                                     DynamicBox[
+                                      FEPrivate`FrontEndResource[
+                                       "ChatbookExpressions",
+                                       "ExternalLanguageIconRuby"
+                                      ],
+                                      Evaluator -> None
+                                     ],
+                                    "Shell" ->
+                                     DynamicBox[
+                                      FEPrivate`FrontEndResource[
+                                       "ChatbookExpressions",
+                                       "ExternalLanguageIconShell"
+                                      ],
+                                      Evaluator -> None
+                                     ],
+                                    "SQL-JDBC" ->
+                                     DynamicBox[
+                                      FEPrivate`FrontEndResource[
+                                       "ChatbookExpressions",
+                                       "ExternalLanguageIconSQLJDBC"
+                                      ],
+                                      Evaluator -> None
+                                     ],
+                                    "SQL" ->
+                                     DynamicBox[
+                                      FEPrivate`FrontEndResource[
+                                       "ChatbookExpressions",
+                                       "ExternalLanguageIconSQL"
+                                      ],
+                                      Evaluator -> None
+                                     ],
+                                    "SQLite" ->
+                                     DynamicBox[
+                                      FEPrivate`FrontEndResource[
+                                       "ChatbookExpressions",
+                                       "ExternalLanguageIconSQLite"
+                                      ],
+                                      Evaluator -> None
+                                     ]
+                                   },
+                                   Dynamic[
+                                    FEPrivate`Switch[
+                                     FEPrivate`ToLowerCase[#2],
+                                     "wolfram language",
+                                     "Wolfram",
+                                     "wolfram_language_evaluator",
+                                     "Wolfram",
+                                     "wolfram_language",
+                                     "Wolfram",
+                                     "wolframlanguage",
+                                     "Wolfram",
+                                     "wolfram",
+                                     "Wolfram",
+                                     "mathematica",
+                                     "Wolfram",
+                                     "wl",
+                                     "Wolfram",
+                                     "js",
+                                     "NodeJS",
+                                     "javascript",
+                                     "NodeJS",
+                                     "npm",
+                                     "NodeJS",
+                                     "node",
+                                     "NodeJS",
+                                     "bash",
+                                     "Shell",
+                                     "sh",
+                                     "Shell",
+                                     "java",
+                                     "Java",
+                                     "julia",
+                                     "Julia",
+                                     "jupyter",
+                                     "Jupyter",
+                                     "nodejs",
+                                     "NodeJS",
+                                     "octave",
+                                     "Octave",
+                                     "python",
+                                     "Python",
+                                     "r",
+                                     "R",
+                                     "ruby",
+                                     "Ruby",
+                                     "shell",
+                                     "Shell",
+                                     "sql-jdbc",
+                                     "SQL-JDBC",
+                                     "sql",
+                                     "SQL",
+                                     "sqlite",
+                                     "SQLite",
+                                     Blank[],
+                                     None
+                                    ],
+                                    Evaluator -> None
+                                   ],
+                                   BaselinePosition -> Baseline,
+                                   ImageSize -> Automatic
+                                  ],
+                                  ImageSize -> {24, 24},
+                                  ImageSizeAction -> "ShrinkToFit",
+                                  Alignment -> {Center, Center},
+                                  BaselinePosition -> Baseline
+                                 ],
+                                 StyleBox[
+                                  DynamicBox[
+                                   ToBoxes[
+                                    FEPrivate`FrontEndResource[
+                                     "ChatbookStrings",
+                                     "FormattingInsertContentAndEvaluateLabel"
+                                    ],
+                                    StandardForm
+                                   ]
+                                  ],
+                                  FontColor ->
+                                   LightDarkSwitched[GrayLevel[0.2], GrayLevel[0.9432]],
+                                  FontFamily -> "Source Sans Pro",
+                                  FontSize -> 12,
+                                  StripOnInput -> False
+                                 ]
+                                }
+                               },
+                               GridBoxAlignment -> {"Columns" -> {{Left}}, "Rows" -> {{Baseline}}},
+                               AutoDelete -> False,
+                               GridBoxItemSize -> {"Columns" -> {{Automatic}}, "Rows" -> {{Automatic}}},
+                               GridBoxSpacings -> {"Columns" -> {{0}}, "Rows" -> {{0}}},
+                               BaselinePosition -> {1, 2}
+                              ],
+                              "Grid"
+                             ],
+                             FrameStyle ->
+                              LightDarkSwitched[
+                               RGBColor[0.458824, 0.760784, 0.921569],
+                               RGBColor[0.4, 0.611765, 0.741176]
+                              ],
+                             Background ->
+                              LightDarkSwitched[
+                               RGBColor[0.831373, 0.941176, 1.0],
+                               RGBColor[0.219608, 0.313725, 0.380392]
+                              ],
+                             BaselinePosition -> Baseline,
+                             FrameMargins -> {{0, 4}, {0, 0}},
+                             RoundingRadius -> 2,
+                             StripOnInput -> False
+                            ]
+                          },
+                          Dynamic[
+                           Which[
+                            CurrentValue["MouseOver"] && Typeset`down$$,
+                            "Down",
+                            CurrentValue["MouseOver"],
+                            "Hover",
+                            True,
+                            "Default"
+                           ]
+                          ],
+                          BaselinePosition -> Baseline,
+                          ImageSize -> Automatic,
+                          FrameMargins -> 0
+                         ],
+                         EventHandlerTag[
+                          {
+                           "MouseDown" :> FEPrivate`Set[Typeset`down$$, True],
+                           "MouseUp" :> FEPrivate`Set[Typeset`down$$, False],
+                           PassEventsDown -> True,
+                           Method -> "Preemptive",
+                           PassEventsUp -> True
+                          }
+                         ]
+                        ],
+                        DynamicModuleValues :> { }
+                       ],
+                       MouseAppearanceTag["LinkHand"]
+                      ],
+                      FrameBox[
+                       StyleBox[
+                        DynamicBox[
+                         ToBoxes[
+                          Quiet[Needs["Wolfram`Chatbook`" -> None]];
+                          Symbol["Wolfram`Chatbook`ChatbookAction"][
+                           "CodeBlockTargetLabel",
+                           EvaluationNotebook[]
+                          ],
+                          StandardForm
+                         ],
+                         TrackedSymbols :> { }
+                        ],
+                        "Text",
+                        FontColor ->
+                         LightDarkSwitched[GrayLevel[0.5373], GrayLevel[0.7111]],
+                        FontSize -> 12,
+                        FontWeight -> "Plain",
+                        FontTracking -> "Plain",
+                        StripOnInput -> False
+                       ],
+                       Background ->
+                        LightDarkSwitched[GrayLevel[0.98], GrayLevel[0.1922]],
+                       FrameStyle ->
+                        LightDarkSwitched[GrayLevel[0.898], GrayLevel[0.364]],
+                       FrameMargins -> 8,
+                       StripOnInput -> False
+                      ],
+                      TooltipDelay -> 0.15,
+                      TooltipStyle -> {Background -> None, CellFrame -> 0}
+                     ],
+                     ButtonFunction :>
+                      (Quiet[Needs["Wolfram`Chatbook`" -> None]];
+                      Symbol["Wolfram`Chatbook`ChatbookAction"][
+                       "CodeBlockButton",
+                       "Evaluate",
+                       EvaluationCell[]
+                      ]),
+                     Appearance ->
+                      Dynamic[
+                       FEPrivate`FrontEndResource[
+                        "FEExpressions",
+                        "SuppressMouseDownNinePatchAppearance"
+                       ]
+                      ],
+                     BaselinePosition -> Baseline,
+                     Evaluator -> Automatic,
+                     Method -> "Preemptive"
+                    ]
+                  },
+                  Dynamic[
+                   FEPrivate`If[
+                    FEPrivate`SameQ[
+                     FEPrivate`Switch[
+                      FEPrivate`ToLowerCase[#2],
+                      "wolfram language",
+                      "Wolfram",
+                      "wolfram_language_evaluator",
+                      "Wolfram",
+                      "wolfram_language",
+                      "Wolfram",
+                      "wolframlanguage",
+                      "Wolfram",
+                      "wolfram",
+                      "Wolfram",
+                      "mathematica",
+                      "Wolfram",
+                      "wl",
+                      "Wolfram",
+                      "js",
+                      "NodeJS",
+                      "javascript",
+                      "NodeJS",
+                      "npm",
+                      "NodeJS",
+                      "node",
+                      "NodeJS",
+                      "bash",
+                      "Shell",
+                      "sh",
+                      "Shell",
+                      "java",
+                      "Java",
+                      "julia",
+                      "Julia",
+                      "jupyter",
+                      "Jupyter",
+                      "nodejs",
+                      "NodeJS",
+                      "octave",
+                      "Octave",
+                      "python",
+                      "Python",
+                      "r",
+                      "R",
+                      "ruby",
+                      "Ruby",
+                      "shell",
+                      "Shell",
+                      "sql-jdbc",
+                      "SQL-JDBC",
+                      "sql",
+                      "SQL",
+                      "sqlite",
+                      "SQLite",
+                      Blank[],
+                      None
+                     ],
+                     None
+                    ],
+                    False,
+                    True
+                   ],
+                   Evaluator -> None
+                  ],
+                  BaselinePosition -> Baseline,
+                  ImageSize -> Automatic
+                 ]
+                }
+               },
+               GridBoxAlignment -> {"Rows" -> {{Top}}},
+               AutoDelete -> False,
+               GridBoxItemSize -> {"Columns" -> {{Automatic}}, "Rows" -> {{Automatic}}},
+               GridBoxSpacings -> {"Columns" -> {{0.2}}}
+              ],
+              "Grid"
+             ]
+           },
+           Dynamic[
+            FEPrivate`MemberQ[
+             {"text", "plaintext"},
+             FEPrivate`ToLowerCase[#2]
+            ],
+            Evaluator -> None
+           ],
+           ImageSize -> Automatic
           ],
           Background ->
            LightDarkSwitched[
@@ -5109,7 +8603,7 @@ Notebook[
     "NotebookAssistant`Sidebar`StyleSheetInformation"
    ],
    TaggingRules -> <|
-    "WorkspaceChatStyleSheetVersion" -> "2.7.147.4003933787"
+    "WorkspaceChatStyleSheetVersion" -> "2.7.181.4005024890"
    |>
   ],
   Cell[

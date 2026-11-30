@@ -542,8 +542,14 @@ With[
         bg2        = color @ "Blue_FCFDFF_232A32"
     },
 
+(* The buttons are drawn by the front end and only call the kernel when clicked (see codeBlockButtonBoxes). Cloud
+   notebooks use "ChatCodeBlockTemplateCloud" instead (see codeBlockTemplate). *)
+{
+    chatCodeBlockTemplateCell[ "ChatCodeBlockTemplate", Wolfram`Chatbook`Common`codeBlockButtonBoxes[ "Chatbook" ] ],
+    chatCodeBlockTemplateCell[ "ChatCodeBlockTemplateCloud", Wolfram`Chatbook`Common`codeBlockButtonBoxes[ "Cloud" ] ]
+} /. chatCodeBlockTemplateCell[ name_, buttons_ ] :>
 Cell[
-    StyleData[ "ChatCodeBlockTemplate" ],
+    StyleData[ name ],
     TemplateBoxOptions -> {
         DisplayFunction -> Function @
         GridBox[
@@ -559,7 +565,7 @@ Cell[
                     ] },
                 {
                     FrameBox[
-                        DynamicBox[ ToBoxes @ Wolfram`Chatbook`Common`floatingButtonGrid[ #1, #2 ] ],
+                        buttons,
                         Background   -> bg2,
                         FrameMargins -> { { 7, 2 }, { 2, 2 } },
                         FrameStyle   -> Directive[ AbsoluteThickness[ 1 ], frameColor ],
