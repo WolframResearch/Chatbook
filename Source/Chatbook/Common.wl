@@ -84,6 +84,7 @@ System`HoldCompleteForm;
 `throwTop;
 
 `templateBox;
+`$templateBoxDisplayFunctions;
 `chatbookExpression;
 `chatbookIcon;
 `fancyTooltip;
