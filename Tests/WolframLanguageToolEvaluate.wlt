@@ -514,14 +514,17 @@ VerificationTest[
 
 (* The "Cells" property: the cells that a notebook gets when the code is evaluated in an input cell, held. Print and
    Message cells are labeled with the line of the first input, as the front end labels them with that of the input
-   cell. The text is the same as without cells. *)
+   cell. The text is the same as without cells. The chat has no tools here, so the text has no hint to use the
+   documentation searcher (an earlier test file in the same kernel can leave the tools of a chat selected): *)
 VerificationTest[
-    WolframLanguageToolEvaluate[
-        "1 + 1\nPrint[\"hello\"];\nFirst[{}]\nEcho[2 + 2]\n3 + 3",
-        { "Cells", "String" },
-        Method              -> "Session",
-        Line                -> 1,
-        "PropagateMessages" -> False
+    Block[ { Wolfram`Chatbook`Common`$selectedTools = <| |> },
+        WolframLanguageToolEvaluate[
+            "1 + 1\nPrint[\"hello\"];\nFirst[{}]\nEcho[2 + 2]\n3 + 3",
+            { "Cells", "String" },
+            Method              -> "Session",
+            Line                -> 1,
+            "PropagateMessages" -> False
+        ]
     ],
     <|
         "Cells" -> HoldCompleteForm @ {
@@ -918,8 +921,12 @@ VerificationTest[
     TestID   -> "MultipleInputs-PrintLabels"
 ]
 
+(* No tools are selected, so that the text has no hint to use the documentation searcher (an earlier test file in the
+   same kernel can leave the tools of a chat selected). The other tests of the text of messages do the same. *)
 VerificationTest[
-    WolframLanguageToolEvaluate[ "1/0\n1/0", "String", Method -> "Session", Line -> 1 ],
+    Block[ { Wolfram`Chatbook`Common`$selectedTools = <| |> },
+        WolframLanguageToolEvaluate[ "1/0\n1/0", "String", Method -> "Session", Line -> 1 ]
+    ],
     StringJoin[
         "Power::infy: Infinite expression 1/0 encountered.\n\nOut[1]= ComplexInfinity\n\n",
         "Power::infy: Infinite expression 1/0 encountered.\n\nOut[2]= ComplexInfinity"
@@ -1095,7 +1102,9 @@ VerificationTest[
 
 (* An uncaught throw only affects its own input: *)
 VerificationTest[
-    WolframLanguageToolEvaluate[ "Throw[1]\n2 + 2", All, Method -> "Session", Line -> 1 ],
+    Block[ { Wolfram`Chatbook`Common`$selectedTools = <| |> },
+        WolframLanguageToolEvaluate[ "Throw[1]\n2 + 2", All, Method -> "Session", Line -> 1 ]
+    ],
     KeyValuePattern @ {
         "String" -> _String? (StringEndsQ[ "Out[1]= Hold[Throw[1]]\n\nOut[2]= 4" ]),
         "Result" -> HoldCompleteForm[ 4 ]
@@ -1426,7 +1435,9 @@ VerificationTest[
 
 (* Input with a syntax error that can't be fixed is not partially evaluated: *)
 VerificationTest[
-    as = WolframLanguageToolEvaluate[ "1 + 1\n2 + ", All, Method -> "Session", Line -> 1 ],
+    as = Block[ { Wolfram`Chatbook`Common`$selectedTools = <| |> },
+        WolframLanguageToolEvaluate[ "1 + 1\n2 + ", All, Method -> "Session", Line -> 1 ]
+    ],
     KeyValuePattern @ {
         "String" -> _String? (StringStartsQ[ "ToExpression::sntxi:" ]),
         "Result" -> HoldCompleteForm @ $Failed
@@ -1468,7 +1479,9 @@ If[ $localEvaluatorAvailable,
 
 If[ $localEvaluatorAvailable,
     VerificationTest[
-        WolframLanguageToolEvaluate[ "Print[\"a\"]; 1/0", "String", Method -> "Local" ],
+        Block[ { Wolfram`Chatbook`Common`$selectedTools = <| |> },
+            WolframLanguageToolEvaluate[ "Print[\"a\"]; 1/0", "String", Method -> "Local" ]
+        ],
         _String? (StringMatchQ[
             "During evaluation of In[" ~~ DigitCharacter.. ~~ "]:= a\n" ~~
             "Power::infy: Infinite expression 1/0 encountered.\n\n" ~~
