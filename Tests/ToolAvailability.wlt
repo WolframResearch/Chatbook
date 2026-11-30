@@ -220,7 +220,7 @@ VerificationTest[
 ]
 
 (* The tool is selected for the Notebook Assistant window and the sidebar, but not for chat notebooks, and not when
-   notebook content is turned off (the sidebar's "Ignore notebook content" is checked by default): *)
+   notebook content is turned off (e.g. with the sidebar's "Ignore notebook content"): *)
 VerificationTest[
     Map[
         Function[
@@ -249,11 +249,11 @@ VerificationTest[
                 "AllowSelectionContext" -> False
             |>,
             Wolfram`Chatbook`NotebookAssistanceSidebarSettings[ ],
-            <| Wolfram`Chatbook`NotebookAssistanceSidebarSettings[ ], "AllowSelectionContext" -> True |>,
+            <| Wolfram`Chatbook`NotebookAssistanceSidebarSettings[ ], "AllowSelectionContext" -> False |>,
             <| |>
         }
     ],
-    { True, False, False, True, False },
+    { True, False, True, False, False },
     SameTest -> SameQ,
     TestID   -> "NotebookReader-SelectedTools"
 ]
@@ -294,8 +294,8 @@ VerificationTest[
 ]
 
 (* The Notebook Assistant window and the sidebar have the 8 tools where the front end supports them, but not when
-   notebook content is turned off (the sidebar's default), like NotebookReader. A chat that has them allows at least 20
-   tool responses, since one edit takes several calls: *)
+   notebook content is turned off, like NotebookReader. A chat that has them allows at least 20 tool responses, since
+   one edit takes several calls: *)
 VerificationTest[
     {
         notebookToolSelection[ Wolfram`Chatbook`ChatModes`Common`$notebookAssistanceWorkspaceSettings, True ],
@@ -306,12 +306,12 @@ VerificationTest[
         ],
         notebookToolSelection[ Wolfram`Chatbook`NotebookAssistanceSidebarSettings[ ], True ],
         notebookToolSelection[
-            <| Wolfram`Chatbook`NotebookAssistanceSidebarSettings[ ], "AllowSelectionContext" -> True |>,
+            <| Wolfram`Chatbook`NotebookAssistanceSidebarSettings[ ], "AllowSelectionContext" -> False |>,
             True
         ],
         notebookToolSelection[ <| |>, True ]
     },
-    { { 8, 20 }, { 0, 5 }, { 0, 5 }, { 0, 5 }, { 8, 20 }, { 0, 5 } },
+    { { 8, 20 }, { 0, 5 }, { 0, 5 }, { 8, 20 }, { 0, 5 }, { 0, 5 } },
     SameTest -> SameQ,
     TestID   -> "NotebookTools-SelectedTools"
 ]
