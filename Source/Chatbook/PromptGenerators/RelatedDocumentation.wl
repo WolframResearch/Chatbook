@@ -271,16 +271,13 @@ RelatedDocumentation[
 
 RelatedDocumentation[ prompt_, property: "Index"|"Distance", n_Integer, opts: OptionsPattern[ ] ] :=
     catchMine @ Enclose[
-        Lookup[
-            Take[
-                ConfirmMatch[
-                    RelatedDocumentation[ prompt, "Results", n, opts ],
-                    { KeyValuePattern[ property -> _ ]... },
-                    "Results"
-                ],
-                UpTo @ n
+        Lookup[ property ] /@ Take[
+            ConfirmMatch[
+                RelatedDocumentation[ prompt, "Results", n, opts ],
+                { KeyValuePattern[ property -> _ ]... },
+                "Results"
             ],
-            property
+            UpTo @ n
         ],
         throwInternalFailure
     ];
@@ -1329,7 +1326,7 @@ makeDocSnippets // beginDefinition;
 makeDocSnippets[ results: { ___Association } ] := Enclose[
     Module[ { sorted, snippets },
         sorted   = ConfirmMatch[ addDocSnippets @ results, { ___Association }, "Sorted" ];
-        snippets = ConfirmMatch[ Lookup[ sorted, "Snippet" ], { ___String }, "Snippets" ];
+        snippets = ConfirmMatch[ Lookup[ "Snippet" ] /@ sorted, { ___String }, "Snippets" ];
         ConfirmAssert[ Length @ snippets === Length @ results, "LengthCheck" ];
         DeleteDuplicates @ snippets
     ],
