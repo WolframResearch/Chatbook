@@ -1612,7 +1612,7 @@ expandMultimodalString[ string_String, max_ ] /; $multimodalMessages := Enclose[
                         md,
                         ConfirmBy[ GetExpressionURI[ link, Tooltip -> False ], graphicsQ, "MarkdownImageBox" ]
                     },
-                md: Shortest[ link: ("![" ~~ __ ~~ "](" ~~ uri__ ~~ ")") ] /; graphicsURIQ @ uri :> {
+                md: Shortest[ link: ("![" ~~ __ ~~ "](" ~~ uri: $$graphicsURI ~~ ")") ] /; graphicsURIQ @ uri :> {
                     md,
                     ConfirmBy[ GetExpressionURI[ link, Tooltip -> False ], graphicsQ, "GetExpressionURI" ]
                 }
@@ -1677,11 +1677,17 @@ inferMultimodalTypes0 // endDefinition;
 graphicsURIQ // beginDefinition;
 
 graphicsURIQ[ uri_String ] := MatchQ[
-    Lookup[ $attachments, StringDelete[ uri, StartOfString ~~ __ ~~ "://" ] ],
+    Lookup[ $attachments, StringDelete[ uri, StartOfString ~~ LetterCharacter.. ~~ "://" ] ],
     HoldComplete[ e_ ] /; graphicsQ @ Unevaluated @ e
 ];
 
 graphicsURIQ // endDefinition;
+
+(* The address of an image link: a scheme and the key of an attachment, or the key alone (as the formatter writes the
+   image of a reply). A long output is cut in the middle (stringTrimMiddle), and an address that the cut went through,
+   such as attachment://c ... ://content-xxxxx, is neither: its link stays text. An address that may hold anything would
+   also make the match try every ")" after each "](" of the links before an image link. *)
+$$graphicsURI = Repeated[ LetterCharacter.. ~~ "://", { 0, 1 } ] ~~ "content-" ~~ (LetterCharacter|DigitCharacter)..;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
