@@ -131,7 +131,8 @@ The model has no tool to show its edits: when a turn of the chat ends, `showChat
 | Body of one cell (`$cellLength`) | 10,000 characters unless `full` is true |
 | Outline, search (`$outlineLimit`, `$searchLimit`) | 300 cells, 50 matches by default |
 | Images of one tool result (`$maxToolResponseImages`) | 5 |
-| One `<MakeBoxes>`, `<ToBoxes>` or statement | 30 s |
+| One `<MakeBoxes>` or `<ToBoxes>` | 30 s |
+| One cell with `evaluate: true` | The evaluator tool's `"EvaluationTimeConstraint"` (60 s by default); the result shows its new cells up to `$readBudget` |
 | Simple tool listing, every request | 5,353 characters |
 | Native descriptions and schemas, every request | 6,358 characters (the hybrid method sends both) |
 | `"CellSyntax"` | 853 characters |

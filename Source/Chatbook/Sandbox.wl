@@ -306,8 +306,9 @@ getOption[ "MaxCharacterCount", All|Infinity ] := Infinity;
 getOption[ "MaxCharacterCount", count_ ] := throwFailure[ "InvalidOptionValue", "MaxCharacterCount", count ];
 
 getOption[ "TimeConstraint", $$unspecified ] := Infinity;
-getOption[ "TimeConstraint", time: _Integer|_Real ] /; time > 0 := time;
-getOption[ "TimeConstraint", time: HoldPattern[ _Quantity ] ] := timeConstraintSeconds @ time;
+getOption[ "TimeConstraint", time: _Integer|_Real|_Rational ] /; time > 0 := time;
+getOption[ "TimeConstraint", time: HoldPattern[ _Quantity ] ] /;
+    Quiet @ TrueQ[ CompatibleUnitQ[ time, "Seconds" ] && timeConstraintSeconds @ time > 0 ] := timeConstraintSeconds @ time;
 getOption[ "TimeConstraint", Infinity ] := Infinity;
 getOption[ "TimeConstraint", time_ ] := throwFailure[ "InvalidOptionValue", "TimeConstraint", time ];
 
@@ -778,6 +779,16 @@ $hintData[ "NaturalLanguage" ] = <|
 $hintData[ "NaturalLanguage", "Template" ] = StringTemplate[ "\
 Messages involving `1` were generated. \
 Try using natural language input (\[FreeformPrompt][\"query\"]) to get the correct expression instead." ];
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*Messages*)
+$hintData[ "Messages" ] = <|
+    "Grouped" -> False
+|>;
+
+$hintData[ "Messages", "Template" ] = "\
+Messages were generated which may indicate errors. Use the documentation searcher tool to find solutions.";
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
@@ -2651,6 +2662,17 @@ evaluationMessageHandler0[ stopped_, outputs_, msg: Hold[ message_, _ ] ] :=
         (* If message is General::stop, tag the message in its argument as stopped so it won't be collected again: *)
         checkMessageStop[ stopped, message ];
         If[ MatchQ[ $segmentCells, _Internal`Bag ], $addSegmentCell[ $messageCell, msg, TrueQ @ $plainEvaluationCells ] ];
+        (* The handler of addMessageHandler only notes printed messages, which Session evaluations don't have, since
+           they run inside Quiet. $segmentNaturalLanguage is only None while a segment is evaluated: *)
+        If[ $segmentNaturalLanguage === None,
+            $segmentNaturalLanguage = FirstCase[
+                msg,
+                nlSymbol: $$naturalLanguageSymbol :> SymbolName @ Unevaluated @ nlSymbol,
+                None,
+                Infinity,
+                Heads -> True
+            ]
+        ];
         (* Create message text and save it: *)
         If[ Internal`BagLength @ outputs <= $maxSandboxMessages,
             Internal`StuffBag[ outputs, makeMessageText @ message ]
@@ -3887,7 +3909,7 @@ addMessageHandler // beginDefinition;
 (* The symbols are not evaluated: evaluating Entity in a kernel that has not used it yet loads EntityFramework, which
    fails with messages if that happens in a message handler. *)
 addMessageHandler[ HoldComplete[ eval_ ] ] :=
-    With[ { nlSym = HoldPattern[ Entity|EntityProperty|EntityClass|Quantity|DateObject|ExampleData ] },
+    With[ { nlSym = $$naturalLanguageSymbol },
         HoldComplete @ Module[ { $issueNLMessage = False, $nlMessageType },
             WithCleanup[
                 Internal`HandlerBlock[
@@ -3914,6 +3936,9 @@ addMessageHandler[ HoldComplete[ eval_ ] ] :=
     ];
 
 addMessageHandler // endDefinition;
+
+(* The kinds of expressions that natural language input can give, for the "NaturalLanguage" hint *)
+$$naturalLanguageSymbol = HoldPattern[ Entity|EntityProperty|EntityClass|Quantity|DateObject|ExampleData ];
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
@@ -3991,10 +4016,11 @@ $undefinedSymbols = Function[
 (*verifyResult*)
 verifyResult // beginDefinition;
 
-(* A result is not verified if it is a failure, it is empty, or the code printed a message *)
-verifyResult[ as_Association, messages: True|False ] := Enclose[
+(* A result is not verified if it is a failure, it is empty, or the code printed a message or used undefined symbols
+   (warnings, see sandboxResultData) *)
+verifyResult[ as_Association, warnings: True|False ] := Enclose[
     Module[ { verified },
-        verified = ConfirmMatch[ ! messages && verifiedResultQ @ as, True|False, "Verified" ];
+        verified = ConfirmMatch[ ! warnings && verifiedResultQ @ as, True|False, "Verified" ];
         If[ ! verified, ConfirmBy[ needsBasePrompt[ "WolframLanguageEvaluatorToolTrouble" ], StringQ, "RetryPrompt" ] ];
         <| as, "Verified" -> verified |>
     ],
@@ -4066,12 +4092,14 @@ sandboxResultData // beginDefinition;
 (* Combines the evaluation records for each input into the final result data. Like an interactive kernel session,
    outputs are only shown for inputs that are not suppressed with a semicolon and do not evaluate to Null. *)
 sandboxResultData[ records: { __Association } ] := Enclose[
-    Module[ { results, shown, logs, messages, strings, string, data },
+    Module[ { results, shown, logs, printed, warnings, strings, string, data },
 
         results  = ConfirmMatch[ Lookup[ records, "Result" ], { HoldComplete[ _Association ].. }, "Results" ];
         shown    = ConfirmMatch[ shownOutputs @ results, { ___Integer }, "Shown" ];
         logs     = ConfirmMatch[ Lookup[ records, "OutputLog" ], { { ___String }.. }, "Logs" ];
-        messages = ! TrueQ @ $kernelQuit && AnyTrue[ Flatten @ logs, messageTextQ ];
+        printed  = ! TrueQ @ $kernelQuit && AnyTrue[ Flatten @ logs, messageTextQ ];
+        (* Undefined symbols (the "UndefinedSymbols" hint) were messages before, and they still count as warnings: *)
+        warnings = printed || ! TrueQ @ $kernelQuit && MemberQ[ results, HoldComplete[ KeyValuePattern[ "Undefined" -> { __String } ] ] ];
 
         strings = ConfirmMatch[
             MapThread[
@@ -4084,10 +4112,10 @@ sandboxResultData[ records: { __Association } ] := Enclose[
 
         string = StringRiffle[ DeleteCases[ strings, "" ], "\n\n" ];
 
-        addSandboxHints @ results;
+        addSandboxHints[ results, printed ];
 
         data = <|
-            "String"  -> mergeComments @ appendRetryNotice[ string, messages ],
+            "String"  -> mergeComments @ appendRetryNotice[ string, warnings ],
             "Result"  -> sandboxResult @ Last @ results,
             "Packets" -> Flatten @ Lookup[ records, "Packets", { } ]
         |>;
@@ -4096,7 +4124,7 @@ sandboxResultData[ records: { __Association } ] := Enclose[
             data[ "Cells" ] = ConfirmMatch[ sandboxCells @ results, _HoldCompleteForm, "Cells" ]
         ];
 
-        ConfirmBy[ verifyResult[ data, messages ], AssociationQ, "Verified" ]
+        ConfirmBy[ verifyResult[ data, warnings ], AssociationQ, "Verified" ]
     ],
     throwInternalFailure
 ];
@@ -4146,9 +4174,10 @@ sandboxCells // endDefinition;
 (*addSandboxHints*)
 addSandboxHints // beginDefinition;
 
-(* The hints for the undefined symbols that the segments found and the kinds of expressions in their messages that
-   natural language input can give: *)
-addSandboxHints[ results: { HoldComplete[ _Association ].. } ] := Module[ { undefined, kinds, search },
+(* The hints for the undefined symbols that the segments found, the kinds of expressions in their messages that
+   natural language input can give, and, if the code printed a message, the documentation searcher (if the chat has
+   it): *)
+addSandboxHints[ results: { HoldComplete[ _Association ].. }, printed: True|False ] := Module[ { undefined, kinds, search },
     undefined = DeleteDuplicates @ Flatten @ Cases[
         results,
         HoldComplete[ KeyValuePattern[ "Undefined" -> names: { ___String } ] ] :> names
@@ -4164,7 +4193,8 @@ addSandboxHints[ results: { HoldComplete[ _Association ].. } ] := Module[ { unde
             |>
         ]
     ];
-    Scan[ addEvaluatorHint[ "NaturalLanguage", { # } ] &, kinds ]
+    Scan[ addEvaluatorHint[ "NaturalLanguage", { # } ] &, kinds ];
+    If[ printed && search =!= "", addEvaluatorHint[ "Messages" ] ]
 ];
 
 addSandboxHints // endDefinition;
@@ -4362,9 +4392,9 @@ mergeComments // endDefinition;
 (*appendRetryNotice*)
 appendRetryNotice // beginDefinition;
 
-(* The Retry hint is added if the code printed a message *)
-appendRetryNotice[ string_String, messages: True|False ] := (
-    If[ $appendRetryNotice =!= False && messages, addEvaluatorHint[ "Retry" ] ];
+(* The Retry hint is added if the code printed a message or used undefined symbols (warnings, see sandboxResultData) *)
+appendRetryNotice[ string_String, warnings: True|False ] := (
+    If[ $appendRetryNotice =!= False && warnings, addEvaluatorHint[ "Retry" ] ];
     string
 );
 

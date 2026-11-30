@@ -1514,8 +1514,12 @@ evaluateToCells // beginDefinition;
    cell as its text, a Print cell without the InterpretationBox of SequenceForm, see $plainEvaluationCells), and only
    released in this kernel if they are plain data (dataQ). The others are left out, except an Output cell: then the
    outputs of the cell stay as they were, as for a result that is not plain data. *)
+
+(* An empty cell gives no cells (the evaluator refuses empty code): *)
+evaluateToCells[ code_String ] /; StringMatchQ[ code, WhitespaceCharacter... ] := <| "Cells" -> { }, "Left" -> { } |>;
+
 evaluateToCells[ code_String ] := Catch[
-    Module[ { sandboxed, result, held, cells, left },
+    Module[ { sandboxed, result, held, data, left },
         sandboxed = ! useSessionQ[ ];
         result = Block[ { $plainEvaluationCells = sandboxed },
             WolframLanguageToolEvaluate[
@@ -1544,16 +1548,16 @@ evaluateToCells[ code_String ] := Catch[
         ];
         If[ ! sandboxed,
             <| "Cells" -> ReleaseHold @ result[ "Cells" ], "Left" -> { } |>,
-            held  = Extract[ result[ "Cells" ], Position[ result[ "Cells" ], _Cell, { 2 }, Heads -> False ], HoldComplete ];
-            cells = ReleaseHold @ Select[ held, dataQ ];
-            left  = Cases[ Select[ held, ! dataQ @ # & ], HoldComplete @ Cell[ _, style_String, ___ ] :> style ];
+            held = Extract[ result[ "Cells" ], Position[ result[ "Cells" ], _Cell, { 2 }, Heads -> False ], HoldComplete ];
+            data = dataQ /@ held;
+            left = Cases[ Pick[ held, data, False ], HoldComplete @ Cell[ _, style_String, ___ ] :> style ];
             If[ MemberQ[ left, "Output" ],
                 refuse[ "`1`: the boxes of an output are not written. The evaluator runs in a sandbox, and they are \
 not only boxes and plain data: they have a TemplateBox, dynamic content, options that hold code, graphics or other \
 expressions. Write a result that is only typeset (numbers, formulas, grids), \
 or write the code as an Input cell for the user to evaluate." ]
             ];
-            <| "Cells" -> cells, "Left" -> left |>
+            <| "Cells" -> ReleaseHold @ Pick[ held, data ], "Left" -> left |>
         ]
     ],
     $refused

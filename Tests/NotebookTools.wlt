@@ -1401,7 +1401,7 @@ VerificationTest[
         }
     },
     SameTest -> MatchQ,
-    TestID   -> "NotebookTools-Evaluate"
+    TestID   -> "NotebookTools-Evaluate-GH#1900"
 ]
 
 (* A cell is evaluated without being changed by naming it: the result then does not say that nothing was changed. A
@@ -1621,7 +1621,7 @@ VerificationTest[
         { Cell[ BoxData @ "0.2", "EchoTiming" ] }
     },
     SameTest -> MatchQ,
-    TestID   -> "NotebookTools-Evaluate-LeftOut"
+    TestID   -> "NotebookTools-Evaluate-LeftOut-GH#1945"
 ]
 
 (* A box in the code reaches the evaluator as an expression URI of the box, which the evaluator reads as the
@@ -1668,6 +1668,61 @@ VerificationTest[
     TestID   -> "NotebookTools-Evaluate-Evaluator"
 ]
 
+(* The result shows the new cells as far as they fit into one result ($readBudget), and says how to read the others
+   (a loop that prints would otherwise give a result of any size): *)
+VerificationTest[
+    nbtWithFE @ nbtEvaluator[
+        <| "Do[Print[i], 100]" -> nbtCellsResult @@ ConstantArray[ Cell[ BoxData[ "\"" <> StringRepeat[ "a", 9000 ] <> "\"" ], "Print" ], 100 ] |>,
+        nbtEditCell[ "c3", $nbtBody3 -> "Do[Print[i], 100]", "evaluate" -> True ]
+    ],
+    _String? (StringLength @ # < 41000 && StringEndsQ[
+        #,
+        "[Not shown: c" ~~ DigitCharacter.. ~~ " and the " ~~ DigitCharacter.. ~~ " cells after it. Read them with ReadCells, cells \"c" ~~ DigitCharacter.. ~~ "-c106\".]"
+    ] &),
+    SameTest -> MatchQ,
+    TestID   -> "NotebookTools-Evaluate-ResultBudget-GH#1900"
+]
+
+(* The check of the result only looks at the boxes of its Output cells (not at their styles), so a result without
+   symbols doesn't read the notebook. When the check keeps the outputs, the result shows the other cells that the
+   evaluation made, which are not written. *)
+VerificationTest[
+    nbtWithFE @ Block[
+        {
+            $nbtSources = <| $nbtSource -> {
+                { "u1", Cell[ "nbtProj = {1, 0}", "Input" ] },
+                { "u2", Cell[ "Print[\"seen\"]; nbtProj + 1", "Input" ] },
+                { "u3", Cell[ BoxData @ "\"old\"", "Output" ] }
+            } |>,
+            Wolfram`Chatbook`Common`$selectedTools = <| "WolframLanguageEvaluator" -> True |>,
+            Wolfram`Chatbook`Common`$toolOptions   = <| "WolframLanguageEvaluator" -> <| $DefaultToolOptions[ "WolframLanguageEvaluator" ], "Method" -> "Session" |> |>,
+            $nbtNames = { }
+        },
+        WithCleanup[
+            {
+                Internal`InheritedBlock[ { Wolfram`Chatbook`Tools`NotebookTools`Private`undefinedSymbols },
+                    PrependTo[
+                        DownValues @ Wolfram`Chatbook`Tools`NotebookTools`Private`undefinedSymbols,
+                        HoldPattern[ Wolfram`Chatbook`Tools`NotebookTools`Private`undefinedSymbols[ _, _, names_ ] ] /;
+                            (AppendTo[ $nbtNames, names ]; False) :> Null
+                    ];
+                    nbtEditCell[ "c2", "nbtProj + 1" -> "1 + 1", "evaluate" -> True ]
+                ],
+                $nbtNames,
+                nbtEditCell[ "c2", "1 + 1" -> "nbtProj + 1", "evaluate" -> True ]
+            },
+            Quiet @ Remove[ "*`nbtProj" ]
+        ]
+    ],
+    {
+        _String? (StringEndsQ[ "<cell id='c5' style='Output'>\n2\n</cell>" ]),
+        { { "2" } },
+        _String? (StringEndsQ[ "but its outputs are as they were." ~~ __ ~~ "\nIt made these cells, which are not written:\n<cell style='Print'>\n\"seen\"\n</cell>" ])
+    },
+    SameTest -> MatchQ,
+    TestID   -> "NotebookTools-Evaluate-NotWritten"
+]
+
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
 (*evaluateToCells*)
@@ -1695,6 +1750,14 @@ VerificationTest[
     |>,
     SameTest -> MatchQ,
     TestID   -> "NotebookTools-EvaluateToCells-Session"
+]
+
+(* An empty cell gives no cells (the evaluator refuses empty code): *)
+VerificationTest[
+    nbtEvaluatorTool[ "Session", Wolfram`Chatbook`Common`evaluateToCells[ " \n" ] ],
+    <| "Cells" -> { }, "Left" -> { } |>,
+    SameTest -> MatchQ,
+    TestID   -> "NotebookTools-EvaluateToCells-Empty"
 ]
 
 VerificationTest[

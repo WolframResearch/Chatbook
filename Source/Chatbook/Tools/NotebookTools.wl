@@ -2296,7 +2296,7 @@ evaluateCell[ record_Association, entry_Association ] := Module[
     result  = evaluateToCells @ cellCode @ entry;
     cells   = If[ FailureQ @ result, { }, result[ "Cells" ] ];
     missing = If[ useSessionQ[ ] && ! FailureQ @ result,
-        undefinedSymbols[ record, entry, Cases[ Cases[ cells, Cell[ _, "Output", ___ ] ], _String, Infinity ] ],
+        undefinedSymbols[ record, entry, Cases[ Cases[ cells, Cell[ boxes_, "Output", ___ ] :> boxes ], _String, Infinity ] ],
         <| |>
     ];
     If[ FailureQ @ result || missing =!= <| |>,
@@ -2308,7 +2308,8 @@ evaluateCell[ record_Association, entry_Association ] := Module[
                         Replace[ failureMessage[ result, "Cell " <> id ], "" -> "The evaluator gave no result." ],
                     " was evaluated, but its outputs are as they were."
                 ],
-                undefinedText[ id, missing ]
+                undefinedText[ id, missing ],
+                notWrittenText @ cells
             ],
             Module
         ]
@@ -2331,9 +2332,9 @@ evaluateCell[ record_Association, entry_Association ] := Module[
         "Evaluated ", id,
         If[ new === { },
             ": it gives no output.",
-            ". Its output:\n" <> StringRiffle[
-                readEntries[ record, Select[ notebookCells @ record, MemberQ[ cellUUID /@ new, #[ "UUID" ] ] & ], $cellLength ][[ All, "Text" ]],
-                "\n\n"
+            ". Its output:\n" <> shownCells[
+                readEntries[ record, Select[ notebookCells @ record, MemberQ[ cellUUID /@ new, #[ "UUID" ] ] & ], $cellLength ],
+                0
             ]
         ],
         leftOutText @ result[ "Left" ]
@@ -2370,6 +2371,24 @@ newOutputCells[ cells_List, labels_List, printLabel_List ] := Module[ { count = 
 ];
 
 newOutputCells // endDefinition;
+
+
+(* What the result says about the Print, Message and Echo cells of an evaluation whose outputs stay as they were (see
+   undefinedSymbols): their text, which is not written into the notebook, as much as fits into $readBudget *)
+notWrittenText // beginDefinition;
+
+notWrittenText[ cells_List ] := Replace[
+    StringRiffle[ cellText[ #, $cellLength ] & /@ DeleteCases[ cells, Cell[ _, "Output", ___ ] ], "\n\n" ],
+    {
+        "" -> "",
+        text_String :> StringJoin[
+            "\nIt made these cells, which are not written:\n",
+            If[ StringLength @ text > $readBudget, StringTake[ text, $readBudget ] <> "\[Ellipsis]", text ]
+        ]
+    }
+];
+
+notWrittenText // endDefinition;
 
 
 (* What the result says about the cells of a sandboxed evaluator that evaluateToCells left out *)

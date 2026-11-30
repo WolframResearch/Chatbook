@@ -556,7 +556,7 @@ VerificationTest[
         ]
     |>,
     SameTest -> MatchQ,
-    TestID   -> "Cells-Example"
+    TestID   -> "Cells-Example-GH#1900"
 ]
 
 (* Cells are only made when the property is named: *)
@@ -612,6 +612,21 @@ VerificationTest[
     { "Power::infy", "Power::infy", "Power::infy", "General::stop" },
     SameTest -> MatchQ,
     TestID   -> "Cells-Messages"
+]
+
+(* In Session, where the code runs inside Quiet, a message about an Entity, Quantity or the like also gives the hint to
+   use natural language input: *)
+VerificationTest[
+    WolframLanguageToolEvaluate[
+        "Message[NLTestFunction::bad, DateObject];",
+        "String",
+        Method              -> "Session",
+        Line                -> None,
+        "PropagateMessages" -> False
+    ],
+    _String? (StringContainsQ[ "<hint>\nMessages involving DateObject were generated." ]),
+    SameTest -> MatchQ,
+    TestID   -> "Session-NaturalLanguageHint"
 ]
 
 (* The cells of Echo and its relatives are what they write in a notebook, and what they print is in the text: *)
@@ -766,6 +781,15 @@ VerificationTest[
     { HoldCompleteForm[ 2 ], HoldCompleteForm[ 2 ] },
     SameTest -> MatchQ,
     TestID   -> "TimeConstraint-Values"
+]
+
+VerificationTest[
+    WolframLanguageToolEvaluate[ "1 + 1", "Result", Method -> "Session", "TimeConstraint" -> # ] & /@
+        { Quantity[ 0, "Seconds" ], Quantity[ 2, "Meters" ] },
+    { Failure[ "WolframLanguageToolEvaluate::InvalidOptionValue", _ ], Failure[ "WolframLanguageToolEvaluate::InvalidOptionValue", _ ] },
+    { WolframLanguageToolEvaluate::InvalidOptionValue, WolframLanguageToolEvaluate::InvalidOptionValue },
+    SameTest -> MatchQ,
+    TestID   -> "TimeConstraint-InvalidQuantity"
 ]
 
 (* As plain data (for writing the cells of a sandboxed evaluator into a notebook), a Message cell is its text and a
@@ -1326,6 +1350,38 @@ VerificationTest[
     "Out[1]= 2",
     SameTest -> MatchQ,
     TestID   -> "Parsing-UndefinedSymbols-Localized"
+]
+
+(* Like a printed message, an undefined symbol makes the result unverified and adds the Retry hint: *)
+VerificationTest[
+    Block[ { Wolfram`Chatbook`Common`$selectedTools = <| |> },
+        Lookup[
+            WolframLanguageToolEvaluate[ #, All, Method -> "Session", Line -> 1, "AppendRetryNotice" -> True ],
+            { "Verified", "String" }
+        ] & /@ { "UndefinedTestFunction4[1]", "1/0", "1 + 1" }
+    ],
+    {
+        { False, _String? (StringContainsQ[ "you MUST write /retry" ]) },
+        { False, _String? (StringContainsQ[ "you MUST write /retry" ]) },
+        { True, "Out[1]= 2" }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "Parsing-UndefinedSymbols-Retry"
+]
+
+(* A printed message gives a hint to use the documentation searcher, if the chat has it: *)
+VerificationTest[
+    Function[ tools,
+        Block[ { Wolfram`Chatbook`Common`$selectedTools = tools },
+            StringContainsQ[
+                WolframLanguageToolEvaluate[ "1/0", "String", Method -> "Session", Line -> 1 ],
+                "<hint>\nMessages were generated which may indicate errors. Use the documentation searcher tool to find solutions.\n</hint>"
+            ]
+        ]
+    ] /@ { <| "DocumentationSearcher" -> True |>, <| |> },
+    { True, False },
+    SameTest -> MatchQ,
+    TestID   -> "Messages-DocumentationSearcherHint"
 ]
 
 (* ::**************************************************************************************************************:: *)
