@@ -55,7 +55,7 @@ Notebook[
   ],
   Cell[
    StyleData["ChatStyleSheetInformation"],
-   TaggingRules -> <|"StyleSheetVersion" -> "2.7.181.4005024890"|>
+   TaggingRules -> <|"StyleSheetVersion" -> "2.7.184.4005028455"|>
   ],
   Cell[
    StyleData["NotebookAssistant`Text"],

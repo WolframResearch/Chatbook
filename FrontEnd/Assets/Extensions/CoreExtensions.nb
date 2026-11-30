@@ -11,7 +11,7 @@ Notebook[
   Cell["Chatbook Core.nb Extensions", "Title"],
   Cell[
    StyleData["ChatStyleSheetInformation"],
-   TaggingRules -> <|"StyleSheetVersion" -> "2.7.181.4005024890"|>
+   TaggingRules -> <|"StyleSheetVersion" -> "2.7.184.4005028455"|>
   ],
   Cell[
    StyleData["NotebookAssistant`Text"],
@@ -9246,7 +9246,7 @@ Notebook[
     "NotebookAssistant`Sidebar`StyleSheetInformation"
    ],
    TaggingRules -> <|
-    "WorkspaceChatStyleSheetVersion" -> "2.7.181.4005024890"
+    "WorkspaceChatStyleSheetVersion" -> "2.7.184.4005028455"
    |>
   ],
   Cell[
