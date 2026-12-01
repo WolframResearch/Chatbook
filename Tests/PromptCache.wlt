@@ -567,6 +567,42 @@ VerificationTest[
 ]
 
 (* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*Retry Markers*)
+
+(* The model isn't asked to write /retry, which would leave the failed tool call out of later requests. Without prompt
+   cache optimization, the service and text-based tool methods ask for it: *)
+VerificationTest[
+    withCacheSettings[
+        <| "ToolMethod" -> #1, "PromptCacheOptimization" -> #2 |>,
+        StringContainsQ[ systemContent @ First @ constructWithData[ $settings, $firstCells ], "/retry" ]
+    ] & @@@ { { "Service", True }, { "Textual", True }, { "Service", False }, { "Textual", False } },
+    { False, False, True, True },
+    SameTest -> MatchQ,
+    TestID   -> "RetryMarkers-SystemPrompt"
+]
+
+(* The evaluator's Retry hint for code that printed a message is left out in a chat with prompt cache optimization. The
+   running chat's settings are in $ChatHandlerData during a tool call: *)
+VerificationTest[
+    Block[
+        {
+            Wolfram`Chatbook`$ChatHandlerData = <| "ChatNotebookSettings" -> <| "PromptCacheOptimization" -> # |> |>,
+            Wolfram`Chatbook`Common`$toolOptions = <|
+                "WolframLanguageEvaluator" -> <|
+                    Wolfram`Chatbook`$DefaultToolOptions[ "WolframLanguageEvaluator" ],
+                    "Method" -> "Session"
+                |>
+            |>
+        },
+        StringContainsQ[ Wolfram`Chatbook`Common`sandboxEvaluate[ "1/0" ][ "String" ], "/retry" ]
+    ] & /@ { True, False },
+    { False, True },
+    SameTest -> MatchQ,
+    TestID   -> "RetryMarkers-EvaluatorHint"
+]
+
+(* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
 (*History Limits*)
 

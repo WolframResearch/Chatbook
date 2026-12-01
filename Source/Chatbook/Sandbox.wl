@@ -43,6 +43,7 @@ $writePaths               := toolOptionValue[ "WolframLanguageEvaluator", "Allow
 $executePaths             := toolOptionValue[ "WolframLanguageEvaluator", "AllowedExecutePaths"      ];
 $hintMethod               := toolOptionValue[ "WolframLanguageEvaluator", "HintMethod"               ];
 $disabledHints            := toolOptionValue[ "WolframLanguageEvaluator", "DisabledHints"            ];
+$appendRetryNotice        := ! promptCacheOptimizationQ @ $ChatHandlerData[ "ChatNotebookSettings" ];
 $cloudEvaluatorLocation    = "/Chatbook/Tools/WolframLanguageEvaluator/Evaluate";
 $cloudLineNumber           = 1;
 $sandboxMemoryConstraint   = Automatic;
@@ -4392,7 +4393,9 @@ mergeComments // endDefinition;
 (*appendRetryNotice*)
 appendRetryNotice // beginDefinition;
 
-(* The Retry hint is added if the code printed a message or used undefined symbols (warnings, see sandboxResultData) *)
+(* The Retry hint is added if the code printed a message or used undefined symbols (warnings, see sandboxResultData).
+   In a chat, it's left out with prompt cache optimization, since it asks for /retry (see PromptCache.wl). The running
+   chat's settings are in $ChatHandlerData during a tool call (see currentChat in Tools/NotebookTools.wl). *)
 appendRetryNotice[ string_String, warnings: True|False ] := (
     If[ $appendRetryNotice =!= False && warnings, addEvaluatorHint[ "Retry" ] ];
     string
