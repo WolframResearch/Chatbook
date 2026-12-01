@@ -858,7 +858,8 @@ inlineText // endDefinition;
      "Edits"     None, or once a snapshot is edited the ExpressionUUIDs of the cells that a call changed (the other
                  cells of the source are compared as the source has them, see comparedNotebook)
      "Deleted"   the ids of the cells that WriteCells calls deleted from a snapshot
-     "Chat"      the ConversationUUID of the chat that made it, or None *)
+     "Chat"      the ConversationUUID of the chat that made it, or None
+     "Fresh"     True only in the copy that withSnapshot gives to the call that made the snapshot (see notebookName) *)
 notebookRecord // beginDefinition;
 
 notebookRecord[ name_String, nbo_NotebookObject, source_Association ] := <|
@@ -876,8 +877,22 @@ notebookRecord // endDefinition;
 
 (* What a result or an error calls the notebook of a record: its name and its title *)
 notebookLabel // beginDefinition;
-notebookLabel[ record_Association ] := record[ "Name" ] <> " (" <> quoted @ inlineText @ record[ "Title" ] <> ")";
+notebookLabel[ record_Association ] := notebookName @ record <> " (" <> quoted @ inlineText @ record[ "Title" ] <> ")";
 notebookLabel // endDefinition;
+
+
+(* The name of the notebook of a record that the model can give as notebook: its "Name". The call that made a snapshot
+   only reports its handle if it writes something, and else closes the snapshot (withSnapshot), so its errors name
+   the source: the id of the open notebook, or the file in quotes, not shortened *)
+notebookName // beginDefinition;
+
+notebookName[ record_Association ] := Which[
+    ! TrueQ @ record[ "Fresh" ], record[ "Name" ],
+    StringQ @ record[ "SourceID" ], record[ "SourceID" ],
+    True, "\"" <> record[ "Source" ] <> "\""
+];
+
+notebookName // endDefinition;
 
 
 snapshotLabels // beginDefinition;
@@ -1071,7 +1086,8 @@ withRecord // endDefinition;
    that it edits. That is the chat's snapshot of the notebook if it has one. Else a snapshot is made now, so that it
    is the notebook as the user has it at the first edit, and the result says that it was opened. If the call then
    edits nothing (it fails, or it changes nothing), the snapshot is closed again and its handle is free: the next
-   edit starts from the notebook as it is then.
+   edit starts from the notebook as it is then. So the record that this call gets has "Fresh", and its errors name the
+   source and not the handle (notebookName).
    A failed edit costs a snapshot this way. Converting the text before the snapshot is made would avoid that. *)
 withSnapshot // beginDefinition;
 
@@ -1085,7 +1101,7 @@ withSnapshot[ spec_, function_ ] := With[ { target = resolveNotebook[ spec, True
         With[ { opened = newSnapshot @ target },
             With[ { handle = opened[ "Name" ] },
                 WithCleanup[
-                    With[ { text = withRecord[ opened, function ] },
+                    With[ { text = withRecord[ Append[ opened, "Fresh" -> True ], function ] },
                         If[ $snapshots[ handle, "Edits" ] === None, text, $openedText[ notebookLabel @ opened ] <> text ]
                     ],
                     If[ $snapshots[ handle, "Edits" ] === None, closeSnapshot @ handle; $snapshotCount-- ]
@@ -1239,13 +1255,18 @@ cellPosition[ record_Association, cells_List, spec_String ] := With[
         id,
         If[ MemberQ[ record[ "Deleted" ], id ],
             toolError[ $deletedCellText, id, record[ "Name" ] ],
-            toolError[ "`1` has no cell `2`. GetOutline gives the ids of its cells.", record[ "Name" ], quoted @ spec ]
+            toolError[ $unknownCellText, notebookLabel @ record, quoted @ spec, notebookName @ record ]
         ],
         { 1 }
     ]
 ];
 
 cellPosition // endDefinition;
+
+(* Ids of an earlier turn can be stale (docs/notebook-tools.md, Known Gaps) *)
+$unknownCellText = "\
+`1` has no cell `2`. Cell ids can change between turns, for example when the user accepts or rejects edits: \
+GetOutline with notebook `3` gives the current ids.";
 
 $deletedCellText = "\
 `1` is not in `2` any more: an earlier call of this chat deleted it, with its content. If the cell is still needed, \
