@@ -285,6 +285,24 @@ VerificationTest[
     TestID   -> "FrontEnd-FindOutputBox-In-Cell"
 ]
 
+(* The chat is stopped when the output cell is deleted while a response streams: *)
+VerificationTest[
+    WithTestNotebook[ Module[ { cell, task },
+        cell = createStreamingOutput[ ];
+        task = SessionSubmit @ ScheduledTask[ Null, { 100 } ];
+        Block[ { Wolfram`Chatbook`Common`$lastTask = task },
+            streamText[ cell, "Some text " ];
+            NotebookDelete @ cell;
+            $container[ "CellCheckTime" ] = 0;
+            streamText[ cell, "and more." ]
+        ];
+        MemberQ[ Tasks[ ], task ]
+    ], { } ],
+    False,
+    SameTest -> MatchQ,
+    TestID   -> "FrontEnd-Deleted-Cell-Stops-Chat"
+]
+
 (* The tail is an inline BoxData cell, which would get StandardForm styles (code font and spacing, and quotes on
    strings), so it's in TextForm. A line of text in it looks like the static text it's replaced with, and before any
    text arrives it shows nothing instead of "". (Long paragraphs in an inline cell still wrap a little earlier.) *)

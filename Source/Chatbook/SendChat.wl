@@ -2045,6 +2045,7 @@ writeChunk0[ Dynamic[ container_ ], cell_, chunk_String, text_String ] := (
         ]
     ];
     container[ "FullContent" ] = appendStringContent[ container[ "FullContent" ], text ];
+    If[ TrueQ @ container[ "InPlace" ], checkOutputCell[ container, cell ] ];
 
     (* Handle auto-opening of assistant cells: *)
     Which[
@@ -2422,7 +2423,6 @@ writeDynamicChunkAsStatic // endDefinition;
    Known limitations, to follow up on if they turn out to matter:
    - StopChat still rewrites the whole cell when finished.
    - The tail is a new DynamicModule after each part, which sends its boxes to the front end again.
-   - If the cell is deleted while a response streams, the response may still be received to its end (not shown).
    - If the kernel is quit while a response streams, the tail stays in the cell (see inPlaceTailDynamicModule).
    - A refused response, or parts that don't give the whole response's formatting, rewrite the cell when finished. *)
 
@@ -2509,6 +2509,28 @@ replaceActiveTail[ cell_CellObject, items_List, tail_, scroll_ ] :=
     ];
 
 replaceActiveTail // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*checkOutputCell*)
+
+(* The tail can't stop the chat when the cell is deleted (a Deinitialization needs an Initialization, see
+   inPlaceTailDynamicModule), and a response may have no part to write for a long time, so the chunk handler checks that
+   the cell still exists, at most every $outputCellCheckInterval seconds (the check takes well under a millisecond): *)
+checkOutputCell // beginDefinition;
+checkOutputCell // Attributes = { HoldFirst };
+
+checkOutputCell[ container_, cell_CellObject ] :=
+    If[ AbsoluteTime[ ] - Lookup[ container, "CellCheckTime", 0 ] >= $outputCellCheckInterval,
+        container[ "CellCheckTime" ] = AbsoluteTime[ ];
+        If[ FailureQ @ Quiet @ CurrentValue[ cell, CellStyle ], throwTop[ removeTask @ $lastTask; Null ] ]
+    ];
+
+checkOutputCell[ container_, _ ] := Null;
+
+checkOutputCell // endDefinition;
+
+$outputCellCheckInterval = 1;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
