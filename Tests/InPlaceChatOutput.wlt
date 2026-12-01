@@ -187,6 +187,8 @@ VerificationTest[
         {
             Count[ tail, _DynamicModuleBox, Infinity ],
             FreeQ[ tail, Initialization | Deinitialization | DynamicWrapperBox | SynchronousUpdating ],
+            (* Only formats again when the content changed: *)
+            ! FreeQ[ tail, Hash ],
             Cases[ tail, DynamicBox[ _, opts___ ] :> Lookup[ { opts }, UpdateInterval ], Infinity ],
             Cases[
                 tail,
@@ -196,7 +198,7 @@ VerificationTest[
             ]
         }
     ],
-    { 1, True, { 0.5 }, { True } },
+    { 1, True, True, { 0.5 }, { True } },
     SameTest -> MatchQ,
     TestID   -> "InPlaceTail-No-Kernel-Side-Code"
 ]
@@ -204,6 +206,41 @@ VerificationTest[
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
 (*Front End*)
+(* Known false splits of $dynamicSplitRules (see Formatting/Rules.wl) give parts that don't match the whole response's
+   formatting, so the finished cell is rewritten with the whole response. Each text is streamed in chunks of 1-6
+   characters: *)
+VerificationTest[
+    Flatten @ Table[
+        WithTestNotebook[ Module[ { cell, written = None, settings },
+            cell = createStreamingOutput[ ];
+            withChat @ Scan[
+                Wolfram`Chatbook`SendChat`Private`writeChunk0[ Dynamic @ $container, cell, #, # ] &,
+                StringPartition[ text, UpTo[ size ] ]
+            ];
+            settings = <|
+                $inPlaceSettings,
+                "ProcessingFunctions" -> <| "WriteChatOutputCell" -> Function[ written = #2 ] |>
+            |>;
+            Block[ { $inPlaceSettings = settings },
+                withChat @ Wolfram`Chatbook`SendChat`Private`writeFinalCell[ settings, $container, cell ]
+            ];
+            MatchQ[ written, Cell[ TextData[ t_ ], "ChatOutput", ___ ] /; normalizeTextData @ Flatten @ { t } ===
+                formatWhole @ StringTrim @ text ]
+        ], { } ],
+        {
+            text,
+            {
+                "To embed an image, write `![alt text](path/to/image.png)` in your README.",
+                "Example:\n\n```markdown\n![alt](a.png)\n```\n\nDone."
+            }
+        },
+        { size, 6 }
+    ],
+    ConstantArray[ True, 12 ],
+    SameTest -> MatchQ,
+    TestID   -> "FrontEnd-False-Splits-Rewritten"
+]
+
 VerificationTest[
     WithTestNotebook[ Module[ { cell, text, afterStream, final },
         cell = createStreamingOutput[ ];
