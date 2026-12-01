@@ -442,18 +442,27 @@ attributeOptions // beginDefinition;
 attributeOptions[ "CellLabel", "", _ ] := { };
 attributeOptions[ "CellLabel", label_String, _ ] := (requireInert @ label; { CellLabel -> label });
 
+(* Tags are trimmed, since models write them with ", " between them, and empty ones are left out.
+   Not handled: a tag with white space at an end loses it once the attribute is changed. *)
 attributeOptions[ "CellTags", tags_String, _ ] := (
     requireInert @ tags;
-    Replace[ StringSplit[ tags, "," ], { { } :> { }, { tag_ } :> { CellTags -> tag }, list_ :> { CellTags -> list } } ]
+    Replace[
+        DeleteCases[ StringTrim @ StringSplit[ tags, "," ], "" ],
+        { { } :> { }, { tag_ } :> { CellTags -> tag }, list_ :> { CellTags -> list } }
+    ]
 );
 
-(* An option that is written as the tag of the cell showed it is the cell's own. A string stands for it while the
-   others are parsed and checked, so that it is neither: they are the model's, and have to be plain data. The options
-   that a tag never shows are not the model's to set. *)
+(* An option that is written as the tag of the cell showed it, as a whole item of the list, is the cell's own
+   (FontSize -> 12.5 starts with FontSize -> 12, and is a new option). A string stands for it while the others are
+   parsed and checked, so that it is neither: they are the model's, and have to be plain data. The options that a tag
+   never shows are not the model's to set.
+   Not handled: an option of the cell that is written between two commas inside of the value of another option is also
+   taken for an item. Its string is left there in a list, an association or the arguments of a function, and in a
+   string it gives a refusal about the symbol Option. *)
 attributeOptions[ "options", text_String, old_List ] :=
     Module[ { own, shown, markers, held },
         own     = Select[ old, cellAttributes[ Cell[ "", # ] ][ "options" ] =!= "" & ];
-        shown   = cellAttributes[ Cell[ "", # ] ][ "options" ] & /@ own;
+        shown   = $$itemStart ~~ cellAttributes[ Cell[ "", # ] ][ "options" ] ~~ $$itemEnd & /@ own;
         markers = Array[ "Option " <> ToString @ # <> " of the cell" &, Length @ own ];
         held    = heldData[ "{" <> StringReplace[ text, Thread[ shown -> (ToString[ #, InputForm ] & /@ markers) ] ] <> "}", "options", text ];
         If[ ! With[ { marker = Alternatives @@ markers }, MatchQ[ held, HoldComplete @ { ((Rule | RuleDelayed)[ _Symbol, _ ] | marker)... } ] ],
@@ -468,6 +477,10 @@ it out: the cell keeps its own.", name ]
     ];
 
 attributeOptions // endDefinition;
+
+(* The start and the end of an item of a list with commas between items, with the white space around it: *)
+$$itemStart = RegularExpression[ "(?<=\\A|,)\\s*" ];
+$$itemEnd   = RegularExpression[ "\\s*(?=,|\\z)" ];
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
