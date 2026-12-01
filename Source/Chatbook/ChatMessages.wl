@@ -1361,7 +1361,10 @@ makeCurrentRole // endDefinition;
 needsSettingsBasePrompts // beginDefinition;
 
 needsSettingsBasePrompts[ settings_Association ] := (
-    If[ settings[ "ToolMethod" ] === "Service", needsBasePrompt[ "ServiceToolCallRetry" ] ];
+    (* With prompt cache optimization, the model isn't asked for /retry (see PromptCache.wl): *)
+    If[ settings[ "ToolMethod" ] === "Service" && ! promptCacheOptimizationQ @ settings,
+        needsBasePrompt[ "ServiceToolCallRetry" ]
+    ];
     If[ settings[ "AutoFormat" ], needsBasePrompt[ "Formatting" ] ];
     If[ discourageExtraToolCallsQ @ settings, needsBasePrompt[ "DiscourageExtraToolCalls" ] ];
     If[ toolSelectedQ[ "WolframLanguageEvaluator" ], needsBasePrompt[ "WolframLanguageEvaluatorTool" ] ];

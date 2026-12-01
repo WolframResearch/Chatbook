@@ -233,7 +233,7 @@ When `Automatic`, resolved by `chooseToolMethod` (`Settings.wl`): if all resolve
 **Tool Prompts** (`makeToolPrompt` in `Tools/Common.wl`):
 - `"Service"`: The pre, listing and post prompts are `Nothing` (the service gets the tool definitions). The example conversations (`"ToolExamplePrompt"`) are still included.
 - `"Simple"`: Uses `$simpleToolPre`/`$simpleToolListing`/`$simpleToolPost`.
-- Other methods: Uses `$toolPre`/`$toolListing`/`$toolPost`.
+- Other methods: Uses `$toolPre`/`$toolListing`/`$toolPost`, and `$toolPostRetry` (the `/retry` instructions) unless `"PromptCacheOptimization"` is `True`.
 
 **Message Preparation:**
 - `"Service"`: `prepareMessagesForLLM0` rewrites messages via `rewriteServiceToolCalls`.
@@ -260,7 +260,7 @@ When `Automatic`, resolved by `chooseToolMethod` (`Settings.wl`): if all resolve
 | `"Textual"` / `"JSON"` | `"ENDTOOLCALL"` |
 | Other/fallback | both `"ENDTOOLCALL"` and `"\n/exec"` |
 
-When `"Service"`, also triggers the `"ServiceToolCallRetry"` base prompt component.
+When `"Service"`, also triggers the `"ServiceToolCallRetry"` base prompt component, unless `"PromptCacheOptimization"` is `True` (see [`"PromptCacheOptimization"`](prompting.md#promptcacheoptimization)).
 
 ### Model-Specific Overrides
 

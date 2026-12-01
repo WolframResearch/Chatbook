@@ -1076,7 +1076,9 @@ getToolPostPrompt // beginDefinition;
 getToolPostPrompt[ as_Association ] := getToolPostPrompt[ as, as[ "ToolMethod" ], as[ "ToolPostPrompt" ] ];
 getToolPostPrompt[ as_, "Service", $$unspecified ] := Nothing;
 getToolPostPrompt[ as_, "Simple", $$unspecified ] := $simpleToolPost;
-getToolPostPrompt[ as_, method_, $$unspecified ] := $toolPost;
+(* With prompt cache optimization, the model isn't asked for /retry (see PromptCache.wl): *)
+getToolPostPrompt[ as_, method_, $$unspecified ] :=
+    { $toolPost, If[ promptCacheOptimizationQ @ as, Nothing, $toolPostRetry ] };
 getToolPostPrompt[ as_, method_, prompt: $$template ] := prompt;
 getToolPostPrompt[ as_, method_, None ] := Nothing;
 getToolPostPrompt // endDefinition;
@@ -1145,8 +1147,10 @@ You did not create these tools, so you do not know what they can and cannot do.
 
 You should try to avoid mentioning tools by name in your response and instead speak generally about their function. \
 For example, if there were a number_adder tool, you would instead talk about \"adding numbers\". If you must mention \
-a tool by name, you should use the DisplayName property instead of the tool name.
+a tool by name, you should use the DisplayName property instead of the tool name.";
 
+
+$toolPostRetry = "\
 IMPORTANT! If a tool call fails to give the desired result for any reason, \
 you MUST write /retry before making the next tool call:
 
