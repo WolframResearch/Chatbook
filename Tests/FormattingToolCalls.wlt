@@ -2120,7 +2120,7 @@ VerificationTest[
             Block[ { Wolfram`Chatbook`SendChat`Private`$dynamicSplitChecked = None },
                 StringEndsQ[
                     First @ Wolfram`Chatbook`SendChat`Private`splitDynamicContent[ container[ "DynamicContent" ] <> "Done." ],
-                    "ENDRESULT(abc123xyz)\n"
+                    "ENDRESULT(abc123xyz)"
                 ]
             ]
         }

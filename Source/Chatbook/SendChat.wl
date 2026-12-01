@@ -2373,6 +2373,12 @@ $moonShotTools = Apply[
 (*writeDynamicChunkAsStatic*)
 writeDynamicChunkAsStatic // beginDefinition;
 
+(* The static part is written as an inline cell before the dynamic box, followed by a line break. Without it, a narrow
+   part such as a tool call has whatever comes next on the same line, while the final cell has a line break after it.
+   The line break is always written: a part without one would put the dynamic box in a RowBox with it, and the front
+   end splits that RowBox at the next line break that's written. In the assistant window, that replaced a part with a
+   copy of the dynamic box, and the front end crashed later. The text after a static part only continues on the same
+   line in rare cases (e.g. after an inline image), which then look different until the response is finished: *)
 writeDynamicChunkAsStatic[ static_String, dynamicBox_BoxObject ] := Enclose[
     Catch @ Module[ { boxObject, settings, reformatted, write },
 
@@ -2397,7 +2403,12 @@ writeDynamicChunkAsStatic[ static_String, dynamicBox_BoxObject ] := Enclose[
 
         write = staticChunkCell @ reformatted;
 
-        NotebookWrite[ NotebookLocationSpecifier[ boxObject, "Before" ], write, None, AutoScroll -> False ];
+        NotebookWrite[
+            NotebookLocationSpecifier[ boxObject, "Before" ],
+            RowBox @ { write, "\n" },
+            None,
+            AutoScroll -> False
+        ];
 
     ],
     throwInternalFailure
@@ -2586,7 +2597,7 @@ writePendingToolCallInPlace[ container_Symbol, settings_, cell_CellObject, parse
 
     { prefix, call } = splitPendingToolCall[ container[ "DynamicContent" ], found, parser ];
     id   = "ChatbookPendingToolCall-" <> createUUID[ ];
-    blob = pendingToolCallItems[ settings, call, id ];
+    blob = pendingToolCallItems[ settings, call, id, False ];
 
     (* Whitespace before the tool call only matters after other parts (e.g. a line break after the text): *)
     items = If[ visibleTextQ @ prefix || (TrueQ @ container[ "StaticWritten" ] && prefix =!= ""),
@@ -2637,13 +2648,14 @@ splitPendingToolCall // endDefinition;
 (* ::Subsubsection::Closed:: *)
 (*pendingToolCallItems*)
 
-(* The formatted pending tool call, whose template (or the boxes of a custom "FormatToolCall") has the BoxID `id`.
-   Throws to $noPendingToolCall if it has no tool call cell: *)
+(* The formatted pending tool call, whose template (or the boxes of a custom "FormatToolCall") has the BoxID `id`, with
+   whitespace at the ends trimmed as given by `trim` (see formatStaticChunk). Throws to $noPendingToolCall if it has no
+   tool call cell: *)
 pendingToolCallItems // beginDefinition;
 
-pendingToolCallItems[ settings_, call_String, id_String ] := Module[ { blob },
+pendingToolCallItems[ settings_, call_String, id_String, trim_ ] := Module[ { blob },
     blob = Replace[
-        Block[ { $pendingToolCall = True }, formatStaticChunk[ settings, call, False ] ],
+        Block[ { $pendingToolCall = True }, formatStaticChunk[ settings, call, trim ] ],
         {
             Cell[ BoxData[ TemplateBox[ args_, "ChatToolCallPending", opts___ ] ], "InlineToolCall", rest___ ] :>
                 Cell[ BoxData @ TemplateBox[ args, "ChatToolCallPending", opts, BoxID -> id ], "InlineToolCall", rest ],
@@ -2668,8 +2680,10 @@ pendingToolCallItems // endDefinition;
    BoxID, and it's replaced with the finished tool call when the result is available (see
    writeFinishedToolCallAsStatic). Writing into the tool call's own inline cell instead can crash the front end in the
    sidebar. The text before the tool call is in the same part, as it would be when the tool call is finished (the parts
-   are inline cells, so line breaks in one part don't apply to the next). The whole cell is still rewritten when the
-   response is finished. *)
+   are inline cells, so line breaks in one part don't apply to the next). Like the other static parts, the part is
+   trimmed, and since a tool call is always followed by a line break (see appendToolResult), one is written after it.
+   The line break is outside the tagged part, so it stays when the finished tool call replaces the part. The whole cell
+   is still rewritten when the response is finished. *)
 writePendingToolCallAsStatic // beginDefinition;
 writePendingToolCallAsStatic // Attributes = { HoldFirst };
 
@@ -2682,11 +2696,11 @@ writePendingToolCallAsStatic[ container_Symbol, settings_, cell_CellObject, pars
     { prefix, call } = splitPendingToolCall[ container[ "DynamicContent" ], found, parser ];
     id      = "ChatbookPendingToolCall-" <> createUUID[ ];
     chunkID = id <> "-Chunk";
-    blob    = pendingToolCallItems[ settings, prefix <> call, id ];
+    blob    = pendingToolCallItems[ settings, prefix <> call, id, True ];
 
     NotebookWrite[
         NotebookLocationSpecifier[ dynamicBox, "Before" ],
-        TagBox[ staticChunkCell @ blob, "ChatbookPendingToolCall", BoxID -> chunkID ],
+        RowBox @ { TagBox[ staticChunkCell @ blob, "ChatbookPendingToolCall", BoxID -> chunkID ], "\n" },
         None,
         AutoScroll -> False
     ];
@@ -2738,7 +2752,7 @@ writeFinishedToolCallAsStatic[ container_Symbol, settings_, append_String ] := C
     If[ ! MatchQ[ chunk, _BoxObject ], Throw[ Null, $noPendingToolCall ] ];
     items = Block[
         { $openToolCallBoxes = TrueQ @ $openToolCallBoxes || MatchQ[ box, _BoxObject ] && pendingToolCallOpenQ @ box },
-        formatStaticChunk[ settings, active[ "String" ] <> append, False ]
+        formatStaticChunk[ settings, active[ "String" ] <> append, True ]
     ];
     NotebookWrite[ chunk, staticChunkCell @ items, None, AutoScroll -> False ]
 ], $noPendingToolCall ] // LogChatTiming[ "WriteFinishedToolCall" ];

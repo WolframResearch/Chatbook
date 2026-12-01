@@ -470,8 +470,7 @@ VerificationTest[
     (* The split points (after the i-th part) where formatting the two sides separately gives different parts: *)
     inconsistentSplits[ text_String ] := Module[ { parts, whole },
         parts = splitParts @ text;
-        (* The TOOLCALL rule adds a newline after its match, so this isn't always the same as text: *)
-        whole = formatParts @ StringJoin @ parts;
+        whole = formatParts @ text;
         Select[
             Range[ Length @ parts - 1 ],
             Function[
@@ -517,8 +516,7 @@ VerificationTest[
     withToolNames @ With[ { matches = Flatten[ splitParts[ # ][[ 2 ;; ;; 2 ]] & /@ Values @ $consistencyCorpora ] },
         {
             Length @ matches,
-            (* The TOOLCALL rule adds a newline after its match: *)
-            Select[ matches, ! StringEndsQ[ StringDelete[ #, "\n" ~~ EndOfString ], "```" | "ENDRESULT" | ")" ] & ]
+            Select[ matches, ! StringEndsQ[ #, "```" | "ENDRESULT" | ")" ] & ]
         }
     ],
     { _? (GreaterThan[ 15 ]), { } },

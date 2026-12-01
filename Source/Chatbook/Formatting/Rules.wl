@@ -286,15 +286,18 @@ toolCallStringFreeQ // endDefinition;
    The rules are built from the same pieces as $textDataFormatRules. The code block and image rules differ only in how
    they end: a match has to be complete (there's no EndOfString alternative). The tool call rules also leave out the
    code fence line that can come before a tool call (it stays in the static part, where formatTextString drops it) and
-   the /retry check, and the TOOLCALL rule adds a newline after its match. The other block rules aren't here, so a
-   match can also be found inside a think tag, list item, heading, table, block quote or unclosed code block, where
-   $textDataFormatRules gives no split (see the Consistency tests in Tests/DynamicSplit.wlt). splitDynamicContent
-   declines a split in a think tag (see `thinkTagSplitQ` in SendChat.wl).
+   the /retry check. The other block rules aren't here, so a match can also be found inside a think tag, list item,
+   heading, table, block quote or unclosed code block, where $textDataFormatRules gives no split (see the Consistency
+   tests in Tests/DynamicSplit.wlt). splitDynamicContent declines a split in a think tag (see `thinkTagSplitQ` in
+   SendChat.wl).
+
+   When the output isn't written in place, the static part is written as an inline cell followed by a line break (see
+   `writeDynamicChunkAsStatic` in SendChat.wl).
 *)
 $dynamicSplitRules = {
     s: ($$codeFenceOpen ~~ $$codeFenceBody ~~ "```") /; toolCallStringFreeQ @ code :> s,
     s: $$markdownImage /; StringFreeQ[ alt, "["~~___~~"]("~~__~~")" ] :> s,
-    s: Shortest[ "TOOLCALL:" ~~ ___ ~~ $$toolCallEnd ] :> s <> "\n",
+    s: Shortest[ "TOOLCALL:" ~~ ___ ~~ $$toolCallEnd ] :> s,
     s: Shortest[ $$simpleToolCommand ~~ ___ ~~ $$toolCallEnd ] /; simpleToolCallStringQ @ s :> s
 };
 
