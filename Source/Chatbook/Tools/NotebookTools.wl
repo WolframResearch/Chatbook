@@ -1658,25 +1658,33 @@ readCells // endDefinition;
 searchNotebook // beginDefinition;
 
 searchNotebook[ args_Association ] := withNotebook[ args[ "notebook" ], Function[ record,
-    Module[ { query, pattern, styles, limit, entries, matches },
-        query   = Replace[ args[ "query" ], Except[ _String ] :> missingArgument[ "query" ] ];
-        pattern = If[ booleanArgument[ args[ "regex" ], "regex" ], regexPattern @ query, query ];
-        styles  = Replace[ args[ "styles" ], s: Except[ _Missing ] :> ToLowerCase @ listArgument[ s, "," | ";" ] ];
-        limit   = Min[ countArgument[ args[ "limit" ], "limit", $searchLimit ], $maxSearchLimit ];
-        entries = readEntries[ record, cellsArgument[ record, notebookCells @ record, args[ "cells" ] ], Infinity ];
+    Module[ { query, pattern, styles, limit, cells, entries, excluded, matches, incomplete, notes },
+        query    = Replace[ args[ "query" ], Except[ _String ] :> missingArgument[ "query" ] ];
+        pattern  = If[ booleanArgument[ args[ "regex" ], "regex" ], regexPattern @ query, query ];
+        styles   = Replace[ args[ "styles" ], s: Except[ _Missing ] :> ToLowerCase @ listArgument[ s, "," | ";" ] ];
+        limit    = Min[ countArgument[ args[ "limit" ], "limit", $searchLimit ], $maxSearchLimit ];
+        cells    = cellsArgument[ record, notebookCells @ record, args[ "cells" ] ];
+        entries  = readEntries[ record, cells, Infinity ];
+        (* with styles, this also counts excluded cells of other styles *)
+        excluded = Length @ cells - Length @ entries;
         If[ ListQ @ styles, entries = Select[ entries, IntersectingQ[ styles, ToLowerCase @ cellStyles @ #[ "Cell" ] ] & ] ];
-        matches = TimeConstrained[ Catenate[ cellMatches[ #, pattern ] & /@ entries ], $searchTimeLimit, $TimedOut ];
+        { matches, incomplete } = Reap[
+            TimeConstrained[ Catenate[ cellMatches[ #, pattern ] & /@ entries ], $searchTimeLimit, $TimedOut ],
+            $incompleteSearch
+        ];
+        notes = StringJoin[ "\n" <> # & /@ Flatten @ { incompleteNote @ Flatten @ incomplete, excludedNote @ excluded } ];
         Which[
             matches === $TimedOut,
                 toolError[ "The search took longer than `1` seconds. Use a simpler regular expression.", $searchTimeLimit ],
             matches === { },
-                "No matches for " <> quoted @ query <> " in " <> notebookLabel @ record <> ".",
+                "No matches for " <> quoted @ query <> " in " <> notebookLabel @ record <> "." <> notes,
             True,
                 StringJoin[
                     ToString @ Length @ matches, If[ Length @ matches === 1, " match", " matches" ], " for ", quoted @ query,
                     " in ", notebookLabel @ record, " (id (style) line:column: the line):\n",
                     StringRiffle[ Take[ matches, UpTo @ limit ], "\n" ],
-                    If[ Length @ matches > limit, "\n" <> moreMatchesNote[ Drop[ matches, limit ], limit ], "" ]
+                    If[ Length @ matches > limit, "\n" <> moreMatchesNote[ Drop[ matches, limit ], limit ], "" ],
+                    notes
                 ]
         ]
     ]
@@ -1701,6 +1709,16 @@ moreMatchesNote[ matches: { __String }, limit_Integer ] := With[
 moreMatchesNote // endDefinition;
 
 
+(* The note on the cells where the regular expression engine gave up (cellMatches): a match there may be missed *)
+incompleteNote // beginDefinition;
+incompleteNote[ { } ] := { };
+incompleteNote[ ids: { __String } ] := StringJoin[
+    "[The regular expression is too complex to search all of ", StringRiffle[ Take[ ids, UpTo @ $maxPlaces ], ", " ],
+    If[ Length @ ids > $maxPlaces, ", ...", "" ], ", so a match there may be missed. Use a simpler regular expression.]"
+];
+incompleteNote // endDefinition;
+
+
 regexPattern // beginDefinition;
 
 regexPattern[ query_String ] := With[ { pattern = RegularExpression @ query },
@@ -1714,12 +1732,22 @@ regexPattern // endDefinition;
 
 
 (* The matches of the pattern in the body of a cell, each as "id (style) line:column: the line of the match" (a long
-   line is shortened around the match) *)
+   line is shortened around the match). A regular expression that backtracks too much makes the engine give up at
+   some place of the body (RegularExpression::maxrec): the matches before that place are kept, and the id of the cell
+   is sown for incompleteNote. *)
 cellMatches // beginDefinition;
 
-cellMatches[ entry_Association, pattern_ ] := Module[ { body, lines },
+cellMatches[ entry_Association, pattern_ ] := Module[ { body, lines, positions },
     body  = entry[ "Body" ];
     lines = lineStarts @ body;
+    Quiet[
+        Check[
+            positions = StringPosition[ body, pattern, Overlaps -> False ],
+            Sow[ entry[ "ID" ], $incompleteSearch ],
+            RegularExpression::maxrec
+        ],
+        RegularExpression::maxrec
+    ];
     Function[ { start, end },
         Module[ { line, lineStart, lineEnd, from, to },
             line      = LengthWhile[ lines, LessEqualThan @ start ];
@@ -1735,7 +1763,7 @@ cellMatches[ entry_Association, pattern_ ] := Module[ { body, lines },
                 If[ from > lineStart, "\[Ellipsis]", "" ], StringTake[ body, { from, to } ], If[ to < lineEnd, "\[Ellipsis]", "" ]
             ]
         ]
-    ] @@@ StringPosition[ body, pattern, Overlaps -> False ]
+    ] @@@ positions
 ];
 
 cellMatches // endDefinition;

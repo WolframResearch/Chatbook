@@ -863,6 +863,7 @@ VerificationTest[
             nbt[ "GetOutline" ],
             nbt[ "OpenNotebook", <| "notebook" -> "abcdef11" |> ] === "abcdef11 (\"Hamiltonian Mechanics\"): an open notebook, 4 cells.\n\n" <> nbt[ "ReadCells" ],
             nbt[ "SearchNotebook", <| "query" -> "private" |> ],
+            nbt[ "SearchNotebook", <| "query" -> "text" |> ],
             nbtEditCell[ "c2", "private" -> "public" ],
             nbtWriteCells[ "<cell id='c3'>\nA public note\n</cell>" ] === nbtWriteCells[ "<cell id='c3' before='c1'/>" ] === nbtWriteCells[ "<cell id='c3' delete='true'/>" ],
             nbtWriteCells[ "<cell id='c3' delete='true'/>" ],
@@ -876,7 +877,8 @@ VerificationTest[
         "[1 cell that the user excluded from AI chats is left out.]",
         "abcdef11 (\"Hamiltonian Mechanics\"), 4 cells (id, style, start of content):\nc1 (Title) A title\nc4 (Text) Some text\n[2 cells that the user excluded from AI chats are left out.]",
         True,
-        "No matches for \"private\" in abcdef11 (\"Hamiltonian Mechanics\").",
+        "No matches for \"private\" in abcdef11 (\"Hamiltonian Mechanics\").\n[2 cells that the user excluded from AI chats are left out.]",
+        "1 match for \"text\" in abcdef11 (\"Hamiltonian Mechanics\") (id (style) line:column: the line):\nc4 (Text) 1:6: Some text\n[2 cells that the user excluded from AI chats are left out.]",
         "c2 is a cell that the user excluded from AI chats, so it is not read or changed. Nothing was written.",
         True,
         "c3 is a cell that the user excluded from AI chats, so it is not read or changed. Nothing was written.",
@@ -886,6 +888,28 @@ VerificationTest[
     },
     SameTest -> MatchQ,
     TestID   -> "NotebookTools-ExcludedCells"
+]
+
+(* A regular expression that backtracks too much makes the engine give up in a cell (RegularExpression::maxrec). No
+   message is printed, the matches found before that place are kept, and a note names the cell, since a match there
+   may be missed. *)
+VerificationTest[
+    nbtWithFE @ Block[ { $nbtSources = <| $nbtSource -> {
+            { "u1", Cell[ "A title", "Title" ] },
+            { "u2", Cell[ "needle\n" <> StringRepeat[ "a", 6000 ] <> "b and the word needle", "Text" ] },
+            { "u3", Cell[ "another needle here", "Text" ] }
+        } |> },
+        {
+            nbt[ "SearchNotebook", <| "query" -> "(a|aa)*needle|needle", "regex" -> True |> ],
+            nbt[ "SearchNotebook", <| "query" -> "(a|aa)*zzz", "regex" -> True |> ]
+        }
+    ],
+    {
+        "2 matches for \"(a|aa)*needle|needle\" in abcdef11 (\"Hamiltonian Mechanics\") (id (style) line:column: the line):\nc2 (Text) 1:1: needle\nc3 (Text) 1:9: another needle here\n[The regular expression is too complex to search all of c2, so a match there may be missed. Use a simpler regular expression.]",
+        "No matches for \"(a|aa)*zzz\" in abcdef11 (\"Hamiltonian Mechanics\").\n[The regular expression is too complex to search all of c2, so a match there may be missed. Use a simpler regular expression.]"
+    },
+    SameTest -> MatchQ,
+    TestID   -> "NotebookTools-SearchNotebook-RegexLimit-GH#1909"
 ]
 
 (* A cell has one id in a chat: the notebook context (withNotebookCellSyntax on the user's notebook) and the tools (on
