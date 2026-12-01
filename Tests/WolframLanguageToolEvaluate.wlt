@@ -282,6 +282,7 @@ VerificationTest[
         "String" -> _String,
         "Result" -> HoldCompleteForm @ Hold @ Throw @ Null
     },
+    { Throw::nocatch },
     SameTest -> MatchQ,
     TestID   -> "EdgeCases-UncaughtThrow"
 ]
@@ -306,6 +307,7 @@ VerificationTest[
         "String" -> _String,
         "Result" -> HoldCompleteForm @ Hold @ Throw[ Throw @ Null, "tag" ]
     },
+    { Throw::nocatch },
     SameTest -> MatchQ,
     TestID   -> "EdgeCases-UncaughtThrow-Tagged"
 ]
@@ -386,6 +388,7 @@ VerificationTest[
 VerificationTest[
     WolframLanguageToolEvaluate[ "1/0", "String", Method -> "Session" ],
     _String? (StringContainsQ[ "Power::infy: Infinite expression 1/0 encountered." ]),
+    { Power::infy },
     SameTest -> MatchQ,
     TestID   -> "MessageFormatting-1"
 ]
@@ -393,6 +396,7 @@ VerificationTest[
 VerificationTest[
     WolframLanguageToolEvaluate[ "Message[f::argx, f, Range[1000]]", "String", Method -> "Session" ],
     s_String /; StringLength[ s ] < 500,
+    { f::argx },
     SameTest -> MatchQ,
     TestID   -> "MessageFormatting-2"
 ]
@@ -400,35 +404,36 @@ VerificationTest[
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
 (*PropagateMessages*)
+
+(* Gives the result of eval and the text of the messages that it prints: *)
+printedMessages // Attributes = { HoldFirst };
+printedMessages[ eval_ ] := Module[ { stream, result },
+    stream = OpenWrite[ ];
+    result = WithCleanup[ Block[ { $Messages = { stream } }, eval ], Close @ stream ];
+    { result, WithCleanup[ Replace[ ReadString @ First @ stream, EndOfFile -> "" ], DeleteFile @ First @ stream ] }
+];
+
+(* By default, messages are printed nowhere (also outside of a front end), but they're not quiet, so VerificationTest
+   sees them (see evaluationData): *)
 VerificationTest[
-    WolframLanguageToolEvaluate[ "1/0", Method -> "Session", "PropagateMessages" -> True ],
-    _String? (StringContainsQ[ "Power::infy: Infinite expression 1/0 encountered." ]),
+    Block[ { $EvaluationEnvironment = "Script" },
+        printedMessages @ WolframLanguageToolEvaluate[ "First[]", Method -> "Session" ]
+    ],
+    { _String? (StringContainsQ[ "First::argt: First called with 0 arguments" ]), "" },
+    { First::argt },
+    SameTest -> MatchQ,
+    TestID   -> "PropagateMessages-Default"
+]
+
+VerificationTest[
+    printedMessages @ WolframLanguageToolEvaluate[ "1/0", Method -> "Session", "PropagateMessages" -> True ],
+    {
+        _String? (StringContainsQ[ "Power::infy: Infinite expression 1/0 encountered." ]),
+        _String? (StringContainsQ[ "Power::infy" ])
+    },
     { Power::infy },
     SameTest -> MatchQ,
     TestID   -> "PropagateMessages"
-]
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsubsubsection::Closed:: *)
-(*Automatic Resolution*)
-VerificationTest[
-    Block[ { $EvaluationEnvironment = "Session" },
-        WolframLanguageToolEvaluate[ "First[]", Method -> "Session","PropagateMessages" -> Automatic ]
-    ],
-    _String? (StringContainsQ[ "First::argt: First called with 0 arguments" ]),
-    { }, (* No messages should be issued externally in a Session by default *)
-    SameTest -> MatchQ,
-    TestID   -> "PropagateMessages-Session"
-]
-
-VerificationTest[
-    Block[ { $EvaluationEnvironment = "Script" },
-        WolframLanguageToolEvaluate[ "First[]", Method -> "Session", "PropagateMessages" -> Automatic ]
-    ],
-    _String? (StringContainsQ[ "First::argt: First called with 0 arguments" ]),
-    { First::argt }, (* Messages should be issued externally in other environments *)
-    SameTest -> MatchQ,
-    TestID   -> "PropagateMessages-OtherEnvironment"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -521,9 +526,8 @@ VerificationTest[
         WolframLanguageToolEvaluate[
             "1 + 1\nPrint[\"hello\"];\nFirst[{}]\nEcho[2 + 2]\n3 + 3",
             { "Cells", "String" },
-            Method              -> "Session",
-            Line                -> 1,
-            "PropagateMessages" -> False
+            Method -> "Session",
+            Line   -> 1
         ]
     ],
     <|
@@ -558,6 +562,7 @@ VerificationTest[
             "\n\nOut[3]= First[{}]\n\nDuring evaluation of In[4]:= >> 4\n\nOut[4]= 4\n\nOut[5]= 6"
         ]
     |>,
+    { First::nofirst },
     SameTest -> MatchQ,
     TestID   -> "Cells-Example-GH#1900"
 ]
@@ -606,28 +611,27 @@ VerificationTest[
         ReleaseHold @ WolframLanguageToolEvaluate[
             "Quiet[1/0]; Do[1/0, 5]",
             "Cells",
-            Method              -> "Session",
-            Line                -> None,
-            "PropagateMessages" -> False
+            Method -> "Session",
+            Line   -> None
         ],
         Cell[ BoxData @ TemplateBox[ { symbol_, tag_, ___ }, ___ ], "Message", ___ ] :> symbol <> "::" <> tag
     ],
     { "Power::infy", "Power::infy", "Power::infy", "General::stop" },
+    { Power::infy, Power::infy, Power::infy, General::stop },
     SameTest -> MatchQ,
     TestID   -> "Cells-Messages"
 ]
 
-(* In Session, where the code runs inside Quiet, a message about an Entity, Quantity or the like also gives the hint to
-   use natural language input: *)
+(* In Session, a message about an Entity, Quantity or the like also gives the hint to use natural language input: *)
 VerificationTest[
     WolframLanguageToolEvaluate[
         "Message[NLTestFunction::bad, DateObject];",
         "String",
-        Method              -> "Session",
-        Line                -> None,
-        "PropagateMessages" -> False
+        Method -> "Session",
+        Line   -> None
     ],
     _String? (StringContainsQ[ "<hint>\nMessages involving DateObject were generated." ]),
+    { NLTestFunction::bad },
     SameTest -> MatchQ,
     TestID   -> "Session-NaturalLanguageHint"
 ]
@@ -729,15 +733,15 @@ VerificationTest[
     WolframLanguageToolEvaluate[
         "Format[cellsTestObject[]] := (Print[\"formatting\"]; Message[cellsTestObject::fmt]; \"object\"); cellsTestObject[]",
         "Cells",
-        Method              -> "Session",
-        Line                -> None,
-        "PropagateMessages" -> False
+        Method -> "Session",
+        Line   -> None
     ],
     HoldCompleteForm @ {
         Cell[ BoxData[ "\"formatting\"" ], "Print" ],
         Cell[ BoxData @ TemplateBox[ { "cellsTestObject", "fmt", ___ }, ___ ], "Message" ],
         Cell[ BoxData[ "\"object\"" ], "Output" ]
     },
+    { cellsTestObject::fmt },
     SameTest -> MatchQ,
     TestID   -> "Cells-Formatting"
 ]
@@ -756,10 +760,11 @@ VerificationTest[
 (* Input that can't be parsed gives its messages and no output: *)
 VerificationTest[
     Cases[
-        ReleaseHold @ WolframLanguageToolEvaluate[ "1 + 1\n2 + ", "Cells", Method -> "Session", Line -> None, "PropagateMessages" -> False ],
+        ReleaseHold @ WolframLanguageToolEvaluate[ "1 + 1\n2 + ", "Cells", Method -> "Session", Line -> None ],
         Cell[ _, style_, ___ ] :> style
     ],
     { "Message".. },
+    { ToExpression::sntxi },
     SameTest -> MatchQ,
     TestID   -> "Cells-SyntaxError"
 ]
@@ -799,7 +804,7 @@ VerificationTest[
    Print cell has no InterpretationBox: *)
 VerificationTest[
     Block[ { Wolfram`Chatbook`Common`$plainEvaluationCells = True },
-        WolframLanguageToolEvaluate[ "Print[1, 2]; 1/0", "Cells", Method -> "Session", Line -> None, "PropagateMessages" -> False ]
+        WolframLanguageToolEvaluate[ "Print[1, 2]; 1/0", "Cells", Method -> "Session", Line -> None ]
     ],
     HoldCompleteForm @ {
         Cell[ BoxData @ RowBox @ { "1", "\[InvisibleSpace]", "2" }, "Print" ],
@@ -814,6 +819,7 @@ VerificationTest[
         ],
         Cell[ BoxData[ "ComplexInfinity" ], "Output" ]
     },
+    { Power::infy },
     SameTest -> MatchQ,
     TestID   -> "Cells-Plain"
 ]
@@ -834,16 +840,65 @@ VerificationTest[
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
-(*Using PropagateMessages to prevent collecting suppressed kernel messages*)
+(*Messages that kernel code does not print*)
+(* Kernel code like NIntegrate can keep its messages from being printed without Quiet (here Power::infy), so a normal
+   evaluation prints no message: *)
+VerificationTest[
+    WolframLanguageToolEvaluate[ "NIntegrate[Sin[x]/x, {x, 0, 10}]", "String", Method -> "Session", Line -> None ],
+    _String? (StringMatchQ[ NumberString ]),
+    SameTest -> MatchQ,
+    TestID   -> "UnprintedMessages-NIntegrate-GH#1925"
+]
+
+VerificationTest[
+    Block[ { Wolfram`Chatbook`Common`$selectedTools = <| |> },
+        WolframLanguageToolEvaluate[
+            "{First[{}], NIntegrate[Sin[x]/x, {x, 0, 10}]}",
+            "String",
+            Method -> "Session",
+            Line   -> None
+        ]
+    ],
+    _String? (StringMatchQ[ "First::nofirst: {} has zero length and no first element.\n\n{First[{}], "~~NumberString~~"}" ]),
+    { First::nofirst },
+    SameTest -> MatchQ,
+    TestID   -> "UnprintedMessages-Printed-GH#1925"
+]
+
 VerificationTest[
     WolframLanguageToolEvaluate[
         "FullSimplify[Integrate[a + b Log[c Log[d x^n]^p], x], {d>0, x>0, n!=0}]",
-        Method -> "Session",
-        "PropagateMessages" -> True
+        Method -> "Session"
     ],
     _String? (StringFreeQ[ "::" ]),
     SameTest -> MatchQ,
-    TestID   -> "PropagateMessages-Workaround"
+    TestID   -> "UnprintedMessages-FullSimplify"
+]
+
+(* A Quiet around the evaluation does not quiet the messages of the code: *)
+VerificationTest[
+    Block[ { Wolfram`Chatbook`Common`$selectedTools = <| |> },
+        Quiet @ WolframLanguageToolEvaluate[ "First[{}]", "String", Method -> "Session", Line -> None ]
+    ],
+    "First::nofirst: {} has zero length and no first element.\n\nFirst[{}]",
+    { First::nofirst },
+    SameTest -> MatchQ,
+    TestID   -> "UnprintedMessages-OuterQuiet"
+]
+
+(* The messages of the code are not added to $MessageList outside of it, and General::stop only counts those of each
+   input: *)
+VerificationTest[
+    Block[ { $MessageList = { } },
+        {
+            WolframLanguageToolEvaluate[ "Do[1/0, 2]\nDo[1/0, 2]", "String", Method -> "Session", Line -> None ],
+            $MessageList
+        }
+    ],
+    { _String? (StringCount[ #, "Power::infy" ] === 4 && StringFreeQ[ #, "General::stop" ] &), { } },
+    { Power::infy, Power::infy, Power::infy, Power::infy },
+    SameTest -> MatchQ,
+    TestID   -> "UnprintedMessages-MessageList"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -931,6 +986,7 @@ VerificationTest[
         "Power::infy: Infinite expression 1/0 encountered.\n\nOut[1]= ComplexInfinity\n\n",
         "Power::infy: Infinite expression 1/0 encountered.\n\nOut[2]= ComplexInfinity"
     ],
+    { Power::infy, Power::infy },
     SameTest -> MatchQ,
     TestID   -> "MultipleInputs-Messages"
 ]
@@ -1109,6 +1165,7 @@ VerificationTest[
         "String" -> _String? (StringEndsQ[ "Out[1]= Hold[Throw[1]]\n\nOut[2]= 4" ]),
         "Result" -> HoldCompleteForm[ 4 ]
     },
+    { Throw::nocatch },
     SameTest -> MatchQ,
     TestID   -> "MultipleInputs-Throw"
 ]
@@ -1374,6 +1431,7 @@ VerificationTest[
         { False, _String? (StringContainsQ[ "you MUST write /retry" ]) },
         { True, "Out[1]= 2" }
     },
+    { Power::infy },
     SameTest -> MatchQ,
     TestID   -> "Parsing-UndefinedSymbols-Retry"
 ]
@@ -1389,6 +1447,7 @@ VerificationTest[
         ]
     ] /@ { <| "DocumentationSearcher" -> True |>, <| |> },
     { True, False },
+    { Power::infy, Power::infy },
     SameTest -> MatchQ,
     TestID   -> "Messages-DocumentationSearcherHint"
 ]
@@ -1442,6 +1501,7 @@ VerificationTest[
         "String" -> _String? (StringStartsQ[ "ToExpression::sntxi:" ]),
         "Result" -> HoldCompleteForm @ $Failed
     },
+    { ToExpression::sntxi },
     SameTest -> MatchQ,
     TestID   -> "AutoCorrectingInput-SyntaxError"
 ]

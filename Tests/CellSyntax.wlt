@@ -2955,6 +2955,7 @@ VerificationTest[
         _String? (StringContainsQ[ "<ToBoxes> gave no boxes for a, b." ~~ ___ ~~ "ToBoxes::argt" ]),
         _String? (StringContainsQ[ "form='StandardForm' or form='TraditionalForm'" ])
     },
+    { ToBoxes::argt },
     SameTest -> MatchQ,
     TestID   -> "Evaluated-Failures"
 ]
@@ -3068,6 +3069,7 @@ VerificationTest[
         RowBox @ { SuperscriptBox[ "sin", "2" ], "(", "x", ")" },
         Failure[ "CellSyntax", KeyValuePattern[ "MessageTemplate" -> _String? (StringContainsQ[ "gave no boxes" ]) ] ]
     },
+    { ToBoxes::argt },
     SameTest -> MatchQ,
     TestID   -> "Evaluated-EvaluateToBoxes"
 ]
