@@ -509,7 +509,7 @@ Here are some additional valid Wolfram|Alpha queries to demonstrate what kinds o
 generateSuggestedQueries // beginDefinition;
 
 generateSuggestedQueries[ prompt_, count_Integer, relatedCount_Integer, randomCount_Integer ] := Enclose[
-    Module[
+    Catch @ Module[
         {
             relevant, all, combined, examples, systemPrompt, systemMessage, messages, transcript, config,
             response, content, confusionScores, confusionScore, queries
@@ -517,9 +517,12 @@ generateSuggestedQueries[ prompt_, count_Integer, relatedCount_Integer, randomCo
 
         relevant = ConfirmMatch[
             Take[ vectorDBSearch[ "WolframAlphaQueries", prompt, "Values" ], UpTo[ relatedCount ] ],
-            { __String },
+            { ___String },
             "RelevantQueries"
         ];
+
+        (* There was nothing to search, or the WolframAlphaQueries database was skipped: *)
+        If[ relevant === { }, $sampleQueries = { }; Throw @ { } ];
 
         all = ConfirmMatch[ $allQueries, { __String }, "AllQueries" ];
 

@@ -18,6 +18,9 @@ $resizeDingbats            = True;
 $defaultHandlerKeys        = { "Body", "BodyChunk", "BodyChunkProcessed", "StatusCode", "TaskStatus", "EventName" };
 $chatSubmitDroppedHandlers = { "ChatPost", "ChatPre", "Resolved" };
 
+(* Images that one tool result attaches in a multimodal chat. Its other image links are text only: *)
+$maxToolResponseImages = 5;
+
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
 (*Severity Tag String Patterns*)
@@ -62,12 +65,17 @@ AgentEvaluate // endExportedDefinition;
 chatEvaluateHeadless // beginDefinition;
 
 chatEvaluateHeadless[ messages0_, settings_? AssociationQ ] := Enclose[
+    Which[
+        ! allowExternalLLMConnectivityQ[ ], throwFailure[ "ExternalLLMConnectivityDisabled" ],
+        ! allowInternetQ[ ], throwFailure[ "InternetDisabled" ]
+    ];
     Block[ { $headlessChat = True },
         ChatEvaluationBlock[
             Module[ { messages, as, container },
                 messages = ConfirmMatch[ ensureChatMessages @ messages0, $$chatMessages, "Messages" ];
                 as = ConfirmBy[ sendChatHeadless @ messages, AssociationQ, "SendChatHeadless" ];
                 catchAlways @ waitForLastTask @ $CurrentChatSettings;
+                showChatEdits[ ];
                 container = ConfirmBy[ as[ "Container" ], AssociationQ, "Container" ];
                 StringTrim @ ConfirmBy[ container[ "FullContent" ], StringQ, "ResultString" ]
             ],
@@ -223,6 +231,9 @@ sendChat[ evalCell_CellObject, nbo_NotebookObject, appContainer_, settings0_ ] /
         If[ ! Or[ TrueQ @ $WorkspaceChat, TrueQ @ $SidebarChat ],
             SelectionMove[ cellObj, After, Cell ] (* mimic the selection behavior of standard cell evaluations *)
         ];
+
+        (* Fail before building the messages, since the request would be blocked anyway: *)
+        If[ ! llmRequestsAllowedQ[ ], throwFailureToChatOutput @ llmRequestsBlockedFailure[ ] ];
 
         If[ ! settings[ "IncludeHistory" ], cells = { evalCell } ];
 
@@ -2688,10 +2699,11 @@ toolEvaluation[ settings_, container_Symbol, cell_, as_Association ] := Enclose[
         roles = ConfirmMatch[ allowedMultimodalRoles @ settings, All | { __String }, "Roles" ];
 
         (* With the responses endpoint, the images in a tool's output are sent in a user message: the one from
-           toolResponseImagesMessage, or the tool response itself, which is a user message there (chooseToolResponseRole): *)
+           toolResponseImagesMessage, or the tool response itself, which is a user message there (chooseToolResponseRole).
+           A result can link to many images (the cells of a notebook), so only the first ones are attached: *)
         response =
             If[ roles === All || MemberQ[ roles, If[ responsesRequestQ @ settings, "User", "System" ] ],
-                expandMultimodalString @ ToString @ output,
+                expandMultimodalString[ ToString @ output, $maxToolResponseImages ],
                 ToString @ output
             ];
 
@@ -3025,6 +3037,10 @@ appendToolCallEndToken // endDefinition;
 toolResponseString // beginDefinition;
 toolResponseString[ HoldPattern @ LLMToolResponse[ as_, ___ ] ] := toolResponseString @ as;
 toolResponseString[ failed_Failure ] := ToString @ failed[ "Message" ];
+(* When the tool can't be called (the tool doesn't exist, or a parameter is missing or can't be interpreted),
+   LLMFunctions 2.4 (Wolfram 16.0) gives a response that holds the Failure. Earlier versions give the Failure itself: *)
+toolResponseString[ KeyValuePattern @ { "InterpretedParameterValues" -> _Failure|_Missing, "Output" -> failed_Failure } ] :=
+    toolResponseString @ failed;
 toolResponseString[ as: KeyValuePattern[ "Output" -> output_ ] ] := toolResponseString[ as, output ];
 toolResponseString[ as_, KeyValuePattern[ "String" -> output_ ] ] := toolResponseString[ as, output ];
 toolResponseString[ as_, output_String ] := output;
@@ -4528,7 +4544,7 @@ errorCell[ as_ ] := Enclose[
     Module[ { text },
         text = ConfirmMatch[ errorText @ as, _String|$$textDataList, "ErrorText" ];
         Cell[
-            BoxData @ toErrorBoxes @ text,
+            BoxData @ toErrorBoxes[ text, errorAction @ as ],
             "Text",
             CellAutoOverwrite -> True,
             CellTrayWidgets   -> <| "ChatFeedback" -> <| "Visible" -> False |> |>,
@@ -4556,6 +4572,22 @@ $$usageLimitCode = Alternatives[
 (* ::Subsubsection::Closed:: *)
 (*toErrorBoxes*)
 toErrorBoxes // beginDefinition;
+
+toErrorBoxes[ text_, None ] := toErrorBoxes @ text;
+
+(* The message text is a button that opens the preferences page with the setting that caused the error: *)
+toErrorBoxes[ text_String, action_String ] := Enclose[
+    Module[ { label, box },
+        label = Row @ { RawBoxes @ $errorIconBox, errorActionButton[ text, action ] };
+        box = ConfirmMatch[
+            errorMessageBox[ label, Appearance -> "Fatal", ImageSize -> { Scaled[ 1 ], Automatic } ],
+            _Framed,
+            "Box"
+        ];
+        ToBoxes @ box
+    ],
+    throwInternalFailure
+];
 
 toErrorBoxes[ text_String ] := Enclose[
     Module[ { label, box },
@@ -4591,6 +4623,50 @@ toErrorBoxes // endDefinition;
 
 
 $errorIconBox = StyleBox[ "\[WarningSign] ", FontColor -> Darker @ Red, FontSize -> 1.5 * Inherited ];
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*errorAction*)
+(* The action of an error cell, if the failure has one (see llmRequestsBlockedFailure): *)
+errorAction // beginDefinition;
+errorAction[ Failure[ _, KeyValuePattern[ "Action" -> action_String ] ] ] := action;
+errorAction[ _ ] := None;
+errorAction // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*errorActionButton*)
+(* The error cell can be saved and opened in a later session, so the button function loads Chatbook if it needs it: *)
+errorActionButton // beginDefinition;
+
+errorActionButton[ text_String, "ExternalLLMConnectivityDisabled" ] := errorActionButton0[
+    text,
+    Needs[ "Wolfram`Chatbook`" -> None ];
+    Symbol[ "Wolfram`Chatbook`ChatbookAction" ][ "OpenPreferences", "Services", "AllowAI" ]
+];
+
+errorActionButton[ text_String, "InternetDisabled" ] := errorActionButton0[
+    text,
+    NotebookTools`OpenPreferencesDialog[ "InternetConnectivity", "AllowDownloads" ]
+];
+
+errorActionButton[ text_String, _String ] := text;
+
+errorActionButton // endDefinition;
+
+
+errorActionButton0 // beginDefinition;
+errorActionButton0 // Attributes = { HoldRest };
+
+errorActionButton0[ text_String, action_ ] := Button[
+    Mouseover[ text, Style[ text, Underlined ] ],
+    action,
+    Appearance -> "Suppressed",
+    ImageSize  -> Automatic,
+    Method     -> "Queued"
+];
+
+errorActionButton0 // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)

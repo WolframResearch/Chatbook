@@ -112,18 +112,12 @@ VerificationTest[
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
 (*#426*)
+(* Without a cell argument, the scope is the front end and not the evaluation cell, so that it also works where there is
+   no evaluation cell (e.g. in a docked cell). There's none either when a kernel started from a script uses a front end
+   (as in CI): *)
 VerificationTest[
-    Module[ { model = None, nbo },
-        WithCleanup[
-            nbo = CreateNotebook[
-                DockedCells -> { Cell @ BoxData @ ToBoxes @ Dynamic[ model = CurrentChatSettings[ "Model" ] ] }
-            ],
-            TimeConstrained[ While[ model === None, Pause[ 0.1 ] ], 5 ];
-            model,
-            NotebookClose @ nbo
-        ]
-    ],
-    Except[ _? FailureQ ],
+    UsingFrontEnd @ CurrentChatSettings[ "Model" ],
+    KeyValuePattern @ { "Service" -> _String, "Name" -> _String | Automatic } | _String | Automatic,
     SameTest -> MatchQ,
     TestID   -> "CurrentChatSettings-Regression#426"
 ]
@@ -152,6 +146,40 @@ VerificationTest[
     KeyValuePattern @ { "Service" -> "OpenAI", "Name" -> "gpt-4", "ResolvedModel" -> True },
     SameTest -> MatchQ,
     TestID   -> "ResolveAutoSettings-StringModel-GH#1173"
+]
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*#1838*)
+(* An explicit "Model" -> Automatic resolves the same as an unset "Model" ($DefaultModel): *)
+VerificationTest[
+    Wolfram`Chatbook`Common`resolveAutoSettings[
+        <| Wolfram`Chatbook`Common`$defaultChatSettings, "Model" -> Automatic |>
+    ][ "Model" ],
+    Wolfram`Chatbook`Common`resolveAutoSettings[ Wolfram`Chatbook`Common`$defaultChatSettings ][ "Model" ],
+    TestID   -> "ResolveAutoSettings-AutomaticModel-GH#1838"
+]
+
+VerificationTest[
+    Block[ { Wolfram`Chatbook`$DefaultModel = "gpt-4o" },
+        Wolfram`Chatbook`Common`resolveAutoSettings[
+            <| Wolfram`Chatbook`Common`$defaultChatSettings, "Model" -> Automatic |>
+        ][ "Model" ]
+    ],
+    KeyValuePattern @ { "Service" -> "OpenAI", "Name" -> "gpt-4o", "ResolvedModel" -> True },
+    SameTest -> MatchQ,
+    TestID   -> "ResolveAutoSettings-AutomaticModel-StringDefault-GH#1838"
+]
+
+VerificationTest[
+    Block[ { Wolfram`Chatbook`$DefaultModel = { "OpenAI", "gpt-4o" } },
+        Wolfram`Chatbook`Common`resolveAutoSettings[
+            <| Wolfram`Chatbook`Common`$defaultChatSettings, "Model" -> Automatic |>
+        ][ "Model" ]
+    ],
+    KeyValuePattern @ { "Service" -> "OpenAI", "Name" -> "gpt-4o", "ResolvedModel" -> True },
+    SameTest -> MatchQ,
+    TestID   -> "ResolveAutoSettings-AutomaticModel-ListDefault-GH#1838"
 ]
 
 (* ::**************************************************************************************************************:: *)

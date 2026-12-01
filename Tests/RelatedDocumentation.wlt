@@ -194,6 +194,28 @@ VerificationTest[
     TestID   -> "RelatedDocumentation-Regression-EmptyUserMessage-GH#1582"
 ]
 
+(* An empty search gives empty results in every mode: *)
+VerificationTest[
+    RelatedDocumentation[ "", "Snippets" ],
+    { },
+    SameTest -> MatchQ,
+    TestID   -> "RelatedDocumentation-Regression-EmptySearch-Snippets-GH#1853"
+]
+
+VerificationTest[
+    RelatedDocumentation[ "", "Index" ],
+    { },
+    SameTest -> MatchQ,
+    TestID   -> "RelatedDocumentation-Regression-EmptySearch-Index-GH#1853"
+]
+
+VerificationTest[
+    RelatedDocumentation[ "", "Distance" ],
+    { },
+    SameTest -> MatchQ,
+    TestID   -> "RelatedDocumentation-Regression-EmptySearch-Distance-GH#1853"
+]
+
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
 (*Vector Database Tests*)

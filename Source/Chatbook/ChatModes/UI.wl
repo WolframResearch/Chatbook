@@ -321,9 +321,14 @@ makeSidebarChatScrollingCell // endDefinition
 (*removeSidebarScrollingCellContent*)
 removeSidebarScrollingCellContent // beginDefinition;
 
+(* Replace the whole scrolling cell with an empty one instead of deleting its inline cells one by one: the 16.0 front end
+   on Windows crashes on the next click in the sidebar after the inline cells of a chat with a code block were deleted
+   that way. *)
 removeSidebarScrollingCellContent[ nbo_NotebookObject, sidebarCell_CellObject ] := Module[ { scrollablePaneCell },
     scrollablePaneCell = First[ Cells[ sidebarCell, CellTags -> "SidebarScrollingContentCell" ], Missing @ "NoScrollingSidebarCell" ];
-    If[ ! MissingQ @ scrollablePaneCell, NotebookDelete /@ Cells[ scrollablePaneCell ] ]
+    If[ ! MissingQ @ scrollablePaneCell && Cells @ scrollablePaneCell =!= { },
+        NotebookWrite[ scrollablePaneCell, makeSidebarChatScrollingCell[ nbo, sidebarCell, { } ] ]
+    ]
 ];
 
 removeSidebarScrollingCellContent // endDefinition;
@@ -857,7 +862,7 @@ Button[
     ],
     accessLevel = None; (* force chatbar to replace the tier indicator the next time the chatbar is maximized *)
     CurrentValue[ chatbarCell, { TaggingRules, "MinimizedQ" } ] = True;
-    If[ sufficientVersionQ[ 15.1 ], FE`Evaluate @ FEPrivate`SetAttachedCellPosition[ chatbarCell, { Right, Bottom }, 0, { Right, Bottom } ] ];
+    If[ sufficientVersionQ[ 16.0 ], FE`Evaluate @ FEPrivate`SetAttachedCellPosition[ chatbarCell, { Right, Bottom }, 0, { Right, Bottom } ] ];
     CurrentValue[ $FrontEnd, { PrivateFrontEndOptions, "InterfaceSettings", "NotebookAssistant", "Chatbar", "OpenMinimized" } ] = True;
     With[
         { sel = FE`Evaluate @ FEPrivate`GetCurrentSelections @ EvaluationNotebook[ ] },
@@ -990,7 +995,11 @@ chatbarUserData[ ] := chatbarUserData @ cloudCredentialsQ[ ]
 
 chatbarUserData[ False ] := <| "credentialsQ" -> False |>;
 
-chatbarUserData[ True ] := chatbarUserData @ ServiceExecute[ "LLMKit", "RawAccess", ProgressReporting -> False ]
+(* The request would only issue a message if LLM requests are blocked (e.g. ServiceExecute::isrv): *)
+chatbarUserData[ True ] := chatbarUserData @ If[ llmRequestsAllowedQ[ ],
+    ServiceExecute[ "LLMKit", "RawAccess", ProgressReporting -> False ],
+    $Failed
+]
 
 chatbarUserData[ rawAccessData_ ] := $chatbarAccessFailedData /; Or[
     FailureQ[ rawAccessData ],
@@ -1451,7 +1460,7 @@ chatbarWarningStripe[ tier: "Basic" | "Pro", usage_, daysToReset_ ] :=
             { {
                 Pane[ chatbookIcon[ "ChatbarMenuAlert", False ], BaselinePosition -> Scaled[ 0.2 ] ],
                 tr @ "ChatbarOptionsLimit",
-                Style[ StringTemplate[ trRaw @ "ChatbarOptionsLimitReset" ][ daysToReset ], FontColor -> StandardGray ]
+                Style[ trTemplate[ "ChatbarOptionsLimitReset", daysToReset ], FontColor -> StandardGray ]
             } },
             BaseStyle -> { FontColor -> $cutRed }
         ],
@@ -1477,8 +1486,8 @@ chatbarUpgradeStripe[ userdata_, tier: "Basic", usage_, url_, creditsOptions_ ] 
         Button[
             Mouseover[
                 Row[ {
-                    StringForm[
-                        FrontEndResource[ "ChatbookStrings", "ChatbarOptionsUpgradeTwoTemplate" ],
+                    trTemplate[
+                        "ChatbarOptionsUpgradeTwoTemplate",
                         Style[ "Pro", FontColor -> $cutBlue, FontWeight -> "DemiBold" ],
                         Style[ "Research", FontColor -> $cutBlue, FontWeight -> "DemiBold" ]
                     ],
@@ -1486,8 +1495,8 @@ chatbarUpgradeStripe[ userdata_, tier: "Basic", usage_, url_, creditsOptions_ ] 
                 }, BaseStyle -> { FontColor -> $coBodyColor } ]
                 ,
                 Row[ {
-                    StringForm[
-                        FrontEndResource[ "ChatbookStrings", "ChatbarOptionsUpgradeTwoTemplate" ],
+                    trTemplate[
+                        "ChatbarOptionsUpgradeTwoTemplate",
                         Style[ "Pro", FontColor -> $cutBlueHover, FontWeight -> "DemiBold" ],
                         Style[ "Research", FontColor -> $cutBlueHover, FontWeight -> "DemiBold" ]
                     ],
@@ -1514,16 +1523,16 @@ chatbarUpgradeStripe[ userdata_, tier: "Pro", usage_, url_, creditsOptions_ ] :=
                 Button[
                     Mouseover[
                         Row[ {
-                            StringForm[
-                                FrontEndResource[ "ChatbookStrings", "ChatbarOptionsUpgradeTemplate" ],
+                            trTemplate[
+                                "ChatbarOptionsUpgradeTemplate",
                                 Style[ "Research", FontColor -> $cutBlue, FontWeight -> "DemiBold" ]
                             ],
                             Style[ "\[ThickSpace]\[RightGuillemet]", FontColor -> $cutBlue, FontWeight -> "DemiBold" ]
                         }, BaseStyle -> { FontColor -> $coBodyColor } ]
                         ,
                         Row[ {
-                            StringForm[
-                                FrontEndResource[ "ChatbookStrings", "ChatbarOptionsUpgradeTemplate" ],
+                            trTemplate[
+                                "ChatbarOptionsUpgradeTemplate",
                                 Style[ "Research", FontColor -> $cutBlueHover, FontWeight -> "DemiBold" ]
                             ],
                             Style[ "\[ThickSpace]\[RightGuillemet]", FontColor -> $cutBlueHover, FontWeight -> "DemiBold" ]
@@ -1758,13 +1767,13 @@ setChatbarState[ nbo_NotebookObject, newValue_ ] := With[ { chatbarCell = First[
             CurrentValue[ nbo, "ShowChatbar" ] = Inherited;
             CurrentValue[ $FrontEnd, "ShowChatbar" ] = True;
             CurrentValue[ chatbarCell, { TaggingRules, "MinimizedQ" } ] = False;
-            If[ sufficientVersionQ[ 15.1 ], FE`Evaluate @ FEPrivate`SetAttachedCellPosition[ chatbarCell, { Center, Bottom }, 0, { Center, Bottom } ] ];
+            If[ sufficientVersionQ[ 16.0 ], FE`Evaluate @ FEPrivate`SetAttachedCellPosition[ chatbarCell, { Center, Bottom }, 0, { Center, Bottom } ] ];
             CurrentValue[ $FrontEnd, { PrivateFrontEndOptions, "InterfaceSettings", "NotebookAssistant", "Chatbar", "OpenMinimized" } ] = False,
         "Minimized",
             CurrentValue[ nbo, "ShowChatbar" ] = Inherited;
             CurrentValue[ $FrontEnd, "ShowChatbar" ] = True;
             CurrentValue[ chatbarCell, { TaggingRules, "MinimizedQ" } ] = True;
-            If[ sufficientVersionQ[ 15.1 ], FE`Evaluate @ FEPrivate`SetAttachedCellPosition[ chatbarCell, { Right, Bottom }, 0, { Right, Bottom } ] ];
+            If[ sufficientVersionQ[ 16.0 ], FE`Evaluate @ FEPrivate`SetAttachedCellPosition[ chatbarCell, { Right, Bottom }, 0, { Right, Bottom } ] ];
             CurrentValue[ $FrontEnd, { PrivateFrontEndOptions, "InterfaceSettings", "NotebookAssistant", "Chatbar", "OpenMinimized" } ] = True,
         "Off",
             CurrentValue[ nbo, "ShowChatbar" ] = Inherited;
@@ -1786,7 +1795,7 @@ Button[
     blueHueButtonAppearance @ "ChatbarMinimized"
     ,
     CurrentValue[ chatbarCell, { TaggingRules, "MinimizedQ" } ] = False;
-    If[ sufficientVersionQ[ 15.1 ], FE`Evaluate @ FEPrivate`SetAttachedCellPosition[ chatbarCell, { Center, Bottom }, 0, { Center, Bottom } ] ];
+    If[ sufficientVersionQ[ 16.0 ], FE`Evaluate @ FEPrivate`SetAttachedCellPosition[ chatbarCell, { Center, Bottom }, 0, { Center, Bottom } ] ];
     CurrentValue[ $FrontEnd, { PrivateFrontEndOptions, "InterfaceSettings", "NotebookAssistant", "Chatbar", "OpenMinimized" } ] = False;
     With[ { n = nbo, c = chatbarCell },
         FE`Evaluate @ FEPrivate`ExpressionEvaluateQueued @ FrontEnd`MoveCursorToInputField[ n, "AttachedChatInputField", c, c ]
@@ -1823,7 +1832,11 @@ makeChatbarChatInputCellContent // beginDefinition;
 
 makeChatbarChatInputCellContent[ ] := makeChatbarChatInputCellContent[ EvaluationNotebook[ ], "" ]
 
-makeChatbarChatInputCellContent[ nbo_NotebookObject, initialText_:"" ] :=
+(* The Style's Magnification multiplies by the chatbar magnification, so that value must exist before the content is
+   first formatted; the DynamicModule's Initialization runs after that. Without it (a front end's first chatbar, e.g.
+   with new preferences) the factor is Inherited, an invalid Magnification. *)
+makeChatbarChatInputCellContent[ nbo_NotebookObject, initialText_:"" ] := (
+    initializeChatbarSettings[ ];
     Style[
         Pane[ #, FrameMargins -> { { 13, 13 }, { 13, 0 } } ],
         Magnification -> Dynamic[
@@ -1932,7 +1945,7 @@ makeChatbarChatInputCellContent[ nbo_NotebookObject, initialText_:"" ] :=
                             FrameMargins   -> { { 2, 3 }, { 2, 2 } },
                             FrameStyle     -> None,
                             ImageMargins   -> 0,
-                            ImageSize      -> If[ insufficientVersionQ[ 15.1 ],
+                            ImageSize      -> If[ insufficientVersionQ[ 16.0 ],
                                 Automatic
                                 ,
                                 Dynamic @ {
@@ -1958,31 +1971,44 @@ makeChatbarChatInputCellContent[ nbo_NotebookObject, initialText_:"" ] :=
         Initialization :> If[ !Typeset`initializedQ,
             Typeset`initializedQ = True;
             Typeset`thisCell = EvaluationCell[ ];
-            FE`Evaluate @ {
-                (* auto-instantiate the magnification and minimized state if they don't yet have $FrontEnd values *)
-                FrontEnd`CurrentValue[
-                    FrontEnd`$FrontEnd,
-                    { PrivateFrontEndOptions, "InterfaceSettings", "NotebookAssistant", "Chatbar", "Magnification" },
-                    FEPrivate`Switch[ FEPrivate`$SystemID, "MacOSX-ARM64", 1., "MacOSX-x86-64", 1., _, .75 ]
-                ],
-                FrontEnd`CurrentValue[
-                    FrontEnd`$FrontEnd,
-                    { PrivateFrontEndOptions, "InterfaceSettings", "NotebookAssistant", "Chatbar", "OpenMinimized" },
-                    False
-                ]
-            };
+            initializeChatbarSettings[ ];
             With[{ minQ = TrueQ @ AbsoluteCurrentValue[ $FrontEndSession, { PrivateFrontEndOptions, "InterfaceSettings", "NotebookAssistant", "Chatbar", "OpenMinimized" } ] },
                 setCurrentValue[ Typeset`thisCell, { TaggingRules, "MinimizedQ" }, minQ ];
-                If[ sufficientVersionQ[ 15.1 ],
-                    With[ { pos = If[ minQ, { Right, Bottom }, { Center, Bottom } ] },
-                        FE`Evaluate @ FEPrivate`SetAttachedCellPosition[ Typeset`thisCell, pos, 0, pos ]
+                If[ sufficientVersionQ[ 16.0 ],
+                    (* FE`Evaluate holds its argument, so the cell object must be inserted: the 16.0 front end fails
+                       with the unevaluated DynamicModule variable and leaves the minimized chatbar centered *)
+                    With[ { cell = Typeset`thisCell, pos = If[ minQ, { Right, Bottom }, { Center, Bottom } ] },
+                        FE`Evaluate @ FEPrivate`SetAttachedCellPosition[ cell, pos, 0, pos ]
                     ]
                 ]
             ]
         ]
-    ];
+    ]
+);
 
 makeChatbarChatInputCellContent // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*initializeChatbarSettings*)
+initializeChatbarSettings // beginDefinition;
+
+(* auto-instantiate the magnification and minimized state if they don't yet have $FrontEnd values *)
+initializeChatbarSettings[ ] := FE`Evaluate @ {
+    FrontEnd`CurrentValue[
+        FrontEnd`$FrontEnd,
+        { PrivateFrontEndOptions, "InterfaceSettings", "NotebookAssistant", "Chatbar", "Magnification" },
+        FEPrivate`Switch[ FEPrivate`$SystemID, "MacOSX-ARM64", 1., "MacOSX-x86-64", 1., _, .75 ]
+    ],
+    FrontEnd`CurrentValue[
+        FrontEnd`$FrontEnd,
+        { PrivateFrontEndOptions, "InterfaceSettings", "NotebookAssistant", "Chatbar", "OpenMinimized" },
+        False
+    ]
+};
+
+initializeChatbarSettings // endDefinition;
+
 (* :!CodeAnalysis::EndBlock:: *)
 
 (* ::**************************************************************************************************************:: *)
@@ -2583,11 +2609,10 @@ writeWorkspaceChatMovedToHistoryDockedCell[ nbo_NotebookObject ] :=
         Button[
             MouseAppearance[
                 Style[
-                    Row @ {
-                        trExprTemplate[ "WorkspaceToolbarSourcesSubTitleMoved" ][
-                            <| "1" -> chatbookIcon[ "WorkspaceToolbarIconHistorySmall", False ] |>
-                        ]
-                    },
+                    trTemplate[
+                        "WorkspaceToolbarSourcesSubTitleMoved",
+                        chatbookIcon[ "WorkspaceToolbarIconHistorySmall", False ]
+                    ],
                     "WorkspaceChatToolbarTitle",
                     FontSlant  -> Italic,
                     FontWeight -> Plain
@@ -2986,6 +3011,7 @@ initializeWorkspaceChat[ ] := LogChatTiming[
         settings = initializationStep[ initializeWorkspaceChatSettings[ ], "InitializeSettings" ];
         initializationStep[ initializeChatSubmit @ settings, "InitializeChatSubmit" ];
         initializationStep[ initializeRelatedDocumentation @ settings, "InitializeRelatedDocumentation" ];
+        initializationStep[ initializeCellSyntax[ ], "InitializeCellSyntax" ];
         $workspaceChatInitialized = True
     ],
     "InitializeWorkspaceChat"
@@ -3004,6 +3030,22 @@ initializationStep[ eval_, tag_String ] :=
     LogChatTiming[ Quiet @ catchAlways @ eval, tag ];
 
 initializationStep // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*initializeCellSyntax*)
+initializeCellSyntax // beginDefinition;
+
+(* A chat with the notebook tools gets the notebook context in the cell syntax (docs/cell-syntax.md), which reads code
+   with CodeParser (joinedQ in CellSyntax/ExactBodies.wl). Its package and its library take about 0.4 s to load in a
+   kernel that does not have them, so one cell is read here, before the first chat. Whether the tools are supported is
+   known by now: resolving the settings has asked for it, which probes the front end once per session. *)
+initializeCellSyntax[ ] :=
+    If[ Wolfram`Chatbook`Tools`NotebookTools`notebookToolsSupportedQ[ ],
+        CellToString[ Cell[ BoxData @ RowBox @ { "a", "b" }, "Input" ], "IncludeXML" -> True, "PreserveBoxes" -> True ]
+    ];
+
+initializeCellSyntax // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
@@ -4208,7 +4250,7 @@ historyPagination[ Dynamic[ searching_ ], Dynamic[ page_ ], Dynamic[ totalPages_
                                     Function[ page = # ] ],
                                 If[ IntegerQ @ totalPages && totalPages > 0, Range @ totalPages, { } ],
                                 Style[
-                                    Row[ { trExprTemplate[ "WorkspaceHistoryPageTemplate" ][ <| "1" -> Dynamic[ page ], "2" -> Dynamic[ totalPages ] |> ] } ], (* This is what's actually displayed *)
+                                    trTemplate[ "WorkspaceHistoryPageTemplate", Dynamic[ page ], Dynamic[ totalPages ] ], (* This is what's actually displayed *)
                                     FontColor -> c2 ],
                                 Appearance       -> None,
                                 BaseStyle        -> { FontSize -> 12 },
@@ -4221,7 +4263,7 @@ historyPagination[ Dynamic[ searching_ ], Dynamic[ page_ ], Dynamic[ totalPages_
                                     Function[ page = # ] ],
                                 If[ IntegerQ @ totalPages && totalPages > 0, Range @ totalPages, { } ],
                                 Style[
-                                    Row[ { trExprTemplate[ "WorkspaceHistoryPageTemplate" ][ <| "1" -> Dynamic[ page ], "2" -> Dynamic[ totalPages ] |> ] } ], (* This is what's actually displayed *)
+                                    trTemplate[ "WorkspaceHistoryPageTemplate", Dynamic[ page ], Dynamic[ totalPages ] ], (* This is what's actually displayed *)
                                     FontColor -> c1 ],
                                 Appearance       -> None,
                                 BaseStyle        -> { FontSize -> 12 },

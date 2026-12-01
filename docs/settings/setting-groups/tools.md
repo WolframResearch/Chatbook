@@ -26,6 +26,7 @@ Resolution only occurs when `ToolsEnabled` is `True`; otherwise the setting rema
    - Per-persona tool selections from `getToolSelections` (stored in `"ToolSelections"`)
    - Per-tool selection types from `getToolSelectionTypes` (stored in `"ToolSelectionType"`)
 3. The resolved `$selectedTools` association (filtered by `toolEnabledQ`, which checks each tool's `"Enabled"` key) is stored as `Values @ $selectedTools` (a list of `LLMTool` objects) back into the `"Tools"` key of the settings.
+4. If any of the [notebook tools](#notebook-tools) is selected, `"MaxToolResponses"` is raised to at least 20 (`notebookToolResponses`).
 
 A built-in tool can be version-gated through its `"Enabled"` and `"Hidden"` keys: `FileReader` wraps `FormatUtilities`LLM`ReadFile` and requires Wolfram 15.1, so on earlier versions it stays in `$DefaultTools` (persona tool lists that name it remain valid) but is filtered out by `toolEnabledQ` and hidden from the tool manager UI.
 
@@ -34,9 +35,20 @@ A built-in tool can be version-gated through its `"Enabled"` and `"Hidden"` keys
 - Reads the same notebook as the automatic notebook context: the focused notebook in the Notebook Assistant window, or the notebook that contains the sidebar.
 - With the default `"scope" -> "selection"`, gives the same view as the automatic notebook context (`getContextFromSelection` in `ChatModes/Context.wl`): the cells around the user's selection, marked with `<selection>`. Relative times like "(3 minutes ago)" are left out of the metadata, because tool results stay in the conversation.
 - With `"scope" -> "all"`, gives the notebook from the beginning, up to 50 cells at a time. A page that does not fit in the token budget ends early, so it never skips cells. The optional `"offset"` parameter is the 1-based index of the first cell, and each result says which cells it shows and the offset of the next page.
-- Is not selected when `"AllowSelectionContext"` is not `True` (the user turned notebook content off, e.g. with the sidebar's "Ignore notebook content", which is checked by default). `selectTools` in `Tools/Common.wl` drops it in that case. If it is called anyway, it gives an explanation instead of notebook content, as it does when there is no notebook.
+- Is not selected when `"AllowSelectionContext"` is not `True` (the user turned notebook content off, e.g. with the sidebar's "Ignore notebook content"). `selectTools` in `Tools/Common.wl` drops it in that case. If it is called anyway, it gives an explanation instead of notebook content, as it does when there is no notebook.
 - Leaves out the "user does not see the output of this tool call" notice that other tool results with images get (`checkMarkdownOutput` in `SendChat.wl`), since the content comes from the user's own notebook.
 - Does not change the chat's own notebook context state (`$contextPrompt`, `$selectionPrompt`, `$contextImages`, and so on).
+- In a chat that has the [notebook tools](#notebook-tools), gives the cells in the cell syntax with the cell ids of those tools, as the automatic notebook context does (see [The Context and the Prompt](../../notebook-tools.md#the-context-and-the-prompt)).
+
+#### Notebook Tools
+
+The notebook tools (ListNotebooks, OpenNotebook, GetOutline, ReadCells, SearchNotebook, EditInCell, WriteCells, CloseNotebook; `Tools/NotebookTools.wl`, registered in `Tools/DefaultToolDefinitions/NotebookTools.wl`) let the model read the user's notebooks and edit them through hidden snapshots, which the user is shown as a comparison when the chat's turn ends. See [Notebook Tools](../../notebook-tools.md). Like NotebookReader, they are listed in `$notebookAssistanceBaseSettings["Tools"]` and in no persona's tool list, and:
+
+- Are enabled only in sidebar and Notebook Assistant window chats, and only where `notebookToolsSupportedQ[]` is `True`: Wolfram 16.0 or later, not in the cloud, with a front end that makes snapshots (probed once per session).
+- Are hidden from the tool manager UI, since they are enabled only in those chats.
+- Are dropped with NotebookReader when `"AllowSelectionContext"` is not `True`, since they read the user's notebooks. So the sidebar only offers them when "Ignore notebook content" is unchecked.
+- Raise `"MaxToolResponses"` to at least 20 when any of them is selected, since one edit takes several calls (read, edit, fix). A larger value is kept.
+- Put the notebook context and NotebookReader results of the chat into the cell syntax when any of them is selected (`notebookToolsSelectedQ`), and add the `"CellSyntax"` base prompt component, which tells the model how to read it (`needsSettingsBasePrompts` in `ChatMessages.wl`).
 
 The `getToolNames` function (`Tools/Common.wl`) determines the initial tool name list through a two-level dispatch:
 
@@ -231,6 +243,10 @@ When `Automatic`, resolved by `chooseToolMethod` (`Settings.wl`): if all resolve
 - `"Simple"`: Uses `simpleToolRequestParser`.
 - Other methods: Uses `toolRequestParser`.
 
+**Structured parameters with `"Simple"`:** Simple tool calls give every parameter as text. A parameter whose interpreter takes a list or an object (`RepeatingElement`, `CompoundElement` or `AnySubset`, such as EditInCell's `edits` among the [notebook tools](#notebook-tools)) is listed with the type `JSON`, and `simpleToolRequestParser` reads its value as JSON (`readJSONParameters` in `Tools/Common.wl`) before the tool's interpreter gets it. A value that isn't a JSON array or object stays a string, so the interpreter reports it.
+
+**Native calls with the hybrid tool method:** `toolRequestToString` (`LLMUtilities.wl`) writes a native tool call into the response text as a Simple tool call: lists and associations as compact JSON, and, for a tool with more than one parameter, each value as a `name: value` line, since a native call can leave out optional parameters or give them in any order, and values without names would be assigned in the tool's parameter order. Only the value of a tool's only parameter is written without its name.
+
 **Tool Response Formatting:**
 - `"Service"`: Tool response role is forced to `"Tool"` regardless of `ToolResponseRole`.
 - Other methods: Uses the `ToolResponseRole` value.
@@ -248,12 +264,12 @@ When `"Service"`, also triggers the `"ServiceToolCallRetry"` base prompt compone
 
 ### Model-Specific Overrides
 
-- **`"Service"`**: Anthropic (general), AzureOpenAI, DeepSeek Chat, OpenAI (general), GPT-3.5, GPT-5 through GPT-5.3, gpt-6.1-sol, O1, O3, O4-Mini
-- **`Verbatim @ Automatic`** (keeps prompt-based tools, often paired with `HybridToolMethod -> True`): Claude 2, GPT-4o, GPT-4.1, GPT-5.4 and later (except gpt-6.1-sol), O3-Mini
+- **`"Service"`**: Anthropic (general), AzureOpenAI, DeepSeek Chat, OpenAI (general), GPT-3.5, GPT-5 through GPT-5.3, GPT-6 and later (the `"GPT6Plus"` family), O1, O3, O4-Mini
+- **`Verbatim @ Automatic`** (keeps prompt-based tools, often paired with `HybridToolMethod -> True`): Claude 2, GPT-4o, GPT-4.1, GPT-5.4 through GPT-5.6 (the `"GPT54Plus"` family, which also has gpt-6-sol, gpt-6-luna and gpt-6.1-terra), O3-Mini
 
 ### Custom Tools
 
-With the `"Service"` method, a tool's arguments are normally written by the model as JSON, which works poorly for code and long text (escaping mistakes, see the [GPT 5.4 case study](../../model-support-examples/gpt-5-4.md)). The responses endpoint (`"RequestMethod" -> "Responses"`) also has "custom" tools, which take plain text as their input instead. For models with `"EnableCustomTools" -> True` in `$modelAutoSettings` (currently `gpt-6.1-sol`), the tools listed in `$customToolParameters` (`Tools/Common.wl`: the Wolfram Language evaluator and the notebook creation tool) are given to the service as custom tools, and the text the model writes becomes the value of the tool's single parameter (`"code"` or `"content"`).
+With the `"Service"` method, a tool's arguments are normally written by the model as JSON, which works poorly for code and long text (escaping mistakes, see the [GPT 5.4 case study](../../model-support-examples/gpt-5-4.md)). The responses endpoint (`"RequestMethod" -> "Responses"`) also has "custom" tools, which take plain text as their input instead. For models with `"EnableCustomTools" -> True` in `$modelAutoSettings` (the `"GPT6Plus"` family, e.g. `gpt-6.2-sol`), the tools listed in `$customToolParameters` (`Tools/Common.wl`: the Wolfram Language evaluator and the notebook creation tool) are given to the service as custom tools, and the text the model writes becomes the value of the tool's single parameter (`"code"` or `"content"`).
 
 This only changes what is exchanged with the service:
 
@@ -262,7 +278,7 @@ This only changes what is exchanged with the service:
 - These calls (and the requests of their responses) are converted back when they are sent as chat history (`prepareMessagesForLLM`): `toolStringSplit` creates the calls of earlier messages in that form (`toCustomToolCallData`) and keeps the objects for the following requests, and `toCustomToolCalls` converts the call that was just evaluated.
 - Tool call examples in the system prompt show plain text input for these tools (`formatToolCallExample`).
 
-The original JSON parameter schema is used whenever the request doesn't go to the responses endpoint (e.g. `"RequestMethod" -> "ChatCompletions"`, or when the installed `Wolfram/LLMFunctions` and `LLMConnections` paclets don't support it), and for all other models and services. For `gpt-6.1-sol` itself that is not a working fallback: the chat completions endpoint rejects its function tools (see the [case study](../../model-support-examples/gpt-6-1-sol.md#finding-out-what-the-model-accepts)), so without the responses endpoint its tools need `"ToolMethod" -> "Simple"`.
+The original JSON parameter schema is used whenever the request doesn't go to the responses endpoint (e.g. `"RequestMethod" -> "ChatCompletions"`, or when the installed `Wolfram/LLMFunctions` and `LLMConnections` paclets don't support it), and for all other models and services. For the models of the `"GPT6Plus"` family themselves that is not a working fallback: the chat completions endpoint rejects their function tools (see the [case study](../../model-support-examples/gpt-6-1-sol.md#finding-out-what-the-model-accepts)), so without the responses endpoint their tools need `"ToolMethod" -> "Simple"`.
 
 ### Integration Points
 
@@ -296,8 +312,8 @@ When `False`, the `LLMConfiguration` omits tool definitions and relies solely on
 
 ### Model-Specific Overrides
 
-- **`True`**: GPT-4o, GPT-4.1, GPT-5.4 and later (except gpt-6.1-sol), O3-Mini (which use `ToolMethod -> Verbatim @ Automatic` to keep prompt-based tools alongside service tools)
-- **`False`**: DeepSeek Reasoner, GPT-5 through GPT-5.3, gpt-6.1-sol, O1, O3, O4-Mini (which use pure `"Service"` tool method or have limited tool support)
+- **`True`**: GPT-4o, GPT-4.1, GPT-5.4 through GPT-5.6 (the `"GPT54Plus"` family, which also has gpt-6-sol, gpt-6-luna and gpt-6.1-terra), O3-Mini (which use `ToolMethod -> Verbatim @ Automatic` to keep prompt-based tools alongside service tools)
+- **`False`**: DeepSeek Reasoner, GPT-5 through GPT-5.3, GPT-6 and later (the `"GPT6Plus"` family), O1, O3, O4-Mini (which use pure `"Service"` tool method or have limited tool support)
 
 ### Integration Points
 
@@ -631,7 +647,7 @@ With the responses endpoint (`"RequestMethod" -> "Responses"`), the response to 
 
 ### Chat Mode Overrides
 
-NotebookAssistance mode explicitly sets this to `5` in `$notebookAssistanceBaseSettings`.
+NotebookAssistance mode explicitly sets this to `5` in `$notebookAssistanceBaseSettings`. When any of the [notebook tools](#notebook-tools) is selected, `resolveTools` raises it to at least `20` (`$notebookToolResponses` in `Tools/Common.wl`), since one notebook edit takes several tool calls; a larger value is kept.
 
 ### Integration Points
 

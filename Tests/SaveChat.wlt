@@ -608,7 +608,7 @@ VerificationTest[
         (* The settings of the assistant window, which has a different chat loaded: *)
         windowSettings = <|
             titleTestSettings @ windowUUID,
-            "Tools"          -> { "NotebookEditor" },
+            "Tools"          -> { "NotebookReader" },
             "SetCellDingbat" -> False,
             "Model"          -> <| "Service" -> "OpenAI", "Name" -> "gpt-4o" |>
         |>;
@@ -655,9 +655,11 @@ VerificationTest[
 (* ::Section::Closed:: *)
 (*Open Sidebar As Assistant Window*)
 VerificationTest[
-    (* A headless front end has no sidebar, so an ordinary cell holding a scrolling content cell stands in for it: *)
+    (* A headless front end has no sidebar, so an ordinary cell holding a docked cell, a scrolling content cell and a
+       chat input cell stands in for it: *)
     sidebarStandIn[ text_String ] := Cell[
         BoxData @ RowBox @ {
+            Cell[ "", "Text", CellTags -> "SidebarDockedCell" ],
             Cell[
                 BoxData @ RowBox @ {
                     Cell[ text, "NotebookAssistant`Sidebar`ChatInput", CellTags -> "SidebarTopCell" ],
@@ -665,7 +667,8 @@ VerificationTest[
                 },
                 "Text",
                 CellTags -> "SidebarScrollingContentCell"
-            ]
+            ],
+            Cell[ "", "Text", CellTags -> "SidebarChatInputCell" ]
         },
         "Text"
     ];

@@ -644,8 +644,8 @@ Row[ Flatten @ {
             Dynamic[
                 Function[
                     If[ #1 === Inherited,
-                        If[ Lookup[ #2, "Service", None ] === val, Style[ "\[Checkmark]", FontColor -> c1 ], Style[ "\[Checkmark]", ShowContents -> False ] ],
-                        If[ Lookup[ #1, "Service", None ] === val, Style[ "\[Checkmark]", FontColor -> c1 ], Style[ "\[Checkmark]", ShowContents -> False ] ] ]
+                        If[ sidebarModelValue[ #2, "Service" ] === val, Style[ "\[Checkmark]", FontColor -> c1 ], Style[ "\[Checkmark]", ShowContents -> False ] ],
+                        If[ sidebarModelValue[ #1, "Service" ] === val, Style[ "\[Checkmark]", FontColor -> c1 ], Style[ "\[Checkmark]", ShowContents -> False ] ] ]
                 ][
                     CurrentValue[ sidebarNotebook , { TaggingRules, "ChatNotebookSettings", "Model" } ],
                     Wolfram`Chatbook`CurrentChatSettings[ sidebarNotebook , "Model" ] ]
@@ -654,8 +654,8 @@ Row[ Flatten @ {
             Dynamic[
                 Function[
                     If[ #1 === Inherited,
-                        If[ Lookup[ #2, "Name", None ] === val, Style[ "\[Checkmark]", FontColor -> c1 ], Style[ "\[Checkmark]", ShowContents -> False ] ],
-                        If[ Lookup[ #1, "Name", None ] === val, Style[ "\[Checkmark]", FontColor -> c1 ], Style[ "\[Checkmark]", ShowContents -> False ] ] ]
+                        If[ sidebarModelValue[ #2, "Name" ] === val, Style[ "\[Checkmark]", FontColor -> c1 ], Style[ "\[Checkmark]", ShowContents -> False ] ],
+                        If[ sidebarModelValue[ #1, "Name" ] === val, Style[ "\[Checkmark]", FontColor -> c1 ], Style[ "\[Checkmark]", ShowContents -> False ] ] ]
                 ][
                     CurrentValue[ sidebarNotebook , { TaggingRules, "ChatNotebookSettings", "Model" } ],
                     Wolfram`Chatbook`CurrentChatSettings[ sidebarNotebook , "Model" ] ]
@@ -667,6 +667,34 @@ Row[ Flatten @ {
 ]
 
 sidebarMenuItemIcon // endDefinition
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*sidebarModelValue*)
+(* The "Service" or "Name" of a "Model" setting, compared with the "Value" of a sidebar menu item: *)
+sidebarModelValue // beginDefinition;
+
+sidebarModelValue[ model: KeyValuePattern @ { }, key_String ] :=
+    Lookup[ model, key, None ];
+
+sidebarModelValue[ { service_String, name_ }, key_String ] :=
+    sidebarModelValue[ <| "Service" -> service, "Name" -> name |>, key ];
+
+(* A model name without a service is an OpenAI model, as in resolveFullModelSpec: *)
+sidebarModelValue[ name_String, key_String ] :=
+    sidebarModelValue[ { "OpenAI", name }, key ];
+
+(* An unspecified model means $DefaultModel, as in resolveFullModelSpec: *)
+sidebarModelValue[ $$unspecified, key_String ] :=
+    With[ { model = Wolfram`Chatbook`$DefaultModel },
+        sidebarModelValue[ model, key ] /; ! MatchQ[ model, $$unspecified ]
+    ];
+
+(* Anything else matches no menu item (not even one whose "Value" is None): *)
+sidebarModelValue[ _, _String ] :=
+    Missing[ "NotAvailable" ];
+
+sidebarModelValue // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)

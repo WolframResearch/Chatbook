@@ -452,6 +452,373 @@ VerificationTest[
 ]
 
 (* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*Echo*)
+
+(* With a front end, Echo writes its cells with CellPrint instead of Print. These tests stand in for a front end:
+   $Notebooks is True, and CellPrint records the cells it gets instead of sending them to a front end.
+   EchoFormatting-FrontEnd-GH#1899 also checks that Echo's definitions are loaded before the hook, but only if it is
+   the first use of Echo in the kernel, as it is now that no earlier test file evaluates Echo. *)
+withEchoFrontEnd // Attributes = { HoldFirst };
+withEchoFrontEnd[ eval_ ] := Module[ { cells = { } },
+    Internal`InheritedBlock[ { CellPrint },
+        Unprotect @ CellPrint;
+        PrependTo[ DownValues @ CellPrint, HoldPattern @ CellPrint[ cell___ ] :> (AppendTo[ cells, { cell } ]; Null) ];
+        Block[ { $Notebooks = True }, { eval, cells } ]
+    ]
+];
+
+VerificationTest[
+    withEchoFrontEnd @ WolframLanguageToolEvaluate[
+        "Echo[3]; Print[\"p\"]; 7",
+        "String",
+        Method -> "Session",
+        Line   -> 1
+    ],
+    { "During evaluation of In[1]:= >> 3\nDuring evaluation of In[1]:= p\n\nOut[1]= 7", { } },
+    SameTest -> MatchQ,
+    TestID   -> "EchoFormatting-FrontEnd-GH#1899"
+]
+
+VerificationTest[
+    withEchoFrontEnd @ WolframLanguageToolEvaluate[
+        "echoTestX = 0; EchoEvaluation[echoTestX = echoTestX + 1]; EchoLabel[\"x\"][4]; QuietEcho[Echo[99]]; echoTestX",
+        "String",
+        Method -> "Session",
+        Line   -> 1
+    ],
+    {
+        StringJoin[
+            "During evaluation of In[1]:= << echoTestX = echoTestX + 1\n",
+            "During evaluation of In[1]:= >> 1\n",
+            "During evaluation of In[1]:= >> x 4\n\n",
+            "Out[1]= 1"
+        ],
+        { }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "EchoFormatting-FrontEnd-Variants-GH#1899"
+]
+
+(* Outside the evaluation, Echo still writes its cell: *)
+VerificationTest[
+    withEchoFrontEnd[ Echo[ 5 ]; 6 ],
+    { 6, { { Cell[ _, "Echo", ___ ] } } },
+    SameTest -> MatchQ,
+    TestID   -> "EchoFormatting-FrontEnd-AfterEvaluation-GH#1899"
+]
+
+(* ::**************************************************************************************************************:: *)
+(* ::Section::Closed:: *)
+(*Cells*)
+
+(* The "Cells" property: the cells that a notebook gets when the code is evaluated in an input cell, held. Print and
+   Message cells are labeled with the line of the first input, as the front end labels them with that of the input
+   cell. The text is the same as without cells. The chat has no tools here, so the text has no hint to use the
+   documentation searcher (an earlier test file in the same kernel can leave the tools of a chat selected): *)
+VerificationTest[
+    Block[ { Wolfram`Chatbook`Common`$selectedTools = <| |> },
+        WolframLanguageToolEvaluate[
+            "1 + 1\nPrint[\"hello\"];\nFirst[{}]\nEcho[2 + 2]\n3 + 3",
+            { "Cells", "String" },
+            Method              -> "Session",
+            Line                -> 1,
+            "PropagateMessages" -> False
+        ]
+    ],
+    <|
+        "Cells" -> HoldCompleteForm @ {
+            Cell[ BoxData[ "2" ], "Output", CellLabel -> "Out[1]=" ],
+            Cell[ BoxData[ "\"hello\"" ], "Print", CellLabel -> "During evaluation of In[1]:=" ],
+            Cell[
+                BoxData @ TemplateBox[
+                    {
+                        "First",
+                        "nofirst",
+                        "\"\\!\\(\\*RowBox[{\\\"{\\\", \\\"}\\\"}]\\) has zero length and no first element.\"",
+                        2,
+                        3,
+                        _Integer,
+                        _Integer,
+                        _String
+                    },
+                    "MessageTemplate",
+                    BaseStyle -> "MSG"
+                ],
+                "Message",
+                CellLabel -> "During evaluation of In[1]:="
+            ],
+            Cell[ BoxData @ RowBox @ { "First", "[", RowBox @ { "{", "}" }, "]" }, "Output", CellLabel -> "Out[3]=" ],
+            Cell[ BoxData[ "4" ], "Echo" ],
+            Cell[ BoxData[ "4" ], "Output", CellLabel -> "Out[4]=" ],
+            Cell[ BoxData[ "6" ], "Output", CellLabel -> "Out[5]=" ]
+        },
+        "String" -> StringJoin[
+            "Out[1]= 2\n\nDuring evaluation of In[2]:= hello\n\nFirst::nofirst: {} has zero length and no first element.",
+            "\n\nOut[3]= First[{}]\n\nDuring evaluation of In[4]:= >> 4\n\nOut[4]= 4\n\nOut[5]= 6"
+        ]
+    |>,
+    SameTest -> MatchQ,
+    TestID   -> "Cells-Example-GH#1900"
+]
+
+(* Cells are only made when the property is named: *)
+VerificationTest[
+    KeyExistsQ[ WolframLanguageToolEvaluate[ "Print[1]; 1", All, Method -> "Session" ], "Cells" ],
+    False,
+    SameTest -> MatchQ,
+    TestID   -> "Cells-NotRequested"
+]
+
+(* Print gives the boxes of its argument, of SequenceForm of several, or "" of none. PrintTemporary makes no cell,
+   since the front end deletes those, but what it prints is in the text. What is printed while $Output is {} makes no
+   cell either. Without a line there are no labels. *)
+VerificationTest[
+    WolframLanguageToolEvaluate[
+        "Print[]; Print[1, 2, 3]; Print[Style[\"x\", Red]]; PrintTemporary[\"temporary\"]; Block[{$Output = {}}, Print[\"nowhere\"]];",
+        { "Cells", "String" },
+        Method -> "Session",
+        Line   -> None
+    ],
+    <|
+        "Cells" -> HoldCompleteForm @ {
+            Cell[ BoxData[ "\"\"" ], "Print" ],
+            Cell[
+                BoxData @ InterpretationBox[
+                    RowBox @ { "1", "\[InvisibleSpace]", "2", "\[InvisibleSpace]", "3" },
+                    SequenceForm[ 1, 2, 3 ],
+                    Editable -> False
+                ],
+                "Print"
+            ],
+            Cell[ BoxData @ StyleBox[ "\"x\"", ___ ], "Print" ]
+        },
+        "String" -> _String? (StringContainsQ[ "temporary" ])
+    |>,
+    SameTest -> MatchQ,
+    TestID   -> "Cells-Print"
+]
+
+(* Message cells are made for the messages that are printed: not for one that is quieted, and only until the
+   General::stop of a message *)
+VerificationTest[
+    Cases[
+        ReleaseHold @ WolframLanguageToolEvaluate[
+            "Quiet[1/0]; Do[1/0, 5]",
+            "Cells",
+            Method              -> "Session",
+            Line                -> None,
+            "PropagateMessages" -> False
+        ],
+        Cell[ BoxData @ TemplateBox[ { symbol_, tag_, ___ }, ___ ], "Message", ___ ] :> symbol <> "::" <> tag
+    ],
+    { "Power::infy", "Power::infy", "Power::infy", "General::stop" },
+    SameTest -> MatchQ,
+    TestID   -> "Cells-Messages"
+]
+
+(* In Session, where the code runs inside Quiet, a message about an Entity, Quantity or the like also gives the hint to
+   use natural language input: *)
+VerificationTest[
+    WolframLanguageToolEvaluate[
+        "Message[NLTestFunction::bad, DateObject];",
+        "String",
+        Method              -> "Session",
+        Line                -> None,
+        "PropagateMessages" -> False
+    ],
+    _String? (StringContainsQ[ "<hint>\nMessages involving DateObject were generated." ]),
+    SameTest -> MatchQ,
+    TestID   -> "Session-NaturalLanguageHint"
+]
+
+(* The cells of Echo and its relatives are what they write in a notebook, and what they print is in the text: *)
+VerificationTest[
+    WolframLanguageToolEvaluate[
+        "Echo[1, \"label\"]; EchoTiming[2]; EchoEvaluation[1 + 2]; QuietEcho[Echo[4]];",
+        { "Cells", "String" },
+        Method -> "Session",
+        Line   -> None
+    ],
+    <|
+        "Cells" -> HoldCompleteForm @ {
+            Cell[ BoxData @ RowBox @ { TagBox[ "\"label\"", "EchoLabel" ], "  ", "1" }, "Echo" ],
+            Cell[ BoxData[ _String ], "EchoTiming" ],
+            Cell[ BoxData @ RowBox @ { "1", "+", "2" }, "EchoBefore", ___ ],
+            Cell[ BoxData @ TagBox[ TooltipBox[ "3", RowBox @ { "1", "+", "2" } ], ___ ], "EchoAfter", ___ ]
+        },
+        "String" -> _String? (StringContainsQ[ ">> label 1" ])
+    |>,
+    SameTest -> MatchQ,
+    TestID   -> "Cells-Echo"
+]
+
+(* With a front end (see withEchoFrontEnd), Echo's cell is not written to the notebook either: *)
+VerificationTest[
+    withEchoFrontEnd @ WolframLanguageToolEvaluate[
+        "Echo[3]; Print[\"p\"]; 7",
+        { "String", "Cells" },
+        Method -> "Session",
+        Line   -> 1
+    ],
+    {
+        <|
+            "String" -> "During evaluation of In[1]:= >> 3\nDuring evaluation of In[1]:= p\n\nOut[1]= 7",
+            "Cells"  -> HoldCompleteForm @ {
+                Cell[ BoxData[ "3" ], "Echo" ],
+                Cell[ BoxData[ "\"p\"" ], "Print", CellLabel -> "During evaluation of In[1]:=" ],
+                Cell[ BoxData[ "7" ], "Output", CellLabel -> "Out[1]=" ]
+            }
+        |>,
+        { }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "Cells-Echo-FrontEnd"
+]
+
+(* Output cells are labeled with the form of $OutputForms that a result has, and a text form is a text cell. OutputForm
+   and TextForm give OutputFormData, and StandardForm and TraditionalForm format the expression in that form. A result
+   that is Null or suppressed with a semicolon has no output cell. *)
+VerificationTest[
+    WolframLanguageToolEvaluate[
+        StringRiffle[
+            {
+                "cellsTestX // InputForm",
+                "{{1, 2}, {3, 4}} // MatrixForm",
+                "Sequence[]",
+                "cellsTestY = 1;",
+                "Null",
+                "cellsTestX^2 // TextForm",
+                "cellsTestX^2 // StandardForm",
+                "cellsTestX^2 // TraditionalForm"
+            },
+            "\n"
+        ],
+        "Cells",
+        Method -> "Session",
+        Line   -> 1
+    ],
+    HoldCompleteForm @ {
+        Cell[ "cellsTestX", "Output", CellLabel -> "Out[1]//InputForm=" ],
+        Cell[ BoxData @ TagBox[ _, _ ], "Output", CellLabel -> "Out[2]//MatrixForm=" ],
+        Cell[ BoxData @ RowBox @ { "Sequence", "[", "]" }, "Output", CellLabel -> "Out[3]=" ],
+        Cell[ OutputFormData[ "cellsTestX^2", _String ], "Output", CellLabel -> "Out[6]//TextForm=" ],
+        Cell[ BoxData @ SuperscriptBox[ "cellsTestX", "2" ], "Output", CellLabel -> "Out[7]//StandardForm=" ],
+        Cell[ BoxData @ FormBox[ SuperscriptBox[ "cellsTestX", "2" ], TraditionalForm ], "Output", CellLabel -> "Out[8]//TraditionalForm=" ]
+    },
+    SameTest -> MatchQ,
+    TestID   -> "Cells-Outputs"
+]
+
+(* A long result in a text form is broken into lines once, as the front end breaks it: *)
+VerificationTest[
+    With[ { cells = ReleaseHold @ WolframLanguageToolEvaluate[ "Range[100] // InputForm", "Cells", Method -> "Session", Line -> None ] },
+        {
+            cells,
+            StringDelete[ cells[[ 1, 1 ]], WhitespaceCharacter ] === StringDelete[ ToString[ Range[ 100 ], InputForm ], WhitespaceCharacter ],
+            StringFreeQ[ cells[[ 1, 1 ]], "\\" ]
+        }
+    ],
+    { { Cell[ _String? (StringContainsQ[ "\n" ]), "Output" ] }, True, True },
+    SameTest -> MatchQ,
+    TestID   -> "Cells-TextForm-LineBreaks"
+]
+
+(* What formatting an output prints, and the messages that it gives, make cells, as in the front end: *)
+VerificationTest[
+    WolframLanguageToolEvaluate[
+        "Format[cellsTestObject[]] := (Print[\"formatting\"]; Message[cellsTestObject::fmt]; \"object\"); cellsTestObject[]",
+        "Cells",
+        Method              -> "Session",
+        Line                -> None,
+        "PropagateMessages" -> False
+    ],
+    HoldCompleteForm @ {
+        Cell[ BoxData[ "\"formatting\"" ], "Print" ],
+        Cell[ BoxData @ TemplateBox[ { "cellsTestObject", "fmt", ___ }, ___ ], "Message" ],
+        Cell[ BoxData[ "\"object\"" ], "Output" ]
+    },
+    SameTest -> MatchQ,
+    TestID   -> "Cells-Formatting"
+]
+
+(* The size of an output cell is limited as in the front end. Without a line, no output is stored to show in full, so
+   its buttons are given another session, for which they say that the output is not available. *)
+VerificationTest[
+    With[ { cells = ReleaseHold @ WolframLanguageToolEvaluate[ "Range[10^5]", "Cells", Method -> "Session", Line -> None ] },
+        { cells, ByteCount @ cells < 100000 }
+    ],
+    { { Cell[ BoxData @ TemplateBox[ KeyValuePattern[ "sessionID" -> None ], "OutputSizeLimitTemplate" ], "Output" ] }, True },
+    SameTest -> MatchQ,
+    TestID   -> "Cells-OutputSizeLimit"
+]
+
+(* Input that can't be parsed gives its messages and no output: *)
+VerificationTest[
+    Cases[
+        ReleaseHold @ WolframLanguageToolEvaluate[ "1 + 1\n2 + ", "Cells", Method -> "Session", Line -> None, "PropagateMessages" -> False ],
+        Cell[ _, style_, ___ ] :> style
+    ],
+    { "Message".. },
+    SameTest -> MatchQ,
+    TestID   -> "Cells-SyntaxError"
+]
+
+(* An input that is stopped has an output, also if it is suppressed, as an abort has in the front end: *)
+VerificationTest[
+    Cases[
+        ReleaseHold @ WolframLanguageToolEvaluate[ "Print[1]; Pause[5];", "Cells", Method -> "Session", Line -> None, "TimeConstraint" -> 1 ],
+        Cell[ _, style_, ___ ] :> style
+    ],
+    { "Print", "Output" },
+    SameTest -> MatchQ,
+    TestID   -> "Cells-TimeConstraint"
+]
+
+(* The time constraint can be any positive number of seconds or a time quantity, as for the evaluator tool: *)
+VerificationTest[
+    {
+        WolframLanguageToolEvaluate[ "1 + 1", "Result", Method -> "Session", "TimeConstraint" -> 2.5 ],
+        WolframLanguageToolEvaluate[ "1 + 1", "Result", Method -> "Session", "TimeConstraint" -> Quantity[ 1, "Minutes" ] ]
+    },
+    { HoldCompleteForm[ 2 ], HoldCompleteForm[ 2 ] },
+    SameTest -> MatchQ,
+    TestID   -> "TimeConstraint-Values"
+]
+
+VerificationTest[
+    WolframLanguageToolEvaluate[ "1 + 1", "Result", Method -> "Session", "TimeConstraint" -> # ] & /@
+        { Quantity[ 0, "Seconds" ], Quantity[ 2, "Meters" ] },
+    { Failure[ "WolframLanguageToolEvaluate::InvalidOptionValue", _ ], Failure[ "WolframLanguageToolEvaluate::InvalidOptionValue", _ ] },
+    { WolframLanguageToolEvaluate::InvalidOptionValue, WolframLanguageToolEvaluate::InvalidOptionValue },
+    SameTest -> MatchQ,
+    TestID   -> "TimeConstraint-InvalidQuantity"
+]
+
+(* As plain data (for writing the cells of a sandboxed evaluator into a notebook), a Message cell is its text and a
+   Print cell has no InterpretationBox: *)
+VerificationTest[
+    Block[ { Wolfram`Chatbook`Common`$plainEvaluationCells = True },
+        WolframLanguageToolEvaluate[ "Print[1, 2]; 1/0", "Cells", Method -> "Session", Line -> None, "PropagateMessages" -> False ]
+    ],
+    HoldCompleteForm @ {
+        Cell[ BoxData @ RowBox @ { "1", "\[InvisibleSpace]", "2" }, "Print" ],
+        Cell[
+            BoxData @ RowBox @ {
+                StyleBox[ RowBox @ { "Power", "::", "infy" }, "MessageName" ],
+                ": ",
+                "\"Infinite expression 1/0 encountered.\""
+            },
+            "Message",
+            "MSG"
+        ],
+        Cell[ BoxData[ "ComplexInfinity" ], "Output" ]
+    },
+    SameTest -> MatchQ,
+    TestID   -> "Cells-Plain"
+]
+
+(* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
 (*Regression Tests*)
 
@@ -474,7 +841,7 @@ VerificationTest[
         Method -> "Session",
         "PropagateMessages" -> True
     ],
-    _String? (StringFreeQ[ "General::messages" ]),
+    _String? (StringFreeQ[ "::" ]),
     SameTest -> MatchQ,
     TestID   -> "PropagateMessages-Workaround"
 ]
@@ -554,19 +921,18 @@ VerificationTest[
     TestID   -> "MultipleInputs-PrintLabels"
 ]
 
+(* No tools are selected, so that the text has no hint to use the documentation searcher (an earlier test file in the
+   same kernel can leave the tools of a chat selected). The other tests of the text of messages do the same. *)
 VerificationTest[
-    string = WolframLanguageToolEvaluate[ "1/0\n1/0", "String", Method -> "Session", Line -> 1 ],
-    _String? (StringStartsQ[ "Power::infy: Infinite expression 1/0 encountered.\nGeneral::messages: " ]),
+    Block[ { Wolfram`Chatbook`Common`$selectedTools = <| |> },
+        WolframLanguageToolEvaluate[ "1/0\n1/0", "String", Method -> "Session", Line -> 1 ]
+    ],
+    StringJoin[
+        "Power::infy: Infinite expression 1/0 encountered.\n\nOut[1]= ComplexInfinity\n\n",
+        "Power::infy: Infinite expression 1/0 encountered.\n\nOut[2]= ComplexInfinity"
+    ],
     SameTest -> MatchQ,
     TestID   -> "MultipleInputs-Messages"
-]
-
-(* The general messages hint is only included once: *)
-VerificationTest[
-    { StringCount[ string, "Power::infy" ], StringCount[ string, "General::messages" ] },
-    { 2, 1 },
-    SameTest -> MatchQ,
-    TestID   -> "MultipleInputs-Messages-GeneralMessage"
 ]
 
 VerificationTest[
@@ -736,7 +1102,9 @@ VerificationTest[
 
 (* An uncaught throw only affects its own input: *)
 VerificationTest[
-    WolframLanguageToolEvaluate[ "Throw[1]\n2 + 2", All, Method -> "Session", Line -> 1 ],
+    Block[ { Wolfram`Chatbook`Common`$selectedTools = <| |> },
+        WolframLanguageToolEvaluate[ "Throw[1]\n2 + 2", All, Method -> "Session", Line -> 1 ]
+    ],
     KeyValuePattern @ {
         "String" -> _String? (StringEndsQ[ "Out[1]= Hold[Throw[1]]\n\nOut[2]= 4" ]),
         "Result" -> HoldCompleteForm[ 4 ]
@@ -949,21 +1317,31 @@ VerificationTest[
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
 (*Undefined Symbols*)
+
+(* Undefined symbols are given as a hint, not as a message (which would be a Message cell). The hint suggests the
+   documentation searcher only if the chat has it. *)
 VerificationTest[
-    WolframLanguageToolEvaluate[ "UndefinedTestFunction1[1]", "String", Method -> "Session", Line -> 1 ],
-    _String? (StringStartsQ[ "Symbol::undefined: Warning: Global symbol UndefinedTestFunction1 is undefined." ]),
+    Block[ { Wolfram`Chatbook`Common`$selectedTools = <| |> },
+        WolframLanguageToolEvaluate[ "UndefinedTestFunction1[1]", { "String", "Cells" }, Method -> "Session", Line -> 1 ]
+    ],
+    <|
+        "String" -> "Out[1]= UndefinedTestFunction1[1]\n\n<system-hints>\n<hint>\nWarning: Global symbol UndefinedTestFunction1 is undefined.\n</hint>\n</system-hints>",
+        "Cells"  -> HoldCompleteForm @ { Cell[ _BoxData, "Output", CellLabel -> "Out[1]=" ] }
+    |>,
     SameTest -> MatchQ,
     TestID   -> "Parsing-UndefinedSymbols"
 ]
 
 VerificationTest[
-    WolframLanguageToolEvaluate[
-        "UndefinedTestFunction2[1] + UndefinedTestFunction2[2] + UndefinedTestFunction3[3]",
-        "String",
-        Method -> "Session",
-        Line   -> 1
+    Block[ { Wolfram`Chatbook`Common`$selectedTools = <| "DocumentationSearcher" -> True |> },
+        WolframLanguageToolEvaluate[
+            "UndefinedTestFunction2[1] + UndefinedTestFunction2[2] + UndefinedTestFunction3[3]",
+            "String",
+            Method -> "Session",
+            Line   -> 1
+        ]
     ],
-    _String? (StringContainsQ[ "Global symbols {UndefinedTestFunction2, UndefinedTestFunction3} are undefined." ]),
+    _String? (StringContainsQ[ "<hint>\nWarning: Global symbols UndefinedTestFunction2, UndefinedTestFunction3 are undefined. Use the documentation searcher tool to find alternatives.\n</hint>" ]),
     SameTest -> MatchQ,
     TestID   -> "Parsing-UndefinedSymbols-NoDuplicates"
 ]
@@ -981,6 +1359,38 @@ VerificationTest[
     "Out[1]= 2",
     SameTest -> MatchQ,
     TestID   -> "Parsing-UndefinedSymbols-Localized"
+]
+
+(* Like a printed message, an undefined symbol makes the result unverified and adds the Retry hint: *)
+VerificationTest[
+    Block[ { Wolfram`Chatbook`Common`$selectedTools = <| |> },
+        Lookup[
+            WolframLanguageToolEvaluate[ #, All, Method -> "Session", Line -> 1, "AppendRetryNotice" -> True ],
+            { "Verified", "String" }
+        ] & /@ { "UndefinedTestFunction4[1]", "1/0", "1 + 1" }
+    ],
+    {
+        { False, _String? (StringContainsQ[ "you MUST write /retry" ]) },
+        { False, _String? (StringContainsQ[ "you MUST write /retry" ]) },
+        { True, "Out[1]= 2" }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "Parsing-UndefinedSymbols-Retry"
+]
+
+(* A printed message gives a hint to use the documentation searcher, if the chat has it: *)
+VerificationTest[
+    Function[ tools,
+        Block[ { Wolfram`Chatbook`Common`$selectedTools = tools },
+            StringContainsQ[
+                WolframLanguageToolEvaluate[ "1/0", "String", Method -> "Session", Line -> 1 ],
+                "<hint>\nMessages were generated which may indicate errors. Use the documentation searcher tool to find solutions.\n</hint>"
+            ]
+        ]
+    ] /@ { <| "DocumentationSearcher" -> True |>, <| |> },
+    { True, False },
+    SameTest -> MatchQ,
+    TestID   -> "Messages-DocumentationSearcherHint"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -1025,7 +1435,9 @@ VerificationTest[
 
 (* Input with a syntax error that can't be fixed is not partially evaluated: *)
 VerificationTest[
-    as = WolframLanguageToolEvaluate[ "1 + 1\n2 + ", All, Method -> "Session", Line -> 1 ],
+    as = Block[ { Wolfram`Chatbook`Common`$selectedTools = <| |> },
+        WolframLanguageToolEvaluate[ "1 + 1\n2 + ", All, Method -> "Session", Line -> 1 ]
+    ],
     KeyValuePattern @ {
         "String" -> _String? (StringStartsQ[ "ToExpression::sntxi:" ]),
         "Result" -> HoldCompleteForm @ $Failed
@@ -1067,14 +1479,85 @@ If[ $localEvaluatorAvailable,
 
 If[ $localEvaluatorAvailable,
     VerificationTest[
-        WolframLanguageToolEvaluate[ "Print[\"a\"]; 1/0", "String", Method -> "Local" ],
-        _String? (StringStartsQ[
+        Block[ { Wolfram`Chatbook`Common`$selectedTools = <| |> },
+            WolframLanguageToolEvaluate[ "Print[\"a\"]; 1/0", "String", Method -> "Local" ]
+        ],
+        _String? (StringMatchQ[
             "During evaluation of In[" ~~ DigitCharacter.. ~~ "]:= a\n" ~~
-            "Power::infy: Infinite expression 1/0 encountered.\n" ~~
-            "General::messages: "
+            "Power::infy: Infinite expression 1/0 encountered.\n\n" ~~
+            "Out[" ~~ DigitCharacter.. ~~ "]= ComplexInfinity"
         ]),
         SameTest -> MatchQ,
         TestID   -> "LocalEvaluator-PrintsAndMessages"
+    ]
+]
+
+(* The cells are made in the evaluator kernel, as in a Session evaluation: *)
+If[ $localEvaluatorAvailable,
+    VerificationTest[
+        WolframLanguageToolEvaluate[ "1 + 1\nPrint[\"hello\"];\nFirst[{}]\nEcho[2 + 2]\n3 + 3", "Cells", Method -> "Local", Line -> 1 ],
+        HoldCompleteForm @ {
+            Cell[ BoxData[ "2" ], "Output", CellLabel -> "Out[1]=" ],
+            Cell[ BoxData[ "\"hello\"" ], "Print", CellLabel -> "During evaluation of In[1]:=" ],
+            Cell[
+                BoxData @ TemplateBox[ { "First", "nofirst", _String, 2, 3, _Integer, _Integer, "Local" }, "MessageTemplate", BaseStyle -> "MSG" ],
+                "Message",
+                CellLabel -> "During evaluation of In[1]:="
+            ],
+            Cell[ BoxData @ RowBox @ { "First", "[", RowBox @ { "{", "}" }, "]" }, "Output", CellLabel -> "Out[3]=" ],
+            Cell[ BoxData[ "4" ], "Echo" ],
+            Cell[ BoxData[ "4" ], "Output", CellLabel -> "Out[4]=" ],
+            Cell[ BoxData[ "6" ], "Output", CellLabel -> "Out[5]=" ]
+        },
+        SameTest -> MatchQ,
+        TestID   -> "LocalEvaluator-Cells"
+    ]
+]
+
+(* The kernel says that the messages after a General::stop are printed too, but they make no cells: *)
+If[ $localEvaluatorAvailable,
+    VerificationTest[
+        Cases[
+            ReleaseHold @ WolframLanguageToolEvaluate[ "Do[1/0, 5]", "Cells", Method -> "Local", Line -> None ],
+            Cell[ BoxData @ TemplateBox[ { symbol_, tag_, ___ }, ___ ], "Message", ___ ] :> symbol <> "::" <> tag
+        ],
+        { "Power::infy", "Power::infy", "Power::infy", "General::stop" },
+        SameTest -> MatchQ,
+        TestID   -> "LocalEvaluator-Cells-Stop"
+    ]
+]
+
+(* A message that is printed while $Messages is {} makes no cell, and a long argument of a message is shortened as in
+   the front end: *)
+If[ $localEvaluatorAvailable,
+    VerificationTest[
+        With[
+            {
+                cells = ReleaseHold @ WolframLanguageToolEvaluate[
+                    "Block[{$Messages = {}}, 1/0]; Message[cellsTest::long, StringRepeat[\"a\", 500]]",
+                    "Cells",
+                    Method -> "Local",
+                    Line   -> None
+                ]
+            },
+            {
+                Cases[ cells, Cell[ BoxData @ TemplateBox[ { symbol_, tag_, ___ }, ___ ], "Message", ___ ] :> symbol <> "::" <> tag ],
+                Max[ StringLength /@ Cases[ cells, _String, Infinity ] ] < 400
+            }
+        ],
+        { { "cellsTest::long" }, True },
+        SameTest -> MatchQ,
+        TestID   -> "LocalEvaluator-Cells-Messages"
+    ]
+]
+
+(* A message about a Quantity gives a hint to use natural language input: *)
+If[ $localEvaluatorAvailable,
+    VerificationTest[
+        WolframLanguageToolEvaluate[ "Quantity[1, \"Meters\"] + Quantity[1, \"Seconds\"]", "String", Method -> "Local" ],
+        _String? (StringContainsQ[ "<hint>\nMessages involving Quantity were generated." ]),
+        SameTest -> MatchQ,
+        TestID   -> "LocalEvaluator-NaturalLanguageHint"
     ]
 ]
 

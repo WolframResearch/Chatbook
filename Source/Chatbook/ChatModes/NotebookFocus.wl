@@ -157,7 +157,7 @@ focusedNotebookDisplay0[ sidebarCell_CellObject ] :=
 With[ { hoverColor = color @ "Blue_75C2EB_669CBD", defaultColor = color @ "Blue_128ED1_7FC7FB" },
 DynamicModule[
     {
-        Typeset`val = TrueQ @ Replace[ CurrentChatSettings[ sidebarCell, "AllowSelectionContext" ], Automatic -> False ],
+        Typeset`val = TrueQ @ Replace[ CurrentChatSettings[ sidebarCell, "AllowSelectionContext" ], Automatic -> True ],
         Typeset`mouseOver = False
     },
     EventHandler[

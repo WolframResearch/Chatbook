@@ -2,7 +2,8 @@
 """fe.py - drive a Wolfram front end (WolframNB) from the command line.
 
 Talks to a front end server started by StartFrontEndServer[] (Developer/FrontEndServer/FrontEndServer.wl), and uses
-X11 (fe_x11.py) or, on Windows, Win32 (fe_win32.py) directly for screenshots, mouse and keyboard input.
+X11 (fe_x11.py), on Windows Win32 (fe_win32.py), or on macOS Quartz (fe_macos.py) directly for screenshots, mouse and
+keyboard input.
 
 Quick start:
     fe.py launch                        # start a fresh front end (Linux: on a private Xvfb display)
@@ -39,6 +40,8 @@ sys.path.insert(0, HERE)
 REPO = os.path.dirname(os.path.dirname(HERE))
 PORT_RANGE = (2400, 2499)
 WINDOWS = sys.platform.startswith("win")
+MACOS = sys.platform == "darwin"
+DESKTOP = WINDOWS or MACOS  # front ends run on the user's desktop (no Xvfb)
 SIGKILL = getattr(signal, "SIGKILL", signal.SIGTERM)  # on Windows, both terminate the process
 
 
@@ -47,6 +50,9 @@ def screen_backend():
     if WINDOWS:
         import fe_win32
         return fe_win32
+    if MACOS:
+        import fe_macos
+        return fe_macos
     import fe_x11
     return fe_x11
 
@@ -472,7 +478,7 @@ class Server:
     def display(self):
         launch = self.info.get("_launch") or {}
         # On Windows, front ends run on the interactive desktop:
-        return launch.get("display") or self.info.get("Display") or ("desktop" if WINDOWS else None)
+        return launch.get("display") or self.info.get("Display") or ("desktop" if DESKTOP else None)
 
     def request(self, command, args=None, timeout=60):
         """Send one request and return its result.
@@ -917,6 +923,10 @@ def find_front_end(explicit=None):
     candidates = [os.environ.get("WOLFRAMNB"), shutil.which("WolframNB")]
     candidates += registered_front_ends() if WINDOWS else []  # before an older Mathematica that may be on the PATH
     candidates += [shutil.which("Mathematica"), "/usr/local/Wolfram/Wolfram/15.0/Executables/WolframNB"]
+    if MACOS:
+        candidates += [os.path.join(apps, app, "Contents", "MacOS", exe)
+                       for apps in ("/Applications", os.path.expanduser("~/Applications"))
+                       for app, exe in (("Wolfram.app", "WolframNB"), ("Mathematica.app", "Mathematica"))]
     for c in candidates:
         if c and os.path.exists(c):
             return front_end_binary(c)
@@ -1011,6 +1021,14 @@ def cmd_launch(args):
         raise CLIError(f"Only {free} MB of memory available; a front end needs about 1 GB and starting one now could "
                        f"make the system run out of memory. Stop other front ends (`fe.py servers`) or pass --force.")
     front_end_path = find_front_end(native_path(args.front_end))
+    command = [front_end_path]
+    top_directory = native_path(args.top_directory or os.environ.get("WOLFRAMNB_TOPDIRECTORY"))
+    if top_directory:
+        # A front end built from source has no installation around it: it takes SystemFiles, the kernel etc. from
+        # an installed product's directory (WOLFRAM_FRONTEND_9999_TOPDIRECTORY only works in debug builds).
+        if not os.path.isdir(top_directory):
+            raise CLIError(f"Not a directory (--top-directory or WOLFRAMNB_TOPDIRECTORY): {top_directory}")
+        command += ["--topDirectory", top_directory]
     token = secrets.token_hex(16)
     port = reserve_port(args.port, token)
     record = {"port": port, "token": token, "startTime": time.time()}
@@ -1021,9 +1039,10 @@ def cmd_launch(args):
         # including the ports the front end opens for its kernels' links. The front end takes a probe for the kernel,
         # whose own connection is then refused, so it exits during startup:
         env.pop("T3CODE_THREAD_ID", None)
-        if WINDOWS:
+        if DESKTOP:
             if args.display not in (None, "current", "desktop"):
-                raise CLIError("On Windows, front ends always run on the desktop; --display is for X11")
+                raise CLIError(f"On {'Windows' if WINDOWS else 'macOS'}, front ends always run on the desktop; "
+                               f"--display is for X11")
             display = record["display"] = "desktop"
         elif args.display in (None, "new"):
             display, xvfb = start_xvfb(args.size)
@@ -1034,7 +1053,7 @@ def cmd_launch(args):
                 raise CLIError("DISPLAY is not set; pass --display :N")
         else:
             display = args.display
-        if not WINDOWS:
+        if not DESKTOP:
             env["DISPLAY"] = record["display"] = display
         write_launch_record(record)
 
@@ -1060,7 +1079,7 @@ def cmd_launch(args):
         # Its own session (process group on Windows), so that Ctrl-C in this terminal does not reach the front end:
         detach = {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP} if WINDOWS else {"start_new_session": True}
         with open(log_path, "w") as log:
-            front_end = subprocess.Popen([front_end_path], env=env, stdout=log, stderr=subprocess.STDOUT,
+            front_end = subprocess.Popen(command, env=env, stdout=log, stderr=subprocess.STDOUT,
                                          stdin=subprocess.DEVNULL, **detach)
         record["launcherPID"] = front_end.pid
         write_launch_record(record)
@@ -1134,7 +1153,7 @@ def close_startup_windows(server, private_display):
                 welcome = [w for w in server.fe_windows(d)[0] if w["name"].startswith("Welcome to Wolfram")]
                 if welcome:
                     for w in welcome:
-                        if WINDOWS:
+                        if DESKTOP:
                             d.close_window(w["id"])
                             continue
                         d.activate(w["id"])
@@ -1715,10 +1734,10 @@ def cmd_screenshot(args):
             if not args.no_raise:
                 d.activate(window["id"])
                 time.sleep(args.delay)
-            elif WINDOWS:
-                # Windows can capture a window's own content, also where other windows cover it:
+            elif DESKTOP:
+                # Windows and macOS can capture a window's own content, also where other windows cover it:
                 if args.pad:
-                    raise CLIError("--pad does not apply to --no-raise screenshots on Windows")
+                    raise CLIError("--pad does not apply to --no-raise screenshots on Windows and macOS")
                 path = native_path(args.output) or default_screenshot_path(server, label)
                 shot = d.screenshot_window(path, window["id"], scale=args.scale)
                 x, y, w, h = shot.pop("x"), shot.pop("y"), shot.pop("capturedWidth"), shot.pop("capturedHeight")
@@ -1857,6 +1876,15 @@ def highlight_bands(d, rects, top, height, color=HIGHLIGHT, gap=6):
             elif not hit and start is not None:
                 bands.append((start, i))
                 start = None
+        if MACOS and bands:
+            # Glyphs drawn over the highlight at one pixel per point can leave a row or two below the threshold:
+            merged = [list(bands[0])]
+            for b0, b1 in bands[1:]:
+                if b0 - merged[-1][1] <= 2:
+                    merged[-1][1] = b1
+                else:
+                    merged.append([b0, b1])
+            bands = [tuple(b) for b in merged]
         if bands and r.get("union"):
             # The cell's highlighted lines: the span of runs of nearly adjacent bands whose height is closest to the
             # cell's, since other things can have the highlight color too (on Windows, controls in the system's
@@ -1912,9 +1940,9 @@ def resolve_point(server, d, args):
             raise CLIError("No previous screenshot; take one with `fe.py screenshot` first")
         u, v = parse_point(args.image)
         scale = state.get("scale") or 1.0
-        # On Windows, the window may be covered (`screenshot --no-raise` captures its own content). An X11 screenshot
-        # shows the screen as it is, so raising the window there would make the click land on something else:
-        if WINDOWS and state.get("window") and d.geometry(state["window"]):
+        # On Windows and macOS, the window may be covered (`screenshot --no-raise` captures its own content). An X11
+        # screenshot shows the screen as it is, so raising the window there would make the click land on something else:
+        if DESKTOP and state.get("window") and d.geometry(state["window"]):
             d.activate(state["window"])
             time.sleep(0.3)
         return state["x"] + u / scale, state["y"] + v / scale
@@ -2030,7 +2058,7 @@ def cmd_drag(args):
 
 def ensure_front_end_at(server, d, x, y, force=False):
     """Refuse to send mouse input to a point where another application's window is in front (where it can be found:
-    on Windows). On a shared desktop, the click would go to that application."""
+    on Windows and macOS). On a shared desktop, the click would go to that application."""
     pid = server.info.get("FrontEndPID")
     if force or not pid or not hasattr(d, "window_at"):
         return
@@ -2160,7 +2188,7 @@ def cmd_ask(args):
         d.click(x, y)
         time.sleep(0.2)
         ensure_front_end_focus(server, d)
-        d.key("ctrl+a")
+        d.key("cmd+a" if MACOS else "ctrl+a")
         d.type_text(read_code(args.question))
         time.sleep(0.2)
         d.key("Return")
@@ -2208,7 +2236,7 @@ def build_parser():
     p = add("launch", cmd_launch, "start a new front end with a server")
     p.add_argument("--display",
                    help="'new' (default: private Xvfb display), 'current' ($DISPLAY), or an X display like :10 "
-                        "(on Windows, front ends always run on the desktop)")
+                        "(on Windows and macOS, front ends always run on the desktop)")
     p.add_argument("--size", default="1920x1200", help="screen size for a new Xvfb display (Linux)")
     p.add_argument("--port", type=int, help="server port (default: first free port in 2400-2499)")
     p.add_argument("--name", help="server name")
@@ -2217,6 +2245,9 @@ def build_parser():
     p.add_argument("--wm", action="store_true", help="run a window manager (xfwm4/openbox) on the new Xvfb display (Linux)")
     p.add_argument("--wm-command", help="window manager executable to use with --wm")
     p.add_argument("--front-end", help="path to the WolframNB executable")
+    p.add_argument("--top-directory", metavar="DIR",
+                   help="pass --topDirectory DIR to the front end, e.g. the installation directory that a front end "
+                        "built from source should use (default: $WOLFRAMNB_TOPDIRECTORY)")
     p.add_argument("--keep-welcome", action="store_true", help="do not close the Welcome screen")
     p.add_argument("--timeout", type=float, default=180, help="seconds to wait for startup")
     p.add_argument("--force", action="store_true", help="launch even if little memory is available")
@@ -2454,7 +2485,7 @@ def main(argv=None):
                 error_type = getattr(e, "error_type", "ScreenError")  # InputBlocked: Windows is discarding input
                 print(json.dumps({"ok": False, "errorType": error_type, "error": str(e)}, indent=1))
                 return 1
-            print(f"error ({'Windows' if WINDOWS else 'X11'}): {e}", file=sys.stderr)
+            print(f"error ({'Windows' if WINDOWS else 'macOS' if MACOS else 'X11'}): {e}", file=sys.stderr)
             return 1
         raise
     return 0

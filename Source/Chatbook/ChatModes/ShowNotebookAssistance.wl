@@ -24,7 +24,12 @@ $notebookAssistanceBaseSettings = <|
     "MaxToolResponses"          -> 5,
     "Model"                     -> <| "Service" -> "LLMKit", "Name" -> Automatic |>,
     "PromptGenerators"          -> { "RelatedDocumentationList" },
-    "Tools"                     -> { "NotebookEditor", "NotebookReader" },
+    (* The notebook tools (Tools/NotebookTools.wl) are enabled only where they are supported (their "Enabled"): *)
+    "Tools"                     -> {
+        "NotebookReader",
+        "ListNotebooks", "OpenNotebook", "GetOutline", "ReadCells", "SearchNotebook",
+        "EditInCell", "WriteCells", "CloseNotebook"
+    },
     "ToolOptions"               -> <|
         "WolframLanguageEvaluator" -> <| "AppendURIPrompt" -> True, "Method" -> "Session" |>
     |>
@@ -46,7 +51,7 @@ NotebookAssistanceSidebarSettings // endDefinition;
 
 $notebookAssistanceSidebarSettings := <|
     $notebookAssistanceBaseSettings,
-    "AllowSelectionContext" -> False,
+    "AllowSelectionContext" -> True,
     "AutoGenerateTitle"     -> True,
     "AutoSaveConversations" -> True,
     "ConversationUUID"      -> createUUID[ ],

@@ -28,6 +28,10 @@ HoldComplete[
 $$llmTool  = HoldPattern[ _LLMTool ];
 $$llmToolH = HoldPattern[ LLMTool ];
 
+(* Parameter interpreters whose JSON schema (as LLMFunctions declares it to the service) is an array or an object.
+   The Simple tool method passes their values as JSON text: *)
+$$jsonInterpreter = _RepeatingElement | _CompoundElement | _AnySubset;
+
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
 (*Tool Lists*)
@@ -108,6 +112,13 @@ $defaultToolOrder = {
     "WolframLanguageEvaluator"
 };
 
+(* The notebook editing tools (Tools/NotebookTools.wl): *)
+$notebookTools := Keys @ Wolfram`Chatbook`Tools`NotebookTools`$notebookToolSpecs;
+
+(* One notebook edit takes several tool calls (read, edit, fix), so a chat that has the notebook
+   tools allows at least this many tool responses per turn (the AI Assistant allows 5): *)
+$notebookToolResponses = 20;
+
 $toolNameAliases = <|
     "DocumentationSearch" -> "DocumentationSearcher",
     "ReadFile"            -> "FileReader",
@@ -115,6 +126,10 @@ $toolNameAliases = <|
     "WebImageSearch"      -> "WebImageSearcher",
     "WebSearch"           -> "WebSearcher"
 |>;
+
+(* Removed tools that settings saved by older versions can still name (chat notebooks popped out from the history of
+   the Notebook Assistant got the window's "Tools"): *)
+$removedToolNames = { "NotebookEditor", "ShowChanges" };
 
 $installedToolExtraKeys = {
     "Description",
@@ -165,13 +180,39 @@ reevaluateToolExpressions // endDefinition;
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
 (*Installed Tools*)
-$installedTools := Association @ Cases[
-    GetInstalledResourceData[ "LLMTool" ],
+(* Building the tools takes about 0.3 s (mostly addExtraToolData), and they're looked up for every tool call (e.g. by
+   the tool request parsers), so they're cached for the installed resource data they were made from. That data is
+   cached by GetInstalledResourceData and replaced when tools are installed or uninstalled (see invalidateCache in
+   ResourceInstaller.wl), which also gives new tools here. Only one entry is kept: *)
+$installedTools := installedTools @ GetInstalledResourceData[ "LLMTool" ];
+
+installedTools // beginDefinition;
+
+installedTools[ data_ ] /; data === First @ $installedToolsCache :=
+    Last @ $installedToolsCache;
+
+installedTools[ data_ ] :=
+    With[ { tools = makeInstalledTools @ data },
+        $installedToolsCache = { data, tools };
+        tools
+    ];
+
+installedTools // endDefinition;
+
+$installedToolsCache = { None, <| |> };
+
+
+makeInstalledTools // beginDefinition;
+
+makeInstalledTools[ data_ ] := Association @ Cases[
+    data,
     as: KeyValuePattern[ "Tool" -> tool0_ ] :>
         With[ { tool = Quiet @ tool0 },
             (toolName @ tool -> addExtraToolData[ tool, as ]) /; MatchQ[ tool, _LLMTool ]
         ]
 ];
+
+makeInstalledTools // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
@@ -397,6 +438,15 @@ toolSelectedQ // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
+(*notebookToolsSelectedQ*)
+(* True if the chat has any of the notebook editing tools. Its notebook context and its NotebookReader results are then
+   in the cell syntax, with the cell ids of those tools (see withContextCellSyntax in ChatModes/Context.wl): *)
+notebookToolsSelectedQ // beginDefinition;
+notebookToolsSelectedQ[ ] := IntersectingQ[ Keys @ $selectedTools, $notebookTools ];
+notebookToolsSelectedQ // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
 (*withToolBox*)
 withToolBox // beginDefinition;
 withToolBox // Attributes = { HoldFirst };
@@ -442,9 +492,12 @@ selectTools[ as_Association ] := Enclose[
 
         selectTools0 /@ selectedNames;
 
+        (* Don't offer the tools that read the user's notebooks when the user turned notebook content off (e.g.
+           "Ignore notebook content"). Dropped before the "Enabled" checks, which can call the front end: *)
+        If[ ! TrueQ @ as[ "AllowSelectionContext" ],
+            KeyDropFrom[ $selectedTools, Prepend[ $notebookTools, "NotebookReader" ] ]
+        ];
         $selectedTools = Select[ $selectedTools, toolEnabledQ ];
-        (* Don't offer NotebookReader when the user turned notebook content off (e.g. "Ignore notebook content"): *)
-        If[ ! TrueQ @ as[ "AllowSelectionContext" ], KeyDropFrom[ $selectedTools, "NotebookReader" ] ];
         selectSkillTool @ as;
         short = <| (toolShortName[ # ] -> # &) /@ Values[ $selectedTools ] |>;
 
@@ -486,8 +539,8 @@ selectTools0[ name_String, tool: HoldPattern[ _LLMTool ] ] := $selectedTools[ na
 
 (* Tool not found: *)
 selectTools0[ name_String, Missing[ "KeyAbsent", name_ ] ] :=
-    If[ TrueQ @ KeyExistsQ[ $defaultChatTools0, name ],
-        (* A default tool that was filtered for compatibility *)
+    If[ TrueQ @ KeyExistsQ[ $defaultChatTools0, name ] || MemberQ[ $removedToolNames, name ],
+        (* A default tool that was filtered for compatibility, or a removed tool *)
         Null,
         (* An unknown tool name *)
         messagePrint[ "ToolNotFound", name ]
@@ -672,12 +725,26 @@ resolveTools[ settings: KeyValuePattern[ "ToolsEnabled" -> True ] ] := (
     $lastSelectedTools = $selectedTools;
     $lastToolOptions = $toolOptions;
     If[ KeyExistsQ[ $selectedTools, "WolframLanguageEvaluator" ], needsBasePrompt[ "WolframLanguageEvaluatorTool" ] ];
-    Append[ settings, "Tools" -> Values @ $selectedTools ]
+    notebookToolResponses @ Append[ settings, "Tools" -> Values @ $selectedTools ]
 );
 
 resolveTools[ settings_Association ] := settings;
 
 resolveTools // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*notebookToolResponses*)
+(* Raises "MaxToolResponses" to $notebookToolResponses when notebook tools are selected (a larger value is kept): *)
+notebookToolResponses // beginDefinition;
+
+notebookToolResponses[ settings: KeyValuePattern[ "MaxToolResponses" -> n_Integer ] ] /;
+    n < $notebookToolResponses && notebookToolsSelectedQ[ ] :=
+        <| settings, "MaxToolResponses" -> $notebookToolResponses |>;
+
+notebookToolResponses[ settings_Association ] := settings;
+
+notebookToolResponses // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
@@ -840,6 +907,7 @@ simpleToolRequestParser[ string_String ] := Enclose[
 
         paramNames = Keys @ ConfirmMatch[ tool[ "Parameters" ], KeyValuePattern @ { }, "ParameterNames" ];
         params = ConfirmBy[ parseSimpleToolCallParameterStrings[ paramNames, argString ], AssociationQ, "Parameters" ];
+        params = ConfirmBy[ readJSONParameters[ tool[ "Parameters" ], params ], AssociationQ, "JSONParameters" ];
 
         { callPos, LLMToolRequest[ name, params, callString ] }
     ],
@@ -850,10 +918,35 @@ simpleToolRequestParser // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
+(*readJSONParameters*)
+(* The values of parameters that take structured data (e.g. a list of objects) are written as JSON, which is read
+   here. Values that aren't JSON arrays or objects stay strings, so the interpreter reports them as before: *)
+readJSONParameters // beginDefinition;
+
+readJSONParameters[ parameters_, params_Association ] :=
+    Association @ KeyValueMap[ #1 -> readJSONParameter[ Lookup[ parameters, #1 ], #2 ] &, params ];
+
+readJSONParameters // endDefinition;
+
+
+readJSONParameter // beginDefinition;
+
+readJSONParameter[ KeyValuePattern[ "Interpreter" -> $$jsonInterpreter ], value_String ] :=
+    Replace[ Quiet @ Developer`ReadRawJSONString @ value, Except[ _List | _Association ] :> value ];
+
+readJSONParameter[ _, value_ ] := value;
+
+readJSONParameter // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
 (*parseSimpleToolCallParameterStrings*)
 $$argNameDelimiter = (":"|"="|"-") ~~ " "...;
 
 parseSimpleToolCallParameterStrings // beginDefinition;
+
+(* A tool without parameters, e.g. "/nb_list": *)
+parseSimpleToolCallParameterStrings[ { }, _String ] := <| |>;
 
 parseSimpleToolCallParameterStrings[ { param_String }, argString_String ] :=
     <| param -> StringDelete[ argString, StartOfString ~~ WhitespaceCharacter... ~~ param ~~ $$argNameDelimiter ] |>;
@@ -1153,7 +1246,7 @@ simpleToolSchema[ as_Association ] := Enclose[
         command     = ConfirmBy[ toolShortName @ data, StringQ, "ShortName" ];
         description = ConfirmBy[ data[ "Description" ], StringQ, "Description" ];
         args        = ConfirmMatch[ as[ "Parameters" ], KeyValuePattern @ { }, "Arguments" ];
-        argStrings  = ConfirmMatch[ simpleArgStrings @ args, { __String }, "ArgStrings" ];
+        argStrings  = ConfirmMatch[ simpleArgStrings @ args, { ___String }, "ArgStrings" ];
 
         StringReplace[
             TemplateApply[
@@ -1162,7 +1255,8 @@ simpleToolSchema[ as_Association ] := Enclose[
                     "DisplayName" -> name,
                     "ShortName"   -> command,
                     "Description" -> description,
-                    "Arguments"   -> StringRiffle[ argStrings, "\n" ]
+                    (* a tool without parameters, e.g. ListNotebooks: *)
+                    "Arguments"   -> If[ argStrings === { }, "\tnone", StringRiffle[ argStrings, "\n" ] ]
                 |>
             ],
         "\n\n" -> "\n"
@@ -1212,6 +1306,9 @@ simpleArgString[ name_String, type_String, _Missing, required_ ] :=
 
 simpleArgString[ name_String, type_String, help_String, required_ ] :=
     StringRiffle @ { name, "-", help, If[ required === False, "(" <> type <> ", optional)", "("<>type<>")" ] };
+
+simpleArgString[ name_String, $$jsonInterpreter, help_, required_ ] :=
+    simpleArgString[ name, "JSON", help, required ];
 
 simpleArgString[ name_String, type: Except[ _String ], help_, required_ ] :=
     simpleArgString[ name, "String", help, required ];

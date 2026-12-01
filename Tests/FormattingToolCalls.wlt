@@ -15,6 +15,15 @@ VerificationTest[
     TestID   -> "LoadContext"
 ]
 
+(* Formatting reads $ChatHandlerData (e.g. for the tool method and the short names of tools). Chats leave it set
+   globally on purpose, so it can be left over from other test files that ran in the same kernel: *)
+VerificationTest[
+    Wolfram`Chatbook`$ChatHandlerData = <| |>,
+    <| |>,
+    SameTest -> MatchQ,
+    TestID   -> "ResetChatHandlerData"
+]
+
 (* :!CodeAnalysis::BeginBlock:: *)
 (* :!CodeAnalysis::Disable::PrivateContextSymbol:: *)
 (* :!CodeAnalysis::Disable::SuspiciousSessionSymbol:: *)
@@ -63,24 +72,39 @@ VerificationTest[
     ];
 
     (* Summarizes what a closed tool call shows:
-       - "State": the initial open state (True/False) of a real opener (finished output), "Static" for the placeholder
-         that only looks like a closed opener (streaming output), or "Loading" for the plain "Using tool..." label
-         that's shown when the tool call can't be parsed
-       - "Label": the "Used"/"Using" string resource
+       - "State": the initial open state (True/False) of a finished tool call ("ChatToolCall" template, which reads it
+         from the "Open" tagging rule) or of a cloud opener, "Static" for the placeholder that only looks like a closed
+         opener (streaming output), or "Loading" for the plain "Using tool..." label that's shown when the tool call
+         can't be parsed
+       - "Label": the "Used"/"Using"/"Cancelled" template resource, without its "Template" suffix
        - "Name": the displayed tool name
        - "Icon": the tool icon resource
        - "Progress": whether the active tool progress indicator is shown *)
-    tcLabel[ Cell[ BoxData[ boxes_ ], ___ ] ] := tcLabel @ boxes;
-    tcLabel[ boxes_ ] := Module[ { row },
+    tcLabel[ cell: Cell[ BoxData[ boxes_ ], ___ ] ] := tcLabel[ boxes, tcOpenTag @ cell ];
+    tcLabel[ boxes_ ] := tcLabel[ boxes, False ];
+
+    tcLabel[ TemplateBox[ { icon_String, name_String, ___, state: "Finished"|"Cancelled" }, "ChatToolCall", ___ ], open_ ] := <|
+        "State"    -> open,
+        "Label"    -> If[ state === "Cancelled", "FormattingToolCancelled", "FormattingToolUsed" ],
+        "Name"     -> name,
+        "Icon"     -> "ToolIconCall" <> icon,
+        "Progress" -> False
+    |>;
+
+    tcLabel[ boxes_, _ ] := Module[ { row },
         row = FirstCase[ boxes, GridBox[ { { _GraphicsBox, rest___ } }, ___ ] :> { rest }, { }, Infinity ];
         <|
             "State"    -> tcOpenerState @ boxes,
-            "Label"    -> FirstCase[ row, FEPrivate`FrontEndResource[ "ChatbookStrings", s_String ] :> s, None, Infinity ],
-            "Name"     -> FirstCase[ row, StyleBox[ s_String, ___, FontWeight -> "Plain", ___ ] :> ToExpression @ s, None, Infinity ],
+            "Label"    -> FirstCase[ row, HoldPattern @ FrontEndResource[ "ChatbookStrings", s_String ] :> StringDelete[ s, "Template" ~~ EndOfString ], None, Infinity ],
+            "Name"     -> FirstCase[ row, Style[ s_String, FontWeight -> "Plain" ] :> s, None, Infinity ],
             "Icon"     -> FirstCase[ row, FEPrivate`FrontEndResource[ "ChatbookExpressions", s_String ][ _ ] :> s, None, Infinity ],
             "Progress" -> ! FreeQ[ row, TagBox[ _, "ChatbookActiveToolProgress" ] ]
         |>
     ];
+
+    (* The template's open state is the "Open" tagging rule of the cell: *)
+    tcOpenTag[ Cell[ ___, TaggingRules -> tags_, ___ ] ] := TrueQ @ Lookup[ tags, "Open", False ];
+    tcOpenTag[ _ ] := False;
 
     (* The opener's DynamicModule variable holds its open state (its name is incidental): *)
     tcOpenerState[ DynamicModuleBox[ { Verbatim[ Set ][ _, state: True|False ] }, ___ ] ] := state;
@@ -88,52 +112,22 @@ VerificationTest[
     tcOpenerState[ DynamicBox[ ToBoxes[ FEPrivate`FrontEndResource[ "ChatbookStrings", "FormattingToolUsingLoading" ], _ ], ___ ] ] := "Loading";
     tcOpenerState[ other_ ] := Head @ other;
 
-    (* The labels of the tabs in an expanded tool call and the selected tab: *)
-    tcTabs[ boxes_ ] := FirstCase[
-        boxes,
-        TabViewBox[ tabs_, selected_, ___ ] :> { tabs[[ All, 2, 1 ]], selected },
-        Missing[ "NoTabs" ],
-        Infinity
-    ];
-
-    (* The raw tool call text shown in the "Raw" tab: *)
-    tcRawView[ boxes_ ] := FirstCase[
-        boxes,
-        Cell[ BoxData @ PaneBox[ PaneBox[ s_String, ___ ], ___ ], "Text", "RawToolCall", ___ ] :> ToExpression @ s,
-        Missing[ "NoRawView" ],
-        Infinity
-    ];
+    (* The input and output boxes of a finished tool call, which the "ChatToolCall" template shows in the "Interpreted"
+       tab. The "Raw" tab shows the "ToolCall" tagging rule. *)
+    tcTemplateArgs[ Cell[ BoxData[ boxes_ ], ___ ] ] := tcTemplateArgs @ boxes;
+    tcTemplateArgs[ TemplateBox[ args_List, "ChatToolCall", ___ ] ] := args;
+    tcTemplateArgs[ _ ] := Missing[ "NoTemplate" ];
 
     (* The contents of the INPUT and OUTPUT sections of the "Interpreted" tab: *)
-    tcInterpretedView[ boxes_ ] := FirstCase[
-        boxes,
-        HoldPattern[
-            "\"Interpreted\"" -> FrameBox[
-                TagBox[
-                    GridBox[
-                        {
-                            { ItemBox[ PaneBox[ StyleBox[ "\"INPUT\"", ___ ], ___ ], ___ ] },
-                            { FrameBox[ input_, ___ ] },
-                            { ItemBox[ PaneBox[ StyleBox[ "\"OUTPUT\"", ___ ], ___ ], ___ ] },
-                            { FrameBox[ output_, ___ ] }
-                        },
-                        ___
-                    ],
-                    "Column"
-                ],
-                ___
-            ]
-        ] :> <| "Input" -> tcSection @ input, "Output" -> tcSection @ output |>,
-        Missing[ "NoInterpretedView" ],
-        Infinity
+    tcInterpretedView[ boxes_ ] := Replace[
+        tcTemplateArgs @ boxes,
+        { _, _, input_, output_, _ } :> <| "Input" -> tcSection @ input, "Output" -> tcSection @ output |>
     ];
 
     (* Parameter grids give their rows, the output section gives the formatted result (with invisible string
        differences in formatted markdown removed): *)
     tcSection[ TagBox[ GridBox[ rows_, ___ ], "Grid" ] ] := rows;
-    tcSection[ InterpretationBox[ Cell[ BoxData @ PaneBox[ PaneBox[ content_, ___ ], ___ ], ___ ], ___ ] ] :=
-        tcNormalizeCell @ content;
-    tcSection[ InterpretationBox[ cell_Cell, ___ ] ] := cell;
+    tcSection[ cell_Cell ] := tcNormalizeCell @ cell;
     tcSection[ other_ ] := other;
 
     tcNormalizeCell[ Cell[ TextData[ items_ ], rest___ ] ] := Cell[ TextData @ NormalizeTextData @ Flatten @ { items }, rest ];
@@ -150,6 +144,11 @@ VerificationTest[
         ],
         Column[ rows_List, opts___ ] :> Column[ Replace[ rows, RawBoxes[ cell_ ] :> RawBoxes @ tcNormalizeCell @ cell, { 1 } ], opts ]
     ];
+
+    (* The tool call cell that FormatToolCall gives for a parsed tool call (as inlineToolCall makes it): *)
+    tcFormatCell[ as_Association ] := tcFormatCell[ as, <| |> ];
+    tcFormatCell[ as_Association, info_Association ] :=
+        Wolfram`Chatbook`Formatting`Private`makeInlineToolCallCell[ FormatToolCall[ "x", as, info ], "x", as ];
 
     (* Serializes formatted output back to markdown, ignoring spaces before line breaks: *)
     tcRoundTrip[ md_String ] := tcRoundTrip[ md, "Finished" ];
@@ -181,6 +180,47 @@ VerificationTest[
     tcEchoResponse = GenerateLLMToolResponse[
         LLMConfiguration @ <| "Tools" -> { tcEchoTool } |>,
         LLMToolRequest[ "echo_tool", { "x" -> "hi **there**" }, "echo" ]
+    ];
+
+    (* A custom tool with a parameter that only takes integers: *)
+    tcIntegerTool = LLMTool[ { "integer_tool", "Adds one" }, { "n" -> "Integer" }, #n + 1 & ];
+
+    (* When a tool can't be called, LLMFunctions 2.4 (Wolfram 16.0) gives a response that holds a Failure instead of
+       the tool's output. Earlier versions give the Failure itself, and their LLMToolResponse constructor rejects the
+       Failure, so these responses are constructed without it: *)
+    tcFailedResponse[ request_, tool_, parameters_, failure_ ] := System`Private`ConstructNoEntry[
+        LLMToolResponse,
+        <| "Request" -> request, "Tool" -> tool, "InterpretedParameterValues" -> parameters, "Output" -> failure |>
+    ];
+
+    $tcParameterFailure = Failure[ "InvalidLLMToolParameter", <|
+        "MessageTemplate"   -> "In the parameter \"`1`\", could not interpret value \"`2`\" with the interpreter type `3`.",
+        "MessageParameters" -> { "n", "abc", "Integer" }
+    |> ];
+
+    (* A parameter that can't be interpreted: *)
+    $tcBadParameterResponse = tcFailedResponse[
+        LLMToolRequest[ "integer_tool", { "n" -> "abc" }, "integer" ],
+        tcIntegerTool,
+        $tcParameterFailure,
+        $tcParameterFailure
+    ];
+
+    (* A tool that doesn't exist: *)
+    $tcUnknownToolResponse = tcFailedResponse[
+        LLMToolRequest[ "nope", { "n" -> "1" }, "nope" ],
+        Missing[ "ToolNotAvailable", "nope" ],
+        Missing[ "ToolNotAvailable", "nope" ],
+        Failure[ "InvalidLLMToolRequestName", <|
+            "MessageTemplate"   -> "No tool with name `1` found from tool list.",
+            "MessageParameters" -> { "nope" }
+        |> ]
+    ];
+
+    (* The tags of the Failures in the failed tool calls of formatted output: *)
+    tcFailureTags[ md_String ] := Cases[
+        tcCells @ md,
+        Cell[ BoxData @ FrameBox[ InterpretationBox[ _, Failure[ tag_, _ ], ___ ], ___ ], "FailedToolCall", ___ ] :> tag
     ];
 
     (* Handler data for the "Simple" tool method, where tools are called with commands like "/wl": *)
@@ -248,12 +288,23 @@ VerificationTest[
     TestID   -> "ToolCalls-Full-Label"
 ]
 
-(* The opener's content has two tabs, with "Interpreted" selected. "Raw" shows the raw tool call text: *)
+(* A finished tool call is a "ChatToolCall" template, whose arguments are the icon name, the display name, the input
+   and output boxes, and the state. The Raw tab shows the "ToolCall" tagging rule, so the raw text isn't in the boxes: *)
 VerificationTest[
-    With[ { cell = First @ tcCells @ tcWebFetcher[ "tc0004" ] }, { tcTabs @ cell, tcRawView @ cell } ],
-    { { { "\"Raw\"", "\"Interpreted\"" }, 2 }, tcWebFetcher[ "tc0004" ] },
+    With[ { cell = First @ tcCells @ tcWebFetcher[ "tc0004" ] },
+        {
+            tcTemplateArgs @ cell,
+            Replace[ cell, Cell[ ___, TaggingRules -> KeyValuePattern[ "ToolCall" -> s_ ], ___ ] :> s ],
+            FreeQ[ First @ cell, tcWebFetcher[ "tc0004" ] ]
+        }
+    ],
+    {
+        { "WebFetcher", "Web Fetcher", Cell[ $tcWebFetcherQuery, "Program", ___ ], Cell[ TextData @ { "ok" }, "Text", ___ ], "Finished" },
+        tcWebFetcher[ "tc0004" ],
+        True
+    },
     SameTest -> MatchQ,
-    TestID   -> "ToolCalls-Full-Tabs-And-Raw-View"
+    TestID   -> "ToolCalls-Full-Template-Arguments"
 ]
 
 (* When the parameters are only known as text, "Interpreted" shows them as a "Program" cell, and the result as
@@ -275,7 +326,7 @@ VerificationTest[
         tcStyles[ "Before\n\n" <> tcWebFetcher[ "tc0006" ] <> "\n\nAfter", "Streaming" ],
         tcLabel @ First @ tcCells[ "Before\n\n" <> tcWebFetcher[ "tc0007" ] <> "\n\nAfter", "Streaming" ],
         tcTags[ "Before\n\n" <> tcWebFetcher[ "tc0008" ] <> "\n\nAfter", "Streaming" ],
-        tcTabs @ First @ tcCells[ tcWebFetcher[ "tc0009" ], "Streaming" ]
+        tcTemplateArgs @ First @ tcCells[ tcWebFetcher[ "tc0009" ], "Streaming" ]
     },
     {
         { "Before\n", "InlineToolCall", "\nAfter" },
@@ -292,7 +343,7 @@ VerificationTest[
             "ToolCall"    -> tcWebFetcher[ "tc0008" ],
             "Parameters"  -> $tcWebFetcherQuery
         |>,
-        Missing[ "NoTabs" ]
+        Missing[ "NoTemplate" ]
     },
     SameTest -> MatchQ,
     TestID   -> "ToolCalls-Full-Streaming"
@@ -535,18 +586,21 @@ VerificationTest[
     TestID   -> "ToolCalls-Empty-Result-Not-Cancelled-GH#575"
 ]
 
-(* The labels are defined for every language: *)
+(* The labels are defined for every language, and each template has the tool name slot: *)
 VerificationTest[
     Select[
         FileNames[ "ChatbookStrings.tr", FileNameJoin @ { ParentDirectory @ DirectoryName @ $TestFileName, "FrontEnd", "TextResources" }, 2 ],
         ! And[
-            StringContainsQ[ ReadString @ #, "\"FormattingToolCancelled\" ->" ],
-            StringContainsQ[ ReadString @ #, "\"FormattingToolCancelledUnnamed\" ->" ]
+            StringContainsQ[ ReadString @ #, "\"FormattingToolCancelledUnnamed\" ->" ],
+            AllTrue[
+                { "FormattingToolUsingTemplate", "FormattingToolUsedTemplate", "FormattingToolCancelledTemplate" },
+                Function[ name, StringContainsQ[ ReadString @ #, "\"" <> name <> "\" -> \"" ~~ Except[ "\"" ]... ~~ "`1`" ] ]
+            ]
         ] &
     ],
     { },
     SameTest -> MatchQ,
-    TestID   -> "ToolCalls-Cancelled-TextResources-GH#575"
+    TestID   -> "ToolCalls-Label-TextResources-GH#575"
 ]
 
 (* Before there's a "{" the tool call can't be parsed, so it only shows a "Using tool..." label without an opener (or
@@ -997,8 +1051,8 @@ VerificationTest[
 (*Tool Evaluation Results*)
 
 (* When the ID of a tool call is in the tool evaluation results of the session, the tool call is described by the
-   tool response: the tool's canonical name and display name, its formatting function, the interpreted parameters, and
-   whether to show the opener initially open. Icons and the result are not stored in the tagging rules: *)
+   tool response: the tool's canonical name and display name, the interpreted parameters, and whether to show the tool
+   call initially open. Icons, the formatting function and the result are not stored in the tagging rules: *)
 VerificationTest[
     Block[ { Wolfram`Chatbook`Common`$toolEvaluationResults = <| "tc0201" -> tcEchoResponse |> },
         With[ { md = "Text\n\nTOOLCALL: echo_tool\n{\"x\":\"hi **there**\"}\nRESULT\nhi **there**\nENDRESULT(tc0201)\n\nAfter" },
@@ -1008,13 +1062,12 @@ VerificationTest[
     {
         { "Text\n", "InlineToolCall", "\nAfter" },
         KeySort @ <|
-            "ID"                 -> "tc0201",
-            "Name"               -> "EchoTool",
-            "DisplayName"        -> "Echo Tool",
-            "FormattingFunction" -> Inherited,
-            "ToolCall"           -> "TOOLCALL: echo_tool\n{\"x\":\"hi **there**\"}\nRESULT\nhi **there**\nENDRESULT(tc0201)",
-            "Parameters"         -> <| "x" -> "hi **there**" |>,
-            "Open"               -> False
+            "ID"          -> "tc0201",
+            "Name"        -> "EchoTool",
+            "DisplayName" -> "Echo Tool",
+            "ToolCall"    -> "TOOLCALL: echo_tool\n{\"x\":\"hi **there**\"}\nRESULT\nhi **there**\nENDRESULT(tc0201)",
+            "Parameters"  -> <| "x" -> "hi **there**" |>,
+            "Open"        -> False
         |>,
         <|
             "State"    -> False,
@@ -1049,17 +1102,16 @@ VerificationTest[
     Block[ { Wolfram`Chatbook`Common`$toolEvaluationResults = <| "tc0203" -> tcWLResponse |> },
         With[ { md = "TOOLCALL: wolfram_language_evaluator\n{\"code\":\"1+1\"}\nRESULT\nOut[1]= 2\nENDRESULT(tc0203)" },
             {
-                tcTags[ md ][[ { "Name", "DisplayName", "FormattingFunction", "Parameters" } ]],
+                tcTags[ md ][[ { "Name", "DisplayName", "Parameters" } ]],
                 tcInterpretedView @ First @ tcCells @ md
             }
         ]
     ],
     {
         <|
-            "Name"               -> "WolframLanguageEvaluator",
-            "DisplayName"        -> "Wolfram Language Evaluator",
-            "FormattingFunction" -> Wolfram`Chatbook`Common`sandboxFormatter,
-            "Parameters"         -> <| "code" -> "1+1" |>
+            "Name"        -> "WolframLanguageEvaluator",
+            "DisplayName" -> "Wolfram Language Evaluator",
+            "Parameters"  -> <| "code" -> "1+1" |>
         |>,
         <|
             "Input" -> {
@@ -1104,13 +1156,12 @@ VerificationTest[
     {
         { "Text\n", "InlineToolCall", "\nAfter" },
         KeySort @ <|
-            "ID"                 -> "tc0208",
-            "Name"               -> "WolframLanguageEvaluator",
-            "DisplayName"        -> "Wolfram Language Evaluator",
-            "FormattingFunction" -> Wolfram`Chatbook`Common`sandboxFormatter,
-            "ToolCall"           -> "/wl\n1+1\n/exec\nRESULT\nOut[1]= 2\nENDRESULT(tc0208)",
-            "Parameters"         -> <| "code" -> "1+1" |>,
-            "Open"               -> False
+            "ID"          -> "tc0208",
+            "Name"        -> "WolframLanguageEvaluator",
+            "DisplayName" -> "Wolfram Language Evaluator",
+            "ToolCall"    -> "/wl\n1+1\n/exec\nRESULT\nOut[1]= 2\nENDRESULT(tc0208)",
+            "Parameters"  -> <| "code" -> "1+1" |>,
+            "Open"        -> False
         |>,
         <|
             "State"    -> False,
@@ -1186,6 +1237,89 @@ VerificationTest[
     TestID   -> "ToolCalls-Evaluation-Results-Failure"
 ]
 
+(* A response for a tool that couldn't be called (Wolfram 16.0) also gives a failed tool call, and the text after it is
+   kept: *)
+VerificationTest[
+    Block[
+        {
+            Wolfram`Chatbook`Common`$toolEvaluationResults = <|
+                "tc0212" -> $tcBadParameterResponse,
+                "tc0213" -> $tcUnknownToolResponse
+            |>
+        },
+        {
+            tcStyles[ "Text\n\nTOOLCALL: integer_tool\n{\"n\":\"abc\"}\nRESULT\nfail\nENDRESULT(tc0212)\n\nAfter" ],
+            tcFailureTags[ "TOOLCALL: integer_tool\n{\"n\":\"abc\"}\nRESULT\nfail\nENDRESULT(tc0212)" ],
+            tcFailureTags[ "TOOLCALL: nope\n{\"n\":\"1\"}\nRESULT\nfail\nENDRESULT(tc0213)" ]
+        }
+    ],
+    { { "Text\n", "FailedToolCall", "\nAfter" }, { "InvalidLLMToolParameter" }, { "InvalidLLMToolRequestName" } },
+    SameTest -> MatchQ,
+    TestID   -> "ToolCalls-Evaluation-Results-Failed-Response-GH#1898"
+]
+
+(* The model gets the Failure's message as the tool's result: *)
+VerificationTest[
+    Wolfram`Chatbook`SendChat`Private`toolResponseString /@ { $tcBadParameterResponse, $tcUnknownToolResponse },
+    {
+        "In the parameter \"n\", could not interpret value \"abc\" with the interpreter type Integer.",
+        "No tool with name nope found from tool list."
+    },
+    SameTest -> MatchQ,
+    TestID   -> "ToolCalls-Evaluation-Results-Failed-Response-String-GH#1898"
+]
+
+(* The same with the response that LLMFunctions gives (the Failure itself before Wolfram 16.0): *)
+VerificationTest[
+    With[
+        {
+            response = GenerateLLMToolResponse[
+                LLMConfiguration @ <| "Tools" -> { tcIntegerTool } |>,
+                LLMToolRequest[ "integer_tool", { "n" -> "abc" }, "integer" ]
+            ]
+        },
+        {
+            Wolfram`Chatbook`SendChat`Private`toolResponseString @ response,
+            Block[ { Wolfram`Chatbook`Common`$toolEvaluationResults = <| "tc0214" -> response |> },
+                tcStyles[ "TOOLCALL: integer_tool\n{\"n\":\"abc\"}\nRESULT\nfail\nENDRESULT(tc0214)" ]
+            ]
+        }
+    ],
+    { "In the parameter \"n\", could not interpret value \"abc\" with the interpreter type Integer.", { "FailedToolCall" } },
+    SameTest -> MatchQ,
+    TestID   -> "ToolCalls-Evaluation-Results-Failed-Response-LLMFunctions-GH#1898"
+]
+
+(* A tool that was called and gave a Failure as its output is a normal tool call, and its result is the Failure itself
+   (not only its message): *)
+VerificationTest[
+    With[
+        {
+            response = GenerateLLMToolResponse[
+                LLMConfiguration @ <|
+                    "Tools" -> {
+                        LLMTool[
+                            { "failing_tool", "Fails" },
+                            { "n" -> "Integer" },
+                            Failure[ "Oops", <| "MessageTemplate" -> "Something went wrong" |> ] &
+                        ]
+                    }
+                |>,
+                LLMToolRequest[ "failing_tool", { "n" -> "1" }, "failing" ]
+            ]
+        },
+        {
+            Wolfram`Chatbook`SendChat`Private`toolResponseString @ response,
+            Block[ { Wolfram`Chatbook`Common`$toolEvaluationResults = <| "tc0215" -> response |> },
+                tcStyles[ "TOOLCALL: failing_tool\n{\"n\":\"1\"}\nRESULT\nfail\nENDRESULT(tc0215)" ]
+            ]
+        }
+    ],
+    { _String? (StringStartsQ[ "Failure[\"Oops\"" ]), { "InlineToolCall" } },
+    SameTest -> MatchQ,
+    TestID   -> "ToolCalls-Evaluation-Results-Failure-Output-GH#1898"
+]
+
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
 (*FormatToolCall*)
@@ -1194,11 +1328,11 @@ VerificationTest[
 (* ::Subsection::Closed:: *)
 (*Labels*)
 
-(* FormatToolCall gives an opener expression for a parsed tool call. Without a "DisplayName", the "Name" is shown as
-   capitalized words (underscores become spaces, and anything after whitespace or "{" is dropped): *)
+(* FormatToolCall gives the boxes of a tool call template for a parsed tool call. Without a "DisplayName", the "Name"
+   is shown as capitalized words (underscores become spaces, and anything after whitespace or "{" is dropped): *)
 VerificationTest[
     {
-        Head @ FormatToolCall[ "x", <| "Name" -> "my_cool_tool", "Result" -> "done", "ToolCall" -> "x", "Parameters" -> "q" |> ],
+        FormatToolCall[ "x", <| "Name" -> "my_cool_tool", "Result" -> "done", "ToolCall" -> "x", "Parameters" -> "q" |> ],
         tcLabel @ ToBoxes @ FormatToolCall[ "x", <| "Name" -> "my_cool_tool", "Result" -> "done", "ToolCall" -> "x", "Parameters" -> "q" |> ],
         tcLabel[ ToBoxes @ FormatToolCall[ "x", <| "Name" -> " my_cool_tool {\"a\":1}", "Result" -> "done", "ToolCall" -> "x", "Parameters" -> "q" |> ] ][ "Name" ],
         tcLabel[ ToBoxes @ FormatToolCall[ "x", <| "Name" -> "my_cool_tool\nmore", "Result" -> "done", "ToolCall" -> "x", "Parameters" -> "q" |> ] ][ "Name" ],
@@ -1207,7 +1341,7 @@ VerificationTest[
         tcLabel[ ToBoxes @ FormatToolCall[ "x", <| "Name" -> "my_cool_tool", "DisplayName" -> Missing[ "NotFound" ], "Result" -> "done", "ToolCall" -> "x", "Parameters" -> "q" |> ] ][ "Name" ]
     },
     {
-        DynamicModule,
+        RawBoxes @ TemplateBox[ { "GenericTool", "My Cool Tool", _, _, "Finished" }, "ChatToolCall" ],
         <|
             "State"    -> False,
             "Label"    -> "FormattingToolUsed",
@@ -1241,7 +1375,7 @@ VerificationTest[
     TestID   -> "ToolCalls-FormatToolCall-Using"
 ]
 
-(* The "Status" determines whether it's an opener or a static placeholder. Without the third argument, it depends on
+(* The "Status" determines whether it's a template or a static placeholder. Without the third argument, it depends on
    whether the output is streaming ($dynamicText). A third argument without "Status" means "Finished": *)
 VerificationTest[
     {
@@ -1251,7 +1385,7 @@ VerificationTest[
         Block[ { Wolfram`Chatbook`Common`$dynamicText = False }, Head @ FormatToolCall[ "x", <| "Name" -> "t", "Result" -> "r", "ToolCall" -> "x", "Parameters" -> "q" |> ] ],
         Block[ { Wolfram`Chatbook`Common`$dynamicText = True }, Head @ FormatToolCall[ "x", <| "Name" -> "t", "Result" -> "r", "ToolCall" -> "x", "Parameters" -> "q" |>, <| |> ] ]
     },
-    { Deploy, DynamicModule, Deploy, DynamicModule, DynamicModule },
+    { Deploy, RawBoxes, Deploy, RawBoxes, RawBoxes },
     SameTest -> MatchQ,
     TestID   -> "ToolCalls-FormatToolCall-Status"
 ]
@@ -1270,9 +1404,9 @@ VerificationTest[
     TestID   -> "ToolCalls-FormatToolCall-Loading"
 ]
 
-(* "Open" -> True gives an opener that is initially open: *)
+(* "Open" -> True gives a tool call that is initially open. The template reads it from the cell's tagging rules: *)
 VerificationTest[
-    tcLabel[ ToBoxes @ FormatToolCall[ "x", <| "Name" -> "t", "Result" -> "r", "ToolCall" -> "x", "Parameters" -> "q", "Open" -> True |> ] ][ "State" ],
+    tcLabel[ tcFormatCell @ <| "Name" -> "t", "Result" -> "r", "ToolCall" -> "x", "Parameters" -> "q", "Open" -> True |> ][ "State" ],
     True,
     SameTest -> MatchQ,
     TestID   -> "ToolCalls-FormatToolCall-Open"
@@ -1299,21 +1433,104 @@ VerificationTest[
 (* ::Subsection::Closed:: *)
 (*Views*)
 
-(* The "Raw" tab shows the "ToolCall" text, the "Interpreted" tab the parameters and result: *)
+(* The "Raw" tab shows the "ToolCall" tagging rule, the "Interpreted" tab the parameters and result: *)
 VerificationTest[
-    With[ { boxes = ToBoxes @ FormatToolCall[ "x", <| "Name" -> "t", "ToolCall" -> "raw call text", "Parameters" -> "query string\nline 2", "Result" -> "res" |> ] },
-        { tcTabs @ boxes, tcRawView @ boxes, tcInterpretedView @ boxes }
+    With[ { cell = tcFormatCell @ <| "Name" -> "t", "ToolCall" -> "raw call text", "Parameters" -> "query string\nline 2", "Result" -> "res" |> },
+        { tcTemplateArgs[ cell ][[ { 1, 2, 5 } ]], tcInterpretedView @ cell, Replace[ cell, Cell[ ___, TaggingRules -> KeyValuePattern[ "ToolCall" -> s_ ], ___ ] :> { s } ] }
     ],
     {
-        { { "\"Raw\"", "\"Interpreted\"" }, 2 },
-        "raw call text",
+        { "GenericTool", "T", "Finished" },
         <|
             "Input"  -> Cell[ "query string\nline 2", "Program", OrderlessPatternSequence[ FontSize -> 0.75 * Inherited, Background -> None ] ],
             "Output" -> Cell[ TextData @ { "res" }, "Text", Background -> None ]
-        |>
+        |>,
+        { "raw call text" }
     },
     SameTest -> MatchQ,
     TestID   -> "ToolCalls-FormatToolCall-Views"
+]
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*Template*)
+
+(* The template looks up the "ToolIconCall<name>" resource in the front end, so it only gets names of built-in icons:
+   the tool's own icon for built-in tools, the repository icon for tools from the LLM Tool Repository, and the generic
+   icon for others, including tools with a custom "CallIcon" (which can't run in the front end): *)
+VerificationTest[
+    Module[ { iconName, repoTool, customTool },
+        iconName[ tool_ ] := Wolfram`Chatbook`Formatting`Private`toolCallIconName @ <|
+            "CallIcon" -> Wolfram`Chatbook`Common`getToolCallIcon @ tool
+        |>;
+        repoTool   = Replace[ tcEchoTool, HoldPattern @ LLMTool[ as_, rest___ ] :> LLMTool[ <| as, "Origin" -> "LLMToolRepository" |>, rest ] ];
+        customTool = Replace[ tcEchoTool, HoldPattern @ LLMTool[ as_, rest___ ] :> LLMTool[ <| as, "CallIcon" -> (Graphics[ { #1, Disk[ ] } ] &) |>, rest ] ];
+        {
+            iconName @ tcWLTool,
+            iconName @ Wolfram`Chatbook`$DefaultTools[ "WebFetcher" ],
+            iconName @ repoTool,
+            iconName @ customTool,
+            iconName @ tcEchoTool,
+            Wolfram`Chatbook`Formatting`Private`toolCallIconName @ <| |>
+        }
+    ],
+    { "WolframLanguageEvaluator", "WebFetcher", "RepositoryTool", "GenericTool", "GenericTool", "GenericTool" },
+    SameTest -> MatchQ,
+    TestID   -> "ToolCalls-Template-Icon-Names"
+]
+
+(* The arguments of a finished tool call for a built-in tool (with its formatting function) and for a custom tool (with
+   the default one): *)
+VerificationTest[
+    Block[ { Wolfram`Chatbook`Common`$toolEvaluationResults = <| "tc0601" -> tcWLResponse, "tc0602" -> tcEchoResponse |> },
+        tcWithClickToCopy @ {
+            tcTemplateArgs @ First @ tcCells[ "TOOLCALL: wolfram_language_evaluator\n{\"code\":\"1+1\"}\nRESULT\nOut[1]= 2\nENDRESULT(tc0601)" ],
+            tcTemplateArgs @ First @ tcCells[ "TOOLCALL: echo_tool\n{\"x\":\"hi **there**\"}\nRESULT\nhi **there**\nENDRESULT(tc0602)" ]
+        }
+    ],
+    {
+        {
+            "WolframLanguageEvaluator",
+            "Wolfram Language Evaluator",
+            TagBox[ GridBox[ { { "\"code\"", Cell[ _, "ChatCodeBlock", ___ ] } }, ___ ], "Grid" ],
+            Cell[ BoxData[ "\"Out[1]= 2\"" ], "Output" ],
+            "Finished"
+        },
+        {
+            "GenericTool",
+            "Echo Tool",
+            TagBox[ GridBox[ { { "\"x\"", StyleBox[ "\"hi **there**\"", "TCClickToCopy", ___ ] } }, ___ ], "Grid" ],
+            Cell[ TextData @ { "hi ", StyleBox[ "there", FontWeight -> Bold ] }, "Text", ___ ],
+            "Finished"
+        }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "ToolCalls-Template-Arguments-Builtin-And-Custom"
+]
+
+(* A tool call without a result in finished output is "Cancelled": *)
+VerificationTest[
+    tcTemplateArgs @ First @ tcCells[ "TOOLCALL: web_fetcher\n{\"url\":\"https://example.com\"}\nENDARGUMENTS\nENDTOOLCALL" ],
+    { "WebFetcher", "Web Fetcher", _, _, "Cancelled" },
+    SameTest -> MatchQ,
+    TestID   -> "ToolCalls-Template-Cancelled"
+]
+
+(* The cell only has the data, so it's much smaller than the opener it replaces (about 20,000 characters for this tool
+   call, which the cloud still uses): *)
+VerificationTest[
+    Block[ { Wolfram`Chatbook`Common`$toolEvaluationResults = <| "tc0603" -> tcWLResponse |> },
+        Module[ { md, size },
+            md = "TOOLCALL: wolfram_language_evaluator\n{\"code\":\"1+1\"}\nRESULT\nOut[1]= 2\nENDRESULT(tc0603)";
+            size[ cell_ ] := StringLength @ ToString[ cell, InputForm ];
+            {
+                size @ First @ tcCells @ md < 3000,
+                size @ Block[ { Wolfram`Chatbook`Common`$cloudNotebooks = True }, First @ tcCells @ md ] > 5 * size @ First @ tcCells @ md
+            }
+        ]
+    ],
+    { True, True },
+    SameTest -> MatchQ,
+    TestID   -> "ToolCalls-Template-Cell-Size"
 ]
 
 (* Parameters given as an association are shown as a grid of name/value rows: *)
@@ -1409,22 +1626,22 @@ VerificationTest[
     TestID   -> "ToolCalls-FormatToolCall-Code-Block-Result"
 ]
 
-(* Very large opener content (over 50,000 bytes) is compressed until the opener is viewed (it's decompressed by a
-   Dynamic when it's displayed): *)
+(* Very large content (over 50,000 bytes) is compressed until the tool call is opened (it's decompressed by a Dynamic
+   when it's displayed): *)
 VerificationTest[
     With[ { boxes = ToBoxes @ FormatToolCall[ "x", <| "Name" -> "t", "ToolCall" -> "x", "Parameters" -> "q", "Result" -> Range[ 10000 ] |> ] },
         {
             tcLabel[ boxes ][[ { "State", "Label", "Name" } ]],
-            FreeQ[ boxes, TabViewBox ],
-            Head @ tcDiscardedContent @ boxes,
-            MatchQ[ FirstCase[ boxes, _DynamicBox? (! FreeQ[ #, BaseDecode ] &), None, Infinity ], _DynamicBox ]
+            ByteCount @ boxes < 50000,
+            MatchQ[ tcTemplateArgs[ boxes ][[ 4 ]], _DynamicBox? (! FreeQ[ #, BaseDecode ] &) ],
+            Head @ BinaryDeserialize @ BaseDecode @ FirstCase[ tcTemplateArgs[ boxes ][[ 4 ]], HoldPattern @ BaseDecode[ b64_String ] :> b64, None, Infinity ]
         }
     ],
     {
         <| "State" -> False, "Label" -> "FormattingToolUsed", "Name" -> "T" |>,
         True,
-        TabView,
-        True
+        True,
+        RawBoxes
     },
     SameTest -> MatchQ,
     TestID   -> "ToolCalls-FormatToolCall-Large-Content-Compressed"
@@ -1580,7 +1797,7 @@ VerificationTest[
             {
                 RawBoxes @ Cell[
                     TextData @ {
-                        Cell[ BoxData[ _DynamicModuleBox ], "InlineToolCall", ___, TaggingRules -> KeyValuePattern[ "ToolCall" -> tcWebFetcher[ "tc0403" ] ], ___ ],
+                        Cell[ BoxData[ TemplateBox[ _, "ChatToolCall" ] ], "InlineToolCall", ___, TaggingRules -> KeyValuePattern[ "ToolCall" -> tcWebFetcher[ "tc0403" ] ], ___ ],
                         "\nBad ",
                         StyleBox[ "one", FontSlant -> Italic ],
                         ".\n\nStill bad."

@@ -43,7 +43,7 @@ makeInlineToolCallCell[ expr_, string_, as_Association ] := Cell[
     BoxData @ ToBoxes @ expr,
     "InlineToolCall",
     Background   -> None,
-    TaggingRules -> KeyDrop[ as, { "Icon", "CallIcon", "Result" } ]
+    TaggingRules -> KeyDrop[ as, { "Icon", "CallIcon", "Result", "FormattingFunction" } ]
 ];
 
 makeInlineToolCallCell[ expr_, string_String, failed_Failure ] := Cell[
@@ -191,6 +191,10 @@ parseFullToolCallString[ id_String, resp: HoldPattern[ _LLMToolResponse ], strin
         string
     ];
 
+(* The tool couldn't be called (see toolResponseString): *)
+parseFullToolCallString[ id_String, _, _Failure|_Missing, failed_Failure, string_ ] :=
+    failed;
+
 parseFullToolCallString[ id_String, tool: HoldPattern[ _LLMTool ], parameters_Association, output_, string_ ] :=
     $lastFullParsed = <|
         "ID"                 -> id,
@@ -262,6 +266,9 @@ makeToolCallBoxLabel[ as_Association ] :=
 makeToolCallBoxLabel[ as_Association, name_String ] /; $dynamicText :=
     fakeOpenerView @ makeToolCallBoxLabel0[ as, name, toolCallIcon[ as, $fakeOpenerColor ] ];
 
+makeToolCallBoxLabel[ as_Association, name_String ] /; toolCallTemplateQ[ ] :=
+    makeToolCallTemplate[ resolveToolFormatter @ as, name ];
+
 makeToolCallBoxLabel[ as0_Association, name_String ] :=
     With[ { as = resolveToolFormatter @ as0 },
         openerView[
@@ -285,30 +292,115 @@ makeToolCallBoxLabel[ as0_Association, name_String ] :=
 
 makeToolCallBoxLabel // endDefinition;
 
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*makeToolCallTemplate*)
+
+(* A tool call is a "ChatToolCall" template (see Styles.wl), which only has the data. The cell's tagging rules give the
+   rest: "Open" (the open state) and "ToolCall" (the Raw tab). The cloud uses the openers below, and the streaming
+   display uses fakeOpenerView. *)
+toolCallTemplateQ // beginDefinition;
+toolCallTemplateQ[ ] := ! TrueQ @ $cloudNotebooks && ! TrueQ @ $CloudEvaluation;
+toolCallTemplateQ // endDefinition;
+
+
+makeToolCallTemplate // beginDefinition;
+
+makeToolCallTemplate[ as_Association, name_String ] :=
+    Module[ { input, output },
+        input  = toolCallInputBoxes @ as;
+        output = toolCallBoxes @ makeToolCallResultBoxes @ as;
+        (* Very large content is only sent to the front end when the tool call is opened: *)
+        If[ ByteCount @ { input, output } > 50000,
+            { input, output } = toolCallBoxes @* compressUntilViewed /@ RawBoxes /@ { input, output }
+        ];
+        RawBoxes @ TemplateBox[
+            {
+                toolCallIconName @ as,
+                name,
+                input,
+                output,
+                If[ MatchQ[ as, KeyValuePattern[ "Result" -> "" ] ] && toolCallCancelledQ @ as, "Cancelled", "Finished" ]
+            },
+            "ChatToolCall"
+        ]
+    ];
+
+makeToolCallTemplate // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsubsection::Closed:: *)
+(*toolCallInputBoxes*)
+toolCallInputBoxes // beginDefinition;
+toolCallInputBoxes[ as_Association ] := toolCallBoxes @ makeToolCallInputSection @ as;
+toolCallInputBoxes // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsubsection::Closed:: *)
+(*toolCallBoxes*)
+(* The boxes of a section, without the InterpretationBox that ToBoxes gives cells: *)
+toolCallBoxes // beginDefinition;
+toolCallBoxes[ expr_ ] := Replace[ ToBoxes @ expr, InterpretationBox[ boxes_, ___ ] :> boxes ];
+toolCallBoxes // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsubsection::Closed:: *)
+(*toolCallIconName*)
+(* The template looks up the "ToolIconCall<name>" resource in the front end, so it only gets names of resources that
+   exist. Custom "CallIcon" functions can't run in the front end, so they get the generic icon for now. *)
+$toolCallIconNames = {
+    "CreateNotebook",
+    "DocumentationLookup",
+    "DocumentationSearcher",
+    "FileReader",
+    "GenericTool",
+    "RepositoryTool",
+    "WebFetcher",
+    "WebImageSearcher",
+    "WebSearcher",
+    "WolframAlpha",
+    "WolframLanguageEvaluator"
+};
+
+toolCallIconName // beginDefinition;
+
+(* Built-in glyphs (toolCallIconResource in Tools/Common.wl) give a "ToolIconCall<name>" resource for any color: *)
+toolCallIconName[ KeyValuePattern[ "CallIcon" -> icon_Function ] ] :=
+    Replace[
+        Quiet @ icon @ None,
+        {
+            Dynamic[ RawBoxes[ FEPrivate`FrontEndResource[ "ChatbookExpressions", resource_String ][ None ] ], ___ ] :>
+                With[ { name = StringDelete[ resource, StartOfString ~~ "ToolIconCall" ] },
+                    If[ MemberQ[ $toolCallIconNames, name ], name, "GenericTool" ]
+                ],
+            _ -> "GenericTool"
+        }
+    ];
+
+toolCallIconName[ _ ] := "GenericTool";
+
+toolCallIconName // endDefinition;
+
 
 makeToolCallBoxLabel0 // beginDefinition;
 
-makeToolCallBoxLabel0[ as: KeyValuePattern[ "Result" -> "" ], string_String, icon_ ] /; toolCallCancelledQ @ as :=
-    Flatten @ {
-        toolCallIconPane @ icon,
-        tr[ "FormattingToolCancelled" ],
-        Style[ string, FontWeight -> "Plain" ]
-    };
-
-makeToolCallBoxLabel0[ KeyValuePattern[ "Result" -> "" ], string_String, icon_ ] /; TrueQ @ $dynamicText :=
-With[ { col = $fakeOpenerColor },
-    Flatten @ {
-        toolCallIconPane @ icon,
-        Style[ tr[ "FormattingToolUsing" ], FontColor -> col ],
-        Style[ string, FontWeight -> "Plain", FontColor -> col ],
-        activeToolProgressIndicator[ ]
-    }
-];
-
-makeToolCallBoxLabel0[ as_, string_String, icon_ ] := Flatten @ {
+(* The labels are templates such as "Used `1`", so each language can put the tool name where it reads best. Saved chats
+   from earlier versions use the "FormattingToolUsed" and "FormattingToolUsing" prefixes instead, so those resources
+   need to stay. *)
+makeToolCallBoxLabel0[ as: KeyValuePattern[ "Result" -> "" ], string_String, icon_ ] /; toolCallCancelledQ @ as := {
     toolCallIconPane @ icon,
-    tr[ "FormattingToolUsed" ],
-    Style[ string, FontWeight -> "Plain" ]
+    trTemplate[ "FormattingToolCancelledTemplate", Style[ string, FontWeight -> "Plain" ] ]
+};
+
+makeToolCallBoxLabel0[ KeyValuePattern[ "Result" -> "" ], string_String, icon_ ] /; TrueQ @ $dynamicText := {
+    toolCallIconPane @ icon,
+    Style[ trTemplate[ "FormattingToolUsingTemplate", Style[ string, FontWeight -> "Plain" ] ], FontColor -> $fakeOpenerColor ],
+    activeToolProgressIndicator[ ]
+};
+
+makeToolCallBoxLabel0[ as_, string_String, icon_ ] := {
+    toolCallIconPane @ icon,
+    trTemplate[ "FormattingToolUsedTemplate", Style[ string, FontWeight -> "Plain" ] ]
 };
 
 makeToolCallBoxLabel0 // endDefinition;
@@ -499,22 +591,36 @@ toolAutoFormatter // endDefinition;
 (*makeToolCallOutputSection*)
 makeToolCallOutputSection // beginDefinition;
 
-makeToolCallOutputSection[ as: KeyValuePattern[ "Result" -> result_ ] ] := Enclose[
+makeToolCallOutputSection[ as_Association ] :=
+    TextCell[
+        wideScrollPane @ makeToolCallResultBoxes @ as,
+        "Text",
+        Background      -> None,
+        FrameBoxOptions -> { BaselinePosition -> Automatic },
+        LineBreakWithin -> Automatic,
+        PaneBoxOptions  -> { BaselinePosition -> Automatic }
+    ];
+
+makeToolCallOutputSection // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsubsection::Closed:: *)
+(*makeToolCallResultBoxes*)
+(* The formatted result (the "ChatToolCall" template puts it in the same cell and scroll pane as makeToolCallOutputSection): *)
+makeToolCallResultBoxes // beginDefinition;
+
+makeToolCallResultBoxes[ as: KeyValuePattern[ "Result" -> result_ ] ] := Enclose[
     Module[ { formatter },
         formatter = Confirm[ as[ "FormattingFunction" ], "FormattingFunction" ];
-        TextCell[
-            wideScrollPane @ ReplaceAll[ formatter[ result, "Result" ], Cell[ bd_BoxData, a___, "Input", b___ ] :> Cell[ bd, a, "Output", b ] ],
-            "Text",
-            Background      -> None,
-            FrameBoxOptions -> { BaselinePosition -> Automatic },
-            LineBreakWithin -> Automatic,
-            PaneBoxOptions  -> { BaselinePosition -> Automatic }
-        ]
+        ReplaceAll[ formatter[ result, "Result" ], Cell[ bd_BoxData, a___, "Input", b___ ] :> Cell[ bd, a, "Output", b ] ]
     ],
     throwInternalFailure
 ];
 
-makeToolCallOutputSection // endDefinition;
+(* A tool call without a result (e.g. a parsed one without "RESULT"): *)
+makeToolCallResultBoxes[ _Association ] := "";
+
+makeToolCallResultBoxes // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsubsection::Closed:: *)
