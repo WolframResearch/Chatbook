@@ -610,6 +610,15 @@ VerificationTest[
                the same line breaks: *)
             Count[ #, Cell[ TextData @ { _String? (StringContainsQ[ "Let me check." ]), Cell[ _, "InlineToolCall", ___ ], ___ }, ___ ], Infinity ] & /@
                 { pending, finished },
+            (* The part is trimmed, so it ends with the tool call, and it's followed by a line break, which is outside the
+               tagged part, so it stays when the finished tool call replaces the part: *)
+            {
+                ! FreeQ[
+                    pending,
+                    { ___, TagBox[ Cell[ TextData @ { ___, Cell[ _, "InlineToolCall", ___ ] }, ___ ], "ChatbookPendingToolCall", ___ ], "\n", ___ }
+                ],
+                ! FreeQ[ finished, { ___, Cell[ TextData @ { ___, Cell[ _, "InlineToolCall", ___ ] }, ___ ], "\n", ___ } ]
+            },
             (* The streaming display is still there, after the static parts: *)
             Count[ finished, BoxID -> "DynamicTextDisplay", Infinity ],
             Count[ finished, TemplateBox[ _, "ChatToolCallPending", ___ ] | TagBox[ _, "ChatbookPendingToolCall", ___ ], Infinity ],
@@ -618,7 +627,7 @@ VerificationTest[
             KeyExistsQ[ container, "ActiveToolCall" ]
         }
     ], { } ],
-    { { True, False }, "", 1, 1, { 1, 1 }, 1, 0, { True }, { True }, False },
+    { { True, False }, "", 1, 1, { 1, 1 }, { True, True }, 1, 0, { True }, { True }, False },
     SameTest -> MatchQ,
     TestID   -> "FrontEnd-Pending-Tool-Call-Static"
 ]

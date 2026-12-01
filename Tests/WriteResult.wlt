@@ -286,6 +286,48 @@ VerificationTest[
     TestID   -> "StaticWrites-Reset-Handler-Data-GH#1034"
 ]
 
+(* Each static part is an inline cell before the streaming display, followed by a line break, so that the next part
+   starts on a new line, as in the final cell (otherwise consecutive tool calls are next to each other): *)
+VerificationTest[
+    withoutFrontEnd @ Block[
+        {
+            Wolfram`Chatbook`Common`$alwaysOpen                    = False,
+            Wolfram`Chatbook`Common`$staticCodeBlockCache          = <| |>,
+            Wolfram`Chatbook`SendChat`Private`$dynamicSplit        = True,
+            Wolfram`Chatbook`SendChat`Private`$dynamicSplitChecked = None,
+            Wolfram`Chatbook`SendChat`Private`openChatCell         = Function[ Null ]
+        },
+        Module[ { container, stream, toolCall, styles },
+            container = <|
+                "DynamicContent"   -> None,
+                "FullContent"      -> None,
+                "DynamicBoxObject" -> BoxObject[ FrontEndObject[ ], 1 ]
+            |>;
+            stream[ text_String ] := Scan[
+                Wolfram`Chatbook`SendChat`Private`writeChunk0[ Dynamic @ container, None, #, # ] &,
+                StringPartition[ text, UpTo[ 5 ] ]
+            ];
+            (* The model writes a tool call, and Chatbook appends the result after evaluating it: *)
+            toolCall[ id_String ] := (
+                stream[ "TOOLCALL: web_fetcher\n{\"url\":\"https://example.com\"}\nENDARGUMENTS" ];
+                Wolfram`Chatbook`SendChat`Private`appendToolResult[ container, <| |>, "ok", id ]
+            );
+            styles[ cell_Cell ] := Cases[ cell, Cell[ _, s: "InlineToolCall"|"ChatCodeBlock", ___ ] :> s, Infinity ];
+            toolCall[ "sw0001" ];
+            toolCall[ "sw0002" ];
+            stream[ "Here is the code:\n\n```wl\n1 + 1\n```\n\nDone." ];
+            Replace[
+                Internal`BagPart[ $staticWrites, All ],
+                { RowBox[ { cell_Cell, "\n" } ] :> { styles @ cell, True }, cell_Cell :> { styles @ cell, False } },
+                { 1 }
+            ]
+        ]
+    ],
+    { { { "InlineToolCall" }, True }, { { "InlineToolCall" }, True }, { { "ChatCodeBlock" }, True } },
+    SameTest -> MatchQ,
+    TestID   -> "StaticWrites-Line-Breaks"
+]
+
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
 (*Response Checking*)
