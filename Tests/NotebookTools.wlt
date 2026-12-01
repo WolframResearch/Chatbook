@@ -2284,7 +2284,7 @@ VerificationTest[
                 source = NotebookPut @ Notebook @ { Cell[ "A title", "Title" ], Cell[ "Some text", "Text" ] };
                 If[ ! nbtShowsDiffQ @ source,
                     Missing[ "TestSkipped" ],
-                    listed = SelectFirst[ Developer`ReadRawJSONString[ nbt[ "ListNotebooks" ] ][ "notebooks" ], StringStartsQ[ First @ source, #[ "id" ] ] & ];
+                    listed = SelectFirst[ Developer`ReadRawJSONString[ nbt[ "ListNotebooks" ] ][ "notebooks" ], StringStartsQ[ source[[ 2 ]], #[ "id" ] ] & ];
                     id     = listed[ "id" ];
                     {
                         KeyDrop[ listed, { "id", "title" } ],
@@ -2341,7 +2341,7 @@ VerificationTest[
                 };
                 If[ ! nbtShowsDiffQ @ source,
                     Missing[ "TestSkipped" ],
-                    id = ToLowerCase @ StringTake[ First @ source, 8 ];
+                    id = ToLowerCase @ StringTake[ source[[ 2 ]], 8 ];
                     {
                         nbt[ "OpenNotebook", <| "notebook" -> id |> ];
                         nbtEditCell[ "c7", "four" -> "FOUR", "notebook" -> id ];
@@ -2380,7 +2380,7 @@ VerificationTest[
                 options = Options[ source, { StyleDefinitions, NotebookDynamicExpression } ];
                 If[ ! nbtShowsDiffQ @ source,
                     Missing[ "TestSkipped" ],
-                    id = ToLowerCase @ StringTake[ First @ source, 8 ];
+                    id = ToLowerCase @ StringTake[ source[[ 2 ]], 8 ];
                     {
                         nbtWriteCells[ "<cell id='c2' CellTags='new'/>", "notebook" -> id ],
                         nbtShow[ ]; Length @ Cells[ source, CellTags -> "NotebookDiff" ],
@@ -2418,7 +2418,7 @@ VerificationTest[
                 excluded = NotebookOpen[ file, Visible -> False ];
                 If[ ! MatchQ[ Cells @ source, { CellObject[ _String, ___ ].. } ],
                     Missing[ "TestSkipped" ],
-                    id = ToLowerCase @ StringTake[ First @ source, 8 ];
+                    id = ToLowerCase @ StringTake[ source[[ 2 ]], 8 ];
                     CurrentChatSettings[ Cells[ source ][[ 4 ]], "ExcludeFromChat" ] = True;
                     {
                         nbtEditCell[ "c2", "Documentation" -> "Docs", "notebook" -> id ],
@@ -2474,7 +2474,7 @@ VerificationTest[
                     Missing[ "TestSkipped" ],
                     Function[ source,
                         {
-                            nbtWriteCells[ "<cell style='Text' after='c1'>\nNew text\n</cell>", "notebook" -> ToLowerCase @ StringTake[ First @ source, 8 ] ],
+                            nbtWriteCells[ "<cell style='Text' after='c1'>\nNew text\n</cell>", "notebook" -> ToLowerCase @ StringTake[ source[[ 2 ]], 8 ] ],
                             Keys @ Wolfram`Chatbook`Tools`NotebookTools`Private`$snapshots
                         }
                     ] /@ sources
@@ -2489,6 +2489,43 @@ VerificationTest[
     },
     SameTest -> MatchQ,
     TestID   -> "NotebookTools-FrontEnd-LockedNotebook-GH#1903"
+]
+
+(* Copies of a notebook file share the ExpressionUUID that the file has, the first element of their NotebookObjects
+   (so do the notebooks that Export writes in one session). A notebook's id is the start of the UUID of its window, so
+   each copy has its own id, and reading by that id reads that copy. The copies are visible: a hidden notebook is not
+   listed. *)
+VerificationTest[
+    Module[ { dir, files, nb, opened = { }, copies = { }, listed, ids },
+        nbtRealFE[ copies,
+            WithCleanup[
+                dir   = CreateDirectory[ ];
+                files = FileNameJoin @ { dir, # } & /@ { "nbt-1910.nb", "nbt-1910 - Copy.nb" };
+                nb    = NotebookPut @ Notebook @ { Cell[ "Homework", "Title" ], Cell[ "Problem 1", "Text" ] };
+                NotebookSave[ nb, First @ files ];
+                NotebookClose @ nb;
+                CopyFile @@ files;
+                opened = NotebookOpen /@ files;
+                If[ ! MatchQ[ opened, { NotebookObject[ _String, _String, ___ ].. } ],
+                    Missing[ "TestSkipped" ],
+                    (* tells the copy from the original *)
+                    NotebookWrite[ Last @ Cells @ Last @ opened, Cell[ "Problem 2", "Text" ] ];
+                    (* found by title: ListNotebooks gives the files with forward slashes on Windows *)
+                    listed = Developer`ReadRawJSONString[ nbt[ "ListNotebooks" ] ][ "notebooks" ];
+                    ids    = Lookup[ AssociationThread[ listed[[ All, "title" ]] -> listed[[ All, "id" ]] ], FileNameTake /@ files ];
+                    {
+                        ids,
+                        StringCases[ nbt[ "ReadCells", <| "notebook" -> # |> ], "Problem " ~~ DigitCharacter ] & /@ ids
+                    }
+                ],
+                NotebookClose /@ Join[ copies, opened ];
+                DeleteDirectory[ dir, DeleteContents -> True ]
+            ]
+        ]
+    ],
+    Missing[ "TestSkipped" ] | { { a_String, b_String } /; a =!= b, { { "Problem 1" }, { "Problem 2" } } },
+    SameTest -> MatchQ,
+    TestID   -> "NotebookTools-FrontEnd-CopiedFile-GH#1910"
 ]
 
 (* :!CodeAnalysis::EndBlock:: *)
