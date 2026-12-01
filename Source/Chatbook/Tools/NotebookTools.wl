@@ -547,8 +547,9 @@ notebookFrontEnd[ "Locks", _NotebookObject, cells: { __CellObject } ] :=
 notebookFrontEnd[ "NotebookLocks", nb_NotebookObject ] :=
     Quiet @ { AbsoluteCurrentValue[ nb, Editable ], AbsoluteCurrentValue[ nb, Deletable ] };
 
-notebookFrontEnd[ "Write", nb_NotebookObject, writes_List ] :=
-    Quiet @ Catch[ Scan[ frontEndWrite[ nb, # ] &, writes ], $writeTag ];
+notebookFrontEnd[ "Write", nb_NotebookObject, writes_List ] := Quiet @ Block[ { $writeCells = uuidCells @ nb },
+    Catch[ Scan[ frontEndWrite[ nb, # ] &, writes ], $writeTag ]
+];
 
 notebookFrontEnd[ "Close", nb_NotebookObject ] := Quiet @ NotebookClose @ nb;
 notebookFrontEnd[ "DiffCells", nb_NotebookObject ] := Quiet @ Cells[ nb, CellTags -> $diffTag ];
@@ -560,24 +561,56 @@ notebookFrontEnd // endDefinition;
 
 frontEndWrite // beginDefinition;
 
-frontEndWrite[ nb_, { "Replace", uuid_String, cell_Cell } ] := NotebookWrite[ uuidCell[ nb, uuid ], cell ];
-frontEndWrite[ nb_, { "Delete", uuids: { __String } } ] := NotebookDelete[ uuidCell[ nb, # ] & /@ uuids ];
+frontEndWrite[ nb_, { "Replace", uuid_String, cell_Cell } ] := (
+    NotebookWrite[ uuidCell[ nb, uuid ], cell, All ];
+    KeyDropFrom[ $writeCells, uuid ];
+    rememberSelectedCells @ nb
+);
+
+frontEndWrite[ nb_, { "Delete", uuids: { __String } } ] := (
+    NotebookDelete[ uuidCell[ nb, # ] & /@ uuids ];
+    KeyDropFrom[ $writeCells, uuids ]
+);
 
 frontEndWrite[ nb_, { "Insert", anchor_, position: "After" | "Before", cells: { __Cell } } ] := (
     If[ StringQ @ anchor,
         SelectionMove[ uuidCell[ nb, anchor ], Symbol @ position, Cell ],
         SelectionMove[ nb, After, Notebook ]
     ];
-    NotebookWrite[ nb, cells ]
+    NotebookWrite[ nb, cells, All ];
+    rememberSelectedCells @ nb
 );
 
 frontEndWrite // endDefinition;
 
 
-(* A write gives a cell another CellObject, so the cell of an ExpressionUUID is looked up for each write *)
+(* The writes of one call find their cells in $writeCells, which has the CellObjects of the notebook by their
+   ExpressionUUIDs (the first cell of an ExpressionUUID that more than one cell has), from one Cells call. A cell keeps
+   its CellObject while other cells are written. A cell that is written gets another one, which is taken from the
+   selection that the write leaves. The old one must not be used: the front end resolves it by its ExpressionUUID,
+   which can give the cell of the source that the snapshot is a copy of. A cell that $writeCells does not have is
+   looked up with another Cells call. *)
 uuidCell // beginDefinition;
-uuidCell[ nb_NotebookObject, uuid_String ] := FirstCase[ Cells @ nb, CellObject[ uuid, ___ ], Throw[ $Failed, $writeTag ] ];
+
+uuidCell[ nb_NotebookObject, uuid_String ] :=
+    Lookup[ $writeCells, uuid, Lookup[ $writeCells = uuidCells @ nb, uuid, Throw[ $Failed, $writeTag ] ] ];
+
 uuidCell // endDefinition;
+
+
+uuidCells // beginDefinition;
+uuidCells[ nb_NotebookObject ] := Association @ Reverse @ cellsByUUID @ Cells @ nb;
+uuidCells // endDefinition;
+
+
+rememberSelectedCells // beginDefinition;
+rememberSelectedCells[ nb_NotebookObject ] := AssociateTo[ $writeCells, cellsByUUID @ SelectedCells @ nb ];
+rememberSelectedCells // endDefinition;
+
+
+cellsByUUID // beginDefinition;
+cellsByUUID[ cells_ ] := Cases[ cells, cell: CellObject[ uuid_String, ___ ] :> uuid -> cell ];
+cellsByUUID // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)

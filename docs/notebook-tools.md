@@ -141,6 +141,7 @@ The model has no tool to show its edits: when a turn of the chat ends, `showChat
 | Notebook context | 0.96 to 1.5 times the Markdown form for the same cells; the same time to build, and 2 s where the Markdown form takes 16 s for a notebook of 57 MB |
 | First EditInCell of a session | 0.5 to 1 s for the `CompoundElement` interpreter |
 | A cell tag of WriteCells with an `id` or with `after` | One or two more reads of a cell, for the outputs of the cell that it names |
+| The writes of one call (`notebookFrontEnd["Write", ...]`) | One `Cells` call of the snapshot, and a `SelectedCells` call for each write that replaces or adds cells: 0.13 s for 299 deletions in 600 cells, 0.25 s for 400 in 3,000 cells |
 | `evaluate: true` with the user's session as the evaluator | Nothing measurable for a cell whose results hold no symbol without a value; 0.12 s for each cell whose results do, for which the other code cells of the notebook are read (400 of 800 cells) |
 
 `NotebookTools-PromptSize` bounds the descriptions and the help of the parameters (4,571 characters) at 4,600.
