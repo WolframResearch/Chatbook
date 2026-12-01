@@ -182,6 +182,7 @@ A chat has none of the tools outside of the sidebar and the Notebook Assistant w
 - **A notebook that the user excludes after the chat has a snapshot of it** is still read from the snapshot and edited there. Only the end of the turn checks, and discards the edits.
 - **A whole comparison** (form 2) has no cell groups, so closed groups are open afterwards. For a `.nb` file that is not open, moves are not marked.
 - **Snapshots outlive a kernel restart** until the front end quits.
+- **A long notebook is read whole.** ReadCells and OpenNotebook get all the cells that they cover from the front end in one read, though they convert only the cells that their result shows (and OpenNotebook those of its outline). The first read of a cell with a graphic takes the front end about 40 ms, so OpenNotebook of a notebook of 1,200 cells, 400 of them plots, takes about 20 s, against about 7 s for GetOutline's 300 cells (#1913).
 - **The diff view** (CellDiff and the front end): a tall changed cell can show no diff at all; a notebook outside the trusted directories shows "potentially unsafe dynamic content"; the toolbar, the stylesheet and the dynamic expression stay after the last change is resolved with the controls of a cell; the view jumps to the top; 2D code overlaps; a re-evaluated output is a deletion and an insertion.
 
 ## Tests
