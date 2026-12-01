@@ -1746,6 +1746,25 @@ VerificationTest[
     TestID   -> "Write-Attributes"
 ]
 
+(* Tags are trimmed, as models write them with ", " between them, and an empty tag is no tag. Tags that are written
+   as they were read are left alone, also with a space at an end: *)
+VerificationTest[
+    {
+        csCells[ "<cell style='Text' CellTags='intro, overview'>\nx\n</cell>" ],
+        csCells[ "<cell style='Text' CellTags=' intro , , overview, '>\nx\n</cell>" ],
+        csCells[ "<cell style='Text' CellTags=' only '>\nx\n</cell>" ],
+        csCells[ "<cell id='c1' CellTags='a, b'>\ny\n</cell>", "Cells" -> <| "c1" -> Cell[ "x", "Text", CellTags -> { "a", " b" } ] |> ]
+    },
+    {
+        { Cell[ "x", "Text", CellTags -> { "intro", "overview" } ] },
+        { Cell[ "x", "Text", CellTags -> { "intro", "overview" } ] },
+        { Cell[ "x", "Text", CellTags -> "only" ] },
+        { Cell[ "y", "Text", CellTags -> { "a", " b" } ] }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "Write-CellTagsTrimmed-GH#1917"
+]
+
 (* The markers of selections are not content: *)
 VerificationTest[
     csCells[ "<selection>\n\n<cell style='Text'>\nab<selection>cd</selection>ef<selection></selection>\n</cell>\n\n</selection>" ],
@@ -1897,6 +1916,26 @@ VerificationTest[
     { { "options='FontSize -> 1.5*Inherited, CellEventActions -> {\"MouseClicked\" :> Beep[]}'" }, True },
     SameTest -> MatchQ,
     TestID   -> "Write-OwnOptionsNotChecked"
+]
+
+(* An option of the cell is only found as a whole item of the list, with any white space around it: a new value that
+   starts with the cell's own is a new option. *)
+VerificationTest[
+    With[ { cell = Cell[ "t", "Text", FontSize -> 12, CellEventActions -> { "MouseClicked" :> Beep[ ] }, Magnification -> 0.8 ] },
+        Map[
+            Lookup[ First @ csWrite[ "<cell id='c1' options='" <> # <> "'/>", "Cells" -> <| "c1" -> cell |> ], "Attributes" ][ "Options" ] &,
+            {
+                "FontSize -> 12.5, CellEventActions -> {\"MouseClicked\" :> Beep[]}, Magnification -> 0.85",
+                "FontSize -> 120,CellEventActions -> {\"MouseClicked\" :> Beep[]} , Magnification -> 0.8"
+            }
+        ]
+    ],
+    {
+        { FontSize -> 12.5, CellEventActions -> { "MouseClicked" :> Beep[ ] }, Magnification -> 0.85 },
+        { FontSize -> 120, CellEventActions -> { "MouseClicked" :> Beep[ ] }, Magnification -> 0.8 }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "Write-OptionStartsWithOwn-GH#1917"
 ]
 
 (* The kind of a body is given by the content of an existing cell, and by the styles of a new one: *)
