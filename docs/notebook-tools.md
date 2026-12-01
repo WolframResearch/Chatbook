@@ -115,6 +115,7 @@ The model has no tool to show its edits: when a turn of the chat ends, `showChat
 - A cell that a limit cuts says `truncated='true'` and keeps its tags (`cutCellString` for the token budget).
 - If the context does not show every cell, its last line names the others as ranges for ReadCells and says that cells that the user excluded stay hidden (`addCellsNotShown`, one `Cells` call).
 - A graphic is an image link in its cell. A multimodal chat gets the images of the first links (`$maxContextImages`).
+- **Without prompt cache optimization** (e.g. Claude models), the context is in the system prompt, which is made again for each request. The edits only reach the user's notebook when the turn ends, so the request after a tool call keeps the turn's first context and its images, followed by a note that it is from the start of the turn and that the tool results show the changes (`keepTurnContextQ` in `ChatMessages.wl`). Otherwise those requests would show the notebook without the turn's edits as the current notebook.
 - `"CellSyntax"` says what a cell tag is, that `<RawBoxes>` and links are copied as they are, that the tags are never written in replies, and that a change is made with the tools without asking first, which the user sees as a diff when the turn ends. It is empty for other chats.
 
 ## Where They Are Enabled

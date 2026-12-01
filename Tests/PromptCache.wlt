@@ -999,4 +999,87 @@ VerificationTest[
     TestID   -> "NotebookContext-OrphanImages"
 ]
 
+(* ::**************************************************************************************************************:: *)
+(* ::Section::Closed:: *)
+(*Notebook Context Without the Cache*)
+
+(* Constructs the first request of a workspace chat without prompt cache optimization and the request after a tool call,
+   with the extra settings, tools as the selected tools, and context[n] as the n-th notebook context that is made. Each
+   context has an image: *)
+cacheOffToolLoop[ extra_, tools_, context_ ] := withCacheSettings[
+    <| "PromptCacheOptimization" -> False, "AllowSelectionContext" -> True, extra |>,
+    Block[
+        {
+            $contexts                                  = 0,
+            Wolfram`Chatbook`$WorkspaceChat            = True,
+            Wolfram`Chatbook`Common`$selectedTools     = tools,
+            Wolfram`Chatbook`Common`getWorkspacePrompt = Function[
+                Wolfram`Chatbook`Common`$contextImages = { { "attachment://image", ConstantImage[ Red, { 8, 8 } ] } };
+                context[ ++$contexts ]
+            ]
+        },
+        Module[ { first, data, second },
+            { first, data } = constructWithData[ $settings, $firstMessages ];
+            second = toolLoopMessages[ $settings, data ];
+            <| "Contexts" -> $contexts, "First" -> first, "Second" -> second |>
+        ]
+    ]
+];
+
+numberedContext[ n_ ] := "<notebook>NOTEBOOK-CONTEXT-" <> ToString @ n <> "</notebook>";
+turnContextNoteQ[ messages_ ] := StringContainsQ[ systemContent @ messages, Wolfram`Chatbook`ChatMessages`Private`$turnContextNote ];
+userMessage[ messages_ ] := SelectFirst[ messages, ! FreeQ[ #, "Hello" ] & ];
+
+(* What the request after a tool call has of the notebook context: the number of contexts that were made, which context
+   it shows, whether it has the note, whether the user's message is the same as in the first request, and the images in
+   the user's message and in all messages: *)
+toolLoopContext[ tools_ ] :=
+    With[ { result = cacheOffToolLoop[ <| |>, tools, numberedContext ] },
+        {
+            result[ "Contexts" ],
+            StringCount[ systemContent @ result[ "Second" ], "NOTEBOOK-CONTEXT-" <> # ] & /@ { "1", "2" },
+            turnContextNoteQ @ result[ "Second" ],
+            userMessage @ result[ "Second" ] === userMessage @ result[ "First" ],
+            Count[ userMessage @ result[ "Second" ], _Image, Infinity ],
+            Count[ result[ "Second" ], _Image, Infinity ]
+        }
+    ];
+
+(* The notebook tools edit a hidden snapshot, so the request after a tool call keeps the turn's first notebook context
+   and its image, with a note, instead of making it again from the user's notebook: *)
+VerificationTest[
+    toolLoopContext @ <| "EditInCell" -> True |>,
+    { 1, { 1, 0 }, True, True, 1, 1 },
+    SameTest -> MatchQ,
+    TestID   -> "ToolLoop-KeepsNotebookContext-GH#1916"
+]
+
+(* A chat without the notebook tools makes the context again, as before: *)
+VerificationTest[
+    toolLoopContext @ <| "WolframLanguageEvaluator" -> True |>,
+    { 2, { 0, 1 }, False, True, 1, 1 },
+    SameTest -> MatchQ,
+    TestID   -> "ToolLoop-RemakesNotebookContextWithoutNotebookTools-GH#1916"
+]
+
+(* Without a notebook context, the other added prompts are kept without the note: *)
+VerificationTest[
+    With[
+        {
+            result = cacheOffToolLoop[
+                <| "UserInstructions" -> "Always answer in French." |>,
+                <| "EditInCell" -> True |>,
+                None &
+            ]
+        },
+        {
+            StringContainsQ[ systemContent @ result[ "First" ], "Always answer in French." ],
+            systemContent @ result[ "Second" ] === systemContent @ result[ "First" ]
+        }
+    ],
+    { True, True },
+    SameTest -> MatchQ,
+    TestID   -> "ToolLoop-NoNoteWithoutNotebookContext-GH#1916"
+]
+
 (* :!CodeAnalysis::EndBlock:: *)

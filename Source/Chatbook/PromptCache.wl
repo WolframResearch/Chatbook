@@ -41,6 +41,9 @@ $promptCacheRecords    = <| |>;
    response: *)
 $promptCacheTurnID = None;
 
+(* True while constructToolResponseMessages builds the messages for a tool response: *)
+$toolResponseRequest = False;
+
 $basePromptHintTemplate = StringTemplate[ "\
 <system-hint>
 Here are new instructions based on the current context that should be followed:
@@ -279,7 +282,9 @@ userInputMessageQ // endDefinition;
 constructToolResponseMessages // beginDefinition;
 
 constructToolResponseMessages[ settings_Association, messages_List ] :=
-    Block[ { $promptCacheTurnID = promptCacheID @ settings }, constructMessages[ settings, messages ] ];
+    Block[ { $promptCacheTurnID = promptCacheID @ settings, $toolResponseRequest = True },
+        constructMessages[ settings, messages ]
+    ];
 
 constructToolResponseMessages // endDefinition;
 
