@@ -577,15 +577,19 @@ contentKind // endDefinition;
 (*plainContent*)
 plainContent // beginDefinition;
 
-(* A plain string is the body as it is. One that CellToString could not write that way is a string in <RawBoxes>. *)
-plainContent[ body_String ] :=
-    Replace[
-        StringCases[ body, RegularExpression[ "(?si)\\A" <> $rawBoxesTag <> "\\z" ] :> rawData[ "$1" ] ],
-        {
-            { original[ string_String ] } :> string,
-            { string_String } :> (requireInert @ string; string),
-            _ :> (requireInert @ body; body)
-        }
+(* A plain string is the body as it is, without the markers of a selection. No string is read in it, so the markers are
+   taken out everywhere: CellToString writes a plain string that has the text of a marker in <RawBoxes>, with an escape,
+   as it does any string that it could not write as it is. *)
+plainContent[ marked_String ] :=
+    With[ { body = StringDelete[ marked, $$selectionMarker ] },
+        Replace[
+            StringCases[ body, RegularExpression[ "(?si)\\A" <> $rawBoxesTag <> "\\z" ] :> rawData[ "$1" ] ],
+            {
+                { original[ string_String ] } :> string,
+                { string_String } :> (requireInert @ string; string),
+                _ :> (requireInert @ body; body)
+            }
+        ]
     ];
 
 plainContent // endDefinition;
