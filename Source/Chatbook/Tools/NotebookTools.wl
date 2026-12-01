@@ -1895,7 +1895,8 @@ newCellPlaces // endDefinition;
 
 (* What a WriteCells call does to a snapshot whose cells are given:
      "Writes"   the writes for the front end
-     "Edited"   the ExpressionUUIDs of the cells that read differently afterwards
+     "Edited"   the ExpressionUUIDs of the cells that read differently afterwards, which a later tag may not write
+                (planTag)
      "Written"  those of the cells that the text names or makes, which evaluate evaluates
      "Touched"  the entries of the cells that the writes replace, move or delete, which must not be locked
      "Changed", "Moved", "Deleted"  their ids, for the result
@@ -1985,6 +1986,12 @@ planTag[ record_Association, cells_List, plan_Association, tag_Association, entr
                     plan
                 ];
                 Which[
+                    (* every tag is made from the cell as it was before the call, so a tag that writes a cell that an
+                       earlier tag changed would undo that change (a body that reads as the cell did would be dropped).
+                       A cell that was only moved is as it was, so a later tag can change it. *)
+                    (edited || body || moved[ "Order" ] =!= plan[ "Order" ]) && MemberQ[ plan[ "Edited" ], uuid ],
+                        toolError[ $writtenTwiceText, id ],
+
                     moved[ "Order" ] =!= plan[ "Order" ],
                         <|
                             moved,
@@ -2015,6 +2022,11 @@ planTag[ record_Association, cells_List, plan_Association, tag_Association, entr
     ];
 
 planTag // endDefinition;
+
+$writtenTwiceText = "\
+`1` has more than one tag that writes it. Each tag starts from the cell as it was before the call, so the later one \
+would undo the earlier change. Write one tag for it with all of its changes: content, attributes, and after= or \
+before= to move it. Nothing was written.";
 
 $notSeenText = "\
 `1` has not been shown whole in this chat (only cut, or as a line of an outline or a search), so its content is not \

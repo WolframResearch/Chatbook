@@ -1237,6 +1237,44 @@ VerificationTest[
     TestID   -> "NotebookTools-WriteCells-AllOrNothing"
 ]
 
+(* Every tag is made from the cell as it was before the call, so a tag that writes a cell whose content or attributes
+   an earlier tag of the call changed would undo that (by any spelling of the id), and a body that reads as the cell
+   did would be dropped: the call is refused and nothing is written. A tag that only names the cell can follow, and a
+   cell that a tag only moved can still be changed. *)
+VerificationTest[
+    nbtWithFE[
+        nbt[ "ReadCells" ];
+        {
+            nbtWriteCells[ "<cell id='c2' style='Text'>\nNew intro.\n</cell>\n<cell id='c2' after='c4'/>" ],
+            nbtWriteCells[ "<cell id='c2' style='Text'>\nNew intro.\n</cell>\n<cell id='c2' CellTags='x'/>" ],
+            nbtWriteCells[ "<cell id='c2' CellTags='x'/>\n<cell id='c2' style='Item'/>" ],
+            nbtWriteCells[ "<cell id='c2' CellTags='x'/>\n<cell id='2' style='Item'/>" ],
+            nbtWriteCells[ "<cell id='c2' after='c4' CellTags='x'/>\n<cell id='c2' style='Text'>\nNew intro.\n</cell>" ],
+            nbtWriteCells[ "<cell id='c2' style='Text'>\nNew intro.\n</cell>\n" <> $nbtText2 ],
+            $nbtWrites,
+            Wolfram`Chatbook`Tools`NotebookTools`Private`$snapshots,
+            nbtWriteCells[ "<cell id='c2' style='Text'>\nNew intro.\n</cell>\n<cell id='c2'/>" ],
+            nbtWriteCells[ "<cell id='c2' after='c4'/>\n<cell id='c2' style='Text' CellTags='x'>\nNewer intro.\n</cell>" ],
+            nbtCells[ $nbtCount ][[ 4 ]]
+        }
+    ],
+    {
+        Sequence @@ ConstantArray[
+            "c2 has more than one tag that writes it. Each tag starts from the cell as it was before the call, so the \
+later one would undo the earlier change. Write one tag for it with all of its changes: content, attributes, and \
+after= or before= to move it. Nothing was written.",
+            6
+        ],
+        { },
+        <| |>,
+        "Wrote to s1: changed c2.",
+        "Wrote to s1: changed c2; moved c2.",
+        Cell[ TextData @ { "Newer intro." }, "Text", CellTags -> "x" ]
+    },
+    SameTest -> MatchQ,
+    TestID   -> "NotebookTools-WriteCells-RepeatedID-GH#1902"
+]
+
 (* The content of a generated cell is not written as text, also not that of a new one or of a cell that the tag makes
    one. It can be moved, deleted and given tags. *)
 VerificationTest[
