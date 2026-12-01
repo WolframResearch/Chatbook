@@ -98,6 +98,7 @@ VerificationTest[
     nbtFE[ "Cells", nb_, style_ ] := CellObject[ First @ #, "instance" ] & /@ Select[ nbtList @ nb, MatchQ[ Last @ #, Cell[ __, style, ___ ] ] & ];
     nbtFE[ "Read", nb_, cells_List ] := Lookup[ Association[ Rule @@@ nbtList @ nb ], First /@ cells ];
     nbtFE[ "Locks", nb_, cells_List ] := { FreeQ[ #, Editable -> False ], FreeQ[ #, Deletable -> False ] } & /@ nbtFE[ "Read", nb, cells ];
+    nbtFE[ "NotebookLocks", _ ] := $nbtNotebookLocks;
     nbtFE[ "Write", nb_, writes_List ] := If[ TrueQ @ $nbtWriteFails, $Failed, AppendTo[ $nbtWrites, writes ]; Scan[ nbtWrite[ nb, # ] &, writes ] ];
     nbtFE[ "Close", nb_ ] := (AppendTo[ $nbtClosed, nb ]; KeyDropFrom[ $nbtNotebooks, nb ];);
     nbtFE[ "DiffCells", nb_ ] := Lookup[ $nbtDiffCells, nb, { } ];
@@ -145,6 +146,8 @@ VerificationTest[
             $nbtDiffCells  = <| |>,
             $nbtExcluded   = False,
             $nbtWriteFails = False,
+            (* { Editable, Deletable } of every notebook *)
+            $nbtNotebookLocks = { True, True },
             (* a notebook that the user closed: the front end gives $Failed for its cells *)
             $nbtClosedSource = None
         },
@@ -1396,6 +1399,23 @@ VerificationTest[
     TestID   -> "NotebookTools-WriteCells-LockedCells"
 ]
 
+(* A notebook that is locked (not editable, or not deletable) gets no new cell, also not after one of its cells:
+   nothing of the call is written. *)
+VerificationTest[
+    nbtWithFE @ {
+        Block[ { $nbtNotebookLocks = { False, True } }, nbtWriteCells @ $nbtNew ],
+        Block[ { $nbtNotebookLocks = { True, False } }, nbtWriteCells[ "<cell id='c5' CellTags='t'/>\n<cell style='Text' after='c1'>\nNew text\n</cell>" ] ],
+        { $nbtWrites, Wolfram`Chatbook`Tools`NotebookTools`Private`$snapshots }
+    },
+    {
+        "\"Hamiltonian Mechanics\" is locked: the user or the author of the notebook made it not editable or not deletable, so no cell is added to it. Nothing was written.",
+        "\"Hamiltonian Mechanics\" is locked: the user or the author of the notebook made it not editable or not deletable, so no cell is added to it. Nothing was written.",
+        { { }, <| |> }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "NotebookTools-WriteCells-LockedNotebook-GH#1903"
+]
+
 (* A write that the front end can't apply is an error *)
 VerificationTest[
     nbtWithFE @ Block[ { $nbtWriteFails = True }, nbtWriteCells @ $nbtNew ],
@@ -2367,6 +2387,34 @@ VerificationTest[
     },
     SameTest -> MatchQ,
     TestID   -> "NotebookTools-FrontEnd-LockedAndExcluded"
+]
+
+(* A real notebook that is not editable, or not deletable, gets no new cell, and the snapshot that the call opened is
+   closed again since nothing was written to it *)
+VerificationTest[
+    Module[ { sources, copies = { } },
+        nbtRealFE[ copies,
+            WithCleanup[
+                sources = NotebookPut @ Notebook[ { Cell[ "Locked", "Title" ], Cell[ "Body", "Text" ] }, # -> False ] & /@ { Editable, Deletable };
+                If[ ! AllTrue[ sources, MatchQ[ Cells @ #, { CellObject[ _String, ___ ].. } ] & ],
+                    Missing[ "TestSkipped" ],
+                    Function[ source,
+                        {
+                            nbtWriteCells[ "<cell style='Text' after='c1'>\nNew text\n</cell>", "notebook" -> ToLowerCase @ StringTake[ First @ source, 8 ] ],
+                            Keys @ Wolfram`Chatbook`Tools`NotebookTools`Private`$snapshots
+                        }
+                    ] /@ sources
+                ],
+                NotebookClose /@ Join[ copies, sources ]
+            ]
+        ]
+    ],
+    Missing[ "TestSkipped" ] | {
+        { _String? (StringEndsQ[ "\" is locked: the user or the author of the notebook made it not editable or not deletable, so no cell is added to it. Nothing was written." ]), { } },
+        { _String? (StringEndsQ[ "\" is locked: the user or the author of the notebook made it not editable or not deletable, so no cell is added to it. Nothing was written." ]), { } }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "NotebookTools-FrontEnd-LockedNotebook-GH#1903"
 ]
 
 (* :!CodeAnalysis::EndBlock:: *)

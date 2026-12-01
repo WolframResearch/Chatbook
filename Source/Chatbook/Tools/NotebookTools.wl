@@ -505,6 +505,8 @@ editArgument // endDefinition;
      notebookFrontEnd[ "Read", nb, { cell, ... } ]            their Cell expressions
      notebookFrontEnd[ "Locks", nb, { cell, ... } ]           { Editable, Deletable } of each cell, as the front end
                                                               resolves them
+     notebookFrontEnd[ "NotebookLocks", nb ]                  { Editable, Deletable } of the notebook, as the front end
+                                                              resolves them
      notebookFrontEnd[ "Write", nb, { write, ... } ]          applies the writes in order; $Failed if one can't be applied.
                                                               Cells are named by their ExpressionUUIDs:
                                                                 { "Replace", uuid, Cell[ ... ] }
@@ -541,6 +543,9 @@ notebookFrontEnd[ "Read", _NotebookObject, cells: { __CellObject } ] := Quiet @ 
 
 notebookFrontEnd[ "Locks", _NotebookObject, cells: { __CellObject } ] :=
     Quiet @ Transpose @ { AbsoluteCurrentValue[ cells, Editable ], AbsoluteCurrentValue[ cells, Deletable ] };
+
+notebookFrontEnd[ "NotebookLocks", nb_NotebookObject ] :=
+    Quiet @ { AbsoluteCurrentValue[ nb, Editable ], AbsoluteCurrentValue[ nb, Deletable ] };
 
 notebookFrontEnd[ "Write", nb_NotebookObject, writes_List ] :=
     Quiet @ Catch[ Scan[ frontEndWrite[ nb, # ] &, writes ], $writeTag ];
@@ -1401,6 +1406,22 @@ deletable is not changed, moved or deleted. Nothing was written.",
 requireUnlocked // endDefinition;
 
 
+(* Ends the tool if the notebook is locked: not editable, or not deletable, as the front end resolves the two options.
+   A cell that is added to it would be one that the user can't edit or delete either. *)
+requireNotebookUnlocked // beginDefinition;
+
+requireNotebookUnlocked[ record_Association ] :=
+    If[ MemberQ[ notebookFrontEnd[ "NotebookLocks", record[ "Notebook" ] ], False ],
+        toolError[
+            "`1` is locked: the user or the author of the notebook made it not editable or not deletable, so no cell \
+is added to it. Nothing was written.",
+            quoted @ inlineText @ record[ "Title" ]
+        ]
+    ];
+
+requireNotebookUnlocked // endDefinition;
+
+
 (* Those of the entries that are locked. Some generated cells are not editable by their style (a Message), and none is
    edited by hand: a generated cell is only locked if it is not deletable. *)
 lockedEntries // beginDefinition;
@@ -1838,6 +1859,7 @@ writeCells[ args_Association ] := withSnapshot[ args[ "notebook" ], Function[ re
         evaluate  = booleanArgument[ args[ "evaluate" ], "evaluate" ];
         plan      = writePlan[ record, notebookCells @ record, Replace[ args[ "cells" ], Except[ _String ] :> missingArgument[ "cells" ] ] ];
         requireUnlocked[ record, plan[ "Touched" ] ];
+        If[ plan[ "New" ] =!= <| |>, requireNotebookUnlocked @ record ];
         applyWrites[ record, plan[ "Writes" ], plan[ "Edited" ] ];
         If[ plan[ "Deleted" ] =!= { },
             $snapshots[[ record[ "Name" ], "Deleted" ]] = Join[ $snapshots[ record[ "Name" ], "Deleted" ], plan[ "Deleted" ] ]
