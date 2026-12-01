@@ -921,6 +921,14 @@ VerificationTest[
             ];
             active  = container[ "ActiveToolCall" ];
             pending = NotebookRead @ cell;
+            (* The front end that runs the tests, unlike an interactive one, leaves the pending tool call in place when
+               the part is replaced after the line break that follows it (see writePendingToolCallAsStatic), unless the
+               part has changed since it was written. Setting the tool call's open state to False, which it already is,
+               is enough: *)
+            CurrentValue[
+                ParentCell @ Wolfram`Chatbook`SendChat`Private`findOutputBox[ cell, active[ "BoxID" ] ],
+                { TaggingRules, "Open" }
+            ] = False;
             Wolfram`Chatbook`Common`$toolEvaluationResults[ "abc127" ] = $toolResponse;
             Wolfram`Chatbook`SendChat`Private`appendToolResult[ container, $inPlaceSettings, "4", "abc127" ];
             Wolfram`Chatbook`SendChat`Private`writeFinishedToolCall[ container, $inPlaceSettings ];
