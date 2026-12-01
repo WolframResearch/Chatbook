@@ -403,37 +403,25 @@ VerificationTest[
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
-(*PropagateMessages*)
-
-(* Gives the result of eval and the text of the messages that it prints: *)
-printedMessages // Attributes = { HoldFirst };
-printedMessages[ eval_ ] := Module[ { stream, result },
-    stream = OpenWrite[ ];
-    result = WithCleanup[ Block[ { $Messages = { stream } }, eval ], Close @ stream ];
-    { result, WithCleanup[ Replace[ ReadString @ First @ stream, EndOfFile -> "" ], DeleteFile @ First @ stream ] }
-];
-
-(* By default, messages are printed nowhere (also outside of a front end), but they're not quiet, so VerificationTest
-   sees them (see evaluationData): *)
+(*Not Printed*)
+(* Messages are printed nowhere, but they're not quiet, so VerificationTest sees them (see evaluationData). The former
+   "PropagateMessages" option, which AgentTools gives, is ignored like any unknown option: *)
 VerificationTest[
-    Block[ { $EvaluationEnvironment = "Script" },
-        printedMessages @ WolframLanguageToolEvaluate[ "First[]", Method -> "Session" ]
+    Module[ { stream, file, result },
+        stream = OpenWrite[ ];
+        file   = First @ stream;
+        result = WithCleanup[
+            Block[ { $Messages = { stream } },
+                WolframLanguageToolEvaluate[ "First[]", Method -> "Session", "PropagateMessages" -> True ]
+            ],
+            Close @ stream
+        ];
+        { result, WithCleanup[ ReadString @ file, DeleteFile @ file ] }
     ],
-    { _String? (StringContainsQ[ "First::argt: First called with 0 arguments" ]), "" },
+    { _String? (StringContainsQ[ "First::argt: First called with 0 arguments" ]), EndOfFile },
     { First::argt },
     SameTest -> MatchQ,
-    TestID   -> "PropagateMessages-Default"
-]
-
-VerificationTest[
-    printedMessages @ WolframLanguageToolEvaluate[ "1/0", Method -> "Session", "PropagateMessages" -> True ],
-    {
-        _String? (StringContainsQ[ "Power::infy: Infinite expression 1/0 encountered." ]),
-        _String? (StringContainsQ[ "Power::infy" ])
-    },
-    { Power::infy },
-    SameTest -> MatchQ,
-    TestID   -> "PropagateMessages"
+    TestID   -> "Messages-NotPrinted"
 ]
 
 (* ::**************************************************************************************************************:: *)

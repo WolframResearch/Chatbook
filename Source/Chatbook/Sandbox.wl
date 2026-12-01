@@ -51,7 +51,6 @@ $maxMessageParameterLength = 100;
 $toolOutputPageWidth       = 100;
 $kernelQuit                = False;
 $verifiedResult            = True;
-$propagateMessages         = False;
 $segmentLine               = Missing[ "NotAvailable" ];
 $requestedLine             = Automatic;
 $evaluationCells           = False; (* whether the "Cells" property is requested (see the Cells section) *)
@@ -181,7 +180,6 @@ WolframLanguageToolEvaluate // Options = {
     "MemoryConstraint"      -> Automatic,
     "Method"                -> Automatic,
     "PageWidth"             -> Infinity,
-    "PropagateMessages"     -> False,
     "TimeConstraint"        -> 60
 };
 
@@ -248,7 +246,6 @@ wolframLanguageToolEvaluate[ code_, property_, opts_Association ] := Enclose[
             $disabledHints            = getOption[ "DisabledHints"        , opts ],
             $hintMethod               = getOption[ "HintMethod"           , opts ],
             $includeDefinitions       = getOption[ "IncludeDefinitions"   , opts ],
-            $propagateMessages        = getOption[ "PropagateMessages"    , opts ],
             $readPaths                = getOption[ "AllowedReadPaths"     , opts ],
             $sandboxEvaluationTimeout = getOption[ "TimeConstraint"       , opts ],
             $sandboxMemoryConstraint  = getOption[ "MemoryConstraint"     , opts ],
@@ -326,10 +323,6 @@ getOption[ "Line", line_ ] := throwFailure[ "InvalidOptionValue", "Line", line ]
 getOption[ "IncludeDefinitions", $$unspecified ] := $includeDefinitions;
 getOption[ "IncludeDefinitions", include: True|False ] := include;
 getOption[ "IncludeDefinitions", include_ ] := throwFailure[ "InvalidOptionValue", "IncludeDefinitions", include ];
-
-getOption[ "PropagateMessages", $$unspecified ] := False;
-getOption[ "PropagateMessages", propagate: True|False ] := propagate;
-getOption[ "PropagateMessages", propagate_ ] := throwFailure[ "InvalidOptionValue", "PropagateMessages", propagate ];
 
 getOption[ "AllowedReadPaths"   , paths_ ] := getAllowedPaths[ "AllowedReadPaths"   , paths ];
 getOption[ "AllowedWritePaths"  , paths_ ] := getAllowedPaths[ "AllowedWritePaths"  , paths ];
@@ -2568,8 +2561,8 @@ evaluationData // Attributes = { HoldAllComplete };
 
 (* The code is not evaluated inside Quiet: then every message would reach the message handler as not printed, and only
    that flag shows the messages that kernel code like NIntegrate keeps from being printed without Quiet (GH#1925).
-   Instead, messages are printed nowhere unless they're propagated, as in VerificationTest. Quiet[..., None, All]
-   evaluates the code as if no Quiet was used outside of it.
+   Instead, messages are printed nowhere, as in VerificationTest. $MessageList is blocked too, since General::stop
+   counts the messages in it. Quiet[..., None, All] evaluates the code as if no Quiet was used outside of it.
    Known gap: since the messages are not quiet, an enclosing Check or ConfirmQuiet sees them, and so does an enclosing
    message handler (e.g. that of VerificationTest or of another evaluation), even with a Quiet around the evaluation. *)
 evaluationData[ eval_ ] := Enclose[
@@ -2582,7 +2575,9 @@ evaluationData[ eval_ ] := Enclose[
             { "Message", evaluationMessageHandler[ stopped, outputs ] },
             Internal`HandlerBlock[
                 { "Wolfram.System.Print.Veto", evaluationPrintHandler @ outputs },
-                result = withMessageOutput @ Quiet[ catchEverything @ captureEcho @ eval, None, All ]
+                result = Block[ { $Messages = { }, $MessageList = { } },
+                    Quiet[ catchEverything @ captureEcho @ eval, None, All ]
+                ]
             ]
         ];
         ConfirmAssert[ result =!= $fail, "EvaluationFailure" ];
@@ -2592,20 +2587,6 @@ evaluationData[ eval_ ] := Enclose[
 ];
 
 evaluationData // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsubsection::Closed:: *)
-(*withMessageOutput*)
-withMessageOutput // beginDefinition;
-withMessageOutput // Attributes = { HoldAllComplete };
-
-(* Propagated messages are printed and added to $MessageList, as if they were issued outside of the evaluation: *)
-withMessageOutput[ eval_ ] /; TrueQ @ $propagateMessages := eval;
-
-(* $MessageList is also blocked, since General::stop counts the messages in it: *)
-withMessageOutput[ eval_ ] := Block[ { $Messages = { }, $MessageList = { } }, eval ];
-
-withMessageOutput // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
@@ -3251,8 +3232,8 @@ cloudEvaluatorRequestFailure // endDefinition;
    - Echo, EchoLabel, EchoFunction, EchoTiming and EchoEvaluation make the cells that they CellPrint with a front end.
    - A message that is printed makes a Message cell, with the box of Internal`MessageTemplate (what
      Internal`MessageMenuFormatter gives in a notebook) and the arguments formatted as by default. Session evaluations
-     print messages nowhere unless they're propagated, so there the message handler of evaluationData makes them, for
-     the messages that it keeps for the text. Otherwise the kernel says which messages are printed, but it also says
+     print messages nowhere, so there the message handler of evaluationData makes them, for the messages that it keeps
+     for the text. Otherwise the kernel says which messages are printed, but it also says
      that for the messages after a General::stop, so those are dropped here.
    - A result that is not Null, and not suppressed with a semicolon, makes an Output cell, whose size is limited by
      OutputSizeLimit`PrePrint. A result in a text form (InputForm, TeXForm, ...) makes a text cell. What formatting the
