@@ -505,6 +505,8 @@ editArgument // endDefinition;
      notebookFrontEnd[ "Read", nb, { cell, ... } ]            their Cell expressions
      notebookFrontEnd[ "Locks", nb, { cell, ... } ]           { Editable, Deletable } of each cell, as the front end
                                                               resolves them
+     notebookFrontEnd[ "NotebookLocks", nb ]                  { Editable, Deletable } of the notebook, as the front end
+                                                              resolves them
      notebookFrontEnd[ "Write", nb, { write, ... } ]          applies the writes in order; $Failed if one can't be applied.
                                                               Cells are named by their ExpressionUUIDs:
                                                                 { "Replace", uuid, Cell[ ... ] }
@@ -541,6 +543,9 @@ notebookFrontEnd[ "Read", _NotebookObject, cells: { __CellObject } ] := Quiet @ 
 
 notebookFrontEnd[ "Locks", _NotebookObject, cells: { __CellObject } ] :=
     Quiet @ Transpose @ { AbsoluteCurrentValue[ cells, Editable ], AbsoluteCurrentValue[ cells, Deletable ] };
+
+notebookFrontEnd[ "NotebookLocks", nb_NotebookObject ] :=
+    Quiet @ { AbsoluteCurrentValue[ nb, Editable ], AbsoluteCurrentValue[ nb, Deletable ] };
 
 notebookFrontEnd[ "Write", nb_NotebookObject, writes_List ] :=
     Quiet @ Catch[ Scan[ frontEndWrite[ nb, # ] &, writes ], $writeTag ];
@@ -655,10 +660,13 @@ notebookDiffFunction // endDefinition;
 (* ::Subsection::Closed:: *)
 (*Notebook ids*)
 
-(* The id of a notebook: the start of its UUID. Known edge case: notebooks with the same id (a notebook file that is
-   open twice) can only be opened by their titles or files. *)
+(* The id of a notebook: the start of the UUID of its window, the second element of its NotebookObject, which no other
+   window has. The first element is the ExpressionUUID that the file has, and copies of a file share it (so do the
+   notebooks that Export writes in one session). Known edge cases: the id changes when the notebook is closed and opened
+   again, reverted, or the front end restarts (Save As keeps it), so an id from an earlier turn can name nothing; and
+   the first UUID of the NotebookObject that the notebook context shows does not name the notebook. *)
 notebookID // beginDefinition;
-notebookID[ NotebookObject[ uuid_String, ___ ] ] := ToLowerCase @ StringTake[ uuid, UpTo @ $idLength ];
+notebookID[ NotebookObject[ _String, uuid_String, ___ ] ] := ToLowerCase @ StringTake[ uuid, UpTo @ $idLength ];
 notebookID[ nbo_NotebookObject ] := IntegerString[ Hash @ nbo, 16 ];
 notebookID // endDefinition;
 
@@ -745,8 +753,8 @@ userNotebook // endDefinition;
 
 (* What a snapshot is made of: <| "Source" -> a listed NotebookObject, a .nb file or None, "SourceID", "Title" |>, or
    None if nothing has the name (a clean one, see resolveNotebook). A listed notebook is named by its id (or a start of
-   it, or its whole UUID), else by its window title, else by its file. Only a name that is none of these is looked
-   for on the disk. *)
+   it, or the whole UUID of its window, see notebookID), else by its window title, else by its file. Only a name that
+   is none of these is looked for on the disk. *)
 openSource // beginDefinition;
 
 openSource[ _Missing ] := <| "Source" -> None, "SourceID" -> None, "Title" -> "Untitled" |>;
@@ -853,7 +861,8 @@ inlineText // endDefinition;
      "Edits"     None, or once a snapshot is edited the ExpressionUUIDs of the cells that a call changed (the other
                  cells of the source are compared as the source has them, see comparedNotebook)
      "Deleted"   the ids of the cells that WriteCells calls deleted from a snapshot
-     "Chat"      the ConversationUUID of the chat that made it, or None *)
+     "Chat"      the ConversationUUID of the chat that made it, or None
+     "Fresh"     True only in the copy that withSnapshot gives to the call that made the snapshot (see notebookName) *)
 notebookRecord // beginDefinition;
 
 notebookRecord[ name_String, nbo_NotebookObject, source_Association ] := <|
@@ -871,8 +880,22 @@ notebookRecord // endDefinition;
 
 (* What a result or an error calls the notebook of a record: its name and its title *)
 notebookLabel // beginDefinition;
-notebookLabel[ record_Association ] := record[ "Name" ] <> " (" <> quoted @ inlineText @ record[ "Title" ] <> ")";
+notebookLabel[ record_Association ] := notebookName @ record <> " (" <> quoted @ inlineText @ record[ "Title" ] <> ")";
 notebookLabel // endDefinition;
+
+
+(* The name of the notebook of a record that the model can give as notebook: its "Name". The call that made a snapshot
+   only reports its handle if it writes something, and else closes the snapshot (withSnapshot), so its errors name
+   the source: the id of the open notebook, or the file in quotes, not shortened *)
+notebookName // beginDefinition;
+
+notebookName[ record_Association ] := Which[
+    ! TrueQ @ record[ "Fresh" ], record[ "Name" ],
+    StringQ @ record[ "SourceID" ], record[ "SourceID" ],
+    True, "\"" <> record[ "Source" ] <> "\""
+];
+
+notebookName // endDefinition;
 
 
 snapshotLabels // beginDefinition;
@@ -889,8 +912,9 @@ snapshotLabels // endDefinition;
    stale snapshot of the same notebook, and one of another chat when too many are open.
    A snapshot of an open notebook is only kept while it has edits (withSnapshot), so nothing is read from a snapshot
    that could as well be read from the notebook.
-   Known limitation: a snapshot whose edits could not be shown (showEdits) is read and edited again in later turns of
-   the chat as it is, also when the user changed the notebook since. *)
+   Known limitation: a snapshot whose edits could not be shown (showEdits, other than one of a file that is gone) is
+   read and edited again in later turns of the chat as it is, also when the user changed the notebook since, and is the
+   target of calls without notebook if it is the chat's only snapshot. *)
 chatSnapshots // beginDefinition;
 chatSnapshots[ ] := With[ { chat = currentChat[ ] }, Select[ $snapshots, #[ "Chat" ] === chat & ] ];
 chatSnapshots // endDefinition;
@@ -1066,7 +1090,8 @@ withRecord // endDefinition;
    that it edits. That is the chat's snapshot of the notebook if it has one. Else a snapshot is made now, so that it
    is the notebook as the user has it at the first edit, and the result says that it was opened. If the call then
    edits nothing (it fails, or it changes nothing), the snapshot is closed again and its handle is free: the next
-   edit starts from the notebook as it is then.
+   edit starts from the notebook as it is then. So the record that this call gets has "Fresh", and its errors name the
+   source and not the handle (notebookName).
    A failed edit costs a snapshot this way. Converting the text before the snapshot is made would avoid that. *)
 withSnapshot // beginDefinition;
 
@@ -1080,7 +1105,7 @@ withSnapshot[ spec_, function_ ] := With[ { target = resolveNotebook[ spec, True
         With[ { opened = newSnapshot @ target },
             With[ { handle = opened[ "Name" ] },
                 WithCleanup[
-                    With[ { text = withRecord[ opened, function ] },
+                    With[ { text = withRecord[ Append[ opened, "Fresh" -> True ], function ] },
                         If[ $snapshots[ handle, "Edits" ] === None, text, $openedText[ notebookLabel @ opened ] <> text ]
                     ],
                     If[ $snapshots[ handle, "Edits" ] === None, closeSnapshot @ handle; $snapshotCount-- ]
@@ -1234,13 +1259,18 @@ cellPosition[ record_Association, cells_List, spec_String ] := With[
         id,
         If[ MemberQ[ record[ "Deleted" ], id ],
             toolError[ $deletedCellText, id, record[ "Name" ] ],
-            toolError[ "`1` has no cell `2`. GetOutline gives the ids of its cells.", record[ "Name" ], quoted @ spec ]
+            toolError[ $unknownCellText, notebookLabel @ record, quoted @ spec, notebookName @ record ]
         ],
         { 1 }
     ]
 ];
 
 cellPosition // endDefinition;
+
+(* Ids of an earlier turn can be stale (docs/notebook-tools.md, Known Gaps) *)
+$unknownCellText = "\
+`1` has no cell `2`. Cell ids can change between turns, for example when the user accepts or rejects edits: \
+GetOutline with notebook `3` gives the current ids.";
 
 $deletedCellText = "\
 `1` is not in `2` any more: an earlier call of this chat deleted it, with its content. If the cell is still needed, \
@@ -1399,6 +1429,22 @@ deletable is not changed, moved or deleted. Nothing was written.",
 ];
 
 requireUnlocked // endDefinition;
+
+
+(* Ends the tool if the notebook is locked: not editable, or not deletable, as the front end resolves the two options.
+   A cell that is added to it would be one that the user can't edit or delete either. *)
+requireNotebookUnlocked // beginDefinition;
+
+requireNotebookUnlocked[ record_Association ] :=
+    If[ MemberQ[ notebookFrontEnd[ "NotebookLocks", record[ "Notebook" ] ], False ],
+        toolError[
+            "`1` is locked: the user or the author of the notebook made it not editable or not deletable, so no cell \
+is added to it. Nothing was written.",
+            quoted @ inlineText @ record[ "Title" ]
+        ]
+    ];
+
+requireNotebookUnlocked // endDefinition;
 
 
 (* Those of the entries that are locked. Some generated cells are not editable by their style (a Message), and none is
@@ -1616,25 +1662,33 @@ readCells // endDefinition;
 searchNotebook // beginDefinition;
 
 searchNotebook[ args_Association ] := withNotebook[ args[ "notebook" ], Function[ record,
-    Module[ { query, pattern, styles, limit, entries, matches },
-        query   = Replace[ args[ "query" ], Except[ _String ] :> missingArgument[ "query" ] ];
-        pattern = If[ booleanArgument[ args[ "regex" ], "regex" ], regexPattern @ query, query ];
-        styles  = Replace[ args[ "styles" ], s: Except[ _Missing ] :> ToLowerCase @ listArgument[ s, "," | ";" ] ];
-        limit   = Min[ countArgument[ args[ "limit" ], "limit", $searchLimit ], $maxSearchLimit ];
-        entries = readEntries[ record, cellsArgument[ record, notebookCells @ record, args[ "cells" ] ], Infinity ];
+    Module[ { query, pattern, styles, limit, cells, entries, excluded, matches, incomplete, notes },
+        query    = Replace[ args[ "query" ], Except[ _String ] :> missingArgument[ "query" ] ];
+        pattern  = If[ booleanArgument[ args[ "regex" ], "regex" ], regexPattern @ query, query ];
+        styles   = Replace[ args[ "styles" ], s: Except[ _Missing ] :> ToLowerCase @ listArgument[ s, "," | ";" ] ];
+        limit    = Min[ countArgument[ args[ "limit" ], "limit", $searchLimit ], $maxSearchLimit ];
+        cells    = cellsArgument[ record, notebookCells @ record, args[ "cells" ] ];
+        entries  = readEntries[ record, cells, Infinity ];
+        (* with styles, this also counts excluded cells of other styles *)
+        excluded = Length @ cells - Length @ entries;
         If[ ListQ @ styles, entries = Select[ entries, IntersectingQ[ styles, ToLowerCase @ cellStyles @ #[ "Cell" ] ] & ] ];
-        matches = TimeConstrained[ Catenate[ cellMatches[ #, pattern ] & /@ entries ], $searchTimeLimit, $TimedOut ];
+        { matches, incomplete } = Reap[
+            TimeConstrained[ Catenate[ cellMatches[ #, pattern ] & /@ entries ], $searchTimeLimit, $TimedOut ],
+            $incompleteSearch
+        ];
+        notes = StringJoin[ "\n" <> # & /@ Flatten @ { incompleteNote @ Flatten @ incomplete, excludedNote @ excluded } ];
         Which[
             matches === $TimedOut,
                 toolError[ "The search took longer than `1` seconds. Use a simpler regular expression.", $searchTimeLimit ],
             matches === { },
-                "No matches for " <> quoted @ query <> " in " <> notebookLabel @ record <> ".",
+                "No matches for " <> quoted @ query <> " in " <> notebookLabel @ record <> "." <> notes,
             True,
                 StringJoin[
                     ToString @ Length @ matches, If[ Length @ matches === 1, " match", " matches" ], " for ", quoted @ query,
                     " in ", notebookLabel @ record, " (id (style) line:column: the line):\n",
                     StringRiffle[ Take[ matches, UpTo @ limit ], "\n" ],
-                    If[ Length @ matches > limit, "\n" <> moreMatchesNote[ Drop[ matches, limit ], limit ], "" ]
+                    If[ Length @ matches > limit, "\n" <> moreMatchesNote[ Drop[ matches, limit ], limit ], "" ],
+                    notes
                 ]
         ]
     ]
@@ -1659,6 +1713,16 @@ moreMatchesNote[ matches: { __String }, limit_Integer ] := With[
 moreMatchesNote // endDefinition;
 
 
+(* The note on the cells where the regular expression engine gave up (cellMatches): a match there may be missed *)
+incompleteNote // beginDefinition;
+incompleteNote[ { } ] := { };
+incompleteNote[ ids: { __String } ] := StringJoin[
+    "[The regular expression is too complex to search all of ", StringRiffle[ Take[ ids, UpTo @ $maxPlaces ], ", " ],
+    If[ Length @ ids > $maxPlaces, ", ...", "" ], ", so a match there may be missed. Use a simpler regular expression.]"
+];
+incompleteNote // endDefinition;
+
+
 regexPattern // beginDefinition;
 
 regexPattern[ query_String ] := With[ { pattern = RegularExpression @ query },
@@ -1672,12 +1736,22 @@ regexPattern // endDefinition;
 
 
 (* The matches of the pattern in the body of a cell, each as "id (style) line:column: the line of the match" (a long
-   line is shortened around the match) *)
+   line is shortened around the match). A regular expression that backtracks too much makes the engine give up at
+   some place of the body (RegularExpression::maxrec): the matches before that place are kept (so the assignment is
+   inside Check, which then gives its second argument), and the id of the cell is sown for incompleteNote. *)
 cellMatches // beginDefinition;
 
-cellMatches[ entry_Association, pattern_ ] := Module[ { body, lines },
+cellMatches[ entry_Association, pattern_ ] := Module[ { body, lines, positions },
     body  = entry[ "Body" ];
     lines = lineStarts @ body;
+    Quiet[
+        Check[
+            positions = StringPosition[ body, pattern, Overlaps -> False ],
+            Sow[ entry[ "ID" ], $incompleteSearch ],
+            RegularExpression::maxrec
+        ],
+        RegularExpression::maxrec
+    ];
     Function[ { start, end },
         Module[ { line, lineStart, lineEnd, from, to },
             line      = LengthWhile[ lines, LessEqualThan @ start ];
@@ -1693,7 +1767,7 @@ cellMatches[ entry_Association, pattern_ ] := Module[ { body, lines },
                 If[ from > lineStart, "\[Ellipsis]", "" ], StringTake[ body, { from, to } ], If[ to < lineEnd, "\[Ellipsis]", "" ]
             ]
         ]
-    ] @@@ StringPosition[ body, pattern, Overlaps -> False ]
+    ] @@@ positions
 ];
 
 cellMatches // endDefinition;
@@ -1838,6 +1912,7 @@ writeCells[ args_Association ] := withSnapshot[ args[ "notebook" ], Function[ re
         evaluate  = booleanArgument[ args[ "evaluate" ], "evaluate" ];
         plan      = writePlan[ record, notebookCells @ record, Replace[ args[ "cells" ], Except[ _String ] :> missingArgument[ "cells" ] ] ];
         requireUnlocked[ record, plan[ "Touched" ] ];
+        If[ plan[ "New" ] =!= <| |>, requireNotebookUnlocked @ record ];
         applyWrites[ record, plan[ "Writes" ], plan[ "Edited" ] ];
         If[ plan[ "Deleted" ] =!= { },
             $snapshots[[ record[ "Name" ], "Deleted" ]] = Join[ $snapshots[ record[ "Name" ], "Deleted" ], plan[ "Deleted" ] ]
@@ -1895,7 +1970,8 @@ newCellPlaces // endDefinition;
 
 (* What a WriteCells call does to a snapshot whose cells are given:
      "Writes"   the writes for the front end
-     "Edited"   the ExpressionUUIDs of the cells that read differently afterwards
+     "Edited"   the ExpressionUUIDs of the cells that read differently afterwards, which a later tag may not write
+                (planTag)
      "Written"  those of the cells that the text names or makes, which evaluate evaluates
      "Touched"  the entries of the cells that the writes replace, move or delete, which must not be locked
      "Changed", "Moved", "Deleted"  their ids, for the result
@@ -1985,6 +2061,12 @@ planTag[ record_Association, cells_List, plan_Association, tag_Association, entr
                     plan
                 ];
                 Which[
+                    (* every tag is made from the cell as it was before the call, so a tag that writes a cell that an
+                       earlier tag changed would undo that change (a body that reads as the cell did would be dropped).
+                       A cell that was only moved is as it was, so a later tag can change it. *)
+                    (edited || body || moved[ "Order" ] =!= plan[ "Order" ]) && MemberQ[ plan[ "Edited" ], uuid ],
+                        toolError[ $writtenTwiceText, id ],
+
                     moved[ "Order" ] =!= plan[ "Order" ],
                         <|
                             moved,
@@ -2015,6 +2097,11 @@ planTag[ record_Association, cells_List, plan_Association, tag_Association, entr
     ];
 
 planTag // endDefinition;
+
+$writtenTwiceText = "\
+`1` has more than one tag that writes it. Each tag starts from the cell as it was before the call, so the later one \
+would undo the earlier change. Write one tag for it with all of its changes: content, attributes, and after= or \
+before= to move it. Nothing was written.";
 
 $notSeenText = "\
 `1` has not been shown whole in this chat (only cut, or as a line of an outline or a search), so its content is not \
@@ -2461,8 +2548,11 @@ showChatEdits // endDefinition;
    the edits to the notebook, and the cells that then show a change are what the user accepts or rejects.
    - A notebook that the user closed, or excluded from chats, since the snapshot was made is not shown: the snapshot
      is closed, and its edits are discarded. (The comparison of a closed notebook would fail at every later turn.)
-   - If the comparison can't be shown, a message says so, and the snapshot stays open. Known edge case: later turns of
-     the chat then read and edit it, and try to show it again at their end. *)
+   - So is a source file that is no longer found (deleted, moved or renamed), and a message says so. Known edge case:
+     a file on a share that can't be reached at the end of the turn is taken for gone, and its edits are discarded.
+   - If the comparison can't be shown otherwise, a message says so, and the snapshot stays open. Known edge case: later
+     turns of the chat then read and edit it (calls without notebook go to it if it is the chat's only snapshot), and
+     try to show it again at their end, which repeats the message. *)
 showEdits // beginDefinition;
 
 showEdits[ handle_String ] := Module[ { record, source, result },
@@ -2476,6 +2566,10 @@ showEdits[ handle_String ] := Module[ { record, source, result },
                 _ -> False
             }
         ],
+        Return[ closeSnapshot @ handle, Module ]
+    ];
+    If[ StringQ @ source && ! FileExistsQ @ source,
+        messagePrint[ "ShowEditsFailed", inlineText @ record[ "Title" ], "the file " <> source <> " was not found, so they were discarded." ];
         Return[ closeSnapshot @ handle, Module ]
     ];
     (* A new notebook is shown whole, and so is a snapshot of which the changed cells alone do not do: *)

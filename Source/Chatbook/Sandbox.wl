@@ -52,7 +52,6 @@ $maxMessageParameterLength = 100;
 $toolOutputPageWidth       = 100;
 $kernelQuit                = False;
 $verifiedResult            = True;
-$propagateMessages         = False;
 $segmentLine               = Missing[ "NotAvailable" ];
 $requestedLine             = Automatic;
 $evaluationCells           = False; (* whether the "Cells" property is requested (see the Cells section) *)
@@ -182,7 +181,6 @@ WolframLanguageToolEvaluate // Options = {
     "MemoryConstraint"      -> Automatic,
     "Method"                -> Automatic,
     "PageWidth"             -> Infinity,
-    "PropagateMessages"     -> False,
     "TimeConstraint"        -> 60
 };
 
@@ -249,7 +247,6 @@ wolframLanguageToolEvaluate[ code_, property_, opts_Association ] := Enclose[
             $disabledHints            = getOption[ "DisabledHints"        , opts ],
             $hintMethod               = getOption[ "HintMethod"           , opts ],
             $includeDefinitions       = getOption[ "IncludeDefinitions"   , opts ],
-            $propagateMessages        = getOption[ "PropagateMessages"    , opts ],
             $readPaths                = getOption[ "AllowedReadPaths"     , opts ],
             $sandboxEvaluationTimeout = getOption[ "TimeConstraint"       , opts ],
             $sandboxMemoryConstraint  = getOption[ "MemoryConstraint"     , opts ],
@@ -327,10 +324,6 @@ getOption[ "Line", line_ ] := throwFailure[ "InvalidOptionValue", "Line", line ]
 getOption[ "IncludeDefinitions", $$unspecified ] := $includeDefinitions;
 getOption[ "IncludeDefinitions", include: True|False ] := include;
 getOption[ "IncludeDefinitions", include_ ] := throwFailure[ "InvalidOptionValue", "IncludeDefinitions", include ];
-
-getOption[ "PropagateMessages", $$unspecified ] := $EvaluationEnvironment =!= "Session";
-getOption[ "PropagateMessages", propagate: True|False ] := propagate;
-getOption[ "PropagateMessages", propagate_ ] := throwFailure[ "InvalidOptionValue", "PropagateMessages", propagate ];
 
 getOption[ "AllowedReadPaths"   , paths_ ] := getAllowedPaths[ "AllowedReadPaths"   , paths ];
 getOption[ "AllowedWritePaths"  , paths_ ] := getAllowedPaths[ "AllowedWritePaths"  , paths ];
@@ -2567,18 +2560,27 @@ sandboxStringNormalize // endDefinition;
 evaluationData // beginDefinition;
 evaluationData // Attributes = { HoldAllComplete };
 
+(* The code is not evaluated inside a Quiet that quiets its messages: then every message would reach the message handler
+   as not printed, and only that flag shows the messages that kernel code like NIntegrate keeps from being printed
+   without Quiet (GH#1925). Instead, messages are printed nowhere, as in VerificationTest. $MessageList is blocked too,
+   since General::stop counts the messages in it. Quiet[..., None, All] evaluates the code as if no Quiet was used
+   outside of it.
+   Known gaps: since the messages are not quiet, an enclosing Check or ConfirmQuiet sees them, and so does an enclosing
+   message handler (e.g. that of VerificationTest or of another evaluation), even with a Quiet around the evaluation.
+   The code sees $Messages as {}. *)
 evaluationData[ eval_ ] := Enclose[
-    Module[ { outputs, result, stopped, quiet, $fail },
+    Module[ { outputs, result, stopped, $fail },
         $suppressMessageCollection = False;
         outputs = Internal`Bag[ ];
         result = $fail;
         stopped = <| |>;
-        quiet = If[ TrueQ @ $propagateMessages, # &, Quiet ];
         Internal`HandlerBlock[
             { "Message", evaluationMessageHandler[ stopped, outputs ] },
             Internal`HandlerBlock[
                 { "Wolfram.System.Print.Veto", evaluationPrintHandler @ outputs },
-                result = quiet @ Quiet[ catchEverything @ captureEcho @ eval, $stackTag::begin ]
+                result = Block[ { $Messages = { }, $MessageList = { } },
+                    Quiet[ catchEverything @ captureEcho @ eval, None, All ]
+                ]
             ]
         ];
         ConfirmAssert[ result =!= $fail, "EvaluationFailure" ];
@@ -2627,27 +2629,14 @@ evaluationMessageHandler0 // Attributes = { HoldFirst };
 (* Message is not from LLM code or we've collected too many, so we don't want to insert it into the tool response: *)
 evaluationMessageHandler0[ _, _, _ ] /; $suppressMessageCollection := Null;
 
-(* When we're propagating messages, the boolean tells us if we should keep the message or not: *)
-evaluationMessageHandler0[ stopped_, outputs_, Hold[ message_, False ] ] /; $propagateMessages := Null;
+(* Message is not printed (it's quiet or off), so do nothing: *)
+evaluationMessageHandler0[ _, _, Hold[ _, False ] ] := Null;
 
-(* Messages that are so frequent we don't want to waste time analyzing them: *)
+(* Messages that are so frequent we don't want to collect them: *)
 evaluationMessageHandler0[ _, _, Hold[ Message[ $CharacterEncoding::utf8 | General::newsym, ___ ], _ ] ] := Null;
 
-(* Message already triggered a General::stop, so do nothing: *)
+(* Message already triggered a General::stop, so do nothing (the kernel still says that it's printed): *)
 evaluationMessageHandler0[ stopped_, outputs_, Hold[ Message[ mn_, ___ ], _ ] ] /; stopped @ HoldComplete @ mn := Null;
-
-(* Message is locally quiet, so do nothing: *)
-evaluationMessageHandler0[ _, _, Hold[ message_? messageQuietedQ, _ ] ] := Null;
-
-(* Message has triggered a `General::stop`, but it's locally quiet, so mark it and otherwise do nothing: *)
-evaluationMessageHandler0[
-    stopped_,
-    _,
-    Hold[ Message[ General::stop, (HoldForm|HoldCompleteForm)[ msg_? messageQuietedQ ] ], _ ]
-] := (
-    stopped[ HoldComplete @ msg ] = True;
-    Null
-);
 
 (* Already collected the max number of messages, and no cells are made, so do nothing: *)
 evaluationMessageHandler0[ _, outputs_Internal`Bag, _ ] /;
@@ -2663,17 +2652,6 @@ evaluationMessageHandler0[ stopped_, outputs_, msg: Hold[ message_, _ ] ] :=
         (* If message is General::stop, tag the message in its argument as stopped so it won't be collected again: *)
         checkMessageStop[ stopped, message ];
         If[ MatchQ[ $segmentCells, _Internal`Bag ], $addSegmentCell[ $messageCell, msg, TrueQ @ $plainEvaluationCells ] ];
-        (* The handler of addMessageHandler only notes printed messages, which Session evaluations don't have, since
-           they run inside Quiet. $segmentNaturalLanguage is only None while a segment is evaluated: *)
-        If[ $segmentNaturalLanguage === None,
-            $segmentNaturalLanguage = FirstCase[
-                msg,
-                nlSymbol: $$naturalLanguageSymbol :> SymbolName @ Unevaluated @ nlSymbol,
-                None,
-                Infinity,
-                Heads -> True
-            ]
-        ];
         (* Create message text and save it: *)
         If[ Internal`BagLength @ outputs <= $maxSandboxMessages,
             Internal`StuffBag[ outputs, makeMessageText @ message ]
@@ -2802,84 +2780,6 @@ undefinedMessageText[ label_String, args_List ] := Enclose[
 ];
 
 undefinedMessageText // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsubsection::Closed:: *)
-(*messageQuietedQ*)
-messageQuietedQ // beginDefinition;
-messageQuietedQ // Attributes = { HoldAllComplete };
-
-messageQuietedQ[ Message[ msg_, ___ ] ] :=
-    messageQuietedQ @ msg;
-
-messageQuietedQ[ msg: MessageName[ _Symbol, tag___ ] ] :=
-    With[ { msgEval = msg },
-        TrueQ @ Or[
-            MatchQ[ msgEval, _$Off ],
-            inheritingOffQ[ msgEval, tag ],
-            messageQuietedQ0 @ msg
-        ]
-    ];
-
-messageQuietedQ // endDefinition;
-
-
-messageQuietedQ0 // beginDefinition;
-messageQuietedQ0 // Attributes = { HoldAllComplete };
-
-messageQuietedQ0[ msg: MessageName[ _Symbol, tag___ ] ] :=
-    Module[ { stack, msgOrGeneral, msgPatt },
-
-        stack        = localStack @ Lookup[ Internal`QuietStatus[ ], Stack ];
-        msgOrGeneral = generalMessagePattern @ msg;
-        msgPatt      = All | { ___, msgOrGeneral, ___ };
-
-        TrueQ @ And[
-            (* check if msg is not quiet via third arg of Quiet: *)
-            FreeQ[ stack, { _, _, msgPatt }, 2 ],
-            (* check if msg is not quieted via second arg of Quiet: *)
-            ! FreeQ[ stack, { _, msgPatt, _ }, 2 ]
-        ]
-    ];
-
-messageQuietedQ0 // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsubsection::Closed:: *)
-(*inheritingOffQ*)
-inheritingOffQ // beginDefinition;
-inheritingOffQ[ _String, ___ ] := False;
-inheritingOffQ[ msg_, tag_ ] := MatchQ[ MessageName[ General, tag ], _$Off ];
-inheritingOffQ // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsubsection::Closed:: *)
-(*localStack*)
-localStack // beginDefinition;
-
-localStack[ (HoldForm|HoldCompleteForm) @ { ___, { ___, { $stackTag::begin }, ___ }, stack___ } ] :=
-    localStack @ HoldCompleteForm @ { stack };
-
-localStack[ (HoldForm|HoldCompleteForm) @ { stack___, { ___, { $stackTag::end }, ___ }, ___ } ] :=
-    localStack @ HoldCompleteForm @ { stack };
-
-localStack[ stack_ ] := stack;
-
-localStack // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsubsection::Closed:: *)
-(*generalMessagePattern*)
-generalMessagePattern // beginDefinition;
-generalMessagePattern // Attributes = { HoldAllComplete };
-
-generalMessagePattern[ msg: MessageName[ _Symbol, tag___ ] ] :=
-    If[ StringQ @ msg,
-        HoldPattern @ msg,
-        HoldPattern[ msg | MessageName[ General, tag ] ]
-    ];
-
-generalMessagePattern // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
@@ -3335,9 +3235,9 @@ cloudEvaluatorRequestFailure // endDefinition;
    - Echo, EchoLabel, EchoFunction, EchoTiming and EchoEvaluation make the cells that they CellPrint with a front end.
    - A message that is printed makes a Message cell, with the box of Internal`MessageTemplate (what
      Internal`MessageMenuFormatter gives in a notebook) and the arguments formatted as by default. Session evaluations
-     run the code inside Quiet, so there the message handler of evaluationData makes them, for the messages that it
-     keeps for the text. Otherwise the kernel says which messages are printed, but it also says that for the messages
-     after a General::stop, so those are dropped here.
+     print messages nowhere, so there the message handler of evaluationData makes them, for the messages that it keeps
+     for the text. Otherwise the kernel says which messages are printed, but it also says that for the messages after a
+     General::stop, so those are dropped here.
    - A result that is not Null, and not suppressed with a semicolon, makes an Output cell, whose size is limited by
      OutputSizeLimit`PrePrint. A result in a text form (InputForm, TeXForm, ...) makes a text cell. What formatting the
      output prints or the messages that it gives make cells too, and it has the time and memory limits of the input.
@@ -3909,22 +3809,38 @@ addMessageHandler // beginDefinition;
    "NaturalLanguage" hint (see addSandboxHints): *)
 (* The symbols are not evaluated: evaluating Entity in a kernel that has not used it yet loads EntityFramework, which
    fails with messages if that happens in a message handler. *)
+(* Only the first printed messages are searched, since searching a large message is slow. A General::stop and the
+   messages that it stops are not searched or counted: the kernel says that they're printed, but they're not shown. *)
 addMessageHandler[ HoldComplete[ eval_ ] ] :=
-    With[ { nlSym = $$naturalLanguageSymbol },
-        HoldComplete @ Module[ { $issueNLMessage = False, $nlMessageType },
+    With[ { nlSym = $$naturalLanguageSymbol, max = $maxSandboxMessages },
+        HoldComplete @ Module[ { $issueNLMessage = False, $nlMessageType, $nlMessageCount = 0, $nlStopped = <| |> },
             WithCleanup[
                 Internal`HandlerBlock[
                     {
                         "Message",
                         Function[
-                            If[ #[[ 2 ]] && ! FreeQ[ #, nlSym ],
-                                $issueNLMessage = True;
-                                $nlMessageType  = FirstCase[
+                            If[ #[[ 2 ]] && ! $issueNLMessage,
+                                Replace[
                                     #,
-                                    nlSymbol: nlSym :> SymbolName @ Unevaluated @ nlSymbol,
-                                    None,
-                                    Infinity,
-                                    Heads -> True
+                                    {
+                                        HoldPattern @ Hold[
+                                            Message[ General::stop, (HoldForm|HoldCompleteForm)[ name_ ] ],
+                                            _
+                                        ] :> ($nlStopped[ HoldComplete @ name ] = True),
+                                        HoldPattern @ Hold[ Message[ name_, ___ ], _ ] /;
+                                            TrueQ @ $nlStopped @ HoldComplete @ name :>
+                                                Null,
+                                        message_ /; $nlMessageCount++ < max && ! FreeQ[ message, nlSym ] :> (
+                                            $issueNLMessage = True;
+                                            $nlMessageType  = FirstCase[
+                                                message,
+                                                nlSymbol: nlSym :> SymbolName @ Unevaluated @ nlSymbol,
+                                                None,
+                                                Infinity,
+                                                Heads -> True
+                                            ]
+                                        )
+                                    }
                                 ]
                             ]
                         ]
