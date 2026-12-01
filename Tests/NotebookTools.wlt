@@ -34,7 +34,7 @@ VerificationTest[
     (* CI runs every test file in one kernel and one context: these helpers are only defined here *)
     ClearAll[
         nbt, nbtFE, nbtList, nbtWrite, nbtWithFE, nbtCells, nbtStyles, nbtChat, nbtEvaluator, nbtRespond, nbtEdit,
-        nbtWriteCells, nbtEditCell, nbtShow, nbtRealFE, nbtShowsDiffQ
+        nbtWriteCells, nbtEditCell, nbtShow, nbtRealFE, nbtShowsDiffQ, nbtNoCell
     ];
 
     $nbtNames = {
@@ -1021,25 +1021,32 @@ VerificationTest[
 
 (* An editing call that makes a snapshot and fails closes it again, and its handle was never given to the model. So
    its error names the notebook as the model can give it: the id of an open notebook, also for a guessed handle, or a
-   .nb file that is not open by its whole name. A snapshot that stays open is named by its handle. *)
+   .nb file that is not open by its whole name. The name that the error gives reads that notebook. A snapshot that
+   stays open is named by its handle. *)
 VerificationTest[
-    nbtWithFE @ Module[ { dir, file },
-        (* a name longer than quoted keeps *)
-        dir  = CreateDirectory @ FileNameJoin @ { $TemporaryDirectory, "nbt-" <> CreateUUID[ ] };
-        file = ExpandFileName @ FileNameJoin @ { dir, "nbt-" <> CreateUUID[ ] <> ".nb" };
+    nbtWithFE @ Module[ { dir, file, other, fileError, named },
+        (* a whole name longer than quoted keeps *)
+        dir   = CreateDirectory @ FileNameJoin @ { $TemporaryDirectory, "nbt-" <> CreateUUID[ ] };
+        file  = ExpandFileName @ FileNameJoin @ { dir, "nbt-" <> CreateUUID[ ] <> ".nb" };
+        named = First @ StringCases[ #, "GetOutline with notebook " ~~ name__ ~~ " gives the current ids." :> name ] &;
         WithCleanup[
             Put[ Notebook[ { } ], file ];
             $nbtSources[ file ] = $nbtSourceCells;
+            other     = nbtEditCell[ "c9", "a" -> "b", "notebook" -> "12345678" ];
+            fileError = nbtEditCell[ "c9", "a" -> "b", "notebook" -> file ];
             {
-                nbtEditCell[ "c9", "a" -> "b", "notebook" -> "12345678" ],
+                other,
                 nbtWriteCells[ "<cell style='Text' after='c9'>\nx\n</cell>", "notebook" -> "12345678" ],
                 nbtEditCell[ "c9", "a" -> "b", "notebook" -> "s1" ],
-                nbtEditCell[ "c9", "a" -> "b", "notebook" -> file ] ===
-                    nbtNoCell[ "\"" <> file <> "\" (\"" <> FileNameTake @ file <> "\")", "\"" <> file <> "\"" ],
+                fileError === nbtNoCell[ "\"" <> file <> "\" (\"" <> FileNameTake @ file <> "\")", "\"" <> file <> "\"" ],
                 Keys @ Wolfram`Chatbook`Tools`NotebookTools`Private`$snapshots,
-                StringStartsQ[ nbt[ "GetOutline", <| "notebook" -> "12345678" |> ], "12345678 (\"Other\"), 1 cells" ],
+                StringStartsQ[ nbt[ "GetOutline", <| "notebook" -> named @ other |> ], "12345678 (\"Other\"), 1 cells" ],
                 nbtWriteCells[ $nbtNew, "notebook" -> "12345678" ];
-                nbtEditCell[ "c9", "a" -> "b", "notebook" -> "12345678" ]
+                nbtEditCell[ "c9", "a" -> "b", "notebook" -> "12345678" ],
+                StringStartsQ[
+                    nbt[ "GetOutline", <| "notebook" -> named @ fileError |> ],
+                    "Opened s2 (\"" <> FileNameTake @ file <> "\"), a snapshot of the notebook.\n\ns2 (\"" <> FileNameTake @ file <> "\"), 6 cells"
+                ]
             },
             DeleteDirectory[ dir, DeleteContents -> True ]
         ]
@@ -1051,7 +1058,8 @@ VerificationTest[
         True,
         { },
         True,
-        nbtNoCell[ "s1 (\"Other\")", "s1" ]
+        nbtNoCell[ "s1 (\"Other\")", "s1" ],
+        True
     },
     SameTest -> MatchQ,
     TestID   -> "NotebookTools-UnknownCell-NewSnapshot-GH#1906"
