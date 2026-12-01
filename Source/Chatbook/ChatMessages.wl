@@ -379,7 +379,7 @@ discourageExtraToolCallsQ // endDefinition;
 (*dynamicOutputCellQ*)
 dynamicOutputCellQ // beginDefinition;
 
-dynamicOutputCellQ[ Cell[ boxes_BoxData, ___, "ChatOutput", ___ ] ] :=
+dynamicOutputCellQ[ Cell[ boxes: (_BoxData | _TextData), ___, "ChatOutput", ___ ] ] :=
     ! FreeQ[ boxes, TagBox[ _, "DynamicTextDisplay", ___ ] | DynamicModuleBox[ ___, BoxID -> "DynamicTextDisplay", ___ ] ];
 
 dynamicOutputCellQ[ _ ] :=

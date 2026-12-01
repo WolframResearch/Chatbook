@@ -1968,9 +1968,10 @@ Cell[
 
 
 (* Tool calls in chat output (see makeToolCallTemplate in Formatting/ToolCalls.wl). The cell only has the arguments:
-       "ChatToolCall": { iconName, displayName, inputBoxes, outputBoxes, "Finished"|"Cancelled" }
+       "ChatToolCallPending": { iconName, displayName }
+       "ChatToolCall":        { iconName, displayName, inputBoxes, outputBoxes, "Finished"|"Cancelled" }
    The open state is { TaggingRules, "Open" } of the "InlineToolCall" cell, and the Raw tab shows its "ToolCall" tagging
-   rule. Everything the template evaluates runs in the front end (Evaluator -> None) or its "System" kernel, so they work
+   rule. Everything the templates evaluate runs in the front end (Evaluator -> None) or its "System" kernel, so they work
    while the main kernel is busy or has quit (only the tool call's own content may need it, see toolCallContent). The
    hover variables only exist while displayed. The parts below use the template's slots (#1, ...), and they're inserted
    into the display functions at the end. *)
@@ -2124,9 +2125,10 @@ toolCallRow[ hover_Symbol, items_List ] := TagBox[
 ];
 
 
-(* The input and output (#3, #4) can have dynamic content that's evaluated in the main kernel, such as the buttons of a
-   code block. It's updated asynchronously, so opening a tool call doesn't wait for a busy main kernel (e.g. while the
-   response streams). See also toolCallHeader. *)
+(* The input and output (#3, #4) can have dynamic content that's evaluated in the main kernel (e.g. tooltips, or a
+   result's own dynamics). It's updated asynchronously, so opening a tool call doesn't wait for a busy main kernel (e.g.
+   while the response streams); the front end only runs it once the chat has finished. Code block buttons are drawn
+   without the kernel (see codeBlockButtonBoxes), so they appear right away. See also toolCallHeader. *)
 toolCallContent[ boxes_ ] := StyleBox[ boxes, DynamicBoxOptions -> { SynchronousUpdating -> False }, StripOnInput -> False ];
 
 
@@ -2197,7 +2199,8 @@ $toolCallRawView = FrameBox[
 ];
 
 
-(* The Interpreted tab shows the input (#3) and `output` (the result, #4): *)
+(* The Interpreted tab shows the input (#3) and `output`: the result (#4) of a finished tool call, or a progress
+   indicator while the tool is evaluated: *)
 toolCallInterpretedView[ output_ ] := FrameBox[
     GridBox[
         {
@@ -2224,6 +2227,12 @@ $toolCallResultView = Cell[
     FrameBoxOptions -> { BaselinePosition -> Automatic },
     LineBreakWithin -> Automatic,
     PaneBoxOptions  -> { BaselinePosition -> Automatic }
+];
+
+
+$toolCallProgress = TagBox[
+    DynamicBox[ FEPrivate`FrontEndResource[ "ChatbookExpressions", "PercolateProgressAnimation" ], Evaluator -> None ],
+    "ChatbookActiveToolProgress"
 ];
 
 
@@ -2271,10 +2280,10 @@ toolCallHeader[ items_ ] := With[ { row = toolCallRow[ Typeset`hover$$, items ] 
 ];
 
 
-(* The closed and open views of a tool call, with its `label`. The open view has the Raw and Interpreted tabs, where
-   `output` is the output section: *)
-toolCallClosedView[ label_ ] := GridBox[
-    { { toolCallHeader @ { toolCallChevron[ Typeset`hover$$, Right ], $toolCallIconPane, label } } },
+(* The closed and open views of a tool call, with its `label` (and `progress` while closed). The open view has the Raw
+   and Interpreted tabs, where `output` is the output section: *)
+toolCallClosedView[ label_, progress___ ] := GridBox[
+    { { toolCallHeader @ { toolCallChevron[ Typeset`hover$$, Right ], $toolCallIconPane, label, progress } } },
     $toolCallGridOptions
 ];
 
@@ -2334,6 +2343,20 @@ Cell[
     }
 ]
 
+
+(* A pending tool call has the same views as a finished one, with a progress indicator in the header when it's closed,
+   and in place of the output when it's open. The finished tool call keeps the open state. *)
+With[ { label = toolCallLabel[ "FormattingToolUsingTemplate" ] },
+    Cell[
+        StyleData[ "ChatToolCallPending" ],
+        TemplateBoxOptions -> {
+            DisplayFunction -> toolCallDisplayFunction[
+                toolCallClosedView[ label, $toolCallProgress ],
+                toolCallOpenView[ label, $toolCallProgress ]
+            ]
+        }
+    ]
+]
 
 (* :!CodeAnalysis::EndBlock:: *)
 

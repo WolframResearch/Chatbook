@@ -127,14 +127,17 @@ parsePartialToolCallString[ string_String ] /; $simpleToolMethod := Enclose[
 
         result = First[ StringCases[ string, "RESULT\n" ~~ r___ ~~ "\nENDRESULT" :> r ], "" ];
 
+        (* A pending tool call shows its input as the finished one will (see parseFullToolCallString), which also
+           avoids loading the default formatter (ClickToCopy) while the tool is evaluated: *)
         DeleteMissing @ <|
-            "Name"        -> name,
-            "DisplayName" -> getToolDisplayName @ tool,
-            "Icon"        -> getToolIcon @ tool,
-            "CallIcon"    -> getToolCallIcon @ tool,
-            "ToolCall"    -> StringTrim @ string,
-            "Parameters"  -> params,
-            "Result"      -> result
+            "Name"               -> name,
+            "DisplayName"        -> getToolDisplayName @ tool,
+            "Icon"               -> getToolIcon @ tool,
+            "CallIcon"           -> getToolCallIcon @ tool,
+            "FormattingFunction" -> If[ TrueQ @ $pendingToolCall, getToolFormattingFunction @ tool, Missing[ ] ],
+            "ToolCall"           -> StringTrim @ string,
+            "Parameters"         -> params,
+            "Result"             -> result
         |>
     ],
     throwInternalFailure
@@ -151,6 +154,8 @@ parsePartialToolCallString[ string_String ] /; StringMatchQ[ string, "TOOLCALL:"
         icon        = getToolIcon @ tool;
         callIcon    = getToolCallIcon @ tool;
         query       = First[ StringCases[ string, "TOOLCALL:" ~~ q___ ~~ "\nRESULT" :> q ], "" ];
+        (* A pending tool call has no result yet (see pendingToolCallItems in SendChat.wl): *)
+        If[ query === "" && TrueQ @ $pendingToolCall, query = StringDelete[ noPrefix, "\n"... ~~ EndOfString ] ];
         result      = First[ StringCases[ string, "RESULT\n" ~~ r___ ~~ "\nENDRESULT" :> r ], "" ];
 
         <|
@@ -296,15 +301,19 @@ makeToolCallBoxLabel // endDefinition;
 (* ::Subsubsection::Closed:: *)
 (*makeToolCallTemplate*)
 
-(* A tool call is a "ChatToolCall" template (see Styles.wl), which only has the data. The cell's tagging rules give the
-   rest: "Open" (the open state) and "ToolCall" (the Raw tab). The cloud uses the openers below, and the streaming
-   display uses fakeOpenerView. *)
+(* A finished or pending tool call is a "ChatToolCall" or "ChatToolCallPending" template (see Styles.wl), which only has
+   the data. The cell's tagging rules give the rest: "Open" (the open state) and "ToolCall" (the Raw tab). The cloud
+   uses the openers below, and the streaming display uses fakeOpenerView. *)
 toolCallTemplateQ // beginDefinition;
 toolCallTemplateQ[ ] := ! TrueQ @ $cloudNotebooks && ! TrueQ @ $CloudEvaluation;
 toolCallTemplateQ // endDefinition;
 
 
 makeToolCallTemplate // beginDefinition;
+
+(* A pending tool call has the input, so it can be opened while the tool is evaluated: *)
+makeToolCallTemplate[ as: KeyValuePattern[ "Result" -> "" ], name_String ] /; TrueQ @ $pendingToolCall :=
+    RawBoxes @ TemplateBox[ { toolCallIconName @ as, name, toolCallInputBoxes @ as }, "ChatToolCallPending" ];
 
 makeToolCallTemplate[ as_Association, name_String ] :=
     Module[ { input, output },
@@ -392,6 +401,12 @@ makeToolCallBoxLabel0[ as: KeyValuePattern[ "Result" -> "" ], string_String, ico
     trTemplate[ "FormattingToolCancelledTemplate", Style[ string, FontWeight -> "Plain" ] ]
 };
 
+makeToolCallBoxLabel0[ KeyValuePattern[ "Result" -> "" ], string_String, icon_ ] /; TrueQ @ $pendingToolCall := {
+    toolCallIconPane @ icon,
+    trTemplate[ "FormattingToolUsingTemplate", Style[ string, FontWeight -> "Plain" ] ],
+    activeToolProgressIndicator[ ]
+};
+
 makeToolCallBoxLabel0[ KeyValuePattern[ "Result" -> "" ], string_String, icon_ ] /; TrueQ @ $dynamicText := {
     toolCallIconPane @ icon,
     Style[ trTemplate[ "FormattingToolUsingTemplate", Style[ string, FontWeight -> "Plain" ] ], FontColor -> $fakeOpenerColor ],
@@ -411,9 +426,15 @@ makeToolCallBoxLabel0 // endDefinition;
 
 (* A tool call is no longer in progress once the output is finished, so without "ENDRESULT" it was never completed (e.g.
    the chat was stopped). A code block or image inside a tool call that's still being written can also put its start in
-   a static part of the response (see `$dynamicSplitRules`), which has this label until the response is finished. *)
+   a static part of the response (see `$dynamicSplitRules`), which has this label until the response is finished. A tool
+   call that's written before its result is available is still in progress (see writePendingToolCallInPlace in
+   SendChat.wl). *)
 toolCallCancelledQ // beginDefinition;
-toolCallCancelledQ[ as_Association ] := ! TrueQ @ $dynamicText && StringFreeQ[ Lookup[ as, "ToolCall", "" ], "ENDRESULT" ];
+toolCallCancelledQ[ as_Association ] := And[
+    ! TrueQ @ $dynamicText,
+    ! TrueQ @ $pendingToolCall,
+    StringFreeQ[ Lookup[ as, "ToolCall", "" ], "ENDRESULT" ]
+];
 toolCallCancelledQ // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
@@ -590,6 +611,9 @@ toolAutoFormatter // endDefinition;
 (* ::Subsubsection::Closed:: *)
 (*makeToolCallOutputSection*)
 makeToolCallOutputSection // beginDefinition;
+
+makeToolCallOutputSection[ KeyValuePattern[ "Result" -> "" ] ] /; TrueQ @ $pendingToolCall :=
+    activeToolProgressIndicator[ ];
 
 makeToolCallOutputSection[ as_Association ] :=
     TextCell[

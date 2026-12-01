@@ -91,6 +91,14 @@ VerificationTest[
         "Progress" -> False
     |>;
 
+    tcLabel[ TemplateBox[ { icon_String, name_String, _ }, "ChatToolCallPending", ___ ], _ ] := <|
+        "State"    -> "Pending",
+        "Label"    -> "FormattingToolUsing",
+        "Name"     -> name,
+        "Icon"     -> "ToolIconCall" <> icon,
+        "Progress" -> True
+    |>;
+
     tcLabel[ boxes_, _ ] := Module[ { row },
         row = FirstCase[ boxes, GridBox[ { { _GraphicsBox, rest___ } }, ___ ] :> { rest }, { }, Infinity ];
         <|
@@ -1515,6 +1523,34 @@ VerificationTest[
     TestID   -> "ToolCalls-Template-Cancelled"
 ]
 
+(* A tool call that's written while its tool is evaluated ($pendingToolCall, see writePendingToolCallInPlace) is a
+   "ChatToolCallPending" template with the icon, the display name and the input boxes (the same as the finished tool
+   call's), and its tagging rules: *)
+VerificationTest[
+    Block[ { Wolfram`Chatbook`Common`$pendingToolCall = True },
+        Module[ { pending, finished },
+            pending  = First @ tcCells[ "TOOLCALL: web_fetcher\n{\"url\":\"https://example.com\"}\nENDARGUMENTS\nENDTOOLCALL" ];
+            finished = Block[ { Wolfram`Chatbook`Common`$pendingToolCall = False },
+                First @ tcCells[
+                    "TOOLCALL: web_fetcher\n{\"url\":\"https://example.com\"}\nENDARGUMENTS\nENDTOOLCALL\nRESULT\nx\nENDRESULT"
+                ]
+            ];
+            { pending, pending[[ 1, 1, 1, 3 ]] === tcTemplateArgs[ finished ][[ 3 ]] }
+        ]
+    ],
+    {
+        Cell[
+            BoxData @ TemplateBox[ { "WebFetcher", "Web Fetcher", Except[ "" ] }, "ChatToolCallPending" ],
+            "InlineToolCall",
+            Background   -> None,
+            TaggingRules -> KeyValuePattern @ { "Name" -> "web_fetcher", "ToolCall" -> _String }
+        ],
+        True
+    },
+    SameTest -> MatchQ,
+    TestID   -> "ToolCalls-Template-Pending"
+]
+
 (* The cell only has the data, so it's much smaller than the opener it replaces (about 20,000 characters for this tool
    call, which the cloud still uses): *)
 VerificationTest[
@@ -1524,11 +1560,12 @@ VerificationTest[
             size[ cell_ ] := StringLength @ ToString[ cell, InputForm ];
             {
                 size @ First @ tcCells @ md < 3000,
-                size @ Block[ { Wolfram`Chatbook`Common`$cloudNotebooks = True }, First @ tcCells @ md ] > 5 * size @ First @ tcCells @ md
+                size @ Block[ { Wolfram`Chatbook`Common`$cloudNotebooks = True }, First @ tcCells @ md ] > 5 * size @ First @ tcCells @ md,
+                size @ Block[ { Wolfram`Chatbook`Common`$pendingToolCall = True }, First @ tcCells[ "TOOLCALL: web_fetcher\n{\"url\":\"x\"}\nENDARGUMENTS\n" ] ] < 1000
             }
         ]
     ],
-    { True, True },
+    { True, True, True },
     SameTest -> MatchQ,
     TestID   -> "ToolCalls-Template-Cell-Size"
 ]
