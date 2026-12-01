@@ -660,10 +660,13 @@ notebookDiffFunction // endDefinition;
 (* ::Subsection::Closed:: *)
 (*Notebook ids*)
 
-(* The id of a notebook: the start of its UUID. Known edge case: notebooks with the same id (a notebook file that is
-   open twice) can only be opened by their titles or files. *)
+(* The id of a notebook: the start of the UUID of its window, the second element of its NotebookObject, which no other
+   window has. The first element is the ExpressionUUID that the file has, and copies of a file share it (so do the
+   notebooks that Export writes in one session). Known edge cases: the id changes when the notebook is closed and opened
+   again, reverted, or the front end restarts (Save As keeps it), so an id from an earlier turn can name nothing; and
+   the first UUID of the NotebookObject that the notebook context shows does not name the notebook. *)
 notebookID // beginDefinition;
-notebookID[ NotebookObject[ uuid_String, ___ ] ] := ToLowerCase @ StringTake[ uuid, UpTo @ $idLength ];
+notebookID[ NotebookObject[ _String, uuid_String, ___ ] ] := ToLowerCase @ StringTake[ uuid, UpTo @ $idLength ];
 notebookID[ nbo_NotebookObject ] := IntegerString[ Hash @ nbo, 16 ];
 notebookID // endDefinition;
 
@@ -750,8 +753,8 @@ userNotebook // endDefinition;
 
 (* What a snapshot is made of: <| "Source" -> a listed NotebookObject, a .nb file or None, "SourceID", "Title" |>, or
    None if nothing has the name (a clean one, see resolveNotebook). A listed notebook is named by its id (or a start of
-   it, or its whole UUID), else by its window title, else by its file. Only a name that is none of these is looked
-   for on the disk. *)
+   it, or the whole UUID of its window, see notebookID), else by its window title, else by its file. Only a name that
+   is none of these is looked for on the disk. *)
 openSource // beginDefinition;
 
 openSource[ _Missing ] := <| "Source" -> None, "SourceID" -> None, "Title" -> "Untitled" |>;
