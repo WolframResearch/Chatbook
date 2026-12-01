@@ -925,13 +925,13 @@ VerificationTest[
                     },
                     { nbt @ args, $nbtConverted }
                 ];
-                (* a cell is 44 or 46 characters with the line between cells, so 5 cells fit into 250 *)
+                (* a cell is 44 or 46 characters with the line between cells, so the first 5 cells fill 220 exactly *)
                 {
-                    counted[ 250, 8, "ReadCells" ],
-                    counted[ 250, 8, "ReadCells", <| "cells" -> "c28-c30" |> ],
+                    counted[ 220, 8, "ReadCells" ],
+                    counted[ 220, 8, "ReadCells", <| "cells" -> "c28-c30" |> ],
                     counted[ 30, 8, "ReadCells", <| "cells" -> "c10-c30" |> ],
-                    counted[ 250, 8, "OpenNotebook", <| "notebook" -> "abcdef11" |> ],
-                    counted[ 250, 3, "OpenNotebook", <| "notebook" -> "abcdef11" |> ]
+                    counted[ 220, 8, "OpenNotebook", <| "notebook" -> "abcdef11" |> ],
+                    counted[ 220, 3, "OpenNotebook", <| "notebook" -> "abcdef11" |> ]
                 }
             ]
         ]
