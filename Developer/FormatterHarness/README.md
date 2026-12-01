@@ -100,7 +100,8 @@ code with the front end writes stubbed out:
 1. The text is split into 40-character chunks (whole characters, sent as UTF-8 byte strings like the LLM services
    deliver them).
 2. Each chunk goes through `writeChunk0`, which appends it to the container (with `autoCorrect`), splits completed
-   code blocks, images and tool calls out of the dynamic content (`splitDynamicContent`, `$dynamicSplitRules`), and
+   code blocks, think blocks, images and tool calls out of the dynamic content (`streamingSplit` in
+   `Formatting/StreamSplit.wl`), and
    formats them as static cells (`writeDynamicChunkAsStatic`: `reformatTextData` with `$dynamicText = False`,
    `$useStaticCodeBlockCache = True`, and code block templates switched to the "Active" variants). The cells that
    would be written to the notebook are recorded.
@@ -155,7 +156,7 @@ than in the golden run (this needed the `$CloudBase` and serialization fixes bel
   `"ToolShortNames"` for the default tools, so `/wl`-style simple tool calls are recognized.
   `f07-simple-toolcalls.md` uses `"ToolMethod" -> "Simple"` (`$fileSettings` in `harness.wl`).
 * Before each document and mode, the state that SendChat resets for each response is reset: `$resultCellCache`,
-  `$staticCodeBlockCache`, the thinking timers, and `$dynamicSplitChecked`. Session-level memoization
+  `$staticCodeBlockCache`, and the thinking timers. Session-level memoization
   (`importHTMLEntity`, `autoCorrectWLCodeBlock`, `$boxCache`, `importImage`, ...) is not reset, as in a real session.
 * If `Source/Chatbook/64Bit/Chatbook.mx` exists in the checkout, it is loaded instead of the source files; the scripts
   print a warning. Delete it when testing source changes.
@@ -167,7 +168,7 @@ The harness only calls public functions for the one-shot formatting (`FormatChat
 `harness.wl`. If the rewrite renames one of them, update it there:
 
 * ``Wolfram`Chatbook`SendChat`Private` ``: `writeChunk0`, `dynamicTextDisplay`, `getFormattingFunction`,
-  `$dynamicSplit`, `$dynamicSplitChecked`, `openChatCell` (stubbed)
+  `$dynamicSplit`, `openChatCell` (stubbed)
 * ``Wolfram`Chatbook`Common` ``: `$resultCellCache`, `$staticCodeBlockCache`, `$useStaticCodeBlockCache`,
   `$dynamicText`, `$thinkingStart`, `$thinkingEnd`, `$alwaysOpen`, `toolShortName`, `clickToCopy`, `trRaw`,
   `$thisPaclet`

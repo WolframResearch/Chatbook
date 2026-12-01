@@ -181,7 +181,6 @@ ResetPerResponseState[ ] := (
     Wolfram`Chatbook`Common`$staticCodeBlockCache = <| |>;
     Wolfram`Chatbook`Common`$thinkingStart        = None;
     Wolfram`Chatbook`Common`$thinkingEnd          = None;
-    Wolfram`Chatbook`SendChat`Private`$dynamicSplitChecked = None;
 );
 
 SetAttributes[ WithFormatterEnvironment, HoldRest ];
@@ -227,7 +226,6 @@ SimulateStream[ text_String, size_Integer: $ChunkSize ] := Module[
         {
             Wolfram`Chatbook`Common`$alwaysOpen                    = False,
             Wolfram`Chatbook`SendChat`Private`$dynamicSplit        = True,
-            Wolfram`Chatbook`SendChat`Private`$dynamicSplitChecked = None,
             Wolfram`Chatbook`SendChat`Private`openChatCell         = Function[ Null ],
             NotebookRead  = Null &,
             NotebookWrite = (Internal`StuffBag[ bag, #2 ]; Null) &

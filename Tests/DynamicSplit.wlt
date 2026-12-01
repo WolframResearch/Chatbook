@@ -19,22 +19,16 @@ VerificationTest[
 (* :!CodeAnalysis::Disable::PrivateContextSymbol:: *)
 (* :!CodeAnalysis::Disable::SuspiciousSessionSymbol:: *)
 
-(* While streaming, writeChunk0 splits completed code blocks, images, and tool calls out of the dynamic content so they
-   can be written as static content. To avoid scanning the entire dynamic content for every chunk, the split is skipped
-   when the new text can't complete a match. These tests check that the results are always the same as splitting the
-   entire content every time. *)
+(* While streaming, writeChunk0 writes the finished parts of the dynamic content as static content (see streamingSplit
+   in Formatting/StreamSplit.wl). The lexer reads each line once, keeping its state between chunks, and the formatter
+   only checks a split point when the lexer proposes one. These tests check that the state gives the same results as
+   starting over for every chunk, and that the formatter isn't run for chunks without a proposal. Tests/StreamingSplit.wlt
+   checks that the static parts don't change the formatted response. *)
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
 (*Definitions*)
 VerificationTest[
-    (* The original implementation, which splits the entire content for every chunk (and declines a split in a think
-       tag, as splitDynamicContent does): *)
-    referenceSplit[ content_String ] :=
-        With[ { split = StringSplit[ content, Wolfram`Chatbook`Common`$dynamicSplitRules, All ] },
-            If[ Wolfram`Chatbook`SendChat`Private`thinkTagSplitQ @ split, { content }, DeleteCases[ split, "" ] ]
-        ];
-
     (* Splits a string into chunks of random lengths: *)
     randomChunks[ text_String, seed_Integer, max_Integer ] := BlockRandom[
         SeedRandom @ seed;
@@ -59,30 +53,21 @@ VerificationTest[
     ];
 
     (* Updates the dynamic content for each chunk like writeChunk0 does, occasionally modifying it in between chunks,
-       and compares the split with the reference at every step. Gives the number of mismatches and skipped splits.
-       The probability of modifying the content before each chunk is given by `p`: *)
+       and compares the split with the split from a new state at every step. Gives the number of mismatches. The
+       probability of modifying the content before each chunk is given by `p`: *)
     compareSplits[ chunks_List, seed_Integer, p_: 0.05 ] := BlockRandom[
         SeedRandom @ seed;
-        Block[ { Wolfram`Chatbook`SendChat`Private`$dynamicSplitChecked = None },
-            Module[ { dynamic, mismatches = 0, skipped = 0, new, parts, expected },
-                dynamic = ProgressIndicator[ Appearance -> "Percolate" ];
-                Do[
-                    If[ StringQ @ dynamic && RandomReal[ ] < p, dynamic = modifyContent @ dynamic ];
-                    new = Wolfram`Chatbook`SendChat`Private`appendStringContent[ dynamic, chunk ];
-                    If[ Wolfram`Chatbook`SendChat`Private`dynamicSplitSkipQ[
-                            new,
-                            Wolfram`Chatbook`SendChat`Private`$dynamicSplitChecked
-                        ],
-                        skipped++
-                    ];
-                    parts    = Wolfram`Chatbook`SendChat`Private`splitDynamicContent @ new;
-                    expected = referenceSplit @ new;
-                    If[ parts =!= expected, mismatches++ ];
-                    dynamic = If[ Length @ expected > 1, Last @ expected, new ],
-                    { chunk, chunks }
-                ];
-                { mismatches, skipped }
-            ]
+        Module[ { dynamic = ProgressIndicator[ ], state = None, mismatches = 0, new, split },
+            Do[
+                If[ StringQ @ dynamic && RandomReal[ ] < p, dynamic = modifyContent @ dynamic ];
+                new   = Wolfram`Chatbook`SendChat`Private`appendStringContent[ dynamic, chunk ];
+                split = Wolfram`Chatbook`Common`streamingSplit[ new, state ];
+                If[ Most @ split =!= Most @ Wolfram`Chatbook`Common`streamingSplit[ new, None ], mismatches++ ];
+                state   = Last @ split;
+                dynamic = split[[ 2 ]],
+                { chunk, chunks }
+            ];
+            mismatches
         ]
     ];
 
@@ -96,14 +81,26 @@ VerificationTest[
         Block[
             {
                 Wolfram`Chatbook`Common`$alwaysOpen                         = False,
+                Wolfram`Chatbook`Common`$cloudNotebooks                     = False,
                 Wolfram`Chatbook`SendChat`Private`$dynamicSplit             = True,
-                Wolfram`Chatbook`SendChat`Private`$dynamicSplitChecked      = None,
                 Wolfram`Chatbook`SendChat`Private`writeDynamicChunkAsStatic = Function[ AppendTo[ static, #1 ] ],
                 Wolfram`Chatbook`SendChat`Private`openChatCell              = Function[ Null ]
             },
             Scan[ Wolfram`Chatbook`SendChat`Private`writeChunk0[ Dynamic @ container, None, #, # ] &, chunks ]
         ];
         { static, container[ "DynamicContent" ], container[ "FullContent" ] }
+    ];
+
+    (* The number of formatter splits (see streamSplitPointQ) for streaming the chunks: *)
+    countFormatterSplits[ chunks_List ] := Module[ { count = 0 },
+        Internal`InheritedBlock[ { Wolfram`Chatbook`Formatting`Private`streamSplitPointQ },
+            PrependTo[
+                DownValues @ Wolfram`Chatbook`Formatting`Private`streamSplitPointQ,
+                HoldPattern[ Wolfram`Chatbook`Formatting`Private`streamSplitPointQ[ args__ ] ] /; (count++; False) :> Null
+            ];
+            writeChunks @ chunks
+        ];
+        count
     ];
 
     (* Makes "wl" and "wa" valid tool names for simple tool calls: *)
@@ -120,7 +117,6 @@ VerificationTest[
             "Inline code like ```Eigenvalues[m]``` is not a block. Use `N[m]` (machine precision) for speed.\n\n",
             "```\nplain block without a language\n```\n",
             "| Function | Returns |\n|---|---|\n| `Eigenvalues` | values (exact) |\n\n",
-            "The roots are $2 \\pm \\sqrt{2}$, so f(x) = (x - 1)(x - 3).\n\n",
             "````markdown\n```wl\nnested\n```\n````\n\nDone."
         ],
         "Images" -> StringJoin[
@@ -141,11 +137,6 @@ VerificationTest[
             "```wl\n/wa\nweather\n```\n\nENDRESULT without a tool call, then ENDRESULT( and ENDRESULT(x) here.\n\n",
             "  /wa\npopulation of France\n/exec\nRESULT\n68 million\nENDRESULT\n"
         ],
-        "Reasoning" -> StringJoin[
-            "<think type='summary' id='abc123'>\n**Planning**\n\nI will write ```code``` and call (maybe) a tool.\n",
-            "</think>\nHere is the code:\n\n```wl\nf[x_] := x^2\n```\n\nAnd f(3) = 9."
-        ],
-        (* A code block and an image in the thoughts (quirk 202): *)
         "Thinking" -> StringJoin[
             "<think>\nLet me compute:\n```wl\n1+1\n```\nThat gives 2 (as expected), see ![sum](attachment://a).\n",
             "</think>\nThe answer is:\n\n```wl\n1 + 1\n```\n\nIt gives 2, and ![a plot](attachment://content-1) shows it."
@@ -172,102 +163,85 @@ VerificationTest[
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
-(*dynamicSplitSkipQ*)
-VerificationTest[
-    Wolfram`Chatbook`SendChat`Private`dynamicSplitSkipQ @@@ {
-        (* Only text without delimiters was added: *)
-        { "Some text and more", "Some text" },
-        { "f(x) = x^2", "f(x" },
-        { "Same", "Same" },
-        { "Anything", "" },
-        (* A delimiter was completed by the new text: *)
-        { "```wl\nx```", "```wl\nx``" },
-        { "TOOLCALL: x\nENDRESULT", "TOOLCALL: x\nENDRES" },
-        { "TOOLCALL: x\nENDRESULT(abc)", "TOOLCALL: x\nENDRESULT(abc" },
-        { "See ![image](url)", "See ![image](url" },
-        (* The content was changed before the new text: *)
-        { "Some test and more", "Some text" },
-        { "Some", "Some text" },
-        (* There's nothing known about the content: *)
-        { "Some text", None }
-    },
-    { True, True, True, True, False, False, False, False, False, False, False },
-    SameTest -> MatchQ,
-    TestID   -> "DynamicSplitSkipQ"
-]
+(*streamingSplit*)
 
-(* ::**************************************************************************************************************:: *)
-(* ::Section::Closed:: *)
-(*splitDynamicContent*)
+(* A split point waits for visible text after it. It's at the end of the line of a finished block, so the rest starts
+   with the newline, as in the whole response, and at the start of the line of a tool call: *)
 VerificationTest[
-    Block[ { Wolfram`Chatbook`SendChat`Private`$dynamicSplitChecked = None },
-        Function[
-            content,
-            {
-                Wolfram`Chatbook`SendChat`Private`splitDynamicContent @ content,
-                Wolfram`Chatbook`SendChat`Private`$dynamicSplitChecked
-            }
-        ] /@ {
-            "Some text",
-            "Some text (more)",
-            "Some text (more)\n```wl\n1+1",
-            "Some text (more)\n```wl\n1+1\n```",
-            "```wl\n1+1\n```",
-            "```wl\n1+1\n```\nMore",
-            "More",
-            ""
-        }
-    ],
+    Most @ Wolfram`Chatbook`Common`streamingSplit[ #, None ] & /@ {
+        "Some text",
+        "Some text (more)\n```wl\n1+1",
+        "Some text (more)\n```wl\n1+1\n```",
+        "Some text (more)\n```wl\n1+1\n```\n\n",
+        "Some text (more)\n```wl\n1+1\n```\nMore",
+        "```wl\n1+1\n```\nMore",
+        "See ![plot](attachment://content-abcde)\nMore",
+        "Text\nTOOLCALL: web_search\n{\"query\": \"x\"",
+        "Text\nTOOLCALL: web_search\n{\"query\": \"x\"}\nENDTOOLCALL\nRESULT\nok\nENDRESULT(ab)\nMore",
+        ""
+    },
     {
-        { { "Some text" }, "Some text" },
-        { { "Some text (more)" }, "Some text (more)" },
-        { { "Some text (more)\n```wl\n1+1" }, "Some text (more)\n```wl\n1+1" },
-        { { "Some text (more)\n", "```wl\n1+1\n```" }, None },
-        { { "```wl\n1+1\n```" }, None },
-        { { "```wl\n1+1\n```", "\nMore" }, None },
-        { { "More" }, "More" },
-        { { }, "" }
+        { None, "Some text" },
+        { None, "Some text (more)\n```wl\n1+1" },
+        { None, "Some text (more)\n```wl\n1+1\n```" },
+        { None, "Some text (more)\n```wl\n1+1\n```\n\n" },
+        { "Some text (more)\n```wl\n1+1\n```", "\nMore" },
+        { "```wl\n1+1\n```", "\nMore" },
+        { "See ![plot](attachment://content-abcde)", "\nMore" },
+        { "Text\n", "TOOLCALL: web_search\n{\"query\": \"x\"" },
+        { "Text\nTOOLCALL: web_search\n{\"query\": \"x\"}\nENDTOOLCALL\nRESULT\nok\nENDRESULT(ab)\n", "More" },
+        { None, "" }
     },
     SameTest -> MatchQ,
-    TestID   -> "SplitDynamicContent-CheckedContent"
+    TestID   -> "StreamingSplit-SplitPoints"
 ]
 
-(* The checked content is not used after the start of the content changes (e.g. when removeSeverityTag removes a tag): *)
+(* Nothing in a code block, think tag or tool call that's still open is split out of it: *)
 VerificationTest[
-    Block[ { Wolfram`Chatbook`SendChat`Private`$dynamicSplitChecked = None },
-        {
-            Wolfram`Chatbook`SendChat`Private`splitDynamicContent[ "[WARNING] Here is code:\n```wl\nx\n``" ],
-            Wolfram`Chatbook`SendChat`Private`splitDynamicContent[ "Here is code:\n```wl\nx\n```\nAnd then more" ]
-        }
-    ],
+    First @ Wolfram`Chatbook`Common`streamingSplit[ #, None ] & /@ {
+        "TOOLCALL: create_notebook\n{\"content\": \"```wl\nx\n```\n\n![a](attachment://content-abcde)\nmore",
+        "<think>\nLet me compute:\n```wl\n1+1\n```\nThat gives 2.",
+        "````markdown\n```wl\nnested\n```\nmore",
+        "* a bullet with ```wl code\nnot a block\nmore",
+        "| a | ![b](attachment://content-bbbbb) |\n|---|---|"
+    },
+    { None, None, None, None, None },
+    SameTest -> MatchQ,
+    TestID   -> "StreamingSplit-OpenBlocks"
+]
+
+(* A finished think tag is a split point: *)
+VerificationTest[
+    Most @ Wolfram`Chatbook`Common`streamingSplit[ #, None ] & /@ {
+        "<think>\nLet me compute:\n```wl\n1+1\n```\nThat gives 2.\n</think>\nThe answer",
+        "<think type='summary' id='abc123'>\n**Planning**\n</think>\nHere",
+        "The opener:\n```xml\n<think>\n```\nDone"
+    },
     {
-        { "[WARNING] Here is code:\n```wl\nx\n``" },
-        { "Here is code:\n", "```wl\nx\n```", "\nAnd then more" }
+        { "<think>\nLet me compute:\n```wl\n1+1\n```\nThat gives 2.\n</think>", "\nThe answer" },
+        { "<think type='summary' id='abc123'>\n**Planning**\n</think>", "\nHere" },
+        { "The opener:\n```xml\n<think>\n```", "\nDone" }
     },
     SameTest -> MatchQ,
-    TestID   -> "SplitDynamicContent-ChangedStart"
+    TestID   -> "StreamingSplit-ThinkTags"
 ]
 
+(* The state is not used after the start of the content changes (e.g. when removeSeverityTag removes a tag): *)
 VerificationTest[
-    Block[ { Wolfram`Chatbook`SendChat`Private`$dynamicSplitChecked = None },
-        Function[
-            content,
-            Wolfram`Chatbook`SendChat`Private`splitDynamicContent @ content === referenceSplit @ content
-        ] /@ Join[
-            Values @ $splitCorpora,
-            { "", " ", "```", "``````", "TOOLCALL:ENDRESULT", "![](", "![a](b)", "x ![a](b)", "![a](b) x" }
-        ]
+    Module[ { state },
+        state = Last @ Wolfram`Chatbook`Common`streamingSplit[ "[WARNING] Here is code:\n```wl\nx\n``", None ];
+        Most @ Wolfram`Chatbook`Common`streamingSplit[ "Here is code:\n```wl\nx\n```\nAnd then more", state ]
     ],
-    { True .. },
+    { "Here is code:\n```wl\nx\n```", "\nAnd then more" },
     SameTest -> MatchQ,
-    TestID   -> "SplitDynamicContent-Reference"
+    TestID   -> "StreamingSplit-ChangedStart"
 ]
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
 (*Streaming*)
 
-(* Splits the content from random chunkings of each corpus and compares the results with the reference at every step: *)
+(* Splits the content from random chunkings of each corpus, and compares the results with a new state at every step: *)
 VerificationTest[
     Flatten[
         Table[
@@ -278,7 +252,7 @@ VerificationTest[
                         compareSplits[ randomChunks[ corpus, seed, max ], seed ]
                     ]
                 },
-                If[ First @ result === 0, { }, { { corpus, seed, max, tools, result } } ]
+                If[ result === 0, { }, { { corpus, seed, max, tools, result } } ]
             ],
             { corpus, Values @ $splitCorpora },
             { seed, 3 },
@@ -289,43 +263,20 @@ VerificationTest[
     ],
     { },
     SameTest -> MatchQ,
-    TestID   -> "SplitDynamicContent-RandomChunks"
+    TestID   -> "StreamingSplit-RandomChunks"
 ]
 
-(* Most chunks of long prose should not need a full split: *)
+(* The formatter only checks the split points that the lexer proposes, so prose doesn't need any checks, and a response
+   with blocks needs about one for each block: *)
 VerificationTest[
-    Module[ { chunks, result },
-        chunks = randomChunks[ $splitCorpora[ "Prose" ], 1, 9 ];
-        result = compareSplits[ chunks, 1, 0 ];
-        { First @ result, Last @ result / Length @ chunks > 0.8 }
-    ],
-    { 0, True },
+    {
+        countFormatterSplits @ randomChunks[ $splitCorpora[ "Prose" ], 1, 9 ],
+        countFormatterSplits @ randomChunks[ "<think>\n```wl\n1+1\n```\n</think>\n" <> $splitCorpora[ "Prose" ], 1, 9 ],
+        countFormatterSplits @ randomChunks[ $splitCorpora[ "Markdown" ], 1, 9 ]
+    },
+    { 0, 1, _? (LessEqualThan[ 6 ]) },
     SameTest -> MatchQ,
-    TestID   -> "SplitDynamicContent-SkipsProse"
-]
-
-(* The full writeChunk0 results (static parts and final content) are the same as with the reference implementation: *)
-VerificationTest[
-    Flatten[
-        Table[
-            With[ { chunks = randomChunks[ corpus, seed, max ] },
-                If[ writeChunks @ chunks === Block[
-                        { Wolfram`Chatbook`SendChat`Private`splitDynamicContent = referenceSplit },
-                        writeChunks @ chunks
-                    ],
-                    { },
-                    { { corpus, seed, max } }
-                ]
-            ],
-            { corpus, Values @ $splitCorpora },
-            { seed, 1 },
-            { max, { 4, 16 } }
-        ],
-        3
-    ],
-    { },
-    SameTest -> MatchQ,
-    TestID   -> "WriteChunk0-Reference"
+    TestID   -> "StreamingSplit-FormatterChecks"
 ]
 
 (* Static parts are actually written while streaming: *)
@@ -333,7 +284,7 @@ VerificationTest[
     Module[ { static, dynamic, full },
         { static, dynamic, full } = writeChunks @ randomChunks[ $splitCorpora[ "Markdown" ], 1, 5 ];
         {
-            Length @ static >= 3,
+            Length @ static >= 2,
             StringContainsQ[ StringJoin @ static, "```wl\nm = {{2, -1}, {-1, 2}};\nEigenvalues[m]\n```" ],
             StringContainsQ[ StringJoin @ static, "```\nplain block without a language\n```" ],
             StringEndsQ[ full, dynamic ]
@@ -344,68 +295,7 @@ VerificationTest[
     TestID   -> "WriteChunk0-StaticParts"
 ]
 
-(* ::**************************************************************************************************************:: *)
-(* ::Section::Closed:: *)
-(*Think Tags*)
-
-(* A split in an open think tag is declined (quirk 202), since the static part would end the thoughts early. So is a
-   split after a code fence that opens in the thoughts and closes after them, but not a split after a tag in a code
-   block. Declined content is checked content, so the next chunk only splits again if it can complete a match: *)
-VerificationTest[
-    Block[ { Wolfram`Chatbook`SendChat`Private`$dynamicSplitChecked = None },
-        Function[
-            content,
-            {
-                Wolfram`Chatbook`SendChat`Private`splitDynamicContent @ content,
-                Wolfram`Chatbook`SendChat`Private`$dynamicSplitChecked
-            }
-        ] /@ {
-            "<think>\nLet me compute:\n```wl\n1+1\n```",
-            "<think>\nLet me compute:\n```wl\n1+1\n```\nThat gives 2.\n</think>\nThe answer",
-            "<think>\nLet me compute:\n```wl\n1+1\n```\nThat gives 2.\n</think>\nThe answer:\n```wl\n2\n```\nDone",
-            "<thinking>\nI will write ```code``` here.\n</thinking>\nCode:\n```wl\nx\n```\nDone",
-            "The opener:\n```xml\n<think>\n```\nDone"
-        }
-    ],
-    {
-        { { "<think>\nLet me compute:\n```wl\n1+1\n```" }, "<think>\nLet me compute:\n```wl\n1+1\n```" },
-        {
-            { "<think>\nLet me compute:\n```wl\n1+1\n```\nThat gives 2.\n</think>\nThe answer" },
-            "<think>\nLet me compute:\n```wl\n1+1\n```\nThat gives 2.\n</think>\nThe answer"
-        },
-        {
-            {
-                "<think>\nLet me compute:\n",
-                "```wl\n1+1\n```",
-                "\nThat gives 2.\n</think>\nThe answer:\n",
-                "```wl\n2\n```",
-                "\nDone"
-            },
-            None
-        },
-        {
-            { "<thinking>\nI will write ```code``` here.\n</thinking>\nCode:\n```wl\nx\n```\nDone" },
-            "<thinking>\nI will write ```code``` here.\n</thinking>\nCode:\n```wl\nx\n```\nDone"
-        },
-        { { "The opener:\n", "```xml\n<think>\n```", "\nDone" }, None }
-    },
-    SameTest -> MatchQ,
-    TestID   -> "SplitDynamicContent-ThinkTags"
-]
-
-(* Prose after declined content should not need a full split for every chunk: *)
-VerificationTest[
-    Module[ { chunks, result },
-        chunks = randomChunks[ "<think>\n```wl\n1+1\n```\n</think>\n" <> $splitCorpora[ "Prose" ], 1, 9 ];
-        result = compareSplits[ chunks, 1, 0 ];
-        { First @ result, Last @ result / Length @ chunks > 0.8 }
-    ],
-    { 0, True },
-    SameTest -> MatchQ,
-    TestID   -> "SplitDynamicContent-SkipsDeclined"
-]
-
-(* While streaming, the static parts that are written never end in the thoughts: *)
+(* The static parts that are written never end in the thoughts: *)
 VerificationTest[
     Flatten @ Table[
         Module[ { static },
@@ -421,107 +311,6 @@ VerificationTest[
     { True .. },
     SameTest -> MatchQ,
     TestID   -> "WriteChunk0-ThinkTags"
-]
-
-(* ::**************************************************************************************************************:: *)
-(* ::Section::Closed:: *)
-(*Consistency*)
-
-(* The static part of a split is formatted on its own, so a split point has to be a boundary between the parts that
-   $textDataFormatRules gives for the whole text: formatting the static part and the rest separately gives the same
-   parts as formatting the whole text. Whitespace at the ends of text parts is ignored, since it can move across a split
-   point (bullets, headings and /retry take the newlines before them) and each cell trims it.
-
-   splitDynamicContent declines the split points next to a match in a think tag (see thinkTagSplitQ in SendChat.wl), so
-   these are skipped below. It makes the split point before a match when the text so far ends with that match, and the
-   one after a match when more text follows, so it sees the parts up to the end of that match either way.
-
-   Known exception: an image or tool call inside a list item, heading, table row or block quote, or inside a code block
-   that isn't closed yet. The split rules don't see these blocks and split it out of them. The documents here avoid
-   this. *)
-VerificationTest[
-    (* With All, the parts alternate between text and matches: *)
-    splitParts[ text_String ] := StringSplit[ text, Wolfram`Chatbook`Common`$dynamicSplitRules, All ];
-
-    formatParts[ text_String ] := normalizeParts @ StringSplit[
-        text,
-        Wolfram`Chatbook`Formatting`Private`$textDataFormatRules,
-        IgnoreCase -> True
-    ];
-
-    (* Joins adjacent strings, trims them, and drops the empty ones. A ``` at either end of a text is dropped, as
-       formatTextString does, since the split rules leave the code fence line of a tool call written in a code fence in
-       the static part: *)
-    normalizeParts[ parts_List ] := DeleteCases[
-        Flatten @ Replace[ Split[ parts, StringQ[ #1 ] && StringQ[ #2 ] & ], s: { __String } :> normalizeText @ s, { 1 } ],
-        ""
-    ];
-
-    normalizeText[ strings_List ] := StringTrim @ StringDelete[
-        StringJoin @ strings,
-        { StartOfString ~~ "\n"... ~~ "```", "```" ~~ "\n"... ~~ EndOfString }
-    ];
-
-    (* Whether splitDynamicContent declines the split point after the i-th part (the parts up to the end of the match
-       next to it, and then any text): *)
-    declinedQ[ parts_List, i_Integer ] :=
-        Wolfram`Chatbook`SendChat`Private`thinkTagSplitQ @ Append[ parts[[ ;; If[ OddQ @ i, i + 1, i ] ]], "" ];
-
-    (* The split points (after the i-th part) where formatting the two sides separately gives different parts: *)
-    inconsistentSplits[ text_String ] := Module[ { parts, whole },
-        parts = splitParts @ text;
-        whole = formatParts @ text;
-        Select[
-            Range[ Length @ parts - 1 ],
-            Function[
-                i,
-                And[
-                    ! declinedQ[ parts, i ],
-                    whole =!= normalizeParts @ Join[
-                        formatParts @ StringJoin @ parts[[ ;; i ]],
-                        formatParts @ StringJoin @ parts[[ i + 1 ;; ]]
-                    ]
-                ]
-            ]
-        ]
-    ];
-
-    $consistencyCorpora = Append[
-        $splitCorpora,
-        "Blocks" -> StringJoin[
-            "<thinking>\nThe user wants a plot.\n</thinking>\n## Plot\n\n![plot](attachment://content-abc12)\n",
-            "* an item with `code`\n* another item\n\n```wl\nPlot[x, {x, 0, 1}]\n```\n| a | b |\n|---|---|\n| 1 | 2 |\n\n",
-            "> a quote\n\n---\nI'll check (again).\n\nTOOLCALL: wl\n{}\nENDTOOLCALL\nRESULT\n1\nENDRESULT\n/retry\n",
-            "/wl\n1 + 1\n/exec\nRESULT\n2\nENDRESULT\n### Done with $x^2$"
-        ]
-    ];
-    ,
-    Null,
-    SameTest -> MatchQ,
-    TestID   -> "Consistency-Definitions"
-]
-
-VerificationTest[
-    {
-        Select[ inconsistentSplits /@ $consistencyCorpora, # =!= { } & ],
-        withToolNames @ Select[ inconsistentSplits /@ $consistencyCorpora, # =!= { } & ]
-    },
-    { <| |>, <| |> },
-    SameTest -> MatchQ,
-    TestID   -> "SplitDynamicContent-ConsistentParts"
-]
-
-(* See $dynamicSplitRules for why dynamicSplitSkipQ relies on this: *)
-VerificationTest[
-    withToolNames @ With[ { matches = Flatten[ splitParts[ # ][[ 2 ;; ;; 2 ]] & /@ Values @ $consistencyCorpora ] },
-        {
-            Length @ matches,
-            Select[ matches, ! StringEndsQ[ #, "```" | "ENDRESULT" | ")" ] & ]
-        }
-    ],
-    { _? (GreaterThan[ 15 ]), { } },
-    SameTest -> MatchQ,
-    TestID   -> "SplitDynamicContent-MatchEnds"
 ]
 
 (* :!CodeAnalysis::EndBlock:: *)

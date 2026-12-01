@@ -206,7 +206,8 @@ VerificationTest[
     ],
     {
         True,
-        { { "Here is some code:\n\n```wl\n1 + 1\n```" }, "Done", True, True },
+        (* The rest starts with the newline after the code block, as it does in the whole response: *)
+        { { "Here is some code:\n\n```wl\n1 + 1\n```" }, "\nDone", True, True },
         { True, False }
     },
     SameTest -> MatchQ,
@@ -231,7 +232,8 @@ VerificationTest[
         { body, opts } = activeDynamic @ dm;
         { Head @ dm, opts, container[ "DynamicTrigger" ] }
     ],
-    { DynamicModule, { TrackedSymbols :> { t_Symbol }, UpdateInterval -> 0.5 }, HoldComplete[ t_Symbol ] },
+    (* The second tracked symbol opens a tool call whose arguments are streaming (see withStreamingToolCallState): *)
+    { DynamicModule, { TrackedSymbols :> { t_Symbol, _Symbol }, UpdateInterval -> 0.5 }, HoldComplete[ t_Symbol ] },
     SameTest -> MatchQ,
     TestID   -> "ActiveDynamic-TracksTrigger"
 ]

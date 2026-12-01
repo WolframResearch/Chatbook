@@ -215,6 +215,10 @@ discardBadToolCalls // endDefinition;
 (*makeResultCell*)
 makeResultCell // beginDefinition;
 
+(* A tool call whose arguments are streaming has an open state, and changes with every chunk (see streamingToolCallView): *)
+makeResultCell[ expr_inlineToolCallCell ] /; $dynamicText && MatchQ[ $streamingToolCallOpen, Hold[ _Symbol ] ] :=
+    makeResultCell1 @ expr;
+
 makeResultCell[ expr_ ] /; $dynamicText :=
     Lookup[ $resultCellCache,
             HoldComplete @ expr,

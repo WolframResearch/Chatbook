@@ -1223,6 +1223,7 @@ Each item was reproduced against main (375156fb). **[not encoded]** means no tes
 - **Repro:** fmt-rewrite harness: WithFormatterEnvironment["x.md", SimulateStream["<think>\nLet me compute:\n```wl\n1+1\n```\nThat gives 2.\n</think>\nThe answer is 2.", 20]]
 - **Observed:** Re-verified. At 40 characters, a static cell is written that holds a ThinkingOpener ("Thinking...") with the code block inside. The dynamic display then shows "That gives 2.\n</think>\nThe answer is 2." as raw text, including the literal "</think>". Only the final reformat is correct (a ThoughtsOpener, then "\n\nThe answer is 2."). $dynamicSplitRules (Formatting.wl 1894) has no think-tag awareness. dropReasoningPositions in SendChat.wl only handles emulated stop tokens. Images and tool calls inside thoughts most likely split the same way (not verified).
 - **Expected:** No split points inside an open think tag, or a split that keeps the thoughts in one box.
+- **Fixed:** The streaming split (`streamingSplit` in Formatting/StreamSplit.wl) doesn't split inside open think tags, code fences or tool calls, and writes a finished think block as a static part. Tests/StreamingSplit.wlt checks this.
 
 ### Escaped-markdown path drops the line breaks and spaces around think boxes and speech elements [not encoded]
 

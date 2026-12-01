@@ -268,6 +268,10 @@ makeToolCallBoxLabel[ as: KeyValuePattern[ "Name" -> name_String ] ] :=
 makeToolCallBoxLabel[ as_Association ] :=
     If[ toolCallCancelledQ @ as, tr[ "FormattingToolCancelledUnnamed" ], tr[ "FormattingToolUsingLoading" ] ];
 
+makeToolCallBoxLabel[ as: KeyValuePattern[ "Result" -> "" ], name_String ] /;
+    $dynamicText && MatchQ[ $streamingToolCallOpen, Hold[ _Symbol ] ] :=
+        streamingToolCallView[ as, name, $streamingToolCallOpen ];
+
 makeToolCallBoxLabel[ as_Association, name_String ] /; $dynamicText :=
     fakeOpenerView @ makeToolCallBoxLabel0[ as, name, toolCallIcon[ as, $fakeOpenerColor ] ];
 
@@ -296,6 +300,131 @@ makeToolCallBoxLabel[ as0_Association, name_String ] :=
     ];
 
 makeToolCallBoxLabel // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*streamingToolCallView*)
+
+(* A tool call whose arguments are still streaming, in the streaming display. It's closed by default, and opening it shows
+   the end of the tool call string as it streams in. The open state is `open`, a variable of the display's DynamicModule
+   (see withStreamingToolCallState in SendChat.wl), so it's kept when the display is refreshed. It's toggled in the front
+   end only, since the content is only updated by the display. *)
+streamingToolCallView // beginDefinition;
+
+streamingToolCallView[ as_Association, name_String, Hold[ open_Symbol ] ] := (
+    $streamingToolCallShown = True;
+    With[
+        {
+            label = makeToolCallBoxLabel0[ as, name, toolCallIcon[ as, $fakeOpenerColor ] ],
+            (* The closed view is refreshed without the content, which is shown at the next refresh once it's opened: *)
+            content = If[ TrueQ @ open,
+                          streamingToolCallRawView @ streamingToolCallRawText @ Lookup[ as, "ToolCall", "" ],
+                          activeToolProgressIndicator[ ]
+                      ]
+        },
+        Style[
+            PaneSelector[
+                {
+                    False -> Grid[
+                        { { clickableOpenerRow[ Dynamic @ open, label, Right ] } },
+                        Alignment        -> { Left, Baseline },
+                        BaselinePosition -> { 1, 1 },
+                        BaseStyle        -> { ShowStringCharacters -> False }
+                    ],
+                    True -> Grid[
+                        {
+                            { clickableOpenerRow[ Dynamic @ open, label, Down ], SpanFromLeft },
+                            { streamingToolCallDivider @ open, content }
+                        },
+                        Alignment        -> { Left, Baseline },
+                        BaselinePosition -> { 1, 1 },
+                        BaseStyle        -> { ShowStringCharacters -> False },
+                        Spacings         -> { 0.6, 0.5 }
+                    ]
+                },
+                Dynamic[ open, Evaluator -> None ],
+                BaselinePosition -> Baseline,
+                DefaultBaseStyle -> "OpenerView",
+                ImageMargins     -> 0,
+                ImageSize        -> Automatic
+            ],
+            Deployed     -> False,
+            StripOnInput -> False
+        ]
+    ]
+);
+
+streamingToolCallView // endDefinition;
+
+
+streamingToolCallDivider // beginDefinition;
+streamingToolCallDivider // Attributes = { HoldFirst };
+
+streamingToolCallDivider[ open_Symbol ] := Item[
+    MouseAppearance[
+        Button[
+            "",
+            (* Null result: the front end reports non-Null results as an "unknown packet" when Evaluator -> None *)
+            FEPrivate`Set[ open, False ]; Null,
+            Appearance -> openerViewDividerAppearance[ "Tool" ],
+            Evaluator  -> None
+        ],
+        "LinkHand"
+    ],
+    ItemMargins -> { { 3.5, 0 }, { 0, 0 } }
+];
+
+streamingToolCallDivider // endDefinition;
+
+
+(* The end of the tool call string, without markdown formatting, in a pane of fixed height that shows its last lines: *)
+streamingToolCallRawView // beginDefinition;
+
+streamingToolCallRawView[ raw_String ] := Framed[
+    Framed[
+        Pane[
+            RawBoxes @ Cell[ TextData @ raw, "Text", "RawToolCall", Background -> None, FontSize -> 11 ],
+            Alignment       -> { Left, Bottom },
+            ImageSize       -> { Scaled[ 1 ], UpTo[ 300 ] },
+            ImageSizeAction -> "Clip"
+        ],
+        Background   -> color @ "Gray100_10",
+        BaseStyle    -> "Text",
+        FrameMargins -> 5,
+        FrameStyle   -> None,
+        ImageSize    -> { Scaled[ 1 ], Automatic }
+    ],
+    Background   -> color @ "Gray100_10",
+    FrameMargins -> 10,
+    FrameStyle   -> None
+];
+
+streamingToolCallRawView // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsubsection::Closed:: *)
+(*streamingToolCallRawText*)
+
+(* The last lines of a tool call string. Escapes in JSON arguments are decoded so that strings (e.g. the markdown of a
+   notebook) are readable, which is only for display (\uXXXX escapes are left as they are). Only the end of the string is
+   used, so the work doesn't grow with the length of the tool call: *)
+streamingToolCallRawText // beginDefinition;
+
+streamingToolCallRawText[ string_String ] := Module[ { text },
+    text = StringTake[ string, -Min[ StringLength @ string, $streamingToolCallRawCharacters ] ];
+    If[ ! TrueQ @ $simpleToolMethod,
+        text = StringReplace[ text, { "\\n" -> "\n", "\\t" -> "\t", "\\\"" -> "\"", "\\\\" -> "\\" } ]
+    ];
+    With[ { lines = StringSplit[ text, "\n", All ] },
+        StringRiffle[ Take[ lines, -Min[ Length @ lines, $streamingToolCallRawLines ] ], "\n" ]
+    ]
+];
+
+streamingToolCallRawText // endDefinition;
+
+(* About as many lines as fit in the pane of streamingToolCallRawView (wrapped long lines are clipped at the top): *)
+$streamingToolCallRawCharacters = 5000;
+$streamingToolCallRawLines      = 20;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
@@ -425,10 +554,8 @@ makeToolCallBoxLabel0 // endDefinition;
 (*toolCallCancelledQ*)
 
 (* A tool call is no longer in progress once the output is finished, so without "ENDRESULT" it was never completed (e.g.
-   the chat was stopped). A code block or image inside a tool call that's still being written can also put its start in
-   a static part of the response (see `$dynamicSplitRules`), which has this label until the response is finished. A tool
-   call that's written before its result is available is still in progress (see writePendingToolCallInPlace in
-   SendChat.wl). *)
+   the chat was stopped). A tool call that's written before its result is available is still in progress (see
+   writePendingToolCallInPlace in SendChat.wl). *)
 toolCallCancelledQ // beginDefinition;
 toolCallCancelledQ[ as_Association ] := And[
     ! TrueQ @ $dynamicText,

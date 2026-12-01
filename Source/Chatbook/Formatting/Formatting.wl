@@ -31,6 +31,8 @@ $staticCodeBlockCache    = <| |>;
 $useStaticCodeBlockCache = False;
 $trimTextDataEnds        = True;
 $pendingToolCall         = False;
+$streamingToolCallOpen   = None;
+$streamingToolCallShown  = False;
 
 (* When True, \[FreeformPrompt] inputs are formatted without a Wolfram|Alpha call, as they are while streaming: *)
 $useFastNLInputFormatting = False;
@@ -244,6 +246,7 @@ Get[ "Wolfram`Chatbook`Formatting`ToolCalls`"        ];
 Get[ "Wolfram`Chatbook`Formatting`WLBoxes`"          ];
 Get[ "Wolfram`Chatbook`Formatting`Images`"           ];
 Get[ "Wolfram`Chatbook`Formatting`MessageBoxes`"     ];
+Get[ "Wolfram`Chatbook`Formatting`StreamSplit`"      ];
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)

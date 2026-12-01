@@ -47,8 +47,7 @@ VerificationTest[
             Wolfram`Chatbook`Common`$headlessChat           = False,
             Wolfram`Chatbook`Common`$alwaysOpen             = False,
             Wolfram`Chatbook`SendChat`Private`$settings     = $inPlaceSettings,
-            Wolfram`Chatbook`SendChat`Private`$dynamicSplit = True,
-            Wolfram`Chatbook`SendChat`Private`$dynamicSplitChecked = None
+            Wolfram`Chatbook`SendChat`Private`$dynamicSplit = True
         },
         eval
     ];
@@ -59,9 +58,23 @@ VerificationTest[
         ""
     ];
 
+    (* The parts of `text` that would be written while streaming, and the rest: *)
+    streamSplitParts[ text_String ] := Module[ { parts = { }, rest = "", state = None, split },
+        Scan[
+            Function[
+                split = Wolfram`Chatbook`Common`streamingSplit[ rest <> #1, state ];
+                state = Last @ split;
+                If[ StringQ @ First @ split, AppendTo[ parts, First @ split ] ];
+                rest = split[[ 2 ]]
+            ],
+            StringPartition[ text, UpTo[ 5 ] ]
+        ];
+        Append[ parts, rest ]
+    ];
+
     (* Formats the parts of `text` that would be written while streaming, and the rest at the end: *)
     formatInParts[ text_String ] := withChat @ Module[ { parts, n },
-        parts = DeleteCases[ StringSplit[ text, Wolfram`Chatbook`Common`$dynamicSplitRules, All ], "" ];
+        parts = DeleteCases[ streamSplitParts @ text, "" ];
         n = Length @ parts;
         normalizeTextData @ Flatten @ MapIndexed[
             Wolfram`Chatbook`SendChat`Private`formatStaticChunk[
@@ -114,6 +127,21 @@ VerificationTest[
     ];
 
     tailCount[ cell_CellObject ] := Count[ NotebookRead @ cell, BoxID -> "DynamicTextDisplay", Infinity ];
+
+    (* The streaming display of the container's dynamic content, with `open` as the open state of a tool call whose
+       arguments are streaming (the DynamicModule variable of the display). Gives the display and the new state: *)
+    streamingDisplay // Attributes = { HoldFirst };
+    streamingDisplay[ container_Symbol, open0_ ] := withChat @ Module[ { open = open0, display },
+        display = Wolfram`Chatbook`SendChat`Private`withStreamingToolCallState[
+            container,
+            open,
+            Wolfram`Chatbook`SendChat`Private`dynamicTextDisplay[ container, Wolfram`Chatbook`FormatChatOutput, True ]
+        ];
+        { display, open }
+    ];
+
+    (* The text of the raw view of a streaming tool call: *)
+    rawToolCallText[ display_ ] := Cases[ display, Cell[ TextData[ t_ ], "Text", "RawToolCall", ___ ] :> t, Infinity ];
     ,
     Null,
     SameTest -> MatchQ,
@@ -171,10 +199,60 @@ VerificationTest[
     TestID   -> "PendingToolCall-Progress"
 ]
 
+(* A tool call whose arguments are streaming is closed by default and doesn't show its arguments. Opened, it shows the
+   last lines of the tool call, with the strings of JSON arguments decoded: *)
+VerificationTest[
+    Module[ { container, closed, opened },
+        container = <|
+            "DynamicContent" -> StringJoin[
+                "Let me check.\n\nTOOLCALL: wolfram_language_evaluator\n{\"code\": \"",
+                StringRiffle[ Table[ "x" <> ToString @ i <> " = " <> ToString @ i <> ";", { i, 30 } ], "\\n" ]
+            ],
+            "FullContent" -> ""
+        |>;
+        closed = streamingDisplay[ container, False ];
+        closed = { rawToolCallText @ First @ closed, FreeQ[ First @ closed, "x30 = 30;" ], container[ "StreamingToolCallOpen" ] };
+        opened = streamingDisplay[ container, True ];
+        opened = With[ { raw = rawToolCallText @ First @ opened },
+            {
+                Length @ raw,
+                Length @ StringSplit[ First @ raw, "\n" ],
+                StringSplit[ First @ raw, "\n" ][[ { 1, -1 } ]],
+                container[ "StreamingToolCallOpen" ]
+            }
+        ];
+        { closed, opened }
+    ],
+    { { { }, True, False }, { 1, 20, { "x11 = 11;", "x30 = 30;" }, True } },
+    SameTest -> MatchQ,
+    TestID   -> "StreamingToolCall-Closed-And-Opened"
+]
+
+(* The open state is only given to the chunk handlers while a streaming tool call is shown, and the display resets it
+   to closed when they request it (after the tool call has been written): *)
+VerificationTest[
+    Module[ { container, afterReset },
+        container = <| "DynamicContent" -> "No tool call here (yet).", "FullContent" -> "" |>;
+        streamingDisplay[ container, True ];
+        container[ "DynamicContent" ] = "TOOLCALL: wolfram_language_evaluator\n{\"code\": \"1+";
+        container[ "ResetStreamingToolCall" ] = True;
+        afterReset = streamingDisplay[ container, True ];
+        {
+            container[ "StreamingToolCallOpen" ],
+            Last @ afterReset,
+            KeyExistsQ[ container, "ResetStreamingToolCall" ],
+            rawToolCallText @ First @ afterReset
+        }
+    ],
+    { False, False, False, { } },
+    SameTest -> MatchQ,
+    TestID   -> "StreamingToolCall-Reset"
+]
+
 (* The tail has nothing that runs in the kernel on its own: an Initialization would make the front end start a new kernel
    after a quit, and an asynchronous DynamicWrapper leaves the cell marked as evaluating (see inPlaceTailDynamicModule).
    Like the streaming display in other outputs (see the ActiveDynamic tests in StreamingDisplay.wlt), it only tracks its
-   trigger: *)
+   trigger, and the open state of a tool call whose arguments are streaming (see withStreamingToolCallState): *)
 VerificationTest[
     withChat @ Module[ { container, cell, tail },
         container = <| "DynamicContent" -> None, "FullContent" -> ProgressIndicator[ ], "UUID" -> "test" |>;
@@ -192,7 +270,7 @@ VerificationTest[
             Cases[ tail, DynamicBox[ _, opts___ ] :> Lookup[ { opts }, UpdateInterval ], Infinity ],
             Cases[
                 tail,
-                DynamicBox[ _, ___, TrackedSymbols :> { t_Symbol }, ___ ] :>
+                DynamicBox[ _, ___, TrackedSymbols :> { t_Symbol, _Symbol }, ___ ] :>
                     HoldComplete @ t === container[ "DynamicTrigger" ],
                 Infinity
             ]
@@ -206,8 +284,8 @@ VerificationTest[
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
 (*Front End*)
-(* Known false splits of $dynamicSplitRules (see Formatting/Rules.wl) give parts that don't match the whole response's
-   formatting, so the finished cell is rewritten with the whole response. Each text is streamed in chunks of 1-6
+(* Texts that $dynamicSplitRules (the split before streamingSplit) split falsely. Their parts now match the whole
+   response's formatting, so the cell is finished in place, without a rewrite. Each text is streamed in chunks of 1-6
    characters: *)
 VerificationTest[
     Flatten @ Table[
@@ -224,8 +302,16 @@ VerificationTest[
             Block[ { $inPlaceSettings = settings },
                 withChat @ Wolfram`Chatbook`SendChat`Private`writeFinalCell[ settings, $container, cell ]
             ];
-            MatchQ[ written, Cell[ TextData[ t_ ], "ChatOutput", ___ ] /; normalizeTextData @ Flatten @ { t } ===
-                formatWhole @ StringTrim @ text ]
+            (* NotebookRead can give a box's options in a different order: *)
+            And[
+                written === None,
+                SameQ @@ (
+                    ReplaceAll[ #, TagBox[ b_, t_, opts__Rule ] :> TagBox[ b, t, Sequence @@ Sort @ { opts } ] ] & /@ {
+                        normalizeTextData @ First @ First @ NotebookRead @ cell,
+                        formatWhole @ text
+                    }
+                )
+            ]
         ], { } ],
         {
             text,
@@ -238,7 +324,7 @@ VerificationTest[
     ],
     ConstantArray[ True, 12 ],
     SameTest -> MatchQ,
-    TestID   -> "FrontEnd-False-Splits-Rewritten"
+    TestID   -> "FrontEnd-Former-False-Splits-In-Place"
 ]
 
 VerificationTest[
@@ -418,6 +504,57 @@ VerificationTest[
     TestID   -> "FrontEnd-Pending-Tool-Call"
 ]
 
+(* A tool call that was opened while its arguments streamed is written as an open pending tool call, which stays open
+   when it's finished, and the display is asked to show the next tool call closed: *)
+VerificationTest[
+    WithTestNotebook[ Module[ { cell, box, pendingOpen, reset, toolCells },
+        cell = createStreamingOutput[ ];
+        streamText[ cell, "Let me check.\n\nTOOLCALL: wolfram_language_evaluator\n{\"code\": \"2+2\"}\nENDARGUMENTS\n" ];
+        (* As the display does while the tool call is shown open (see withStreamingToolCallState): *)
+        $container[ "StreamingToolCallOpen" ] = True;
+        withChat @ Wolfram`Chatbook`SendChat`Private`writePendingToolCallInPlace[
+            $container,
+            $inPlaceSettings,
+            cell,
+            Wolfram`Chatbook`Common`toolRequestParser,
+            None
+        ];
+        box = Wolfram`Chatbook`SendChat`Private`findOutputBox[ cell, $container[ "ActiveToolCall", "BoxID" ] ];
+        pendingOpen = Wolfram`Chatbook`SendChat`Private`pendingToolCallOpenQ @ box;
+        reset = { $container[ "StreamingToolCallOpen" ], $container[ "ResetStreamingToolCall" ] };
+        Wolfram`Chatbook`Common`$toolEvaluationResults[ "abc125" ] = GenerateLLMToolResponse[
+            LLMConfiguration @ <| "Tools" -> { LLMTool[ "wolfram_language_evaluator", { "code" -> "String" }, "4" & ] } |>,
+            LLMToolRequest[ "wolfram_language_evaluator", { "code" -> "2+2" }, "code" ]
+        ];
+        withChat @ Wolfram`Chatbook`SendChat`Private`appendToolResult[ $container, $inPlaceSettings, "4", "abc125" ];
+        toolCells = Cells[ cell, CellStyle -> "InlineToolCall" ];
+        { pendingOpen, reset, CurrentValue[ #, { TaggingRules, "Open" } ] & /@ toolCells }
+    ], { } ],
+    { True, { False, True }, { True } },
+    SameTest -> MatchQ,
+    TestID   -> "FrontEnd-Streaming-Tool-Call-Open-State"
+]
+
+(* A finished think block is written to the cell while the rest of the response streams: *)
+VerificationTest[
+    WithTestNotebook[ Module[ { cell, text, static },
+        cell = createStreamingOutput[ ];
+        text = "<think>\nLet me compute:\n```wl\n1+1\n```\nThat gives 2.\n</think>\nThe answer is 2, and";
+        streamText[ cell, text ];
+        static = staticContent @ cell;
+        {
+            tailCount @ cell,
+            $container[ "DynamicContent" ],
+            FreeQ[ static, "The answer is" ],
+            FreeQ[ static, "ChatCodeBlock" ],
+            StringContainsQ[ ToString[ static, InputForm ], "That gives 2" ]
+        }
+    ], { } ],
+    { 1, "\nThe answer is 2, and", True, False, True },
+    SameTest -> MatchQ,
+    TestID   -> "FrontEnd-Think-Block-Written-While-Streaming"
+]
+
 (* The open state comes from the inline cell, so a closed pending tool call stays closed: *)
 VerificationTest[
     WithTestNotebook[ Module[ { cell, box },
@@ -545,7 +682,7 @@ VerificationTest[
    static part before the streaming display, so it can be opened while the tool is evaluated. It's replaced with the
    finished tool call, and an opened tool call stays open when the cell is rewritten at the end: *)
 VerificationTest[
-    WithTestNotebook[ Module[ { settings, container, cell, staticQ, active, box, pending, finished, rewritten },
+    WithTestNotebook[ Module[ { settings, container, cell, staticQ, active, box, pendingOpen, pending, finished, rewritten },
         settings = $inPlaceSettings;
         withChat @ Block[ { $WorkspaceChat = True },
             container = <| "DynamicContent" -> None, "FullContent" -> ProgressIndicator[ ], "UUID" -> "test" |>;
@@ -571,6 +708,8 @@ VerificationTest[
                 Wolfram`Chatbook`SendChat`Private`staticToolCallQ @ settings,
                 Block[ { $WorkspaceChat = False }, Wolfram`Chatbook`SendChat`Private`staticToolCallQ @ settings ]
             };
+            (* As the display does while the tool call is shown open (see withStreamingToolCallState): *)
+            container[ "StreamingToolCallOpen" ] = True;
             Wolfram`Chatbook`SendChat`Private`writePendingToolCallAsStatic[
                 container,
                 settings,
@@ -580,9 +719,8 @@ VerificationTest[
             ];
             active  = container[ "ActiveToolCall" ];
             pending = NotebookRead @ cell;
-            (* Open the pending tool call, as its button would: *)
             box = Wolfram`Chatbook`SendChat`Private`findOutputBox[ cell, active[ "BoxID" ] ];
-            CurrentValue[ ParentCell @ box, { TaggingRules, "Open" } ] = True;
+            pendingOpen = Wolfram`Chatbook`SendChat`Private`pendingToolCallOpenQ @ box;
             Wolfram`Chatbook`Common`$toolEvaluationResults[ "abc125" ] = GenerateLLMToolResponse[
                 LLMConfiguration @ <| "Tools" -> { LLMTool[ "wolfram_language_evaluator", { "code" -> "String" }, "4" & ] } |>,
                 LLMToolRequest[ "wolfram_language_evaluator", { "code" -> "2+2" }, "code" ]
@@ -604,6 +742,7 @@ VerificationTest[
         {
             staticQ,
             container[ "DynamicContent" ],
+            pendingOpen,
             Count[ pending, TemplateBox[ _, "ChatToolCallPending", ___, BoxID -> active[ "BoxID" ], ___ ], Infinity ],
             Count[ pending, s_String /; StringContainsQ[ s, "Let me check." ], Infinity ],
             (* The text before the tool call is in the same static part as the tool call, pending and finished, so it has
@@ -627,7 +766,7 @@ VerificationTest[
             KeyExistsQ[ container, "ActiveToolCall" ]
         }
     ], { } ],
-    { { True, False }, "", 1, 1, { 1, 1 }, { True, True }, 1, 0, { True }, { True }, False },
+    { { True, False }, "", True, 1, 1, { 1, 1 }, { True, True }, 1, 0, { True }, { True }, False },
     SameTest -> MatchQ,
     TestID   -> "FrontEnd-Pending-Tool-Call-Static"
 ]
