@@ -674,4 +674,262 @@ VerificationTest[
     TestID   -> "FrontEnd-ToolCall-Chevron-Color"
 ]
 
+(* ::**************************************************************************************************************:: *)
+(* ::Section::Closed:: *)
+(*Tool Evaluation*)
+VerificationTest[
+    $toolCallText = "Let me check.\n\nTOOLCALL: wolfram_language_evaluator\n{\"code\": \"2+2\"}\nENDARGUMENTS\n";
+    (* Created here, since using LLMToolRequest the first time loads definitions that would replace the stubs below: *)
+    $toolResponse = GenerateLLMToolResponse[
+        LLMConfiguration @ <| "Tools" -> { LLMTool[ "wolfram_language_evaluator", { "code" -> "String" }, "4" & ] } |>,
+        LLMToolRequest[ "wolfram_language_evaluator", { "code" -> "2+2" }, "code" ]
+    ];
+
+    (* The tool call templates in a cell: *)
+    toolCallStates[ expr_ ] := Join[
+        Cases[ expr, TemplateBox[ _, "ChatToolCallPending", ___ ] :> "Pending", Infinity ],
+        Cases[ expr, TemplateBox[ { _, _, _, _, state_ }, "ChatToolCall", ___ ] :> state, Infinity ]
+    ];
+
+    (* Runs toolEvaluation for $container, which streams in `cell` and ends with a tool call, with only the tool, the
+       message construction and the request stubbed out. `result` is the tool's result and `submitted` is what
+       chatSubmit gives. Returns the result, and the tool call states in the cell when the tool is evaluated, when the
+       request is submitted and at the end: *)
+    runToolEvaluation[ cell_, settings_, result_, submitted_ ] := Module[ { log },
+        log = Internal`Bag[ ];
+        withChat @ Block[
+            {
+                Wolfram`Chatbook`Common`$useLLMServices                   = True,
+                Wolfram`Chatbook`Common`$lastTask                         = None,
+                Wolfram`Chatbook`Common`$chatStopRequested                = False,
+                Wolfram`Chatbook`Common`addHandlerArguments               = Null &,
+                Wolfram`Chatbook`Common`applyHandlerFunction              = Null &,
+                Wolfram`Chatbook`Common`removeBasePrompt                  = #1 &,
+                Wolfram`Chatbook`Common`removeToolPreferencePrompt        = Identity,
+                Wolfram`Chatbook`Common`constructMessages                 = #2 &,
+                Wolfram`Chatbook`Common`setCurrentValue                   = Null &,
+                Wolfram`Chatbook`SendChat`Private`makeToolResponseMessage = <| "Role" -> "User", "Content" -> #2 |> &,
+                Wolfram`Chatbook`SendChat`Private`prepareMessagesForLLM   = #2 &,
+                Wolfram`Chatbook`SendChat`Private`sendToolResponseQ       = True &,
+                Wolfram`Chatbook`SendChat`Private`writeErrorCell          = (Internal`StuffBag[ log, "Error" ]; Null) &,
+                GenerateLLMToolResponse = Function[
+                    Internal`StuffBag[ log, "EvaluateTool" -> toolCallStates @ NotebookRead @ cell ];
+                    result
+                ],
+                Wolfram`Chatbook`SendChat`Private`chatSubmit = Function[
+                    Internal`StuffBag[ log, "ChatSubmit" -> toolCallStates @ NotebookRead @ cell ];
+                    submitted
+                ]
+            },
+            (* The Simple tool method reads the tool commands from here, which selectTools sets in a chat: *)
+            Wolfram`Chatbook`$ChatHandlerData = <|
+                "ChatNotebookSettings" -> settings,
+                "ToolShortNames"       -> <| "wl" -> Wolfram`Chatbook`$DefaultTools[ "WolframLanguageEvaluator" ] |>
+            |>;
+            With[
+                {
+                    returned = Wolfram`Chatbook`SendChat`Private`toolEvaluation[
+                        <| settings, "Data" -> <| "Messages" -> { <| "Role" -> "User", "Content" -> "2+2?" |> } |> |>,
+                        Unevaluated @ $container,
+                        cell,
+                        <| |>
+                    ]
+                },
+                Append[ Internal`BagPart[ log, All ], "Result" -> returned ] -> toolCallStates @ NotebookRead @ cell
+            ]
+        ]
+    ];
+
+    (* Streams `text` and finishes the response, with a "WriteChatOutputCell" processing function that gives the cell
+       if it's rewritten. Returns the cell if it's rewritten, and the cell contents: *)
+    finishWith[ cell_, settings0_, text_String ] := Module[ { written = None, settings },
+        settings = <| settings0, "ProcessingFunctions" -> <| "WriteChatOutputCell" -> Function[ written = #2 ] |> |>;
+        Block[ { $inPlaceSettings = settings },
+            streamText[ cell, text ];
+            withChat @ Wolfram`Chatbook`SendChat`Private`writeFinalCell[ settings, $container, cell ]
+        ];
+        { written, NotebookRead @ cell }
+    ];
+    ,
+    Null,
+    SameTest -> MatchQ,
+    TestID   -> "ToolEvaluation-Definitions"
+]
+
+(* toolEvaluation writes the pending tool call before the tool is evaluated, and the finished one after the next request
+   is submitted. The parts written in place then give the whole response's formatting, so the cell isn't rewritten: *)
+VerificationTest[
+    WithTestNotebook[ Module[ { cell, events, written, final },
+        cell = createStreamingOutput[ ];
+        streamText[ cell, $toolCallText ];
+        $container[ "FullContent" ] = $toolCallText;
+        events = runToolEvaluation[ cell, $inPlaceSettings, $toolResponse, "TestTask" ];
+        { written, final } = finishWith[ cell, $inPlaceSettings, "The answer is 4." ];
+        {
+            events,
+            written,
+            tailCount @ cell,
+            toolCallStates @ final,
+            Count[ First @ final, s_String /; StringContainsQ[ s, "The answer is 4." ], Infinity ]
+        }
+    ], { } ],
+    {
+        { "EvaluateTool" -> { "Pending" }, "ChatSubmit" -> { "Pending" }, "Result" -> "TestTask" } -> { "Finished" },
+        None,
+        0,
+        { "Finished" },
+        1
+    },
+    SameTest -> MatchQ,
+    TestID   -> "FrontEnd-ToolEvaluation-In-Place"
+]
+
+(* When the tool fails and the request fails too, the pending tool call is still replaced (with the failed tool call,
+   which isn't an "InlineToolCall" template), and the error is written: *)
+VerificationTest[
+    WithTestNotebook[ Module[ { cell },
+        cell = createStreamingOutput[ ];
+        streamText[ cell, $toolCallText ];
+        $container[ "FullContent" ] = $toolCallText;
+        runToolEvaluation[ cell, $inPlaceSettings, Failure[ "TestToolFailure", <| |> ], Failure[ "TestRequest", <| |> ] ]
+    ], { } ],
+    { "EvaluateTool" -> { "Pending" }, "ChatSubmit" -> { "Pending" }, "Error", "Result" -> _ } -> { },
+    SameTest -> MatchQ,
+    TestID   -> "FrontEnd-ToolEvaluation-Failures"
+]
+
+(* The Simple tool method writes the pending and finished tool calls in place too: *)
+VerificationTest[
+    WithTestNotebook[ Module[ { cell, settings, text, events, written, final },
+        cell     = createStreamingOutput[ ];
+        settings = <| $inPlaceSettings, "ToolMethod" -> "Simple" |>;
+        text     = "Let me check.\n\n/wl\n2+2";
+        Block[ { $inPlaceSettings = settings }, streamText[ cell, text ] ];
+        $container[ "FullContent" ] = text;
+        events = runToolEvaluation[ cell, settings, $toolResponse, "TestTask" ];
+        { written, final } = finishWith[ cell, settings, "The answer is 4." ];
+        { events, written, tailCount @ cell, toolCallStates @ final }
+    ], { } ],
+    {
+        { "EvaluateTool" -> { "Pending" }, "ChatSubmit" -> { "Pending" }, "Result" -> "TestTask" } -> { "Finished" },
+        None,
+        0,
+        { "Finished" }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "FrontEnd-ToolEvaluation-Simple-Method"
+]
+
+(* A custom "FormatToolCall" gives other boxes, which are tagged with the BoxID while the tool call is pending: *)
+VerificationTest[
+    WithTestNotebook[ Module[ { cell, settings, pending, finished },
+        cell     = createStreamingOutput[ ];
+        settings = <| $inPlaceSettings, "ProcessingFunctions" -> <| "FormatToolCall" -> (Framed[ "Custom tool call" ] &) |> |>;
+        streamText[ cell, $toolCallText ];
+        withChat @ Block[ { Wolfram`Chatbook`$ChatHandlerData = <| "ChatNotebookSettings" -> settings |> },
+            Wolfram`Chatbook`SendChat`Private`writePendingToolCallInPlace[
+                $container,
+                settings,
+                cell,
+                Wolfram`Chatbook`Common`toolRequestParser,
+                None
+            ];
+            pending = NotebookRead @ cell;
+            Wolfram`Chatbook`Common`$toolEvaluationResults[ "abc126" ] = $toolResponse;
+            Wolfram`Chatbook`SendChat`Private`appendToolResult[ $container, settings, "4", "abc126" ];
+            Wolfram`Chatbook`SendChat`Private`writeFinishedToolCall[ $container, settings ]
+        ];
+        finished = NotebookRead @ cell;
+        {
+            Count[ pending, TagBox[ b_ /; ! FreeQ[ b, _String? (StringContainsQ[ "Custom tool call" ]) ], "ChatbookPendingToolCall", ___, BoxID -> _String, ___ ], Infinity ],
+            Count[ finished, TagBox[ _, "ChatbookPendingToolCall", ___ ], Infinity ],
+            Count[ finished, Cell[ b_ /; ! FreeQ[ b, _String? (StringContainsQ[ "Custom tool call" ]) ], "InlineToolCall", ___ ], Infinity ],
+            KeyExistsQ[ $container, "ActiveToolCall" ]
+        }
+    ], { } ],
+    { 1, 0, 1, False },
+    SameTest -> MatchQ,
+    TestID   -> "FrontEnd-Custom-FormatToolCall"
+]
+
+(* A refused response discards the output so far, which is already in the cell, so the cell is rewritten with the
+   refusal notice (see handleRefusal): *)
+VerificationTest[
+    WithTestNotebook[ Module[ { cell, written = None, settings },
+        cell = createStreamingOutput[ ];
+        streamText[ cell, $inPlaceTexts[[ 2 ]] ];
+        settings = <| $inPlaceSettings, "ProcessingFunctions" -> <| "WriteChatOutputCell" -> Function[ written = #2 ] |> |>;
+        Block[ { $inPlaceSettings = settings, Wolfram`Chatbook`SendChat`Private`checkResponse = Null & },
+            withChat @ Wolfram`Chatbook`SendChat`Private`handleRefusal[
+                settings,
+                Unevaluated @ $container,
+                cell,
+                { },
+                <| "FullContent" -> ProgressIndicator[ ], "DynamicContent" -> None |>,
+                <| "explanation" -> "Test refusal." |>,
+                <| |>
+            ];
+            withChat @ Wolfram`Chatbook`SendChat`Private`writeFinalCell[ settings, $container, cell ]
+        ];
+        {
+            $container[ "RewriteOnFinish" ],
+            MatchQ[ written, Cell[ TextData[ t_ ] /; ! FreeQ[ t, s_String /; StringContainsQ[ s, "Test refusal." ] ], "ChatOutput", ___ ] ],
+            FreeQ[ written, "ChatCodeBlock" | s_String /; StringContainsQ[ s, "Intro." ] ]
+        }
+    ], { } ],
+    { True, True, True },
+    SameTest -> MatchQ,
+    TestID   -> "FrontEnd-Refusal-Rewrites"
+]
+
+(* The sidebar doesn't write the output in place, but writes a pending tool call as a static part (like the assistant
+   window, see FrontEnd-Pending-Tool-Call-Static) with the sidebar's output style, and replaces it when it finishes: *)
+VerificationTest[
+    WithTestNotebook[ Module[ { container, cell, active, pending, finished },
+        withChat @ Block[ { $SidebarChat = True },
+            container = <| "DynamicContent" -> None, "FullContent" -> ProgressIndicator[ ], "UUID" -> "test" |>;
+            SelectionMove[ $TestNotebook, After, Notebook ];
+            NotebookWrite[
+                $TestNotebook,
+                Cell[
+                    BoxData @ TemplateBox[
+                        { Cell[ BoxData @ StyleBox[ DynamicModuleBox[ { }, "\"\"", BoxID -> "DynamicTextDisplay" ], "Text" ], Editable -> True ] },
+                        "NotebookAssistant`Sidebar`AssistantMessageBoxActive"
+                    ],
+                    "NotebookAssistant`Sidebar`ChatOutput"
+                ]
+            ];
+            cell = Last @ Cells @ $TestNotebook;
+            container[ "DynamicBoxObject" ] = Wolfram`Chatbook`SendChat`Private`findOutputBox[ cell, "DynamicTextDisplay" ];
+            container[ "DynamicContent" ] = $toolCallText;
+            container[ "FullContent" ] = $toolCallText;
+            Wolfram`Chatbook`SendChat`Private`writePendingToolCallAsStatic[
+                container,
+                $inPlaceSettings,
+                cell,
+                Wolfram`Chatbook`Common`toolRequestParser,
+                $toolCallText
+            ];
+            active  = container[ "ActiveToolCall" ];
+            pending = NotebookRead @ cell;
+            Wolfram`Chatbook`Common`$toolEvaluationResults[ "abc127" ] = $toolResponse;
+            Wolfram`Chatbook`SendChat`Private`appendToolResult[ container, $inPlaceSettings, "4", "abc127" ];
+            Wolfram`Chatbook`SendChat`Private`writeFinishedToolCall[ container, $inPlaceSettings ];
+            finished = NotebookRead @ cell
+        ];
+        {
+            Wolfram`Chatbook`SendChat`Private`inPlaceOutputQ @ $inPlaceSettings,
+            Count[ pending, TemplateBox[ _, "ChatToolCallPending", ___, BoxID -> active[ "BoxID" ], ___ ], Infinity ],
+            Count[ #, Cell[ TextData @ { ___, Cell[ _, "InlineToolCall", ___ ], ___ }, "NotebookAssistant`Sidebar`ChatOutput", ___ ], Infinity ] & /@
+                { pending, finished },
+            Count[ finished, TemplateBox[ _, "ChatToolCallPending", ___ ], Infinity ],
+            Cases[ finished, TemplateBox[ { _, _, _, _, state_ }, "ChatToolCall", ___ ] :> state, Infinity ],
+            Count[ finished, BoxID -> "DynamicTextDisplay", Infinity ]
+        }
+    ], { } ],
+    { False, 1, { 1, 1 }, 0, { "Finished" }, 1 },
+    SameTest -> MatchQ,
+    TestID   -> "FrontEnd-Pending-Tool-Call-Sidebar"
+]
+
 (* :!CodeAnalysis::EndBlock:: *)
