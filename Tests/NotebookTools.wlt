@@ -1413,7 +1413,7 @@ VerificationTest[
         { { }, <| |> }
     },
     SameTest -> MatchQ,
-    TestID   -> "NotebookTools-WriteCells-LockedNotebook"
+    TestID   -> "NotebookTools-WriteCells-LockedNotebook-GH#1903"
 ]
 
 (* A write that the front end can't apply is an error *)
@@ -2414,7 +2414,7 @@ VerificationTest[
         { _String? (StringEndsQ[ "\" is locked: the user or the author of the notebook made it not editable or not deletable, so no cell is added to it. Nothing was written." ]), { } }
     },
     SameTest -> MatchQ,
-    TestID   -> "NotebookTools-FrontEnd-LockedNotebook"
+    TestID   -> "NotebookTools-FrontEnd-LockedNotebook-GH#1903"
 ]
 
 (* :!CodeAnalysis::EndBlock:: *)
