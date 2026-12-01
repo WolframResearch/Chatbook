@@ -2563,8 +2563,9 @@ evaluationData // Attributes = { HoldAllComplete };
    that flag shows the messages that kernel code like NIntegrate keeps from being printed without Quiet (GH#1925).
    Instead, messages are printed nowhere, as in VerificationTest. $MessageList is blocked too, since General::stop
    counts the messages in it. Quiet[..., None, All] evaluates the code as if no Quiet was used outside of it.
-   Known gap: since the messages are not quiet, an enclosing Check or ConfirmQuiet sees them, and so does an enclosing
-   message handler (e.g. that of VerificationTest or of another evaluation), even with a Quiet around the evaluation. *)
+   Known gaps: since the messages are not quiet, an enclosing Check or ConfirmQuiet sees them, and so does an enclosing
+   message handler (e.g. that of VerificationTest or of another evaluation), even with a Quiet around the evaluation.
+   The code sees $Messages as {}. *)
 evaluationData[ eval_ ] := Enclose[
     Module[ { outputs, result, stopped, $fail },
         $suppressMessageCollection = False;
@@ -3806,15 +3807,17 @@ addMessageHandler // beginDefinition;
    "NaturalLanguage" hint (see addSandboxHints): *)
 (* The symbols are not evaluated: evaluating Entity in a kernel that has not used it yet loads EntityFramework, which
    fails with messages if that happens in a message handler. *)
+(* Only the first printed messages are searched, since searching a large message is slow, and the kernel also says that
+   the messages after a General::stop are printed. *)
 addMessageHandler[ HoldComplete[ eval_ ] ] :=
-    With[ { nlSym = $$naturalLanguageSymbol },
-        HoldComplete @ Module[ { $issueNLMessage = False, $nlMessageType },
+    With[ { nlSym = $$naturalLanguageSymbol, max = $maxSandboxMessages },
+        HoldComplete @ Module[ { $issueNLMessage = False, $nlMessageType, $nlMessageCount = 0 },
             WithCleanup[
                 Internal`HandlerBlock[
                     {
                         "Message",
                         Function[
-                            If[ #[[ 2 ]] && ! FreeQ[ #, nlSym ],
+                            If[ #[[ 2 ]] && ! $issueNLMessage && $nlMessageCount++ < max && ! FreeQ[ #, nlSym ],
                                 $issueNLMessage = True;
                                 $nlMessageType  = FirstCase[
                                     #,
