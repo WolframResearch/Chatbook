@@ -198,6 +198,23 @@ VerificationTest[
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
+(*Evaluator Tool Verify*)
+
+(* Models sometimes give code with functions or options that don't exist, so a chat that has the evaluator tool is asked
+   to verify code before giving it to the user. A chat without the evaluator tool is not: *)
+VerificationTest[
+    StringContainsQ[ styleGuidelines @ #, "to verify code works as expected before giving it to the user" ] & /@ {
+        <| |>,
+        <| "ToolSelectionType" -> <| "WolframLanguageEvaluator" -> None |> |>,
+        <| "ToolsEnabled" -> False |>
+    },
+    { True, False, False },
+    SameTest -> MatchQ,
+    TestID   -> "BasePrompt-EvaluatorToolVerify"
+]
+
+(* ::**************************************************************************************************************:: *)
+(* ::Section::Closed:: *)
 (*Reasonable Assumptions*)
 
 (* Asked for something that leaves a detail open ("Compute the weight of a dinosaur"), gpt-6.1-sol only asks which one is
