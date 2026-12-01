@@ -624,6 +624,21 @@ VerificationTest[
     TestID   -> "Session-NaturalLanguageHint"
 ]
 
+(* The messages that a General::stop stops are not shown, so they don't use up the messages that are searched for the
+   hint: *)
+VerificationTest[
+    WolframLanguageToolEvaluate[
+        "Do[1/0, 20]; Message[NLTestFunction::bad, DateObject];",
+        "String",
+        Method -> "Session",
+        Line   -> None
+    ],
+    _String? (StringContainsQ[ "<hint>\nMessages involving DateObject were generated." ]),
+    { Power::infy, Power::infy, Power::infy, General::stop, NLTestFunction::bad },
+    SameTest -> MatchQ,
+    TestID   -> "Session-NaturalLanguageHint-AfterStop"
+]
+
 (* The cells of Echo and its relatives are what they write in a notebook, and what they print is in the text: *)
 VerificationTest[
     WolframLanguageToolEvaluate[

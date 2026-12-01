@@ -2559,10 +2559,11 @@ sandboxStringNormalize // endDefinition;
 evaluationData // beginDefinition;
 evaluationData // Attributes = { HoldAllComplete };
 
-(* The code is not evaluated inside Quiet: then every message would reach the message handler as not printed, and only
-   that flag shows the messages that kernel code like NIntegrate keeps from being printed without Quiet (GH#1925).
-   Instead, messages are printed nowhere, as in VerificationTest. $MessageList is blocked too, since General::stop
-   counts the messages in it. Quiet[..., None, All] evaluates the code as if no Quiet was used outside of it.
+(* The code is not evaluated inside a Quiet that quiets its messages: then every message would reach the message handler
+   as not printed, and only that flag shows the messages that kernel code like NIntegrate keeps from being printed
+   without Quiet (GH#1925). Instead, messages are printed nowhere, as in VerificationTest. $MessageList is blocked too,
+   since General::stop counts the messages in it. Quiet[..., None, All] evaluates the code as if no Quiet was used
+   outside of it.
    Known gaps: since the messages are not quiet, an enclosing Check or ConfirmQuiet sees them, and so does an enclosing
    message handler (e.g. that of VerificationTest or of another evaluation), even with a Quiet around the evaluation.
    The code sees $Messages as {}. *)
@@ -3234,8 +3235,8 @@ cloudEvaluatorRequestFailure // endDefinition;
    - A message that is printed makes a Message cell, with the box of Internal`MessageTemplate (what
      Internal`MessageMenuFormatter gives in a notebook) and the arguments formatted as by default. Session evaluations
      print messages nowhere, so there the message handler of evaluationData makes them, for the messages that it keeps
-     for the text. Otherwise the kernel says which messages are printed, but it also says
-     that for the messages after a General::stop, so those are dropped here.
+     for the text. Otherwise the kernel says which messages are printed, but it also says that for the messages after a
+     General::stop, so those are dropped here.
    - A result that is not Null, and not suppressed with a semicolon, makes an Output cell, whose size is limited by
      OutputSizeLimit`PrePrint. A result in a text form (InputForm, TeXForm, ...) makes a text cell. What formatting the
      output prints or the messages that it gives make cells too, and it has the time and memory limits of the input.
@@ -3807,24 +3808,38 @@ addMessageHandler // beginDefinition;
    "NaturalLanguage" hint (see addSandboxHints): *)
 (* The symbols are not evaluated: evaluating Entity in a kernel that has not used it yet loads EntityFramework, which
    fails with messages if that happens in a message handler. *)
-(* Only the first printed messages are searched, since searching a large message is slow, and the kernel also says that
-   the messages after a General::stop are printed. *)
+(* Only the first printed messages are searched, since searching a large message is slow. A General::stop and the
+   messages that it stops are not searched or counted: the kernel says that they're printed, but they're not shown. *)
 addMessageHandler[ HoldComplete[ eval_ ] ] :=
     With[ { nlSym = $$naturalLanguageSymbol, max = $maxSandboxMessages },
-        HoldComplete @ Module[ { $issueNLMessage = False, $nlMessageType, $nlMessageCount = 0 },
+        HoldComplete @ Module[ { $issueNLMessage = False, $nlMessageType, $nlMessageCount = 0, $nlStopped = <| |> },
             WithCleanup[
                 Internal`HandlerBlock[
                     {
                         "Message",
                         Function[
-                            If[ #[[ 2 ]] && ! $issueNLMessage && $nlMessageCount++ < max && ! FreeQ[ #, nlSym ],
-                                $issueNLMessage = True;
-                                $nlMessageType  = FirstCase[
+                            If[ #[[ 2 ]] && ! $issueNLMessage,
+                                Replace[
                                     #,
-                                    nlSymbol: nlSym :> SymbolName @ Unevaluated @ nlSymbol,
-                                    None,
-                                    Infinity,
-                                    Heads -> True
+                                    {
+                                        HoldPattern @ Hold[
+                                            Message[ General::stop, (HoldForm|HoldCompleteForm)[ name_ ] ],
+                                            _
+                                        ] :> ($nlStopped[ HoldComplete @ name ] = True),
+                                        HoldPattern @ Hold[ Message[ name_, ___ ], _ ] /;
+                                            TrueQ @ $nlStopped @ HoldComplete @ name :>
+                                                Null,
+                                        message_ /; $nlMessageCount++ < max && ! FreeQ[ message, nlSym ] :> (
+                                            $issueNLMessage = True;
+                                            $nlMessageType  = FirstCase[
+                                                message,
+                                                nlSymbol: nlSym :> SymbolName @ Unevaluated @ nlSymbol,
+                                                None,
+                                                Infinity,
+                                                Heads -> True
+                                            ]
+                                        )
+                                    }
                                 ]
                             ]
                         ]
