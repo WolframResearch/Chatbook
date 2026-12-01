@@ -912,8 +912,9 @@ snapshotLabels // endDefinition;
    stale snapshot of the same notebook, and one of another chat when too many are open.
    A snapshot of an open notebook is only kept while it has edits (withSnapshot), so nothing is read from a snapshot
    that could as well be read from the notebook.
-   Known limitation: a snapshot whose edits could not be shown (showEdits) is read and edited again in later turns of
-   the chat as it is, also when the user changed the notebook since. *)
+   Known limitation: a snapshot whose edits could not be shown (showEdits, other than one of a file that is gone) is
+   read and edited again in later turns of the chat as it is, also when the user changed the notebook since, and is the
+   target of calls without notebook if it is the chat's only snapshot. *)
 chatSnapshots // beginDefinition;
 chatSnapshots[ ] := With[ { chat = currentChat[ ] }, Select[ $snapshots, #[ "Chat" ] === chat & ] ];
 chatSnapshots // endDefinition;
@@ -2547,8 +2548,11 @@ showChatEdits // endDefinition;
    the edits to the notebook, and the cells that then show a change are what the user accepts or rejects.
    - A notebook that the user closed, or excluded from chats, since the snapshot was made is not shown: the snapshot
      is closed, and its edits are discarded. (The comparison of a closed notebook would fail at every later turn.)
-   - If the comparison can't be shown, a message says so, and the snapshot stays open. Known edge case: later turns of
-     the chat then read and edit it, and try to show it again at their end. *)
+   - So is a source file that is no longer found (deleted, moved or renamed), and a message says so. Known edge case:
+     a file on a share that can't be reached at the end of the turn is taken for gone, and its edits are discarded.
+   - If the comparison can't be shown otherwise, a message says so, and the snapshot stays open. Known edge case: later
+     turns of the chat then read and edit it (calls without notebook go to it if it is the chat's only snapshot), and
+     try to show it again at their end, which repeats the message. *)
 showEdits // beginDefinition;
 
 showEdits[ handle_String ] := Module[ { record, source, result },
@@ -2562,6 +2566,10 @@ showEdits[ handle_String ] := Module[ { record, source, result },
                 _ -> False
             }
         ],
+        Return[ closeSnapshot @ handle, Module ]
+    ];
+    If[ StringQ @ source && ! FileExistsQ @ source,
+        messagePrint[ "ShowEditsFailed", inlineText @ record[ "Title" ], "the file " <> source <> " was not found, so they were discarded." ];
         Return[ closeSnapshot @ handle, Module ]
     ];
     (* A new notebook is shown whole, and so is a snapshot of which the changed cells alone do not do: *)
