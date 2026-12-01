@@ -34,7 +34,7 @@ VerificationTest[
     (* CI runs every test file in one kernel and one context: these helpers are only defined here *)
     ClearAll[
         nbt, nbtFE, nbtList, nbtWrite, nbtWithFE, nbtCells, nbtStyles, nbtChat, nbtEvaluator, nbtRespond, nbtEdit,
-        nbtWriteCells, nbtEditCell, nbtShow, nbtRealFE, nbtShowsDiffQ
+        nbtWriteCells, nbtEditCell, nbtShow, nbtRealFE, nbtShowsDiffQ, nbtNoCell
     ];
 
     $nbtNames = {
@@ -98,6 +98,7 @@ VerificationTest[
     nbtFE[ "Cells", nb_, style_ ] := CellObject[ First @ #, "instance" ] & /@ Select[ nbtList @ nb, MatchQ[ Last @ #, Cell[ __, style, ___ ] ] & ];
     nbtFE[ "Read", nb_, cells_List ] := Lookup[ Association[ Rule @@@ nbtList @ nb ], First /@ cells ];
     nbtFE[ "Locks", nb_, cells_List ] := { FreeQ[ #, Editable -> False ], FreeQ[ #, Deletable -> False ] } & /@ nbtFE[ "Read", nb, cells ];
+    nbtFE[ "NotebookLocks", _ ] := $nbtNotebookLocks;
     nbtFE[ "Write", nb_, writes_List ] := If[ TrueQ @ $nbtWriteFails, $Failed, AppendTo[ $nbtWrites, writes ]; Scan[ nbtWrite[ nb, # ] &, writes ] ];
     nbtFE[ "Close", nb_ ] := (AppendTo[ $nbtClosed, nb ]; KeyDropFrom[ $nbtNotebooks, nb ];);
     nbtFE[ "DiffCells", nb_ ] := Lookup[ $nbtDiffCells, nb, { } ];
@@ -145,6 +146,8 @@ VerificationTest[
             $nbtDiffCells  = <| |>,
             $nbtExcluded   = False,
             $nbtWriteFails = False,
+            (* { Editable, Deletable } of every notebook *)
+            $nbtNotebookLocks = { True, True },
             (* a notebook that the user closed: the front end gives $Failed for its cells *)
             $nbtClosedSource = None
         },
@@ -220,6 +223,10 @@ VerificationTest[
 
     (* What WriteCells gives if it changes nothing *)
     $nbtNothing  = "Nothing was changed: the cells read as before. Attributes that a tag leaves out keep their values: to remove one, give it empty, e.g. <cell id='c3' CellTags=''/>.";
+
+    (* What a tool gives for the unknown cell c9: label names the notebook, and name is what the model gives as notebook *)
+    nbtNoCell[ label_String, name_String ] :=
+        label <> " has no cell \"c9\". Cell ids can change between turns, for example when the user accepts or rejects edits: GetOutline with notebook " <> name <> " gives the current ids.";
 
     $nbtNew   = "<cell style='Text'>\nNew text\n</cell>";
     $nbtText2 = "<cell id='c2' style='Text' CellTags='intro'>\nThe **simple** pendulum, see [the docs](https://www.wolfram.com).\n</cell>";
@@ -773,7 +780,7 @@ VerificationTest[
         { "c1", "c2", "c3", "c5" },
         { "c4", "c6" },
         { "c1", "c2", "c6" },
-        "abcdef11 has no cell \"c9\". GetOutline gives the ids of its cells.",
+        nbtNoCell[ "abcdef11 (\"Hamiltonian Mechanics\")", "abcdef11" ],
         True,
         True,
         "\"-\" in the parameter cells is not a cell id or a range of two ids such as c10-c20.",
@@ -1002,7 +1009,7 @@ VerificationTest[
         "The oldText \"Pendulum\" does not occur in the content of c2. Copy it exactly from ReadCells. Nothing was written.",
         "The oldText \"e\" occurs 6 times in the content of c2, not 1. It also matches inside longer names: make it longer to change only some of them, or give count 6 to change all. Nothing was written. The places (line:column and the text there): 1:3 The **simpl | 1:12  **simple** pendu | 1:17 mple** pendulum,  | 1:27 dulum, see [the d | 1:28 ulum, see [the do | 1:33  see [the docs](h",
         "Edit 1 has no oldText. To insert text, give the text next to it as oldText and both as newText.",
-        "s1 has no cell \"c9\". GetOutline gives the ids of its cells.",
+        nbtNoCell[ "abcdef11 (\"Hamiltonian Mechanics\")", "abcdef11" ],
         "The parameter edits must be a list of edits {oldText, newText, count}, e.g. [{\"oldText\": \"a\", \"newText\": \"b\"}].",
         "c4 is a generated cell (an output, a message, a print): its content is not written as text. Write its Input cell with evaluate: true, which replaces its outputs. A tag without content moves a generated cell as it is (<cell id='c48' after='c47'/>) or deletes it (<cell id='c48' delete='true'/>). Nothing was written.",
         "The oldText \"a\n</cell>\n<cell style='Text'>\nb\" does not occur in the content of c2. Copy it exactly from ReadCells. Nothing was written.",
@@ -1010,6 +1017,52 @@ VerificationTest[
     },
     SameTest -> MatchQ,
     TestID   -> "NotebookTools-EditInCell-Errors"
+]
+
+(* An editing call that makes a snapshot and fails closes it again, and its handle was never given to the model. So
+   its error names the notebook as the model can give it: the id of an open notebook, also for a guessed handle, or a
+   .nb file that is not open by its whole name. The name that the error gives reads that notebook. A snapshot that
+   stays open is named by its handle. *)
+VerificationTest[
+    nbtWithFE @ Module[ { dir, file, other, fileError, named },
+        (* a whole name longer than quoted keeps *)
+        dir   = CreateDirectory @ FileNameJoin @ { $TemporaryDirectory, "nbt-" <> CreateUUID[ ] };
+        file  = ExpandFileName @ FileNameJoin @ { dir, "nbt-" <> CreateUUID[ ] <> ".nb" };
+        named = First @ StringCases[ #, "GetOutline with notebook " ~~ name__ ~~ " gives the current ids." :> name ] &;
+        WithCleanup[
+            Put[ Notebook[ { } ], file ];
+            $nbtSources[ file ] = $nbtSourceCells;
+            other     = nbtEditCell[ "c9", "a" -> "b", "notebook" -> "12345678" ];
+            fileError = nbtEditCell[ "c9", "a" -> "b", "notebook" -> file ];
+            {
+                other,
+                nbtWriteCells[ "<cell style='Text' after='c9'>\nx\n</cell>", "notebook" -> "12345678" ],
+                nbtEditCell[ "c9", "a" -> "b", "notebook" -> "s1" ],
+                fileError === nbtNoCell[ "\"" <> file <> "\" (\"" <> FileNameTake @ file <> "\")", "\"" <> file <> "\"" ],
+                Keys @ Wolfram`Chatbook`Tools`NotebookTools`Private`$snapshots,
+                StringStartsQ[ nbt[ "GetOutline", <| "notebook" -> named @ other |> ], "12345678 (\"Other\"), 1 cells" ],
+                nbtWriteCells[ $nbtNew, "notebook" -> "12345678" ];
+                nbtEditCell[ "c9", "a" -> "b", "notebook" -> "12345678" ],
+                StringStartsQ[
+                    nbt[ "GetOutline", <| "notebook" -> named @ fileError |> ],
+                    "Opened s2 (\"" <> FileNameTake @ file <> "\"), a snapshot of the notebook.\n\ns2 (\"" <> FileNameTake @ file <> "\"), 6 cells"
+                ]
+            },
+            DeleteDirectory[ dir, DeleteContents -> True ]
+        ]
+    ],
+    {
+        nbtNoCell[ "12345678 (\"Other\")", "12345678" ],
+        nbtNoCell[ "12345678 (\"Other\")", "12345678" ],
+        nbtNoCell[ "abcdef11 (\"Hamiltonian Mechanics\")", "abcdef11" ],
+        True,
+        { },
+        True,
+        nbtNoCell[ "s1 (\"Other\")", "s1" ],
+        True
+    },
+    SameTest -> MatchQ,
+    TestID   -> "NotebookTools-UnknownCell-NewSnapshot-GH#1906"
 ]
 
 (* An edit can't make two cells of one, and what cellsFromString refuses is not written *)
@@ -1174,7 +1227,7 @@ VerificationTest[
         2,
         "c1 is not in s1 any more: an earlier call of this chat deleted it, with its content. If the cell is still needed, write it as a new cell (<cell style='...'>...</cell>, with after= or before= for its place). To move a cell, do not delete it: <cell id='c7' before='c2'/> moves it as it is.",
         "c1 is not in s1 any more: an earlier call of this chat deleted it, with its content. If the cell is still needed, write it as a new cell (<cell style='...'>...</cell>, with after= or before= for its place). To move a cell, do not delete it: <cell id='c7' before='c2'/> moves it as it is.",
-        "s1 has no cell \"c9\". GetOutline gives the ids of its cells.",
+        nbtNoCell[ "s1 (\"Hamiltonian Mechanics\")", "s1" ],
         True
     },
     SameTest -> MatchQ,
@@ -1223,7 +1276,7 @@ VerificationTest[
     {
         "Cell tag 2 (a new cell) has the attribute color, which is not one of id, style, CellLabel, CellTags, options, after, before and delete. Nothing was written.",
         _String? (StringStartsQ[ #, "Cell c2 has linear syntax" ] && StringEndsQ[ #, " Nothing was written." ] &),
-        "s1 has no cell \"c9\". GetOutline gives the ids of its cells.",
+        nbtNoCell[ "abcdef11 (\"Hamiltonian Mechanics\")", "abcdef11" ],
         "c1 is written after this call deleted it. To move a cell, do not delete it: <cell id='c1' before='c5'/> (or after=) moves it with its content. Nothing was written.",
         "c1 is not in the notebook where after names it: this call deletes or moves it. Nothing was written.",
         "Cell tag 1 (a new cell) has delete, which needs the id of a cell. Nothing was written.",
@@ -1235,6 +1288,44 @@ VerificationTest[
     },
     SameTest -> MatchQ,
     TestID   -> "NotebookTools-WriteCells-AllOrNothing"
+]
+
+(* Every tag is made from the cell as it was before the call, so a tag that writes a cell whose content or attributes
+   an earlier tag of the call changed would undo that (by any spelling of the id), and a body that reads as the cell
+   did would be dropped: the call is refused and nothing is written. A tag that only names the cell can follow, and a
+   cell that a tag only moved can still be changed. *)
+VerificationTest[
+    nbtWithFE[
+        nbt[ "ReadCells" ];
+        {
+            nbtWriteCells[ "<cell id='c2' style='Text'>\nNew intro.\n</cell>\n<cell id='c2' after='c4'/>" ],
+            nbtWriteCells[ "<cell id='c2' style='Text'>\nNew intro.\n</cell>\n<cell id='c2' CellTags='x'/>" ],
+            nbtWriteCells[ "<cell id='c2' CellTags='x'/>\n<cell id='c2' style='Item'/>" ],
+            nbtWriteCells[ "<cell id='c2' CellTags='x'/>\n<cell id='2' style='Item'/>" ],
+            nbtWriteCells[ "<cell id='c2' after='c4' CellTags='x'/>\n<cell id='c2' style='Text'>\nNew intro.\n</cell>" ],
+            nbtWriteCells[ "<cell id='c2' style='Text'>\nNew intro.\n</cell>\n" <> $nbtText2 ],
+            $nbtWrites,
+            Wolfram`Chatbook`Tools`NotebookTools`Private`$snapshots,
+            nbtWriteCells[ "<cell id='c2' style='Text'>\nNew intro.\n</cell>\n<cell id='c2'/>" ],
+            nbtWriteCells[ "<cell id='c2' after='c4'/>\n<cell id='c2' style='Text' CellTags='x'>\nNewer intro.\n</cell>" ],
+            nbtCells[ $nbtCount ][[ 4 ]]
+        }
+    ],
+    {
+        Sequence @@ ConstantArray[
+            "c2 has more than one tag that writes it. Each tag starts from the cell as it was before the call, so the \
+later one would undo the earlier change. Write one tag for it with all of its changes: content, attributes, and \
+after= or before= to move it. Nothing was written.",
+            6
+        ],
+        { },
+        <| |>,
+        "Wrote to s1: changed c2.",
+        "Wrote to s1: changed c2; moved c2.",
+        Cell[ TextData @ { "Newer intro." }, "Text", CellTags -> "x" ]
+    },
+    SameTest -> MatchQ,
+    TestID   -> "NotebookTools-WriteCells-RepeatedID-GH#1902"
 ]
 
 (* The content of a generated cell is not written as text, also not that of a new one or of a cell that the tag makes
@@ -1358,10 +1449,28 @@ VerificationTest[
     TestID   -> "NotebookTools-WriteCells-LockedCells"
 ]
 
-(* A write that the front end can't apply is an error *)
+(* A notebook that is locked (not editable, or not deletable) gets no new cell, also not after one of its cells:
+   nothing of the call is written. *)
+VerificationTest[
+    nbtWithFE @ {
+        Block[ { $nbtNotebookLocks = { False, True } }, nbtWriteCells @ $nbtNew ],
+        Block[ { $nbtNotebookLocks = { True, False } }, nbtWriteCells[ "<cell id='c5' CellTags='t'/>\n<cell style='Text' after='c1'>\nNew text\n</cell>" ] ],
+        { $nbtWrites, Wolfram`Chatbook`Tools`NotebookTools`Private`$snapshots }
+    },
+    {
+        "\"Hamiltonian Mechanics\" is locked: the user or the author of the notebook made it not editable or not deletable, so no cell is added to it. Nothing was written.",
+        "\"Hamiltonian Mechanics\" is locked: the user or the author of the notebook made it not editable or not deletable, so no cell is added to it. Nothing was written.",
+        { { }, <| |> }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "NotebookTools-WriteCells-LockedNotebook-GH#1903"
+]
+
+(* A write that the front end can't apply is an error. The snapshot that the call made is closed again, so the error
+   names the notebook (GH#1906). *)
 VerificationTest[
     nbtWithFE @ Block[ { $nbtWriteFails = True }, nbtWriteCells @ $nbtNew ],
-    "The front end could not write all of it to s1 (\"Hamiltonian Mechanics\"). ReadCells shows what it holds now.",
+    "The front end could not write all of it to abcdef11 (\"Hamiltonian Mechanics\"). ReadCells shows what it holds now.",
     SameTest -> MatchQ,
     TestID   -> "NotebookTools-WriteCells-FrontEndFailure"
 ]
@@ -2328,6 +2437,34 @@ VerificationTest[
     },
     SameTest -> MatchQ,
     TestID   -> "NotebookTools-FrontEnd-LockedAndExcluded"
+]
+
+(* A real notebook that is not editable, or not deletable, gets no new cell, and the snapshot that the call opened is
+   closed again since nothing was written to it *)
+VerificationTest[
+    Module[ { sources, copies = { } },
+        nbtRealFE[ copies,
+            WithCleanup[
+                sources = NotebookPut @ Notebook[ { Cell[ "Locked", "Title" ], Cell[ "Body", "Text" ] }, # -> False ] & /@ { Editable, Deletable };
+                If[ ! AllTrue[ sources, MatchQ[ Cells @ #, { CellObject[ _String, ___ ].. } ] & ],
+                    Missing[ "TestSkipped" ],
+                    Function[ source,
+                        {
+                            nbtWriteCells[ "<cell style='Text' after='c1'>\nNew text\n</cell>", "notebook" -> ToLowerCase @ StringTake[ First @ source, 8 ] ],
+                            Keys @ Wolfram`Chatbook`Tools`NotebookTools`Private`$snapshots
+                        }
+                    ] /@ sources
+                ],
+                NotebookClose /@ Join[ copies, sources ]
+            ]
+        ]
+    ],
+    Missing[ "TestSkipped" ] | {
+        { _String? (StringEndsQ[ "\" is locked: the user or the author of the notebook made it not editable or not deletable, so no cell is added to it. Nothing was written." ]), { } },
+        { _String? (StringEndsQ[ "\" is locked: the user or the author of the notebook made it not editable or not deletable, so no cell is added to it. Nothing was written." ]), { } }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "NotebookTools-FrontEnd-LockedNotebook-GH#1903"
 ]
 
 (* :!CodeAnalysis::EndBlock:: *)

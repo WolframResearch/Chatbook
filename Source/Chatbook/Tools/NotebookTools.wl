@@ -505,6 +505,8 @@ editArgument // endDefinition;
      notebookFrontEnd[ "Read", nb, { cell, ... } ]            their Cell expressions
      notebookFrontEnd[ "Locks", nb, { cell, ... } ]           { Editable, Deletable } of each cell, as the front end
                                                               resolves them
+     notebookFrontEnd[ "NotebookLocks", nb ]                  { Editable, Deletable } of the notebook, as the front end
+                                                              resolves them
      notebookFrontEnd[ "Write", nb, { write, ... } ]          applies the writes in order; $Failed if one can't be applied.
                                                               Cells are named by their ExpressionUUIDs:
                                                                 { "Replace", uuid, Cell[ ... ] }
@@ -541,6 +543,9 @@ notebookFrontEnd[ "Read", _NotebookObject, cells: { __CellObject } ] := Quiet @ 
 
 notebookFrontEnd[ "Locks", _NotebookObject, cells: { __CellObject } ] :=
     Quiet @ Transpose @ { AbsoluteCurrentValue[ cells, Editable ], AbsoluteCurrentValue[ cells, Deletable ] };
+
+notebookFrontEnd[ "NotebookLocks", nb_NotebookObject ] :=
+    Quiet @ { AbsoluteCurrentValue[ nb, Editable ], AbsoluteCurrentValue[ nb, Deletable ] };
 
 notebookFrontEnd[ "Write", nb_NotebookObject, writes_List ] :=
     Quiet @ Catch[ Scan[ frontEndWrite[ nb, # ] &, writes ], $writeTag ];
@@ -853,7 +858,8 @@ inlineText // endDefinition;
      "Edits"     None, or once a snapshot is edited the ExpressionUUIDs of the cells that a call changed (the other
                  cells of the source are compared as the source has them, see comparedNotebook)
      "Deleted"   the ids of the cells that WriteCells calls deleted from a snapshot
-     "Chat"      the ConversationUUID of the chat that made it, or None *)
+     "Chat"      the ConversationUUID of the chat that made it, or None
+     "Fresh"     True only in the copy that withSnapshot gives to the call that made the snapshot (see notebookName) *)
 notebookRecord // beginDefinition;
 
 notebookRecord[ name_String, nbo_NotebookObject, source_Association ] := <|
@@ -871,8 +877,22 @@ notebookRecord // endDefinition;
 
 (* What a result or an error calls the notebook of a record: its name and its title *)
 notebookLabel // beginDefinition;
-notebookLabel[ record_Association ] := record[ "Name" ] <> " (" <> quoted @ inlineText @ record[ "Title" ] <> ")";
+notebookLabel[ record_Association ] := notebookName @ record <> " (" <> quoted @ inlineText @ record[ "Title" ] <> ")";
 notebookLabel // endDefinition;
+
+
+(* The name of the notebook of a record that the model can give as notebook: its "Name". The call that made a snapshot
+   only reports its handle if it writes something, and else closes the snapshot (withSnapshot), so its errors name
+   the source: the id of the open notebook, or the file in quotes, not shortened *)
+notebookName // beginDefinition;
+
+notebookName[ record_Association ] := Which[
+    ! TrueQ @ record[ "Fresh" ], record[ "Name" ],
+    StringQ @ record[ "SourceID" ], record[ "SourceID" ],
+    True, "\"" <> record[ "Source" ] <> "\""
+];
+
+notebookName // endDefinition;
 
 
 snapshotLabels // beginDefinition;
@@ -1066,7 +1086,8 @@ withRecord // endDefinition;
    that it edits. That is the chat's snapshot of the notebook if it has one. Else a snapshot is made now, so that it
    is the notebook as the user has it at the first edit, and the result says that it was opened. If the call then
    edits nothing (it fails, or it changes nothing), the snapshot is closed again and its handle is free: the next
-   edit starts from the notebook as it is then.
+   edit starts from the notebook as it is then. So the record that this call gets has "Fresh", and its errors name the
+   source and not the handle (notebookName).
    A failed edit costs a snapshot this way. Converting the text before the snapshot is made would avoid that. *)
 withSnapshot // beginDefinition;
 
@@ -1080,7 +1101,7 @@ withSnapshot[ spec_, function_ ] := With[ { target = resolveNotebook[ spec, True
         With[ { opened = newSnapshot @ target },
             With[ { handle = opened[ "Name" ] },
                 WithCleanup[
-                    With[ { text = withRecord[ opened, function ] },
+                    With[ { text = withRecord[ Append[ opened, "Fresh" -> True ], function ] },
                         If[ $snapshots[ handle, "Edits" ] === None, text, $openedText[ notebookLabel @ opened ] <> text ]
                     ],
                     If[ $snapshots[ handle, "Edits" ] === None, closeSnapshot @ handle; $snapshotCount-- ]
@@ -1234,13 +1255,18 @@ cellPosition[ record_Association, cells_List, spec_String ] := With[
         id,
         If[ MemberQ[ record[ "Deleted" ], id ],
             toolError[ $deletedCellText, id, record[ "Name" ] ],
-            toolError[ "`1` has no cell `2`. GetOutline gives the ids of its cells.", record[ "Name" ], quoted @ spec ]
+            toolError[ $unknownCellText, notebookLabel @ record, quoted @ spec, notebookName @ record ]
         ],
         { 1 }
     ]
 ];
 
 cellPosition // endDefinition;
+
+(* Ids of an earlier turn can be stale (docs/notebook-tools.md, Known Gaps) *)
+$unknownCellText = "\
+`1` has no cell `2`. Cell ids can change between turns, for example when the user accepts or rejects edits: \
+GetOutline with notebook `3` gives the current ids.";
 
 $deletedCellText = "\
 `1` is not in `2` any more: an earlier call of this chat deleted it, with its content. If the cell is still needed, \
@@ -1399,6 +1425,22 @@ deletable is not changed, moved or deleted. Nothing was written.",
 ];
 
 requireUnlocked // endDefinition;
+
+
+(* Ends the tool if the notebook is locked: not editable, or not deletable, as the front end resolves the two options.
+   A cell that is added to it would be one that the user can't edit or delete either. *)
+requireNotebookUnlocked // beginDefinition;
+
+requireNotebookUnlocked[ record_Association ] :=
+    If[ MemberQ[ notebookFrontEnd[ "NotebookLocks", record[ "Notebook" ] ], False ],
+        toolError[
+            "`1` is locked: the user or the author of the notebook made it not editable or not deletable, so no cell \
+is added to it. Nothing was written.",
+            quoted @ inlineText @ record[ "Title" ]
+        ]
+    ];
+
+requireNotebookUnlocked // endDefinition;
 
 
 (* Those of the entries that are locked. Some generated cells are not editable by their style (a Message), and none is
@@ -1838,6 +1880,7 @@ writeCells[ args_Association ] := withSnapshot[ args[ "notebook" ], Function[ re
         evaluate  = booleanArgument[ args[ "evaluate" ], "evaluate" ];
         plan      = writePlan[ record, notebookCells @ record, Replace[ args[ "cells" ], Except[ _String ] :> missingArgument[ "cells" ] ] ];
         requireUnlocked[ record, plan[ "Touched" ] ];
+        If[ plan[ "New" ] =!= <| |>, requireNotebookUnlocked @ record ];
         applyWrites[ record, plan[ "Writes" ], plan[ "Edited" ] ];
         If[ plan[ "Deleted" ] =!= { },
             $snapshots[[ record[ "Name" ], "Deleted" ]] = Join[ $snapshots[ record[ "Name" ], "Deleted" ], plan[ "Deleted" ] ]
@@ -1895,7 +1938,8 @@ newCellPlaces // endDefinition;
 
 (* What a WriteCells call does to a snapshot whose cells are given:
      "Writes"   the writes for the front end
-     "Edited"   the ExpressionUUIDs of the cells that read differently afterwards
+     "Edited"   the ExpressionUUIDs of the cells that read differently afterwards, which a later tag may not write
+                (planTag)
      "Written"  those of the cells that the text names or makes, which evaluate evaluates
      "Touched"  the entries of the cells that the writes replace, move or delete, which must not be locked
      "Changed", "Moved", "Deleted"  their ids, for the result
@@ -1985,6 +2029,12 @@ planTag[ record_Association, cells_List, plan_Association, tag_Association, entr
                     plan
                 ];
                 Which[
+                    (* every tag is made from the cell as it was before the call, so a tag that writes a cell that an
+                       earlier tag changed would undo that change (a body that reads as the cell did would be dropped).
+                       A cell that was only moved is as it was, so a later tag can change it. *)
+                    (edited || body || moved[ "Order" ] =!= plan[ "Order" ]) && MemberQ[ plan[ "Edited" ], uuid ],
+                        toolError[ $writtenTwiceText, id ],
+
                     moved[ "Order" ] =!= plan[ "Order" ],
                         <|
                             moved,
@@ -2015,6 +2065,11 @@ planTag[ record_Association, cells_List, plan_Association, tag_Association, entr
     ];
 
 planTag // endDefinition;
+
+$writtenTwiceText = "\
+`1` has more than one tag that writes it. Each tag starts from the cell as it was before the call, so the later one \
+would undo the earlier change. Write one tag for it with all of its changes: content, attributes, and after= or \
+before= to move it. Nothing was written.";
 
 $notSeenText = "\
 `1` has not been shown whole in this chat (only cut, or as a line of an outline or a search), so its content is not \
