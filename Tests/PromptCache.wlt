@@ -598,6 +598,7 @@ VerificationTest[
         StringContainsQ[ Wolfram`Chatbook`Common`sandboxEvaluate[ "1/0" ][ "String" ], "/retry" ]
     ] & /@ { True, False },
     { False, True },
+    { Power::infy, Power::infy },
     SameTest -> MatchQ,
     TestID   -> "RetryMarkers-EvaluatorHint"
 ]
