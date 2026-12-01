@@ -2334,6 +2334,66 @@ VerificationTest[
     TestID   -> "NotebookTools-FrontEnd-Writes"
 ]
 
+(* The writes of one call look up the notebook's cells with one Cells call, also those that name cells that an earlier
+   write of the call wrote: a replaced cell, new cells and a moved cell (GH#1912). The writes go to a copy, as they go
+   to a snapshot, and leave the source as it was: the old CellObject of a cell that was written would resolve to the
+   source's cell with its ExpressionUUID. *)
+VerificationTest[
+    UsingFrontEnd @ Module[ { fe, source, nb, u, a, b, c, calls = 0, result },
+        fe = Wolfram`Chatbook`Tools`NotebookTools`Private`notebookFrontEnd;
+        WithCleanup[
+            source = NotebookPut[
+                Notebook @ Flatten @ Table[
+                    { Cell[ BoxData @ RowBox @ { ToString @ i, "+", "1" }, "Input" ], Cell[ BoxData @ ToString[ i + 1 ], "Output" ] },
+                    { i, 30 }
+                ],
+                Visible -> False
+            ];
+            nb = NotebookPut[ NotebookGet[ source, "IncludeUUIDs" -> True ], Visible -> False ];
+            u = Replace[ fe[ "Cells", nb ], CellObject[ uuid_, ___ ] :> uuid, { 1 } ];
+            If[ ! MatchQ[ u, { __String } ],
+                Missing[ "TestSkipped" ],
+                { a, b, c } = Table[ CreateUUID[ ], 3 ];
+                result = Internal`InheritedBlock[ { Cells },
+                    Unprotect @ Cells;
+                    PrependTo[ DownValues @ Cells, HoldPattern @ Cells[ ___ ] /; (calls++; False) :> Null ];
+                    Protect @ Cells;
+                    fe[ "Write", nb, Join[
+                        { "Delete", { # } } & /@ u[[ 4 ;; ;; 2 ]],
+                        {
+                            { "Replace", u[[ 1 ]], Cell[ BoxData[ "changed" ], "Input", ExpressionUUID -> u[[ 1 ]] ] },
+                            { "Insert", u[[ 1 ]], "After", { Cell[ "a", "Text", ExpressionUUID -> a ] } },
+                            { "Insert", a, "After", { Cell[ "b", "Text", ExpressionUUID -> b ] } },
+                            { "Delete", { u[[ 3 ]] } },
+                            { "Insert", u[[ 1 ]], "Before", { Cell[ BoxData @ RowBox @ { "2", "+", "1" }, "Input", ExpressionUUID -> u[[ 3 ]] ] } },
+                            { "Insert", u[[ 3 ]], "After", { Cell[ "c", "Text", ExpressionUUID -> c ] } }
+                        }
+                    ] ]
+                ];
+                {
+                    result,
+                    calls,
+                    Replace[ fe[ "Cells", nb ], CellObject[ uuid_, ___ ] :> uuid, { 1 } ] === Join[ { u[[ 3 ]], c, u[[ 1 ]], a, b, u[[ 2 ]] }, u[[ 5 ;; ;; 2 ]] ],
+                    First /@ fe[ "Read", nb, Take[ fe[ "Cells", nb ], 6 ] ],
+                    Replace[ Cells @ source, CellObject[ uuid_, ___ ] :> uuid, { 1 } ] === u,
+                    First /@ NotebookRead @ Take[ Cells @ source, 3 ]
+                }
+            ],
+            NotebookClose /@ { source, nb }
+        ]
+    ],
+    Missing[ "TestSkipped" ] | {
+        Null,
+        1,
+        True,
+        { BoxData @ RowBox @ { "2", "+", "1" }, "c", BoxData[ "changed" ], "a", "b", BoxData[ "2" ] },
+        True,
+        { BoxData @ RowBox @ { "1", "+", "1" }, BoxData[ "2" ], BoxData @ RowBox @ { "2", "+", "1" } }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "NotebookTools-FrontEnd-WriteLookups-GH#1912"
+]
+
 (* The tools on a real notebook, with only the snapshot made up (a hidden copy): the notebook is read as it is, an
    edit and new cells end up in the snapshot, and the end of the turn has CellDiff show the source as a comparison,
    which marks the two changes. While the notebook shows them, it is not edited. A new notebook is shown as a notebook that is
