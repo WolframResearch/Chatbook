@@ -1836,13 +1836,11 @@ VerificationTest[
 (* ::Subsection::Closed:: *)
 (*evaluateToCells*)
 
-(* The cells of the user's session are written as the evaluation makes them. The environment is that of a front end,
-   where the messages of the evaluation are not issued in the session (PropagateMessages). *)
+(* The cells of the user's session are written as the evaluation makes them. *)
 nbtEvaluatorTool // Attributes = { HoldRest };
 nbtEvaluatorTool[ method_String, eval_ ] := Block[
     {
-        $EvaluationEnvironment                = "Session",
-        Wolfram`Chatbook`Common`$toolOptions  = <| "WolframLanguageEvaluator" -> <| $DefaultToolOptions[ "WolframLanguageEvaluator" ], "Method" -> method, "EvaluationTimeConstraint" -> 2 |> |>
+        Wolfram`Chatbook`Common`$toolOptions = <| "WolframLanguageEvaluator" -> <| $DefaultToolOptions[ "WolframLanguageEvaluator" ], "Method" -> method, "EvaluationTimeConstraint" -> 2 |> |>
     },
     eval
 ];
@@ -1857,6 +1855,7 @@ VerificationTest[
         },
         "Left" -> { }
     |>,
+    { Power::infy },
     SameTest -> MatchQ,
     TestID   -> "NotebookTools-EvaluateToCells-Session"
 ]
