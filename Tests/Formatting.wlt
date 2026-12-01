@@ -618,7 +618,7 @@ VerificationTest[
     Union @ Cases[
         Cases[
             Import[ FileNameJoin @ { ParentDirectory @ DirectoryName @ $TestFileName, "FrontEnd", "StyleSheets", "Chatbook.nb" }, "NB" ],
-            Cell[ StyleData[ "ChatToolCall" ], ___ ],
+            Cell[ StyleData[ "ChatToolCall" | "ChatToolCallClosedHeader" | "ChatToolCallOpenHeader" ], ___ ],
             Infinity
         ],
         ButtonBox[ ___, ButtonFunction :> f_, ___, Evaluator -> None, ___ ] :> MatchQ[ HoldComplete @ f, HoldComplete[ _; Null ] ],
@@ -639,7 +639,7 @@ VerificationTest[
 VerificationTest[
     $toolCallStyles = Cases[
         Import[ FileNameJoin @ { ParentDirectory @ DirectoryName @ $TestFileName, "FrontEnd", "StyleSheets", "Chatbook.nb" }, "NB" ],
-        Cell[ StyleData[ "ChatToolCall" ], ___ ],
+        Cell[ StyleData[ "ChatToolCall" | "ChatToolCallClosedHeader" | "ChatToolCallOpenHeader" ], ___ ],
         Infinity
     ];
     {
@@ -649,9 +649,31 @@ VerificationTest[
         Union @ Cases[ $toolCallStyles, d_DynamicModuleBox :> FreeQ[ d, Slot[ 3 | 4 ] ], Infinity ],
         Count[ $toolCallStyles, StyleBox[ Slot[ 3 | 4 ], ___, DynamicBoxOptions -> { SynchronousUpdating -> False }, ___ ], Infinity ]
     },
-    { 1, { "System", None }, { None }, { True }, 2 },
+    { 3, { "System", None }, { None }, { True }, 2 },
     SameTest -> MatchQ,
     TestID   -> "ToolCall-Template-No-Main-Kernel"
+]
+
+(* The template's DynamicModules (the hover variables of its rows) only have front end dynamics. The "System" kernel fills
+   in the label outside of them, and gives the row as a header template with the finished label. With the label's
+   "System" Dynamic inside a row's DynamicModule, the front end asked the main kernel for the module's variables after a
+   chat in the assistant window, which printed FE`ExecuteInDynamicModule::novaldu after each tool call (#1924): *)
+VerificationTest[
+    {
+        Union @ Cases[
+            Cases[ $toolCallStyles, _DynamicModuleBox, Infinity ],
+            ( DynamicBox | Dynamic )[ _, opts___ ] :> Lookup[ { opts }, Evaluator, Automatic ],
+            Infinity
+        ],
+        Sort @ Cases[
+            $toolCallStyles,
+            DynamicBox[ TemplateBox[ { _, Slot[ 1 ] }, name_String ], ___, Evaluator -> "System", ___ ] :> name,
+            Infinity
+        ]
+    },
+    { { None }, { "ChatToolCallClosedHeader", "ChatToolCallOpenHeader" } },
+    SameTest -> MatchQ,
+    TestID   -> "ToolCall-Template-Label-Outside-DynamicModule-GH#1924"
 ]
 
 (* :!CodeAnalysis::EndBlock:: *)

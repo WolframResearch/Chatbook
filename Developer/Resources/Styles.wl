@@ -1973,7 +1973,8 @@ Cell[
    rule. Everything the template evaluates runs in the front end (Evaluator -> None) or its "System" kernel, so they work
    while the main kernel is busy or has quit (only the tool call's own content may need it, see toolCallContent). The
    hover variables only exist while displayed. The parts below use the template's slots (#1, ...), and they're inserted
-   into the display functions at the end. *)
+   into the display functions at the end. The rows with the label are templates of their own, "ChatToolCallClosedHeader"
+   and "ChatToolCallOpenHeader" (see toolCallLabeledHeader). *)
 
 (* :!CodeAnalysis::BeginBlock:: *)
 (* :!CodeAnalysis::Disable::UnscopedObjectError:: *)
@@ -2032,10 +2033,10 @@ toolCallChevron[ hover_Symbol, direction_ ] :=
     ];
 
 
-(* The icon takes the row's FontColor, so it follows the mouse state: *)
+(* The icon of a header template (#2 is the icon name). It takes the row's FontColor, so it follows the mouse state: *)
 $toolCallIconPane = PaneBox[
     DynamicBox[
-        FEPrivate`FrontEndResource[ "ChatbookExpressions", FEPrivate`StringJoin[ "ToolIconCall", #1 ] ][ CurrentValue[ FontColor ] ],
+        FEPrivate`FrontEndResource[ "ChatbookExpressions", FEPrivate`StringJoin[ "ToolIconCall", #2 ] ][ CurrentValue[ FontColor ] ],
         Evaluator -> None
     ],
     Alignment        -> { Left, Center },
@@ -2065,19 +2066,35 @@ $toolCallLabelFunction = Function[
 ];
 
 
-(* The display name (#2) is a plain string, which is filled into the label in the "System" kernel. `resource` is held, so
-   it can depend on the template arguments (e.g. the state #5): *)
-toolCallLabel // Attributes = { HoldFirst };
-toolCallLabel[ resource_ ] := With[ { f = $toolCallLabelFunction },
+(* A row with the label. The display name (#2) is a plain string, which the "System" kernel fills into the label, and it
+   gives the row as the header `template` with the arguments { label, iconName }.
+   The label is filled in outside of the row's DynamicModule, so the module only has front end dynamics. With the label's
+   Dynamic inside it, the front end set up the module's variables in the "System" kernel, but after a chat in the
+   assistant window it asked the main kernel for their values (FE`DynamicModuleInitializers). That printed
+   FE`ExecuteInDynamicModule::novaldu after each tool call, and the Messages window opened over the input field.
+   The whole row is drawn by this Dynamic, so without the "System" kernel there would be no row, not only no label. *)
+toolCallLabeledHeader[ template_String ] := With[ { f = $toolCallLabelFunction },
     DynamicBox[
-        ToBoxes[ f[ Style[ #2, FontWeight -> "Plain" ], FrontEndResource[ "ChatbookStrings", resource ] ], StandardForm ],
+        TemplateBox[
+            {
+                ToBoxes[
+                    f[
+                        Style[ #2, FontWeight -> "Plain" ],
+                        FrontEndResource[
+                            "ChatbookStrings",
+                            If[ #5 === "Cancelled", "FormattingToolCancelledTemplate", "FormattingToolUsedTemplate" ]
+                        ]
+                    ],
+                    StandardForm
+                ],
+                #1
+            },
+            template
+        ],
         Evaluator      -> "System",
         TrackedSymbols :> { }
     ]
 ];
-
-
-$toolCallFinishedLabel = toolCallLabel @ If[ #5 === "Cancelled", "FormattingToolCancelledTemplate", "FormattingToolUsedTemplate" ];
 
 
 (* A clickable row that toggles the open state: *)
@@ -2258,9 +2275,10 @@ $toolCallGridOptions = Sequence[
 ];
 
 
-(* A row has its own DynamicModule for its hover variable. The input and output (#3, #4) are outside of it: before the
-   front end evaluates a Dynamic in a DynamicModule that needs the main kernel (e.g. the buttons of a code block), it sends
-   the module's variables to the main kernel, and it waits for that even when the Dynamic updates asynchronously. *)
+(* A row has its own DynamicModule for its hover variable, which only has front end dynamics. The label's "System" Dynamic
+   (see toolCallLabeledHeader) and the input and output (#3, #4) are outside of it. Before the front end evaluates a
+   Dynamic in a DynamicModule that needs the main kernel (e.g. the buttons of a code block), it sends the module's
+   variables to the main kernel, and it waits for that even when the Dynamic updates asynchronously. *)
 toolCallHeader[ items_ ] := With[ { row = toolCallRow[ Typeset`hover$$, items ] },
     DynamicModuleBox[
         { Typeset`hover$$ = False },
@@ -2271,20 +2289,19 @@ toolCallHeader[ items_ ] := With[ { row = toolCallRow[ Typeset`hover$$, items ] 
 ];
 
 
-(* The closed and open views of a tool call, with its `label`. The open view has the Raw and Interpreted tabs, where
+(* The display function of a header template, where #1 is the label (see toolCallLabeledHeader): *)
+toolCallHeaderFunction[ direction_ ] :=
+    Function @ Evaluate @ toolCallHeader @ { toolCallChevron[ Typeset`hover$$, direction ], $toolCallIconPane, #1 };
+
+
+(* The closed and open views of a tool call, with its `header` row. The open view has the Raw and Interpreted tabs, where
    `output` is the output section: *)
-toolCallClosedView[ label_ ] := GridBox[
-    { { toolCallHeader @ { toolCallChevron[ Typeset`hover$$, Right ], $toolCallIconPane, label } } },
-    $toolCallGridOptions
-];
+toolCallClosedView[ header_ ] := GridBox[ { { header } }, $toolCallGridOptions ];
 
 
-toolCallOpenView[ label_, output_ ] := GridBox[
+toolCallOpenView[ header_, output_ ] := GridBox[
     {
-        {
-            toolCallHeader @ { toolCallChevron[ Typeset`hover$$, Down ], $toolCallIconPane, label },
-            "\[SpanFromLeft]"
-        },
+        { header, "\[SpanFromLeft]" },
         {
             $toolCallDivider,
             TabViewBox[
@@ -2325,11 +2342,23 @@ toolCallDisplayFunction[ closed_, open_ ] := Function @ Evaluate @ StyleBox[
 
 
 Cell[
+    StyleData[ "ChatToolCallClosedHeader" ],
+    TemplateBoxOptions -> { DisplayFunction -> toolCallHeaderFunction @ Right }
+]
+
+
+Cell[
+    StyleData[ "ChatToolCallOpenHeader" ],
+    TemplateBoxOptions -> { DisplayFunction -> toolCallHeaderFunction @ Down }
+]
+
+
+Cell[
     StyleData[ "ChatToolCall" ],
     TemplateBoxOptions -> {
         DisplayFunction -> toolCallDisplayFunction[
-            toolCallClosedView @ $toolCallFinishedLabel,
-            toolCallOpenView[ $toolCallFinishedLabel, $toolCallResultView ]
+            toolCallClosedView @ toolCallLabeledHeader[ "ChatToolCallClosedHeader" ],
+            toolCallOpenView[ toolCallLabeledHeader[ "ChatToolCallOpenHeader" ], $toolCallResultView ]
         ]
     }
 ]
