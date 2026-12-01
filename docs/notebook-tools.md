@@ -29,7 +29,7 @@ Eight default tools let the AI Assistant (the Notebook Assistant window and the 
 | OpenNotebook | `nb_open` | *`notebook`* | Reads a listed notebook (its id, window title or file) as it is, or opens a snapshot of a `.nb` file that is not open, or of a new notebook. Gives a line about it and its cells, or an outline if they don't fit into the read budget |
 | GetOutline | `nb_outline` | *`notebook`*, *`offset`*, *`limit`* | A line per cell: `c12 (Input) the start of its content` |
 | ReadCells | `nb_cells` | *`notebook`*, *`cells`*, *`full`* | Cells in the cell syntax (`cells`: ids, ranges such as `c10-c20`, or `all`) |
-| SearchNotebook | `nb_find` | `query`, *`notebook`*, *`regex`*, *`cells`*, *`styles`*, *`limit`* | A line per match in the bodies: `c12 (Input) 3:14: the line`, and a note naming the cells where a regular expression is too complex for the engine (`RegularExpression::maxrec`), since a match there may be missed |
+| SearchNotebook | `nb_find` | `query`, *`notebook`*, *`regex`*, *`cells`*, *`styles`*, *`limit`* | A line per match in the bodies: `c12 (Input) 3:14: the line`. A note names the cells that a regular expression is too complex to search in full (`RegularExpression::maxrec`) |
 | EditInCell | `nb_edit` | `cell`, `edits`, *`notebook`*, *`evaluate`* | Exact text replacements in the body of one cell (`edits`: `[{oldText, newText, count}]`), all or none, in a snapshot |
 | WriteCells | `nb_write` | `cells`, *`notebook`*, *`evaluate`* | Replaces, adds, moves and deletes cells, all or none, in a snapshot. `cells` is cell tags in the cell syntax |
 | CloseNotebook | `nb_close` | *`notebook`* | Closes a snapshot and discards its edits |

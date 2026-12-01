@@ -1733,8 +1733,8 @@ regexPattern // endDefinition;
 
 (* The matches of the pattern in the body of a cell, each as "id (style) line:column: the line of the match" (a long
    line is shortened around the match). A regular expression that backtracks too much makes the engine give up at
-   some place of the body (RegularExpression::maxrec): the matches before that place are kept, and the id of the cell
-   is sown for incompleteNote. *)
+   some place of the body (RegularExpression::maxrec): the matches before that place are kept (so the assignment is
+   inside Check, which then gives its second argument), and the id of the cell is sown for incompleteNote. *)
 cellMatches // beginDefinition;
 
 cellMatches[ entry_Association, pattern_ ] := Module[ { body, lines, positions },
