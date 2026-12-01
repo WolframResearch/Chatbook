@@ -313,6 +313,8 @@ droppedTemporaryMessageQ // beginDefinition;
 droppedTemporaryMessageQ[ settings_, KeyValuePattern[ "NotebookContext" -> True ] ] /;
     ! TrueQ @ settings[ "AllowSelectionContext" ] := True;
 droppedTemporaryMessageQ[ settings_, message_ ] /; promptCacheMessageQ @ message := ! promptCacheOptimizationQ @ settings;
+(* The images of a notebook context that is kept (see keepTurnContextQ) are kept with it: *)
+droppedTemporaryMessageQ[ settings_, _? contextImageMessageQ ] /; keepTurnContextQ @ settings := False;
 droppedTemporaryMessageQ[ settings_, KeyValuePattern[ "Temporary" -> True ] ] := True;
 droppedTemporaryMessageQ[ settings_, _ ] := False;
 droppedTemporaryMessageQ // endDefinition;
@@ -392,6 +394,9 @@ dynamicOutputCellQ // endDefinition;
 (*addPrompts*)
 addPrompts // beginDefinition;
 
+addPrompts[ settings_Association, messages_List ] /; keepTurnContextQ @ settings :=
+    noteTurnContext @ messages;
+
 addPrompts[ settings_Association, messages_List ] := Enclose[
     Block[ { $contextImages = { } },
         Module[ { cache, custom, workspace, sidebar, prompt, withImages },
@@ -430,6 +435,51 @@ addPrompts[ prompt_String, { messages___ } ] := {
 };
 
 addPrompts // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*keepTurnContextQ*)
+(* Without prompt cache optimization, addPrompts makes the notebook context again for each request. The notebook tools
+   write to a hidden snapshot, and the user's notebook only changes when the turn ends, so a context made again after a
+   tool call would show the notebook without the turn's edits as the current notebook (#1916). The request after a tool
+   call keeps the added prompts of the turn's first request instead (the custom prompt, which is the same within a turn,
+   and the notebook context), with a note (noteTurnContext). Chats without the tools still make the context again: *)
+keepTurnContextQ // beginDefinition;
+
+keepTurnContextQ[ settings_ ] :=
+    TrueQ[ $toolResponseRequest && ! promptCacheOptimizationQ @ settings && notebookToolsSelectedQ[ ] ];
+
+keepTurnContextQ // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*noteTurnContext*)
+(* The added prompts end with the notebook context (see addPrompts), which is in notebook tags
+   ($notebookContextTemplate in ChatModes/Context.wl), so the note follows it: *)
+noteTurnContext // beginDefinition;
+
+noteTurnContext[ { sysMessage: KeyValuePattern[ "Content" -> s_String ]? addedPromptsMessageQ, messages___ } ] /;
+    StringContainsQ[ s, "</notebook>" ] := {
+        <|
+            sysMessage,
+            "Content" -> StringReplace[
+                s,
+                $addedPromptsClose ~~ EndOfString :> "\n\n" <> $turnContextNote <> $addedPromptsClose
+            ]
+        |>,
+        messages
+    };
+
+noteTurnContext[ messages_List ] :=
+    messages;
+
+noteTurnContext // endDefinition;
+
+$turnContextNote = "\
+<system-hint>
+The notebook content above is from the start of this turn. It does not show the changes made with the notebook tools \
+since then. The tool results show those.
+</system-hint>";
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)

@@ -125,6 +125,7 @@ BeginPackage[ "Wolfram`Chatbook`Common`" ];
 `$toolConfiguration;
 `$toolEvaluationResults;
 `$toolOptions;
+`$toolResponseRequest;
 `$toolResultStringLength;
 `$trimTextDataEnds;
 `$pendingToolCall;
