@@ -2031,6 +2031,67 @@ VerificationTest[
     TestID   -> "NotebookTools-ShowEdits-ClosedSince"
 ]
 
+(* Nor can a file that was deleted, moved or renamed before the turn ended. Its comparison would fail at every later
+   turn too: in the front end CellDiff gives InvalidSnapshot, and the comparison against a Notebook expression then
+   gives the InvalidSource that the made-up one gives at once. A message says so once, nothing is compared, and the
+   snapshot is closed, which discards the edits, so that a later call without notebook reads the user's notebook rather
+   than the snapshot (GH#1911). *)
+VerificationTest[
+    nbtWithFE @ Module[ { file },
+        file = FileNameJoin @ { $TemporaryDirectory, "nbt-" <> CreateUUID[ ] <> ".nb" };
+        WithCleanup[
+            Put[ Notebook[ { } ], file ];
+            $nbtSources[ ExpandFileName @ file ] = $nbtSourceCells;
+            {
+                StringStartsQ[ nbtEditCell[ "c1", "Mechanics" -> "Dynamics", "notebook" -> file ], "Edited c1 of s1." ],
+                DeleteFile @ file;
+                Block[
+                    {
+                        $nbtDiffResult = Failure[
+                            "InvalidSource",
+                            <| "MessageTemplate" -> "`1` is not an open notebook or a notebook file.", "MessageParameters" -> { file } |>
+                        ]
+                    },
+                    { nbtShow[ ], nbtShow[ ] }
+                ],
+                $nbtShown,
+                $nbtClosed,
+                nbt[ "ReadCells", <| "cells" -> "c1" |> ]
+            },
+            If[ FileExistsQ @ file, DeleteFile @ file ]
+        ]
+    ],
+    {
+        True,
+        { { }, { } },
+        { },
+        { NotebookObject[ "snapshot-1" ] },
+        "<cell id='c1' style='Title'>\nHamiltonian Mechanics\n</cell>"
+    },
+    { Chatbook::ShowEditsFailed },
+    SameTest -> MatchQ,
+    TestID   -> "NotebookTools-ShowEdits-FileGone-GH#1911"
+]
+
+(* A file that is still there when the turn ends is compared as before: its edits are shown, with no message, and the
+   snapshot is closed. No other test shows the edits of a file, so this one fails if the check above takes a file that
+   exists for gone. *)
+VerificationTest[
+    nbtWithFE @ Module[ { file },
+        file = FileNameJoin @ { $TemporaryDirectory, "nbt-" <> CreateUUID[ ] <> ".nb" };
+        WithCleanup[
+            Put[ Notebook[ { } ], file ];
+            $nbtSources[ ExpandFileName @ file ] = $nbtSourceCells;
+            nbtEditCell[ "c1", "Mechanics" -> "Dynamics", "notebook" -> file ];
+            { nbtShow[ ], $nbtShown === { { ExpandFileName @ file, NotebookObject[ "snapshot-1" ], { "u1" } } }, $nbtClosed },
+            DeleteFile @ file
+        ]
+    ],
+    { { }, True, { NotebookObject[ "snapshot-1" ] } },
+    SameTest -> MatchQ,
+    TestID   -> "NotebookTools-ShowEdits-File"
+]
+
 (* A chat shows the edits when its turn ends, with no tool call for it: here a headless chat (AgentEvaluate, with the
    service replaced by a script) in which the model writes a cell and then replies. The tool is a stand-in for
    WriteCells, which this front end and a headless chat do not enable. *)
