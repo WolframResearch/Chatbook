@@ -151,12 +151,20 @@ VerificationTest[
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
 (*#1838*)
-(* An explicit "Model" -> Automatic resolves the same as an unset "Model" ($DefaultModel): *)
+(* An explicit "Model" -> Automatic resolves the same as an unset "Model" ($DefaultModel). The LLM Kit info is stubbed
+   as if not signed in, so the test doesn't send an LLM Kit request, which tries to sign in without credentials
+   (GH#1967): *)
 VerificationTest[
-    Wolfram`Chatbook`Common`resolveAutoSettings[
-        <| Wolfram`Chatbook`Common`$defaultChatSettings, "Model" -> Automatic |>
-    ][ "Model" ],
-    Wolfram`Chatbook`Common`resolveAutoSettings[ Wolfram`Chatbook`Common`$defaultChatSettings ][ "Model" ],
+    Block[ { Wolfram`Chatbook`Common`getLLMKitInfo = None & },
+        {
+            Wolfram`Chatbook`Common`resolveAutoSettings[
+                <| Wolfram`Chatbook`Common`$defaultChatSettings, "Model" -> Automatic |>
+            ][ "Model" ],
+            Wolfram`Chatbook`Common`resolveAutoSettings[ Wolfram`Chatbook`Common`$defaultChatSettings ][ "Model" ]
+        }
+    ],
+    { model_Association, model_ },
+    SameTest -> MatchQ,
     TestID   -> "ResolveAutoSettings-AutomaticModel-GH#1838"
 ]
 
