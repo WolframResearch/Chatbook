@@ -761,7 +761,7 @@ generateTitleCached0[ hash_Integer, messages_ ] := Enclose[
         $lastGeneratedTitle = title;
         $lastRegeneratedTitle = None;
 
-        (* retry once if first attempt failed using higher temperature and relaxed length constraint: *)
+        (* retry once if first attempt failed using relaxed length constraint (and higher temperature if supported): *)
         If[ FailureQ @ title,
             title = ConfirmMatch[
                 GenerateChatTitle[ messages, "MaxLength" -> 60, "Temperature" -> 1.0 ],
@@ -930,7 +930,7 @@ receiveBackgroundTitle[ hash_, _, 1, title_String ] := (
     finishBackgroundTitle[ hash, title, True ]
 );
 
-(* retry once if first attempt failed using higher temperature and relaxed length constraint: *)
+(* retry once if first attempt failed using relaxed length constraint (and higher temperature if supported): *)
 receiveBackgroundTitle[ hash_, messages_, 1, failure_ ] := (
     $lastGeneratedTitle   = failure;
     $lastRegeneratedTitle = None;
