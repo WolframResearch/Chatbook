@@ -2073,6 +2073,25 @@ VerificationTest[
     TestID   -> "NotebookTools-ShowEdits-FileGone-GH#1911"
 ]
 
+(* A file that is still there when the turn ends is compared as before: its edits are shown, with no message, and the
+   snapshot is closed. No other test shows the edits of a file, so this one fails if the check above takes a file that
+   exists for gone. *)
+VerificationTest[
+    nbtWithFE @ Module[ { file },
+        file = FileNameJoin @ { $TemporaryDirectory, "nbt-" <> CreateUUID[ ] <> ".nb" };
+        WithCleanup[
+            Put[ Notebook[ { } ], file ];
+            $nbtSources[ ExpandFileName @ file ] = $nbtSourceCells;
+            nbtEditCell[ "c1", "Mechanics" -> "Dynamics", "notebook" -> file ];
+            { nbtShow[ ], $nbtShown === { { ExpandFileName @ file, NotebookObject[ "snapshot-1" ], { "u1" } } }, $nbtClosed },
+            DeleteFile @ file
+        ]
+    ],
+    { { }, True, { NotebookObject[ "snapshot-1" ] } },
+    SameTest -> MatchQ,
+    TestID   -> "NotebookTools-ShowEdits-File"
+]
+
 (* A chat shows the edits when its turn ends, with no tool call for it: here a headless chat (AgentEvaluate, with the
    service replaced by a script) in which the model writes a cell and then replies. The tool is a stand-in for
    WriteCells, which this front end and a headless chat do not enable. *)
