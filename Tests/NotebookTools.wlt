@@ -1237,6 +1237,41 @@ VerificationTest[
     TestID   -> "NotebookTools-WriteCells-AllOrNothing"
 ]
 
+(* Every tag is made from the cell as it was before the call, so a tag that changes or moves a cell that an earlier tag
+   of the call changed or moved would undo that (by any spelling of the id): the call is refused and nothing is
+   written. A tag that leaves the cell as it is can name it again, and one tag can make all of the changes. *)
+VerificationTest[
+    nbtWithFE[
+        nbt[ "ReadCells" ];
+        {
+            nbtWriteCells[ "<cell id='c2' style='Text'>\nNew intro.\n</cell>\n<cell id='c2' after='c4'/>" ],
+            nbtWriteCells[ "<cell id='c2' style='Text'>\nNew intro.\n</cell>\n<cell id='c2' CellTags='x'/>" ],
+            nbtWriteCells[ "<cell id='c2' CellTags='x'/>\n<cell id='c2' style='Item'/>" ],
+            nbtWriteCells[ "<cell id='c2' CellTags='x'/>\n<cell id='2' style='Item'/>" ],
+            nbtWriteCells[ "<cell id='c2' after='c4' CellTags='x'/>\n<cell id='c2' style='Text'>\nNew intro.\n</cell>" ],
+            $nbtWrites,
+            Wolfram`Chatbook`Tools`NotebookTools`Private`$snapshots,
+            nbtWriteCells[ "<cell id='c2' style='Text'>\nNew intro.\n</cell>\n<cell id='c2'/>" ],
+            nbtWriteCells[ "<cell id='c2' after='c4' CellTags='x'>\nNewer intro.\n</cell>" ],
+            nbtCells[ $nbtCount ][[ 4 ]]
+        }
+    ],
+    {
+        Sequence @@ ConstantArray[
+            "c2 is changed or moved by more than one tag. Write one tag for it with all of its changes: content, \
+attributes, and after= or before= to move it. Nothing was written.",
+            5
+        ],
+        { },
+        <| |>,
+        "Wrote to s1: changed c2.",
+        "Wrote to s1: changed c2; moved c2.",
+        Cell[ TextData @ { "Newer intro." }, "Text", CellTags -> "x" ]
+    },
+    SameTest -> MatchQ,
+    TestID   -> "NotebookTools-WriteCells-RepeatedID-GH#1902"
+]
+
 (* The content of a generated cell is not written as text, also not that of a new one or of a cell that the tag makes
    one. It can be moved, deleted and given tags. *)
 VerificationTest[

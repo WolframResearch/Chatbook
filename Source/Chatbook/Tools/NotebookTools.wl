@@ -1897,7 +1897,8 @@ newCellPlaces // endDefinition;
      "Writes"   the writes for the front end
      "Edited"   the ExpressionUUIDs of the cells that read differently afterwards
      "Written"  those of the cells that the text names or makes, which evaluate evaluates
-     "Touched"  the entries of the cells that the writes replace, move or delete, which must not be locked
+     "Touched"  the entries of the cells that the writes replace, move or delete, which must not be locked, and which
+                a later tag does not change or move again
      "Changed", "Moved", "Deleted"  their ids, for the result
      "New"      ExpressionUUID -> "id (styles)" of the new cells, for the result
      "Order"    the ExpressionUUIDs of the notebook's cells as the writes so far leave them
@@ -1985,6 +1986,11 @@ planTag[ record_Association, cells_List, plan_Association, tag_Association, entr
                     plan
                 ];
                 Which[
+                    (* every tag is made from the cell as it was before the call, so a second write of a cell would
+                       undo the first *)
+                    (edited || moved[ "Order" ] =!= plan[ "Order" ]) && MemberQ[ plan[ "Touched" ][[ All, "UUID" ]], uuid ],
+                        toolError[ $writtenTwiceText, id ],
+
                     moved[ "Order" ] =!= plan[ "Order" ],
                         <|
                             moved,
@@ -2015,6 +2021,10 @@ planTag[ record_Association, cells_List, plan_Association, tag_Association, entr
     ];
 
 planTag // endDefinition;
+
+$writtenTwiceText = "\
+`1` is changed or moved by more than one tag. Write one tag for it with all of its changes: content, attributes, and \
+after= or before= to move it. Nothing was written.";
 
 $notSeenText = "\
 `1` has not been shown whole in this chat (only cut, or as a line of an outline or a search), so its content is not \
