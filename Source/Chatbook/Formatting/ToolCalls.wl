@@ -154,6 +154,8 @@ parsePartialToolCallString[ string_String ] /; StringMatchQ[ string, "TOOLCALL:"
         icon        = getToolIcon @ tool;
         callIcon    = getToolCallIcon @ tool;
         query       = First[ StringCases[ string, "TOOLCALL:" ~~ q___ ~~ "\nRESULT" :> q ], "" ];
+        (* A pending tool call has no result yet (see pendingToolCallItems in SendChat.wl): *)
+        If[ query === "" && TrueQ @ $pendingToolCall, query = StringDelete[ noPrefix, "\n"... ~~ EndOfString ] ];
         result      = First[ StringCases[ string, "RESULT\n" ~~ r___ ~~ "\nENDRESULT" :> r ], "" ];
 
         <|
@@ -425,7 +427,8 @@ makeToolCallBoxLabel0 // endDefinition;
 (* A tool call is no longer in progress once the output is finished, so without "ENDRESULT" it was never completed (e.g.
    the chat was stopped). A code block or image inside a tool call that's still being written can also put its start in
    a static part of the response (see `$dynamicSplitRules`), which has this label until the response is finished. A tool
-   call that's written before its result is available is still in progress (see writeToolCallInPlace in SendChat.wl). *)
+   call that's written before its result is available is still in progress (see writePendingToolCallInPlace in
+   SendChat.wl). *)
 toolCallCancelledQ // beginDefinition;
 toolCallCancelledQ[ as_Association ] := And[
     ! TrueQ @ $dynamicText,

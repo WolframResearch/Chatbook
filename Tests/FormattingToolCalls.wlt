@@ -1531,14 +1531,16 @@ VerificationTest[
         Module[ { pending, finished },
             pending  = First @ tcCells[ "TOOLCALL: web_fetcher\n{\"url\":\"https://example.com\"}\nENDARGUMENTS\nENDTOOLCALL" ];
             finished = Block[ { Wolfram`Chatbook`Common`$pendingToolCall = False },
-                First @ tcCells[ "TOOLCALL: web_fetcher\n{\"url\":\"https://example.com\"}\nENDARGUMENTS\nENDTOOLCALL" ]
+                First @ tcCells[
+                    "TOOLCALL: web_fetcher\n{\"url\":\"https://example.com\"}\nENDARGUMENTS\nENDTOOLCALL\nRESULT\nx\nENDRESULT"
+                ]
             ];
             { pending, pending[[ 1, 1, 1, 3 ]] === tcTemplateArgs[ finished ][[ 3 ]] }
         ]
     ],
     {
         Cell[
-            BoxData @ TemplateBox[ { "WebFetcher", "Web Fetcher", _ }, "ChatToolCallPending" ],
+            BoxData @ TemplateBox[ { "WebFetcher", "Web Fetcher", Except[ "" ] }, "ChatToolCallPending" ],
             "InlineToolCall",
             Background   -> None,
             TaggingRules -> KeyValuePattern @ { "Name" -> "web_fetcher", "ToolCall" -> _String }

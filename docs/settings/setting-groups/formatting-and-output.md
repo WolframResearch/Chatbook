@@ -272,6 +272,8 @@ Whether to auto-scroll the notebook to follow new output as it is placed during 
 
 Resolved via `scrollOutputQ` (`SendChat.wl`), which resolves an unspecified value to `True`, so auto-scrolling is enabled by default.
 
+An output that's written in place (main desktop notebooks, see `inPlaceOutputQ` in `SendChat.wl`) is written once, before the response streams, so the `PrivateCellOptions` setting doesn't follow it. Instead, `scrollInPlaceOutput` calls `SelectionMove` with `AutoScroll -> True` after each completed part is written, unless the selection is in a cell (e.g. the user is typing the next input).
+
 Note: `scrollOutputQ` has a two-argument form `scrollOutputQ[settings, cell]` that always returns `False` — this is used when computing the `"ScrollOutput"` key for the `reformatCell` path, meaning the post-write `SelectionMove`-based scrolling does not occur for reformatted cells (the `PrivateCellOptions`-based scrolling during streaming is sufficient).
 
 ### Integration Points

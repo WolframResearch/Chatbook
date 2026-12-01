@@ -172,7 +172,9 @@ VerificationTest[
 ]
 
 (* The tail has nothing that runs in the kernel on its own: an Initialization would make the front end start a new kernel
-   after a quit, and an asynchronous DynamicWrapper leaves the cell marked as evaluating (see inPlaceTailDynamicModule): *)
+   after a quit, and an asynchronous DynamicWrapper leaves the cell marked as evaluating (see inPlaceTailDynamicModule).
+   Like the streaming display in other outputs (see the ActiveDynamic tests in StreamingDisplay.wlt), it only tracks its
+   trigger: *)
 VerificationTest[
     withChat @ Module[ { container, cell, tail },
         container = <| "DynamicContent" -> None, "FullContent" -> ProgressIndicator[ ], "UUID" -> "test" |>;
@@ -186,10 +188,15 @@ VerificationTest[
             Count[ tail, _DynamicModuleBox, Infinity ],
             FreeQ[ tail, Initialization | Deinitialization | DynamicWrapperBox | SynchronousUpdating ],
             Cases[ tail, DynamicBox[ _, opts___ ] :> Lookup[ { opts }, UpdateInterval ], Infinity ],
-            MatchQ[ container[ "DynamicTrigger" ], HoldComplete[ _Symbol ] ]
+            Cases[
+                tail,
+                DynamicBox[ _, ___, TrackedSymbols :> { t_Symbol }, ___ ] :>
+                    HoldComplete @ t === container[ "DynamicTrigger" ],
+                Infinity
+            ]
         }
     ],
-    { 1, True, { 0.5 }, True },
+    { 1, True, { 0.5 }, { True } },
     SameTest -> MatchQ,
     TestID   -> "InPlaceTail-No-Kernel-Side-Code"
 ]
@@ -219,6 +226,63 @@ VerificationTest[
     { { 1, 2 }, True, 0, True, "ChatOutput", True, True },
     SameTest -> MatchQ,
     TestID   -> "FrontEnd-Stream-And-Finish-In-Place"
+]
+
+(* The feedback buttons are shown on a finished output, as they are on a rewritten one: *)
+VerificationTest[
+    WithTestNotebook[ Module[ { cell },
+        cell = createStreamingOutput[ ];
+        streamText[ cell, "Some text." ];
+        withChat @ Wolfram`Chatbook`SendChat`Private`writeFinalCell[ $inPlaceSettings, $container, cell ];
+        AbsoluteCurrentValue[ cell, { CellTrayWidgets, "ChatFeedback", "Visible" } ]
+    ], { } ],
+    True,
+    SameTest -> MatchQ,
+    TestID   -> "FrontEnd-Finished-In-Place-Feedback-Visible"
+]
+
+(* If the written parts don't give the whole response's formatting (here, the response is changed after streaming), the
+   cell is rewritten with the whole response. The "WriteChatOutputCell" processing function gets the new cell, since the
+   default one needs the chat input before the output: *)
+VerificationTest[
+    WithTestNotebook[ Module[ { cell, written, settings },
+        cell = createStreamingOutput[ ];
+        streamText[ cell, $inPlaceTexts[[ 2 ]] ];
+        $container[ "FullContent" ] = "Different text.";
+        settings = <| $inPlaceSettings, "ProcessingFunctions" -> <| "WriteChatOutputCell" -> Function[ written = #2 ] |> |>;
+        Block[ { $inPlaceSettings = settings },
+            withChat @ Wolfram`Chatbook`SendChat`Private`writeFinalCell[ settings, $container, cell ]
+        ];
+        { tailCount @ cell, written }
+    ], { } ],
+    { 1, Cell[ TextData @ { ___, "Different text.", ___ }, "ChatOutput", ___ ] },
+    SameTest -> MatchQ,
+    TestID   -> "FrontEnd-Rewrites-When-Parts-Differ"
+]
+
+(* An empty response isn't finished in place, so the cell doesn't keep the tail: *)
+VerificationTest[
+    WithTestNotebook[ Module[ { cell },
+        cell = createStreamingOutput[ ];
+        withChat @ Wolfram`Chatbook`SendChat`Private`writeFinalCell[ $inPlaceSettings, $container, cell ];
+        tailCount /@ Cells @ $TestNotebook
+    ], { } ],
+    { 0 },
+    SameTest -> MatchQ,
+    TestID   -> "FrontEnd-Empty-Response"
+]
+
+(* Each output has a tail with the same BoxID, so boxes are only looked up in the given cell: *)
+VerificationTest[
+    WithTestNotebook[ Module[ { cell1, cell2 },
+        cell1 = createStreamingOutput[ ];
+        cell2 = createStreamingOutput[ ];
+        ParentCell @ ParentCell @ Wolfram`Chatbook`SendChat`Private`findOutputBox[ #, "DynamicTextDisplay" ] & /@
+            { cell1, cell2 } === { cell1, cell2 }
+    ], { } ],
+    True,
+    SameTest -> MatchQ,
+    TestID   -> "FrontEnd-FindOutputBox-In-Cell"
 ]
 
 (* The tail is an inline BoxData cell, which would get StandardForm styles (code font and spacing, and quotes on
@@ -280,6 +344,7 @@ VerificationTest[
             LLMToolRequest[ "wolfram_language_evaluator", { "code" -> "2+2" }, "code" ]
         ];
         withChat @ Wolfram`Chatbook`SendChat`Private`appendToolResult[ $container, $inPlaceSettings, "4", "abc123" ];
+        withChat @ Wolfram`Chatbook`SendChat`Private`writeFinishedToolCall[ $container, $inPlaceSettings ];
         finished = NotebookRead @ cell;
         toolCells = Cases[ finished, Cell[ _, "InlineToolCall", ___ ], Infinity ];
         {
@@ -326,18 +391,20 @@ VerificationTest[
    (the parsers take about 0.3 s, since they look up all available tools). The parser is only used when the content
    doesn't end with it: *)
 VerificationTest[
-    Module[ { calls, parser, dynamic, call },
+    Module[ { calls, parser, dynamic, call, catchNoToolCall },
+        SetAttributes[ catchNoToolCall, HoldFirst ];
+        catchNoToolCall[ eval_ ] := Catch[ eval, Wolfram`Chatbook`SendChat`Private`$noPendingToolCall ];
         calls  = 0;
         parser = ( calls++; Wolfram`Chatbook`Common`toolRequestParser @ # ) &;
         call    = "TOOLCALL: wolfram_language_evaluator\n{\"code\": \"2+2\"}\nENDARGUMENTS\n";
         dynamic = "Let me check.\n\n" <> call;
         {
-            Catch @ Wolfram`Chatbook`SendChat`Private`splitPendingToolCall[ dynamic, call, parser ],
+            catchNoToolCall @ Wolfram`Chatbook`SendChat`Private`splitPendingToolCall[ dynamic, call, parser ],
             calls,
-            Catch @ Wolfram`Chatbook`SendChat`Private`splitPendingToolCall[ dynamic, "something else", parser ],
+            catchNoToolCall @ Wolfram`Chatbook`SendChat`Private`splitPendingToolCall[ dynamic, "something else", parser ],
             calls,
-            Catch @ Wolfram`Chatbook`SendChat`Private`splitPendingToolCall[ "no tool call", None, parser ],
-            Catch @ Wolfram`Chatbook`SendChat`Private`splitPendingToolCall[ None, call, parser ]
+            catchNoToolCall @ Wolfram`Chatbook`SendChat`Private`splitPendingToolCall[ "no tool call", None, parser ],
+            catchNoToolCall @ Wolfram`Chatbook`SendChat`Private`splitPendingToolCall[ None, call, parser ]
         }
     ],
     {
@@ -403,9 +470,10 @@ VerificationTest[
             LLMToolRequest[ "wolfram_language_evaluator", { "code" -> "2+2" }, "code" ]
         ];
         withChat @ Wolfram`Chatbook`SendChat`Private`appendToolResult[ $container, $inPlaceSettings, "4", "abc124" ];
+        withChat @ Wolfram`Chatbook`SendChat`Private`writeFinishedToolCall[ $container, $inPlaceSettings ];
         toolCell = First @ Cells[ cell, CellStyle -> "InlineToolCall" ];
         CurrentValue[ toolCell, { TaggingRules, "Open" } ] = True;
-        $container[ "FullContent" ] = "Let me check.\n\n" <> $container[ "FullContent" ];
+        streamText[ cell, "The answer is 4." ];
         withChat @ Wolfram`Chatbook`SendChat`Private`writeFinalCell[ $inPlaceSettings, $container, cell ];
         {
             cell === Last @ Cells @ $TestNotebook,
@@ -465,6 +533,7 @@ VerificationTest[
                 LLMToolRequest[ "wolfram_language_evaluator", { "code" -> "2+2" }, "code" ]
             ];
             Wolfram`Chatbook`SendChat`Private`appendToolResult[ container, settings, "4", "abc125" ];
+            Wolfram`Chatbook`SendChat`Private`writeFinishedToolCall[ container, settings ];
             finished = NotebookRead @ cell;
             (* The cell is rewritten with the whole response at the end: *)
             rewritten = Wolfram`Chatbook`SendChat`Private`keepOpenToolCalls[

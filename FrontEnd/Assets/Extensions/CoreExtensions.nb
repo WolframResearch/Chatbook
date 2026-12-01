@@ -9875,7 +9875,11 @@ Notebook[
   ],
   Cell[
    StyleData["NotebookAssistant`Sidebar`ToolbarButtonLabel"],
+   CellMargins -> {{66, 10}, {7, 8}},
+   LineSpacing -> {1, 3},
+   TabSpacings -> {2.5},
    LineBreakWithin -> False,
+   CounterIncrements -> "Text",
    FontFamily -> "Source Sans Pro",
    FontSize -> 13.5,
    FontWeight -> "DemiBold",
@@ -9891,7 +9895,11 @@ Notebook[
     StyleDefinitions ->
      StyleData["NotebookAssistant`Sidebar`ToolbarButtonLabel"]
    ],
+   CellMargins -> {{66, 10}, {7, 8}},
+   LineSpacing -> {1, 3},
+   TabSpacings -> {2.5},
    LineBreakWithin -> False,
+   CounterIncrements -> "Text",
    FontFamily -> "Source Sans Pro",
    FontSize -> 12,
    FontWeight -> "DemiBold",

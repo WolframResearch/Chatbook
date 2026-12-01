@@ -2420,10 +2420,11 @@ writeDynamicChunkAsStatic // endDefinition;
    ("ActiveToolCall" in the container), and it's replaced with the finished tool call when the result is available.
 
    Known limitations, to follow up on if they turn out to matter:
-   - StopChat and a refused response still rewrite the whole cell when finished.
-   - If the cell is deleted while a response streams, the task is only removed at the next completed part.
+   - StopChat still rewrites the whole cell when finished.
    - The tail is a new DynamicModule after each part, which sends its boxes to the front end again.
-   - If the kernel is quit while a response streams, the tail stays in the cell (see inPlaceTailDynamicModule). *)
+   - If the cell is deleted while a response streams, the response may still be received to its end (not shown).
+   - If the kernel is quit while a response streams, the tail stays in the cell (see inPlaceTailDynamicModule).
+   - A refused response, or parts that don't give the whole response's formatting, rewrite the cell when finished. *)
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
@@ -2479,8 +2480,11 @@ staticTrim // endDefinition;
 (*findOutputBox*)
 findOutputBox // beginDefinition;
 
-findOutputBox[ cell_CellObject, id_String ] := Quiet @ MathLink`CallFrontEnd @ FrontEnd`BoxReferenceBoxObject @
-    FE`BoxReference[ parentNotebook @ cell, { id }, FE`SearchStart -> cell, FE`SearchStop -> cell ];
+findOutputBox[ cell_CellObject, id_String ] := Quiet @ MathLink`CallFrontEnd @ FrontEnd`BoxReferenceBoxObject[
+    FE`BoxReference[ parentNotebook @ cell, { id } ],
+    FE`SearchStart -> cell,
+    FE`SearchStop  -> cell
+];
 
 findOutputBox // endDefinition;
 
@@ -2492,7 +2496,7 @@ findOutputBox // endDefinition;
    gone, the output cell was deleted, so the chat is stopped: *)
 replaceActiveTail // beginDefinition;
 
-replaceActiveTail[ cell_CellObject, items_List, tail_ ] :=
+replaceActiveTail[ cell_CellObject, items_List, tail_, scroll_ ] :=
     With[ { box = findOutputBox[ cell, "DynamicTextDisplay" ] },
         If[ ! MatchQ[ box, _BoxObject ], throwTop[ removeTask @ $lastTask; Null ] ];
         NotebookWrite[
@@ -2500,10 +2504,31 @@ replaceActiveTail[ cell_CellObject, items_List, tail_ ] :=
             TextData @ If[ tail === None, items, Append[ items, tail ] ],
             None,
             AutoScroll -> False
-        ]
+        ];
+        scrollInPlaceOutput[ scroll, cell ]
     ];
 
 replaceActiveTail // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*scrollInPlaceOutput*)
+
+(* "TrackScrollingWhenPlaced" only applies when a cell is written, so an in-place output scrolls to its end after each
+   write instead. This is skipped while the selection is in a cell (e.g. the user is typing the next input). It still
+   scrolls if the user has put the cursor between other cells; follow up if that turns out to matter: *)
+scrollInPlaceOutput // beginDefinition;
+
+scrollInPlaceOutput[ True, cell_CellObject ] :=
+    With[ { nbo = parentNotebook @ cell },
+        If[ MatchQ[ nbo, _NotebookObject ] && SelectedCells @ nbo === { },
+            SelectionMove[ cell, After, Cell, AutoScroll -> True ]
+        ]
+    ];
+
+scrollInPlaceOutput[ _, _ ] := Null;
+
+scrollInPlaceOutput // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
@@ -2516,7 +2541,8 @@ writeStaticChunkInPlace[ container_Symbol, cell_CellObject, static_String, rest_
         (* The chat's own settings, which its handlers give in $settings (see writeDynamicChunkAsStatic): *)
         items = formatStaticChunk[ $settings, static, staticTrim @ container ];
         container[ "DynamicContent" ] = rest;
-        replaceActiveTail[ cell, items, container[ "TailCell" ] ];
+        replaceActiveTail[ cell, items, container[ "TailCell" ], container[ "ScrollOutput" ] ];
+        addInPlaceItems[ container, items ];
         If[ items =!= { }, container[ "StaticWritten" ] = True ]
     ];
 
@@ -2533,20 +2559,26 @@ writeStaticChunkInPlace // endDefinition;
 writePendingToolCallInPlace // beginDefinition;
 writePendingToolCallInPlace // Attributes = { HoldFirst };
 
-writePendingToolCallInPlace[ container_Symbol, settings_, cell_CellObject, parser_, found_ ] := Catch @ Module[
+writePendingToolCallInPlace[ container_Symbol, settings_, cell_CellObject, parser_, found_ ] := Catch[ Module[
     { prefix, call, id, blob, items },
 
     { prefix, call } = splitPendingToolCall[ container[ "DynamicContent" ], found, parser ];
     id   = "ChatbookPendingToolCall-" <> createUUID[ ];
     blob = pendingToolCallItems[ settings, call, id ];
 
-    items = If[ visibleTextQ @ prefix, formatStaticChunk[ settings, prefix, staticTrim @ container ], { } ];
+    (* Whitespace before the tool call only matters after other parts (e.g. a line break after the text): *)
+    items = If[ visibleTextQ @ prefix || (TrueQ @ container[ "StaticWritten" ] && prefix =!= ""),
+                formatStaticChunk[ settings, prefix, staticTrim @ container ],
+                { }
+            ];
 
     container[ "DynamicContent" ] = "";
     container[ "ActiveToolCall" ] = <| "BoxID" -> id, "String" -> call, "CellObject" -> cell |>;
-    replaceActiveTail[ cell, Join[ items, blob ], container[ "TailCell" ] ];
+    replaceActiveTail[ cell, Join[ items, blob ], container[ "TailCell" ], container[ "ScrollOutput" ] ];
+    (* The finished tool call takes the place of the BoxID (see writeFinishedToolCallInPlace): *)
+    addInPlaceItems[ container, Append[ items, id ] ];
     container[ "StaticWritten" ] = True
-] // LogChatTiming[ "WritePendingToolCall" ];
+], $noPendingToolCall ] // LogChatTiming[ "WritePendingToolCall" ];
 
 writePendingToolCallInPlace // endDefinition;
 
@@ -2554,7 +2586,8 @@ writePendingToolCallInPlace // endDefinition;
 (* ::Subsubsection::Closed:: *)
 (*splitPendingToolCall*)
 
-(* The text before the tool call in the dynamic content, and the tool call. Throws Null if there's no tool call. `call` is
+(* The text before the tool call in the dynamic content, and the tool call. Throws to $noPendingToolCall if there's no
+   tool call. `call` is
    the tool call that toolEvaluation already found at the end of the response, which saves parsing it again (the
    parsers look up all available tools, which takes about 0.3 s). The parser is only used if the dynamic content doesn't
    end with it: *)
@@ -2564,11 +2597,17 @@ splitPendingToolCall[ dynamic_String, call_String, _ ] /; StringEndsQ[ dynamic, 
     { StringDrop[ dynamic, -StringLength @ call ], call };
 
 splitPendingToolCall[ dynamic_String, _, parser_ ] :=
-    With[ { start = Replace[ parser @ dynamic, { { { s_Integer, _Integer }, _ } :> s, _ :> Throw @ Null } ] },
+    With[
+        {
+            start = Replace[
+                parser @ dynamic,
+                { { { s_Integer, _Integer }, _ } :> s, _ :> Throw[ Null, $noPendingToolCall ] }
+            ]
+        },
         { StringTake[ dynamic, start - 1 ], StringDrop[ dynamic, start - 1 ] }
     ];
 
-splitPendingToolCall[ _, _, _ ] := Throw @ Null;
+splitPendingToolCall[ _, _, _ ] := Throw[ Null, $noPendingToolCall ];
 
 splitPendingToolCall // endDefinition;
 
@@ -2577,7 +2616,7 @@ splitPendingToolCall // endDefinition;
 (*pendingToolCallItems*)
 
 (* The formatted pending tool call, whose template (or the boxes of a custom "FormatToolCall") has the BoxID `id`.
-   Throws Null if it has no tool call cell: *)
+   Throws to $noPendingToolCall if it has no tool call cell: *)
 pendingToolCallItems // beginDefinition;
 
 pendingToolCallItems[ settings_, call_String, id_String ] := Module[ { blob },
@@ -2591,7 +2630,7 @@ pendingToolCallItems[ settings_, call_String, id_String ] := Module[ { blob },
         },
         { 1 }
     ];
-    If[ FreeQ[ blob, BoxID -> id ], Throw @ Null ];
+    If[ FreeQ[ blob, BoxID -> id ], Throw[ Null, $noPendingToolCall ] ];
     blob
 ];
 
@@ -2612,11 +2651,11 @@ pendingToolCallItems // endDefinition;
 writePendingToolCallAsStatic // beginDefinition;
 writePendingToolCallAsStatic // Attributes = { HoldFirst };
 
-writePendingToolCallAsStatic[ container_Symbol, settings_, cell_CellObject, parser_, found_ ] := Catch @ Module[
+writePendingToolCallAsStatic[ container_Symbol, settings_, cell_CellObject, parser_, found_ ] := Catch[ Module[
     { dynamicBox, prefix, call, id, chunkID, blob },
 
     dynamicBox = container[ "DynamicBoxObject" ];
-    If[ ! MatchQ[ dynamicBox, _BoxObject ] || FailureQ @ NotebookRead @ dynamicBox, Throw @ Null ];
+    If[ ! MatchQ[ dynamicBox, _BoxObject ] || FailureQ @ NotebookRead @ dynamicBox, Throw[ Null, $noPendingToolCall ] ];
 
     { prefix, call } = splitPendingToolCall[ container[ "DynamicContent" ], found, parser ];
     id      = "ChatbookPendingToolCall-" <> createUUID[ ];
@@ -2638,8 +2677,9 @@ writePendingToolCallAsStatic[ container_Symbol, settings_, cell_CellObject, pars
         "CellObject" -> cell
     |>;
     container[ "DynamicUpdatePending" ] = True;
+    container[ "StaticToolCallWritten" ] = True;
     updateDynamicDisplay @ container
-] // LogChatTiming[ "WritePendingToolCall" ];
+], $noPendingToolCall ] // LogChatTiming[ "WritePendingToolCall" ];
 
 writePendingToolCallAsStatic // endDefinition;
 
@@ -2667,18 +2707,19 @@ staticToolCallQ // endDefinition;
 writeFinishedToolCallAsStatic // beginDefinition;
 writeFinishedToolCallAsStatic // Attributes = { HoldFirst };
 
-writeFinishedToolCallAsStatic[ container_Symbol, settings_, append_String ] := Catch @ Module[
+writeFinishedToolCallAsStatic[ container_Symbol, settings_, append_String ] := Catch[ Module[
     { active, chunk, box, items },
     active = container[ "ActiveToolCall" ];
     KeyDropFrom[ container, "ActiveToolCall" ];
     chunk = findOutputBox[ active[ "CellObject" ], active[ "ChunkBoxID" ] ];
     box   = findOutputBox[ active[ "CellObject" ], active[ "BoxID" ] ];
-    If[ ! MatchQ[ chunk, _BoxObject ], Throw @ Null ];
-    items = Block[ { $openToolCallBoxes = MatchQ[ box, _BoxObject ] && pendingToolCallOpenQ @ box },
+    If[ ! MatchQ[ chunk, _BoxObject ], Throw[ Null, $noPendingToolCall ] ];
+    items = Block[
+        { $openToolCallBoxes = TrueQ @ $openToolCallBoxes || MatchQ[ box, _BoxObject ] && pendingToolCallOpenQ @ box },
         formatStaticChunk[ settings, active[ "String" ] <> append, False ]
     ];
     NotebookWrite[ chunk, staticChunkCell @ items, None, AutoScroll -> False ]
-] // LogChatTiming[ "WriteFinishedToolCall" ];
+], $noPendingToolCall ] // LogChatTiming[ "WriteFinishedToolCall" ];
 
 writeFinishedToolCallAsStatic // endDefinition;
 
@@ -2728,16 +2769,17 @@ activeCodeBlocks // endDefinition;
 writeFinishedToolCallInPlace // beginDefinition;
 writeFinishedToolCallInPlace // Attributes = { HoldFirst };
 
-writeFinishedToolCallInPlace[ container_Symbol, settings_, append_String ] := Catch @ Module[ { active, box, items },
+writeFinishedToolCallInPlace[ container_Symbol, settings_, append_String ] := Catch[ Module[ { active, box, items },
     active = container[ "ActiveToolCall" ];
     KeyDropFrom[ container, "ActiveToolCall" ];
     box = findOutputBox[ active[ "CellObject" ], active[ "BoxID" ] ];
-    If[ ! MatchQ[ box, _BoxObject ], Throw @ Null ];
-    items = Block[ { $openToolCallBoxes = pendingToolCallOpenQ @ box },
+    If[ ! MatchQ[ box, _BoxObject ], Throw[ Null, $noPendingToolCall ] ];
+    items = Block[ { $openToolCallBoxes = TrueQ @ $openToolCallBoxes || pendingToolCallOpenQ @ box },
         formatStaticChunk[ settings, active[ "String" ] <> append, False ]
     ];
-    NotebookWrite[ ParentCell @ box, TextData @ items, None, AutoScroll -> False ]
-] // LogChatTiming[ "WriteFinishedToolCall" ];
+    NotebookWrite[ ParentCell @ box, TextData @ items, None, AutoScroll -> False ];
+    container[ "InPlaceItems" ] = Flatten @ Replace[ container[ "InPlaceItems" ], active[ "BoxID" ] -> items, { 1 } ]
+], $noPendingToolCall ] // LogChatTiming[ "WriteFinishedToolCall" ];
 
 writeFinishedToolCallInPlace // endDefinition;
 
@@ -2758,7 +2800,12 @@ writeFinalCell // beginDefinition;
 
 (* A refused response discards the output so far, which may already be in the cell, so the cell is rewritten then (see
    handleRefusal): *)
-writeFinalCell[ settings_, container: KeyValuePattern[ "InPlace" -> True ], cell_CellObject ] /;
+(* An empty response (the "FullContent" is still the progress indicator) is handled by writeReformattedCell: *)
+writeFinalCell[
+    settings_,
+    container: KeyValuePattern @ { "InPlace" -> True, "FullContent" -> _String },
+    cell_CellObject
+] /;
     ! TrueQ @ container[ "RewriteOnFinish" ] :=
         finishChatOutputInPlace[ settings, container, cell ];
 
@@ -2769,23 +2816,66 @@ writeFinalCell // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
+(*addInPlaceItems*)
+
+(* The items that are written in place are kept, so they can be compared with the whole response when it's finished
+   (see finishChatOutputInPlace): *)
+addInPlaceItems // beginDefinition;
+addInPlaceItems // Attributes = { HoldFirst };
+addInPlaceItems[ container_Symbol, items_List ] :=
+    container[ "InPlaceItems" ] = Join[ Replace[ container[ "InPlaceItems" ], Except[ _List ] -> { } ], items ];
+addInPlaceItems // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*sameInPlaceItemsQ*)
+
+(* Whether the items in the cell display the same as the whole response. Adjacent strings are joined, and the open state
+   of tool calls is ignored, since the user can open them while the response streams: *)
+sameInPlaceItemsQ // beginDefinition;
+sameInPlaceItemsQ[ a_List, b_List ] := normalizeInPlaceItems @ a === normalizeInPlaceItems @ b;
+sameInPlaceItemsQ // endDefinition;
+
+normalizeInPlaceItems // beginDefinition;
+normalizeInPlaceItems[ items_List ] := DeleteCases[
+    Flatten @ Replace[
+        Split[
+            items /. Cell[ a___, "InlineToolCall", b___, TaggingRules -> r_Association, c___ ] :>
+                Cell[ a, "InlineToolCall", b, TaggingRules -> KeyDrop[ r, "Open" ], c ],
+            StringQ[ #1 ] && StringQ[ #2 ] &
+        ],
+        s: { __String } :> StringJoin @ s,
+        { 1 }
+    ],
+    ""
+];
+normalizeInPlaceItems // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
 (*finishChatOutputInPlace*)
 
 (* Replaces the tail with the rest of the response, and gives the cell the options that reformatCell would give it. A
    paged output (a chat input that was evaluated again, see prepareChatOutputPage) gets the response as its new page,
-   which is read back from the cell, so its contents (e.g. the open state of tool calls) aren't rewritten: *)
+   which is read back from the cell, so its contents (e.g. the open state of tool calls) aren't rewritten.
+   If the parts that were written don't give the same result as the whole response (e.g. a part was split where the
+   whole response doesn't split, or a tool call failed after it was written), the cell is rewritten instead: *)
 finishChatOutputInPlace // beginDefinition;
 
 finishChatOutputInPlace[ settings_, container_Association, cell_CellObject ] := Enclose[
-    Module[ { string, rest, tag, pageData, content, rules },
-        string = ConfirmBy[ StringTrim @ container[ "FullContent" ], StringQ, "String" ];
-        rest   = Replace[ container[ "DynamicContent" ], Except[ _String ] -> "" ];
+    Catch @ Module[ { string, rest, restItems, tag, pageData, content, rules },
+        string    = ConfirmBy[ StringTrim @ container[ "FullContent" ], StringQ, "String" ];
+        rest      = Replace[ container[ "DynamicContent" ], Except[ _String ] -> "" ];
+        restItems = formatStaticChunk[ settings, rest, If[ TrueQ @ container[ "StaticWritten" ], Right, True ] ];
 
-        replaceActiveTail[
-            cell,
-            formatStaticChunk[ settings, rest, If[ TrueQ @ container[ "StaticWritten" ], Right, True ] ],
-            None
+        If[ ! sameInPlaceItemsQ[
+                Join[ Replace[ container[ "InPlaceItems" ], Except[ _List ] -> { } ], restItems ],
+                formatStaticChunk[ settings, string, True ]
+            ],
+            Throw @ Block[ { $keepOpenToolCalls = True }, writeReformattedCell[ settings, string, cell ] ]
         ];
+
+        replaceActiveTail[ cell, restItems, None, False ];
 
         tag = ConfirmMatch[
             Replace[ CurrentValue[ cell, { TaggingRules, "MessageTag" } ], $Failed -> Inherited ],
@@ -2810,7 +2900,6 @@ finishChatOutputInPlace[ settings_, container_Association, cell_CellObject ] := 
             CellAutoOverwrite  -> True,
             CellDingbat        -> Inherited,
             CellEditDuplicate  -> Inherited,
-            CellTrayWidgets    -> Inherited,
             Editable           -> Inherited,
             GeneratedCell      -> True,
             Initialization     -> Inherited,
@@ -2825,6 +2914,7 @@ finishChatOutputInPlace[ settings_, container_Association, cell_CellObject ] := 
         (* Options with sub-options are only removed one sub-option at a time: *)
         CurrentValue[ cell, { PrivateCellOptions, "ContentsOpacity" } ] = Inherited;
         CurrentValue[ cell, { CodeAssistOptions, "AutoDetectHyperlinks" } ] = Inherited;
+        CurrentValue[ cell, { CellTrayWidgets, "ChatFeedback", "Visible" } ] = True;
 
         $lastChatString = string;
         $reformattedCell = None;
@@ -3187,6 +3277,8 @@ toolEvaluation[ settings_, container_Symbol, cell_, as_Association ] := Enclose[
         If[ ! sendToolResponseQ[ settings, toolResponse ], throwTop @ StopChat @ cell ];
 
         task = $lastTask = chatSubmit[ container, req, cell, settings ];
+
+        writeFinishedToolCall[ container, settings ];
 
         throwIfChatStopped @ task;
 
@@ -3559,24 +3651,43 @@ appendToolResult[ container_Symbol, settings_, output_String, id_String ] :=
 
 appendToolResult // endDefinition;
 
-(* A tool call that was written while the tool was evaluated is replaced with the finished one, so the result isn't
-   added to the dynamic content (see writePendingToolCallInPlace): *)
+(* A tool call that was written while the tool was evaluated is replaced with the finished one (see
+   writeFinishedToolCall), so the result isn't added to the dynamic content (see writePendingToolCallInPlace): *)
 appendToolResult0 // beginDefinition;
 appendToolResult0 // Attributes = { HoldFirst };
 
 appendToolResult0[ container_Symbol, settings_, append_String ] := (
     container[ "FullContent" ] = container[ "FullContent" ] <> append;
-    Which[
-        ! AssociationQ @ container[ "ActiveToolCall" ],
-            container[ "DynamicContent" ] = container[ "DynamicContent" ] <> append,
-        KeyExistsQ[ container[ "ActiveToolCall" ], "ChunkBoxID" ],
-            writeFinishedToolCallAsStatic[ container, settings, append ],
-        True,
-            writeFinishedToolCallInPlace[ container, settings, append ]
+    If[ AssociationQ @ container[ "ActiveToolCall" ],
+        container[ "ActiveToolCall", "Append" ] = append,
+        container[ "DynamicContent" ] = container[ "DynamicContent" ] <> append
     ]
 );
 
 appendToolResult0 // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*writeFinishedToolCall*)
+
+(* Replaces a pending tool call with the finished one. toolEvaluation does this after the next request is sent, so
+   formatting the tool call doesn't delay it: *)
+writeFinishedToolCall // beginDefinition;
+writeFinishedToolCall // Attributes = { HoldFirst };
+
+writeFinishedToolCall[ container_Symbol, settings_ ] :=
+    writeFinishedToolCall[ container, settings, container[ "ActiveToolCall" ] ];
+
+writeFinishedToolCall[ container_Symbol, settings_, KeyValuePattern @ { "ChunkBoxID" -> _, "Append" -> append_ } ] :=
+    writeFinishedToolCallAsStatic[ container, settings, append ];
+
+writeFinishedToolCall[ container_Symbol, settings_, KeyValuePattern[ "Append" -> append_ ] ] :=
+    writeFinishedToolCallInPlace[ container, settings, append ];
+
+writeFinishedToolCall[ container_Symbol, settings_, _ ] :=
+    Null;
+
+writeFinishedToolCall // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
@@ -4020,7 +4131,15 @@ prepareChatOutputPage[ target_CellObject, cell_Cell ] := Enclose[
                     Cell[ BoxData[ StyleBox[ TagBox[ _, "DynamicTextDisplay", ___ ], ___ ] ], ___ ],
                     (* modern pattern *)
                     Cell[ BoxData[ DynamicModuleBox[ ___, BoxID -> "DynamicTextDisplay", ___ ] ], ___ ],
-                    Cell[ BoxData[ StyleBox[ DynamicModuleBox[ ___, BoxID -> "DynamicTextDisplay", ___ ], ___ ] ], ___ ]
+                    Cell[ BoxData[ StyleBox[ DynamicModuleBox[ ___, BoxID -> "DynamicTextDisplay", ___ ], ___ ] ], ___ ],
+                    (* in-place output, see inPlaceTailDynamicModule *)
+                    Cell[
+                        TextData @ {
+                            ___,
+                            Cell[ BoxData @ FormBox[ DynamicModuleBox[ ___, BoxID -> "DynamicTextDisplay", ___ ], ___ ], ___ ]
+                        },
+                        ___
+                    ]
                 ]
             ],
             (* The target cell is a left-over dynamic chat output that hasn't been cleaned up properly,
@@ -4160,8 +4279,9 @@ activeAIAssistantCell[
             ],
             cellTags = Replace[ cellTags0, Except[ _String | { ___String } ] :> Inherited ]
         },
-        container[ "InPlace"  ] = True;
-        container[ "TailCell" ] = tail;
+        container[ "InPlace"      ] = True;
+        container[ "TailCell"     ] = tail;
+        container[ "ScrollOutput" ] = scrollOutputQ @ settings;
         Cell[
             TextData @ { tail },
             "ChatOutput",
@@ -4240,11 +4360,12 @@ activeAIAssistantCell // endDefinition;
 
 (* The tail of an in-place chat output (see inPlaceOutputQ). It's replaced for every completed part of the response and
    at the end (see replaceActiveTail), so it needs none of the cleanup that activeAIAssistantDynamicModule does, and it
-   has no Initialization, DynamicWrapper or Deinitialization:
+   has no Initialization or DynamicWrapper:
    - An Initialization makes the front end start a new kernel after the kernel is quit, to run it again.
    - An asynchronous DynamicWrapper in a tail that's replaced during the evaluation that printed the cell leaves the
      cell marked as evaluating ("Evaluating" in CellInformation) after that evaluation is finished.
-   If the kernel is quit while a response streams, the tail stays as it was, showing the last text it displayed. *)
+   If the kernel is quit while a response streams, the tail stays as it was, showing the last text it displayed.
+   It has no Deinitialization either: the front end only runs one in a DynamicModule that has an Initialization. *)
 inPlaceTailDynamicModule // beginDefinition;
 inPlaceTailDynamicModule // Attributes = { HoldFirst };
 
@@ -4256,12 +4377,16 @@ inPlaceTailDynamicModule[ container_, formatter_, HoldComplete[ trigger_Symbol ]
         Dynamic[
             (* The chunk handlers can request an immediate update via the trigger (see updateDynamicDisplay): *)
             trigger;
-            With[ { contentHash = Hash @ container[ "DynamicContent" ] },
-                If[ contentHash =!= displayedContentHash,
-                    cachedDynamicOutput = catchTop @ dynamicTextDisplay[ container, formatter, True ];
-                    displayedContentHash = If[ FailureQ @ cachedDynamicOutput, None, contentHash ]
-                ];
-                cachedDynamicOutput
+            (* After a kernel quit, the container is gone, so the last display stays: *)
+            If[ ! AssociationQ @ container,
+                cachedDynamicOutput,
+                With[ { contentHash = Hash @ container[ "DynamicContent" ] },
+                    If[ contentHash =!= displayedContentHash,
+                        cachedDynamicOutput = catchTop @ dynamicTextDisplay[ container, formatter, True ];
+                        displayedContentHash = If[ FailureQ @ cachedDynamicOutput, None, contentHash ]
+                    ];
+                    cachedDynamicOutput
+                ]
             ],
             TrackedSymbols :> { trigger },
             UpdateInterval -> 0.5
@@ -4560,8 +4685,10 @@ toDingbatBoxes // endDefinition;
 (*writeReformattedCell*)
 writeReformattedCell // beginDefinition;
 
-writeReformattedCell[ settings_, KeyValuePattern[ "FullContent" -> string_ ], cell_CellObject ] :=
-    writeReformattedCell[ settings, string, cell ];
+writeReformattedCell[ settings_, container: KeyValuePattern[ "FullContent" -> string_ ], cell_CellObject ] :=
+    Block[ { $keepOpenToolCalls = TrueQ @ Lookup[ container, "StaticToolCallWritten" ] },
+        writeReformattedCell[ settings, string, cell ]
+    ];
 
 writeReformattedCell[ settings_, $$progressIndicator, cell_CellObject ] :=
     writeReformattedCell[ settings, None, cell ];
@@ -4594,7 +4721,7 @@ writeReformattedCell[ settings_, string0_String, cell_CellObject ] := Enclose[
             cellTags = CurrentValue[ cell, CellTags ];
             uuid     = createUUID[ ];
             new      = reformatCell[ settings, string, tag, open, label, pageData, cellTags, uuid ];
-            If[ staticToolCallQ @ settings, new = keepOpenToolCalls[ cell, new ] ];
+            If[ TrueQ @ $keepOpenToolCalls, new = keepOpenToolCalls[ cell, new ] ];
 
             $lastChatString  = string;
             $reformattedCell = new;
@@ -4657,7 +4784,8 @@ writeReformattedCell // endDefinition;
 (*keepOpenToolCalls*)
 
 (* Tool calls that were opened while the response streamed (see writePendingToolCallAsStatic) stay open when the cell
-   is rewritten. They're found by their "ID" tagging rule: *)
+   is rewritten. They're found by their "ID" tagging rule. This is only done if writePendingToolCallAsStatic wrote a
+   tool call ($keepOpenToolCalls): *)
 keepOpenToolCalls // beginDefinition;
 
 keepOpenToolCalls[ cell_CellObject, new_Cell ] :=
@@ -4679,6 +4807,7 @@ keepOpenToolCalls // endDefinition;
 
 openToolCallIDs // beginDefinition;
 
+(* The tool calls are in the inline cells of static parts, which Cells doesn't give, so the cell is read: *)
 openToolCallIDs[ cell_CellObject ] := Cases[
     NotebookRead @ cell,
     Cell[ ___, "InlineToolCall", ___, TaggingRules -> KeyValuePattern @ { "ID" -> id_String, "Open" -> True }, ___ ] :> id,
