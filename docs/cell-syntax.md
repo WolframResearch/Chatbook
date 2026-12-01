@@ -64,7 +64,7 @@ Known gaps:
 - The attributes are in this order, and one without a value is left out. Values are in single quotes, with `&amp;`, `&apos;`, `&lt;` and `&#10;` (a line break) for those characters.
 - InputForm is on one line and in printable ASCII, here and in `<RawBoxes>`. A symbol outside of ``System` `` is written with its context.
 - The opening tag is a line, the body follows, and `</cell>` is a line. Cells are separated by a blank line. No body has a cell tag or a `</cell>` in it: an exact body escapes every tag of this syntax that is text, and a lossy body escapes `<cell` and `</cell`.
-- Selected cells are between a `<selection>` line and a `</selection>` line, outside of the cell tags. A selection inside a cell is `<selection>…</selection>` in its body (the caller gives the markers as `Verbatim["<selection>"]` items). The markers are not content: the writer takes them out, except in a string or a comment of code.
+- Selected cells are between a `<selection>` line and a `</selection>` line, outside of the cell tags. A selection inside a cell is `<selection>…</selection>` in its body (the caller gives the markers as `Verbatim["<selection>"]` items). The markers are not content: the writer takes them out, except in a string or a comment of code that is boxes. A code cell whose content is a string (such as a `Program` or `ExternalLanguage` cell) loses all of them, since the reader writes the text of a marker there in `<RawBoxes>`.
 
 ### The Body
 

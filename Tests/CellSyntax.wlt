@@ -1773,6 +1773,39 @@ VerificationTest[
     TestID   -> "Write-SelectionMarkers"
 ]
 
+(* A Program or ExternalLanguage cell that is a string loses every marker, also in what would be a string of its code:
+   edited from what the reader writes for a caret in it (as the context gives it), with a selection in new text, and in
+   a new cell. The text of a marker that is content is in <RawBoxes>, with an escape, and stays. *)
+VerificationTest[
+    csStores @ With[
+        {
+            program = Cell[ "x = 1;\ny = 2", "Program" ],
+            python  = Cell[ "def f(x):\n    return x + 1", "ExternalLanguage", CellEvaluationLanguage -> "Python" ],
+            literal = Cell[ "a <selection> b", "Program" ]
+        },
+        {
+            csCells[
+                StringReplace[ csExact @ Cell[ BoxData @ RowBox @ { "x = ", Verbatim[ "<selection></selection>" ], "1;\ny = 2" }, "Program" ], "1;" -> "5;" ],
+                "Cells" -> <| "c1" -> program |>
+            ],
+            csCells[ "<cell id='c1'>\ndef f(x):\n    return x + <selection>2</selection>\n</cell>", "Cells" -> <| "c1" -> python |> ],
+            csCells[ "<cell style='Program'>\nprint(\"<selection></selection>a\")\n</cell>" ],
+            csCells[
+                StringReplace[ csExact @ Cell[ BoxData @ RowBox @ { Verbatim[ "<selection></selection>" ], "a <selection> b" }, "Program" ], " b" -> " c" ],
+                "Cells" -> <| "c1" -> literal |>
+            ]
+        }
+    ],
+    {
+        { Cell[ "x = 5;\ny = 2", "Program" ] },
+        { Cell[ "def f(x):\n    return x + 2", "ExternalLanguage", CellEvaluationLanguage -> "Python" ] },
+        { Cell[ "print(\"a\")", "Program" ] },
+        { Cell[ "a <selection> c", "Program" ] }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "Write-SelectionMarkers-PlainCode-GH#1920"
+]
+
 (* Cell tags are read wherever they start outside of a body, so several can be on one line, with and without bodies.
    A body ends at the first </cell>, wherever that is. Text between the tags of a line is refused as any text outside
    of cell tags is, also between two cells with bodies and after a </cell> that was meant as content. *)
