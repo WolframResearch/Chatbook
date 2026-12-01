@@ -62,6 +62,7 @@ $basePromptOrder = {
     "WolframLanguageEvaluatorTool",
     "WolframLanguageEvaluatorToolInteractive",
     "WolframLanguageEvaluatorToolCode",
+    "WolframLanguageEvaluatorToolVerify",
     "ExampleDataFiles",
     "EndTurnToken",
     "ToolCallPreamble",
@@ -134,7 +135,8 @@ $basePromptDependencies = Append[ "GeneralInstructionsHeader" ] /@ <|
     "WolframLanguageEvaluatorTool"         -> {
         "WolframLanguageStyle",
         "WolframLanguageEvaluatorToolInteractive",
-        "WolframLanguageEvaluatorToolCode"
+        "WolframLanguageEvaluatorToolCode",
+        "WolframLanguageEvaluatorToolVerify"
     },
     "EndTurnToken"                         -> { },
     "ToolCallPreamble"                     -> { },
@@ -443,6 +445,13 @@ When you use the wolfram_language_evaluator tool to make something for the user 
 (e.g. a plot, graphic, table or function), show the result and also give the code that produced it in a code block, \
 so they can use it in their notebook. \
 Give the code as you evaluated it, apart from replacing things that only work in the tool (e.g. expression URIs).";
+
+(* Models sometimes give code with functions or options that don't exist. The exception keeps well-known code and code
+   the documentation confirms from costing a tool call. A softer wording ("If you're unsure whether code will work...")
+   made Claude Sonnet 5.5 skip tests it otherwise ran: *)
+$basePromptComponents[ "WolframLanguageEvaluatorToolVerify" ] = "\
+* Use the wolfram_language_evaluator tool to verify code works as expected before giving it to the user unless it's \
+well-known core language or you've seen it in the documentation and have high confidence that it works.";
 
 $basePromptComponents[ "ExampleDataFiles" ] = "\
 * When writing example code that imports files and the user has not specified a particular file, \
