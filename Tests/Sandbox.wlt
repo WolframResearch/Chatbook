@@ -414,6 +414,46 @@ VerificationTest[
     TestID         -> "ExpressionURIs-SeveralLinks"
 ]
 
+(* A label can have any brackets: unmatched ones, deeply nested ones, or a "]" in a file name. Links with such labels
+   are still each their own, also as a string and in Import, and a stray "![" before or between them doesn't join
+   them. *)
+VerificationTest[
+    Block[ { Wolfram`Chatbook`Common`$attachments = <| |> },
+        With[
+            {
+                links = Wolfram`Chatbook`MakeExpressionURI[ "expression", #, Hold[ 1, 2, 3 ] ] & /@ {
+                    "Plot of sin(x) on [0, 2Pi)",
+                    "x [ y",
+                    "a[b[c[d[1]]]]",
+                    "C:/m/x]y.mp3"
+                },
+                b = Wolfram`Chatbook`MakeExpressionURI[ "expression", "x [ y", Hold[ 4 ] ]
+            },
+            {
+                Wolfram`Chatbook`WolframLanguageToolEvaluate[ "Length[" <> # <> "]", "Result", "Method" -> "Session" ] & /@
+                    links,
+                Wolfram`Chatbook`WolframLanguageToolEvaluate[
+                    "{StringLength[\"![\"], Length[" <> First @ links <> "], StringLength[\"![\"], Length[" <> b <> "]}",
+                    "Result",
+                    "Method" -> "Session"
+                ],
+                Wolfram`Chatbook`WolframLanguageToolEvaluate[
+                    StringJoin[
+                        "{StringLength[\"![\"], Length[Import[\"" <> First @ links <> "\"]], ",
+                        "StringLength[\"![\"], Length[\"" <> b <> "\"]}"
+                    ],
+                    "Result",
+                    "Method" -> "Session"
+                ]
+            }
+        ]
+    ],
+    { ConstantArray[ HoldCompleteForm[ 3 ], 4 ], HoldCompleteForm[ { 2, 3, 2, 1 } ], HoldCompleteForm[ { 2, 3, 2, 1 } ] },
+    SameTest       -> MatchQ,
+    TimeConstraint -> 60,
+    TestID         -> "ExpressionURIs-LabelBrackets-GH#1923"
+]
+
 (* The boxes are read in the kernel that evaluates the code *)
 If[ $localEvaluatorAvailable,
     VerificationTest[
