@@ -522,11 +522,13 @@ cellContent // beginDefinition;
 (* A delimiter has an empty body whatever its content is *)
 cellContent[ "", old: Cell[ content_, ___ ], _ ] /; MatchQ[ old, Cell[ __, $$delimiterStyle, ___ ] ] := content;
 
-(* A body that is what CellToString writes for the existing cell gives its content back, whatever it holds *)
+(* A body that is what CellToString writes for the existing cell gives its content back, whatever it holds. Any other
+   body of a cell whose style makes it code is checked for a fence, also when the cell holds a string or text. *)
 cellContent[ body_String, old_, styles_List ] :=
     With[ { kind = bodyKind[ old, styles ] },
         If[ MatchQ[ old, _Cell ] && kind === contentKind @ old && StringDelete[ body, $$selectionMarker ] === Block[ { $cellOriginals = None }, exactBody @ old ],
             First @ old,
+            If[ styleKind @ styles === "Code", requireNoFence @ body ];
             Replace[
                 kind,
                 {
@@ -867,7 +869,6 @@ codeContent // beginDefinition;
    all kept (a Code cell and code with spacing of its own, as it is read). *)
 codeContent[ body_String, old_, styles_List ] :=
     Module[ { parts, pieces, tokens, oldBoxes, oldTokens, changes },
-        requireNoFence @ body;
         parts = StringSplit[ body, $codePieceRules ];
         Scan[ requireNoTag, Cases[ parts, _String ] ];
         (* The front end reads linear syntax in what it tokenizes, so it does not get any: *)
