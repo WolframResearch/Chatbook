@@ -55,7 +55,7 @@ Notebook[
   ],
   Cell[
    StyleData["ChatStyleSheetInformation"],
-   TaggingRules -> <|"StyleSheetVersion" -> "2.7.214.4005198138"|>
+   TaggingRules -> <|"StyleSheetVersion" -> "2.7.214.4005206186"|>
   ],
   Cell[
    StyleData["NotebookAssistant`Text"],
@@ -8164,15 +8164,18 @@ Notebook[
                 FontWeight -> "Plain",
                 LineBreakWithin -> False
                ],
-               TagBox[
-                DynamicBox[
-                 FEPrivate`FrontEndResource[
-                  "ChatbookExpressions",
-                  "PercolateProgressAnimation"
+               AdjustmentBox[
+                TagBox[
+                 DynamicBox[
+                  FEPrivate`FrontEndResource[
+                   "ChatbookExpressions",
+                   "PercolateProgressAnimation"
+                  ],
+                  Evaluator -> None
                  ],
-                 Evaluator -> None
+                 "ChatbookActiveToolProgress"
                 ],
-                "ChatbookActiveToolProgress"
+                BoxMargins -> {{0.7, 0}, {0, 0}}
                ]
               }
              },

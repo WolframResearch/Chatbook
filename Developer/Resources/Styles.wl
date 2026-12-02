@@ -2023,6 +2023,11 @@ thoughtsRowLabel[ label_ ] := StyleBox[ label, FontWeight -> "Plain" ];
 thoughtsPreviewLabel[ label_ ] := StyleBox[ label, FontWeight -> "Plain", LineBreakWithin -> False ];
 
 
+(* The progress indicator after a streaming preview has about as much space before it as the preview has after the icon
+   (measured in a screenshot), so it doesn't look like part of the text: *)
+$thoughtsProgress = AdjustmentBox[ $toolCallProgress, BoxMargins -> { { 0.7, 0 }, { 0, 0 } } ];
+
+
 $thoughtsClosedView = GridBox[
     {
         {
@@ -2097,7 +2102,7 @@ Cell[
             $thoughtsChevronSpace,
             $thoughtsIconPane,
             thoughtsPreviewLabel[ #1 ],
-            $toolCallProgress
+            $thoughtsProgress
         }
     }
 ]
