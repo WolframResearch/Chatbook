@@ -278,6 +278,26 @@ VerificationTest[
     TestID   -> "FrontEnd-Finished-In-Place-Feedback-Visible"
 ]
 
+(* Completed parts are written before the tail, so the tail's box stays the same while the response streams. Replacing
+   it while the front end waited for its Dynamic's result crashed the front end (15.0.1 and 16.0): *)
+VerificationTest[
+    WithTestNotebook[ Module[ { cell, box },
+        cell = createStreamingOutput[ ];
+        streamText[ cell, "Intro.\n\n" ];
+        box = Wolfram`Chatbook`SendChat`Private`findOutputBox[ cell, "DynamicTextDisplay" ];
+        streamText[ cell, StringDrop[ $inPlaceTexts[[ 2 ]], 8 ] ];
+        {
+            MatchQ[ box, _BoxObject ],
+            box === Wolfram`Chatbook`SendChat`Private`findOutputBox[ cell, "DynamicTextDisplay" ],
+            Count[ staticContent @ cell, Cell[ _, "ChatCodeBlock", ___ ], Infinity ],
+            tailCount @ cell
+        }
+    ], { } ],
+    { True, True, 2, 1 },
+    SameTest -> MatchQ,
+    TestID   -> "FrontEnd-Tail-Kept-While-Streaming"
+]
+
 (* If the written parts don't give the whole response's formatting (here, the response is changed after streaming), the
    cell is rewritten with the whole response. The "WriteChatOutputCell" processing function gets the new cell, since the
    default one needs the chat input before the output: *)
