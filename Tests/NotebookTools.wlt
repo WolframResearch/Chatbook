@@ -890,6 +890,83 @@ VerificationTest[
     TestID   -> "NotebookTools-ExcludedCells"
 ]
 
+(* Reading a long notebook converts the cells that a result shows (cellText), and the one after them that shows that
+   the result is full, not every cell: ReadCells converts no more, and OpenNotebook on a notebook that does not fit into
+   one result converts those or the cells of its outline, whichever reach further. The notes still count among all the
+   cells: the cells not shown, and the excluded cells (c3 is among the shown cells and c12 is not). *)
+VerificationTest[
+    nbtWithFE @ Block[
+        {
+            $nbtSources = <| $nbtSource -> Table[
+                {
+                    "u" <> ToString @ i,
+                    Switch[ i,
+                        3,  Cell[ "Cell 3", "Text", TaggingRules -> <| "ChatNotebookSettings" -> <| "ExcludeFromChat" -> True |> |> ],
+                        12, Cell[ "Cell 12", "Text", "ChatExcluded" ],
+                        _,  Cell[ "Cell " <> ToString @ i, "Text" ]
+                    ]
+                },
+                { i, 30 }
+            ] |>
+        },
+        Internal`InheritedBlock[ { Wolfram`Chatbook`Tools`NotebookTools`Private`cellText },
+            PrependTo[
+                DownValues @ Wolfram`Chatbook`Tools`NotebookTools`Private`cellText,
+                HoldPattern @ Wolfram`Chatbook`Tools`NotebookTools`Private`cellText[ __ ] /; ($nbtConverted++; False) :> Null
+            ];
+            Module[ { counted },
+                (* a result with the $readBudget budget and the $outlineLimit outline, and how many cells were
+                   converted for it *)
+                counted[ budget_Integer, outline_Integer, args__ ] := Block[
+                    {
+                        Wolfram`Chatbook`Tools`NotebookTools`Private`$readBudget   = budget,
+                        Wolfram`Chatbook`Tools`NotebookTools`Private`$outlineLimit = outline,
+                        $nbtConverted = 0
+                    },
+                    { nbt @ args, $nbtConverted }
+                ];
+                (* a cell is 44 or 46 characters with the line between cells, so the first 5 cells fill 220 exactly *)
+                {
+                    counted[ 220, 8, "ReadCells" ],
+                    counted[ 220, 8, "ReadCells", <| "cells" -> "c28-c30" |> ],
+                    counted[ 30, 8, "ReadCells", <| "cells" -> "c10-c30" |> ],
+                    counted[ 220, 8, "OpenNotebook", <| "notebook" -> "abcdef11" |> ],
+                    counted[ 220, 3, "OpenNotebook", <| "notebook" -> "abcdef11" |> ]
+                }
+            ]
+        ]
+    ],
+    {
+        (* the 5 cells that fit and c7 *)
+        {
+            "<cell id='c1' style='Text'>\nCell 1\n</cell>\n\n<cell id='c2' style='Text'>\nCell 2\n</cell>\n\n<cell id='c4' style='Text'>\nCell 4\n</cell>\n\n<cell id='c5' style='Text'>\nCell 5\n</cell>\n\n<cell id='c6' style='Text'>\nCell 6\n</cell>\n\n[Not shown: c7 and the 22 cells after it. Read them with ReadCells, cells \"c7-c30\".]\n\n[2 cells that the user excluded from AI chats are left out.]",
+            6
+        },
+        (* all of them, since they fit *)
+        {
+            "<cell id='c28' style='Text'>\nCell 28\n</cell>\n\n<cell id='c29' style='Text'>\nCell 29\n</cell>\n\n<cell id='c30' style='Text'>\nCell 30\n</cell>",
+            3
+        },
+        (* one cell is shown even if it does not fit *)
+        {
+            "<cell id='c10' style='Text'>\nCell 10\n</cell>\n\n[Not shown: c11 and the 18 cells after it. Read them with ReadCells, cells \"c11-c30\".]\n\n[1 cell that the user excluded from AI chats is left out.]",
+            1
+        },
+        (* the cells of the outline, c1-c8 *)
+        {
+            "abcdef11 (\"Hamiltonian Mechanics\"): an open notebook, 30 cells. They do not fit into one result, so this is an outline (id, style, start of content):\nc1 (Text) Cell 1\nc2 (Text) Cell 2\nc4 (Text) Cell 4\nc5 (Text) Cell 5\nc6 (Text) Cell 6\nc7 (Text) Cell 7\nc8 (Text) Cell 8\n[1 cell that the user excluded from AI chats is left out.]\n[Cells 1-8 of 30. GetOutline with offset 9 gives the next ones.]",
+            7
+        },
+        (* the 5 cells that fit and c7, which include the cells of the outline *)
+        {
+            "abcdef11 (\"Hamiltonian Mechanics\"): an open notebook, 30 cells. They do not fit into one result, so this is an outline (id, style, start of content):\nc1 (Text) Cell 1\nc2 (Text) Cell 2\n[1 cell that the user excluded from AI chats is left out.]\n[Cells 1-3 of 30. GetOutline with offset 4 gives the next ones.]",
+            6
+        }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "NotebookTools-LongNotebook-GH#1913"
+]
+
 (* A regular expression that backtracks too much makes the engine give up in a cell (RegularExpression::maxrec). No
    message is printed, the matches found before that place are kept, and a note names the cell, since a match there
    may be missed. *)

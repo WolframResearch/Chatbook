@@ -1373,15 +1373,32 @@ cellEntries // endDefinition;
 (* Cells as the model gets them: each with its text in the cell syntax ("Text", whose body is cut at limit characters)
    and the body alone ("Body"). The cells that the user excluded from chats (chatExcludedQ, the test of the notebook
    context) are left out: no tool shows, finds or changes them, and a result says how many it left out
-   (excludedNote). *)
+   (excludedNote). With a budget of characters (as shownCells counts them), the cells after the first one that takes
+   the texts past it are not converted: their entries have no "Text" and "Body" (textEntry adds them). *)
 readEntries // beginDefinition;
 
-readEntries[ record_Association, cells_List, limit_ ] := Map[
-    With[ { text = cellText[ #[ "Cell" ], limit ] }, <| #, "Text" -> text, "Body" -> cellBody @ text |> ] &,
-    Select[ cellEntries[ record, cells ], ! chatExcludedQ @ #[ "Cell" ] & ]
+readEntries[ record_Association, cells_List, limit_ ] := readEntries[ record, cells, limit, Infinity ];
+
+readEntries[ record_Association, cells_List, limit_, budget_ ] := Module[ { total = 0 },
+    Map[
+        If[ total > budget,
+            #,
+            With[ { entry = textEntry[ #, limit ] }, total += StringLength @ entry[ "Text" ] + 2; entry ]
+        ] &,
+        Select[ cellEntries[ record, cells ], ! chatExcludedQ @ #[ "Cell" ] & ]
+    ]
 ];
 
 readEntries // endDefinition;
+
+
+textEntry // beginDefinition;
+
+textEntry[ entry_Association, limit_ ] := With[ { text = cellText[ entry[ "Cell" ], limit ] },
+    <| entry, "Text" -> text, "Body" -> cellBody @ text |>
+];
+
+textEntry // endDefinition;
 
 
 (* A line of a result about the cells that it leaves out *)
@@ -1501,11 +1518,11 @@ lockedEntries // endDefinition;
 
 
 (* Cells in the cell syntax, as many as fit into $readBudget (at least one), with a note on the ones that do not, and
-   one on excluded cells that were left out *)
+   one on excluded cells that were left out. The entries can be those of readEntries with the budget $readBudget. *)
 shownCells // beginDefinition;
 
 shownCells[ entries_List, excluded_Integer ] := With[
-    { shown = Min[ Length @ entries, Max[ 1, LengthWhile[ Accumulate[ StringLength @ entries[[ All, "Text" ]] + 2 ], LessEqualThan @ $readBudget ] ] ] },
+    { shown = Min[ Length @ entries, Max[ 1, LengthWhile[ Accumulate[ StringLength @ DeleteMissing @ entries[[ All, "Text" ]] + 2 ], LessEqualThan @ $readBudget ] ] ] },
     StringRiffle[
         Flatten @ {
             entries[[ ;; shown, "Text" ]],
@@ -1585,7 +1602,7 @@ openedNotebook // beginDefinition;
 
 openedNotebook[ record_Association ] := Module[ { cells, entries, page },
     cells   = notebookCells @ record;
-    entries = readEntries[ record, cells, $cellLength ];
+    entries = readEntries[ record, cells, $cellLength, $readBudget ];
     page    = Take[ cells, UpTo @ $outlineLimit ];
     StringJoin[
         notebookLabel @ record, ": ",
@@ -1603,11 +1620,14 @@ openedNotebook[ record_Association ] := Module[ { cells, entries, page },
         Which[
             cells === { },
                 "",
-            Total[ StringLength @ entries[[ All, "Text" ]] + 2 ] <= $readBudget,
+            (* an entry without a text comes after the texts that went past the budget *)
+            Total[ StringLength @ DeleteMissing @ entries[[ All, "Text" ]] + 2 ] <= $readBudget,
                 "\n\n" <> shownCells[ entries, Length @ cells - Length @ entries ],
             True,
-                " They do not fit into one result, so this is an outline (id, style, start of content):\n" <>
-                    outlinePage[ Select[ entries, MemberQ[ page[[ All, "UUID" ]], #[ "UUID" ] ] & ], 1, Length @ page, Length @ cells ]
+                " They do not fit into one result, so this is an outline (id, style, start of content):\n" <> outlinePage[
+                    If[ KeyExistsQ[ #, "Text" ], #, textEntry[ #, $cellLength ] ] & /@ Select[ entries, MemberQ[ page[[ All, "UUID" ]], #[ "UUID" ] ] & ],
+                    1, Length @ page, Length @ cells
+                ]
         ]
     ]
 ];
@@ -1680,7 +1700,7 @@ readCells[ args_Association ] := withNotebook[ args[ "notebook" ], Function[ rec
     With[ { cells = cellsArgument[ record, notebookCells @ record, args[ "cells" ] ] },
         If[ cells === { },
             notebookLabel @ record <> " has no cells.",
-            With[ { entries = readEntries[ record, cells, If[ booleanArgument[ args[ "full" ], "full" ], Infinity, $cellLength ] ] },
+            With[ { entries = readEntries[ record, cells, If[ booleanArgument[ args[ "full" ], "full" ], Infinity, $cellLength ], $readBudget ] },
                 shownCells[ entries, Length @ cells - Length @ entries ]
             ]
         ]
