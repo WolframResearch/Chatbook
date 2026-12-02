@@ -547,7 +547,7 @@ toolRequestToString[ req: HoldPattern[ _LLMToolRequest ] ] := Enclose[
     Module[ { name, params, json },
         name = ConfirmBy[ req[ "Name" ], StringQ, "Name" ];
         params = ConfirmMatch[ req[ "ParameterValues" ], KeyValuePattern @ { }, "ParameterValues" ];
-        json = ConfirmBy[ Developer`ToJSON @ params, StringQ, "JSON" ];
+        json = ConfirmBy[ Developer`ToJSON @ Association @ params, StringQ, "JSON" ];
         $receivedToolCall = True;
         StringJoin[ "\nTOOLCALL: ", name, "\n", json, "\n", "ENDARGUMENTS" ]
     ],
