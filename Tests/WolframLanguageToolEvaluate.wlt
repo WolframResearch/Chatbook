@@ -501,6 +501,82 @@ VerificationTest[
     TestID   -> "EchoFormatting-FrontEnd-AfterEvaluation-GH#1899"
 ]
 
+(* A cloud kernel has $Notebooks True too (GH#1942). withFakeCloudEvaluator evaluates the code that would be sent to the
+   cloud evaluator in this kernel instead, as the evaluator does: *)
+(* :!CodeAnalysis::BeginBlock:: *)
+(* :!CodeAnalysis::Disable::PrivateContextSymbol:: *)
+withFakeCloudEvaluator // Attributes = { HoldFirst };
+withFakeCloudEvaluator[ eval_ ] := Block[
+    {
+        Wolfram`Chatbook`Sandbox`Private`getCloudEvaluatorAPI,
+        Wolfram`Chatbook`Sandbox`Private`$cloudLineNumber = 1,
+        $CloudSessionMX = None,
+        URLExecute = <|
+            "Result"    -> HoldComplete @@ { BinaryDeserialize[ BaseDecode @ Lookup[ #1[ "FormRules" ], "Evaluation" ], ReleaseHold ] },
+            "SessionMX" -> ByteArray @ { 0 }
+        |> &
+    },
+    Wolfram`Chatbook`Sandbox`Private`getCloudEvaluatorAPI[ ] = CloudObject[ "https://www.wolframcloud.com/obj/user/test" ];
+    eval
+];
+(* :!CodeAnalysis::EndBlock:: *)
+
+(* EchoEvaluation's input is evaluated once: in Wolfram 15.0, EvaluationData evaluates printed Unevaluated expressions
+   again. The CloudObject is made before withEchoFrontEnd sets $Notebooks to True, since loading CloudObject then asks
+   for a front end. *)
+VerificationTest[
+    withFakeCloudEvaluator @ withEchoFrontEnd @ WolframLanguageToolEvaluate[
+        "Echo[3]; echoCloudX = 0; EchoEvaluation[echoCloudX = echoCloudX + 1]; Print[\"p\"]; echoCloudX",
+        "String",
+        Method -> "Cloud",
+        Line   -> 1
+    ],
+    {
+        StringJoin[
+            "During evaluation of In[1]:= >> 3\n",
+            "During evaluation of In[1]:= << echoCloudX = echoCloudX + 1\n",
+            "During evaluation of In[1]:= >> 1\n",
+            "During evaluation of In[1]:= p\n\n",
+            "Out[1]= 1"
+        ],
+        { }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "EchoFormatting-FrontEnd-Cloud-GH#1942"
+]
+
+(* With cells, the hook of cellCapture makes Echo's cell and prints its text. The Echo hook of makeCloudEvaluation is
+   not added then, since it would print the text in place of the cell: *)
+VerificationTest[
+    withFakeCloudEvaluator @ withEchoFrontEnd @ WolframLanguageToolEvaluate[
+        "Echo[3]; echoCloudY = 0; EchoEvaluation[echoCloudY = echoCloudY + 1]; Print[\"p\"]; echoCloudY",
+        { "String", "Cells" },
+        Method -> "Cloud",
+        Line   -> 1
+    ],
+    {
+        <|
+            "String" -> StringJoin[
+                "During evaluation of In[1]:= >> 3\n",
+                "During evaluation of In[1]:= << echoCloudY = echoCloudY + 1\n",
+                "During evaluation of In[1]:= >> 1\n",
+                "During evaluation of In[1]:= p\n\n",
+                "Out[1]= 1"
+            ],
+            "Cells"  -> HoldCompleteForm @ {
+                Cell[ BoxData[ "3" ], "Echo" ],
+                Cell[ _, "EchoBefore", ___ ],
+                Cell[ _, "EchoAfter", ___ ],
+                Cell[ BoxData[ "\"p\"" ], "Print", CellLabel -> "During evaluation of In[1]:=" ],
+                Cell[ BoxData[ "1" ], "Output", CellLabel -> "Out[1]=" ]
+            }
+        |>,
+        { }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "EchoFormatting-FrontEnd-Cloud-Cells-GH#1942"
+]
+
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
 (*Cells*)
