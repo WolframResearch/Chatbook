@@ -61,6 +61,52 @@ formatThoughts // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
+(*thoughtsPreview*)
+
+(* The first line of the thoughts as plain text, which is shown while the thoughts are collapsed. Reasoning summaries
+   usually start with a bold heading (e.g. "**Planning the answer**"), so heading and bold markers are removed, and
+   markdown escapes are replaced with the escaped characters, as in the formatted thoughts (see $$bold and
+   $mdEscapedCharacters). Other inline formatting is left as it is. *)
+$thoughtsPreviewLength = 100;
+
+thoughtsPreview // beginDefinition;
+
+thoughtsPreview[ thoughts_String ] := With[
+    {
+        line = StringTrim @ StringReplace[
+            First[ StringCases[ thoughts, Except[ WhitespaceCharacter ] ~~ Except[ "\n" ]..., 1 ], "" ],
+            {
+                StartOfString ~~ "#".. ~~ " ".. -> "",
+                $$bold :> text,
+                (* A bold heading that is still streaming: *)
+                StartOfString ~~ "**" -> "",
+                escaped: $$mdEscapedCharacter :> StringDrop[ escaped, 1 ]
+            }
+        ]
+    },
+    If[ StringLength @ line > $thoughtsPreviewLength,
+        StringTrim @ StringTake[ line, $thoughtsPreviewLength ] <> "\[Ellipsis]",
+        line
+    ]
+];
+
+thoughtsPreview // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*streamingThoughtsPreview*)
+
+(* While the thoughts are streaming, the preview is the most recent heading, so it shows what the model is working on
+   (a reasoning summary that combines several reasoning items has a bold heading for each). A heading only counts once
+   it's complete. Thoughts without headings show their first line: *)
+$$thoughtsHeading = StartOfLine ~~ (("**" ~~ Except[ "*"|"\n" ].. ~~ "**") | ("#".. ~~ " " ~~ Except[ "\n" ]..)) ~~ " "... ~~ EndOfLine;
+
+streamingThoughtsPreview // beginDefinition;
+streamingThoughtsPreview[ thoughts_String ] := thoughtsPreview @ Last[ StringCases[ thoughts, $$thoughtsHeading ], thoughts ];
+streamingThoughtsPreview // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
 (*inlineSection*)
 inlineSection // beginDefinition;
 

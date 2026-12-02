@@ -702,6 +702,56 @@ VerificationTest[
     TestID   -> "ToolCall-Chevron-Dynamic-Color"
 ]
 
+(* The thoughts templates are built from the tool call parts, so the same rules apply: buttons return Null, everything
+   the templates evaluate runs in the front end, the thoughts (#1) are outside of their DynamicModules, and graphics have
+   dynamic colors of their own. Only finished thoughts can be opened, and the progress indicator of streaming thoughts
+   (which dynamicProgressIndicatorQ relies on) isn't in a hidden default pane: *)
+(* :!CodeAnalysis::BeginBlock:: *)
+(* :!CodeAnalysis::Disable::UnscopedObjectError:: *)
+VerificationTest[
+    $thoughtsStyles = KeySort @ Association @ Cases[
+        Import[ FileNameJoin @ { ParentDirectory @ DirectoryName @ $TestFileName, "FrontEnd", "StyleSheets", "Chatbook.nb" }, "NB" ],
+        cell: Cell[ StyleData[ name: "ThoughtsOpener" | "EmptyThoughts" | "ThinkingOpener" ], ___ ] :> name -> cell,
+        Infinity
+    ];
+    {
+        Keys @ $thoughtsStyles,
+        Union @ Cases[
+            $thoughtsStyles,
+            ButtonBox[ ___, ButtonFunction :> f_, ___, Evaluator -> None, ___ ] :> MatchQ[ HoldComplete @ f, HoldComplete[ _; Null ] ],
+            Infinity
+        ],
+        Union @ Cases[ $thoughtsStyles, ( DynamicBox | Dynamic )[ _, opts___ ] :> Lookup[ { opts }, Evaluator, Automatic ], Infinity ],
+        Union @ Cases[ $thoughtsStyles, ButtonBox[ ___, Evaluator -> e_, ___ ] :> e, Infinity ],
+        Union @ Cases[ $thoughtsStyles, d_DynamicModuleBox :> FreeQ[ d, Slot[ 1 ] ], Infinity ],
+        Union @ Cases[
+            $thoughtsStyles,
+            GraphicsBox[ g_, ___ ] :> FreeQ[
+                HoldComplete @ g /. _DynamicBox -> Null,
+                s_Symbol /; Context @ Unevaluated @ s === "FEPrivate`"
+            ],
+            Infinity
+        ],
+        ! FreeQ[ #, _ButtonBox ] & /@ $thoughtsStyles,
+        Count[ #, TagBox[ _, "ChatbookActiveToolProgress" ], Infinity ] & /@ $thoughtsStyles,
+        Cases[ $thoughtsStyles, PaneSelectorBox[ panes_List, _, default: Except[ _Rule ], ___ ] :> default, Infinity ]
+    },
+    {
+        { "EmptyThoughts", "ThinkingOpener", "ThoughtsOpener" },
+        { True },
+        { None },
+        { None },
+        { True },
+        { True },
+        <| "EmptyThoughts" -> False, "ThinkingOpener" -> False, "ThoughtsOpener" -> True |>,
+        <| "EmptyThoughts" -> 0, "ThinkingOpener" -> 1, "ThoughtsOpener" -> 0 |>,
+        { }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "Thoughts-Templates-Like-Tool-Calls"
+]
+(* :!CodeAnalysis::EndBlock:: *)
+
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
 (*Placeholders*)
@@ -1210,6 +1260,25 @@ VerificationTest[
     { False, False },
     SameTest -> MatchQ,
     TestID   -> "DynamicProgressIndicator-ActiveTool"
+]
+
+(* Streaming thoughts already show progress in their "ThinkingOpener" box, but closed thoughts don't: *)
+VerificationTest[
+    Block[
+        {
+            Wolfram`Chatbook`$ChatHandlerData = <| "ChatNotebookSettings" -> <| "ToolMethod" -> "Textual" |> |>,
+            Wolfram`Chatbook`Common`$thinkingStart   = None,
+            Wolfram`Chatbook`Common`$thinkingEnd     = None,
+            Wolfram`Chatbook`Common`$resultCellCache = <| |>
+        },
+        Map[
+            Wolfram`Chatbook`SendChat`Private`dynamicProgressIndicatorQ[ #, FormatChatOutput[ #, <| "Status" -> "Streaming" |> ] ] &,
+            { "<think>Still going", "<think>Done</think>\nAnswer" }
+        ]
+    ],
+    { False, True },
+    SameTest -> MatchQ,
+    TestID   -> "DynamicProgressIndicator-StreamingThoughts"
 ]
 
 VerificationTest[

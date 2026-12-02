@@ -416,9 +416,9 @@ NormalizeOutput[ expr_ ] := ReplaceAll[
         BoxObject[ __ ]      :> BoxObject[ "<normalized>" ],
         NotebookObject[ __ ] :> NotebookObject[ "<normalized>" ],
         FrontEndObject[ __ ] :> FrontEndObject[ "<normalized>" ],
-        TemplateBox[ { c_, label_, meta_ }, name: "ThoughtsOpener"|"EmptyThoughts", rest___ ] /;
+        TemplateBox[ { c_, label_, meta_, preview___ }, name: "ThoughtsOpener"|"EmptyThoughts", rest___ ] /;
             thoughtDurationLabelQ @ label :>
-                TemplateBox[ { c, "<ThoughtDurationLabel>", meta }, name, rest ],
+                TemplateBox[ { c, "<ThoughtDurationLabel>", meta, preview }, name, rest ],
         str_String /; StringContainsQ[ str, $$uuid ] :> RuleCondition @ StringReplace[ str, $$uuid -> "<UUID>" ],
         (* Entity boxes are only formatted when the entity is in the local entity store cache (the harness runs
            offline), so the same code gives different boxes depending on what this machine has cached. Compare the

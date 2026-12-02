@@ -43,8 +43,8 @@ VerificationTest[
 VerificationTest[
     ClearAll[
         escPair, escSameQ, escCodeBlock, escToolCall, escItem, escSubitem, escSection, escInlineCode, escRefLink,
-        escLink, escTeX, escQuote, escThoughts, escDelimiter, escPreformatted, escDiscardedContent, escReformat,
-        escToolCallText, escToolCallText2, escSpeechStub
+        escLink, escTeX, escQuote, escThoughts, escThinking, escDelimiter, escPreformatted, escDiscardedContent,
+        escReformat, escToolCallText, escToolCallText2, escSpeechStub
     ];
 
     (* Formats the same document twice, with "{$}" replaced by an escaped dollar sign "\$" and by a plain "$". Both
@@ -107,9 +107,17 @@ VerificationTest[
 
     escQuote[ content_ ] := Cell[ BoxData @ GridBox[ { { PaneBox[ content, ___ ] } }, ___ ], "BlockQuote", ___ ];
 
-    (* A finished think tag, with its formatted content and its serialization metadata: *)
-    escThoughts[ content_, meta_ ] :=
-        Cell[ BoxData @ TemplateBox[ { content, _, meta }, "ThoughtsOpener" ], "ThoughtsOpener", Background -> None ];
+    (* A finished think tag, with its formatted content, its serialization metadata and the boxes of its preview (the
+       first line of the thoughts as plain text): *)
+    escThoughts[ content_, meta_, preview_ ] := Cell[
+        BoxData @ TemplateBox[ { content, _, meta, preview }, "ThoughtsOpener" ],
+        "ThoughtsOpener",
+        Background -> None
+    ];
+
+    (* An unterminated think tag while streaming, which only shows the boxes of its preview: *)
+    escThinking[ preview_ ] :=
+        Cell[ BoxData @ TemplateBox[ { preview }, "ThinkingOpener" ], "ThinkingOpener", Background -> None ];
 
     (* The text of plain text code blocks (e.g. ```text): *)
     escPreformatted[ md_String ] :=
@@ -768,11 +776,12 @@ VerificationTest[
 (* ::Section::Closed:: *)
 (*Think Tags*)
 
-(* Think tags get their raw text back, and their content is formatted on its own with its escapes handled: *)
+(* Think tags get their raw text back, and their content is formatted on its own with its escapes handled (for the
+   preview, see Escapes-Thoughts-Preview): *)
 VerificationTest[
     FormatMarkdown[ "<think>a \\* b and **bold**</think>\n\nAnswer" ],
     {
-        escThoughts[ TextData @ { "a * b and ", StyleBox[ "bold", FontWeight -> Bold ] }, <| "Type" -> "Literal" |> ],
+        escThoughts[ TextData @ { "a * b and ", StyleBox[ "bold", FontWeight -> Bold ] }, <| "Type" -> "Literal" |>, _String ],
         _String? (StringMatchQ[ "\n".. ~~ "Answer" ])
     },
     SameTest -> MatchQ,
@@ -783,7 +792,7 @@ VerificationTest[
 VerificationTest[
     FormatMarkdown[ "<think>x \\_y\\_</think>\n\nAnswer \\$5 and *it*" ],
     {
-        escThoughts[ TextData @ { "x _y_" }, <| "Type" -> "Literal" |> ],
+        escThoughts[ TextData @ { "x _y_" }, <| "Type" -> "Literal" |>, _String ],
         _String? (StringMatchQ[ "\n".. ~~ "Answer $5 and " ]),
         StyleBox[ "it", FontSlant -> Italic ]
     },
@@ -795,7 +804,7 @@ VerificationTest[
 VerificationTest[
     Cases[
         FormatMarkdown[ "<think>a \\$5\n- item \\*\n## head</think>\n\nAnswer" ],
-        escThoughts[ TextData[ content_List ], _ ] :> NormalizeTextData @ content,
+        escThoughts[ TextData[ content_List ], _, _String ] :> NormalizeTextData @ content,
         Infinity
     ],
     {
@@ -807,48 +816,58 @@ VerificationTest[
 
 (* The content of a think tag is formatted the same with and without escapes: *)
 VerificationTest[
-    Cases[ escPair[ "<think>a {$}5 *b*</think>\n\nAnswer" ], escThoughts[ content_, _ ] :> content, Infinity ],
+    Cases[ escPair[ "<think>a {$}5 *b*</think>\n\nAnswer" ], escThoughts[ content_, _, _String ] :> content, Infinity ],
     { x: TextData @ { "a $5 ", StyleBox[ "b", FontSlant -> Italic ] }, x_ },
     SameTest -> MatchQ,
     TestID   -> "Escapes-Thoughts-Same-In-Both-Paths"
+]
+
+(* The preview of the thoughts (their first line as plain text) has the escaped characters without the backslashes, so
+   the same thoughts with and without an escape give the same preview: *)
+VerificationTest[
+    {
+        FormatMarkdown[ "<think>a \\* b and **bold**\nmore</think>\n\nAnswer" ],
+        Cases[ escPair[ "<think>a {$}5 *b*</think>\n\nAnswer" ], escThoughts[ _, _, preview_ ] :> preview, Infinity ]
+    },
+    {
+        {
+            escThoughts[
+                TextData @ { "a * b and ", StyleBox[ "bold", FontWeight -> Bold ], "\nmore" },
+                <| "Type" -> "Literal" |>,
+                ToBoxes[ "a * b and bold" ]
+            ],
+            _String? (StringMatchQ[ "\n".. ~~ "Answer" ])
+        },
+        { ToBoxes[ "a $5 *b*" ], ToBoxes[ "a $5 *b*" ] }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "Escapes-Thoughts-Preview"
 ]
 
 (* Reasoning summaries keep their metadata: *)
 VerificationTest[
     FormatMarkdown[ "<think type='summary' id='rs_1'>sum \\* mary</think>\n\nAnswer" ],
     {
-        escThoughts[ TextData @ { "sum * mary" }, <| "Type" -> "Summary", "ID" -> "rs_1" |> ],
+        escThoughts[ TextData @ { "sum * mary" }, <| "Type" -> "Summary", "ID" -> "rs_1" |>, _String ],
         _String? (StringMatchQ[ "\n".. ~~ "Answer" ])
     },
     SameTest -> MatchQ,
     TestID   -> "Escapes-Reasoning-Summary"
 ]
 
-(* An unterminated think tag, when finished and while streaming: *)
+(* An unterminated think tag is formatted like a closed one when finished. While streaming, it only shows its preview: *)
 VerificationTest[
     FormatMarkdown[ "<think>partial \\* thinking", # ] & /@ { "Finished", "Streaming" },
     {
-        {
-            Cell[
-                BoxData @ TemplateBox[ { TextData @ { "partial * thinking" }, _, <| "Type" -> "Literal" |> }, "ThinkingOpener" ],
-                "ThinkingOpener",
-                Background -> None
-            ]
-        },
-        {
-            Cell[
-                BoxData @ TemplateBox[ { TextData @ { "partial * thinking" }, _, <| "Type" -> "Literal" |> }, "ThinkingOpener" ],
-                "ThinkingOpener",
-                Background -> None
-            ]
-        }
+        { escThoughts[ TextData @ { "partial * thinking" }, <| "Type" -> "Literal" |>, ToBoxes[ "partial * thinking" ] ] },
+        { escThinking @ ToBoxes[ "partial * thinking" ] }
     },
     SameTest -> MatchQ,
     TestID   -> "Escapes-Thinking-Unterminated"
 ]
 
 (* The other think tag forms in escaped text: a closed <thinking> tag, and unterminated <thinking> and reasoning summary
-   tags: *)
+   tags (in a finished response): *)
 VerificationTest[
     {
         FormatMarkdown[ "<thinking>a \\* b</thinking>\n\nAnswer" ],
@@ -857,26 +876,11 @@ VerificationTest[
     },
     {
         {
-            escThoughts[ TextData @ { "a * b" }, <| "Type" -> "Literal" |> ],
+            escThoughts[ TextData @ { "a * b" }, <| "Type" -> "Literal" |>, _String ],
             _String? (StringMatchQ[ "\n".. ~~ "Answer" ])
         },
-        {
-            Cell[
-                BoxData @ TemplateBox[ { TextData @ { "partial * x" }, _, <| "Type" -> "Literal" |> }, "ThinkingOpener" ],
-                "ThinkingOpener",
-                Background -> None
-            ]
-        },
-        {
-            Cell[
-                BoxData @ TemplateBox[
-                    { TextData @ { "partial * sum" }, _, <| "Type" -> "Summary", "ID" -> "rs_1" |> },
-                    "ThinkingOpener"
-                ],
-                "ThinkingOpener",
-                Background -> None
-            ]
-        }
+        { escThoughts[ TextData @ { "partial * x" }, <| "Type" -> "Literal" |>, _String ] },
+        { escThoughts[ TextData @ { "partial * sum" }, <| "Type" -> "Summary", "ID" -> "rs_1" |>, _String ] }
     },
     SameTest -> MatchQ,
     TestID   -> "Escapes-Thinking-Tag-Variants"
@@ -1049,14 +1053,22 @@ VerificationTest[
     TestID   -> "Escapes-Raw-Text-Thoughts"
 ]
 
-(* The same for an unterminated think tag, when finished and while streaming: *)
+(* The same for an unterminated think tag when finished. While streaming, the thoughts aren't formatted, and only the
+   preview (their first line) is shown: *)
 VerificationTest[
-    Cases[
-        FormatMarkdown[ "Cost \\$5\n<think>a \\* b\n\n```\na \\\\ \\` \\$ \\* \\_ \\# \\| \\[ \\] b\n```", # ],
-        Cell[ code_String, "ChatPreformatted", ___ ] :> code,
-        Infinity
-    ] & /@ { "Finished", "Streaming" },
-    { { "a \\\\ \\` \\$ \\* \\_ \\# \\| \\[ \\] b" }, { "a \\\\ \\` \\$ \\* \\_ \\# \\| \\[ \\] b" } },
+    {
+        Cases[
+            FormatMarkdown[ "Cost \\$5\n<think>a \\* b\n\n```\na \\\\ \\` \\$ \\* \\_ \\# \\| \\[ \\] b\n```" ],
+            Cell[ code_String, "ChatPreformatted", ___ ] :> code,
+            Infinity
+        ],
+        Cases[
+            FormatMarkdown[ "Cost \\$5\n<think>a \\* b\n\n```\na \\\\ \\` \\$ \\* \\_ \\# \\| \\[ \\] b\n```", "Streaming" ],
+            _Cell,
+            Infinity
+        ]
+    },
+    { { "a \\\\ \\` \\$ \\* \\_ \\# \\| \\[ \\] b" }, { escThinking @ ToBoxes[ "a * b" ] } },
     SameTest -> MatchQ,
     TestID   -> "Escapes-Raw-Text-Thinking"
 ]

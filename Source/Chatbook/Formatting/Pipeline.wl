@@ -241,20 +241,13 @@ makeResultCell1 // endDefinition;
 
 makeResultCell0 // beginDefinition;
 
-(* The third template box argument holds metadata that determines how the box is serialized, e.g.
-   <| "Type" -> "Literal" |> for literal <think> tags, or <| "Type" -> "Summary", "ID" -> ..., "Signature" -> ... |>
-   for reasoning summaries (see Reasoning.wl) *)
-makeResultCell0[ thinkingOpener[ thoughts_String ] ] :=
-    makeResultCell0 @ thinkingOpener[ thoughts, <| "Type" -> "Literal" |> ];
-
-makeResultCell0[ thinkingOpener[ thoughts_String, attributes_String ] ] :=
-    makeResultCell0 @ thinkingOpener[ thoughts, reasoningMetadata @ attributes ];
-
-makeResultCell0[ thinkingOpener[ thoughts_String, meta_Association ] ] := (
+(* Thoughts that are still streaming (an open think tag) only show a preview, so they aren't formatted until they're
+   finished (see the "Thoughts" styles in Styles.wl): *)
+makeResultCell0[ thinkingOpener[ thoughts_String, ___ ] ] /; TrueQ @ $dynamicText := (
     If[ $thinkingStart === None, $thinkingStart = AbsoluteTime[ ] ];
     Cell[
         BoxData @ templateBox[
-            { formatThoughts @ thoughts, ToBoxes @ tr @ "FormattingThinkingActive", meta },
+            { ToBoxes @ Replace[ streamingThoughtsPreview @ thoughts, "" :> tr @ "FormattingThinkingActive" ] },
             "ThinkingOpener"
         ],
         "ThinkingOpener",
@@ -262,6 +255,14 @@ makeResultCell0[ thinkingOpener[ thoughts_String, meta_Association ] ] := (
     ]
 );
 
+(* Otherwise the response is finished, so a think tag that was never closed (e.g. the chat was stopped) is shown like a
+   closed one: *)
+makeResultCell0[ thinkingOpener[ args___ ] ] :=
+    makeResultCell0 @ thoughtsOpener @ args;
+
+(* The third template box argument holds metadata that determines how the box is serialized, e.g.
+   <| "Type" -> "Literal" |> for literal <think> tags, or <| "Type" -> "Summary", "ID" -> ..., "Signature" -> ... |>
+   for reasoning summaries (see Reasoning.wl) *)
 makeResultCell0[ thoughtsOpener[ thoughts_String ] ] :=
     makeResultCell0 @ thoughtsOpener[ thoughts, <| "Type" -> "Literal" |> ];
 
@@ -273,7 +274,11 @@ makeResultCell0[ thoughtsOpener[ thoughts_String, meta_Association ] ] :=
         label = ToBoxes @ thoughtsLabel @ meta;
         box = If[ StringTrim @ thoughts === "",
                   templateBox[ { "", label, meta }, "EmptyThoughts" ], (* no summary available, so only show label *)
-                  templateBox[ { formatThoughts @ thoughts, label, meta }, "ThoughtsOpener" ]
+                  templateBox[
+                      (* The label takes the place of a preview that has no text (e.g. a first line of only "**"): *)
+                      { formatThoughts @ thoughts, label, meta, Replace[ thoughtsPreview @ thoughts, { "" -> label, p_ :> ToBoxes @ p } ] },
+                      "ThoughtsOpener"
+                  ]
               ];
         {
             Cell[ BoxData @ box, "ThoughtsOpener", Background -> None ],
