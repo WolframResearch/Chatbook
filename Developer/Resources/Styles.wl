@@ -1968,7 +1968,7 @@ Cell[
 
 
 (* Tool calls in chat output (see makeToolCallTemplate in Formatting/ToolCalls.wl). The cell only has the arguments:
-       "ChatToolCallPending": { iconName, displayName }
+       "ChatToolCallPending": { iconName, displayName, inputBoxes }
        "ChatToolCall":        { iconName, displayName, inputBoxes, outputBoxes, "Finished"|"Cancelled" }
    The open state is { TaggingRules, "Open" } of the "InlineToolCall" cell, and the Raw tab shows its "ToolCall" tagging
    rule. Everything the templates evaluate runs in the front end (Evaluator -> None) or its "System" kernel, so they work
