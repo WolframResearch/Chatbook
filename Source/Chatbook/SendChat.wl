@@ -2020,6 +2020,8 @@ writeChunk0[
 
 writeChunk0[ Dynamic[ container_ ], cell_, chunk_String, text_String ] := (
 
+    If[ TrueQ @ container[ "InPlace" ], initializeInPlaceScrolling[ container, cell ] ];
+
     (* FIXME: figure out what to do here when there's a custom formatter *)
     With[ { newContent = If[ TrueQ @ container[ "StaticWritten" ],
                              appendStringContent[ container[ "DynamicContent" ], text, "KeepWhitespace" ],
@@ -2045,7 +2047,9 @@ writeChunk0[ Dynamic[ container_ ], cell_, chunk_String, text_String ] := (
         ]
     ];
     container[ "FullContent" ] = appendStringContent[ container[ "FullContent" ], text ];
-    If[ TrueQ @ container[ "InPlace" ], checkOutputCell[ container, cell ] ];
+    If[ TrueQ @ container[ "InPlace" ],
+        checkOutputCell[ container, cell ]
+    ];
 
     (* Handle auto-opening of assistant cells: *)
     Which[
@@ -2420,13 +2424,14 @@ writeDynamicChunkAsStatic // endDefinition;
 (* ::Subsection::Closed:: *)
 (*In-Place Chat Output*)
 
-(* In main desktop notebooks, the chat output cell has its final form while the response streams:
+(* In desktop notebooks, the chat output cell has its final form while the response streams:
    Cell[ TextData[ { static..., tail } ], "ChatOutput", ... ], where the tail is an inline cell with the dynamic display
-   of the text that isn't static yet (the "DynamicContent"). A completed part of the response is written before the
-   tail, and the tail is refreshed so it only shows the text after it (see replaceActiveTail). The parts are formatted
-   as they would be in the whole response (see joinTextDataParts in Formatting/Pipeline.wl), so the cell isn't
-   rewritten when the response is finished: the tail is replaced with the rest of the response, and the cell options
-   are set.
+   of the text that isn't static yet (the "DynamicContent"). In the sidebar and the assistant window, the text data is
+   in the editable inline cell of the message box, as in the finished output (see chatOutputMessageBox). A completed
+   part of the response is written before the tail, and the tail is refreshed so it only shows the text after it (see
+   replaceActiveTail). The parts are formatted as they would be in the whole response (see joinTextDataParts in
+   Formatting/Pipeline.wl), so the cell isn't rewritten when the response is finished: the tail is replaced with the rest
+   of the response, and the cell options are set.
 
    A tool call is written as soon as the request is received, with progress indicators in place of its result
    ("ActiveToolCall" in the container), and it's replaced with the finished tool call when the result is available.
@@ -2444,8 +2449,6 @@ inPlaceOutputQ // beginDefinition;
 
 inPlaceOutputQ[ settings_Association ] := TrueQ @ And[
     ! $cloudNotebooks,
-    ! $WorkspaceChat,
-    ! $SidebarChat,
     ! $AutomaticAssistance,
     dynamicSplitQ @ settings,
     TrueQ @ settings[ "AutoFormat" ],
@@ -2581,9 +2584,52 @@ scrollInPlaceOutput[ True, cell_CellObject ] :=
         ]
     ];
 
+(* The sidebar and the assistant window (see inPlaceScrollFunction): *)
+scrollInPlaceOutput[ scroll_Function, _ ] := scroll[ ];
+
 scrollInPlaceOutput[ _, _ ] := Null;
 
 scrollInPlaceOutput // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*initializeInPlaceScrolling*)
+
+(* In the sidebar and the assistant window, an in-place output scrolls to its end as it streams, as their streaming
+   display does (see activeAIAssistantDynamicModule). The way it scrolls depends on the output cell, so it's found with
+   the first chunk and kept as the "ScrollOutput" of the container, which the tail also uses (see scrollTail): *)
+initializeInPlaceScrolling // beginDefinition;
+initializeInPlaceScrolling // Attributes = { HoldFirst };
+
+initializeInPlaceScrolling[ container_Symbol, cell_CellObject ] :=
+    If[ container[ "ScrollOutput" ] === True && container[ "InPlaceMode" ] =!= "Notebook",
+        container[ "ScrollOutput" ] = inPlaceScrollFunction[ container[ "InPlaceMode" ], cell ]
+    ];
+
+initializeInPlaceScrolling[ _Symbol, _ ] := Null;
+
+initializeInPlaceScrolling // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*inPlaceScrollFunction*)
+inPlaceScrollFunction // beginDefinition;
+
+(* The sidebar's scrolling content cell has the symbol of its scroll position (see makeSidebarChatScrollingCell): *)
+inPlaceScrollFunction[ "Sidebar", cell_CellObject ] := inPlaceScrollFunction[ "Sidebar", cell, ParentCell @ cell ];
+
+inPlaceScrollFunction[ "Sidebar", _, parent_CellObject ] := Lookup[
+    Replace[ CurrentValue[ parent, TaggingRules ], Except[ _Association | _List ] :> { } ],
+    "ScrollPositionSymbol",
+    None,
+    Function[ x, Function[ x = { 0, Scaled[ 1. ] } ], HoldFirst ]
+];
+
+inPlaceScrollFunction[ "Sidebar", _, _ ] := None;
+
+inPlaceScrollFunction[ "Workspace", cell_CellObject ] := Function[ scrollOutput[ True, cell ] ];
+
+inPlaceScrollFunction // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
@@ -2592,7 +2638,7 @@ writeStaticChunkInPlace // beginDefinition;
 writeStaticChunkInPlace // Attributes = { HoldFirst };
 
 writeStaticChunkInPlace[ container_Symbol, cell_CellObject, static_String, rest_String ] :=
-    Module[ { items },
+    withChatOutputMode[ container[ "InPlaceMode" ], Module[ { items },
         (* The chat's own settings, which its handlers give in $settings (see writeDynamicChunkAsStatic): *)
         items = formatStaticChunk[ $settings, static, staticTrim @ container ];
         container[ "DynamicContent" ] = rest;
@@ -2600,7 +2646,7 @@ writeStaticChunkInPlace[ container_Symbol, cell_CellObject, static_String, rest_
         refreshTail @ container;
         addInPlaceItems[ container, items ];
         If[ items =!= { }, container[ "StaticWritten" ] = True ]
-    ];
+    ] ];
 
 writeStaticChunkInPlace // endDefinition;
 
@@ -2615,7 +2661,16 @@ writeStaticChunkInPlace // endDefinition;
 writePendingToolCallInPlace // beginDefinition;
 writePendingToolCallInPlace // Attributes = { HoldFirst };
 
-writePendingToolCallInPlace[ container_Symbol, settings_, cell_CellObject, parser_, found_ ] := Catch[ Module[
+writePendingToolCallInPlace[ container_Symbol, settings_, cell_CellObject, parser_, found_ ] :=
+    withChatOutputMode[ container[ "InPlaceMode" ], writePendingToolCallInPlace0[ container, settings, cell, parser, found ] ];
+
+writePendingToolCallInPlace // endDefinition;
+
+
+writePendingToolCallInPlace0 // beginDefinition;
+writePendingToolCallInPlace0 // Attributes = { HoldFirst };
+
+writePendingToolCallInPlace0[ container_Symbol, settings_, cell_CellObject, parser_, found_ ] := Catch[ Module[
     { prefix, call, id, blob, items },
 
     { prefix, call } = splitPendingToolCall[ container[ "DynamicContent" ], found, parser ];
@@ -2637,7 +2692,7 @@ writePendingToolCallInPlace[ container_Symbol, settings_, cell_CellObject, parse
     container[ "StaticWritten" ] = True
 ], $noPendingToolCall ] // LogChatTiming[ "WritePendingToolCall" ];
 
-writePendingToolCallInPlace // endDefinition;
+writePendingToolCallInPlace0 // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
@@ -2867,7 +2922,10 @@ writeFinalCell[
     cell_CellObject
 ] /;
     ! TrueQ @ container[ "RewriteOnFinish" ] :=
-        finishChatOutputInPlace[ settings, container, cell ];
+        withChatOutputMode[
+            Lookup[ container, "InPlaceMode", "Notebook" ],
+            finishChatOutputInPlace[ settings, container, cell ]
+        ];
 
 writeFinalCell[ settings_, container_, cell_ ] :=
     writeReformattedCell[ settings, container, cell ];
@@ -2923,7 +2981,8 @@ normalizeInPlaceItems // endDefinition;
 finishChatOutputInPlace // beginDefinition;
 
 finishChatOutputInPlace[ settings_, container_Association, cell_CellObject ] := Enclose[
-    Catch @ Module[ { string, rest, restItems, tag, pageData, content, rules },
+    Catch @ Module[ { mode, string, rest, restItems, tag, pageData, content, rules },
+        mode      = Lookup[ container, "InPlaceMode", "Notebook" ];
         string    = ConfirmBy[ StringTrim @ container[ "FullContent" ], StringQ, "String" ];
         rest      = Replace[ container[ "DynamicContent" ], Except[ _String ] -> "" ];
         restItems = formatStaticChunk[ settings, rest, If[ TrueQ @ container[ "StaticWritten" ], Right, True ] ];
@@ -2935,7 +2994,8 @@ finishChatOutputInPlace[ settings_, container_Association, cell_CellObject ] := 
             Throw @ Block[ { $keepOpenToolCalls = True }, writeReformattedCell[ settings, string, cell ] ]
         ];
 
-        replaceActiveTail[ cell, restItems, None, False ];
+        (* The sidebar and the window scroll to the end of the finished output (see initializeInPlaceScrolling): *)
+        replaceActiveTail[ cell, restItems, None, Replace[ container[ "ScrollOutput" ], Except[ _Function ] -> False ] ];
 
         tag = ConfirmMatch[
             Replace[ CurrentValue[ cell, { TaggingRules, "MessageTag" } ], $Failed -> Inherited ],
@@ -2945,7 +3005,7 @@ finishChatOutputInPlace[ settings_, container_Association, cell_CellObject ] := 
 
         pageData = CurrentValue[ cell, { TaggingRules, "PageData" } ];
         content  = If[ AssociationQ @ pageData,
-                       ConfirmMatch[ First @ NotebookRead @ cell, _TextData, "Content" ],
+                       ConfirmMatch[ chatOutputTextData @ NotebookRead @ cell, _TextData, "Content" ],
                        TextData @ { }
                    ];
 
@@ -2974,12 +3034,22 @@ finishChatOutputInPlace[ settings_, container_Association, cell_CellObject ] := 
         (* Options with sub-options are only removed one sub-option at a time: *)
         CurrentValue[ cell, { PrivateCellOptions, "ContentsOpacity" } ] = Inherited;
         CurrentValue[ cell, { CodeAssistOptions, "AutoDetectHyperlinks" } ] = Inherited;
-        CurrentValue[ cell, { CellTrayWidgets, "ChatFeedback", "Visible" } ] = True;
 
         $lastChatString = string;
         $reformattedCell = None;
-        attachChatOutputMenu @ cell;
-        returnFocusToChatbar[ ]
+
+        If[ mode === "Notebook",
+            CurrentValue[ cell, { CellTrayWidgets, "ChatFeedback", "Visible" } ] = True;
+            attachChatOutputMenu @ cell;
+            returnFocusToChatbar[ ]
+            ,
+            (* The sidebar and the window show feedback buttons when the message is hovered instead
+               (see attachAssistantMessageButtons): *)
+            CurrentValue[ cell, CellTrayWidgets ] = Inherited;
+            CurrentValue[ cell, { PrivateCellOptions, "TrackScrollingWhenPlaced" } ] = Inherited;
+            $lastChatOutput = cell;
+            If[ mode === "Workspace", returnFocusToChatbar[ ] ]
+        ]
     ],
     throwInternalFailure
 ];
@@ -3742,7 +3812,7 @@ writeFinishedToolCall[ container_Symbol, settings_, KeyValuePattern @ { "ChunkBo
     writeFinishedToolCallAsStatic[ container, settings, append ];
 
 writeFinishedToolCall[ container_Symbol, settings_, KeyValuePattern[ "Append" -> append_ ] ] :=
-    writeFinishedToolCallInPlace[ container, settings, append ];
+    withChatOutputMode[ container[ "InPlaceMode" ], writeFinishedToolCallInPlace[ container, settings, append ] ];
 
 writeFinishedToolCall[ container_Symbol, settings_, _ ] :=
     Null;
@@ -4199,6 +4269,22 @@ prepareChatOutputPage[ target_CellObject, cell_Cell ] := Enclose[
                             Cell[ BoxData @ FormBox[ DynamicModuleBox[ ___, BoxID -> "DynamicTextDisplay", ___ ], ___ ], ___ ]
                         },
                         ___
+                    ],
+                    (* in-place output in the sidebar or the assistant window, see chatOutputMessageBox *)
+                    Cell[
+                        BoxData @ TemplateBox[
+                            {
+                                Cell[
+                                    TextData @ {
+                                        ___,
+                                        Cell[ BoxData @ FormBox[ DynamicModuleBox[ ___, BoxID -> "DynamicTextDisplay", ___ ], ___ ], ___ ]
+                                    },
+                                    ___
+                                ]
+                            },
+                            ___
+                        ],
+                        ___
                     ]
                 ]
             ],
@@ -4337,25 +4423,33 @@ activeAIAssistantCell[
                 ],
                 ShowStringCharacters -> False
             ],
-            cellTags = Replace[ cellTags0, Except[ _String | { ___String } ] :> Inherited ]
+            cellTags = Replace[ cellTags0, Except[ _String | { ___String } ] :> Inherited ],
+            mode     = chatOutputMode[ ],
+            scroll   = scrollOutputQ @ settings
         },
         container[ "InPlace"      ] = True;
+        container[ "InPlaceMode"  ] = mode;
         container[ "TailCell"     ] = tail;
-        container[ "ScrollOutput" ] = scrollOutputQ @ settings;
+        container[ "ScrollOutput" ] = scroll;
         Cell[
-            TextData @ { tail },
-            "ChatOutput",
+            chatOutputMessageBox[ mode ] @ TextData @ { tail },
+            chatOutputStyle @ mode,
             Initialization     -> None,
             CellDingbat        -> ToBoxes @ chatbookIcon[ "ChatOutputCellDingbatActive", False ],
             CellEditDuplicate  -> False,
             CellTags           -> cellTags,
             CellTrayWidgets    -> <| "ChatFeedback" -> <| "Visible" -> False |> |>,
             CodeAssistOptions  -> { "AutoDetectHyperlinks" -> False },
+            (* In the sidebar and the window, the outer cell isn't selectable, as when finished, but the text is in an
+               inline cell that is (see chatOutputMessageBox): *)
             Editable           -> True,
             LanguageCategory   -> None,
             LineIndent         -> 0,
-            PrivateCellOptions -> { "ContentsOpacity" -> 1 },
-            Selectable         -> True,
+            PrivateCellOptions -> If[ mode =!= "Notebook" && scroll,
+                                      { "ContentsOpacity" -> 1, "TrackScrollingWhenPlaced" -> True },
+                                      { "ContentsOpacity" -> 1 }
+                                  ],
+            Selectable         -> mode === "Notebook",
             ShowAutoSpellCheck -> False,
             ShowCursorTracker  -> False,
             TaggingRules       -> <| "ChatNotebookSettings" -> toSmallSettings @ settings |>
@@ -4416,6 +4510,64 @@ activeAIAssistantCell // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
+(*chatOutputMode*)
+
+(* Where the chat output is written: a main notebook, the sidebar or the assistant window. $SidebarChat and
+   $WorkspaceChat are only set during the chat evaluation, so this is kept in the container of an in-place output: *)
+chatOutputMode // beginDefinition;
+chatOutputMode[ ] := Which[ TrueQ @ $WorkspaceChat, "Workspace", TrueQ @ $SidebarChat, "Sidebar", True, "Notebook" ];
+chatOutputMode // endDefinition;
+
+(* The output is formatted for its mode (e.g. code block templates in the sidebar), so in-place outputs are finished with
+   the flags of their mode: *)
+withChatOutputMode // beginDefinition;
+withChatOutputMode // Attributes = { HoldRest };
+withChatOutputMode[ mode_String, eval_ ] :=
+    Block[ { $WorkspaceChat = mode === "Workspace", $SidebarChat = mode === "Sidebar" }, eval ];
+withChatOutputMode[ _Missing, eval_ ] := eval;
+withChatOutputMode // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*chatOutputStyle*)
+chatOutputStyle // beginDefinition;
+chatOutputStyle[ "Sidebar" ] := "NotebookAssistant`Sidebar`ChatOutput";
+chatOutputStyle[ _String ] := "ChatOutput";
+chatOutputStyle // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*chatOutputMessageBox*)
+
+(* The finished chat output in the sidebar and the assistant window is an editable inline cell in a message box. An
+   in-place output has the same form while it streams. The template's hover handler doesn't attach the message buttons
+   while a chat is evaluating (see attachAssistantMessageButtons): *)
+chatOutputMessageBox // beginDefinition;
+chatOutputMessageBox[ "Workspace" ] := chatOutputMessageBox[ "AssistantMessageBox" ];
+chatOutputMessageBox[ "Sidebar"   ] := chatOutputMessageBox[ "NotebookAssistant`Sidebar`AssistantMessageBox" ];
+chatOutputMessageBox[ "Notebook"  ] := Identity;
+
+chatOutputMessageBox[ template_String ] :=
+    BoxData @ TemplateBox[ { Cell[ #, Background -> None, Editable -> True, Selectable -> True ] }, template ] &;
+
+chatOutputMessageBox // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*chatOutputTextData*)
+
+(* The text data of a chat output cell, which is in a message box in the sidebar and the assistant window: *)
+chatOutputTextData // beginDefinition;
+chatOutputTextData[ Cell[ text_TextData, ___ ] ] := text;
+chatOutputTextData[ Cell[ BoxData @ TemplateBox[ { Cell[ text_TextData, ___ ] }, ___ ], ___ ] ] := text;
+(* The front end gives the text data of plain text as a string: *)
+chatOutputTextData[ Cell[ BoxData @ TemplateBox[ { Cell[ text_String, ___ ] }, ___ ], ___ ] ] := TextData @ { text };
+chatOutputTextData[ Cell[ text_String, ___ ] ] := TextData @ { text };
+chatOutputTextData[ _ ] := $Failed;
+chatOutputTextData // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
 (*inPlaceTailDynamicModule*)
 
 (* The tail of an in-place chat output (see inPlaceOutputQ). It's kept while the response streams and replaced at the end
@@ -4433,7 +4585,7 @@ inPlaceTailDynamicModule[ container_, formatter_ ] :=
     inPlaceTailDynamicModule[ container, formatter, createDynamicTrigger @ container ];
 
 inPlaceTailDynamicModule[ container_, formatter_, HoldComplete[ trigger_Symbol ] ] :=
-    DynamicModule[ { cachedDynamicOutput, displayedContentHash = None },
+    DynamicModule[ { cachedDynamicOutput, displayedContentHash = None, scrollPending = False },
         Dynamic[
             (* The chunk handlers can request an immediate update via the trigger (see updateDynamicDisplay): *)
             trigger;
@@ -4443,7 +4595,10 @@ inPlaceTailDynamicModule[ container_, formatter_, HoldComplete[ trigger_Symbol ]
                 With[ { contentHash = Hash @ container[ "DynamicContent" ] },
                     If[ contentHash =!= displayedContentHash,
                         cachedDynamicOutput = catchTop @ dynamicTextDisplay[ container, formatter, True ];
-                        displayedContentHash = If[ FailureQ @ cachedDynamicOutput, None, contentHash ]
+                        displayedContentHash = If[ FailureQ @ cachedDynamicOutput, None, contentHash ];
+                        (* Scrolling happens before the new output is displayed, so it scrolls once more after it: *)
+                        scrollPending = scrollTail @ container,
+                        If[ TrueQ @ scrollPending, scrollPending = False; scrollTail @ container ]
                     ];
                     cachedDynamicOutput
                 ]
@@ -4455,6 +4610,19 @@ inPlaceTailDynamicModule[ container_, formatter_, HoldComplete[ trigger_Symbol ]
     ];
 
 inPlaceTailDynamicModule // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*scrollTail*)
+
+(* The sidebar and the assistant window scroll to the end of the output while the text streams, as their streaming
+   display does (see activeAIAssistantDynamicModule). Main notebooks don't (see scrollInPlaceOutput). Gives True if it
+   scrolled: *)
+scrollTail // beginDefinition;
+scrollTail[ container_Association ] := scrollTail @ container[ "ScrollOutput" ];
+scrollTail[ scroll_Function ] := (scroll[ ]; True);
+scrollTail[ _ ] := False;
+scrollTail // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
@@ -4946,20 +5114,7 @@ reformatCell[ settings_, string_, tag_, open_, label_, pageData_, cellTags_, uui
             "TaggingRules"
         ];
 
-        outer = Which[
-            TrueQ @ $WorkspaceChat,
-                BoxData @ TemplateBox[
-                    { Cell[ #, Background -> None, Editable -> True, Selectable -> True ] },
-                    "AssistantMessageBox"
-                ] &,
-            TrueQ @ $SidebarChat,
-                BoxData @ TemplateBox[
-                    { Cell[ #, Background -> None, Editable -> True, Selectable -> True ] },
-                    "NotebookAssistant`Sidebar`AssistantMessageBox"
-                ] &,
-            True,
-                # &
-        ];
+        outer = chatOutputMessageBox @ chatOutputMode[ ];
 
         Cell[
             outer @ content,
@@ -4969,7 +5124,7 @@ reformatCell[ settings_, string_, tag_, open_, label_, pageData_, cellTags_, uui
                         "[WARNING]", "AssistantOutputWarning",
                         _          , "AssistantOutput"
                 ],
-                If[ TrueQ @ $SidebarChat, "NotebookAssistant`Sidebar`ChatOutput", "ChatOutput" ]
+                chatOutputStyle @ chatOutputMode[ ]
             ],
             GeneratedCell     -> True,
             CellAutoOverwrite -> True,

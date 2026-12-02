@@ -144,7 +144,7 @@ VerificationTest[
             "ProcessingFunctions" -> <| "FormatChatOutput" -> (#1 &) |>
         |>
     },
-    { True, False, False, False, False, False },
+    { True, True, True, False, False, False },
     SameTest -> MatchQ,
     TestID   -> "InPlaceOutputQ"
 ]
@@ -911,8 +911,9 @@ VerificationTest[
     TestID   -> "FrontEnd-Refusal-Rewrites"
 ]
 
-(* The sidebar doesn't write the output in place, but writes a pending tool call as a static part (like the assistant
-   window, see FrontEnd-Pending-Tool-Call-Static) with the sidebar's output style, and replaces it when it finishes: *)
+(* Outputs that aren't written in place (e.g. with a custom "FormatChatOutput") in the sidebar write a pending tool call
+   as a static part (like the assistant window, see FrontEnd-Pending-Tool-Call-Static) with the sidebar's output style,
+   and replace it when it finishes: *)
 VerificationTest[
     WithTestNotebook[ Module[ { container, cell, active, pending, finished },
         withChat @ Block[ { $SidebarChat = True },
@@ -962,6 +963,188 @@ VerificationTest[
     { False, 1, { 1, 1 }, 0, { "Finished" }, 1 },
     SameTest -> MatchQ,
     TestID   -> "FrontEnd-Pending-Tool-Call-Sidebar"
+]
+
+(* ::**************************************************************************************************************:: *)
+(* ::Section::Closed:: *)
+(*Sidebar and Assistant Window*)
+
+(* In the sidebar and the assistant window, the output is written in place in the editable inline cell of the message
+   box, as in the finished output (see chatOutputMessageBox in SendChat.wl). The chat flags are only set while the cell
+   is created: the handlers that write to it use the mode in the container. *)
+VerificationTest[
+    (* A streaming output in `mode` ("Sidebar" or "Workspace"), with $container as its container: *)
+    createStreamingOutputIn[ mode_String ] := withChat @ Module[ { cell, expr },
+        $container = <| "DynamicContent" -> None, "FullContent" -> ProgressIndicator[ ], "UUID" -> "test" |>;
+        expr = Wolfram`Chatbook`SendChat`Private`withChatOutputMode[
+            mode,
+            Wolfram`Chatbook`SendChat`Private`activeAIAssistantCell[
+                $container,
+                <| $inPlaceSettings, "Container" :> $container, "CellObject" :> cell, "Task" :> None |>,
+                { }
+            ]
+        ];
+        SelectionMove[ $TestNotebook, After, Notebook ];
+        NotebookWrite[ $TestNotebook, expr ];
+        cell = Last @ Cells @ $TestNotebook
+    ];
+
+    (* The text data in the message box of a cell expression: *)
+    messageBoxText[ Cell[ BoxData @ TemplateBox[ { Cell[ text_TextData, ___ ] }, _ ], ___ ] ] := text;
+    messageBoxText[ _ ] := $Failed;
+
+    formatWholeIn[ mode_String, text_String ] := withChat @ Wolfram`Chatbook`SendChat`Private`withChatOutputMode[
+        mode,
+        normalizeTextData @ Block[ { Wolfram`Chatbook`Common`$dynamicText = False }, Wolfram`Chatbook`Common`reformatTextData @ text ]
+    ];
+    ,
+    Null,
+    SameTest -> MatchQ,
+    TestID   -> "MessageBox-Definitions"
+]
+
+(* The streaming cell has the form of the finished one, with the tail in the message box: *)
+VerificationTest[
+    withChat @ Module[ { container, cells },
+        cells = Table[
+            container = <| "DynamicContent" -> None, "FullContent" -> ProgressIndicator[ ], "UUID" -> "test" |>;
+            {
+                Wolfram`Chatbook`SendChat`Private`withChatOutputMode[
+                    mode,
+                    Wolfram`Chatbook`SendChat`Private`activeAIAssistantCell[
+                        container,
+                        <| $inPlaceSettings, "Container" :> container, "CellObject" :> Null, "Task" :> None |>,
+                        { }
+                    ]
+                ],
+                container[ "InPlaceMode" ]
+            },
+            { mode, { "Sidebar", "Workspace" } }
+        ];
+        Replace[
+            cells,
+            {
+                Cell[
+                    BoxData @ TemplateBox[ { Cell[ TextData @ { tail_Cell }, Background -> None, Editable -> True, Selectable -> True ] }, template_ ],
+                    style_,
+                    opts___
+                ],
+                mode_
+            } :> { template, style, mode, Count[ tail, BoxID -> "DynamicTextDisplay", Infinity ], Lookup[ { opts }, Selectable ] },
+            { 1 }
+        ]
+    ],
+    {
+        { "NotebookAssistant`Sidebar`AssistantMessageBox", "NotebookAssistant`Sidebar`ChatOutput", "Sidebar", 1, False },
+        { "AssistantMessageBox", "ChatOutput", "Workspace", 1, False }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "MessageBox-Active-Cell"
+]
+
+(* Parts are written into the message box as they complete, and the response is finished in the same cell, formatted for
+   its mode (e.g. with the sidebar's code block template), with the options and tagging rules of a rewritten cell: *)
+VerificationTest[
+    Table[
+        WithTestNotebook[ Module[ { cell, text, afterStream, final },
+            cell = createStreamingOutputIn @ mode;
+            text = $inPlaceTexts[[ 2 ]];
+            streamText[ cell, text ];
+            afterStream = {
+                tailCount @ cell,
+                Count[ messageBoxText @ NotebookRead @ cell, Cell[ _, "ChatCodeBlock", ___ ], Infinity ]
+            };
+            withChat @ Wolfram`Chatbook`SendChat`Private`writeFinalCell[ $inPlaceSettings, $container, cell ];
+            final = NotebookRead @ cell;
+            {
+                afterStream,
+                cell === Last @ Cells @ $TestNotebook,
+                tailCount @ cell,
+                normalizeTextData @ First @ messageBoxText @ final === formatWholeIn[ mode, text ],
+                final[[ 1, 1, 2 ]],
+                final[[ 2 ]],
+                FreeQ[ final, CellDingbat | PrivateCellOptions | CellTrayWidgets, { 1 } ],
+                Lookup[ Options @ final, { Editable, Selectable }, Inherited ],
+                AbsoluteCurrentValue[ cell, { TaggingRules, "CellToStringData" } ] === StringTrim @ text
+            }
+        ], { } ],
+        { mode, { "Sidebar", "Workspace" } }
+    ],
+    {
+        { { 1, 2 }, True, 0, True, "NotebookAssistant`Sidebar`AssistantMessageBox", "NotebookAssistant`Sidebar`ChatOutput", True, { Inherited, Inherited }, True },
+        { { 1, 2 }, True, 0, True, "AssistantMessageBox", "ChatOutput", True, { Inherited, Inherited }, True }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "FrontEnd-MessageBox-Stream-And-Finish-In-Place"
+]
+
+(* The sidebar's code blocks are formatted with its template, also when the chunk handlers run without the sidebar flag
+   (the chat flags aren't set in the handlers): *)
+VerificationTest[
+    WithTestNotebook[ Module[ { cell },
+        cell = createStreamingOutputIn[ "Sidebar" ];
+        streamText[ cell, "Intro.\n\n```wl\n1 + 1\n```\n\nMore text" ];
+        {
+            Count[ NotebookRead @ cell, TemplateBox[ _, "NotebookAssistant`Sidebar`ChatCodeBlockTemplate", ___ ], Infinity ],
+            Count[ NotebookRead @ cell, TemplateBox[ _, "ChatCodeBlockTemplate", ___ ], Infinity ]
+        }
+    ], { } ],
+    { 1, 0 },
+    SameTest -> MatchQ,
+    TestID   -> "FrontEnd-Sidebar-Code-Block-Template"
+]
+
+(* A tool call in the assistant window is written in place while pending, and finished in place, so the cell isn't
+   rewritten: *)
+VerificationTest[
+    WithTestNotebook[ Module[ { cell, events, written, final },
+        cell = createStreamingOutputIn[ "Workspace" ];
+        streamText[ cell, $toolCallText ];
+        $container[ "FullContent" ] = $toolCallText;
+        events = runToolEvaluation[ cell, $inPlaceSettings, $toolResponse, "TestTask" ];
+        { written, final } = finishWith[ cell, $inPlaceSettings, "The answer is 4." ];
+        {
+            events,
+            written,
+            tailCount @ cell,
+            toolCallStates @ final,
+            Count[ messageBoxText @ final, s_String /; StringContainsQ[ s, "The answer is 4." ], Infinity ]
+        }
+    ], { } ],
+    {
+        { "EvaluateTool" -> { "Pending" }, "ChatSubmit" -> { "Pending" }, "Result" -> "TestTask" } -> { "Finished" },
+        None,
+        0,
+        { "Finished" },
+        1
+    },
+    SameTest -> MatchQ,
+    TestID   -> "FrontEnd-MessageBox-ToolEvaluation-In-Place"
+]
+
+(* A paged output (a chat input that was evaluated again) reads the new page from the message box: *)
+VerificationTest[
+    WithTestNotebook[ Module[ { cell, pages },
+        cell = createStreamingOutputIn[ "Sidebar" ];
+        CurrentValue[ cell, { TaggingRules, "PageData" } ] = <|
+            "Pages"       -> <| 1 -> BaseEncode @ BinarySerialize @ TextData @ { "Old page." } |>,
+            "PageCount"   -> 1,
+            "CurrentPage" -> 1,
+            "PagedOutput" -> True
+        |>;
+        streamText[ cell, "New page." ];
+        withChat @ Wolfram`Chatbook`SendChat`Private`writeFinalCell[ $inPlaceSettings, $container, cell ];
+        pages = CurrentValue[ cell, { TaggingRules, "PageData" } ];
+        {
+            tailCount @ cell,
+            pages[ "PageCount" ],
+            pages[ "CurrentPage" ],
+            ! FreeQ[ BinaryDeserialize @ BaseDecode @ pages[ "Pages", 2 ], s_String /; StringContainsQ[ s, "New page." ] ]
+        }
+    ], { } ],
+    { 0, 2, 2, True },
+    SameTest -> MatchQ,
+    TestID   -> "FrontEnd-MessageBox-Paged-Output"
 ]
 
 (* :!CodeAnalysis::EndBlock:: *)
