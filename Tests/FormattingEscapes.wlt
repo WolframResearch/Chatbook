@@ -117,7 +117,7 @@ VerificationTest[
 
     (* An unterminated think tag while streaming, which only shows the boxes of its preview: *)
     escThinking[ preview_ ] :=
-        Cell[ BoxData @ TemplateBox[ { preview }, "ThinkingOpener" ], "ThinkingOpener", Background -> None ];
+        Cell[ BoxData @ TemplateBox[ { preview }, "StreamingThoughts" ], "StreamingThoughts", Background -> None ];
 
     (* The text of plain text code blocks (e.g. ```text): *)
     escPreformatted[ md_String ] :=

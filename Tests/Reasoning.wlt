@@ -222,7 +222,7 @@ VerificationTest[
     withReasoningData @ {
         FirstCase[
             FormatChatOutput[ "<think type='summary' id='abc123'>\nStill thinking", <| "Status" -> "Streaming" |> ],
-            TemplateBox[ { preview_ }, "ThinkingOpener" ] :> preview,
+            TemplateBox[ { preview_ }, "StreamingThoughts" ] :> preview,
             $Failed,
             Infinity
         ],
@@ -247,7 +247,7 @@ VerificationTest[
     withReasoningData @ {
         FirstCase[
             FormatChatOutput[ "<think type='summary' id='abc123'>\n", <| "Status" -> "Streaming" |> ],
-            TemplateBox[ { preview_ }, "ThinkingOpener" ] :> preview,
+            TemplateBox[ { preview_ }, "StreamingThoughts" ] :> preview,
             $Failed,
             Infinity
         ],
@@ -282,7 +282,7 @@ VerificationTest[
     {
         FirstCase[
             FormatChatOutput[ "<think>\nLiteral thoughts", <| "Status" -> "Streaming" |> ],
-            TemplateBox[ { preview_ }, "ThinkingOpener" ] :> preview,
+            TemplateBox[ { preview_ }, "StreamingThoughts" ] :> preview,
             $Failed,
             Infinity
         ],
@@ -395,7 +395,7 @@ VerificationTest[
         ],
         TemplateBox[ { text_TextData, _, _, _String }, "ThoughtsOpener" ] :> {
             FreeQ[ text, Cell[ _, "InlineToolCall", ___ ] ],
-            FreeQ[ text, TemplateBox[ _, "ThinkingOpener"|"ThoughtsOpener", ___ ] ]
+            FreeQ[ text, TemplateBox[ _, "StreamingThoughts"|"ThinkingOpener"|"ThoughtsOpener", ___ ] ]
         },
         $Failed,
         Infinity

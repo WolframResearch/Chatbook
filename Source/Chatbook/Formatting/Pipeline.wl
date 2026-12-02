@@ -242,15 +242,16 @@ makeResultCell1 // endDefinition;
 makeResultCell0 // beginDefinition;
 
 (* Thoughts that are still streaming (an open think tag) only show a preview, so they aren't formatted until they're
-   finished (see the "Thoughts" styles in Styles.wl): *)
+   finished (see the "Thoughts" styles in Styles.wl). This box is only in the streaming display, so it has a name of its
+   own: earlier versions saved "ThinkingOpener" boxes with other arguments. *)
 makeResultCell0[ thinkingOpener[ thoughts_String, ___ ] ] /; TrueQ @ $dynamicText := (
     If[ $thinkingStart === None, $thinkingStart = AbsoluteTime[ ] ];
     Cell[
         BoxData @ templateBox[
             { ToBoxes @ Replace[ streamingThoughtsPreview @ thoughts, "" :> tr @ "FormattingThinkingActive" ] },
-            "ThinkingOpener"
+            "StreamingThoughts"
         ],
-        "ThinkingOpener",
+        "StreamingThoughts",
         Background -> None
     ]
 );

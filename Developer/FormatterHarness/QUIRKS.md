@@ -1209,13 +1209,13 @@ Each item was reproduced against main (375156fb). **[not encoded]** means no tes
 ### Mismatched closing tags never close the block [not encoded]
 
 - **Repro:** `FormatChatOutput["<thinking>a</think>\nAnswer"]; FormatChatOutput["<think>a</thinking>\nAnswer"]; FormatChatOutput["<think type='summary' id='a'>x</thinking>\nAnswer"]`
-- **Observed:** The block extends to the end, with the wrong closing tag and the answer text in it. Since the thoughts were drawn like tool calls (2026-12), this hides the answer: while streaming, the box is a "ThinkingOpener" that only shows the preview (the first line) and can't be opened, and in the finished response it's a collapsed "ThoughtsOpener" (before, an expanded "Thinking..." box showed the text). A bare `<think>` in prose (not in inline code) does the same.
+- **Observed:** The block extends to the end, with the wrong closing tag and the answer text in it. Since the thoughts were drawn like tool calls (2026-12), this hides the answer: while streaming, the box is a "StreamingThoughts" box that only shows the preview (the first line) and can't be opened, and in the finished response it's a collapsed "ThoughtsOpener" (before, an expanded "Thinking..." box showed the text). A bare `<think>` in prose (not in inline code) does the same.
 - **Expected:** Probably accept either closing tag, so that the block closes and the answer is shown outside it.
 
 ### Partial closing tag is shown inside the open thinking box while streaming [not encoded]
 
 - **Repro:** `FormatChatOutput["<think>abc</thi", <|"Status" -> "Streaming"|>]`
-- **Observed:** A ThinkingOpener whose preview is "abc</thi". Only the preview (the first line) is shown while streaming, so the partial tag is briefly visible when it's on the first line.
+- **Observed:** A StreamingThoughts box whose preview is "abc</thi". Only the preview (the first line) is shown while streaming, so the partial tag is briefly visible when it's on the first line.
 - **Expected:** Trailing partial "</think" / "</thinking" hidden from the thoughts.
 
 ### Code block inside an open think tag is split out as static content while streaming [not encoded]

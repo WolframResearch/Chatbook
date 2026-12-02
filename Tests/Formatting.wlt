@@ -705,13 +705,15 @@ VerificationTest[
 (* The thoughts templates are built from the tool call parts, so the same rules apply: buttons return Null, everything
    the templates evaluate runs in the front end, the thoughts (#1) are outside of their DynamicModules, and graphics have
    dynamic colors of their own. Only finished thoughts can be opened, and the progress indicator of streaming thoughts
-   (which dynamicProgressIndicatorQ relies on) isn't in a hidden default pane: *)
+   (which dynamicProgressIndicatorQ relies on) isn't in a hidden default pane. "ThinkingOpener" boxes saved by earlier
+   versions have no preview (#4), so they're drawn with their label (#2) and can be opened: *)
 (* :!CodeAnalysis::BeginBlock:: *)
 (* :!CodeAnalysis::Disable::UnscopedObjectError:: *)
 VerificationTest[
     $thoughtsStyles = KeySort @ Association @ Cases[
         Import[ FileNameJoin @ { ParentDirectory @ DirectoryName @ $TestFileName, "FrontEnd", "StyleSheets", "Chatbook.nb" }, "NB" ],
-        cell: Cell[ StyleData[ name: "ThoughtsOpener" | "EmptyThoughts" | "ThinkingOpener" ], ___ ] :> name -> cell,
+        cell: Cell[ StyleData[ name: "ThoughtsOpener" | "EmptyThoughts" | "StreamingThoughts" | "ThinkingOpener" ], ___ ] :>
+            name -> cell,
         Infinity
     ];
     {
@@ -734,18 +736,21 @@ VerificationTest[
         ],
         ! FreeQ[ #, _ButtonBox ] & /@ $thoughtsStyles,
         Count[ #, TagBox[ _, "ChatbookActiveToolProgress" ], Infinity ] & /@ $thoughtsStyles,
-        Cases[ $thoughtsStyles, PaneSelectorBox[ panes_List, _, default: Except[ _Rule ], ___ ] :> default, Infinity ]
+        Cases[ $thoughtsStyles, PaneSelectorBox[ panes_List, _, default: Except[ _Rule ], ___ ] :> default, Infinity ],
+        (* A named argument, since a slot pattern in a pure function would be one of its slots: *)
+        Map[ Function[ style, Union @ Cases[ style, Slot[ n_ ] :> n, Infinity ] ], $thoughtsStyles ]
     },
     {
-        { "EmptyThoughts", "ThinkingOpener", "ThoughtsOpener" },
+        { "EmptyThoughts", "StreamingThoughts", "ThinkingOpener", "ThoughtsOpener" },
         { True },
         { None },
         { None },
         { True },
         { True },
-        <| "EmptyThoughts" -> False, "ThinkingOpener" -> False, "ThoughtsOpener" -> True |>,
-        <| "EmptyThoughts" -> 0, "ThinkingOpener" -> 1, "ThoughtsOpener" -> 0 |>,
-        { }
+        <| "EmptyThoughts" -> False, "StreamingThoughts" -> False, "ThinkingOpener" -> True, "ThoughtsOpener" -> True |>,
+        <| "EmptyThoughts" -> 0, "StreamingThoughts" -> 1, "ThinkingOpener" -> 0, "ThoughtsOpener" -> 0 |>,
+        { },
+        <| "EmptyThoughts" -> { 2 }, "StreamingThoughts" -> { 1 }, "ThinkingOpener" -> { 1, 2 }, "ThoughtsOpener" -> { 1, 2, 4 } |>
     },
     SameTest -> MatchQ,
     TestID   -> "Thoughts-Templates-Like-Tool-Calls"
@@ -1262,7 +1267,7 @@ VerificationTest[
     TestID   -> "DynamicProgressIndicator-ActiveTool"
 ]
 
-(* Streaming thoughts already show progress in their "ThinkingOpener" box, but closed thoughts don't: *)
+(* Streaming thoughts already show progress in their "StreamingThoughts" box, but closed thoughts don't: *)
 VerificationTest[
     Block[
         {

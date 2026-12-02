@@ -37,13 +37,13 @@ VerificationTest[
    - closed tags with only whitespace inside give an "EmptyThoughts" template box with three arguments
          { "", label boxes, metadata association }
      (label only),
-   - unterminated tags while streaming give a "ThinkingOpener" template box with one argument, { preview boxes }. The
+   - unterminated tags while streaming give a "StreamingThoughts" template box with one argument, { preview boxes }. The
      thoughts aren't formatted until they're finished, and the preview is the "Thinking..." label until there is some
      text, then the most recent heading (or the first line if there are no headings), and
    - unterminated tags in a finished response (e.g. a chat that was stopped) are shown like closed tags.
    The metadata is <| "Type" -> "Literal" |> for literal tags and <| "Type" -> "Summary", "ID" -> ..., ... |> for
    reasoning summaries. CellToString reads it to write the tag back (see reasoningBoxToString in Reasoning.wl). The
-   streaming "ThinkingOpener" box has no thoughts, so it's written as "".
+   streaming "StreamingThoughts" box has no thoughts, so it's written as "".
 
    Labels of literal tags depend on the global timers $thinkingStart and $thinkingEnd (reset for each chat by
    withChatState), and streaming output is cached in $resultCellCache (reset for each response by SendChat.wl), so
@@ -69,9 +69,9 @@ thinkingFormat[ md_String, status_String ] := thinkingState @ NormalizeTextData 
 (* Every think box in formatted items, as
        { "ThoughtsOpener", normalized thoughts, label, metadata, preview },
        { "EmptyThoughts", "", label, metadata } or
-       { "ThinkingOpener", preview }.
+       { "StreamingThoughts", preview }.
    A box with other arguments is left as thinkingBoxInfo[ box ], so that it doesn't match: *)
-$$thinkingTemplate = "ThoughtsOpener" | "ThinkingOpener" | "EmptyThoughts";
+$$thinkingTemplate = "ThoughtsOpener" | "StreamingThoughts" | "ThinkingOpener" | "EmptyThoughts";
 
 thinkingBoxesIn[ items_ ] :=
     Cases[ items, box: TemplateBox[ _, $$thinkingTemplate, ___ ] :> thinkingBoxInfo @ box, Infinity ];
@@ -82,13 +82,13 @@ thinkingBoxInfo[ TemplateBox[ { thoughts_, label_, meta_, preview_ }, name: "Tho
 thinkingBoxInfo[ TemplateBox[ { thoughts_, label_, meta_ }, name: "EmptyThoughts", ___ ] ] :=
     { name, thoughts, label, meta };
 
-thinkingBoxInfo[ TemplateBox[ { preview_ }, name: "ThinkingOpener", ___ ] ] :=
+thinkingBoxInfo[ TemplateBox[ { preview_ }, name: "StreamingThoughts", ___ ] ] :=
     { name, preview };
 
 thinkingBoxes[ md_String ] := thinkingBoxes[ md, "Finished" ];
 thinkingBoxes[ md_String, status_String ] := thinkingState @ thinkingBoxesIn @ FormatMarkdown[ md, status ];
 
-(* The normalized thoughts of the first box that has some (a streaming "ThinkingOpener" box doesn't): *)
+(* The normalized thoughts of the first box that has some (a streaming "StreamingThoughts" box doesn't): *)
 thinkingThoughts[ md_String ] := thinkingThoughts[ md, "Finished" ];
 thinkingThoughts[ md_String, status_String ] :=
     FirstCase[ thinkingBoxes[ md, status ], { "ThoughtsOpener"|"EmptyThoughts", thoughts_, ___ } :> thoughts, $Failed ];
@@ -107,7 +107,7 @@ thinkingThoughtsCell[ thoughts_, label_, meta_, preview_ ] :=
     Cell[ BoxData @ TemplateBox[ { thoughts, label, meta, preview }, "ThoughtsOpener", ___ ], "ThoughtsOpener", ___ ];
 
 thinkingOpenerCell[ preview_ ] :=
-    Cell[ BoxData @ TemplateBox[ { preview }, "ThinkingOpener", ___ ], "ThinkingOpener", ___ ];
+    Cell[ BoxData @ TemplateBox[ { preview }, "StreamingThoughts", ___ ], "StreamingThoughts", ___ ];
 
 (* Empty thoughts use the "ThoughtsOpener" cell style with the "EmptyThoughts" template box: *)
 thinkingEmptyCell[ label_, meta_ ] :=
@@ -524,7 +524,7 @@ VerificationTest[
 (* ::Subsection::Closed:: *)
 (*Unterminated Tags*)
 
-(* While streaming, a tag that hasn't been closed yet becomes a "ThinkingOpener" box that only shows a preview of the
+(* While streaming, a tag that hasn't been closed yet becomes a "StreamingThoughts" box that only shows a preview of the
    thoughts (their first line), and extends to the end of the text. The thoughts aren't formatted until they're
    finished: *)
 VerificationTest[
@@ -545,7 +545,7 @@ VerificationTest[
    The streaming box has no metadata, so summaries look the same: *)
 VerificationTest[
     thinkingBoxes[ #, "Streaming" ] & /@ { "<think>\n", "<thinking>\n", "<think type='summary'>" },
-    ConstantArray[ { { "ThinkingOpener", $thinkingActiveLabel } }, 3 ],
+    ConstantArray[ { { "StreamingThoughts", $thinkingActiveLabel } }, 3 ],
     SameTest -> MatchQ,
     TestID   -> "Thinking-Unterminated-Just-Opened"
 ]
@@ -554,9 +554,9 @@ VerificationTest[
 VerificationTest[
     thinkingBoxes[ #, "Streaming" ] & /@ { "<think>\nFirst", "<think>\nFirst line", "<think>\nFirst line\nSecond" },
     {
-        { { "ThinkingOpener", thinkingPreview[ "First" ] } },
-        { { "ThinkingOpener", thinkingPreview[ "First line" ] } },
-        { { "ThinkingOpener", thinkingPreview[ "First line" ] } }
+        { { "StreamingThoughts", thinkingPreview[ "First" ] } },
+        { { "StreamingThoughts", thinkingPreview[ "First line" ] } },
+        { { "StreamingThoughts", thinkingPreview[ "First line" ] } }
     },
     SameTest -> MatchQ,
     TestID   -> "Thinking-Unterminated-Streaming-Preview"
@@ -572,9 +572,9 @@ VerificationTest[
         thinkingBoxes[ "<think type='summary'>**Planning**\n\nSome text.\n\n**Checking the formula**\n\nMore</think>\nDone" ][[ All, 5 ]]
     },
     {
-        { { "ThinkingOpener", thinkingPreview[ "Checking the formula" ] } },
-        { { "ThinkingOpener", thinkingPreview[ "Planning" ] } },
-        { { "ThinkingOpener", thinkingPreview[ "Details" ] } },
+        { { "StreamingThoughts", thinkingPreview[ "Checking the formula" ] } },
+        { { "StreamingThoughts", thinkingPreview[ "Planning" ] } },
+        { { "StreamingThoughts", thinkingPreview[ "Details" ] } },
         { thinkingPreview[ "Planning" ] }
     },
     SameTest -> MatchQ,
@@ -664,7 +664,7 @@ VerificationTest[
         <| "a" -> <| "Duration" -> 12.6 |> |>
     ] & /@ { "Streaming", "Finished" },
     {
-        { { "ThinkingOpener", thinkingPreview[ "x" ] } },
+        { { "StreamingThoughts", thinkingPreview[ "x" ] } },
         {
             {
                 "ThoughtsOpener",
@@ -1005,7 +1005,7 @@ VerificationTest[
                 thinkingPreview[ "Evaluating image boundaries" ]
             }
         },
-        { { "ThinkingOpener", thinkingPreview[ "Evaluating image boundaries" ] } }
+        { { "StreamingThoughts", thinkingPreview[ "Evaluating image boundaries" ] } }
     },
     SameTest -> MatchQ,
     TestID   -> "Thinking-Preview-Bold-Heading"
@@ -1017,7 +1017,7 @@ VerificationTest[
         thinkingBoxes[ "<think>\n\n  \n\t\n  Real first line  \nnext</think>" ][[ 1, 5 ]],
         thinkingBoxes[ "<think>\n\n  \n  Real first", "Streaming" ]
     },
-    { thinkingPreview[ "Real first line" ], { { "ThinkingOpener", thinkingPreview[ "Real first" ] } } },
+    { thinkingPreview[ "Real first line" ], { { "StreamingThoughts", thinkingPreview[ "Real first" ] } } },
     SameTest -> MatchQ,
     TestID   -> "Thinking-Preview-Skips-Blank-Lines"
 ]
@@ -1270,7 +1270,7 @@ VerificationTest[
         "a &amp; b ",
         TextData @ { "c &amp; d" },
         TextData @ { "c &lt; d" },
-        { { "ThinkingOpener", thinkingPreview[ "c &lt; d" ] } }
+        { { "StreamingThoughts", thinkingPreview[ "c &lt; d" ] } }
     },
     SameTest -> MatchQ,
     TestID   -> "Thinking-Thoughts-Entities-Decoded-Once"
@@ -1358,7 +1358,7 @@ VerificationTest[
                 thinkingPreview[ "```python" ]
             }
         },
-        { { "ThinkingOpener", thinkingPreview[ "```python" ] } }
+        { { "StreamingThoughts", thinkingPreview[ "```python" ] } }
     },
     SameTest -> MatchQ,
     TestID   -> "Thinking-Thoughts-Unterminated-Code-Block"
@@ -1461,7 +1461,7 @@ VerificationTest[
 (* In the streaming display, an unterminated tag only shows the preview, without the backslashes of its escapes: *)
 VerificationTest[
     thinkingBoxes[ "\\*x\\*\n<think>going \\* on", "Streaming" ],
-    { { "ThinkingOpener", thinkingPreview[ "going * on" ] } },
+    { { "StreamingThoughts", thinkingPreview[ "going * on" ] } },
     SameTest -> MatchQ,
     TestID   -> "Thinking-Escaped-Streaming"
 ]
@@ -1722,12 +1722,12 @@ VerificationTest[
     TestID   -> "Thinking-Serialize-Legacy-Thinking-Box"
 ]
 
-(* The streaming "ThinkingOpener" box only holds a preview (of some thoughts, or the "Thinking..." label), so it's
+(* The streaming "StreamingThoughts" box only holds a preview (of some thoughts, or the "Thinking..." label), so it's
    written as "": *)
 VerificationTest[
     Map[
         CellToString @ Cell[
-            TextData @ { "Before\n", Cell[ BoxData @ TemplateBox[ { # }, "ThinkingOpener" ], "ThinkingOpener" ] },
+            TextData @ { "Before\n", Cell[ BoxData @ TemplateBox[ { # }, "StreamingThoughts" ], "StreamingThoughts" ] },
             "ChatOutput"
         ] &,
         {

@@ -1979,14 +1979,17 @@ With[ { label = toolCallLabel[ "FormattingToolUsingTemplate" ] },
 
 
 (* Reasoning in chat output (see makeResultCell0 in Formatting/Pipeline.wl) is drawn like a tool call, in gray and with a
-   thought bubble icon. Finished thoughts are "ThoughtsOpener" cells and streaming thoughts are "ThinkingOpener" cells,
-   with these templates:
-       "ThoughtsOpener": { thoughts, label, meta, preview }  finished thoughts: closed, the row shows the preview (the
-                                                             first line of the thoughts), and open, the label (e.g.
-                                                             "Thought for 3 seconds") and the thoughts
-       "EmptyThoughts":  { "", label, meta }                 finished thoughts without any text: only the label
-       "ThinkingOpener": { preview }                         thoughts that are still streaming: the preview and a progress
-                                                             indicator; it can't be opened until it's finished
+   thought bubble icon. Finished thoughts are "ThoughtsOpener" cells and streaming thoughts are "StreamingThoughts"
+   cells, with these templates:
+       "ThoughtsOpener":    { thoughts, label, meta, preview }  finished thoughts: closed, the row shows the preview (the
+                                                                first line of the thoughts), and open, the label (e.g.
+                                                                "Thought for 3 seconds") and the thoughts
+       "EmptyThoughts":     { "", label, meta }                 finished thoughts without any text: only the label
+       "StreamingThoughts": { preview }                         thoughts that are still streaming: the preview and a
+                                                                progress indicator; it can't be opened until it's finished
+       "ThinkingOpener":    { thoughts, label, ___ }            only in chats saved by earlier versions, which used it for
+                                                                think tags that were never closed (e.g. a stopped chat):
+                                                                like "ThoughtsOpener", with the label in place of a preview
    The metadata is only used to serialize the cell (see Reasoning.wl). The open state is { TaggingRules, "Open" } of the
    cell, as for tool calls. Rows that can't be opened have a space in place of the chevron, so the icon and label don't
    move when the thoughts are finished. *)
@@ -2028,11 +2031,11 @@ thoughtsPreviewLabel[ label_ ] := StyleBox[ label, FontWeight -> "Plain", LineBr
 $thoughtsProgress = AdjustmentBox[ $toolCallProgress, BoxMargins -> { { 0.7, 0 }, { 0, 0 } } ];
 
 
-$thoughtsClosedView = GridBox[
+thoughtsClosedView[ label_ ] := GridBox[
     {
         {
             toolCallHeader[
-                { toolCallChevron[ Typeset`hover$$, Right, $thoughtsColors ], $thoughtsIconPane, thoughtsPreviewLabel[ #4 ] },
+                { toolCallChevron[ Typeset`hover$$, Right, $thoughtsColors ], $thoughtsIconPane, label },
                 $thoughtsColors
             ]
         }
@@ -2083,7 +2086,9 @@ thoughtsStaticDisplayFunction[ items_List ] := Function @ Evaluate @ StyleBox[
 
 Cell[
     StyleData[ "ThoughtsOpener" ],
-    TemplateBoxOptions -> { DisplayFunction -> toolCallDisplayFunction[ $thoughtsClosedView, $thoughtsOpenView ] }
+    TemplateBoxOptions -> {
+        DisplayFunction -> toolCallDisplayFunction[ thoughtsClosedView @ thoughtsPreviewLabel[ #4 ], $thoughtsOpenView ]
+    }
 ]
 
 
@@ -2096,7 +2101,7 @@ Cell[
 
 
 Cell[
-    StyleData[ "ThinkingOpener" ],
+    StyleData[ "StreamingThoughts" ],
     TemplateBoxOptions -> {
         DisplayFunction -> thoughtsStaticDisplayFunction @ {
             $thoughtsChevronSpace,
@@ -2104,6 +2109,14 @@ Cell[
             thoughtsPreviewLabel[ #1 ],
             $thoughtsProgress
         }
+    }
+]
+
+
+Cell[
+    StyleData[ "ThinkingOpener" ],
+    TemplateBoxOptions -> {
+        DisplayFunction -> toolCallDisplayFunction[ thoughtsClosedView @ thoughtsRowLabel[ #2 ], $thoughtsOpenView ]
     }
 ]
 
