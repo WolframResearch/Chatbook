@@ -489,7 +489,7 @@ VerificationTest[
         nbtWriteCells @ $nbtNew
     },
     {
-        "The oldText \"Pendulum\" does not occur in the content of c2. Copy it exactly from ReadCells. Nothing was written.",
+        "The oldText \"Pendulum\" does not occur in the content of c2 of abcdef11 (\"Hamiltonian Mechanics\"). Copy it exactly from ReadCells. Nothing was written.",
         $nbtNothing,
         { 2, { NotebookObject[ "snapshot-1" ], NotebookObject[ "snapshot-2" ] }, <| |> },
         { { }, { } },
@@ -1107,17 +1107,34 @@ VerificationTest[
         }
     ],
     {
-        "The oldText \"Pendulum\" does not occur in the content of c2. Copy it exactly from ReadCells. Nothing was written.",
-        "The oldText \"e\" occurs 6 times in the content of c2, not 1. It also matches inside longer names: make it longer to change only some of them, or give count 6 to change all. Nothing was written. The places (line:column and the text there): 1:3 The **simpl | 1:12  **simple** pendu | 1:17 mple** pendulum,  | 1:27 dulum, see [the d | 1:28 ulum, see [the do | 1:33  see [the docs](h",
+        "The oldText \"Pendulum\" does not occur in the content of c2 of abcdef11 (\"Hamiltonian Mechanics\"). Copy it exactly from ReadCells. Nothing was written.",
+        "The oldText \"e\" occurs 6 times in the content of c2 of abcdef11 (\"Hamiltonian Mechanics\"), not 1. It also matches inside longer names: make it longer to change only some of them, or give count 6 to change all. Nothing was written. The places (line:column and the text there): 1:3 The **simpl | 1:12  **simple** pendu | 1:17 mple** pendulum,  | 1:27 dulum, see [the d | 1:28 ulum, see [the do | 1:33  see [the docs](h",
         "Edit 1 has no oldText. To insert text, give the text next to it as oldText and both as newText.",
         nbtNoCell[ "abcdef11 (\"Hamiltonian Mechanics\")", "abcdef11" ],
         "The parameter edits must be a list of edits {oldText, newText, count}, e.g. [{\"oldText\": \"a\", \"newText\": \"b\"}].",
-        "c4 is a generated cell (an output, a message, a print): its content is not written as text. Write its Input cell with evaluate: true, which replaces its outputs. A tag without content moves a generated cell as it is (<cell id='c48' after='c47'/>) or deletes it (<cell id='c48' delete='true'/>). Nothing was written.",
-        "The oldText \"a\n</cell>\n<cell style='Text'>\nb\" does not occur in the content of c2. Copy it exactly from ReadCells. Nothing was written.",
+        "c4 of abcdef11 (\"Hamiltonian Mechanics\") is a generated cell (an output, a message, a print): its content is not written as text. Write its Input cell with evaluate: true, which replaces its outputs. A tag without content moves a generated cell as it is (<cell id='c48' after='c47'/>) or deletes it (<cell id='c48' delete='true'/>). Nothing was written.",
+        "The oldText \"a\n</cell>\n<cell style='Text'>\nb\" does not occur in the content of c2 of abcdef11 (\"Hamiltonian Mechanics\"). Copy it exactly from ReadCells. Nothing was written.",
         { }
     },
     SameTest -> MatchQ,
     TestID   -> "NotebookTools-EditInCell-Errors"
+]
+
+(* EditInCell's errors name the notebook of the cell as the model can give it, so a model that left out notebook can
+   tell that it read the text in another notebook. A snapshot that stays open is named by its handle. *)
+VerificationTest[
+    nbtWithFE @ {
+        nbtEditCell[ "c1", "Another" -> "One more" ],
+        nbtEditCell[ "c1", "Another" -> "One more", "notebook" -> "12345678" ],
+        nbtEditCell[ "c1", "Another" -> "x", "notebook" -> "s1" ]
+    },
+    {
+        "The oldText \"Another\" does not occur in the content of c1 of abcdef11 (\"Hamiltonian Mechanics\"). Copy it exactly from ReadCells. Nothing was written.",
+        "Edited c1 of s1. It now reads:\n<cell id='c1' style='Text'>\nOne more notebook\n</cell>",
+        "The oldText \"Another\" does not occur in the content of c1 of s1 (\"Other\"). Copy it exactly from ReadCells. Nothing was written."
+    },
+    SameTest -> MatchQ,
+    TestID   -> "NotebookTools-EditInCell-ErrorNamesNotebook-GH#1964"
 ]
 
 (* An editing call that makes a snapshot and fails closes it again, and its handle was never given to the model. So
@@ -1176,7 +1193,7 @@ VerificationTest[
         }
     ],
     {
-        "The edits put a cell tag into c1, which is one cell. Write a < that is text as &lt;. Nothing was written.",
+        "The edits put a cell tag into c1 of abcdef11 (\"Hamiltonian Mechanics\"), which is one cell. Write a < that is text as &lt;. Nothing was written.",
         _String? (StringStartsQ[ #, "Cell c1 has <RawBoxes> that " ] && StringEndsQ[ #, " Nothing was written." ] &),
         { }
     },

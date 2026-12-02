@@ -1830,21 +1830,23 @@ cellMatches // endDefinition;
 (*EditInCell*)
 
 (* The body of the cell as ReadCells shows it, the replacements, and then cellsFromString with the cell as the
-   existing one, so that what the edits leave alone is written back as it was *)
+   existing one, so that what the edits leave alone is written back as it was. Its own errors name the cell together
+   with its notebook (cellName): a model that left out notebook may have read the text in another notebook (GH#1964). *)
 editInCell // beginDefinition;
 
 editInCell[ args_Association ] := withSnapshot[ args[ "notebook" ], Function[ record,
-    Module[ { evaluate, entry, id, uuid, body, cell },
+    Module[ { evaluate, entry, id, uuid, cellName, body, cell },
         evaluate = booleanArgument[ args[ "evaluate" ], "evaluate" ];
         entry    = namedEntry[ record, notebookCells @ record, stringArgument[ args[ "cell" ], "cell" ] ];
         id       = entry[ "ID" ];
         uuid     = entry[ "UUID" ];
-        If[ generatedCellQ @ entry[ "Cell" ], toolError[ $generatedCellText, id ] ];
+        cellName = id <> " of " <> notebookLabel @ record;
+        If[ generatedCellQ @ entry[ "Cell" ], toolError[ $generatedCellText, cellName ] ];
         requireUnlocked[ record, { entry } ];
-        body     = Fold[ editedText[ id, ## ] &, entry[ "Body" ], editsArgument @ args[ "edits" ] ];
+        body     = Fold[ editedText[ cellName, ## ] &, entry[ "Body" ], editsArgument @ args[ "edits" ] ];
         (* No body has a cell tag as it is read, so one that is there now is the model's: *)
         If[ StringContainsQ[ body, "</cell>" | ("<cell" ~~ (WhitespaceCharacter | ">" | "/")) ],
-            toolError[ "The edits put a cell tag into `1`, which is one cell. Write a < that is text as &lt;. Nothing was written.", id ]
+            toolError[ "The edits put a cell tag into `1`, which is one cell. Write a < that is text as &lt;. Nothing was written.", cellName ]
         ];
         cell     = First[ convertCells[ "<cell id='" <> id <> "'>\n" <> body <> "\n</cell>", <| id -> entry[ "Cell" ] |> ] ][ "Cell" ];
         applyWrites[ record, { { "Replace", uuid, withUUID[ cell, uuid ] } }, { uuid } ];
@@ -1859,22 +1861,23 @@ editInCell[ args_Association ] := withSnapshot[ args[ "notebook" ], Function[ re
 editInCell // endDefinition;
 
 
-(* Text with an edit { oldText, newText, count } applied *)
+(* Text with an edit { oldText, newText, count } applied. cellName is what its errors call the cell: its id and
+   notebook. *)
 editedText // beginDefinition;
 
-editedText[ id_String, text_String, { old_String, new_String, count_Integer } ] := With[ { n = StringCount[ text, old ] },
+editedText[ cellName_String, text_String, { old_String, new_String, count_Integer } ] := With[ { n = StringCount[ text, old ] },
     Which[
         n === 0,
             toolError[
                 "The oldText `1` does not occur in the content of `2`. Copy it exactly from ReadCells. Nothing was written.",
-                quoted @ old, id
+                quoted @ old, cellName
             ],
         n =!= count,
             toolError[
                 "The oldText `1` occurs `2` times in the content of `3`, not `4`. It also matches inside longer names: \
 make it longer to change only some of them, or give count `2` to change all. Nothing was written. The places \
 (line:column and the text there): `5`",
-                quoted @ old, n, id, count, matchPlaces[ text, old ]
+                quoted @ old, n, cellName, count, matchPlaces[ text, old ]
             ],
         True,
             StringReplace[ text, old -> new ]
