@@ -856,6 +856,92 @@ VerificationTest[
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
+(*Failed Tool Calls*)
+
+(* A tool call with a parameter that can't be interpreted gives a Failure instead of a tool response on Wolfram 15.0. The
+   tool message of the next request still needs a response with the call's request ID, which LLMConnections sends as
+   tool_call_id, and an output that gives the Failure's message. 16.0 gives a response that holds the Failure, so this
+   only fails without the fix on 15.0: *)
+VerificationTest[
+    Module[ { calls = { }, tool, submit, chunks, result, messages, requestIDs, responses },
+        tool = LLMTool[
+            { "probe_tool", "A probe tool." },
+            { "code" -> <| "Interpreter" -> (Failure[ "Bad", <| "MessageTemplate" -> "bad code" |> ] &), "Required" -> True |> },
+            Function[ "The code is " <> ToString[ #code ] ]
+        ];
+
+        chunks = {
+            {
+                <| "BodyChunkProcessed" -> { <|
+                    "ToolRequestsChunk" -> { LLMToolRequest[ "probe_tool", { "code" -> "bad" }, "RequestID" -> "call" ] }
+                |> } |>,
+                <| "BodyChunkProcessed" -> { <| "FinishReason" -> "tool_calls" |> } |>
+            },
+            { <| "BodyChunkProcessed" -> { <| "ContentChunk" -> "Done", "Type" -> "Text" |> } |> }
+        };
+
+        submit[ msgs_, config_, opts___ ] :=
+            Module[ { handlers },
+                handlers = Lookup[ { opts }, HandlerFunctions ];
+                AppendTo[ calls, msgs ];
+                Scan[ handlers[ "BodyChunkReceived" ], chunks[[ Length @ calls ]] ];
+                handlers[ "TaskFinished" ][ <| "TaskStatus" -> "Finished", "EventName" -> "TaskFinished", "StatusCode" -> 200 |> ];
+                None
+            ];
+
+        (* See ToolCallLimit-Chat for the Quiet and the tool box: *)
+        result = Quiet[
+            Internal`InheritedBlock[ { Wolfram`Chatbook`Tools`Private`$toolBox },
+                Wolfram`Chatbook`AgentEvaluate[
+                    "Hello",
+                    <|
+                        "Model"               -> <| "Service" -> "OpenAI", "Name" -> "gpt-4.1-mini" |>,
+                        "Authentication"      -> Automatic,
+                        "LLMEvaluator"        -> "PlainChat",
+                        "ToolsEnabled"        -> True,
+                        "Tools"               -> { tool },
+                        "ToolMethod"          -> "Service",
+                        "ProcessingFunctions" -> <| "ChatSubmit" -> submit |>
+                    |>
+                ]
+            ],
+            { FrontEndObject::notavail, General::stop }
+        ];
+
+        messages = Last @ calls;
+
+        requestIDs = Cases[
+            messages,
+            KeyValuePattern[ "ToolRequests" -> { HoldPattern @ LLMToolRequest[ KeyValuePattern[ "RequestID" -> id_ ], ___ ] } ] :> id
+        ];
+
+        responses = Cases[
+            messages,
+            KeyValuePattern @ { "Role" -> "Tool", "ToolResponses" -> { resp_ } } :> {
+                resp[ "Request" ][ "RequestID" ],
+                TextString @ resp[ "Output" ]
+            }
+        ];
+
+        {
+            Length @ calls,
+            requestIDs,
+            responses,
+            (* The chat keeps the Failure, so it still shows a failed tool call: *)
+            MatchQ[
+                Wolfram`Chatbook`Common`$toolEvaluationResults[ First @ requestIDs ],
+                _Failure | HoldPattern @ LLMToolResponse[ KeyValuePattern[ "Output" -> _Failure ], ___ ]
+            ],
+            StringQ @ result && StringEndsQ[ result, "Done" ]
+        }
+    ],
+    { 2, { id_String }, { { id_, _String? (StringContainsQ[ "could not interpret value" ]) } }, True, True },
+    SameTest -> MatchQ,
+    TestID   -> "FailedToolCall-ToolResponseHasRequestID-GH#1940"
+]
+
+(* ::**************************************************************************************************************:: *)
+(* ::Section::Closed:: *)
 (*Tool Response Images*)
 
 (* Settings of a request with native tool calls for each endpoint: *)
