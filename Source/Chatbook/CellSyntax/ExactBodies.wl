@@ -244,14 +244,18 @@ ownSpacingQ // beginDefinition;
 ownSpacingQ[ cell: Cell[ BoxData[ boxes_, ___ ], ___ ] ] :=
     MemberQ[ cell, "Code" ] || Block[ { $cellOriginals = None }, ownSpacingQ @ Flatten @ { codePieces @ boxes } ];
 
-ownSpacingQ[ pieces_List ] := Or[
-    MatchQ[ pieces, { ___, codeComma | _codeOperator, codeToken[ space_ ], ___ } /; StringMatchQ[ space, " ".. ] ],
-    MatchQ[ pieces, { ___, codeToken[ space_ ], _codeOperator, ___ } /; StringMatchQ[ space, " ".. ] ]
+(* The pairs of adjacent pieces are matched one by one: a pattern {___, a, b, ___} with a condition would take time
+   quadratic in the number of pieces. *)
+ownSpacingQ[ pieces_List ] := MemberQ[
+    Partition[ pieces, 2, 1 ],
+    { codeComma | _codeOperator, $$spaceToken } | { $$spaceToken, _codeOperator }
 ];
 
 ownSpacingQ[ _ ] := False;
 
 ownSpacingQ // endDefinition;
+
+$$spaceToken = codeToken[ space_String /; StringMatchQ[ space, " ".. ] ];
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
@@ -302,14 +306,23 @@ joinedQ // endDefinition;
 $$separateToken = " " | "\t" | "\"";
 
 (* The answers for pairs of tokens that were seen. Reading the tokens is slow (0.5 ms), so a word of letters stands
-   as "a" and a whole number as "1": every such name joins its neighbors as any other does. *)
+   as "a", a whole number as "1", a decimal number as "1.1" and a machine number (1.5` in an output) as "1.1`": every
+   such name or number joins its neighbors as any other does. Data with many different numbers (-1.5, -2.25, ...) is
+   then read once. *)
 $joinedTokens    = <| |>;
 $maxJoinedTokens = 2000;
 
 
 tokenClass // beginDefinition;
 tokenClass[ "" ] := "";
-tokenClass[ token_String ] := Which[ LetterQ @ token, "a", DigitQ @ token, "1", True, token ];
+
+tokenClass[ token_String ] := Which[
+    LetterQ @ token, "a",
+    DigitQ @ token, "1",
+    StringMatchQ[ token, DigitCharacter.. ~~ "." ~~ DigitCharacter.. ], "1.1",
+    StringMatchQ[ token, DigitCharacter.. ~~ "." ~~ DigitCharacter.. ~~ "`" ], "1.1`",
+    True, token
+];
 
 tokenClass // endDefinition;
 
