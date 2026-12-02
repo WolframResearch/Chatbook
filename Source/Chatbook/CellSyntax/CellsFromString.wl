@@ -71,8 +71,14 @@ $$cellTagLine = RegularExpression[ "(?mi)^<cell[\\s>/]" ];
    that text with many opening tags is not searched to its end from each of them. *)
 $rawBoxesTag = "<RawBoxes>((?:(?!</?RawBoxes>).)*+)</RawBoxes>";
 
-(* A string or a comment of code, in which nothing is a tag *)
-$$stringOrComment = RegularExpression[ "\"[^\"\\\\]*+(?:\\\\[\\s\\S][^\"\\\\]*+)*+\"|\\(\\*(?s:.*?)\\*\\)" ];
+(* A string or a comment of code, in which nothing is a tag. Comments nest, as they do in Wolfram Language, and a quote
+   in a comment starts no string: "(* a (* b *) 12\" *)" is one comment. A comment is read as the front end tokenizes
+   it, since the front end tokenizes the code: a backslash takes a backslash or a "(" after it, so \( followed by a
+   star opens no comment (the kernel would nest there). *)
+$$stringOrComment = RegularExpression[
+    "\"[^\"\\\\]*+(?:\\\\[\\s\\S][^\"\\\\]*+)*+\"|" <>
+    "(?<comment>\\(\\*(?:[^(*\\\\]++|\\\\[\\\\(]?|\\((?!\\*)|\\*(?!\\))|(?&comment))*+\\*\\))"
+];
 
 (* Boxes that run code when they are shown *)
 $$dynamicHead = Alternatives[

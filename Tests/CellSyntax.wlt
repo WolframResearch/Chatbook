@@ -1850,6 +1850,34 @@ VerificationTest[
     TestID   -> "Write-TagsInStringsAndComments"
 ]
 
+(* Comments nest, as in Wolfram Language. A quote in a comment after a comment inside of it starts no string, so a tag
+   after the comment is read: a change of names keeps the box, and nothing is refused. A comment is read as the front
+   end tokenizes it: \( followed by a star opens no comment inside of it, and an escaped backslash before one does. *)
+VerificationTest[
+    With[
+        {
+            nested    = RowBox @ { "(*", " ", RowBox @ { "old", " ", RowBox @ { "(*", " ", "note", " ", "*)" }, " ", "12", "\" pipe " }, "*)" },
+            escaped   = RowBox @ { "(*", " ", RowBox @ { "see", " ", RowBox @ { "\\(", "*", " " } }, "*)" },
+            backslash = RowBox @ { "(*", " ", RowBox @ { "a", " ", "\\\\", RowBox @ { "(*", " ", "b", " ", "*)" }, " ", "c", "\" " }, "*)" }
+        },
+        {
+            Map[
+                Function[ cell, csRoundTrip[ cell, StringReplace[ "f[" -> "g[" ] ] === (cell /. "f" -> "g") ],
+                {
+                    Cell[ BoxData @ RowBox @ { nested, "\n", RowBox @ { "f", "[", RowBox @ { SqrtBox[ "y" ], ",", " ", "\"z\"" }, "]" } }, "Input" ],
+                    Cell[ BoxData @ RowBox @ { nested, "\n", RowBox @ { "f", "[", SqrtBox[ "y" ], "]" } }, "Input" ],
+                    Cell[ BoxData @ RowBox @ { escaped, "\n", RowBox @ { "f", "[", RowBox @ { SqrtBox[ "y" ], ",", " ", "\"*)\"" }, "]" } }, "Input" ],
+                    Cell[ BoxData @ RowBox @ { backslash, "\n", RowBox @ { "f", "[", RowBox @ { SqrtBox[ "y" ], ",", " ", "\"z\"" }, "]" } }, "Input" ]
+                }
+            ],
+            csHeld /@ csCells[ "<cell style='Input'>\n(* a*(b) (* c *) \" *) x = <RawBoxes>SqrtBox[\"y\"]</RawBoxes>\n</cell>" ]
+        }
+    ],
+    { { True, True, True, True }, { HoldComplete[ x = Sqrt[ y ] ] } },
+    SameTest -> MatchQ,
+    TestID   -> "Write-NestedComments-GH#1921"
+]
+
 (* The names of tags are read without regard to case, and a byte order mark at the start is not text: *)
 VerificationTest[
     csCells[ "\:feff<Cell style='Input'>\n<rawboxes>SuperscriptBox[\"x\", \"2\"]</RAWBOXES>\n</CELL>" ],
