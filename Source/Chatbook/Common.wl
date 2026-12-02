@@ -96,6 +96,7 @@ System`HoldCompleteForm;
 `allowInternetQ;
 `llmRequestsAllowedQ;
 `llmRequestsBlockedFailure;
+`addToCache;
 `addToMXInitialization;
 `mxInitialize;
 
@@ -1660,6 +1661,27 @@ llmRequestsBlockedFailure[ tag_String, name_String ] :=
     ];
 
 llmRequestsBlockedFailure // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Section::Closed:: *)
+(*Session Caches*)
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*addToCache*)
+addToCache // beginDefinition;
+addToCache // Attributes = { HoldFirst };
+
+(* Stores value for key in the association held by cache and gives value. Caches that live for the whole session must be
+   bounded, so when a cache has size entries, its oldest half is discarded first (as for $tokenCountCache in
+   ChatMessages.wl). Callers look the key up first, as in Lookup[ cache, key, addToCache[ cache, size, key, value ] ],
+   so that the value is only computed when it is missing: *)
+addToCache[ cache_Symbol, size_Integer, key_, value_ ] := (
+    If[ Length @ cache >= size, cache = Take[ cache, -Floor[ size / 2 ] ] ];
+    cache[ key ] = value
+);
+
+addToCache // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
