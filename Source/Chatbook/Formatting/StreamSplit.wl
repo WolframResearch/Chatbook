@@ -64,7 +64,10 @@ streamingSplit // endDefinition;
 
 (* Whether there's enough text after a split point to decide it, which is final: the next line has a visible character
    and either ends or has 7 more characters, which covers the markers that make a line a block (e.g. "* ", "###### ",
-   "```wl"). Until then, the text after the split point could still become a part that starts with its newline: *)
+   "```wl"). Until then, the text after the split point could still become a part that starts with its newline.
+   Without this check, the corpus check gives the same results, but a split found chunk by chunk can differ from one
+   found from the start (StreamingSplit-RandomChunks in DynamicSplit.wlt fails). If the lexer can be shown to be robust
+   enough without it, this check can be dropped: *)
 splitReadyQ // beginDefinition;
 splitReadyQ[ rest_String ] := StringContainsQ[ rest, RegularExpression[ "\\S(?:[^\\n]*\\n|[^\\n]{7})" ] ];
 splitReadyQ // endDefinition;
