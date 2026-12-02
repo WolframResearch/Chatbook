@@ -401,6 +401,32 @@ VerificationTest[
     TestID   -> "MessageFormatting-2"
 ]
 
+(* Printed lines don't count toward the limit on collected messages: *)
+VerificationTest[
+    WolframLanguageToolEvaluate[ "Do[Print[i], {i, 12}]; 1/0", "String", Method -> "Session", "Line" -> 1 ],
+    _String? (StringContainsQ[ "Power::infy: Infinite expression 1/0 encountered." ]),
+    { Power::infy },
+    SameTest -> MatchQ,
+    TestID   -> "MessageLimit-PrintedLines-GH#1943"
+]
+
+(* At most $maxSandboxMessages messages are collected: *)
+VerificationTest[
+    StringCount[
+        WolframLanguageToolEvaluate[
+            "Quiet[Do[Message[f::argx, f, i], {i, 15}], General::stop]",
+            "String",
+            Method -> "Session",
+            "Line" -> 1
+        ],
+        "f::argx"
+    ],
+    10,
+    { f::argx, f::argx, f::argx },
+    SameTest -> MatchQ,
+    TestID   -> "MessageLimit-Max-GH#1943"
+]
+
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
 (*Not Printed*)
