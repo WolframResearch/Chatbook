@@ -15,9 +15,11 @@ Needs[ "Wolfram`Chatbook`Common`" ];
    formatted again (see writeChunk0 in SendChat.wl). A part can only be written once formatting it on its own gives the
    same result as formatting it in the whole response.
 
-   A line-based lexer reads each completed line once, and proposes a split point at the start of a line: after a line
-   that closes a code fence, think tag, tool call (its result) or image, and before a tool call opens. It tracks whether
-   it's in a code fence, think tag or tool call, so it doesn't propose splits in their contents.
+   A line-based lexer reads each completed line once, and proposes a split point at the end of a line that closes a code
+   fence, think tag, tool call (its result) or image. It tracks whether it's in a code fence, think tag or tool call, so
+   it doesn't propose splits in their contents. There's no split before a tool call: the text before it is written with
+   the pending tool call (see writePendingToolCallAsStatic in SendChat.wl), and a separate static part before it wasn't
+   shown in the sidebar while the tool call streamed in the first chat after the front end started.
 
    The formatter decides whether a proposal is used: the uncommitted text is split once with the rules of
    $textDataFormatRules (see $streamSplitSpanRules), and the split point must not cut one of the formatted parts. The
@@ -26,7 +28,10 @@ Needs[ "Wolfram`Chatbook`Common`" ];
    Known exceptions, which seem unlikely in practice: a part that only matches once text after the split point arrives
    and starts before it (e.g. a multi-line \(...\), ``...`` or image whose closer comes later), and text whose markdown
    escapes or HTML entities change its parts (the split rules see the text before they're replaced). A /retry after a
-   tool call that was already written doesn't discard it. *)
+   tool call that was already written doesn't discard it. A table or block quote that continues after a split point
+   rejects the proposal, and since each proposal splits all of the uncommitted text again, many code fences in a block
+   quote get slow (the double backtick rule backtracks over unpaired backticks); closing fences in block quotes don't
+   propose splits for that reason. *)
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
@@ -41,9 +46,8 @@ streamingSplit[ content_String, state0_ ] := Module[ { state, split },
     state = scanLines[ content, validSplitState[ content, state0 ] ];
     split = state[ "Split" ];
     Which[
-        (* Nothing to propose, or no text after the split point yet. A code fence line can still open a code block,
-           which needs text after it: *)
-        ! IntegerQ @ split || StringFreeQ[ StringDrop[ content, Min[ split - 1, StringLength @ content ] ], Except[ WhitespaceCharacter ] ],
+        (* Nothing to propose, or not enough text after the split point yet (see splitReadyQ): *)
+        ! IntegerQ @ split || ! splitReadyQ @ StringTake[ content, { Min[ split, StringLength @ content + 1 ], -1 } ],
             { None, content, state },
         split > 1 && streamSplitPointQ[ content, split ],
             { StringTake[ content, split - 1 ], StringDrop[ content, split - 1 ], None },
@@ -56,6 +60,17 @@ streamingSplit // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
+(*splitReadyQ*)
+
+(* Whether there's enough text after a split point to decide it, which is final: the next line has a visible character
+   and either ends or has 7 more characters, which covers the markers that make a line a block (e.g. "* ", "###### ",
+   "```wl"). Until then, the text after the split point could still become a part that starts with its newline: *)
+splitReadyQ // beginDefinition;
+splitReadyQ[ rest_String ] := StringContainsQ[ rest, RegularExpression[ "\\S(?:[^\\n]*\\n|[^\\n]{7})" ] ];
+splitReadyQ // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
 (*validSplitState*)
 
 (* The state is used if the lines it has read ("Read") are unchanged: *)
@@ -65,7 +80,7 @@ validSplitState[ content_String, state: KeyValuePattern[ "Read" -> read_String ]
     state;
 
 validSplitState[ _, _ ] :=
-    <| "Read" -> "", "Line" -> 1, "Mode" -> "Text", "FenceLine" -> 1, "Split" -> None |>;
+    <| "Read" -> "", "Line" -> 1, "Mode" -> "Text", "Split" -> None |>;
 
 validSplitState // endDefinition;
 
@@ -80,10 +95,11 @@ scanLines[ content_String, state0_Association ] := Module[ { state = state0, sta
     Scan[
         Function[
             end,
-            state = scanLine[ state, StringTake[ content, { start, end - 1 } ], start, end + 1 ];
+            state = scanLine[ state, StringTake[ content, { start, end - 1 } ], end + 1 ];
             start = end + 1
         ],
-        start - 1 + StringPosition[ StringDrop[ content, start - 1 ], "\n" ][[ All, 1 ]]
+        (* A regular expression finds the newlines about twice as fast as a literal "\n": *)
+        start - 1 + StringPosition[ StringTake[ content, { start, -1 } ], RegularExpression[ "\n" ] ][[ All, 1 ]]
     ];
     If[ start === state0[ "Line" ], state, <| state, "Read" -> StringTake[ content, start - 1 ], "Line" -> start |> ]
 ];
@@ -94,51 +110,62 @@ scanLines // endDefinition;
 (* ::Subsubsection::Closed:: *)
 (*scanLine*)
 
-(* Updates the state for a completed line that starts at `start`. The next line starts at `next`. A split point after a
-   code fence, think tag or image is before the newline at the end of its line, so the text after it starts with the
-   newline, as it does in the whole response. A tool call takes the newline (see writePendingToolCallInPlace). The
+(* Updates the state for a completed line. The next line starts at `next`. A split point is before the newline at the end
+   of its line (see eolSplit), so the text after it starts with the newline, as it does in the whole response. The
    markers are matched without case, as $textDataFormatRules does, except for ENDRESULT (see $$toolCallEnd): *)
 scanLine // beginDefinition;
 
-scanLine[ state_, line_String, start_, next_ ] :=
-    scanLine[ state, state[ "Mode" ], line, start, next ];
+scanLine[ state_, line_String, next_ ] :=
+    scanLine[ state, state[ "Mode" ], line, next ];
 
-scanLine[ state_, "Text", line_, start_, next_ ] := Which[
+scanLine[ state_, "Text", line_, next_ ] := Which[
     toolCallLineQ @ line,
-        <| state, "Mode" -> "Tool", "Split" -> start |>,
+        <| state, "Mode" -> "Tool" |>,
     StringContainsQ[ line, "<think", IgnoreCase -> True ],
         If[ StringContainsQ[ line, "<think" ~~ ___ ~~ "</think", IgnoreCase -> True ],
-            <| state, "Split" -> next - 1 |>,
+            <| state, "Split" -> eolSplit[ line, next ] |>,
             <| state, "Mode" -> "Think" |>
         ],
     StringContainsQ[ line, "```" ],
-        <| state, "Mode" -> "Fence", "FenceLine" -> start |>,
+        <| state, "Mode" -> "Fence" |>,
     StringContainsQ[ line, "ENDRESULT" ],
-        <| state, "Split" -> next |>,
+        <| state, "Split" -> eolSplit[ line, next ] |>,
     (* A table or block quote can continue in the next lines: *)
     StringContainsQ[ line, "![" ~~ ___ ~~ "](" ~~ ___ ~~ ")" ] && ! StringStartsQ[ line, " "... ~~ ("|"|">") ],
-        <| state, "Split" -> next - 1 |>,
+        <| state, "Split" -> eolSplit[ line, next ] |>,
     True,
         state
 ];
 
-(* A tool call can be written in a code fence, which is part of the tool call: *)
-scanLine[ state_, "Fence", line_, _, next_ ] := Which[
+(* A tool call can be written in a code fence, which is part of the tool call. A closing fence in a block quote doesn't
+   propose a split, since the block quote can continue in the next line: *)
+scanLine[ state_, "Fence", line_, next_ ] := Which[
     toolCallLineQ @ line,
-        <| state, "Mode" -> "Tool", "Split" -> state[ "FenceLine" ] |>,
+        <| state, "Mode" -> "Tool" |>,
     StringContainsQ[ line, "```" ],
-        <| state, "Mode" -> "Text", "Split" -> next - 1 |>,
+        If[ StringStartsQ[ line, " "... ~~ ">" ],
+            <| state, "Mode" -> "Text" |>,
+            <| state, "Mode" -> "Text", "Split" -> eolSplit[ line, next ] |>
+        ],
     True,
         state
 ];
 
-scanLine[ state_, "Think", line_, _, next_ ] :=
-    If[ StringContainsQ[ line, "</think", IgnoreCase -> True ], <| state, "Mode" -> "Text", "Split" -> next - 1 |>, state ];
+scanLine[ state_, "Think", line_, next_ ] :=
+    If[ StringContainsQ[ line, "</think", IgnoreCase -> True ],
+        <| state, "Mode" -> "Text", "Split" -> eolSplit[ line, next ] |>,
+        state
+    ];
 
-scanLine[ state_, "Tool", line_, _, next_ ] :=
-    If[ StringContainsQ[ line, "ENDRESULT" ], <| state, "Mode" -> "Text", "Split" -> next |>, state ];
+scanLine[ state_, "Tool", line_, next_ ] :=
+    If[ StringContainsQ[ line, "ENDRESULT" ], <| state, "Mode" -> "Text", "Split" -> eolSplit[ line, next ] |>, state ];
 
 scanLine // endDefinition;
+
+(* The split point before the line break at the end of a line, which is "\r\n" with CRLF line endings: *)
+eolSplit // beginDefinition;
+eolSplit[ line_String, next_Integer ] := If[ StringEndsQ[ line, "\r" ], next - 2, next - 1 ];
+eolSplit // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
@@ -161,9 +188,10 @@ toolCallLineQ // endDefinition;
 (* ::Subsection::Closed:: *)
 (*streamSplitPointQ*)
 
-(* Whether the text can be split before position `p` without cutting a formatted part. A part may start with the
-   newlines before it (bullets, headings and tables take them). A table or block quote just before the split point
-   could still continue in the next line: *)
+(* Whether the text can be split before position `p` without cutting a formatted part. A text part must start at `p`,
+   since the ends of a text part change how it's formatted (e.g. "\n\n" at either end becomes "\n"). A block part may
+   start with the newlines before it (bullets, headings and tables take them). A table or block quote just before the
+   split point could still continue in the next line: *)
 streamSplitPointQ // beginDefinition;
 
 streamSplitPointQ[ content_String, p_Integer ] := Catch @ Module[ { pos = 1, last = None, len },
@@ -174,9 +202,8 @@ streamSplitPointQ[ content_String, p_Integer ] := Catch @ Module[ { pos = 1, las
             If[ pos + len > p,
                 Throw @ And[
                     Or[
-                        StringQ @ part,
                         pos === p,
-                        StringMatchQ[ StringTake[ partText @ part, p - pos ], "\n".. ]
+                        ! StringQ @ part && StringMatchQ[ StringTake[ partText @ part, p - pos ], "\n".. ]
                     ],
                     ! openEndedBeforeQ[ content, last, p ]
                 ]

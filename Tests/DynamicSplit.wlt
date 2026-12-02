@@ -165,19 +165,23 @@ VerificationTest[
 (* ::Section::Closed:: *)
 (*streamingSplit*)
 
-(* A split point waits for visible text after it. It's at the end of the line of a finished block, so the rest starts
-   with the newline, as in the whole response, and at the start of the line of a tool call: *)
+(* A split point waits for enough text after it (a whole line, or 7 characters of it), since the next line can start a
+   block that takes the newline. It's at the end of the line of a finished block or tool call result, so the rest starts
+   with the newline, as in the whole response. There's no split before a tool call, since the text before it is written
+   with the pending tool call: *)
 VerificationTest[
     Most @ Wolfram`Chatbook`Common`streamingSplit[ #, None ] & /@ {
         "Some text",
         "Some text (more)\n```wl\n1+1",
         "Some text (more)\n```wl\n1+1\n```",
         "Some text (more)\n```wl\n1+1\n```\n\n",
-        "Some text (more)\n```wl\n1+1\n```\nMore",
-        "```wl\n1+1\n```\nMore",
-        "See ![plot](attachment://content-abcde)\nMore",
+        "Some text (more)\n```wl\n1+1\n```\nMore text",
+        "```wl\n1+1\n```\nMore text",
+        "See ![plot](attachment://content-abcde)\nMore text",
         "Text\nTOOLCALL: web_search\n{\"query\": \"x\"",
-        "Text\nTOOLCALL: web_search\n{\"query\": \"x\"}\nENDTOOLCALL\nRESULT\nok\nENDRESULT(ab)\nMore",
+        "Text\nTOOLCALL: web_search\n{\"query\": \"x\"}\nENDTOOLCALL\nRESULT\nok\nENDRESULT(ab)\nMore text",
+        "```wl\n1+1\n```\n* a",
+        "```wl\r\n1+1\r\n```\r\nMore text",
         ""
     },
     {
@@ -185,11 +189,13 @@ VerificationTest[
         { None, "Some text (more)\n```wl\n1+1" },
         { None, "Some text (more)\n```wl\n1+1\n```" },
         { None, "Some text (more)\n```wl\n1+1\n```\n\n" },
-        { "Some text (more)\n```wl\n1+1\n```", "\nMore" },
-        { "```wl\n1+1\n```", "\nMore" },
-        { "See ![plot](attachment://content-abcde)", "\nMore" },
-        { "Text\n", "TOOLCALL: web_search\n{\"query\": \"x\"" },
-        { "Text\nTOOLCALL: web_search\n{\"query\": \"x\"}\nENDTOOLCALL\nRESULT\nok\nENDRESULT(ab)\n", "More" },
+        { "Some text (more)\n```wl\n1+1\n```", "\nMore text" },
+        { "```wl\n1+1\n```", "\nMore text" },
+        { "See ![plot](attachment://content-abcde)", "\nMore text" },
+        { None, "Text\nTOOLCALL: web_search\n{\"query\": \"x\"" },
+        { "Text\nTOOLCALL: web_search\n{\"query\": \"x\"}\nENDTOOLCALL\nRESULT\nok\nENDRESULT(ab)", "\nMore text" },
+        { None, "```wl\n1+1\n```\n* a" },
+        { "```wl\r\n1+1\r\n```", "\r\nMore text" },
         { None, "" }
     },
     SameTest -> MatchQ,
@@ -214,13 +220,13 @@ VerificationTest[
 VerificationTest[
     Most @ Wolfram`Chatbook`Common`streamingSplit[ #, None ] & /@ {
         "<think>\nLet me compute:\n```wl\n1+1\n```\nThat gives 2.\n</think>\nThe answer",
-        "<think type='summary' id='abc123'>\n**Planning**\n</think>\nHere",
-        "The opener:\n```xml\n<think>\n```\nDone"
+        "<think type='summary' id='abc123'>\n**Planning**\n</think>\nHere it is",
+        "The opener:\n```xml\n<think>\n```\nDone.\n"
     },
     {
         { "<think>\nLet me compute:\n```wl\n1+1\n```\nThat gives 2.\n</think>", "\nThe answer" },
-        { "<think type='summary' id='abc123'>\n**Planning**\n</think>", "\nHere" },
-        { "The opener:\n```xml\n<think>\n```", "\nDone" }
+        { "<think type='summary' id='abc123'>\n**Planning**\n</think>", "\nHere it is" },
+        { "The opener:\n```xml\n<think>\n```", "\nDone.\n" }
     },
     SameTest -> MatchQ,
     TestID   -> "StreamingSplit-ThinkTags"

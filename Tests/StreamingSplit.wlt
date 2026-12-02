@@ -56,42 +56,46 @@ VerificationTest[
                 Wolfram`Chatbook`SendChat`Private`writeDynamicChunkAsStatic = Function[ AppendTo[ static, #1 ] ],
                 Wolfram`Chatbook`SendChat`Private`openChatCell              = Function[ Null ]
             },
-            Scan[ Wolfram`Chatbook`SendChat`Private`writeChunk0[ Dynamic @ container, None, #, # ] &, chunks ]
+            Scan[
+                Function[
+                    Wolfram`Chatbook`SendChat`Private`writeChunk0[ Dynamic @ container, None, #, # ];
+                    (* Only the first part is written without the whitespace before it (see appendStringContent): *)
+                    If[ static =!= { }, container[ "StaticWritten" ] = True ]
+                ],
+                chunks
+            ]
         ];
         <| "Static" -> static, "Dynamic" -> container[ "DynamicContent" ], "Full" -> container[ "FullContent" ] |>
     ];
 
-    ssParts[ text_String ] := StringSplit[
-        text,
-        Wolfram`Chatbook`Formatting`Private`$textDataFormatRules,
-        IgnoreCase -> True
+    (* Formats a part of the response as writeStaticChunkInPlace and finishChatOutputInPlace do. The link with a
+       relative URL in the Images corpus ("[nested](link)") gives a URLParse message, also in the whole response: *)
+    ssFormat[ text_String, trim_ ] := Block[
+        {
+            Wolfram`Chatbook`Common`$cloudNotebooks = False,
+            Wolfram`Chatbook`SendChat`Private`$settings = $ssSettings
+        },
+        Quiet[ Wolfram`Chatbook`SendChat`Private`formatStaticChunk[ $ssSettings, text, trim ], URLParse::invuri ]
     ];
 
-    (* Joins adjacent strings, trims them, and drops the empty ones. Whitespace at the ends of a text part can move
-       across a split point (bullets, headings, tables, simple tool calls and /retry take the newlines before them),
-       and each cell trims it: *)
-    ssNormalize[ parts_List ] := DeleteCases[
-        Flatten @ Replace[
-            Split[ parts, StringQ[ #1 ] && StringQ[ #2 ] & ],
-            {
-                s: { __String } :> StringTrim @ StringJoin @ s,
-                { Wolfram`Chatbook`Formatting`Private`tableCell[ t_String ] } :>
-                    Wolfram`Chatbook`Formatting`Private`tableCell @ StringTrim @ t,
-                (* A simple tool call takes the whitespace before it: *)
-                { Wolfram`Chatbook`Formatting`Private`inlineToolCallCell[ t_String ] } :>
-                    Wolfram`Chatbook`Formatting`Private`inlineToolCallCell @ StringTrim @ t
-            },
-            { 1 }
-        ],
-        ""
+    (* The static parts that change the formatted response, as { static parts so far, expected, actual }. This is the
+       exact check that finishChatOutputInPlace makes before it finishes the cell in place instead of rewriting it: *)
+    ssInconsistent[ result_Association ] := Module[ { static, whole, split },
+        static = result[ "Static" ];
+        whole  = ssFormat[ StringTrim @ result[ "Full" ], True ];
+        split  = Join[
+            Flatten @ MapIndexed[ ssFormat[ #1, If[ First @ #2 === 1, Left, False ] ] &, static ],
+            ssFormat[ result[ "Dynamic" ], If[ static === { }, True, Right ] ]
+        ];
+        If[ Wolfram`Chatbook`SendChat`Private`sameInPlaceItemsQ[ split, whole ], { }, { static, whole, split } ]
     ];
 
-    (* The static parts that change the formatted response, as { static parts so far, expected, actual }: *)
-    ssInconsistent[ result_Association ] := Module[ { whole, split },
-        whole = ssNormalize @ ssParts @ result[ "Full" ];
-        split = ssNormalize @ Flatten @ Append[ ssParts /@ result[ "Static" ], ssParts @ result[ "Dynamic" ] ];
-        If[ split === whole, { }, { result[ "Static" ], whole, split } ]
-    ];
+    $ssSettings = <|
+        "AutoFormat"            -> True,
+        "StreamingOutputMethod" -> Automatic,
+        "ToolMethod"            -> Automatic,
+        "ProcessingFunctions"   -> <| |>
+    |>;
 
     (* Makes "wl", "wa" and "create_nb" valid tool names for simple tool calls: *)
     ssWithToolNames // Attributes = { HoldFirst };
@@ -125,7 +129,7 @@ VerificationTest[
             "I'll create the notebook.\n\nTOOLCALL: create_notebook\n{\n\"content\": \"# Plots\n\n",
             "```wl\nPlot[Sin[x], {x, 0, 10}]\n```\n\n![a plot](attachment://content-ab12c)\n\n```wl\n1 + 1\n```\"\n}\n",
             "ENDARGUMENTS\nENDTOOLCALL\nRESULT\nCreated.\nENDRESULT(9f8e7d)\n\nThe notebook is ready:\n\n",
-            "```wl\nNotebookOpen[nb]\n```\n\nDone."
+            "```wl\nNotebookOpen[nb]\n```\n\nThe notebook is open."
         ],
         "SimpleToolCallArguments" -> StringJoin[
             "Here it is:\n\n/create_nb\n# Plots\n\n```wl\nPlot[x, {x, 0, 1}]\n```\n\n![plot](attachment://content-x1y2z)\n",
@@ -151,6 +155,21 @@ VerificationTest[
             "| a | ![b](attachment://content-bbbbb) |\n|---|---|\n| 1 | 2 |\n\n",
             "> quoted ![c](attachment://content-ccccc)\n\n",
             "* a bullet with ```wl code\nnot a block\n```wl\nx\n```\nDone."
+        ],
+        (* Text after an image, a closing fence or a think tag on the same line, followed by a blank line: *)
+        "TextAfterBlocks" -> StringJoin[
+            "Here is the plot ![Plot of Sin](attachment://content-61m1i) of the function.\n\nThe curve is periodic.\n\n",
+            "```wl\nx = 1\n``` and that is it.\n\nNext we look at y.\n\n",
+            "<think>\nhmm\n</think>The answer is 42.\n\nThat is all."
+        ],
+        "CRLF" -> StringJoin[
+            "Here is some code:\r\n\r\n```wl\r\nPlot[x, {x, 0, 1}]\r\n```\r\n\r\nAnd an image:\r\n\r\n",
+            "![plot](attachment://content-abcde)\r\n\r\n<think>\r\nhmm\r\n</think>\r\nThe end of the text."
+        ],
+        (* A result appended to the dynamic content (e.g. after a tool call with invalid arguments): *)
+        "TextAfterResult" -> StringJoin[
+            "Let me check.\n\nTOOLCALL: web_search\n{\"query\": x}\nENDARGUMENTS\nENDTOOLCALL\nRESULT\nInvalid.\n",
+            "ENDRESULT(a1b2c3)\n\nThat did not work, so here is the answer.\n\nDone with it."
         ],
         "Prose" -> StringRiffle[
             Table[

@@ -308,46 +308,41 @@ makeToolCallBoxLabel // endDefinition;
 (* A tool call whose arguments are still streaming, in the streaming display. It's closed by default, and opening it shows
    the end of the tool call string as it streams in. The open state is `open`, a variable of the display's DynamicModule
    (see withStreamingToolCallState in SendChat.wl), so it's kept when the display is refreshed. It's toggled in the front
-   end only, since the content is only updated by the display. *)
+   end only, and the display, which tracks it, shows the other view. *)
 streamingToolCallView // beginDefinition;
 
 streamingToolCallView[ as_Association, name_String, Hold[ open_Symbol ] ] := (
     $streamingToolCallShown = True;
     With[
         {
-            label = makeToolCallBoxLabel0[ as, name, toolCallIcon[ as, $fakeOpenerColor ] ],
-            (* The closed view is refreshed without the content, which is shown at the next refresh once it's opened: *)
-            content = If[ TrueQ @ open,
-                          streamingToolCallRawView @ streamingToolCallRawText @ Lookup[ as, "ToolCall", "" ],
-                          activeToolProgressIndicator[ ]
-                      ]
+            label = makeToolCallBoxLabel0[ as, name, toolCallIcon[ as, $fakeOpenerColor ] ]
         },
+        (* Only the current view is built: `open` is tracked by the display, which is refreshed when it's toggled: *)
         Style[
-            PaneSelector[
-                {
-                    False -> Grid[
-                        { { clickableOpenerRow[ Dynamic @ open, label, Right ] } },
-                        Alignment        -> { Left, Baseline },
-                        BaselinePosition -> { 1, 1 },
-                        BaseStyle        -> { ShowStringCharacters -> False }
-                    ],
-                    True -> Grid[
+            If[ TrueQ @ open,
+                Grid[
+                    {
+                        { clickableOpenerRow[ Dynamic @ open, label, Down ], SpanFromLeft },
                         {
-                            { clickableOpenerRow[ Dynamic @ open, label, Down ], SpanFromLeft },
-                            { streamingToolCallDivider @ open, content }
-                        },
-                        Alignment        -> { Left, Baseline },
-                        BaselinePosition -> { 1, 1 },
-                        BaseStyle        -> { ShowStringCharacters -> False },
-                        Spacings         -> { 0.6, 0.5 }
-                    ]
-                },
-                Dynamic[ open, Evaluator -> None ],
-                BaselinePosition -> Baseline,
-                DefaultBaseStyle -> "OpenerView",
-                ImageMargins     -> 0,
-                ImageSize        -> Automatic
+                            streamingToolCallDivider @ open,
+                            streamingToolCallRawView @ streamingToolCallRawText @ Lookup[ as, "ToolCall", "" ]
+                        }
+                    },
+                    (* With baseline alignment, the raw view's baseline (its cell's, inside a pane aligned to the
+                       bottom) put an empty band above it in the sidebar and the assistant window: *)
+                    Alignment        -> { Left, { Baseline, Top } },
+                    BaselinePosition -> { 1, 1 },
+                    BaseStyle        -> { ShowStringCharacters -> False },
+                    Spacings         -> { 0.6, 0.5 }
+                ],
+                Grid[
+                    { { clickableOpenerRow[ Dynamic @ open, label, Right ] } },
+                    Alignment        -> { Left, Baseline },
+                    BaselinePosition -> { 1, 1 },
+                    BaseStyle        -> { ShowStringCharacters -> False }
+                ]
             ],
+            "OpenerView",
             Deployed     -> False,
             StripOnInput -> False
         ]

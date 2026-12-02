@@ -315,7 +315,7 @@ VerificationTest[
             styles[ cell_Cell ] := Cases[ cell, Cell[ _, s: "InlineToolCall"|"ChatCodeBlock", ___ ] :> s, Infinity ];
             toolCall[ "sw0001" ];
             toolCall[ "sw0002" ];
-            stream[ "Here is the code:\n\n```wl\n1 + 1\n```\n\nDone." ];
+            stream[ "Here is the code:\n\n```wl\n1 + 1\n```\n\nDone with it." ];
             Replace[
                 Internal`BagPart[ $staticWrites, All ],
                 { RowBox[ { cell_Cell, "\n" } ] :> { styles @ cell, True }, cell_Cell :> { styles @ cell, False } },

@@ -185,7 +185,17 @@ ResetPerResponseState[ ] := (
 
 SetAttributes[ WithFormatterEnvironment, HoldRest ];
 WithFormatterEnvironment[ name_String, eval_ ] :=
-    Block[ { Wolfram`Chatbook`$ChatHandlerData = baseHandlerData @ name }, ResetPerResponseState[ ]; eval ];
+    With[ { data = baseHandlerData @ name },
+        (* writeChunk0 reads the chat settings from $settings, as it does in a real chat (see sendChat): *)
+        Block[
+            {
+                Wolfram`Chatbook`$ChatHandlerData = data,
+                Wolfram`Chatbook`SendChat`Private`$settings = data[ "ChatNotebookSettings" ]
+            },
+            ResetPerResponseState[ ];
+            eval
+        ]
+    ];
 
 FormatFinished[ text_String ] :=
     Wolfram`Chatbook`FormatChatOutput[ text, <| "Status" -> "Finished" |> ];

@@ -2118,8 +2118,8 @@ VerificationTest[
         {
             container[ "DynamicContent" ] === container[ "FullContent" ],
             StringEndsQ[
-                First @ Wolfram`Chatbook`Common`streamingSplit[ container[ "DynamicContent" ] <> "Done.", None ],
-                "ENDRESULT(abc123xyz)\n"
+                First @ Wolfram`Chatbook`Common`streamingSplit[ container[ "DynamicContent" ] <> "Done now.", None ],
+                "ENDRESULT(abc123xyz)"
             ]
         }
     ],

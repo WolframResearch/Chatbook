@@ -96,7 +96,7 @@ VerificationTest[
             "Here is some code:\n\n```wl\nPlot[x, {x, 0, 1}]\n```\n\nAnd more **bold** text.\n\n",
             "![img](https://example.com/a.png)\n\nThe end."
         ],
-        "Intro.\n\n```wl\n1 + 1\n```\n\n```python\nprint(1)\n```\nDone.",
+        "Intro.\n\n```wl\n1 + 1\n```\n\n```python\nprint(1)\n```\nDone with both.",
         "Plain text with *italic* and no blocks.",
         "Text before code\n```wl\nx\n```",
         "```wl\nx\n```\nText after code"
@@ -270,8 +270,9 @@ VerificationTest[
             Cases[ tail, DynamicBox[ _, opts___ ] :> Lookup[ { opts }, UpdateInterval ], Infinity ],
             Cases[
                 tail,
-                DynamicBox[ _, ___, TrackedSymbols :> { t_Symbol, _Symbol }, ___ ] :>
-                    HoldComplete @ t === container[ "DynamicTrigger" ],
+                DynamicBox[ _, ___, TrackedSymbols :> { t_Symbol, o_Symbol }, ___ ] :>
+                    HoldComplete @ t === container[ "DynamicTrigger" ] &&
+                        StringStartsQ[ SymbolName @ Unevaluated @ o, "toolCallOpen" ],
                 Infinity
             ]
         }
