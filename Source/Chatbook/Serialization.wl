@@ -1411,6 +1411,18 @@ boxToString[ a_String ] /;
             ] /; FreeQ[ res, s_String /; StringContainsQ[ s, ("\\!"|"\!") ] ]
         ];
 
+(* A string token shown without its quotes, such as a plain-text entry of a formatted table or a heading, is written
+   as the text it shows. niceWhitespace runs first, so in output cells an escaped backslash before "n" or "t" stays a
+   backslash. Where markdown is escaped (text cells, link labels), the generic rule below keeps the token's "\\", which
+   is also the markdown escape of a backslash. (Text that isn't a token but starts and ends with a quote is read like
+   one too. This hasn't been seen in practice.) *)
+boxToString[ a_String ] /;
+    ! TrueQ @ $showStringCharacters && ! TrueQ @ $escapeMarkdown && StringMatchQ[ a, "\"" ~~ ___ ~~ "\"" ] :=
+    ToString[
+        StringReplace[ StringTake[ niceWhitespace @ a, { 2, -2 } ], { "\\\\" -> "\\", "\\\"" -> "\"" } ],
+        CharacterEncoding -> $cellCharacterEncoding
+    ];
+
 (* Other strings *)
 boxToString[ a_String ] :=
     niceWhitespace @ ToString[
