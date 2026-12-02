@@ -573,10 +573,12 @@ VerificationTest[
         csExactBody @ Cell[ BoxData @ RowBox @ { "a", "=", RowBox @ { "f", "[", RowBox @ { "1", ",", "2" }, "]" } }, "Code" ],
         csExactBody @ Cell[ BoxData @ RowBox @ { "a", "=", RowBox @ { "f", "[", RowBox @ { "1", ",", "2" }, "]" } }, "Input" ],
         csExactBody @ Cell[ BoxData @ RowBox @ { "a", " ", "=", " ", RowBox @ { "f", "[", RowBox @ { "1", ",", "2" }, "]" } }, "Input" ],
+        csExactBody @ Cell[ BoxData @ RowBox @ { "a", "=", RowBox @ { "f", "[", RowBox @ { "1", ",", " ", "2" }, "]" } }, "Input" ],
+        csExactBody @ Cell[ BoxData @ RowBox @ { "a", " ", "=", RowBox @ { "f", "[", RowBox @ { "1", ",", "2" }, "]" } }, "Input" ],
         csExactBody @ Cell[ BoxData @ RowBox @ { RowBox @ { "(*", " ", "a", " ", "=", " ", "b", " ", "*)" }, RowBox @ { "x", "=", "1" } }, "Input" ],
         csExactBody @ Cell[ BoxData @ RowBox @ { "a", "-", RowBox @ { "-", "b" }, "+", RowBox @ { "x", "y" } }, "Code" ]
     },
-    { "a=f[1,2]", "a = f[1, 2]", "a = f[1,2]", "(* a = b *)x = 1", "a- -b+x y" },
+    { "a=f[1,2]", "a = f[1, 2]", "a = f[1,2]", "a=f[1, 2]", "a =f[1,2]", "(* a = b *)x = 1", "a- -b+x y" },
     SameTest -> MatchQ,
     TestID   -> "Code-OwnSpacing"
 ]

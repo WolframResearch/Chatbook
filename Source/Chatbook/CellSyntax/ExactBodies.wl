@@ -244,14 +244,18 @@ ownSpacingQ // beginDefinition;
 ownSpacingQ[ cell: Cell[ BoxData[ boxes_, ___ ], ___ ] ] :=
     MemberQ[ cell, "Code" ] || Block[ { $cellOriginals = None }, ownSpacingQ @ Flatten @ { codePieces @ boxes } ];
 
-ownSpacingQ[ pieces_List ] := Or[
-    MatchQ[ pieces, { ___, codeComma | _codeOperator, codeToken[ space_ ], ___ } /; StringMatchQ[ space, " ".. ] ],
-    MatchQ[ pieces, { ___, codeToken[ space_ ], _codeOperator, ___ } /; StringMatchQ[ space, " ".. ] ]
+(* The pairs of adjacent pieces are matched one by one: a pattern {___, a, b, ___} with a condition would take time
+   quadratic in the number of pieces. *)
+ownSpacingQ[ pieces_List ] := MemberQ[
+    Partition[ pieces, 2, 1 ],
+    { codeComma | _codeOperator, $$spaceToken } | { $$spaceToken, _codeOperator }
 ];
 
 ownSpacingQ[ _ ] := False;
 
 ownSpacingQ // endDefinition;
+
+$$spaceToken = codeToken[ space_String /; StringMatchQ[ space, " ".. ] ];
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
