@@ -1805,7 +1805,7 @@ toSandboxSegments[ code_String ] := Enclose[
     Module[ { string, tree, segments },
         $lastSandboxString = code;
         { string, tree } = ConfirmMatch[ repairSandboxCode @ preprocessSandboxString @ code, { _String, _ }, "Repair" ];
-        sandboxStringNormalize[ code ] = string;
+        addToCache[ $normalizedSandboxStringCache, $maxNormalizedSandboxStringCacheSize, code, string ];
         segments = ConfirmMatch[ makeSandboxSegments[ string, tree ], { __Association }, "Segments" ];
         $lastSandboxExpression = <| "Segments" -> segments, "Definitions" -> codeSymbolNames @ tree |>
     ],
@@ -2255,7 +2255,7 @@ $$emptyListString = WhitespaceCharacter... ~~ "{" ~~ WhitespaceCharacter... ~~ "
 
 preprocessSandboxString // beginDefinition;
 
-preprocessSandboxString[ s_String ] := sandboxStringNormalize[ s ] = StringReplace[
+preprocessSandboxString[ s_String ] := StringReplace[
     autoCorrect @ s,
     {
         "\[FreeformPrompt]\"" ~~ query: Except[ "\"" ].. ~~ "\"" :>
@@ -2550,9 +2550,13 @@ semanticInterpretation // endDefinition;
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsubsection::Closed:: *)
 (*sandboxStringNormalize*)
+(* The tool call shows the code that toSandboxSegments evaluated (preprocessed and repaired) for the code given: *)
 sandboxStringNormalize // beginDefinition;
-sandboxStringNormalize[ s_String ] := s;
+sandboxStringNormalize[ s_String ] := Lookup[ $normalizedSandboxStringCache, s, s ];
 sandboxStringNormalize // endDefinition;
+
+$normalizedSandboxStringCache        = <| |>;
+$maxNormalizedSandboxStringCacheSize = 500;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
@@ -4437,10 +4441,25 @@ simpleFormattingQ // Attributes = { HoldAllComplete };
 
 simpleFormattingQ[ _String ] := True;
 
-simpleFormattingQ[ e_ ] := simpleFormattingQ[ HoldPattern @ Verbatim[ e ] ] =
-    simpleFormattingQ0[ Unevaluated @ Quiet @ MakeBoxes @ e /. markdownExpression[ str_String ] :> str ];
+(* The cache is keyed by a hash, so that it doesn't keep evaluation results alive: *)
+simpleFormattingQ[ e_ ] :=
+    With[ { h = Hash @ Unevaluated @ e },
+        Lookup[
+            $simpleFormattingCache,
+            h,
+            addToCache[
+                $simpleFormattingCache,
+                $maxSimpleFormattingCacheSize,
+                h,
+                simpleFormattingQ0[ Unevaluated @ Quiet @ MakeBoxes @ e /. markdownExpression[ str_String ] :> str ]
+            ]
+        ]
+    ];
 
 simpleFormattingQ // endDefinition;
+
+$simpleFormattingCache        = <| |>;
+$maxSimpleFormattingCacheSize = 500;
 
 simpleFormattingQ0 // beginDefinition;
 simpleFormattingQ0[ _String ] := True;

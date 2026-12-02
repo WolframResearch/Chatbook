@@ -710,9 +710,17 @@ compressRasterBoxes // endDefinition;
 (* ::Subsection::Closed:: *)
 (*openerView*)
 (* Effectively equivalent to OpenerView, except strips out the unnecessary interpretation information, and compresses
-   the hidden part if it's very large.
+   the hidden part if it's very large. The cache is keyed by a hash, so that its keys don't keep the uncompressed
+   content alive. Its values still hold the label, which for a tool call holds the whole tool call and its result, so
+   the cache is kept small.
 *)
-openerView[ args___ ] := Verbatim[ openerView[ args ] ] = openerView0[ args ];
+openerView[ args___ ] :=
+    With[ { h = Hash @ { args } },
+        Lookup[ $openerViewCache, h, addToCache[ $openerViewCache, $maxOpenerViewCacheSize, h, openerView0[ args ] ] ]
+    ];
+
+$openerViewCache        = <| |>;
+$maxOpenerViewCacheSize = 50;
 
 openerView0 // beginDefinition;
 openerView0[ { label_, content_ }, initialState_, rest___ ] := openerView0[ { label, content, "Tool" }, initialState, rest ];
