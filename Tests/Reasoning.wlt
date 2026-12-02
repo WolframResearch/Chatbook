@@ -377,7 +377,8 @@ VerificationTest[
     {
         True,
         "I should use the wolfram_language_evaluator tool.",
-        "\"I should use the wolfram_language_evaluator tool.\""
+        (* The preview is cut to 35 characters: *)
+        "\"I should use the wolfram_language_e\[Ellipsis]\""
     },
     SameTest -> MatchQ,
     TestID   -> "Format-Summary-Tool-Name"

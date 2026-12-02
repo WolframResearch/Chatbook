@@ -66,8 +66,11 @@ formatThoughts // endDefinition;
 (* The first line of the thoughts as plain text, which is shown while the thoughts are collapsed. Reasoning summaries
    usually start with a bold heading (e.g. "**Planning the answer**"), so heading and bold markers are removed, and
    markdown escapes are replaced with the escaped characters, as in the formatted thoughts (see $$bold and
-   $mdEscapedCharacters). Other inline formatting is left as it is. *)
-$thoughtsPreviewLength = 100;
+   $mdEscapedCharacters). Other inline formatting is left as it is.
+   The preview is cut to a fixed number of characters, so that the row, and the progress indicator after it while
+   streaming, fits in the sidebar and the assistant window at their default width of 360 pt (checked in a front end with
+   prose and capitalized headings; text in capitals is wider). The row is opened to see more. *)
+$thoughtsPreviewLength = 35;
 
 thoughtsPreview // beginDefinition;
 

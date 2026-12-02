@@ -1045,31 +1045,31 @@ VerificationTest[
         "Use `Prime[5]` and *this*",
         "a \\* b \\_c\\_ \\$5",
         "\\# not a heading, \\*\\*not bold\\*\\*",
-        "Step #2: see [docs](https://example.com)",
+        "Step #2: see [docs](https://a.com)",
         "#1 priority"
     },
     {
         "Use `Prime[5]` and *this*",
         "a * b _c_ $5",
         "# not a heading, **not bold**",
-        "Step #2: see [docs](https://example.com)",
+        "Step #2: see [docs](https://a.com)",
         "#1 priority"
     },
     SameTest -> MatchQ,
     TestID   -> "Thinking-Preview-Other-Markdown-Kept"
 ]
 
-(* Lines longer than 100 characters are cut to 100 characters, trimmed, and followed by an ellipsis: *)
+(* Lines longer than 35 characters are cut to 35 characters, trimmed, and followed by an ellipsis: *)
 VerificationTest[
     Wolfram`Chatbook`Formatting`Private`thoughtsPreview /@ {
-        StringRepeat[ "x", 100 ],
-        StringRepeat[ "x", 101 ] <> "\nnext",
+        StringRepeat[ "x", 35 ],
+        StringRepeat[ "x", 36 ] <> "\nnext",
         StringRepeat[ "word ", 30 ]
     },
     {
-        StringRepeat[ "x", 100 ],
-        StringRepeat[ "x", 100 ] <> "\[Ellipsis]",
-        StringTrim @ StringRepeat[ "word ", 20 ] <> "\[Ellipsis]"
+        StringRepeat[ "x", 35 ],
+        StringRepeat[ "x", 35 ] <> "\[Ellipsis]",
+        StringTrim @ StringRepeat[ "word ", 7 ] <> "\[Ellipsis]"
     },
     SameTest -> MatchQ,
     TestID   -> "Thinking-Preview-Truncated"
