@@ -500,6 +500,12 @@ editArgument // endDefinition;
                                                               ExpressionUUIDs of the source's.
      notebookFrontEnd[ "Excluded", nb ]                       whether the notebook's own settings exclude it from chats
                                                               (a snapshot of a file has the settings of the file)
+     notebookFrontEnd[ "Open", nb ]                           whether its window is still open. The front end resolves
+                                                              the NotebookObject of a closed notebook by the
+                                                              ExpressionUUID that its file has, which copies of the file
+                                                              share, so the other methods may act on an open copy. The
+                                                              window is the second element of nb: Save As changes the
+                                                              first and keeps the window.
      notebookFrontEnd[ "Cells", nb ]                          its cells in order: { CellObject[ uuid, ... ], ... }
      notebookFrontEnd[ "Cells", nb, style ]                   those of them that have the style
      notebookFrontEnd[ "Read", nb, { cell, ... } ]            their Cell expressions
@@ -536,6 +542,10 @@ notebookFrontEnd[ "Snapshot", source_ ] :=
 
 notebookFrontEnd[ "Excluded", nb_NotebookObject ] :=
     chatExcludedQ @ Quiet @ AbsoluteCurrentValue[ nb, { TaggingRules, "ChatNotebookSettings" } ];
+
+notebookFrontEnd[ "Open", NotebookObject[ _String, window_String, ___ ] ] :=
+    MemberQ[ Notebooks[ ], NotebookObject[ _, window, ___ ] ];
+notebookFrontEnd[ "Open", nb_NotebookObject ] := MemberQ[ Notebooks[ ], nb ];
 
 notebookFrontEnd[ "Cells", nb_NotebookObject ] := Quiet @ Cells @ nb;
 notebookFrontEnd[ "Cells", nb_NotebookObject, style_ ] := Quiet @ Cells[ nb, CellStyle -> style ];
@@ -2603,7 +2613,9 @@ showChatEdits // endDefinition;
    a new notebook is shown as it is), then closes the snapshot (the front end deletes its file). The comparison applies
    the edits to the notebook, and the cells that then show a change are what the user accepts or rejects.
    - A notebook that the user closed, or excluded from chats, since the snapshot was made is not shown: the snapshot
-     is closed, and its edits are discarded. (The comparison of a closed notebook would fail at every later turn.)
+     is closed, and its edits are discarded. (The comparison of a closed notebook would fail at every later turn, or
+     be shown in an open copy of its file, see notebookFrontEnd "Open" (GH#1968). So a notebook that was closed and
+     opened again, or reverted, is not shown the edits either: it has another window.)
    - So is a source file that is no longer found (deleted, moved or renamed), and a message says so. Known edge case:
      a file on a share that can't be reached at the end of the turn is taken for gone, and its edits are discarded.
    - If the comparison can't be shown otherwise, a message says so, and the snapshot stays open. Known edge case: later
@@ -2617,7 +2629,7 @@ showEdits[ handle_String ] := Module[ { record, source, result },
     If[ Replace[
             source,
             {
-                nb_NotebookObject :> ! ListQ @ notebookFrontEnd[ "Cells", nb ] || TrueQ @ notebookFrontEnd[ "Excluded", nb ],
+                nb_NotebookObject :> ! TrueQ @ notebookFrontEnd[ "Open", nb ] || TrueQ @ notebookFrontEnd[ "Excluded", nb ],
                 file_String :> excludedFileQ @ file,
                 _ -> False
             }
