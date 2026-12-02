@@ -867,6 +867,7 @@ codeContent // beginDefinition;
    all kept (a Code cell and code with spacing of its own, as it is read). *)
 codeContent[ body_String, old_, styles_List ] :=
     Module[ { parts, pieces, tokens, oldBoxes, oldTokens, changes },
+        requireNoFence @ body;
         parts = StringSplit[ body, $codePieceRules ];
         Scan[ requireNoTag, Cases[ parts, _String ] ];
         (* The front end reads linear syntax in what it tokenizes, so it does not get any: *)
@@ -903,6 +904,25 @@ codeContent[ body_String, old_, styles_List ] :=
     ];
 
 codeContent // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*requireNoFence*)
+requireNoFence // beginDefinition;
+
+(* Models fence code out of habit, but a code body is the code alone. A body that starts with three backticks or ends
+   with a line of them is refused: that is never code, since a line at the start or the end of the body can't be
+   inside of a string or a comment that the body closes. The backticks of the message are a parameter, since the
+   template would read them as a slot. *)
+requireNoFence[ body_String ] :=
+    If[ StringMatchQ[ StringDelete[ body, $$selectionMarker ], $$fencedCode ],
+        refuse[ "`1` has its code in a Markdown code fence. Write the code without the `2` lines: the style of the cell \
+makes it code.", "```" ]
+    ];
+
+requireNoFence // endDefinition;
+
+$$fencedCode = (WhitespaceCharacter... ~~ "```" ~~ ___) | (___ ~~ "\n" ~~ WhitespaceCharacter... ~~ "```" ~~ "`"... ~~ WhitespaceCharacter...);
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
