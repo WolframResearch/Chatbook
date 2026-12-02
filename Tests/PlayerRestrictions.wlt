@@ -22,22 +22,34 @@ VerificationTest[
 (* ::Section::Closed:: *)
 (*$playerFrontEnd*)
 
-(* Without a front end the check makes no front end call and is not cached, so a front end started later is checked: *)
+(* These tests run in Internal`InheritedBlock, so they don't leave $playerFrontEnd cached for later tests, and they still
+   pass when the file is run again in the same kernel. *)
+
+(* Without a front end the check gives False and caches nothing, so a front end started later is still checked: *)
 VerificationTest[
-    Block[ { $Notebooks = False },
-        { Wolfram`Chatbook`Common`$playerFrontEnd, OwnValues @ Wolfram`Chatbook`Common`$playerFrontEnd }
+    Internal`InheritedBlock[ { Wolfram`Chatbook`Common`$playerFrontEnd },
+        Module[ { before = OwnValues @ Wolfram`Chatbook`Common`$playerFrontEnd },
+            Block[ { $Notebooks = False },
+                {
+                    Wolfram`Chatbook`Common`$playerFrontEnd,
+                    OwnValues @ Wolfram`Chatbook`Common`$playerFrontEnd === before
+                }
+            ]
+        ]
     ],
-    { False, { _ :> _If } },
+    { False, True },
     SameTest -> MatchQ,
     TestID   -> "PlayerFrontEnd-No-Front-End-475940"
 ]
 
 (* Not Player in the front end that runs the tests, and the answer is cached after the first check: *)
 VerificationTest[
-    UsingFrontEnd @ {
-        Wolfram`Chatbook`Common`$playerFrontEnd,
-        OwnValues @ Wolfram`Chatbook`Common`$playerFrontEnd
-    },
+    Internal`InheritedBlock[ { Wolfram`Chatbook`Common`$playerFrontEnd },
+        UsingFrontEnd @ {
+            Wolfram`Chatbook`Common`$playerFrontEnd,
+            OwnValues @ Wolfram`Chatbook`Common`$playerFrontEnd
+        }
+    ],
     { False, { _ :> False } },
     SameTest -> MatchQ,
     TestID   -> "PlayerFrontEnd-Cached-475940"
