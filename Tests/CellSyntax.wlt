@@ -3564,6 +3564,42 @@ VerificationTest[
     TestID   -> "Refused-TagsIdsAndURIs"
 ]
 
+(* A code body is the code alone: one in a Markdown code fence is refused, in a new cell and in an existing one (also one
+   that holds a string), with or without a language name, so that the model writes it again without the fence. A cell
+   that already has the fence is kept when it is written back unchanged. Backticks in a string or a comment are code,
+   also in a line of their own. *)
+VerificationTest[
+    {
+        csNotRefused @ {
+            { "Input", "```wl\nPlot[Sin[x], {x, 0, 1}]\n```", "Cell tag 1 (a new cell) has its code in a Markdown code fence. Write the code without the ``` lines: the style of the cell makes it code." },
+            { "Input", "<selection>  ```mathematica\nx = 1\n```</selection>", "has its code in a Markdown code fence" },
+            { "Input", "x = 1\n```  ", "has its code in a Markdown code fence" }
+        },
+        csMessage[ "<cell style='Code'>\n```\nx = 1\n```\n</cell>" ],
+        csMessage[ "<cell id='c7'>\n```wl\nx = 2\n```\n</cell>", "Cells" -> <| "c7" -> Cell[ BoxData @ RowBox @ { "x", "=", "1" }, "Input" ] |> ],
+        csMessage[ "<cell id='c7'>\n```wl\nx = 2\n```\n</cell>", "Cells" -> <| "c7" -> Cell[ "x = 1", "Input" ] |> ],
+        csCells[
+            "<cell id='c7'>\n```wl\nx = 1\n```\n</cell>",
+            "Cells" -> <| "c7" -> Cell[ BoxData @ { "```wl", "\[IndentingNewLine]", RowBox @ { "x", "=", "1" }, "\[IndentingNewLine]", "```" }, "Input" ] |>
+        ],
+        csCells[ "<cell style='Input'>\nx = \"```wl\"\n</cell>" ],
+        csCells[ "<cell style='Input'>\ns = \"a\n```\"\n</cell>" ],
+        csCells[ "<cell style='Input'>\n(* ```wl *)\nx\n</cell>" ]
+    },
+    {
+        { },
+        _String? (StringStartsQ[ "Cell tag 1 (a new cell) has its code in a Markdown code fence." ]),
+        _String? (StringStartsQ[ "Cell c7 has its code in a Markdown code fence." ]),
+        _String? (StringStartsQ[ "Cell c7 has its code in a Markdown code fence." ]),
+        { Cell[ BoxData @ { "```wl", "\[IndentingNewLine]", RowBox @ { "x", "=", "1" }, "\[IndentingNewLine]", "```" }, "Input" ] },
+        { Cell[ BoxData @ RowBox @ { "x", "=", "\"```wl\"" }, "Input" ] },
+        { Cell[ BoxData @ RowBox @ { "s", "=", "\"a\n```\"" }, "Input" ] },
+        { Cell[ BoxData @ { RowBox @ { "(*", " ", "```wl", " ", "*)" }, ___, "x" }, "Input" ] }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "Refused-CodeFence-GH#1922"
+]
+
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
 (*Round Trips*)

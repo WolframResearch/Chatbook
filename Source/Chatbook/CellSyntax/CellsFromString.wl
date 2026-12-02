@@ -522,11 +522,13 @@ cellContent // beginDefinition;
 (* A delimiter has an empty body whatever its content is *)
 cellContent[ "", old: Cell[ content_, ___ ], _ ] /; MatchQ[ old, Cell[ __, $$delimiterStyle, ___ ] ] := content;
 
-(* A body that is what CellToString writes for the existing cell gives its content back, whatever it holds *)
+(* A body that is what CellToString writes for the existing cell gives its content back, whatever it holds. Any other
+   body of a cell whose style makes it code is checked for a fence, also when the cell holds a string or text. *)
 cellContent[ body_String, old_, styles_List ] :=
     With[ { kind = bodyKind[ old, styles ] },
         If[ MatchQ[ old, _Cell ] && kind === contentKind @ old && StringDelete[ body, $$selectionMarker ] === Block[ { $cellOriginals = None }, exactBody @ old ],
             First @ old,
+            If[ styleKind @ styles === "Code", requireNoFence @ body ];
             Replace[
                 kind,
                 {
@@ -903,6 +905,25 @@ codeContent[ body_String, old_, styles_List ] :=
     ];
 
 codeContent // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*requireNoFence*)
+requireNoFence // beginDefinition;
+
+(* Models fence code out of habit, but a code body is the code alone. A body that starts with three backticks or ends
+   with a line of them is refused: that is never code, since a line at the start or the end of the body can't be
+   inside of a string or a comment that the body closes. The backticks of the message are a parameter, since the
+   template would read them as a slot. *)
+requireNoFence[ body_String ] :=
+    If[ StringMatchQ[ StringDelete[ body, $$selectionMarker ], $$fencedCode ],
+        refuse[ "`1` has its code in a Markdown code fence. Write the code without the `2` lines: the style of the cell \
+makes it code.", "```" ]
+    ];
+
+requireNoFence // endDefinition;
+
+$$fencedCode = (WhitespaceCharacter... ~~ "```" ~~ ___) | (___ ~~ "\n" ~~ WhitespaceCharacter... ~~ "```" ~~ "`"... ~~ WhitespaceCharacter...);
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
