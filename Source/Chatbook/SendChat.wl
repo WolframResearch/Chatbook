@@ -2422,18 +2422,18 @@ writeDynamicChunkAsStatic // endDefinition;
 
 (* In main desktop notebooks, the chat output cell has its final form while the response streams:
    Cell[ TextData[ { static..., tail } ], "ChatOutput", ... ], where the tail is an inline cell with the dynamic display
-   of the text that isn't static yet (the "DynamicContent"). A completed part of the response replaces the tail with a
-   single write, which gives the formatted part followed by a new tail that only shows the text after it, so nothing is
-   shown twice. The parts are formatted as they would be in the whole response (see joinTextDataParts in
-   Formatting/Pipeline.wl), so the cell isn't rewritten when the response is finished: the tail is replaced with the rest
-   of the response, and the cell options are set.
+   of the text that isn't static yet (the "DynamicContent"). A completed part of the response is written before the
+   tail, and the tail is refreshed so it only shows the text after it (see replaceActiveTail). The parts are formatted
+   as they would be in the whole response (see joinTextDataParts in Formatting/Pipeline.wl), so the cell isn't
+   rewritten when the response is finished: the tail is replaced with the rest of the response, and the cell options
+   are set.
 
    A tool call is written as soon as the request is received, with progress indicators in place of its result
    ("ActiveToolCall" in the container), and it's replaced with the finished tool call when the result is available.
 
    Known limitations, to follow up on if they turn out to matter:
    - StopChat still rewrites the whole cell when finished.
-   - The tail is a new DynamicModule after each part, which sends its boxes to the front end again.
+   - Until the tail is refreshed, it can show the text of a part that was just written, after that part.
    - If the kernel is quit while a response streams, the tail stays in the cell (see inPlaceTailDynamicModule).
    - A refused response, or parts that don't give the whole response's formatting, rewrite the cell when finished. *)
 
@@ -2503,23 +2503,45 @@ findOutputBox // endDefinition;
 (* ::Subsubsection::Closed:: *)
 (*replaceActiveTail*)
 
-(* Replaces the tail with `items`, followed by `tail` (a new tail, or None at the end of the response). If the tail is
-   gone, the output cell was deleted, so the chat is stopped: *)
+(* Writes `items` before the tail, or at the end of the response (when `tail` is None) replaces the tail with them. If the
+   tail is gone, the output cell was deleted, so the chat is stopped.
+   While the response streams, the tail is kept instead of replaced: the front end evaluates the tail's Dynamic
+   asynchronously to the chunk handlers, and replacing the tail while the front end waits for that result made the front
+   end crash (15.0.1 and 16.0, in about a third of first chats). The tail is refreshed after the write (see refreshTail),
+   since it still shows the text that was just written: *)
 replaceActiveTail // beginDefinition;
 
 replaceActiveTail[ cell_CellObject, items_List, tail_, scroll_ ] :=
     With[ { box = findOutputBox[ cell, "DynamicTextDisplay" ] },
         If[ ! MatchQ[ box, _BoxObject ], throwTop[ removeTask @ $lastTask; Null ] ];
-        NotebookWrite[
-            ParentCell @ box,
-            TextData @ If[ tail === None, items, Append[ items, tail ] ],
-            None,
-            AutoScroll -> False
+        Which[
+            tail === None,
+                NotebookWrite[ ParentCell @ box, TextData @ items, None, AutoScroll -> False ],
+            items =!= { },
+                NotebookWrite[
+                    NotebookLocationSpecifier[ ParentCell @ box, "Before" ],
+                    TextData @ items,
+                    None,
+                    AutoScroll -> False
+                ]
         ];
         scrollInPlaceOutput[ scroll, cell ]
     ];
 
 replaceActiveTail // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*refreshTail*)
+refreshTail // beginDefinition;
+refreshTail // Attributes = { HoldFirst };
+refreshTail[ container_Symbol ] := refreshTail[ container, container[ "DynamicTrigger" ] ];
+refreshTail[ container_Symbol, HoldComplete[ trigger_Symbol ] ] := (
+    container[ "DynamicUpdatePending" ] = False;
+    trigger = AbsoluteTime[ ]
+);
+refreshTail[ container_Symbol, _ ] := Null;
+refreshTail // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
@@ -2575,6 +2597,7 @@ writeStaticChunkInPlace[ container_Symbol, cell_CellObject, static_String, rest_
         items = formatStaticChunk[ $settings, static, staticTrim @ container ];
         container[ "DynamicContent" ] = rest;
         replaceActiveTail[ cell, items, container[ "TailCell" ], container[ "ScrollOutput" ] ];
+        refreshTail @ container;
         addInPlaceItems[ container, items ];
         If[ items =!= { }, container[ "StaticWritten" ] = True ]
     ];
@@ -2608,6 +2631,7 @@ writePendingToolCallInPlace[ container_Symbol, settings_, cell_CellObject, parse
     container[ "DynamicContent" ] = "";
     container[ "ActiveToolCall" ] = <| "BoxID" -> id, "String" -> call, "CellObject" -> cell |>;
     replaceActiveTail[ cell, Join[ items, blob ], container[ "TailCell" ], container[ "ScrollOutput" ] ];
+    refreshTail @ container;
     (* The finished tool call takes the place of the BoxID (see writeFinishedToolCallInPlace): *)
     addInPlaceItems[ container, Append[ items, id ] ];
     container[ "StaticWritten" ] = True
@@ -4394,8 +4418,8 @@ activeAIAssistantCell // endDefinition;
 (* ::Subsubsection::Closed:: *)
 (*inPlaceTailDynamicModule*)
 
-(* The tail of an in-place chat output (see inPlaceOutputQ). It's replaced for every completed part of the response and
-   at the end (see replaceActiveTail), so it needs none of the cleanup that activeAIAssistantDynamicModule does, and it
+(* The tail of an in-place chat output (see inPlaceOutputQ). It's kept while the response streams and replaced at the end
+   (see replaceActiveTail), so it needs none of the cleanup that activeAIAssistantDynamicModule does, and it
    has no Initialization or DynamicWrapper:
    - An Initialization makes the front end start a new kernel after the kernel is quit, to run it again.
    - An asynchronous DynamicWrapper in a tail that's replaced during the evaluation that printed the cell leaves the
