@@ -2579,13 +2579,14 @@ evaluationData // Attributes = { HoldAllComplete };
    message handler (e.g. that of VerificationTest or of another evaluation), even with a Quiet around the evaluation.
    The code sees $Messages as {}. *)
 evaluationData[ eval_ ] := Enclose[
-    Module[ { outputs, result, stopped, $fail },
+    Module[ { outputs, result, stopped, messageCount, $fail },
         $suppressMessageCollection = False;
         outputs = Internal`Bag[ ];
         result = $fail;
         stopped = <| |>;
+        messageCount = 0;
         Internal`HandlerBlock[
-            { "Message", evaluationMessageHandler[ stopped, outputs ] },
+            { "Message", evaluationMessageHandler[ stopped, messageCount, outputs ] },
             Internal`HandlerBlock[
                 { "Wolfram.System.Print.Veto", evaluationPrintHandler @ outputs },
                 result = Block[ { $Messages = { }, $MessageList = { } },
@@ -2626,44 +2627,46 @@ makePrintText // endDefinition;
 (* ::Subsubsection::Closed:: *)
 (*evaluationMessageHandler*)
 evaluationMessageHandler // beginDefinition;
-evaluationMessageHandler // Attributes = { HoldFirst };
-(* `stopped` is a held association that's used to mark messages that have triggered a `General::stop`, and `outputs`
-   contains the message and print text to be inserted into to the tool output for the LLM. *)
-evaluationMessageHandler[ stopped_, outputs_ ] := evaluationMessageHandler0[ stopped, outputs, # ] &;
+evaluationMessageHandler // Attributes = { HoldAll };
+(* `stopped` is a held association that's used to mark messages that have triggered a `General::stop`, `count` is the
+   number of messages collected so far, and `outputs` contains the message and print text to be inserted into to the
+   tool output for the LLM. Printed lines don't count toward the limit on messages (GH#1943). *)
+evaluationMessageHandler[ stopped_, count_, outputs_ ] := evaluationMessageHandler0[ stopped, count, outputs, # ] &;
 evaluationMessageHandler // endDefinition;
 
 
 evaluationMessageHandler0 // beginDefinition;
-evaluationMessageHandler0 // Attributes = { HoldFirst };
+evaluationMessageHandler0 // Attributes = { HoldAll };
 
 (* Message is not from LLM code or we've collected too many, so we don't want to insert it into the tool response: *)
-evaluationMessageHandler0[ _, _, _ ] /; $suppressMessageCollection := Null;
+evaluationMessageHandler0[ _, _, _, _ ] /; $suppressMessageCollection := Null;
 
 (* Message is not printed (it's quiet or off), so do nothing: *)
-evaluationMessageHandler0[ _, _, Hold[ _, False ] ] := Null;
+evaluationMessageHandler0[ _, _, _, Hold[ _, False ] ] := Null;
 
 (* Messages that are so frequent we don't want to collect them: *)
-evaluationMessageHandler0[ _, _, Hold[ Message[ $CharacterEncoding::utf8 | General::newsym, ___ ], _ ] ] := Null;
+evaluationMessageHandler0[ _, _, _, Hold[ Message[ $CharacterEncoding::utf8 | General::newsym, ___ ], _ ] ] := Null;
 
 (* Message already triggered a General::stop, so do nothing (the kernel still says that it's printed): *)
-evaluationMessageHandler0[ stopped_, outputs_, Hold[ Message[ mn_, ___ ], _ ] ] /; stopped @ HoldComplete @ mn := Null;
+evaluationMessageHandler0[ stopped_, _, _, Hold[ Message[ mn_, ___ ], _ ] ] /; stopped @ HoldComplete @ mn := Null;
 
 (* Already collected the max number of messages, and no cells are made, so do nothing: *)
-evaluationMessageHandler0[ _, outputs_Internal`Bag, _ ] /;
-    Internal`BagLength @ outputs > $maxSandboxMessages && ! MatchQ[ $segmentCells, _Internal`Bag ] := (
+evaluationMessageHandler0[ _, count_, _, _ ] /;
+    count >= $maxSandboxMessages && ! MatchQ[ $segmentCells, _Internal`Bag ] := (
         $suppressMessageCollection = True;
         Null
     );
 
 (* Otherwise, collect message text, unless the max number of messages has been collected, and make its cell if cells
    are requested (see the Cells section): *)
-evaluationMessageHandler0[ stopped_, outputs_, msg: Hold[ message_, _ ] ] :=
+evaluationMessageHandler0[ stopped_, count_, outputs_, msg: Hold[ message_, _ ] ] :=
     Block[ { $suppressMessageCollection = True }, (* Any messages occurring in here are not from LLM code *)
         (* If message is General::stop, tag the message in its argument as stopped so it won't be collected again: *)
         checkMessageStop[ stopped, message ];
         If[ MatchQ[ $segmentCells, _Internal`Bag ], $addSegmentCell[ $messageCell, msg, TrueQ @ $plainEvaluationCells ] ];
         (* Create message text and save it: *)
-        If[ Internal`BagLength @ outputs <= $maxSandboxMessages,
+        If[ count < $maxSandboxMessages,
+            count++;
             Internal`StuffBag[ outputs, makeMessageText @ message ]
         ]
     ];
