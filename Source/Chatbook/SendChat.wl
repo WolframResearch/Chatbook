@@ -1439,7 +1439,8 @@ chatHandlers[ container_, cellObject_, settings_, messages_ ] :=
             bodyChunkHandler    = Lookup[ handlers, "BodyChunkReceived", None ],
             taskFinishedHandler = Lookup[ handlers, "TaskFinished"     , None ],
             stopEmulation       = MatchQ[ emulatedStop, { __String } ],
-            recordFirstToken    = timeToFirstTokenHandler @ startTime
+            recordFirstToken    = timeToFirstTokenHandler @ startTime,
+            toolCallStart       = toolCallStartHandler @ settings
         },
         <|
             KeyDrop[ handlers, $chatSubmitDroppedHandlers ],
@@ -1464,7 +1465,11 @@ chatHandlers[ container_, cellObject_, settings_, messages_ ] :=
                                 as = applyEmulatedStopTokens[
                                     container,
                                     emulatedStop,
-                                    addExtractedBodyChunks @ If[ responses, convertReasoningChunks[ settings, # ], # ]
+                                    addExtractedBodyChunks @ If[
+                                        responses,
+                                        convertReasoningChunks[ settings, toolCallStart @ # ],
+                                        #
+                                    ]
                                 ]
                             },
                             bodyChunkHandler[ as ];
@@ -1560,6 +1565,150 @@ timeToFirstTokenHandler // endDefinition;
 addExtractedBodyChunks // beginDefinition;
 addExtractedBodyChunks[ as_Association ] := <| as, "ExtractedBodyChunks" -> extractBodyChunks @ as |>;
 addExtractedBodyChunks // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*toolCallStartHandler*)
+
+(* Gives a function to call with each body chunk before its text is extracted, which shows a service tool call as soon
+   as it starts. The complete tool request only arrives after the model has written all of its arguments, which can
+   take half a minute (e.g. the content of a notebook), so the output would look stalled until then. When a
+   "ToolRequestStartChunk" arrives, the start of the tool call's text is written, which is enough for the formatter to
+   show the tool's name and icon (see parsePartialToolCallString). When the complete request arrives, only the rest of
+   its text (from toolRequestToString) is written, so the response's text is the same as without this. As with
+   toolRequestToString, only the first tool call of a response is written. *)
+toolCallStartHandler // beginDefinition;
+
+toolCallStartHandler[ settings_Association ] /; toolCallStartQ @ settings :=
+    (* `header` is the text that was written for a tool call whose request hasn't arrived yet, `started` is whether
+       this response has a tool call, and `carry` is for scanToolCallStarts (a temporary workaround, see its TODO): *)
+    Module[ { header = None, started = False, carry = "" },
+        Function[ as,
+            With[ { chunks = as[ "BodyChunkProcessed" ] },
+                If[ ListQ @ chunks,
+                    <|
+                        as,
+                        "BodyChunkProcessed" -> Map[
+                            Function[ chunk, convertToolCallChunk[ header, started, chunk ] ],
+                            Join[ chunks, If[ started, { }, scanToolCallStarts[ carry, as[ "BodyChunk" ] ] ] ]
+                        ]
+                    |>,
+                    as
+                ]
+            ]
+        ]
+    ];
+
+toolCallStartHandler[ _ ] := Identity;
+
+toolCallStartHandler // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*toolCallStartQ*)
+
+(* The simple tool method writes tool calls in a different form ("/command"), which doesn't start with the text
+   written by convertToolCallChunk: *)
+toolCallStartQ // beginDefinition;
+toolCallStartQ[ settings_Association ] := TrueQ @ settings[ "ToolsEnabled" ] && settings[ "ToolMethod" ] =!= "Simple";
+toolCallStartQ // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*convertToolCallChunk*)
+convertToolCallChunk // beginDefinition;
+convertToolCallChunk // Attributes = { HoldAll };
+
+(* The first tool call of the response has started, so the start of its text is written: *)
+convertToolCallChunk[
+    header_,
+    started_,
+    chunk: KeyValuePattern[ "ToolRequestStartChunk" -> { KeyValuePattern[ "Name" -> name_String ], ___ } ]
+] :=
+    If[ started,
+        KeyDrop[ chunk, "ToolRequestStartChunk" ],
+        started = True;
+        header  = "\nTOOLCALL: " <> name <> "\n{";
+        <| KeyDrop[ chunk, "ToolRequestStartChunk" ], "ContentChunk" -> header |>
+    ];
+
+(* A complete request. If its start was written, only the rest of its text is written. Otherwise, it's written as usual
+   (by extractBodyChunks), and the start of a later tool call is not written, which also covers a start that's in the
+   same body chunk as its request (scanToolCallStarts appends starts after the other chunks): *)
+convertToolCallChunk[ header_, started_, chunk: KeyValuePattern[ "ToolRequestsChunk" -> requests_ ] ] :=
+    With[ { written = header },
+        started = True;
+        header  = None;
+        If[ StringQ @ written,
+            With[ { full = StringJoin @ toolRequestsToStrings @ requests },
+                (* The request can't be for a different tool than the start, but if it was, the parser would still
+                   use this complete tool call, since it's the last one in the text: *)
+                <|
+                    KeyDrop[ chunk, "ToolRequestsChunk" ],
+                    "ContentChunk" -> If[ StringStartsQ[ full, written ], StringDrop[ full, StringLength @ written ], full ]
+                |>
+            ],
+            chunk
+        ]
+    ];
+
+convertToolCallChunk[ header_, started_, chunk_ ] :=
+    chunk;
+
+convertToolCallChunk // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*scanToolCallStarts*)
+
+(* TODO: This is a temporary workaround, which can be removed once there's a release of LLMConnections whose decoder
+         for the responses endpoint (Kernel/Responses.wl) gives a "ToolRequestStartChunk" when a tool call starts. Until
+         then, the starts of tool calls are found in the raw text of the body chunks (server-sent events), and a chunk
+         of the same form is made for each one. An event can be split across body chunks, so `carry` holds the text of
+         the last incomplete event. Only the tool name (ASCII) is needed, so the raw text, which is undecoded UTF-8,
+         isn't decoded. If LLMConnections also gives the chunk, the second start is ignored, since only the first tool
+         call of a response is written. Events with "\r\n" line endings aren't found, so their tool calls are shown
+         when they're complete, as before. *)
+scanToolCallStarts // beginDefinition;
+scanToolCallStarts // Attributes = { HoldFirst };
+
+scanToolCallStarts[ carry_, chunk_String ] :=
+    Module[ { events },
+        events = StringSplit[ carry <> chunk, "\n\n", All ];
+        (* A tool call's start event is a few hundred characters, so longer incomplete text is dropped. This keeps the
+           work for each chunk proportional to its size, even for a stream that has no "\n\n" (e.g. "\r\n\r\n"): *)
+        carry  = If[ StringLength @ Last @ events > $maxToolCallStartCarry, "", Last @ events ];
+        Cases[
+            Most @ events,
+            event_ /; StringContainsQ[ event, "\"response.output_item.added\"" ] :> toolCallStartChunk @ event
+        ]
+    ];
+
+scanToolCallStarts[ carry_, _ ] :=
+    { };
+
+scanToolCallStarts // endDefinition;
+
+$maxToolCallStartCarry = 10000;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*toolCallStartChunk*)
+
+(* TODO: This is part of the temporary workaround in scanToolCallStarts. *)
+toolCallStartChunk // beginDefinition;
+
+toolCallStartChunk[ event_String ] :=
+    Replace[
+        Quiet @ Developer`ReadRawJSONString @ StringDelete[ event, StartOfString ~~ Shortest[ ___ ] ~~ "data: " ],
+        {
+            KeyValuePattern[ "item" -> KeyValuePattern @ { "type" -> "function_call"|"custom_tool_call", "name" -> name_String } ] :>
+                <| "ToolRequestStartChunk" -> { <| "Name" -> name |> } |>,
+            _ :> Nothing
+        }
+    ];
+
+toolCallStartChunk // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)

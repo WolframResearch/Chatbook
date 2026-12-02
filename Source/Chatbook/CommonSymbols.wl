@@ -453,6 +453,7 @@ BeginPackage[ "Wolfram`Chatbook`Common`" ];
 `toolName;
 `toolOptionValue;
 `toolRequestParser;
+`toolRequestsToStrings;
 `toolSelectedQ;
 `toolShortNameQ;
 `toolsEnabledQ;
