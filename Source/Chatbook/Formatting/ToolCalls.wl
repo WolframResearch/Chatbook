@@ -361,25 +361,19 @@ streamingOpenerRow[ label_, direction_, Hold[ open_Symbol ] ] :=
         Lookup[
             $streamingOpenerRowCache,
             Key @ key,
-            cacheStreamingOpenerRow[ key, RawBoxes @ ToBoxes @ clickableOpenerRow[ Dynamic @ open, label, direction ] ]
+            addToCache[
+                $streamingOpenerRowCache,
+                $maxStreamingOpenerRowCacheSize,
+                key,
+                RawBoxes @ ToBoxes @ clickableOpenerRow[ Dynamic @ open, label, direction ]
+            ]
         ]
     ];
 
 streamingOpenerRow // endDefinition;
 
-
-cacheStreamingOpenerRow // beginDefinition;
-
-(* The cache is emptied when it's full: *)
-cacheStreamingOpenerRow[ key_List, value_ ] := (
-    If[ Length @ $streamingOpenerRowCache >= $streamingOpenerRowCacheSize, $streamingOpenerRowCache = <| |> ];
-    $streamingOpenerRowCache[ key ] = value
-);
-
-cacheStreamingOpenerRow // endDefinition;
-
-$streamingOpenerRowCache     = <| |>;
-$streamingOpenerRowCacheSize = 20;
+$streamingOpenerRowCache        = <| |>;
+$maxStreamingOpenerRowCacheSize = 20;
 
 
 streamingToolCallDivider // beginDefinition;

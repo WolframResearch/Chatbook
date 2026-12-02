@@ -291,4 +291,30 @@ VerificationTest[
     TestID   -> "Caches-NormalizedSandboxString-GH#1928"
 ]
 
+(* The opener row of a streaming tool call toggles its display's open variable, so the open and closed rows are
+   different entries, and displays don't share rows: *)
+VerificationTest[
+    Module[ { open1 = False, open2 = False, right, down, row2 },
+        {
+            cacheBehavior[
+                {
+                    Wolfram`Chatbook`Formatting`Private`$streamingOpenerRowCache,
+                    Wolfram`Chatbook`Formatting`Private`$maxStreamingOpenerRowCacheSize
+                },
+                Function[ label, Wolfram`Chatbook`Formatting`Private`streamingOpenerRow[ label, Right, Hold @ open1 ] ],
+                Table[ "label " <> ToString @ i, { i, 10 } ]
+            ],
+            Block[ { Wolfram`Chatbook`Formatting`Private`$streamingOpenerRowCache = <| |> },
+                right = Wolfram`Chatbook`Formatting`Private`streamingOpenerRow[ "label", Right, Hold @ open1 ];
+                down  = Wolfram`Chatbook`Formatting`Private`streamingOpenerRow[ "label", Down, Hold @ open1 ];
+                row2  = Wolfram`Chatbook`Formatting`Private`streamingOpenerRow[ "label", Right, Hold @ open2 ];
+                { right =!= down, FreeQ[ row2, HoldPattern @ open1 ], ! FreeQ[ row2, HoldPattern @ open2 ] }
+            ]
+        }
+    ],
+    { $cacheBehavior, { True, True, True } },
+    SameTest -> MatchQ,
+    TestID   -> "Caches-StreamingOpenerRow"
+]
+
 (* :!CodeAnalysis::EndBlock:: *)
