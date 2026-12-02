@@ -55,7 +55,7 @@ Notebook[
   ],
   Cell[
    StyleData["ChatStyleSheetInformation"],
-   TaggingRules -> <|"StyleSheetVersion" -> "2.7.185.4005031917"|>
+   TaggingRules -> <|"StyleSheetVersion" -> "2.7.214.4005198138"|>
   ],
   Cell[
    StyleData["NotebookAssistant`Text"],
@@ -6366,526 +6366,6 @@ Notebook[
    }
   ],
   Cell[
-   StyleData["ThinkingOpener"],
-   TemplateBoxOptions -> {
-    DisplayFunction ->
-     (Function[
-      DynamicModuleBox[
-       {Typeset`var$$ = True},
-       StyleBox[
-        PaneSelectorBox[
-         {
-          False ->
-           GridBox[
-            {
-             {
-              TagBox[
-               TagBox[
-                PaneSelectorBox[
-                 {
-                  False ->
-                   GridBox[
-                    {{StyleBox[#2, FontSlant -> "Italic"], "\:f442"}},
-                    GridBoxItemSize -> {"Columns" -> {{Automatic}}, "Rows" -> {{Automatic}}}
-                   ],
-                  True ->
-                   GridBox[
-                    {{StyleBox[#2, FontSlant -> "Italic"], "\:f43b"}},
-                    GridBoxItemSize -> {"Columns" -> {{Automatic}}, "Rows" -> {{Automatic}}},
-                    BaseStyle -> {
-                     FontColor ->
-                      LightDarkSwitched[GrayLevel[0.3922], GrayLevel[0.8329]]
-                    }
-                   ]
-                 },
-                 Dynamic[CurrentValue["MouseOver"]],
-                 BaseStyle -> {
-                  FontColor ->
-                   LightDarkSwitched[GrayLevel[0.4666], GrayLevel[0.7797]],
-                  FontFamily -> "Source Sans Pro",
-                  FontSize -> 13.5
-                 },
-                 ImageSize -> Automatic,
-                 FrameMargins -> 0
-                ],
-                MouseAppearanceTag["Arrow"]
-               ],
-               EventHandlerTag[
-                {
-                 "MouseClicked" :> (Typeset`var$$ = Not[Typeset`var$$]),
-                 Method -> "Preemptive",
-                 PassEventsDown -> Automatic,
-                 PassEventsUp -> True
-                }
-               ]
-              ]
-             }
-            },
-            GridBoxAlignment -> {"Columns" -> {{Left}}},
-            AutoDelete -> False,
-            GridBoxBackground -> {"Columns" -> {{Automatic}}},
-            GridBoxItemSize -> {"Columns" -> {{Automatic}}, "Rows" -> {{Automatic}}},
-            GridBoxSpacings -> {"Columns" -> {{0.2}}, "Rows" -> {{0.5}}},
-            BaselinePosition -> {1, 1}
-           ],
-          True ->
-           GridBox[
-            {
-             {
-              TagBox[
-               TagBox[
-                PaneSelectorBox[
-                 {
-                  False ->
-                   GridBox[
-                    {{StyleBox[#2, FontSlant -> "Italic"], "\:f442"}},
-                    GridBoxItemSize -> {"Columns" -> {{Automatic}}, "Rows" -> {{Automatic}}}
-                   ],
-                  True ->
-                   GridBox[
-                    {{StyleBox[#2, FontSlant -> "Italic"], "\:f43b"}},
-                    GridBoxItemSize -> {"Columns" -> {{Automatic}}, "Rows" -> {{Automatic}}},
-                    BaseStyle -> {
-                     FontColor ->
-                      LightDarkSwitched[GrayLevel[0.3922], GrayLevel[0.8329]]
-                    }
-                   ]
-                 },
-                 Dynamic[CurrentValue["MouseOver"]],
-                 BaseStyle -> {
-                  FontColor ->
-                   LightDarkSwitched[GrayLevel[0.4666], GrayLevel[0.7797]],
-                  FontFamily -> "Source Sans Pro",
-                  FontSize -> 13.5
-                 },
-                 ImageSize -> Automatic,
-                 FrameMargins -> 0
-                ],
-                MouseAppearanceTag["Arrow"]
-               ],
-               EventHandlerTag[
-                {
-                 "MouseClicked" :> (Typeset`var$$ = Not[Typeset`var$$]),
-                 Method -> "Preemptive",
-                 PassEventsDown -> Automatic,
-                 PassEventsUp -> True
-                }
-               ]
-              ]
-             },
-             {
-              PaneBox[
-               Cell[
-                BoxData[TemplateBox[{#1}, "ThinkingContent"]],
-                Background -> None
-               ],
-               Alignment -> Left,
-               ImageMargins -> {{5, 0}, {0, 0}}
-              ]
-             },
-             {
-              TagBox[
-               TagBox[
-                PaneSelectorBox[
-                 {
-                  False ->
-                   GridBox[
-                    {
-                     {
-                      AdjustmentBox[
-                       RotationBox["\:f443", BoxRotation -> 3.14159],
-                       BoxBaselineShift -> -0.2
-                      ],
-                      StyleBox[
-                       DynamicBox[
-                        ToBoxes[
-                         FEPrivate`FrontEndResource[
-                          "ChatbookStrings",
-                          "FormattingHide"
-                         ],
-                         StandardForm
-                        ]
-                       ],
-                       FontSlant -> "Italic"
-                      ]
-                     }
-                    },
-                    GridBoxItemSize -> {"Columns" -> {{Automatic}}, "Rows" -> {{Automatic}}}
-                   ],
-                  True ->
-                   GridBox[
-                    {
-                     {
-                      AdjustmentBox[
-                       RotationBox["\:f449", BoxRotation -> 3.14159],
-                       BoxBaselineShift -> -0.2
-                      ],
-                      StyleBox[
-                       DynamicBox[
-                        ToBoxes[
-                         FEPrivate`FrontEndResource[
-                          "ChatbookStrings",
-                          "FormattingHide"
-                         ],
-                         StandardForm
-                        ]
-                       ],
-                       FontSlant -> "Italic"
-                      ]
-                     }
-                    },
-                    GridBoxItemSize -> {"Columns" -> {{Automatic}}, "Rows" -> {{Automatic}}},
-                    BaseStyle -> {
-                     FontColor ->
-                      LightDarkSwitched[GrayLevel[0.3922], GrayLevel[0.8329]]
-                    }
-                   ]
-                 },
-                 Dynamic[CurrentValue["MouseOver"]],
-                 BaseStyle -> {
-                  FontColor ->
-                   LightDarkSwitched[GrayLevel[0.4666], GrayLevel[0.7797]],
-                  FontFamily -> "Source Sans Pro",
-                  FontSize -> 13.5
-                 },
-                 ImageSize -> Automatic,
-                 FrameMargins -> 0
-                ],
-                MouseAppearanceTag["Arrow"]
-               ],
-               EventHandlerTag[
-                {
-                 "MouseClicked" :> (Typeset`var$$ = Not[Typeset`var$$]),
-                 Method -> "Preemptive",
-                 PassEventsDown -> Automatic,
-                 PassEventsUp -> True
-                }
-               ]
-              ]
-             }
-            },
-            GridBoxAlignment -> {"Columns" -> {{Left}}},
-            AutoDelete -> False,
-            GridBoxBackground -> {"Columns" -> {{Automatic}}},
-            GridBoxItemSize -> {"Columns" -> {{Automatic}}, "Rows" -> {{Automatic}}},
-            GridBoxSpacings -> {"Columns" -> {{0.2}}, "Rows" -> {{0.5}}},
-            BaselinePosition -> {1, 1}
-           ]
-         },
-         Dynamic[TrueQ[Typeset`var$$]],
-         Alignment -> Automatic,
-         ImageSize -> Automatic,
-         ImageMargins -> {{0, 0}, {10, 10}},
-         BaseStyle -> { },
-         DefaultBaseStyle -> "OpenerView",
-         BaselinePosition -> Baseline
-        ],
-        Deployed -> False,
-        StripOnInput -> False
-       ],
-       DynamicModuleValues -> Automatic
-      ]
-     ])
-   }
-  ],
-  Cell[
-   StyleData["ThoughtsOpener"],
-   TemplateBoxOptions -> {
-    DisplayFunction ->
-     (Function[
-      DynamicModuleBox[
-       {Typeset`var$$ = False},
-       StyleBox[
-        PaneSelectorBox[
-         {
-          False ->
-           GridBox[
-            {
-             {
-              TagBox[
-               TagBox[
-                PaneSelectorBox[
-                 {
-                  False ->
-                   GridBox[
-                    {{StyleBox[#2, FontSlant -> "Italic"], "\:f442"}},
-                    GridBoxItemSize -> {"Columns" -> {{Automatic}}, "Rows" -> {{Automatic}}}
-                   ],
-                  True ->
-                   GridBox[
-                    {{StyleBox[#2, FontSlant -> "Italic"], "\:f43b"}},
-                    GridBoxItemSize -> {"Columns" -> {{Automatic}}, "Rows" -> {{Automatic}}},
-                    BaseStyle -> {
-                     FontColor ->
-                      LightDarkSwitched[GrayLevel[0.3922], GrayLevel[0.8329]]
-                    }
-                   ]
-                 },
-                 Dynamic[CurrentValue["MouseOver"]],
-                 BaseStyle -> {
-                  FontColor ->
-                   LightDarkSwitched[GrayLevel[0.4666], GrayLevel[0.7797]],
-                  FontFamily -> "Source Sans Pro",
-                  FontSize -> 13.5
-                 },
-                 ImageSize -> Automatic,
-                 FrameMargins -> 0
-                ],
-                MouseAppearanceTag["Arrow"]
-               ],
-               EventHandlerTag[
-                {
-                 "MouseClicked" :> (Typeset`var$$ = Not[Typeset`var$$]),
-                 Method -> "Preemptive",
-                 PassEventsDown -> Automatic,
-                 PassEventsUp -> True
-                }
-               ]
-              ]
-             }
-            },
-            GridBoxAlignment -> {"Columns" -> {{Left}}},
-            AutoDelete -> False,
-            GridBoxBackground -> {"Columns" -> {{Automatic}}},
-            GridBoxItemSize -> {"Columns" -> {{Automatic}}, "Rows" -> {{Automatic}}},
-            GridBoxSpacings -> {"Columns" -> {{0.2}}, "Rows" -> {{0.5}}},
-            BaselinePosition -> {1, 1}
-           ],
-          True ->
-           GridBox[
-            {
-             {
-              TagBox[
-               TagBox[
-                PaneSelectorBox[
-                 {
-                  False ->
-                   GridBox[
-                    {{StyleBox[#2, FontSlant -> "Italic"], "\:f443"}},
-                    GridBoxItemSize -> {"Columns" -> {{Automatic}}, "Rows" -> {{Automatic}}}
-                   ],
-                  True ->
-                   GridBox[
-                    {{StyleBox[#2, FontSlant -> "Italic"], "\:f449"}},
-                    GridBoxItemSize -> {"Columns" -> {{Automatic}}, "Rows" -> {{Automatic}}},
-                    BaseStyle -> {
-                     FontColor ->
-                      LightDarkSwitched[GrayLevel[0.3922], GrayLevel[0.8329]]
-                    }
-                   ]
-                 },
-                 Dynamic[CurrentValue["MouseOver"]],
-                 BaseStyle -> {
-                  FontColor ->
-                   LightDarkSwitched[GrayLevel[0.4666], GrayLevel[0.7797]],
-                  FontFamily -> "Source Sans Pro",
-                  FontSize -> 13.5
-                 },
-                 ImageSize -> Automatic,
-                 FrameMargins -> 0
-                ],
-                MouseAppearanceTag["Arrow"]
-               ],
-               EventHandlerTag[
-                {
-                 "MouseClicked" :> (Typeset`var$$ = Not[Typeset`var$$]),
-                 Method -> "Preemptive",
-                 PassEventsDown -> Automatic,
-                 PassEventsUp -> True
-                }
-               ]
-              ]
-             },
-             {
-              PaneBox[
-               Cell[
-                BoxData[TemplateBox[{#1}, "ThinkingContent"]],
-                Background -> None
-               ],
-               Alignment -> Left,
-               ImageMargins -> {{5, 0}, {0, 0}}
-              ]
-             },
-             {
-              TagBox[
-               TagBox[
-                PaneSelectorBox[
-                 {
-                  False ->
-                   GridBox[
-                    {
-                     {
-                      AdjustmentBox[
-                       RotationBox["\:f443", BoxRotation -> 3.14159],
-                       BoxBaselineShift -> -0.2
-                      ],
-                      StyleBox[
-                       DynamicBox[
-                        ToBoxes[
-                         FEPrivate`FrontEndResource[
-                          "ChatbookStrings",
-                          "FormattingHide"
-                         ],
-                         StandardForm
-                        ]
-                       ],
-                       FontSlant -> "Italic"
-                      ]
-                     }
-                    },
-                    GridBoxItemSize -> {"Columns" -> {{Automatic}}, "Rows" -> {{Automatic}}}
-                   ],
-                  True ->
-                   GridBox[
-                    {
-                     {
-                      AdjustmentBox[
-                       RotationBox["\:f449", BoxRotation -> 3.14159],
-                       BoxBaselineShift -> -0.2
-                      ],
-                      StyleBox[
-                       DynamicBox[
-                        ToBoxes[
-                         FEPrivate`FrontEndResource[
-                          "ChatbookStrings",
-                          "FormattingHide"
-                         ],
-                         StandardForm
-                        ]
-                       ],
-                       FontSlant -> "Italic"
-                      ]
-                     }
-                    },
-                    GridBoxItemSize -> {"Columns" -> {{Automatic}}, "Rows" -> {{Automatic}}},
-                    BaseStyle -> {
-                     FontColor ->
-                      LightDarkSwitched[GrayLevel[0.3922], GrayLevel[0.8329]]
-                    }
-                   ]
-                 },
-                 Dynamic[CurrentValue["MouseOver"]],
-                 BaseStyle -> {
-                  FontColor ->
-                   LightDarkSwitched[GrayLevel[0.4666], GrayLevel[0.7797]],
-                  FontFamily -> "Source Sans Pro",
-                  FontSize -> 13.5
-                 },
-                 ImageSize -> Automatic,
-                 FrameMargins -> 0
-                ],
-                MouseAppearanceTag["Arrow"]
-               ],
-               EventHandlerTag[
-                {
-                 "MouseClicked" :> (Typeset`var$$ = Not[Typeset`var$$]),
-                 Method -> "Preemptive",
-                 PassEventsDown -> Automatic,
-                 PassEventsUp -> True
-                }
-               ]
-              ]
-             }
-            },
-            GridBoxAlignment -> {"Columns" -> {{Left}}},
-            AutoDelete -> False,
-            GridBoxBackground -> {"Columns" -> {{Automatic}}},
-            GridBoxItemSize -> {"Columns" -> {{Automatic}}, "Rows" -> {{Automatic}}},
-            GridBoxSpacings -> {"Columns" -> {{0.2}}, "Rows" -> {{0.5}}},
-            BaselinePosition -> {1, 1}
-           ]
-         },
-         Dynamic[TrueQ[Typeset`var$$]],
-         Alignment -> Automatic,
-         ImageSize -> Automatic,
-         ImageMargins -> {{0, 0}, {10, 10}},
-         BaseStyle -> { },
-         DefaultBaseStyle -> "OpenerView",
-         BaselinePosition -> Baseline
-        ],
-        Deployed -> False,
-        StripOnInput -> False
-       ],
-       DynamicModuleValues -> Automatic
-      ]
-     ])
-   }
-  ],
-  Cell[
-   StyleData["EmptyThoughts"],
-   TemplateBoxOptions -> {
-    DisplayFunction ->
-     (Function[
-      StyleBox[
-       PaneBox[
-        PaneBox[
-         StyleBox[#2, FontSlant -> "Italic"],
-         BaseStyle -> {
-          FontColor ->
-           LightDarkSwitched[GrayLevel[0.4666], GrayLevel[0.7797]],
-          FontFamily -> "Source Sans Pro",
-          FontSize -> 13.5
-         },
-         ImageSize -> Automatic,
-         FrameMargins -> 0
-        ],
-        Alignment -> Automatic,
-        ImageSize -> Automatic,
-        ImageMargins -> {{0, 0}, {10, 10}},
-        BaseStyle -> { },
-        DefaultBaseStyle -> "OpenerView",
-        BaselinePosition -> Baseline
-       ],
-       Deployed -> False,
-       StripOnInput -> False
-      ]
-     ])
-   }
-  ],
-  Cell[
-   StyleData["ThinkingContent"],
-   TemplateBoxOptions -> {
-    DisplayFunction ->
-     (Function[
-      GridBox[
-       {
-        {
-         PaneBox[
-          Cell[
-           #1,
-           "Text",
-           FontColor ->
-            LightDarkSwitched[GrayLevel[0.35], GrayLevel[0.8583]],
-           FontSize -> 12,
-           Background -> None,
-           Editable -> True
-          ],
-          Alignment -> Left,
-          ImageMargins -> {{5, 5}, {5, 5}},
-          ImageSize -> {Scaled[1], Automatic}
-         ]
-        }
-       },
-       AutoDelete -> False,
-       GridBoxBackground -> {
-        "Columns" -> {{LightDarkSwitched[GrayLevel[1], GrayLevel[0.257]]}}
-       },
-       GridBoxItemSize -> {"Columns" -> {{Automatic}}, "Rows" -> {{Automatic}}},
-       GridBoxDividers -> {
-        "ColumnsIndexed" -> {
-         1 ->
-          Directive[
-           LightDarkSwitched[GrayLevel[0.82], GrayLevel[0.464]],
-           AbsoluteThickness[2]
-          ]
-        },
-        "Rows" -> {{False}}
-       }
-      ]
-     ])
-   }
-  ],
-  Cell[
    StyleData["ChatToolCall"],
    TemplateBoxOptions -> {
     DisplayFunction ->
@@ -8140,6 +7620,581 @@ Notebook[
           CurrentValue[EvaluationCell[], {TaggingRules, "Open"}]
          ],
          Evaluator -> None
+        ],
+        BaselinePosition -> Baseline,
+        DefaultBaseStyle -> "OpenerView",
+        ImageMargins -> 0,
+        ImageSize -> Automatic
+       ],
+       Deployed -> False,
+       StripOnInput -> False
+      ]
+     ])
+   }
+  ],
+  Cell[
+   StyleData["ThoughtsOpener"],
+   TemplateBoxOptions -> {
+    DisplayFunction ->
+     (Function[
+      StyleBox[
+       PaneSelectorBox[
+        {
+         False ->
+          GridBox[
+           {
+            {
+             DynamicModuleBox[
+              {Typeset`hover$$ = False},
+              TagBox[
+               TagBox[
+                ButtonBox[
+                 StyleBox[
+                  GridBox[
+                   {
+                    {
+                     GraphicsBox[
+                      {
+                       DynamicBox[
+                        FEPrivate`If[
+                         Typeset`hover$$,
+                         FEPrivate`If[
+                          CurrentValue["MouseButtonTest"],
+                          LightDarkSwitched[GrayLevel[0.4666], GrayLevel[0.7797]],
+                          LightDarkSwitched[GrayLevel[0.3922], GrayLevel[0.8329]]
+                         ],
+                         LightDarkSwitched[GrayLevel[0.75], GrayLevel[0.505]]
+                        ],
+                        Evaluator -> None
+                       ],
+                       CapForm["Round"],
+                       Thickness[0.6],
+                       LineBox[{{0, -1}, {1, 0}, {0, 1}}]
+                      },
+                      AspectRatio -> Full,
+                      ImageSize -> {8, 8},
+                      ImagePadding -> {{3, 2}, {1, 1}},
+                      BaselinePosition -> Center -> Center
+                     ],
+                     PaneBox[
+                      DynamicBox[
+                       FEPrivate`FrontEndResource["ChatbookExpressions", "ThoughtsIcon"][
+                        CurrentValue[FontColor]
+                       ],
+                       Evaluator -> None
+                      ],
+                      Alignment -> {Left, Center},
+                      BaselinePosition -> Scaled[0.27],
+                      ContentPadding -> False,
+                      FrameMargins -> {{0, 0}, {0, 0}},
+                      ImageMargins -> {{0, 2}, {2, 2}},
+                      ImageSize -> {20, 20},
+                      ImageSizeAction -> "ShrinkToFit"
+                     ],
+                     StyleBox[
+                      #4,
+                      FontWeight -> "Plain",
+                      LineBreakWithin -> False
+                     ]
+                    }
+                   },
+                   GridBoxAlignment -> {"Columns" -> {{Left}}, "Rows" -> {{Baseline}}},
+                   AutoDelete -> False,
+                   GridBoxItemSize -> {"Columns" -> {{Automatic}}, "Rows" -> {{Automatic}}},
+                   GridBoxSpacings -> {"Columns" -> {Automatic, 0.5, 0.2, {0.05}}},
+                   BaselinePosition -> {1, 1}
+                  ],
+                  FontColor ->
+                   Dynamic[
+                    FEPrivate`If[
+                     Typeset`hover$$,
+                     FEPrivate`If[
+                      CurrentValue["MouseButtonTest"],
+                      LightDarkSwitched[GrayLevel[0.4666], GrayLevel[0.7797]],
+                      LightDarkSwitched[GrayLevel[0.3922], GrayLevel[0.8329]]
+                     ],
+                     LightDarkSwitched[GrayLevel[0.4666], GrayLevel[0.7797]]
+                    ],
+                    Evaluator -> None
+                   ],
+                  FontFamily -> "Source Sans Pro",
+                  FontSize -> 13,
+                  ShowStringCharacters -> False
+                 ],
+                 ButtonFunction :>
+                  (FEPrivate`Set[
+                   CurrentValue[EvaluationCell[], {TaggingRules, "Open"}],
+                   FEPrivate`If[
+                    FEPrivate`SameQ[
+                     CurrentValue[EvaluationCell[], {TaggingRules, "Open"}],
+                     True
+                    ],
+                    False,
+                    True
+                   ]
+                  ];),
+                 Alignment -> Left,
+                 Appearance -> None,
+                 BaselinePosition -> Baseline,
+                 Evaluator -> None,
+                 Method -> "Preemptive"
+                ],
+                MouseAppearanceTag["LinkHand"]
+               ],
+               EventHandlerTag[
+                {
+                 "MouseEntered" :> FEPrivate`Set[Typeset`hover$$, True],
+                 "MouseExited" :> FEPrivate`Set[Typeset`hover$$, False],
+                 Method -> "Preemptive",
+                 PassEventsDown -> True,
+                 PassEventsUp -> True
+                }
+               ]
+              ],
+              DynamicModuleValues :> { },
+              UnsavedVariables :> {Typeset`hover$$}
+             ]
+            }
+           },
+           GridBoxAlignment -> {"Columns" -> {{Left}}, "Rows" -> {{Baseline}}},
+           AutoDelete -> False,
+           GridBoxItemSize -> {"Columns" -> {{Automatic}}, "Rows" -> {{Automatic}}},
+           BaselinePosition -> {1, 1},
+           BaseStyle -> {ShowStringCharacters -> False}
+          ],
+         True ->
+          GridBox[
+           {
+            {
+             DynamicModuleBox[
+              {Typeset`hover$$ = False},
+              TagBox[
+               TagBox[
+                ButtonBox[
+                 StyleBox[
+                  GridBox[
+                   {
+                    {
+                     GraphicsBox[
+                      {
+                       DynamicBox[
+                        FEPrivate`If[
+                         Typeset`hover$$,
+                         FEPrivate`If[
+                          CurrentValue["MouseButtonTest"],
+                          LightDarkSwitched[GrayLevel[0.4666], GrayLevel[0.7797]],
+                          LightDarkSwitched[GrayLevel[0.3922], GrayLevel[0.8329]]
+                         ],
+                         LightDarkSwitched[GrayLevel[0.75], GrayLevel[0.505]]
+                        ],
+                        Evaluator -> None
+                       ],
+                       CapForm["Round"],
+                       Thickness[0.3],
+                       LineBox[{{-1, 0}, {0, -1}, {1, 0}}]
+                      },
+                      AspectRatio -> Full,
+                      ImageSize -> {8, 8},
+                      ImagePadding -> {{1, 1}, {2, 3}},
+                      BaselinePosition -> Center -> Center
+                     ],
+                     PaneBox[
+                      DynamicBox[
+                       FEPrivate`FrontEndResource["ChatbookExpressions", "ThoughtsIcon"][
+                        CurrentValue[FontColor]
+                       ],
+                       Evaluator -> None
+                      ],
+                      Alignment -> {Left, Center},
+                      BaselinePosition -> Scaled[0.27],
+                      ContentPadding -> False,
+                      FrameMargins -> {{0, 0}, {0, 0}},
+                      ImageMargins -> {{0, 2}, {2, 2}},
+                      ImageSize -> {20, 20},
+                      ImageSizeAction -> "ShrinkToFit"
+                     ],
+                     StyleBox[#2, FontWeight -> "Plain"]
+                    }
+                   },
+                   GridBoxAlignment -> {"Columns" -> {{Left}}, "Rows" -> {{Baseline}}},
+                   AutoDelete -> False,
+                   GridBoxItemSize -> {"Columns" -> {{Automatic}}, "Rows" -> {{Automatic}}},
+                   GridBoxSpacings -> {"Columns" -> {Automatic, 0.5, 0.2, {0.05}}},
+                   BaselinePosition -> {1, 1}
+                  ],
+                  FontColor ->
+                   Dynamic[
+                    FEPrivate`If[
+                     Typeset`hover$$,
+                     FEPrivate`If[
+                      CurrentValue["MouseButtonTest"],
+                      LightDarkSwitched[GrayLevel[0.4666], GrayLevel[0.7797]],
+                      LightDarkSwitched[GrayLevel[0.3922], GrayLevel[0.8329]]
+                     ],
+                     LightDarkSwitched[GrayLevel[0.4666], GrayLevel[0.7797]]
+                    ],
+                    Evaluator -> None
+                   ],
+                  FontFamily -> "Source Sans Pro",
+                  FontSize -> 13,
+                  ShowStringCharacters -> False
+                 ],
+                 ButtonFunction :>
+                  (FEPrivate`Set[
+                   CurrentValue[EvaluationCell[], {TaggingRules, "Open"}],
+                   FEPrivate`If[
+                    FEPrivate`SameQ[
+                     CurrentValue[EvaluationCell[], {TaggingRules, "Open"}],
+                     True
+                    ],
+                    False,
+                    True
+                   ]
+                  ];),
+                 Alignment -> Left,
+                 Appearance -> None,
+                 BaselinePosition -> Baseline,
+                 Evaluator -> None,
+                 Method -> "Preemptive"
+                ],
+                MouseAppearanceTag["LinkHand"]
+               ],
+               EventHandlerTag[
+                {
+                 "MouseEntered" :> FEPrivate`Set[Typeset`hover$$, True],
+                 "MouseExited" :> FEPrivate`Set[Typeset`hover$$, False],
+                 Method -> "Preemptive",
+                 PassEventsDown -> True,
+                 PassEventsUp -> True
+                }
+               ]
+              ],
+              DynamicModuleValues :> { },
+              UnsavedVariables :> {Typeset`hover$$}
+             ],
+             "\[SpanFromLeft]"
+            },
+            {
+             ItemBox[
+              TagBox[
+               ButtonBox[
+                "\"\"",
+                ButtonFunction :>
+                 (FEPrivate`Set[
+                  CurrentValue[EvaluationCell[], {TaggingRules, "Open"}],
+                  False
+                 ];),
+                Appearance -> {
+                 "Default" ->
+                  FrontEnd`FileName[
+                   {"Chatbook"},
+                   "VerticalDividerDiscardedDefault.9.png"
+                  ],
+                 "Hover" ->
+                  FrontEnd`FileName[
+                   {"Chatbook"},
+                   "VerticalDividerDiscardedHover.9.png"
+                  ],
+                 "Pressed" ->
+                  FrontEnd`FileName[
+                   {"Chatbook"},
+                   "VerticalDividerDiscardedPressed.9.png"
+                  ]
+                },
+                Evaluator -> None,
+                Method -> "Preemptive"
+               ],
+               MouseAppearanceTag["LinkHand"]
+              ],
+              ItemMargins -> {{3.5, 0}, {0, 0}}
+             ],
+             FrameBox[
+              Cell[
+               #1,
+               "Text",
+               Background -> None,
+               Editable -> True,
+               FontColor ->
+                LightDarkSwitched[GrayLevel[0.35], GrayLevel[0.8583]],
+               FontSize -> 12
+              ],
+              Background ->
+               LightDarkSwitched[GrayLevel[1], GrayLevel[0.098]],
+              FrameMargins -> 10,
+              FrameStyle -> None,
+              ImageSize -> {Scaled[1], Automatic}
+             ]
+            },
+            {
+             DynamicModuleBox[
+              {Typeset`hover$$ = False},
+              TagBox[
+               TagBox[
+                ButtonBox[
+                 StyleBox[
+                  GridBox[
+                   {
+                    {
+                     GraphicsBox[
+                      {
+                       DynamicBox[
+                        FEPrivate`If[
+                         Typeset`hover$$,
+                         FEPrivate`If[
+                          CurrentValue["MouseButtonTest"],
+                          LightDarkSwitched[GrayLevel[0.4666], GrayLevel[0.7797]],
+                          LightDarkSwitched[GrayLevel[0.3922], GrayLevel[0.8329]]
+                         ],
+                         LightDarkSwitched[GrayLevel[0.75], GrayLevel[0.505]]
+                        ],
+                        Evaluator -> None
+                       ],
+                       CapForm["Round"],
+                       Thickness[0.3],
+                       LineBox[{{-1, 0}, {0, 1}, {1, 0}}]
+                      },
+                      AspectRatio -> Full,
+                      ImageSize -> {8, 8},
+                      ImagePadding -> {{1, 1}, {2, 3}},
+                      BaselinePosition -> Center -> Center
+                     ],
+                     DynamicBox[
+                      ToBoxes[
+                       FEPrivate`FrontEndResource[
+                        "ChatbookStrings",
+                        "FormattingHide"
+                       ],
+                       StandardForm
+                      ],
+                      Evaluator -> None
+                     ]
+                    }
+                   },
+                   GridBoxAlignment -> {"Columns" -> {{Left}}, "Rows" -> {{Baseline}}},
+                   AutoDelete -> False,
+                   GridBoxItemSize -> {"Columns" -> {{Automatic}}, "Rows" -> {{Automatic}}},
+                   GridBoxSpacings -> {"Columns" -> {Automatic, 0.5, 0.2, {0.05}}},
+                   BaselinePosition -> {1, 1}
+                  ],
+                  FontColor ->
+                   Dynamic[
+                    FEPrivate`If[
+                     Typeset`hover$$,
+                     FEPrivate`If[
+                      CurrentValue["MouseButtonTest"],
+                      LightDarkSwitched[GrayLevel[0.4666], GrayLevel[0.7797]],
+                      LightDarkSwitched[GrayLevel[0.3922], GrayLevel[0.8329]]
+                     ],
+                     LightDarkSwitched[GrayLevel[0.4666], GrayLevel[0.7797]]
+                    ],
+                    Evaluator -> None
+                   ],
+                  FontFamily -> "Source Sans Pro",
+                  FontSize -> 13,
+                  ShowStringCharacters -> False
+                 ],
+                 ButtonFunction :>
+                  (FEPrivate`Set[
+                   CurrentValue[EvaluationCell[], {TaggingRules, "Open"}],
+                   FEPrivate`If[
+                    FEPrivate`SameQ[
+                     CurrentValue[EvaluationCell[], {TaggingRules, "Open"}],
+                     True
+                    ],
+                    False,
+                    True
+                   ]
+                  ];),
+                 Alignment -> Left,
+                 Appearance -> None,
+                 BaselinePosition -> Baseline,
+                 Evaluator -> None,
+                 Method -> "Preemptive"
+                ],
+                MouseAppearanceTag["LinkHand"]
+               ],
+               EventHandlerTag[
+                {
+                 "MouseEntered" :> FEPrivate`Set[Typeset`hover$$, True],
+                 "MouseExited" :> FEPrivate`Set[Typeset`hover$$, False],
+                 Method -> "Preemptive",
+                 PassEventsDown -> True,
+                 PassEventsUp -> True
+                }
+               ]
+              ],
+              DynamicModuleValues :> { },
+              UnsavedVariables :> {Typeset`hover$$}
+             ],
+             "\[SpanFromLeft]"
+            }
+           },
+           GridBoxAlignment -> {
+            "Columns" -> {{Left}},
+            "Rows" -> {Baseline, Top, Baseline}
+           },
+           AutoDelete -> False,
+           GridBoxItemSize -> {"Columns" -> {{Automatic}}, "Rows" -> {{Automatic}}},
+           BaselinePosition -> {1, 1},
+           BaseStyle -> {ShowStringCharacters -> False},
+           GridBoxSpacings -> {"Columns" -> {{0.6}}, "Rows" -> {{0.5}}}
+          ]
+        },
+        Dynamic[
+         TrueQ[
+          CurrentValue[EvaluationCell[], {TaggingRules, "Open"}]
+         ],
+         Evaluator -> None
+        ],
+        BaselinePosition -> Baseline,
+        DefaultBaseStyle -> "OpenerView",
+        ImageMargins -> 0,
+        ImageSize -> Automatic
+       ],
+       Deployed -> False,
+       StripOnInput -> False
+      ]
+     ])
+   }
+  ],
+  Cell[
+   StyleData["EmptyThoughts"],
+   TemplateBoxOptions -> {
+    DisplayFunction ->
+     (Function[
+      StyleBox[
+       PaneBox[
+        GridBox[
+         {
+          {
+           StyleBox[
+            GridBox[
+             {
+              {
+               GraphicsBox[
+                { },
+                ImageSize -> {8, 8},
+                BaselinePosition -> Center -> Center
+               ],
+               PaneBox[
+                DynamicBox[
+                 FEPrivate`FrontEndResource["ChatbookExpressions", "ThoughtsIcon"][
+                  CurrentValue[FontColor]
+                 ],
+                 Evaluator -> None
+                ],
+                Alignment -> {Left, Center},
+                BaselinePosition -> Scaled[0.27],
+                ContentPadding -> False,
+                FrameMargins -> {{0, 0}, {0, 0}},
+                ImageMargins -> {{0, 2}, {2, 2}},
+                ImageSize -> {20, 20},
+                ImageSizeAction -> "ShrinkToFit"
+               ],
+               StyleBox[#2, FontWeight -> "Plain"]
+              }
+             },
+             GridBoxAlignment -> {"Columns" -> {{Left}}, "Rows" -> {{Baseline}}},
+             AutoDelete -> False,
+             GridBoxItemSize -> {"Columns" -> {{Automatic}}, "Rows" -> {{Automatic}}},
+             GridBoxSpacings -> {"Columns" -> {Automatic, 0.5, 0.2, {0.05}}},
+             BaselinePosition -> {1, 1}
+            ],
+            FontColor ->
+             LightDarkSwitched[GrayLevel[0.4666], GrayLevel[0.7797]],
+            FontFamily -> "Source Sans Pro",
+            FontSize -> 13,
+            ShowStringCharacters -> False
+           ]
+          }
+         },
+         GridBoxAlignment -> {"Columns" -> {{Left}}, "Rows" -> {{Baseline}}},
+         AutoDelete -> False,
+         GridBoxItemSize -> {"Columns" -> {{Automatic}}, "Rows" -> {{Automatic}}},
+         BaselinePosition -> {1, 1},
+         BaseStyle -> {ShowStringCharacters -> False}
+        ],
+        BaselinePosition -> Baseline,
+        DefaultBaseStyle -> "OpenerView",
+        ImageMargins -> 0,
+        ImageSize -> Automatic
+       ],
+       Deployed -> False,
+       StripOnInput -> False
+      ]
+     ])
+   }
+  ],
+  Cell[
+   StyleData["ThinkingOpener"],
+   TemplateBoxOptions -> {
+    DisplayFunction ->
+     (Function[
+      StyleBox[
+       PaneBox[
+        GridBox[
+         {
+          {
+           StyleBox[
+            GridBox[
+             {
+              {
+               GraphicsBox[
+                { },
+                ImageSize -> {8, 8},
+                BaselinePosition -> Center -> Center
+               ],
+               PaneBox[
+                DynamicBox[
+                 FEPrivate`FrontEndResource["ChatbookExpressions", "ThoughtsIcon"][
+                  CurrentValue[FontColor]
+                 ],
+                 Evaluator -> None
+                ],
+                Alignment -> {Left, Center},
+                BaselinePosition -> Scaled[0.27],
+                ContentPadding -> False,
+                FrameMargins -> {{0, 0}, {0, 0}},
+                ImageMargins -> {{0, 2}, {2, 2}},
+                ImageSize -> {20, 20},
+                ImageSizeAction -> "ShrinkToFit"
+               ],
+               StyleBox[
+                #1,
+                FontWeight -> "Plain",
+                LineBreakWithin -> False
+               ],
+               TagBox[
+                DynamicBox[
+                 FEPrivate`FrontEndResource[
+                  "ChatbookExpressions",
+                  "PercolateProgressAnimation"
+                 ],
+                 Evaluator -> None
+                ],
+                "ChatbookActiveToolProgress"
+               ]
+              }
+             },
+             GridBoxAlignment -> {"Columns" -> {{Left}}, "Rows" -> {{Baseline}}},
+             AutoDelete -> False,
+             GridBoxItemSize -> {"Columns" -> {{Automatic}}, "Rows" -> {{Automatic}}},
+             GridBoxSpacings -> {"Columns" -> {Automatic, 0.5, 0.2, {0.05}}},
+             BaselinePosition -> {1, 1}
+            ],
+            FontColor ->
+             LightDarkSwitched[GrayLevel[0.4666], GrayLevel[0.7797]],
+            FontFamily -> "Source Sans Pro",
+            FontSize -> 13,
+            ShowStringCharacters -> False
+           ]
+          }
+         },
+         GridBoxAlignment -> {"Columns" -> {{Left}}, "Rows" -> {{Baseline}}},
+         AutoDelete -> False,
+         GridBoxItemSize -> {"Columns" -> {{Automatic}}, "Rows" -> {{Automatic}}},
+         BaselinePosition -> {1, 1},
+         BaseStyle -> {ShowStringCharacters -> False}
         ],
         BaselinePosition -> Baseline,
         DefaultBaseStyle -> "OpenerView",

@@ -14205,7 +14205,23 @@ OP/0Qtdtn2s1Hdy2fQbqZHcA8/8qw+UhtCycD3L298sycPMh7pR0ABkbuIPX
   Automatic, BaselinePosition -> Scaled[0.28888888888888886`], ImagePadding -> 
   0, ImageSize -> {18, 18}, 
   PlotRange -> {{-1.5274999999999999`, 19.4725}, {-0.5040000000000013, 
-   20.496}}]& )
+   20.496}}]& ),
+
+"ThoughtsIcon" -> (GraphicsBox[{#, 
+   AbsoluteThickness[1], 
+   CapForm["Round"], 
+   CircleBox[{11, 6.9}, 2.4, {-2.556, 0.045}], 
+   CircleBox[{13.2, 9.3}, 2.3, {-1.485, 1.854}], 
+   CircleBox[{9.6, 11}, 3, {0.17, 3.237}], 
+   CircleBox[{4.8, 9.3}, 2.3, {0.662, 4.626}], 
+   CircleBox[{7, 6.9}, 2.4, {3.096, 5.697}], 
+   DiskBox[{6, 9.3}, 0.95], 
+   DiskBox[{9, 9.3}, 0.95], 
+   DiskBox[{12, 9.3}, 0.95], 
+   CircleBox[{3.5, 2.5}, 1], 
+   DiskBox[{1.1, 0.8}, 0.75]}, AspectRatio -> Automatic, ImagePadding -> 0, 
+  ImageSize -> {16, 16}, PlotRange -> {{0, 16}, {0, 16}}, PlotRangePadding -> 
+  None]& )
 
 }
 @|
