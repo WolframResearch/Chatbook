@@ -3397,10 +3397,11 @@ insertToolID // endDefinition;
 (*toolMessageResponse*)
 toolMessageResponse // beginDefinition;
 
-(* On Wolfram 15.0, GenerateLLMToolResponse gives a bare Failure for a parameter that is missing or can't be interpreted,
-   and LLMToolResponse doesn't accept a Failure. The service connection needs a response for the request's ID, so the tool
-   message gets the one that toolStringSplit makes from the Failure's message. The Failure is kept everywhere else. An
-   unknown tool has no LLMTool to make a response with, so it stays a Failure: *)
+(* On Wolfram 15.0, GenerateLLMToolResponse gives a bare Failure for a parameter that's missing or can't be interpreted.
+   The service connection needs an LLMToolResponse for the request's ID, so the tool message gets the one that
+   toolStringSplit makes from the Failure's message. Later requests in the reply rebuild the same response from the chat
+   text, so the tool message doesn't change between requests. The Failure is kept everywhere else. A tool that
+   getToolByName can't find has no LLMTool to make a response with, so it stays a Failure: *)
 toolMessageResponse[ settings_, req: HoldPattern[ _LLMToolRequest ], _Failure, output_String ] :=
     With[ { tool = getToolByName @ req[ "Name" ] },
         Last @ toolStringSplit[ settings, req, tool, output ] /; MatchQ[ tool, HoldPattern[ _LLMTool ] ]

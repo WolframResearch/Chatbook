@@ -917,7 +917,8 @@ VerificationTest[
 
         responses = Cases[
             messages,
-            KeyValuePattern @ { "Role" -> "Tool", "ToolResponses" -> { resp_ } } :> {
+            (* LLMConnections only reads a response with the head LLMToolResponse: *)
+            KeyValuePattern @ { "Role" -> "Tool", "ToolResponses" -> { resp: HoldPattern[ _LLMToolResponse ] } } :> {
                 resp[ "Request" ][ "RequestID" ],
                 TextString @ resp[ "Output" ]
             }
@@ -935,7 +936,14 @@ VerificationTest[
             StringQ @ result && StringEndsQ[ result, "Done" ]
         }
     ],
-    { 2, { id_String }, { { id_, _String? (StringContainsQ[ "could not interpret value" ]) } }, True, True },
+    {
+        2,
+        { id_String },
+        (* The message itself, not the Failure's InputForm, which also contains it: *)
+        { { id_, _String? (StringStartsQ[ "In the parameter \"code\", could not interpret value" ]) } },
+        True,
+        True
+    },
     SameTest -> MatchQ,
     TestID   -> "FailedToolCall-ToolResponseHasRequestID-GH#1940"
 ]
