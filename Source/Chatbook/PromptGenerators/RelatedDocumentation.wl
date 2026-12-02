@@ -1313,6 +1313,14 @@ cleanSnippets[ snippets: _String | { ___String } ] := StringReplace[
                 md,
                 "<image removed>"
             ]
+        ,
+        (* Other image links, e.g. one that is left from a MarkdownImageBox whose start was cut from a long line
+           (`... ["![image](attachment://content-pqjsi)"]\)` in the PlanarGraphQ page): *)
+        md: ("![" ~~ Except[ "[" | "]" | "\n" ]... ~~ "](" ~~ uri: $$attachmentURI ~~ ")") :>
+            If[ validExpressionURIQ @ uri,
+                md,
+                "<image removed>"
+            ]
     }
 ];
 

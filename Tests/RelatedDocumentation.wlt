@@ -571,6 +571,20 @@ VerificationTest[
     TestID   -> "DocumentationLookup-Formatter-FreeformPrompt"
 ]
 
+(* Image links to expressions from another kernel session are removed, also one that is left from a MarkdownImageBox
+   whose start was cut from a long line (as in the PlanarGraphQ page). Image links of this session are kept: *)
+VerificationTest[
+    $imageLink = MakeExpressionURI[ "image", Graphics @ Disk[ ] ];
+    Wolfram`Chatbook`Common`cleanSnippets @ StringJoin[
+        "| --- ... [\"![image](attachment://content-pqjsi)\"]\\) | ",
+        "\\!\\(\\*MarkdownImageBox[\"![image](attachment://content-9zkta)\"]\\) |\n",
+        $imageLink
+    ],
+    "| --- ... [\"<image removed>\"]\\) | <image removed> |\n" <> $imageLink,
+    SameTest -> MatchQ,
+    TestID   -> "DocumentationLookup-CleanSnippets-Cut-MarkdownImageBox"
+]
+
 (* :!CodeAnalysis::EndBlock:: *)
 
 (* ::**************************************************************************************************************:: *)
