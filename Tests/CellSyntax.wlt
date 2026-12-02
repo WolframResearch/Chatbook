@@ -523,8 +523,8 @@ VerificationTest[
     TestID   -> "Code-TokensThatWouldJoin"
 ]
 
-(* Whether two tokens would join is read once for each kind of token, and every decimal number is of one kind, so data
-   with many different negative numbers is read quickly: *)
+(* Whether two tokens would join is read once for each kind of token, and every decimal number is of one kind (every
+   machine number of another), so data with many different negative numbers is read quickly: *)
 VerificationTest[
     Block[ { Wolfram`Chatbook`Serialization`Private`$joinedTokens = <| |> },
         {
@@ -533,34 +533,50 @@ VerificationTest[
                 "=",
                 RowBox @ {
                     "{",
-                    RowBox @ { RowBox @ { "-", "1.5" }, ",", RowBox @ { "-", "22.25" }, ",", "3.0", ",", RowBox @ { "-", "0.125" }, ",", RowBox @ { "-", "8" } },
+                    RowBox @ {
+                        RowBox @ { "-", "1.5" }, ",", RowBox @ { "-", "22.25" }, ",", "3.0", ",", RowBox @ { "-", "0.125" }, ",",
+                        RowBox @ { "-", "8" }, ",", RowBox @ { "-", "2.75`" }, ",", RowBox @ { "-", "0.5`" }
+                    },
                     "}"
                 }
             },
             Sort @ Keys @ Wolfram`Chatbook`Serialization`Private`$joinedTokens
         }
     ],
-    { "data = {-1.5, -22.25, 3.0, -0.125, -8}", { { "-", "1" }, { "-", "1.1" } } },
+    {
+        "data = {-1.5, -22.25, 3.0, -0.125, -8, -2.75`, -0.5`}",
+        { { "-", "1" }, { "-", "1.1" }, { "-", "1.1`" } }
+    },
     SameTest -> MatchQ,
     TestID   -> "Code-DecimalNumbersReadOnce-GH#1914"
 ]
 
-(* That is sound: every decimal number joins its neighbors as "1.1" does (a precision mark joins it, a minus doesn't): *)
+(* That is sound: every decimal number joins its neighbors as "1.1" does, and every machine number as "1.1`" does (a
+   precision mark joins it, a minus doesn't): *)
 VerificationTest[
     Needs[ "CodeParser`" -> None ];
     With[ { neighbors = { "-", ".", "x", "#", "%", "x_", "`", "*^", "^^", "1", "1.", "e" } },
-        Union @ Table[
-            Table[
-                {
-                    Wolfram`Chatbook`Serialization`Private`joinedQ[ number, n, StringLength @ number ],
-                    Wolfram`Chatbook`Serialization`Private`joinedQ[ n, number, StringLength @ n ]
-                },
-                { n, neighbors }
+        Table[
+            Union @ Table[
+                Table[
+                    {
+                        Wolfram`Chatbook`Serialization`Private`joinedQ[ number, n, StringLength @ number ],
+                        Wolfram`Chatbook`Serialization`Private`joinedQ[ n, number, StringLength @ n ]
+                    },
+                    { n, neighbors }
+                ],
+                { number, numbers }
             ],
-            { number, { "1.1", "0.5", "12.345", "100.0", "7.000001" } }
+            {
+                numbers,
+                {
+                    { "1.1", "0.5", "12.345", "100.0", "7.000001" },
+                    { "1.1`", "0.5`", "12.345`", "100.0`", "8.17389490171071`" }
+                }
+            }
         ]
     ],
-    { { { False, False }, ___, { True, _ }, ___ } },
+    { { { { False, False }, ___, { True, _ }, ___ } }, { { { False, False }, ___, { True, _ }, ___ } } },
     SameTest -> MatchQ,
     TestID   -> "Code-DecimalNumberClass-GH#1914"
 ]
