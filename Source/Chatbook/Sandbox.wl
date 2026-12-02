@@ -2271,8 +2271,8 @@ preprocessSandboxString[ s_String ] := StringReplace[
             "\[FreeformPrompt][\"" <> query <> "\"]",
         ("Import"|"Get") ~~ "[\"<!" ~~ uri: Except[ "!" ].. ~~ "!>\"]" :>
             "InlinedExpression[\"" <> uri <> "\"]",
-        (* Code can hold several image links, and each one is its own: the label of a link has brackets only in
-           pairs ($$linkLabel) and its address no ")": *)
+        (* Code can hold several image links, and each one is its own: the label of a link is the shortest that
+           gives a link and has no "![" ($$linkLabel), and its address has no ")": *)
         ("Import"|"Get") ~~ "[\"![" ~~ $$linkLabel ~~ "](" ~~ uri: (Except[ ")" ].. ~~ "://" ~~ key: Except[ ")" ]..) ~~ ")\"]" /;
             expressionURIKeyQ @ key :>
                 "InlinedExpression[\"" <> uri <> "\"]",
@@ -2292,9 +2292,10 @@ preprocessSandboxString[ s_String ] := StringReplace[
 
 preprocessSandboxString // endDefinition;
 
-(* The label of an image link: text without brackets, or with brackets in pairs, nested up to three deep, as in a
-   head like f[g[1]][x] (the label of an expression URI is the head of its expression): *)
-$$linkLabel = Nest[ (Except[ "[" | "]" ] | ("[" ~~ # ~~ "]"))... &, Except[ "[" | "]" ]..., 3 ];
+(* The label of an image link: the shortest text without "![", which can have any brackets. Without "![", a stray "!["
+   in the code can't take the code up to the next link, and the search for a label from a "![" that isn't a link stops
+   at the next "![": *)
+$$linkLabel = RegularExpression[ "(?:(?!!\\[)[\\s\\S])*?" ];
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
