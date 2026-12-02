@@ -2872,8 +2872,10 @@ captureEcho // endDefinition;
 (* ::Subsubsection::Closed:: *)
 (*$withEchoPrint*)
 (* Evaluates its argument with Echo and EchoEvaluation printing their text when $Notebooks is True, as they do when it
-   is False, instead of writing their cells with CellPrint. It only uses system symbols, since the cloud evaluator gets
-   it too (see makeCloudEvaluation): a cloud kernel has $Notebooks True (GH#1942).
+   is False, instead of writing their cells with CellPrint. It only uses system symbols and its own variables, since the
+   cloud evaluator gets it too (see makeCloudEvaluation): a cloud kernel has $Notebooks True (GH#1942).
+   EchoEvaluation's input is printed in HoldForm: in Wolfram 15.0, EvaluationData (which collects the text in the cloud
+   evaluator) evaluates the Unevaluated expressions that are printed again.
 
    This hooks the two internal symbols that QuietEcho blocks. Echo loads their definitions on first use, and a first
    use inside the InheritedBlock would delete them for the rest of the session when the block ends, so they are loaded
@@ -2893,8 +2895,8 @@ $withEchoPrint = Function[
             ];
             PrependTo[
                 DownValues @ Language`EchoDump`echoEvaluationPrint,
-                HoldPattern[ Language`EchoDump`echoEvaluationPrint[ echoArgs___ ] /; $Notebooks ] :>
-                    Block[ { $Notebooks = False }, Language`EchoDump`echoEvaluationPrint @ echoArgs ]
+                HoldPattern[ Language`EchoDump`echoEvaluationPrint[ echoExpr_, echoArgs___ ] /; $Notebooks ] :>
+                    Block[ { $Notebooks = False }, Language`EchoDump`echoEvaluationPrint[ HoldForm @ echoExpr, echoArgs ] ]
             ];
             eval
         ],
@@ -3337,14 +3339,15 @@ cellCapture[ True, messages: True|False ] :=
                                 ];
                                 PrependTo[
                                     DownValues @ Language`EchoDump`echoEvaluationPrint,
-                                    HoldPattern[ Language`EchoDump`echoEvaluationPrint[ echoArgs___ ] /; MatchQ[ $segmentCells, _Internal`Bag ] ] :>
+                                    HoldPattern[ Language`EchoDump`echoEvaluationPrint[ echoExpr_, echoArgs___ ] /; MatchQ[ $segmentCells, _Internal`Bag ] ] :>
                                         With[ { echoCells = $segmentCells },
                                             Block[ { $segmentCells = None },
                                                 Replace[
-                                                    Quiet @ Block[ { $Notebooks = True, CellPrint = Identity }, Language`EchoDump`echoEvaluationPrint @ echoArgs ],
+                                                    Quiet @ Block[ { $Notebooks = True, CellPrint = Identity }, Language`EchoDump`echoEvaluationPrint[ echoExpr, echoArgs ] ],
                                                     echoCell_Cell :> Internal`StuffBag[ echoCells, Replace[ echoCell, fixBox ] ]
                                                 ];
-                                                Block[ { $Notebooks = False }, Language`EchoDump`echoEvaluationPrint @ echoArgs ]
+                                                (* In HoldForm, as in $withEchoPrint: *)
+                                                Block[ { $Notebooks = False }, Language`EchoDump`echoEvaluationPrint[ HoldForm @ echoExpr, echoArgs ] ]
                                             ]
                                         ]
                                 ];

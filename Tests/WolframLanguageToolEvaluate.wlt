@@ -521,44 +521,54 @@ withFakeCloudEvaluator[ eval_ ] := Block[
 ];
 (* :!CodeAnalysis::EndBlock:: *)
 
+(* EchoEvaluation's input is evaluated once: in Wolfram 15.0, EvaluationData evaluates printed Unevaluated expressions
+   again. The CloudObject is made before withEchoFrontEnd sets $Notebooks to True, since loading CloudObject then asks
+   for a front end. *)
 VerificationTest[
-    withEchoFrontEnd @ withFakeCloudEvaluator @ WolframLanguageToolEvaluate[
-        "Echo[3]; EchoEvaluation[1 + 1]; Print[\"p\"]; 7",
+    withFakeCloudEvaluator @ withEchoFrontEnd @ WolframLanguageToolEvaluate[
+        "Echo[3]; echoCloudX = 0; EchoEvaluation[echoCloudX = echoCloudX + 1]; Print[\"p\"]; echoCloudX",
         "String",
         Method -> "Cloud",
         Line   -> 1
     ],
     {
-        (* In Wolfram 15.0, EvaluationData gives the text of EchoEvaluation's input as "<< 2": *)
-        _String? (StringMatchQ @ StringExpression[
+        StringJoin[
             "During evaluation of In[1]:= >> 3\n",
-            "During evaluation of In[1]:= << ", "1 + 1" | "2", "\n",
-            "During evaluation of In[1]:= >> 2\n",
+            "During evaluation of In[1]:= << echoCloudX = echoCloudX + 1\n",
+            "During evaluation of In[1]:= >> 1\n",
             "During evaluation of In[1]:= p\n\n",
-            "Out[1]= 7"
-        ]),
+            "Out[1]= 1"
+        ],
         { }
     },
     SameTest -> MatchQ,
     TestID   -> "EchoFormatting-FrontEnd-Cloud-GH#1942"
 ]
 
-(* With cells, the hook of cellCapture makes Echo's cell and prints its text. The hook above is not added then, since it
-   would print the text in place of the cell: *)
+(* With cells, the hook of cellCapture makes Echo's cell and prints its text. The Echo hook of makeCloudEvaluation is
+   not added then, since it would print the text in place of the cell: *)
 VerificationTest[
-    withEchoFrontEnd @ withFakeCloudEvaluator @ WolframLanguageToolEvaluate[
-        "Echo[3]; Print[\"p\"]; 7",
+    withFakeCloudEvaluator @ withEchoFrontEnd @ WolframLanguageToolEvaluate[
+        "Echo[3]; echoCloudY = 0; EchoEvaluation[echoCloudY = echoCloudY + 1]; Print[\"p\"]; echoCloudY",
         { "String", "Cells" },
         Method -> "Cloud",
         Line   -> 1
     ],
     {
         <|
-            "String" -> "During evaluation of In[1]:= >> 3\nDuring evaluation of In[1]:= p\n\nOut[1]= 7",
+            "String" -> StringJoin[
+                "During evaluation of In[1]:= >> 3\n",
+                "During evaluation of In[1]:= << echoCloudY = echoCloudY + 1\n",
+                "During evaluation of In[1]:= >> 1\n",
+                "During evaluation of In[1]:= p\n\n",
+                "Out[1]= 1"
+            ],
             "Cells"  -> HoldCompleteForm @ {
                 Cell[ BoxData[ "3" ], "Echo" ],
+                Cell[ _, "EchoBefore", ___ ],
+                Cell[ _, "EchoAfter", ___ ],
                 Cell[ BoxData[ "\"p\"" ], "Print", CellLabel -> "During evaluation of In[1]:=" ],
-                Cell[ BoxData[ "7" ], "Output", CellLabel -> "Out[1]=" ]
+                Cell[ BoxData[ "1" ], "Output", CellLabel -> "Out[1]=" ]
             }
         |>,
         { }
