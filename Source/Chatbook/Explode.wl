@@ -324,22 +324,23 @@ regroupCells[ { grouped___ }, { grouping___ }, { cell: (Cell|StyleBox)[ _, $$new
 regroupCells[ { grouped___ }, { grouping___ }, { string_String, rest___ } ] /; StringFreeQ[ string, "\n" ] :=
     regroupCells[ { grouped }, { grouping, string }, { rest } ];
 
+(* A line break at either end of the string also ends the current cell, e.g. the one in "\n2. step " that follows
+   inline code (GH#1927). With All, the split always has a first and a last part, which are empty when the string
+   starts or ends with a line break. Lines in between that only hold whitespace are dropped: *)
 regroupCells[ { grouped___ }, { grouping___ }, { string_String, rest___ } ] :=
     Replace[
-        StringSplit[ StringTrim[ string, Longest[ "\n".. ] ], Longest[ "\n".. ] ],
+        StringSplit[ string, Longest[ "\n".. ], All ],
         {
             { a_String, b___String, c_String } :>
                 regroupCells[
-                    Flatten @ { grouped, Cell[ TextData @ { grouping, a }, "Text" ], Cell[ #, "Text" ] & /@ { b } },
-                    { c },
+                    Flatten @ {
+                        grouped,
+                        Cell[ TextData @ { grouping, Replace[ a, "" -> Nothing ] }, "Text" ],
+                        Cell[ #, "Text" ] & /@ DeleteCases[ { b }, $$ws ]
+                    },
+                    { Replace[ c, "" -> Nothing ] },
                     { rest }
                 ]
-            ,
-            { a_String } :>
-                regroupCells[ { grouped }, { grouping, a }, { rest } ]
-            ,
-            { } :>
-                regroupCells[ { grouped }, { grouping }, { rest } ]
             ,
             ___ :>
                 throwInternalFailure @ regroupCells[ { grouped }, { grouping }, { string, rest } ]
