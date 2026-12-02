@@ -501,6 +501,72 @@ VerificationTest[
     TestID   -> "EchoFormatting-FrontEnd-AfterEvaluation-GH#1899"
 ]
 
+(* A cloud kernel has $Notebooks True too (GH#1942). withFakeCloudEvaluator evaluates the code that would be sent to the
+   cloud evaluator in this kernel instead, as the evaluator does: *)
+(* :!CodeAnalysis::BeginBlock:: *)
+(* :!CodeAnalysis::Disable::PrivateContextSymbol:: *)
+withFakeCloudEvaluator // Attributes = { HoldFirst };
+withFakeCloudEvaluator[ eval_ ] := Block[
+    {
+        Wolfram`Chatbook`Sandbox`Private`getCloudEvaluatorAPI,
+        Wolfram`Chatbook`Sandbox`Private`$cloudLineNumber = 1,
+        $CloudSessionMX = None,
+        URLExecute = <|
+            "Result"    -> HoldComplete @@ { BinaryDeserialize[ BaseDecode @ Lookup[ #1[ "FormRules" ], "Evaluation" ], ReleaseHold ] },
+            "SessionMX" -> ByteArray @ { 0 }
+        |> &
+    },
+    Wolfram`Chatbook`Sandbox`Private`getCloudEvaluatorAPI[ ] = CloudObject[ "https://www.wolframcloud.com/obj/user/test" ];
+    eval
+];
+(* :!CodeAnalysis::EndBlock:: *)
+
+VerificationTest[
+    withEchoFrontEnd @ withFakeCloudEvaluator @ WolframLanguageToolEvaluate[
+        "Echo[3]; EchoEvaluation[1 + 1]; Print[\"p\"]; 7",
+        "String",
+        Method -> "Cloud",
+        Line   -> 1
+    ],
+    {
+        (* In Wolfram 15.0, EvaluationData gives the text of EchoEvaluation's input as "<< 2": *)
+        _String? (StringMatchQ @ StringExpression[
+            "During evaluation of In[1]:= >> 3\n",
+            "During evaluation of In[1]:= << ", "1 + 1" | "2", "\n",
+            "During evaluation of In[1]:= >> 2\n",
+            "During evaluation of In[1]:= p\n\n",
+            "Out[1]= 7"
+        ]),
+        { }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "EchoFormatting-FrontEnd-Cloud-GH#1942"
+]
+
+(* With cells, the hook of cellCapture makes Echo's cell and prints its text. The hook above is not added then, since it
+   would print the text in place of the cell: *)
+VerificationTest[
+    withEchoFrontEnd @ withFakeCloudEvaluator @ WolframLanguageToolEvaluate[
+        "Echo[3]; Print[\"p\"]; 7",
+        { "String", "Cells" },
+        Method -> "Cloud",
+        Line   -> 1
+    ],
+    {
+        <|
+            "String" -> "During evaluation of In[1]:= >> 3\nDuring evaluation of In[1]:= p\n\nOut[1]= 7",
+            "Cells"  -> HoldCompleteForm @ {
+                Cell[ BoxData[ "3" ], "Echo" ],
+                Cell[ BoxData[ "\"p\"" ], "Print", CellLabel -> "During evaluation of In[1]:=" ],
+                Cell[ BoxData[ "7" ], "Output", CellLabel -> "Out[1]=" ]
+            }
+        |>,
+        { }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "EchoFormatting-FrontEnd-Cloud-Cells-GH#1942"
+]
+
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
 (*Cells*)

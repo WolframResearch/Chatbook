@@ -1543,10 +1543,15 @@ setCloudSessionString // endDefinition;
 (*makeCloudEvaluation*)
 makeCloudEvaluation // beginDefinition;
 
+(* A cloud kernel has $Notebooks True, so Echo would write its cells with CellPrint, and EvaluationData would not
+   collect its text (GH#1942). When cells are requested, the hook of cellCapture prints the text instead. *)
 makeCloudEvaluation[ programs: { HoldComplete[ _ ].. }, line_Integer ] :=
+    makeCloudEvaluation[ programs, line, If[ TrueQ @ $evaluationCells, Identity, $withEchoPrint ] ];
+
+makeCloudEvaluation[ programs: { HoldComplete[ _ ].. }, line_Integer, withEcho_ ] :=
     HoldComplete[
         $Line = line;
-        Module[ { cloudResults = { } },
+        withEcho @ Module[ { cloudResults = { } },
             Catch[
                 Scan[
                     Function[
@@ -2852,47 +2857,51 @@ uncaughtThrow // Attributes = { HoldAllComplete };
 (*captureEcho*)
 (* With a front end, Echo and EchoEvaluation write their cells with CellPrint instead of Print, so the print handler of
    evaluationData doesn't see them (GH#1899). In eval, they print as they do without a front end, which the handler
-   collects (and keeps out of the notebook).
-
-   This hooks the two internal symbols that QuietEcho blocks. Echo loads their definitions on first use, and a first
-   use inside the InheritedBlock would delete them for the rest of the session when the block ends, so echoLoadedQ
-   loads them first and the hook is skipped if they still have none. If a later version renames the symbols, Echo
-   writes its cells again as it does without this hook. Known gaps: if the symbols become Locked, the InheritedBlock
-   fails and so does every Session evaluation with a front end (if Protected, each result gets a Set::write message).
-   Output of parallel subkernels reaches the main kernel as cells and isn't captured.
-   When cells are requested, the hook of cellCapture does this too, so this one is not added. *)
+   collects (and keeps out of the notebook). When cells are requested, the hook of cellCapture does this too, so this
+   one is not added. *)
 captureEcho // beginDefinition;
 captureEcho // Attributes = { HoldAllComplete };
 
-captureEcho[ eval_ ] /; $Notebooks && ! TrueQ @ $evaluationCells && echoLoadedQ[ ] :=
-    Internal`InheritedBlock[ { Language`EchoDump`echoPrint, Language`EchoDump`echoEvaluationPrint },
-        PrependTo[
-            DownValues @ Language`EchoDump`echoPrint,
-            HoldPattern[ Language`EchoDump`echoPrint[ args___ ] /; $Notebooks ] :>
-                Block[ { $Notebooks = False }, Language`EchoDump`echoPrint @ args ]
-        ];
-        PrependTo[
-            DownValues @ Language`EchoDump`echoEvaluationPrint,
-            HoldPattern[ Language`EchoDump`echoEvaluationPrint[ args___ ] /; $Notebooks ] :>
-                Block[ { $Notebooks = False }, Language`EchoDump`echoEvaluationPrint @ args ]
-        ];
-        eval
-    ];
+captureEcho[ eval_ ] /; $Notebooks && ! TrueQ @ $evaluationCells := $withEchoPrint @ eval;
 
 captureEcho[ eval_ ] := eval;
 
 captureEcho // endDefinition;
 
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*$withEchoPrint*)
+(* Evaluates its argument with Echo and EchoEvaluation printing their text when $Notebooks is True, as they do when it
+   is False, instead of writing their cells with CellPrint. It only uses system symbols, since the cloud evaluator gets
+   it too (see makeCloudEvaluation): a cloud kernel has $Notebooks True (GH#1942).
 
-(* Loads the definitions of Echo, which it otherwise loads on first use, and says whether they are there. *)
-echoLoadedQ // beginDefinition;
-
-echoLoadedQ[ ] := (
+   This hooks the two internal symbols that QuietEcho blocks. Echo loads their definitions on first use, and a first
+   use inside the InheritedBlock would delete them for the rest of the session when the block ends, so they are loaded
+   first, and the hook is skipped if they still have none. If a later version renames the symbols, Echo writes its
+   cells again as it does without this hook. Known gaps: if the symbols become Locked, the InheritedBlock fails and so
+   does every evaluation that uses this (if Protected, each result gets a Set::write message). Output of parallel
+   subkernels reaches the main kernel as cells and isn't captured. *)
+$withEchoPrint = Function[
+    eval,
     QuietEcho @ Null;
-    DownValues @ Language`EchoDump`echoPrint =!= { } && DownValues @ Language`EchoDump`echoEvaluationPrint =!= { }
-);
-
-echoLoadedQ // endDefinition;
+    If[ DownValues @ Language`EchoDump`echoPrint =!= { } && DownValues @ Language`EchoDump`echoEvaluationPrint =!= { },
+        Internal`InheritedBlock[ { Language`EchoDump`echoPrint, Language`EchoDump`echoEvaluationPrint },
+            PrependTo[
+                DownValues @ Language`EchoDump`echoPrint,
+                HoldPattern[ Language`EchoDump`echoPrint[ echoArgs___ ] /; $Notebooks ] :>
+                    Block[ { $Notebooks = False }, Language`EchoDump`echoPrint @ echoArgs ]
+            ];
+            PrependTo[
+                DownValues @ Language`EchoDump`echoEvaluationPrint,
+                HoldPattern[ Language`EchoDump`echoEvaluationPrint[ echoArgs___ ] /; $Notebooks ] :>
+                    Block[ { $Notebooks = False }, Language`EchoDump`echoEvaluationPrint @ echoArgs ]
+            ];
+            eval
+        ],
+        eval
+    ],
+    HoldAllComplete
+];
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
@@ -3306,7 +3315,7 @@ cellCapture[ True, messages: True|False ] :=
                             ]
                         },
                         (* The cells of Echo and its relatives are what they CellPrint when $Notebooks is True. Their
-                           text is what they Print when it is False, which doesn't make a cell. As with captureEcho,
+                           text is what they Print when it is False, which doesn't make a cell. As with $withEchoPrint,
                            their definitions are loaded before the InheritedBlock, and they are not hooked if they
                            have none. *)
                         QuietEcho @ Null;
