@@ -2129,13 +2129,18 @@ boxToString[ TableViewBox[ tabular_System`Tabular, ___ ] ] :=
     inputFormString @ Unevaluated @ tabular;
 
 (* Reasoning Text *)
-boxToString[ TemplateBox[ { thoughts_, _, meta_Association }, "ThinkingOpener"|"ThoughtsOpener"|"EmptyThoughts", ___ ] ] :=
+(* "ThinkingOpener" boxes are only in chats saved by earlier versions, which had them for unclosed think tags: *)
+boxToString[ TemplateBox[ { thoughts_, _, meta_Association, ___ }, "ThinkingOpener"|"ThoughtsOpener"|"EmptyThoughts", ___ ] ] :=
     With[ { string = thoughtsToString @ thoughts },
         reasoningBoxToString[ string, meta ] /; StringQ @ string
     ];
 
 boxToString[ TemplateBox[ { thoughts_String, _ }, "ThinkingOpener"|"ThoughtsOpener", ___ ] ] :=
     "<think>\n" <> thoughts <> "\n</think>\n";
+
+(* Thoughts that are still streaming only have a preview, and are only shown in the streaming display: *)
+boxToString[ TemplateBox[ { _ }, "StreamingThoughts", ___ ] ] :=
+    "";
 
 (* System Modeler Boxes *)
 boxToString[ TemplateBox[ KeyValuePattern[ "model" -> Hold[ model_ ] ], "IOModel"|"SystemsModel", ___ ] ] :=

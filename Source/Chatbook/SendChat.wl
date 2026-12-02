@@ -4813,12 +4813,12 @@ dynamicTextDisplay // endDefinition;
 (*dynamicProgressIndicatorQ*)
 dynamicProgressIndicatorQ // beginDefinition;
 
-(* Pending tool calls already show progress: the "ChatToolCallPending" template, or the cloud's opener with an active tool
-   progress indicator: *)
+(* Pending tool calls and streaming thoughts already show progress: the "ChatToolCallPending" and "StreamingThoughts"
+   templates, or the cloud's opener with an active tool progress indicator: *)
 dynamicProgressIndicatorQ[ content_String, formatted_ ] := TrueQ @ And[
     content =!= "",
     toolFreeQ[ $ChatHandlerData[ "ChatNotebookSettings", "ToolMethod" ], content ],
-    FreeQ[ formatted, TagBox[ _, "ChatbookActiveToolProgress", ___ ] | TemplateBox[ _, "ChatToolCallPending", ___ ] ]
+    FreeQ[ formatted, TagBox[ _, "ChatbookActiveToolProgress", ___ ] | TemplateBox[ _, "ChatToolCallPending"|"StreamingThoughts", ___ ] ]
 ];
 
 dynamicProgressIndicatorQ[ _, _ ] := False;

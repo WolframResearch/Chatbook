@@ -1557,411 +1557,6 @@ Cell[
 
 
 
-(* ::Subsection::Closed:: *)
-(*ThinkingOpener*)
-
-
-With[
-    {
-        font1      = color @ "Gray47_78",
-        font1hover = color @ "Gray39_83"
-    },
-Cell[
-    StyleData[ "ThinkingOpener" ],
-    TemplateBoxOptions -> {
-        DisplayFunction -> Function @ DynamicModuleBox[
-            { Typeset`var$$ = True },
-            StyleBox[
-                PaneSelectorBox[
-                    {
-                        False -> GridBox[
-                            {
-                                {
-                                    TagBox[
-                                        TagBox[
-                                            PaneSelectorBox[
-                                                {
-                                                    False -> GridBox[
-                                                        { { StyleBox[ #2, FontSlant -> "Italic" ], "\:f442" } },
-                                                        GridBoxItemSize -> { "Columns" -> { { Automatic } }, "Rows" -> { { Automatic } } }
-                                                    ],
-                                                    True -> GridBox[
-                                                        { { StyleBox[ #2, FontSlant -> "Italic" ], "\:f43b" } },
-                                                        GridBoxItemSize -> { "Columns" -> { { Automatic } }, "Rows" -> { { Automatic } } },
-                                                        BaseStyle -> { FontColor -> font1hover }
-                                                    ]
-                                                },
-                                                Dynamic[ CurrentValue[ "MouseOver" ] ],
-                                                BaseStyle -> { FontColor -> font1, FontFamily -> "Source Sans Pro", FontSize -> 13.5 },
-                                                ImageSize -> Automatic,
-                                                FrameMargins -> 0
-                                            ],
-                                            MouseAppearanceTag[ "Arrow" ]
-                                        ],
-                                        EventHandlerTag @ {
-                                            "MouseClicked" :> (Typeset`var$$ = ! Typeset`var$$),
-                                            Method -> "Preemptive",
-                                            PassEventsDown -> Automatic,
-                                            PassEventsUp -> True
-                                        }
-                                    ]
-                                }
-                            },
-                            GridBoxAlignment -> { "Columns" -> { { Left } } },
-                            AutoDelete -> False,
-                            GridBoxBackground -> { "Columns" -> { { Automatic } } },
-                            GridBoxItemSize -> { "Columns" -> { { Automatic } }, "Rows" -> { { Automatic } } },
-                            GridBoxSpacings -> { "Columns" -> { { 0.2 } }, "Rows" -> { { 0.5 } } },
-                            BaselinePosition -> { 1, 1 }
-                        ],
-                        True -> GridBox[
-                            {
-                                {
-                                    TagBox[
-                                        TagBox[
-                                            PaneSelectorBox[
-                                                {
-                                                    False -> GridBox[
-                                                        { { StyleBox[ #2, FontSlant -> "Italic" ], "\:f442" } },
-                                                        GridBoxItemSize -> { "Columns" -> { { Automatic } }, "Rows" -> { { Automatic } } }
-                                                    ],
-                                                    True -> GridBox[
-                                                        { { StyleBox[ #2, FontSlant -> "Italic" ], "\:f43b" } },
-                                                        GridBoxItemSize -> { "Columns" -> { { Automatic } }, "Rows" -> { { Automatic } } },
-                                                        BaseStyle -> { FontColor -> font1hover }
-                                                    ]
-                                                },
-                                                Dynamic[ CurrentValue[ "MouseOver" ] ],
-                                                BaseStyle -> { FontColor -> font1, FontFamily -> "Source Sans Pro", FontSize -> 13.5 },
-                                                ImageSize -> Automatic,
-                                                FrameMargins -> 0
-                                            ],
-                                            MouseAppearanceTag[ "Arrow" ]
-                                        ],
-                                        EventHandlerTag @ {
-                                            "MouseClicked" :> (Typeset`var$$ = ! Typeset`var$$),
-                                            Method -> "Preemptive",
-                                            PassEventsDown -> Automatic,
-                                            PassEventsUp -> True
-                                        }
-                                    ]
-                                },
-                                {
-                                    PaneBox[
-                                        Cell[ BoxData @ TemplateBox[ { #1 }, "ThinkingContent" ], Background -> None ],
-                                        Alignment -> Left,
-                                        ImageMargins -> { { 5, 0 }, { 0, 0 } }
-                                    ]
-                                },
-                                {
-                                    TagBox[
-                                        TagBox[
-                                            PaneSelectorBox[
-                                                {
-                                                    False -> GridBox[
-                                                        { {
-                                                            AdjustmentBox[ RotationBox[ "\:f443", BoxRotation -> 3.14159 ], BoxBaselineShift -> -0.2 ],
-                                                            StyleBox[
-                                                                DynamicBox[ ToBoxes[ FEPrivate`FrontEndResource[ "ChatbookStrings", "FormattingHide" ], StandardForm] ],
-                                                                FontSlant -> "Italic"
-                                                            ]
-                                                        } },
-                                                        GridBoxItemSize -> { "Columns" -> { { Automatic } }, "Rows" -> { { Automatic } } }
-                                                    ],
-                                                    True -> GridBox[
-                                                        { {
-                                                            AdjustmentBox[ RotationBox[ "\:f449", BoxRotation -> 3.14159 ], BoxBaselineShift -> -0.2 ],
-                                                            StyleBox[
-                                                                DynamicBox[ ToBoxes[ FEPrivate`FrontEndResource[ "ChatbookStrings", "FormattingHide" ], StandardForm] ],
-                                                                FontSlant -> "Italic"
-                                                            ]
-                                                        } },
-                                                        GridBoxItemSize -> { "Columns" -> { { Automatic } }, "Rows" -> { { Automatic } } },
-                                                        BaseStyle -> { FontColor -> font1hover }
-                                                    ]
-                                                },
-                                                Dynamic[ CurrentValue[ "MouseOver" ] ],
-                                                BaseStyle -> { FontColor -> font1, FontFamily -> "Source Sans Pro", FontSize -> 13.5 },
-                                                ImageSize -> Automatic,
-                                                FrameMargins -> 0
-                                            ],
-                                            MouseAppearanceTag[ "Arrow" ]
-                                        ],
-                                        EventHandlerTag @ {
-                                            "MouseClicked" :> (Typeset`var$$ = ! Typeset`var$$),
-                                            Method -> "Preemptive",
-                                            PassEventsDown -> Automatic,
-                                            PassEventsUp -> True
-                                        }
-                                    ]
-                                }
-                            },
-                            GridBoxAlignment -> { "Columns" -> { { Left } } },
-                            AutoDelete -> False,
-                            GridBoxBackground -> { "Columns" -> { { Automatic } } },
-                            GridBoxItemSize -> { "Columns" -> { { Automatic } }, "Rows" -> { { Automatic } } },
-                            GridBoxSpacings -> { "Columns" -> { { 0.2 } }, "Rows" -> { { 0.5 } } },
-                            BaselinePosition -> { 1, 1 }
-                        ]
-                    },
-                    Dynamic @ TrueQ @ Typeset`var$$,
-                    Alignment -> Automatic,
-                    ImageSize -> Automatic,
-                    ImageMargins -> { { 0, 0 }, { 10, 10 } },
-                    BaseStyle -> { },
-                    DefaultBaseStyle -> "OpenerView",
-                    BaselinePosition -> Baseline
-                ],
-                Deployed -> False,
-                StripOnInput -> False
-            ],
-            DynamicModuleValues -> Automatic
-        ]
-    }
-]
-]
-
-
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsection::Closed:: *)
-(*ThoughtsOpener*)
-
-
-With[
-    {
-        font1      = color @ "Gray47_78",
-        font1hover = color @ "Gray39_83"
-    },
-
-Cell[
-    StyleData[ "ThoughtsOpener" ],
-    TemplateBoxOptions -> {
-        DisplayFunction -> Function @ DynamicModuleBox[
-            { Typeset`var$$ = False },
-            StyleBox[
-                PaneSelectorBox[
-                    {
-                        False -> GridBox[
-                            {
-                                {
-                                    TagBox[
-                                        TagBox[
-                                            PaneSelectorBox[
-                                                {
-                                                    False -> GridBox[
-                                                        { { StyleBox[ #2, FontSlant -> "Italic" ], "\:f442" } },
-                                                        GridBoxItemSize -> { "Columns" -> { { Automatic } }, "Rows" -> { { Automatic } } }
-                                                    ],
-                                                    True -> GridBox[
-                                                        { { StyleBox[ #2, FontSlant -> "Italic" ], "\:f43b" } },
-                                                        GridBoxItemSize -> { "Columns" -> { { Automatic } }, "Rows" -> { { Automatic } } },
-                                                        BaseStyle -> { FontColor -> font1hover }
-                                                    ]
-                                                },
-                                                Dynamic[ CurrentValue[ "MouseOver" ] ],
-                                                BaseStyle -> { FontColor -> font1, FontFamily -> "Source Sans Pro", FontSize -> 13.5 },
-                                                ImageSize -> Automatic,
-                                                FrameMargins -> 0
-                                            ],
-                                            MouseAppearanceTag[ "Arrow" ]
-                                        ],
-                                        EventHandlerTag @ {
-                                            "MouseClicked" :> (Typeset`var$$ = ! Typeset`var$$),
-                                            Method -> "Preemptive",
-                                            PassEventsDown -> Automatic,
-                                            PassEventsUp -> True
-                                        }
-                                    ]
-                                }
-                            },
-                            GridBoxAlignment -> { "Columns" -> { { Left } } },
-                            AutoDelete -> False,
-                            GridBoxBackground -> { "Columns" -> { { Automatic } } },
-                            GridBoxItemSize -> { "Columns" -> { { Automatic } }, "Rows" -> { { Automatic } } },
-                            GridBoxSpacings -> { "Columns" -> { { 0.2 } }, "Rows" -> { { 0.5 } } },
-                            BaselinePosition -> { 1, 1 }
-                        ],
-                        True -> GridBox[
-                            {
-                                {
-                                    TagBox[
-                                        TagBox[
-                                            PaneSelectorBox[
-                                                {
-                                                    False -> GridBox[
-                                                        { { StyleBox[ #2, FontSlant -> "Italic" ], "\:f443" } },
-                                                        GridBoxItemSize -> { "Columns" -> { { Automatic } }, "Rows" -> { { Automatic } } }
-                                                    ],
-                                                    True -> GridBox[
-                                                        { { StyleBox[ #2, FontSlant -> "Italic" ], "\:f449" } },
-                                                        GridBoxItemSize -> { "Columns" -> { { Automatic } }, "Rows" -> { { Automatic } } },
-                                                        BaseStyle -> { FontColor -> font1hover }
-                                                    ]
-                                                },
-                                                Dynamic[ CurrentValue[ "MouseOver" ] ],
-                                                BaseStyle -> { FontColor -> font1, FontFamily -> "Source Sans Pro", FontSize -> 13.5 },
-                                                ImageSize -> Automatic,
-                                                FrameMargins -> 0
-                                            ],
-                                            MouseAppearanceTag[ "Arrow" ]
-                                        ],
-                                        EventHandlerTag @ {
-                                            "MouseClicked" :> (Typeset`var$$ = ! Typeset`var$$),
-                                            Method -> "Preemptive",
-                                            PassEventsDown -> Automatic,
-                                            PassEventsUp -> True
-                                        }
-                                    ]
-                                },
-                                {
-                                    PaneBox[
-                                        Cell[ BoxData @ TemplateBox[ { #1 }, "ThinkingContent" ], Background -> None ],
-                                        Alignment -> Left,
-                                        ImageMargins -> { { 5, 0 }, { 0, 0 } }
-                                    ]
-                                },
-                                {
-                                    TagBox[
-                                        TagBox[
-                                            PaneSelectorBox[
-                                                {
-                                                    False -> GridBox[
-                                                        { {
-                                                            AdjustmentBox[ RotationBox[ "\:f443", BoxRotation -> 3.14159 ], BoxBaselineShift -> -0.2 ],
-                                                            StyleBox[
-                                                                DynamicBox[ ToBoxes[ FEPrivate`FrontEndResource[ "ChatbookStrings", "FormattingHide" ], StandardForm] ],
-                                                                FontSlant -> "Italic"
-                                                            ]
-                                                        } },
-                                                        GridBoxItemSize -> { "Columns" -> { { Automatic } }, "Rows" -> { { Automatic } } }
-                                                    ],
-                                                    True -> GridBox[
-                                                        { {
-                                                            AdjustmentBox[ RotationBox[ "\:f449", BoxRotation -> 3.14159 ], BoxBaselineShift -> -0.2 ],
-                                                            StyleBox[
-                                                                DynamicBox[ ToBoxes[ FEPrivate`FrontEndResource[ "ChatbookStrings", "FormattingHide" ], StandardForm] ],
-                                                                FontSlant -> "Italic"
-                                                            ]
-                                                        } },
-                                                        GridBoxItemSize -> { "Columns" -> { { Automatic } }, "Rows" -> { { Automatic } } },
-                                                        BaseStyle -> { FontColor -> font1hover }
-                                                    ]
-                                                },
-                                                Dynamic[ CurrentValue[ "MouseOver" ] ],
-                                                BaseStyle -> { FontColor -> font1, FontFamily -> "Source Sans Pro", FontSize -> 13.5 },
-                                                ImageSize -> Automatic,
-                                                FrameMargins -> 0
-                                            ],
-                                            MouseAppearanceTag[ "Arrow" ]
-                                        ],
-                                        EventHandlerTag @ {
-                                            "MouseClicked" :> (Typeset`var$$ = ! Typeset`var$$),
-                                            Method -> "Preemptive",
-                                            PassEventsDown -> Automatic,
-                                            PassEventsUp -> True
-                                        }
-                                    ]
-                                }
-                            },
-                            GridBoxAlignment -> { "Columns" -> { { Left } } },
-                            AutoDelete -> False,
-                            GridBoxBackground -> { "Columns" -> { { Automatic } } },
-                            GridBoxItemSize -> { "Columns" -> { { Automatic } }, "Rows" -> { { Automatic } } },
-                            GridBoxSpacings -> { "Columns" -> { { 0.2 } }, "Rows" -> { { 0.5 } } },
-                            BaselinePosition -> { 1, 1 }
-                        ]
-                    },
-                    Dynamic @ TrueQ @ Typeset`var$$,
-                    Alignment -> Automatic,
-                    ImageSize -> Automatic,
-                    ImageMargins -> { { 0, 0 }, { 10, 10 } },
-                    BaseStyle -> { },
-                    DefaultBaseStyle -> "OpenerView",
-                    BaselinePosition -> Baseline
-                ],
-                Deployed -> False,
-                StripOnInput -> False
-            ],
-            DynamicModuleValues -> Automatic
-        ]
-    }
-]
-
-]
-
-
-With[ { font1 = color[ "Gray47_78" ] },
-    Cell[
-        StyleData[ "EmptyThoughts" ],
-        TemplateBoxOptions -> {
-            DisplayFunction -> Function[
-                StyleBox[
-                    PaneBox[
-                        PaneBox[
-                            StyleBox[ #2, FontSlant -> "Italic" ],
-                            BaseStyle -> {
-                                FontColor -> font1,
-                                FontFamily -> "Source Sans Pro",
-                                FontSize -> 13.5
-                            },
-                            ImageSize -> Automatic,
-                            FrameMargins -> 0
-                        ],
-                        Alignment -> Automatic,
-                        ImageSize -> Automatic,
-                        ImageMargins -> { { 0, 0 }, { 10, 10 } },
-                        BaseStyle -> { },
-                        DefaultBaseStyle -> "OpenerView",
-                        BaselinePosition -> Baseline
-                    ],
-                    Deployed -> False,
-                    StripOnInput -> False
-                ]
-            ]
-        }
-    ]
-]
-
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsection::Closed:: *)
-(*ThinkingContent*)
-
-
-With[
-    {
-        font    = color @ "Gray35_86",
-        divider = color @ "Gray82_46",
-        bg      = color @ "Gray100_26"
-    },
-
-Cell[
-    StyleData[ "ThinkingContent" ],
-    TemplateBoxOptions -> {
-        DisplayFunction -> Function @ GridBox[
-            { {
-                PaneBox[
-                    Cell[ #, "Text", FontColor -> font, FontSize -> 12, Background -> None, Editable -> True ],
-                    Alignment    -> Left,
-                    ImageMargins -> { { 5, 5 }, { 5, 5 } },
-                    ImageSize    -> { Scaled[ 1 ], Automatic }
-                ]
-            } },
-            AutoDelete        -> False,
-            GridBoxBackground -> { "Columns" -> { { bg } } },
-            GridBoxItemSize   -> { "Columns" -> { { Automatic } }, "Rows" -> { { Automatic } } },
-            GridBoxDividers   -> {
-                "ColumnsIndexed" -> { 1 -> Directive[ divider, AbsoluteThickness[ 2 ] ] },
-                "Rows"           -> { { False } }
-            }
-        ]
-    }
-]
-
-]
-
-
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
 (*ChatToolCall*)
@@ -1988,9 +1583,10 @@ $toolCallColors = <|
 |>;
 
 
-(* The color for the mouse state of a row, where `hover` is set by the row's event handler: *)
-toolCallMouseColor[ hover_Symbol, default_ ] :=
-    With[ { h = $toolCallColors[ "Hover" ], p = $toolCallColors[ "Pressed" ], d = default },
+(* The color for the mouse state of a row, where `hover` is set by the row's event handler. The `colors` are
+   $toolCallColors or $thoughtsColors: *)
+toolCallMouseColor[ hover_Symbol, colors_ ] :=
+    With[ { h = colors[ "Hover" ], p = colors[ "Pressed" ], d = colors[ "Default" ] },
         Dynamic[ FEPrivate`If[ hover, FEPrivate`If[ CurrentValue[ "MouseButtonTest" ], p, h ], d ], Evaluator -> None ]
     ];
 
@@ -2001,12 +1597,12 @@ $toolCallOpenQ = Dynamic[ TrueQ @ CurrentValue[ EvaluationCell[ ], { TaggingRule
 (* The color is a DynamicBox of its own in the graphics. A DynamicBox around the GraphicsBox doesn't evaluate the
    FEPrivate`If in its primitives (with or without Evaluator -> None), so it was drawn as an invalid directive (black, with
    a "not a graphics primitive or directive" message). The chevron uses the "Default2" color, not the row's FontColor: *)
-toolCallChevron[ hover_Symbol, direction_ ] :=
+toolCallChevron[ hover_Symbol, direction_, colors_: $toolCallColors ] :=
     With[
         {
-            h = $toolCallColors[ "Hover" ],
-            p = $toolCallColors[ "Pressed" ],
-            d = $toolCallColors[ "Default2" ],
+            h = colors[ "Hover" ],
+            p = colors[ "Pressed" ],
+            d = colors[ "Default2" ],
             line = Replace[ direction, {
                 Right -> { { 0, -1 }, { 1, 0 }, { 0, 1 } },
                 Down  -> { { -1, 0 }, { 0, -1 }, { 1, 0 } },
@@ -2033,10 +1629,11 @@ toolCallChevron[ hover_Symbol, direction_ ] :=
     ];
 
 
-(* The icon takes the row's FontColor, so it follows the mouse state: *)
-$toolCallIconPane = PaneBox[
+(* The icon is the "ChatbookExpressions" resource `name`, a function of a color. It takes the row's FontColor, so it
+   follows the mouse state: *)
+toolCallIconPane[ name_ ] := PaneBox[
     DynamicBox[
-        FEPrivate`FrontEndResource[ "ChatbookExpressions", FEPrivate`StringJoin[ "ToolIconCall", #1 ] ][ CurrentValue[ FontColor ] ],
+        FEPrivate`FrontEndResource[ "ChatbookExpressions", name ][ CurrentValue[ FontColor ] ],
         Evaluator -> None
     ],
     Alignment        -> { Left, Center },
@@ -2047,6 +1644,9 @@ $toolCallIconPane = PaneBox[
     ImageSize        -> { 20, 20 },
     ImageSizeAction  -> "ShrinkToFit"
 ];
+
+
+$toolCallIconPane = toolCallIconPane @ FEPrivate`StringJoin[ "ToolIconCall", #1 ];
 
 
 (* Fills the tool name into a "Used `1`" style template, like trTemplate. It's evaluated by the "System" kernel, and has
@@ -2081,24 +1681,28 @@ toolCallLabel[ resource_ ] := With[ { f = $toolCallLabelFunction },
 $toolCallFinishedLabel = toolCallLabel @ If[ #5 === "Cancelled", "FormattingToolCancelledTemplate", "FormattingToolUsedTemplate" ];
 
 
+(* The items of a row (e.g. chevron, icon and label) in `fontColor`: *)
+toolCallRowItems[ items_List, fontColor_ ] := StyleBox[
+    GridBox[
+        { items },
+        GridBoxAlignment -> { "Columns" -> { { Left } }, "Rows" -> { { Baseline } } },
+        AutoDelete       -> False,
+        GridBoxItemSize  -> { "Columns" -> { { Automatic } }, "Rows" -> { { Automatic } } },
+        GridBoxSpacings  -> { "Columns" -> { Automatic, 0.5, 0.2, { 0.05 } } },
+        BaselinePosition -> { 1, 1 }
+    ],
+    FontColor            -> fontColor,
+    FontFamily           -> "Source Sans Pro",
+    FontSize             -> 13,
+    ShowStringCharacters -> False
+];
+
+
 (* A clickable row that toggles the open state: *)
-toolCallRow[ hover_Symbol, items_List ] := TagBox[
+toolCallRow[ hover_Symbol, items_List, colors_: $toolCallColors ] := TagBox[
     TagBox[
         ButtonBox[
-            StyleBox[
-                GridBox[
-                    { items },
-                    GridBoxAlignment -> { "Columns" -> { { Left } }, "Rows" -> { { Baseline } } },
-                    AutoDelete       -> False,
-                    GridBoxItemSize  -> { "Columns" -> { { Automatic } }, "Rows" -> { { Automatic } } },
-                    GridBoxSpacings  -> { "Columns" -> { Automatic, 0.5, 0.2, { 0.05 } } },
-                    BaselinePosition -> { 1, 1 }
-                ],
-                FontColor            -> toolCallMouseColor[ hover, $toolCallColors[ "Default" ] ],
-                FontFamily           -> "Source Sans Pro",
-                FontSize             -> 13,
-                ShowStringCharacters -> False
-            ],
+            toolCallRowItems[ items, toolCallMouseColor[ hover, colors ] ],
             ButtonFunction :> (
                 FEPrivate`Set[
                     CurrentValue[ EvaluationCell[ ], { TaggingRules, "Open" } ],
@@ -2236,26 +1840,38 @@ $toolCallProgress = TagBox[
 ];
 
 
-$toolCallDivider = ItemBox[
-    TagBox[
-        ButtonBox[
-            "\"\"",
-            ButtonFunction :> (
-                FEPrivate`Set[ CurrentValue[ EvaluationCell[ ], { TaggingRules, "Open" } ], False ];
-                Null
-            ),
-            Appearance -> {
-                "Default" -> FrontEnd`FileName[ { "Chatbook" }, "VerticalDividerToolDefault.9.png" ],
-                "Hover"   -> FrontEnd`FileName[ { "Chatbook" }, "VerticalDividerToolHover.9.png" ],
-                "Pressed" -> FrontEnd`FileName[ { "Chatbook" }, "VerticalDividerToolPressed.9.png" ]
-            },
-            Evaluator -> None,
-            Method    -> "Preemptive"
+(* A clickable divider next to the content of an open row, which closes it. The `type` is "Tool" (blue) or "Discarded"
+   (gray), as in the images' names (FrontEnd`FileName holds its arguments, so they're joined first): *)
+toolCallDivider[ type_String ] := With[
+    {
+        default = "VerticalDivider" <> type <> "Default.9.png",
+        hover   = "VerticalDivider" <> type <> "Hover.9.png",
+        pressed = "VerticalDivider" <> type <> "Pressed.9.png"
+    },
+    ItemBox[
+        TagBox[
+            ButtonBox[
+                "\"\"",
+                ButtonFunction :> (
+                    FEPrivate`Set[ CurrentValue[ EvaluationCell[ ], { TaggingRules, "Open" } ], False ];
+                    Null
+                ),
+                Appearance -> {
+                    "Default" -> FrontEnd`FileName[ { "Chatbook" }, default ],
+                    "Hover"   -> FrontEnd`FileName[ { "Chatbook" }, hover ],
+                    "Pressed" -> FrontEnd`FileName[ { "Chatbook" }, pressed ]
+                },
+                Evaluator -> None,
+                Method    -> "Preemptive"
+            ],
+            MouseAppearanceTag[ "LinkHand" ]
         ],
-        MouseAppearanceTag[ "LinkHand" ]
-    ],
-    ItemMargins -> { { 3.5, 0 }, { 0, 0 } }
+        ItemMargins -> { { 3.5, 0 }, { 0, 0 } }
+    ]
 ];
+
+
+$toolCallDivider = toolCallDivider[ "Tool" ];
 
 
 $toolCallGridOptions = Sequence[
@@ -2270,13 +1886,19 @@ $toolCallGridOptions = Sequence[
 (* A row has its own DynamicModule for its hover variable. The input and output (#3, #4) are outside of it: before the
    front end evaluates a Dynamic in a DynamicModule that needs the main kernel (e.g. the buttons of a code block), it sends
    the module's variables to the main kernel, and it waits for that even when the Dynamic updates asynchronously. *)
-toolCallHeader[ items_ ] := With[ { row = toolCallRow[ Typeset`hover$$, items ] },
+toolCallHeader[ items_, colors_: $toolCallColors ] := With[ { row = toolCallRow[ Typeset`hover$$, items, colors ] },
     DynamicModuleBox[
         { Typeset`hover$$ = False },
         row,
         DynamicModuleValues :> { },
         UnsavedVariables    :> { Typeset`hover$$ }
     ]
+];
+
+
+$toolCallHideLabel = DynamicBox[
+    ToBoxes[ FEPrivate`FrontEndResource[ "ChatbookStrings", "FormattingHide" ], StandardForm ],
+    Evaluator -> None
 ];
 
 
@@ -2303,16 +1925,7 @@ toolCallOpenView[ label_, output_ ] := GridBox[
                 LabelStyle -> { FontSize -> 12 }
             ]
         },
-        {
-            toolCallHeader @ {
-                toolCallChevron[ Typeset`hover$$, Up ],
-                DynamicBox[
-                    ToBoxes[ FEPrivate`FrontEndResource[ "ChatbookStrings", "FormattingHide" ], StandardForm ],
-                    Evaluator -> None
-                ]
-            },
-            "\[SpanFromLeft]"
-        }
+        { toolCallHeader @ { toolCallChevron[ Typeset`hover$$, Up ], $toolCallHideLabel }, "\[SpanFromLeft]" }
     },
     $toolCallGridOptions,
     GridBoxSpacings -> { "Columns" -> { { 0.6 } }, "Rows" -> { { 0.5 } } }
@@ -2356,6 +1969,155 @@ With[ { label = toolCallLabel[ "FormattingToolUsingTemplate" ] },
             ]
         }
     ]
+]
+
+
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*Thoughts*)
+
+
+(* Reasoning in chat output (see makeResultCell0 in Formatting/Pipeline.wl) is drawn like a tool call, in gray and with a
+   thought bubble icon. Finished thoughts are "ThoughtsOpener" cells and streaming thoughts are "StreamingThoughts"
+   cells, with these templates:
+       "ThoughtsOpener":    { thoughts, label, meta, preview }  finished thoughts: closed, the row shows the preview (the
+                                                                first line of the thoughts), and open, the label (e.g.
+                                                                "Thought for 3 seconds") and the thoughts
+       "EmptyThoughts":     { "", label, meta }                 finished thoughts without any text: only the label
+       "StreamingThoughts": { preview }                         thoughts that are still streaming: the preview and a
+                                                                progress indicator; it can't be opened until it's finished
+       "ThinkingOpener":    { thoughts, label, ___ }            only in chats saved by earlier versions, which used it for
+                                                                think tags that were never closed (e.g. a stopped chat):
+                                                                like "ThoughtsOpener", with the label in place of a preview
+   The metadata is only used to serialize the cell (see Reasoning.wl). The open state is { TaggingRules, "Open" } of the
+   cell, as for tool calls. Rows that can't be opened have a space in place of the chevron, so the icon and label don't
+   move when the thoughts are finished. *)
+
+
+(* The gray of the old thoughts label and its hover color. A pressed row goes back to the default color: *)
+$thoughtsColors = <|
+    "Default"  -> color @ "Gray47_78",
+    "Default2" -> color @ "Gray75_51",
+    "Hover"    -> color @ "Gray39_83",
+    "Pressed"  -> color @ "Gray47_78"
+|>;
+
+
+$thoughtsIconPane = toolCallIconPane[ "ThoughtsIcon" ];
+
+
+$thoughtsChevronSpace = GraphicsBox[ { }, ImageSize -> { 8, 8 }, BaselinePosition -> Center -> Center ];
+
+
+$thoughtsContent = FrameBox[
+    Cell[ #1, "Text", Background -> None, Editable -> True, FontColor -> color @ "Gray35_86", FontSize -> 12 ],
+    Background   -> color @ "Gray100_10",
+    FrameMargins -> 10,
+    FrameStyle   -> None,
+    ImageSize    -> { Scaled[ 1 ], Automatic }
+];
+
+
+thoughtsRowLabel[ label_ ] := StyleBox[ label, FontWeight -> "Plain" ];
+
+
+(* The preview stays on one line, which is cut off where there isn't enough room for it (e.g. in the sidebar): *)
+thoughtsPreviewLabel[ label_ ] := StyleBox[ label, FontWeight -> "Plain", LineBreakWithin -> False ];
+
+
+(* The progress indicator after a streaming preview has about as much space before it as the preview has after the icon
+   (measured in a screenshot), so it doesn't look like part of the text: *)
+$thoughtsProgress = AdjustmentBox[ $toolCallProgress, BoxMargins -> { { 0.7, 0 }, { 0, 0 } } ];
+
+
+thoughtsClosedView[ label_ ] := GridBox[
+    {
+        {
+            toolCallHeader[
+                { toolCallChevron[ Typeset`hover$$, Right, $thoughtsColors ], $thoughtsIconPane, label },
+                $thoughtsColors
+            ]
+        }
+    },
+    $toolCallGridOptions
+];
+
+
+$thoughtsOpenView = GridBox[
+    {
+        {
+            toolCallHeader[
+                { toolCallChevron[ Typeset`hover$$, Down, $thoughtsColors ], $thoughtsIconPane, thoughtsRowLabel[ #2 ] },
+                $thoughtsColors
+            ],
+            "\[SpanFromLeft]"
+        },
+        { toolCallDivider[ "Discarded" ], $thoughtsContent },
+        {
+            toolCallHeader[ { toolCallChevron[ Typeset`hover$$, Up, $thoughtsColors ], $toolCallHideLabel }, $thoughtsColors ],
+            "\[SpanFromLeft]"
+        }
+    },
+    (* The thoughts are aligned at the top: with the baseline, they were moved down in the sidebar, by about their
+       height. This is $toolCallGridOptions with that alignment: *)
+    GridBoxAlignment -> { "Columns" -> { { Left } }, "Rows" -> { Baseline, Top, Baseline } },
+    AutoDelete       -> False,
+    GridBoxItemSize  -> { "Columns" -> { { Automatic } }, "Rows" -> { { Automatic } } },
+    BaselinePosition -> { 1, 1 },
+    BaseStyle        -> { ShowStringCharacters -> False },
+    GridBoxSpacings  -> { "Columns" -> { { 0.6 } }, "Rows" -> { { 0.5 } } }
+];
+
+
+(* A row that can't be opened: *)
+thoughtsStaticDisplayFunction[ items_List ] := Function @ Evaluate @ StyleBox[
+    PaneBox[
+        GridBox[ { { toolCallRowItems[ items, $thoughtsColors[ "Default" ] ] } }, $toolCallGridOptions ],
+        BaselinePosition -> Baseline,
+        DefaultBaseStyle -> "OpenerView",
+        ImageMargins     -> 0,
+        ImageSize        -> Automatic
+    ],
+    Deployed     -> False,
+    StripOnInput -> False
+];
+
+
+Cell[
+    StyleData[ "ThoughtsOpener" ],
+    TemplateBoxOptions -> {
+        DisplayFunction -> toolCallDisplayFunction[ thoughtsClosedView @ thoughtsPreviewLabel[ #4 ], $thoughtsOpenView ]
+    }
+]
+
+
+Cell[
+    StyleData[ "EmptyThoughts" ],
+    TemplateBoxOptions -> {
+        DisplayFunction -> thoughtsStaticDisplayFunction @ { $thoughtsChevronSpace, $thoughtsIconPane, thoughtsRowLabel[ #2 ] }
+    }
+]
+
+
+Cell[
+    StyleData[ "StreamingThoughts" ],
+    TemplateBoxOptions -> {
+        DisplayFunction -> thoughtsStaticDisplayFunction @ {
+            $thoughtsChevronSpace,
+            $thoughtsIconPane,
+            thoughtsPreviewLabel[ #1 ],
+            $thoughtsProgress
+        }
+    }
+]
+
+
+Cell[
+    StyleData[ "ThinkingOpener" ],
+    TemplateBoxOptions -> {
+        DisplayFunction -> toolCallDisplayFunction[ thoughtsClosedView @ thoughtsRowLabel[ #2 ], $thoughtsOpenView ]
+    }
 ]
 
 (* :!CodeAnalysis::EndBlock:: *)
