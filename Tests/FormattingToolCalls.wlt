@@ -2117,11 +2117,9 @@ VerificationTest[
     With[ { container = tcAppendResult[ "Textual", "before\nENDRESULT(deadbeef)\nafter" ] },
         {
             container[ "DynamicContent" ] === container[ "FullContent" ],
-            Block[ { Wolfram`Chatbook`SendChat`Private`$dynamicSplitChecked = None },
-                StringEndsQ[
-                    First @ Wolfram`Chatbook`SendChat`Private`splitDynamicContent[ container[ "DynamicContent" ] <> "Done." ],
-                    "ENDRESULT(abc123xyz)"
-                ]
+            StringEndsQ[
+                First @ Wolfram`Chatbook`Common`streamingSplit[ container[ "DynamicContent" ] <> "Done now.", None ],
+                "ENDRESULT(abc123xyz)"
             ]
         }
     ],

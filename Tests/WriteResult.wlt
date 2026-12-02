@@ -61,18 +61,19 @@ VerificationTest[
 
     (* Replicates the static writes that are made while a response streams in, giving the static cells that were
        written and the full response string: *)
-    streamResponse[ text_String ] := Module[ { dynamic = None, full = None, split },
+    streamResponse[ text_String ] := Module[ { dynamic = None, full = None, state = None, split },
         Scan[
             Function[
                 dynamic = Wolfram`Chatbook`SendChat`Private`appendStringContent[ dynamic, #1 ];
                 full    = Wolfram`Chatbook`SendChat`Private`appendStringContent[ full, #1 ];
-                split   = DeleteCases[ StringSplit[ dynamic, Wolfram`Chatbook`Common`$dynamicSplitRules ], "" ];
-                If[ Length @ split > 1,
+                split   = Wolfram`Chatbook`Common`streamingSplit[ dynamic, state ];
+                state   = Last @ split;
+                If[ StringQ @ First @ split,
                     Wolfram`Chatbook`SendChat`Private`writeDynamicChunkAsStatic[
-                        StringJoin @ Most @ split,
+                        First @ split,
                         BoxObject[ FrontEndObject[ ], 1 ]
                     ];
-                    dynamic = Last @ split
+                    dynamic = split[[ 2 ]]
                 ]
             ],
             StringPartition[ text, UpTo[ 5 ] ]
@@ -294,7 +295,6 @@ VerificationTest[
             Wolfram`Chatbook`Common`$alwaysOpen                    = False,
             Wolfram`Chatbook`Common`$staticCodeBlockCache          = <| |>,
             Wolfram`Chatbook`SendChat`Private`$dynamicSplit        = True,
-            Wolfram`Chatbook`SendChat`Private`$dynamicSplitChecked = None,
             Wolfram`Chatbook`SendChat`Private`openChatCell         = Function[ Null ]
         },
         Module[ { container, stream, toolCall, styles },
@@ -315,7 +315,7 @@ VerificationTest[
             styles[ cell_Cell ] := Cases[ cell, Cell[ _, s: "InlineToolCall"|"ChatCodeBlock", ___ ] :> s, Infinity ];
             toolCall[ "sw0001" ];
             toolCall[ "sw0002" ];
-            stream[ "Here is the code:\n\n```wl\n1 + 1\n```\n\nDone." ];
+            stream[ "Here is the code:\n\n```wl\n1 + 1\n```\n\nDone with it." ];
             Replace[
                 Internal`BagPart[ $staticWrites, All ],
                 { RowBox[ { cell_Cell, "\n" } ] :> { styles @ cell, True }, cell_Cell :> { styles @ cell, False } },
