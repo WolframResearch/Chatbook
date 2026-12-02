@@ -83,8 +83,10 @@ getLLMKitInfo // endDefinition;
 getLLMKitInfo0 // beginDefinition;
 
 (* If LLM requests are blocked (by $AllowExternalLLMConnectivity or $AllowInternet), the request would only issue a
-   message (e.g. ServiceExecute::extllm or ServiceExecute::isrv), so there's no info: *)
-getLLMKitInfo0[ ] := If[ ! llmRequestsAllowedQ[ ],
+   message (e.g. ServiceExecute::extllm or ServiceExecute::isrv), so there's no info. There's also no info unless the
+   user is signed in: the request would try to sign in (a sign-in dialog each time the settings are resolved). When a
+   chat is sent, llmKitCheck asks the user to sign in instead (with the LLM Kit dialog in a front end): *)
+getLLMKitInfo0[ ] := If[ ! llmRequestsAllowedQ[ ] || ! TrueQ @ $CloudConnected,
     None,
     LLMSynthesize;
     (* The response of a request that was sent ahead of time is used instead of sending another one: *)

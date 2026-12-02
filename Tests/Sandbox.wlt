@@ -361,4 +361,114 @@ If[ $localEvaluatorAvailable,
     ]
 ]
 
+(* ::**************************************************************************************************************:: *)
+(* ::Section::Closed:: *)
+(*Expression URIs of Boxes*)
+
+(* An expression URI whose value is boxes (what typeset code and a graphic of a notebook are read as) is the expression
+   that the boxes stand for in code of the evaluator, which is not evaluated on the way. Boxes that stand for nothing
+   stay RawBoxes. *)
+VerificationTest[
+    Block[ { Wolfram`Chatbook`Common`$attachments = <| |> },
+        With[
+            {
+                power  = Wolfram`Chatbook`MakeExpressionURI[ "expression", "boxes", RawBoxes @ SuperscriptBox[ "3", "2" ] ],
+                broken = Wolfram`Chatbook`MakeExpressionURI[ "expression", "boxes", RawBoxes @ RowBox @ { "f", "[" } ]
+            },
+            {
+                Wolfram`Chatbook`WolframLanguageToolEvaluate[ "Hold[" <> power <> "]", "Result", "Method" -> "Session" ],
+                Wolfram`Chatbook`WolframLanguageToolEvaluate[ power <> " + 1", "Result", "Method" -> "Session" ],
+                Wolfram`Chatbook`WolframLanguageToolEvaluate[ "Hold[" <> broken <> "]", "Result", "Method" -> "Session" ]
+            }
+        ]
+    ],
+    { HoldCompleteForm[ Hold[ 3^2 ] ], HoldCompleteForm[ 10 ], HoldCompleteForm[ Hold[ RawBoxes[ RowBox @ { "f", "[" } ] ] ] },
+    SameTest       -> MatchQ,
+    TimeConstraint -> 60,
+    TestID         -> "ExpressionURIs-Boxes"
+]
+
+(* Code can hold several image links. Each one is the expression of its own URI: on one line, on several lines, as a
+   string and in Import. A label can have brackets in pairs (the head of an expression). *)
+VerificationTest[
+    Block[ { Wolfram`Chatbook`Common`$attachments = <| |> },
+        With[
+            {
+                a = Wolfram`Chatbook`MakeExpressionURI[ "expression", "f[g[1]][x]", Hold[ 1, 2 ] ],
+                b = Wolfram`Chatbook`MakeExpressionURI[ "expression", "second", Hold[ 3 ] ]
+            },
+            {
+                StringMatchQ[ { a, b }, "![" ~~ ("f[g[1]][x]" | "second") ~~ "](expression://" ~~ Except[ ")" ].. ~~ ")" ],
+                Wolfram`Chatbook`WolframLanguageToolEvaluate[ "{Length[" <> a <> "], Length[" <> b <> "]}", "Result", "Method" -> "Session" ],
+                Wolfram`Chatbook`WolframLanguageToolEvaluate[
+                    "{Length[" <> b <> "],\n Length[\"" <> a <> "\"], Length[Import[\"" <> b <> "\"]], Length[" <> a <> "]}",
+                    "Result",
+                    "Method" -> "Session"
+                ]
+            }
+        ]
+    ],
+    { { True, True }, HoldCompleteForm[ { 2, 1 } ], HoldCompleteForm[ { 1, 2, 1, 2 } ] },
+    SameTest       -> MatchQ,
+    TimeConstraint -> 60,
+    TestID         -> "ExpressionURIs-SeveralLinks"
+]
+
+(* A label can have any brackets: unmatched ones, deeply nested ones, or a "]" in a file name. Links with such labels
+   are still each their own, also as a string and in Import, and a stray "![" before or between them doesn't join
+   them. *)
+VerificationTest[
+    Block[ { Wolfram`Chatbook`Common`$attachments = <| |> },
+        With[
+            {
+                links = Wolfram`Chatbook`MakeExpressionURI[ "expression", #, Hold[ 1, 2, 3 ] ] & /@ {
+                    "Plot of sin(x) on [0, 2Pi)",
+                    "x [ y",
+                    "a[b[c[d[1]]]]",
+                    "C:/m/x]y.mp3"
+                },
+                b = Wolfram`Chatbook`MakeExpressionURI[ "expression", "x [ y", Hold[ 4 ] ]
+            },
+            {
+                Wolfram`Chatbook`WolframLanguageToolEvaluate[ "Length[" <> # <> "]", "Result", "Method" -> "Session" ] & /@
+                    links,
+                Wolfram`Chatbook`WolframLanguageToolEvaluate[
+                    "{StringLength[\"![\"], Length[" <> First @ links <> "], StringLength[\"![\"], Length[" <> b <> "]}",
+                    "Result",
+                    "Method" -> "Session"
+                ],
+                Wolfram`Chatbook`WolframLanguageToolEvaluate[
+                    StringJoin[
+                        "{StringLength[\"![\"], Length[Import[\"" <> First @ links <> "\"]], ",
+                        "StringLength[\"![\"], Length[\"" <> b <> "\"]}"
+                    ],
+                    "Result",
+                    "Method" -> "Session"
+                ]
+            }
+        ]
+    ],
+    { ConstantArray[ HoldCompleteForm[ 3 ], 4 ], HoldCompleteForm[ { 2, 3, 2, 1 } ], HoldCompleteForm[ { 2, 3, 2, 1 } ] },
+    SameTest       -> MatchQ,
+    TimeConstraint -> 60,
+    TestID         -> "ExpressionURIs-LabelBrackets-GH#1923"
+]
+
+(* The boxes are read in the kernel that evaluates the code *)
+If[ $localEvaluatorAvailable,
+    VerificationTest[
+        Block[ { Wolfram`Chatbook`Common`$attachments = <| |> },
+            Wolfram`Chatbook`WolframLanguageToolEvaluate[
+                Wolfram`Chatbook`MakeExpressionURI[ "expression", "boxes", RawBoxes @ SuperscriptBox[ "3", "2" ] ] <> " + 1",
+                "Result",
+                "Method" -> "Local"
+            ]
+        ],
+        HoldCompleteForm[ 10 ],
+        SameTest       -> MatchQ,
+        TimeConstraint -> 60,
+        TestID         -> "ExpressionURIs-Boxes-Local"
+    ]
+]
+
 (* :!CodeAnalysis::EndBlock:: *)

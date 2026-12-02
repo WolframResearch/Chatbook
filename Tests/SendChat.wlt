@@ -477,8 +477,8 @@ VerificationTest[
         },
         stopChatTaggingRules @ Wolfram`Chatbook`Common`$defaultChatSettings;
         {
-            FreeQ[ $stopChatWrittenCells, HoldPattern @ FrontEndResource[ "ChatbookStrings", "FormattingToolCancelledTemplate" ] ],
-            FreeQ[ $stopChatWrittenCells, HoldPattern @ FrontEndResource[ "ChatbookStrings", "FormattingToolUsingTemplate" ] ],
+            FreeQ[ $stopChatWrittenCells, TemplateBox[ { __, "Cancelled" }, "ChatToolCall", ___ ] ],
+            FreeQ[ $stopChatWrittenCells, TemplateBox[ _, "ChatToolCallPending", ___ ] ],
             FreeQ[ $stopChatWrittenCells, "ChatbookActiveToolProgress" ]
         }
     ],

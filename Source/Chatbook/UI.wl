@@ -1946,9 +1946,12 @@ makeServiceModelMenu[ obj_, currentModel_, service_String, Missing[ "NoModelList
 	<|
 		"Type"   -> "Setter",
 		"Label"  -> "Automatic",
+		"Icon"   -> None,
 		(* TODO: this could probably prompt the user with an InputField to enter a name: *)
 		"Action" :> setModel[ obj, <| "Service" -> service, "Name" -> Automatic |> ],
-		"Value"  -> None,
+		"Value"    -> Automatic,
+		(* The sidebar check mark compares the service too, since LLMKit's model name (in $DefaultModel) is also Automatic: *)
+		"Service"  -> service,
 		"Category" -> "ModelName"
 	|>
 }

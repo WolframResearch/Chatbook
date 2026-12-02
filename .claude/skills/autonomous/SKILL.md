@@ -3,7 +3,7 @@ name: autonomous
 description: >-
   Make one unit of autonomous progress on Chatbook's GitHub backlog: review the oldest open PR labeled
   "autonomous" that isn't labeled "needs human review" yet (fix minor problems, recommend merging or not), or,
-  if there is none, triage the five oldest unreviewed issues (flag them for human review, close them, or ask for
+  if there is none, triage the three oldest unreviewed issues (flag them for human review, close them, or ask for
   details) and open a PR for the oldest one that's ready for autonomous work. Skips issues and PRs labeled
   "in progress" by a run on another machine. Runs only when the user invokes /autonomous. Accepts "dry-run"
   (read-only) and specific issue numbers.
@@ -24,7 +24,7 @@ Arguments: $ARGUMENTS
 - **None**: a normal run.
 - **`dry-run`**: read only. Investigate as usual, but don't label, comment, close, push or open anything. Report
   what you would have done. For issue work, stop after triage and say which issue you would work on and how.
-- **Issue numbers** (for example `1034 1748`): triage those issues instead of the five oldest, and skip the PR
+- **Issue numbers** (for example `1034 1748`): triage those issues instead of the three oldest, and skip the PR
   review. Together with `dry-run`, this is how to check the triage rules against particular issues. Don't use
   issues that appear as examples in `references/classify-issue.md` for this check: the subagents just repeat
   the verdicts given there.
@@ -125,17 +125,17 @@ If the arguments name issues, triage those. Unless it's a dry run, leave out any
 gh issue list --state open --limit 30 \
   --search 'sort:created-asc -label:"needs human review" -label:"in progress" -linked:pr' \
   --json number,title,createdAt,comments \
-  --jq '[.[] | select(((.comments[-1].body // "") | contains("<!-- autonomous:needs-info -->")) and ((.comments[-1].createdAt | fromdateiso8601) > (now - 14*86400)) | not)] | .[:5] | map({number, title})'
+  --jq '[.[] | select(((.comments[-1].body // "") | contains("<!-- autonomous:needs-info -->")) and ((.comments[-1].createdAt | fromdateiso8601) > (now - 14*86400)) | not)] | .[:3] | map({number, title})'
 ```
 
-This lists the five oldest open issues that:
+This lists the three oldest open issues that:
 
 - aren't labeled `needs human review`,
 - aren't labeled `in progress` (a run on another machine is working on them),
 - aren't linked to a PR (a PR from an earlier run, or from anyone else, is already handling them),
 - aren't waiting on a reply to a request for details that a run posted in the last 14 days.
 
-Label the issues you triage `in progress` (`gh issue edit <N> <N> <N> <N> <N> --add-label "in progress"`). Then
+Label the issues you triage `in progress` (`gh issue edit <N> <N> <N> --add-label "in progress"`). Then
 launch one subagent per issue, all at once. Give each one this prompt:
 
 > Read `<this skill's directory>/references/classify-issue.md` and follow it to classify issue #<N> of

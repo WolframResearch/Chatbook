@@ -236,7 +236,8 @@ cells. A split point that isn't also a token boundary makes the static cells dif
   matter for long dynamic content. Cloud notebooks have no static split, so they reformat the whole
   response on every refresh, about 1.7 ms/KB after PR 2. The streaming design measured 20.4 → 2.8 ms per refresh on
   10 KB of prose.
-* **Replacing `$dynamicSplitRules` with a scanner, and final-cell reuse.** These depend on the block cache.
+* **Replacing `$dynamicSplitRules` with a scanner, and final-cell reuse.** These depend on the block cache. (The
+  scanner is now `streamingSplit` in `Formatting/StreamSplit.wl`.)
 
 ## 3. File layout: `Source/Chatbook/Formatting/`
 

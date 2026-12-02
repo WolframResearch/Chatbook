@@ -597,34 +597,109 @@ VerificationTest[
     TestID   -> "Discarded-ToolCalls-Grouped"
 ]
 
-(* Tool call openers use the "ToolIconCall<name>" resource for each button state, falling back to the generic icon: *)
+(* Tool calls give the template the name of their "ToolIconCall<name>" resource, falling back to the generic icon: *)
 VerificationTest[
     Union @ Cases[
         FormatChatOutput @ StringJoin[
             "TOOLCALL: web_fetcher\n{\n\t\"url\":\"https://example.com\"\n}\nENDARGUMENTS\nENDTOOLCALL\nRESULT\nok\nENDRESULT(abcd1234)\n\n",
             "TOOLCALL: made_up_tool\n{\n\t\"x\":\"1\"\n}\nENDARGUMENTS\nENDTOOLCALL\nRESULT\nok\nENDRESULT(efgh5678)\n\nDone."
         ],
-        FEPrivate`FrontEndResource[ "ChatbookExpressions", name_String ][ _ ] :> name,
+        TemplateBox[ { name_String, __ }, "ChatToolCall", ___ ] :> name,
         Infinity
     ],
-    { "ToolIconCallGenericTool", "ToolIconCallWebFetcher" },
+    { "GenericTool", "WebFetcher" },
     SameTest -> MatchQ,
     TestID   -> "ToolCall-Opener-Icons"
 ]
 
-(* Front-end-evaluated opener buttons return Null, otherwise the front end reports 'Could not process unknown packet
-   "True"' each time the opener is toggled: *)
+(* Front-end-evaluated tool call buttons (in the stylesheet's "ChatToolCall" and "ChatToolCallPending" templates)
+   return Null, otherwise the front end reports 'Could not process unknown packet "True"' each time one is toggled: *)
 VerificationTest[
-    Cases[
-        FormatChatOutput[
-            "TOOLCALL: web_fetcher\n{\n\t\"url\":\"https://example.com\"\n}\nENDARGUMENTS\nENDTOOLCALL\nRESULT\nok\nENDRESULT(abcd1234)\n\nDone."
+    Union @ Cases[
+        Cases[
+            Import[ FileNameJoin @ { ParentDirectory @ DirectoryName @ $TestFileName, "FrontEnd", "StyleSheets", "Chatbook.nb" }, "NB" ],
+            Cell[ StyleData[ "ChatToolCall" | "ChatToolCallPending" ], ___ ],
+            Infinity
         ],
-        ButtonBox[ ___, ButtonFunction :> f_, ___, Evaluator -> None, ___ ] :> HoldComplete @ f,
+        ButtonBox[ ___, ButtonFunction :> f_, ___, Evaluator -> None, ___ ] :> MatchQ[ HoldComplete @ f, HoldComplete[ _; Null ] ],
         Infinity
     ],
-    { HoldComplete[ _; Null ].. },
+    { True },
     SameTest -> MatchQ,
     TestID   -> "ToolCall-Opener-Null-ButtonFunction"
+]
+
+(* The tool call templates work while the main kernel is busy (e.g. while the response streams) or has quit: everything
+   they evaluate themselves runs in the front end or its "System" kernel. Only the input and output (#3, #4) may have
+   dynamic content that needs the main kernel (e.g. code block buttons): it's outside of the templates' DynamicModules,
+   whose variables the front end would first send to the main kernel, and it's updated asynchronously. Otherwise opening a
+   tool call waits for the main kernel. *)
+(* :!CodeAnalysis::BeginBlock:: *)
+(* :!CodeAnalysis::Disable::UnscopedObjectError:: *)
+VerificationTest[
+    $toolCallStyles = Cases[
+        Import[ FileNameJoin @ { ParentDirectory @ DirectoryName @ $TestFileName, "FrontEnd", "StyleSheets", "Chatbook.nb" }, "NB" ],
+        Cell[ StyleData[ "ChatToolCall" | "ChatToolCallPending" ], ___ ],
+        Infinity
+    ];
+    {
+        Length @ $toolCallStyles,
+        Union @ Cases[ $toolCallStyles, ( DynamicBox | Dynamic )[ _, opts___ ] :> Lookup[ { opts }, Evaluator, Automatic ], Infinity ],
+        Union @ Cases[ $toolCallStyles, ButtonBox[ ___, Evaluator -> e_, ___ ] :> e, Infinity ],
+        Union @ Cases[ $toolCallStyles, d_DynamicModuleBox :> FreeQ[ d, Slot[ 3 | 4 ] ], Infinity ],
+        Count[ $toolCallStyles, StyleBox[ Slot[ 3 | 4 ], ___, DynamicBoxOptions -> { SynchronousUpdating -> False }, ___ ], Infinity ]
+    },
+    { 2, { "System", None }, { None }, { True }, 3 },
+    SameTest -> MatchQ,
+    TestID   -> "ToolCall-Templates-No-Main-Kernel"
+]
+
+(* A pending tool call can be opened while its tool is evaluated: its open view has the input (#3) and a progress
+   indicator for the output. The progress indicators are only in explicitly selected panes (the front end keeps
+   animating content in a hidden default pane): *)
+VerificationTest[
+    With[ { pending = FirstCase[ $toolCallStyles, Cell[ StyleData[ "ChatToolCallPending" ], ___ ] ] },
+        {
+            Cases[ pending, PaneSelectorBox[ { r__Rule }, ___ ] :> { r }[[ All, 1 ]], Infinity ],
+            Count[ pending, TagBox[ _, "ChatbookActiveToolProgress" ], Infinity ],
+            Cases[ pending, PaneSelectorBox[ panes_List, _, default: Except[ _Rule ], ___ ] :> default, Infinity ],
+            Cases[
+                pending,
+                PaneSelectorBox[ { False -> closed_, True -> open_ }, ___ ] :> {
+                    Count[ closed, TagBox[ _, "ChatbookActiveToolProgress" ], Infinity ],
+                    Count[ open, TagBox[ _, "ChatbookActiveToolProgress" ], Infinity ],
+                    ! FreeQ[ open, Slot[ 3 ] ],
+                    FreeQ[ open, Slot[ 4 ] ]
+                },
+                Infinity
+            ]
+        }
+    ],
+    { { { False, True } }, 2, { }, { { 1, 1, True, True } } },
+    SameTest -> MatchQ,
+    TestID   -> "ToolCall-Pending-Template-Opens"
+]
+(* :!CodeAnalysis::EndBlock:: *)
+
+(* A FEPrivate` expression among the primitives of a graphic isn't evaluated, even if the whole graphic is in a DynamicBox:
+   it's drawn as an invalid directive (the chevrons were black, and the front end reported 'FEPrivate`If[...] is not a
+   Graphics primitive or directive' on mouse-over). Dynamic colors are DynamicBoxes of their own in the primitives: *)
+VerificationTest[
+    {
+        Length @ Cases[ $toolCallStyles, _GraphicsBox, Infinity ],
+        Union @ Cases[
+            $toolCallStyles,
+            GraphicsBox[ g_, ___ ] :> FreeQ[
+                HoldComplete @ g /. _DynamicBox -> Null,
+                s_Symbol /; Context @ Unevaluated @ s === "FEPrivate`"
+            ],
+            Infinity
+        ],
+        Union @ Cases[ $toolCallStyles, GraphicsBox[ { c_, ___ }, ___ ] :> Head @ Unevaluated @ c, Infinity ]
+    },
+    { _Integer? Positive, { True }, { DynamicBox } },
+    SameTest -> MatchQ,
+    TestID   -> "ToolCall-Chevron-Dynamic-Color"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -1113,18 +1188,26 @@ VerificationTest[
     TestID   -> "DynamicProgressIndicator-OrdinaryText"
 ]
 
+(* A pending tool call already shows progress: the "ChatToolCallPending" template, or the cloud's opener with a tagged
+   progress indicator: *)
 VerificationTest[
     Block[
         {
             Wolfram`Chatbook`$ChatHandlerData =
                 <| "ChatNotebookSettings" -> <| "ToolMethod" -> "Textual" |> |>
         },
-        Wolfram`Chatbook`SendChat`Private`dynamicProgressIndicatorQ[
-            "Partial tool call",
-            RawBoxes @ TagBox[ "Progress", "ChatbookActiveToolProgress" ]
-        ]
+        {
+            Wolfram`Chatbook`SendChat`Private`dynamicProgressIndicatorQ[
+                "Partial tool call",
+                RawBoxes @ TagBox[ "Progress", "ChatbookActiveToolProgress" ]
+            ],
+            Wolfram`Chatbook`SendChat`Private`dynamicProgressIndicatorQ[
+                "Partial tool call",
+                RawBoxes @ Cell @ TextData @ { Cell[ BoxData @ TemplateBox[ { "GenericTool", "T", "\"in\"" }, "ChatToolCallPending" ], "InlineToolCall" ] }
+            ]
+        }
     ],
-    False,
+    { False, False },
     SameTest -> MatchQ,
     TestID   -> "DynamicProgressIndicator-ActiveTool"
 ]

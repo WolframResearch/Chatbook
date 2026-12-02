@@ -10,9 +10,10 @@ assistant window, sidebar, chat bar, chat notebooks) can be exercised and inspec
 | `fe.py` | Command line client (Python 3 standard library only) |
 | `fe_x11.py` | Linux: X11 screenshots and synthetic mouse/keyboard input via `ctypes` (libX11 + libXtst; no xdotool or ImageMagick needed) |
 | `fe_win32.py` | Windows: the same through Win32 (`user32`/`gdi32` via `ctypes`) |
-| `fe_image.py` | PNG encoding and downscaling shared by both |
+| `fe_macos.py` | macOS: the same through Quartz and the Accessibility API (CoreGraphics/ApplicationServices via `ctypes`; no PyObjC or cliclick needed) |
+| `fe_image.py` | PNG encoding and downscaling shared by them |
 | `LinkSnooperLog.java` | Runs J/Link's LinkSnooper with its output in a log file, for logging the MathLink traffic between the front end and a kernel (`fe.py snoop`, see [below](#logging-mathlink-traffic)) |
-| `test_fe.py` | End-to-end smoke test: launches a front end, exercises the client, stops it (`python3 test_fe.py`, about two minutes; on Windows it uses the real mouse and keyboard) |
+| `test_fe.py` | End-to-end smoke test: launches a front end, exercises the client, stops it (`python3 test_fe.py`, about two minutes; on Windows and macOS it uses the real mouse and keyboard) |
 
 ## Two ways to get a server
 
@@ -43,6 +44,17 @@ On Windows there is no private display: `launch` opens the front end on the desk
 front and mouse/keyboard commands use the real pointer and keyboard focus (see [Windows](#windows)). The front end is
 taken from the `WOLFRAMNB` environment variable, `WolframNB` on the `PATH`, or the Wolfram installations registered
 in the Windows registry (newest version first); or pass `--front-end PATH`.
+
+macOS works the same way (see [macOS](#macos)): the front end runs on your desktop, and is taken from `WOLFRAMNB`,
+`WolframNB` on the `PATH`, or `Wolfram.app`/`Mathematica.app` in `/Applications` or `~/Applications`.
+
+A front end built from source has no installation around it: pass the installation whose `SystemFiles` and kernel it
+should use with `--top-directory DIR` (or `WOLFRAMNB_TOPDIRECTORY`), which `launch` hands to it as `--topDirectory DIR`:
+
+```bash
+fe.py launch --front-end C:/path/to/FrontEnd/build.NAME/bin/Mathematica.exe \
+  --top-directory "C:/Program Files/Wolfram Research/Wolfram/16.0"
+```
 
 `launch` starts `WolframNB` with `WOLFRAMINIT="-initfile <bootstrap>"`. The bootstrap file is written to a per-user
 directory in the temp directory (`<temp>/ChatbookFrontEndServer-<user>/`, i.e. `/tmp/...` on Linux and `%TEMP%\...` on
@@ -122,7 +134,8 @@ has recipes for Chatbook's UI.
   the sidebar are reported relative to the content area by the front end and are corrected for that (and for
   window-manager title bars). Text selections in text cells are reported in document coordinates (the scroll position
   is not exposed), so the client finds their selection highlight in a screenshot instead.
-* **Screenshots** are taken from the X root window (`XGetImage`) or the Windows screen (`BitBlt`), so they show exactly
+* **Screenshots** are taken from the X root window (`XGetImage`), the Windows screen (`BitBlt`) or the macOS screen
+  (`CGWindowListCreateImage`), so they show exactly
   what is on screen, including attached cells, popup menus and dialogs. `fe.py screenshot --fe` uses front end
   rendering instead (`CurrentNotebookImage`), which needs no screen access but is low resolution and cropped.
 
@@ -267,10 +280,37 @@ differences:
   (after checking the kernel's identity, since Windows reuses process ids); `stop` ends the front end together with its
   kernels (including the sandbox kernel), but only processes it has identified as such.
 
+## macOS
+
+Screenshots and input work on macOS too (tested with macOS 15 and Wolfram 16.0 on a Retina display), with these
+differences:
+
+* **Permissions.** macOS only lets an app see other apps' windows and send them synthetic input with two privacy
+  permissions, which are granted to the app that runs `fe.py` (your terminal, editor or agent app; for a command line
+  program, the app that started it): **Screen Recording** (screenshots and window titles) and **Accessibility**
+  (mouse and keyboard input, raising windows). Grant them in System Settings > Privacy & Security, then quit and reopen
+  that app. Without them, captures would only show the desktop and input would be dropped silently, so the commands
+  that need them fail and name the missing permission and the app instead; `eval`, `press`, `cells` and
+  `screenshot --fe` keep working.
+* **No isolation.** As on Windows, `launch` starts the front end on your desktop (`--display` is for X11), its windows
+  come to the front, and `click`, `drag` and `scroll` refuse points where another application's window is in front
+  (`--force` overrides). `screenshot --no-raise` captures the window's own content (also where other windows cover
+  it; popup menus are separate windows and are not included) without raising it, and `click --image` raises the
+  window that the screenshot showed.
+* **Coordinates.** Front end points are macOS display points, so the scale is 1. Screenshots have the display's full
+  resolution (2 pixels per point on a Retina display, reported as `downscaled 2.00x`); `click --image` takes pixel
+  positions in the image and converts them. Text selections are found in the system highlight color (System Settings >
+  Appearance).
+* **Input.** Front end shortcuts that use Ctrl on Linux and Windows use Command on macOS: `key cmd+a`, `cmd+w`. `cmd`
+  (also `command`, `super`, `win`) is the Command key, `alt`/`meta`/`option` is Option, and `ctrl` is Control. Text is
+  typed as Unicode characters (independent of the keyboard layout); key names are the X11 ones, as elsewhere. `key`
+  with a single character uses the US keyboard layout.
+* **Processes.** The memory check before `launch` is skipped on macOS.
+
 ## Caveats
 
-* Linux/X11 and Windows only for screenshots and input; the server itself and the evaluation/inspection commands are
-  portable.
+* Screenshots and input work on Linux/X11, Windows and macOS; the server itself and the evaluation/inspection commands
+  are portable.
 * Each front end with its kernels uses about 1 GB of memory. `launch` refuses to start one when less than 2 GB is
   available (`--force` overrides), since running out of memory can get unrelated processes killed.
 * A launched front end shares your `$UserBaseDirectory`: preferences (it writes `FrontEnd/init.m` when it quits),

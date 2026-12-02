@@ -542,8 +542,14 @@ With[
         bg2        = color @ "Blue_FCFDFF_232A32"
     },
 
+(* The buttons are drawn by the front end and only call the kernel when clicked (see codeBlockButtonBoxes). Cloud
+   notebooks use "ChatCodeBlockTemplateCloud" instead (see codeBlockTemplate). *)
+{
+    chatCodeBlockTemplateCell[ "ChatCodeBlockTemplate", Wolfram`Chatbook`Common`codeBlockButtonBoxes[ "Chatbook" ] ],
+    chatCodeBlockTemplateCell[ "ChatCodeBlockTemplateCloud", Wolfram`Chatbook`Common`codeBlockButtonBoxes[ "Cloud" ] ]
+} /. chatCodeBlockTemplateCell[ name_, buttons_ ] :>
 Cell[
-    StyleData[ "ChatCodeBlockTemplate" ],
+    StyleData[ name ],
     TemplateBoxOptions -> {
         DisplayFunction -> Function @
         GridBox[
@@ -559,7 +565,7 @@ Cell[
                     ] },
                 {
                     FrameBox[
-                        DynamicBox[ ToBoxes @ Wolfram`Chatbook`Common`floatingButtonGrid[ #1, #2 ] ],
+                        buttons,
                         Background   -> bg2,
                         FrameMargins -> { { 7, 2 }, { 2, 2 } },
                         FrameStyle   -> Directive[ AbsoluteThickness[ 1 ], frameColor ],
@@ -1954,6 +1960,406 @@ Cell[
 ]
 
 ]
+
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*ChatToolCall*)
+
+
+(* Tool calls in chat output (see makeToolCallTemplate in Formatting/ToolCalls.wl). The cell only has the arguments:
+       "ChatToolCallPending": { iconName, displayName, inputBoxes }
+       "ChatToolCall":        { iconName, displayName, inputBoxes, outputBoxes, "Finished"|"Cancelled" }
+   The open state is { TaggingRules, "Open" } of the "InlineToolCall" cell, and the Raw tab shows its "ToolCall" tagging
+   rule. Everything the templates evaluate runs in the front end (Evaluator -> None) or its "System" kernel, so they work
+   while the main kernel is busy or has quit (only the tool call's own content may need it, see toolCallContent). The
+   hover variables only exist while displayed. The parts below use the template's slots (#1, ...), and they're inserted
+   into the display functions at the end. *)
+
+(* :!CodeAnalysis::BeginBlock:: *)
+(* :!CodeAnalysis::Disable::UnscopedObjectError:: *)
+
+
+$toolCallColors = <|
+    "Default"  -> LightDarkSwitched[ RGBColor[ 0.404, 0.545, 0.624 ], RGBColor[ 0.545, 0.639, 0.706 ] ],
+    "Default2" -> LightDarkSwitched[ RGBColor[ 0.702, 0.784, 0.831 ], RGBColor[ 0.404, 0.478, 0.525 ] ],
+    "Hover"    -> LightDarkSwitched[ RGBColor[ 0.537, 0.784, 0.91  ], RGBColor[ 0.702, 0.878, 0.98  ] ],
+    "Pressed"  -> LightDarkSwitched[ RGBColor[ 0.38,  0.651, 0.788 ], RGBColor[ 0.545, 0.784, 0.91  ] ]
+|>;
+
+
+(* The color for the mouse state of a row, where `hover` is set by the row's event handler: *)
+toolCallMouseColor[ hover_Symbol, default_ ] :=
+    With[ { h = $toolCallColors[ "Hover" ], p = $toolCallColors[ "Pressed" ], d = default },
+        Dynamic[ FEPrivate`If[ hover, FEPrivate`If[ CurrentValue[ "MouseButtonTest" ], p, h ], d ], Evaluator -> None ]
+    ];
+
+
+$toolCallOpenQ = Dynamic[ TrueQ @ CurrentValue[ EvaluationCell[ ], { TaggingRules, "Open" } ], Evaluator -> None ];
+
+
+(* The color is a DynamicBox of its own in the graphics. A DynamicBox around the GraphicsBox doesn't evaluate the
+   FEPrivate`If in its primitives (with or without Evaluator -> None), so it was drawn as an invalid directive (black, with
+   a "not a graphics primitive or directive" message). The chevron uses the "Default2" color, not the row's FontColor: *)
+toolCallChevron[ hover_Symbol, direction_ ] :=
+    With[
+        {
+            h = $toolCallColors[ "Hover" ],
+            p = $toolCallColors[ "Pressed" ],
+            d = $toolCallColors[ "Default2" ],
+            line = Replace[ direction, {
+                Right -> { { 0, -1 }, { 1, 0 }, { 0, 1 } },
+                Down  -> { { -1, 0 }, { 0, -1 }, { 1, 0 } },
+                Up    -> { { -1, 0 }, { 0, 1 }, { 1, 0 } }
+            } ],
+            thickness = If[ direction === Right, 0.6, 0.3 ],
+            padding   = If[ direction === Right, { { 3, 2 }, { 1, 1 } }, { { 1, 1 }, { 2, 3 } } ]
+        },
+        GraphicsBox[
+            {
+                DynamicBox[
+                    FEPrivate`If[ hover, FEPrivate`If[ CurrentValue[ "MouseButtonTest" ], p, h ], d ],
+                    Evaluator -> None
+                ],
+                CapForm[ "Round" ],
+                Thickness[ thickness ],
+                LineBox[ line ]
+            },
+            AspectRatio      -> Full,
+            ImageSize        -> { 8, 8 },
+            ImagePadding     -> padding,
+            BaselinePosition -> Center -> Center
+        ]
+    ];
+
+
+(* The icon takes the row's FontColor, so it follows the mouse state: *)
+$toolCallIconPane = PaneBox[
+    DynamicBox[
+        FEPrivate`FrontEndResource[ "ChatbookExpressions", FEPrivate`StringJoin[ "ToolIconCall", #1 ] ][ CurrentValue[ FontColor ] ],
+        Evaluator -> None
+    ],
+    Alignment        -> { Left, Center },
+    BaselinePosition -> Scaled[ 0.27 ],
+    ContentPadding   -> False,
+    FrameMargins     -> { { 0, 0 }, { 0, 0 } },
+    ImageMargins     -> { { 0, 2 }, { 2, 2 } },
+    ImageSize        -> { 20, 20 },
+    ImageSizeAction  -> "ShrinkToFit"
+];
+
+
+(* Fills the tool name into a "Used `1`" style template, like trTemplate. It's evaluated by the "System" kernel, and has
+   no slots (#), since it's part of a template's display function: *)
+$toolCallLabelFunction = Function[
+    { Typeset`name, Typeset`template },
+    Style[
+        If[ StringQ @ Typeset`template,
+            Row @ MapIndexed[
+                Function[ { Typeset`s, Typeset`i }, If[ EvenQ @ First @ Typeset`i, Typeset`name, Typeset`s ] ],
+                StringSplit[ Typeset`template, "`", All ]
+            ],
+            Typeset`name
+        ],
+        ShowStringCharacters -> False
+    ]
+];
+
+
+(* The display name (#2) is a plain string, which is filled into the label in the "System" kernel. `resource` is held, so
+   it can depend on the template arguments (e.g. the state #5): *)
+toolCallLabel // Attributes = { HoldFirst };
+toolCallLabel[ resource_ ] := With[ { f = $toolCallLabelFunction },
+    DynamicBox[
+        ToBoxes[ f[ Style[ #2, FontWeight -> "Plain" ], FrontEndResource[ "ChatbookStrings", resource ] ], StandardForm ],
+        Evaluator      -> "System",
+        TrackedSymbols :> { }
+    ]
+];
+
+
+$toolCallFinishedLabel = toolCallLabel @ If[ #5 === "Cancelled", "FormattingToolCancelledTemplate", "FormattingToolUsedTemplate" ];
+
+
+(* A clickable row that toggles the open state: *)
+toolCallRow[ hover_Symbol, items_List ] := TagBox[
+    TagBox[
+        ButtonBox[
+            StyleBox[
+                GridBox[
+                    { items },
+                    GridBoxAlignment -> { "Columns" -> { { Left } }, "Rows" -> { { Baseline } } },
+                    AutoDelete       -> False,
+                    GridBoxItemSize  -> { "Columns" -> { { Automatic } }, "Rows" -> { { Automatic } } },
+                    GridBoxSpacings  -> { "Columns" -> { Automatic, 0.5, 0.2, { 0.05 } } },
+                    BaselinePosition -> { 1, 1 }
+                ],
+                FontColor            -> toolCallMouseColor[ hover, $toolCallColors[ "Default" ] ],
+                FontFamily           -> "Source Sans Pro",
+                FontSize             -> 13,
+                ShowStringCharacters -> False
+            ],
+            ButtonFunction :> (
+                FEPrivate`Set[
+                    CurrentValue[ EvaluationCell[ ], { TaggingRules, "Open" } ],
+                    FEPrivate`If[ FEPrivate`SameQ[ CurrentValue[ EvaluationCell[ ], { TaggingRules, "Open" } ], True ], False, True ]
+                ];
+                (* Null result: the front end reports non-Null results as an "unknown packet" when Evaluator -> None *)
+                Null
+            ),
+            Alignment        -> Left,
+            Appearance       -> None,
+            BaselinePosition -> Baseline,
+            Evaluator        -> None,
+            Method           -> "Preemptive"
+        ],
+        MouseAppearanceTag[ "LinkHand" ]
+    ],
+    EventHandlerTag @ {
+        "MouseEntered" :> FEPrivate`Set[ hover, True ],
+        "MouseExited"  :> FEPrivate`Set[ hover, False ],
+        Method         -> "Preemptive",
+        PassEventsDown -> True,
+        PassEventsUp   -> True
+    }
+];
+
+
+(* The input and output (#3, #4) can have dynamic content that's evaluated in the main kernel (e.g. tooltips, or a
+   result's own dynamics). It's updated asynchronously, so opening a tool call doesn't wait for a busy main kernel (e.g.
+   while the response streams); the front end only runs it once the chat has finished. Code block buttons are drawn
+   without the kernel (see codeBlockButtonBoxes), so they appear right away. See also toolCallHeader. *)
+toolCallContent[ boxes_ ] := StyleBox[ boxes, DynamicBoxOptions -> { SynchronousUpdating -> False }, StripOnInput -> False ];
+
+
+$toolCallWidePane = PaneBox[
+    PaneBox[
+        toolCallContent[ #4 ],
+        ImageSize -> Dynamic[
+            FEPrivate`If[
+                FEPrivate`Greater[ 0.9 * AbsoluteCurrentValue[ { WindowSize, 1 } ], 600 ],
+                0.9 * AbsoluteCurrentValue[ { WindowSize, 1 } ],
+                600
+            ],
+            Evaluator -> None
+        ]
+    ],
+    AppearanceElements -> None,
+    ImageSize          -> { Scaled[ 1 ], UpTo[ 400 ] },
+    Scrollbars         -> Automatic
+];
+
+
+toolCallSectionHeader[ label_String ] := ItemBox[
+    PaneBox[ StyleBox[ label, FontSize -> 11 ], FrameMargins -> { { 5, 5 }, { 1, 1 } } ],
+    ItemSize   -> Fit,
+    Background -> color @ "Gray95_15"
+];
+
+
+toolCallSection[ boxes_ ] := FrameBox[
+    boxes,
+    Background   -> color @ "Gray100_10",
+    FrameMargins -> 5,
+    FrameStyle   -> None,
+    ImageSize    -> { Scaled[ 1 ], Automatic }
+];
+
+
+(* The Raw tab shows the tool call string from the cell's tagging rules: *)
+$toolCallRawView = FrameBox[
+    toolCallSection @ Cell[
+        BoxData @ PaneBox[
+            PaneBox[
+                DynamicBox[
+                    ToBoxes[ CurrentValue[ EvaluationCell[ ], { TaggingRules, "ToolCall" } ], StandardForm ],
+                    Evaluator      -> "System",
+                    TrackedSymbols :> { }
+                ],
+                ImageSize -> Dynamic[
+                    FEPrivate`If[
+                        FEPrivate`Greater[ 0.9 * AbsoluteCurrentValue[ { WindowSize, 1 } ], 600 ],
+                        0.9 * AbsoluteCurrentValue[ { WindowSize, 1 } ],
+                        600
+                    ],
+                    Evaluator -> None
+                ]
+            ],
+            AppearanceElements -> None,
+            ImageSize          -> { Scaled[ 1 ], UpTo[ 400 ] },
+            Scrollbars         -> Automatic
+        ],
+        "Text", "RawToolCall",
+        Background -> None,
+        FontSize   -> 11
+    ],
+    Background   -> color @ "Gray100_10",
+    FrameMargins -> 10,
+    FrameStyle   -> None
+];
+
+
+(* The Interpreted tab shows the input (#3) and `output`: the result (#4) of a finished tool call, or a progress
+   indicator while the tool is evaluated: *)
+toolCallInterpretedView[ output_ ] := FrameBox[
+    GridBox[
+        {
+            { toolCallSectionHeader[ "\"INPUT\"" ] },
+            { toolCallSection @ toolCallContent[ #3 ] },
+            { toolCallSectionHeader[ "\"OUTPUT\"" ] },
+            { toolCallSection @ output }
+        },
+        DefaultBaseStyle -> "Column",
+        GridBoxAlignment -> { "Columns" -> { { Left } } },
+        GridBoxItemSize  -> { "Columns" -> { { Automatic } }, "Rows" -> { { Automatic } } }
+    ],
+    Background   -> color @ "Gray100_10",
+    BaseStyle    -> { Editable -> False },
+    FrameMargins -> 10,
+    FrameStyle   -> None
+];
+
+
+$toolCallResultView = Cell[
+    BoxData @ $toolCallWidePane,
+    "Text",
+    Background      -> None,
+    FrameBoxOptions -> { BaselinePosition -> Automatic },
+    LineBreakWithin -> Automatic,
+    PaneBoxOptions  -> { BaselinePosition -> Automatic }
+];
+
+
+$toolCallProgress = TagBox[
+    DynamicBox[ FEPrivate`FrontEndResource[ "ChatbookExpressions", "PercolateProgressAnimation" ], Evaluator -> None ],
+    "ChatbookActiveToolProgress"
+];
+
+
+$toolCallDivider = ItemBox[
+    TagBox[
+        ButtonBox[
+            "\"\"",
+            ButtonFunction :> (
+                FEPrivate`Set[ CurrentValue[ EvaluationCell[ ], { TaggingRules, "Open" } ], False ];
+                Null
+            ),
+            Appearance -> {
+                "Default" -> FrontEnd`FileName[ { "Chatbook" }, "VerticalDividerToolDefault.9.png" ],
+                "Hover"   -> FrontEnd`FileName[ { "Chatbook" }, "VerticalDividerToolHover.9.png" ],
+                "Pressed" -> FrontEnd`FileName[ { "Chatbook" }, "VerticalDividerToolPressed.9.png" ]
+            },
+            Evaluator -> None,
+            Method    -> "Preemptive"
+        ],
+        MouseAppearanceTag[ "LinkHand" ]
+    ],
+    ItemMargins -> { { 3.5, 0 }, { 0, 0 } }
+];
+
+
+$toolCallGridOptions = Sequence[
+    GridBoxAlignment -> { "Columns" -> { { Left } }, "Rows" -> { { Baseline } } },
+    AutoDelete       -> False,
+    GridBoxItemSize  -> { "Columns" -> { { Automatic } }, "Rows" -> { { Automatic } } },
+    BaselinePosition -> { 1, 1 },
+    BaseStyle        -> { ShowStringCharacters -> False }
+];
+
+
+(* A row has its own DynamicModule for its hover variable. The input and output (#3, #4) are outside of it: before the
+   front end evaluates a Dynamic in a DynamicModule that needs the main kernel (e.g. the buttons of a code block), it sends
+   the module's variables to the main kernel, and it waits for that even when the Dynamic updates asynchronously. *)
+toolCallHeader[ items_ ] := With[ { row = toolCallRow[ Typeset`hover$$, items ] },
+    DynamicModuleBox[
+        { Typeset`hover$$ = False },
+        row,
+        DynamicModuleValues :> { },
+        UnsavedVariables    :> { Typeset`hover$$ }
+    ]
+];
+
+
+(* The closed and open views of a tool call, with its `label` (and `progress` while closed). The open view has the Raw
+   and Interpreted tabs, where `output` is the output section: *)
+toolCallClosedView[ label_, progress___ ] := GridBox[
+    { { toolCallHeader @ { toolCallChevron[ Typeset`hover$$, Right ], $toolCallIconPane, label, progress } } },
+    $toolCallGridOptions
+];
+
+
+toolCallOpenView[ label_, output_ ] := GridBox[
+    {
+        {
+            toolCallHeader @ { toolCallChevron[ Typeset`hover$$, Down ], $toolCallIconPane, label },
+            "\[SpanFromLeft]"
+        },
+        {
+            $toolCallDivider,
+            TabViewBox[
+                { { 1, "\"Raw\"" -> $toolCallRawView }, { 2, "\"Interpreted\"" -> toolCallInterpretedView @ output } },
+                2,
+                ImageSize  -> Automatic,
+                LabelStyle -> { FontSize -> 12 }
+            ]
+        },
+        {
+            toolCallHeader @ {
+                toolCallChevron[ Typeset`hover$$, Up ],
+                DynamicBox[
+                    ToBoxes[ FEPrivate`FrontEndResource[ "ChatbookStrings", "FormattingHide" ], StandardForm ],
+                    Evaluator -> None
+                ]
+            },
+            "\[SpanFromLeft]"
+        }
+    },
+    $toolCallGridOptions,
+    GridBoxSpacings -> { "Columns" -> { { 0.6 } }, "Rows" -> { { 0.5 } } }
+];
+
+
+toolCallDisplayFunction[ closed_, open_ ] := Function @ Evaluate @ StyleBox[
+    PaneSelectorBox[
+        { False -> closed, True -> open },
+        $toolCallOpenQ,
+        BaselinePosition -> Baseline,
+        DefaultBaseStyle -> "OpenerView",
+        ImageMargins     -> 0,
+        ImageSize        -> Automatic
+    ],
+    Deployed     -> False,
+    StripOnInput -> False
+];
+
+
+Cell[
+    StyleData[ "ChatToolCall" ],
+    TemplateBoxOptions -> {
+        DisplayFunction -> toolCallDisplayFunction[
+            toolCallClosedView @ $toolCallFinishedLabel,
+            toolCallOpenView[ $toolCallFinishedLabel, $toolCallResultView ]
+        ]
+    }
+]
+
+
+(* A pending tool call has the same views as a finished one, with a progress indicator in the header when it's closed,
+   and in place of the output when it's open. The finished tool call keeps the open state. *)
+With[ { label = toolCallLabel[ "FormattingToolUsingTemplate" ] },
+    Cell[
+        StyleData[ "ChatToolCallPending" ],
+        TemplateBoxOptions -> {
+            DisplayFunction -> toolCallDisplayFunction[
+                toolCallClosedView[ label, $toolCallProgress ],
+                toolCallOpenView[ label, $toolCallProgress ]
+            ]
+        }
+    ]
+]
+
+(* :!CodeAnalysis::EndBlock:: *)
+
 
 
 (* ::Section::Closed:: *)

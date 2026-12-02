@@ -23,11 +23,10 @@ VerificationTest[
 (* ::Section::Closed:: *)
 (*Definitions*)
 
-(* The formatter's caches live for the whole session, so each one is bounded (see addToCache in
-   Formatting/Formatting.wl). cacheBehavior gives a cache room for 4 entries, calls f on each input and gives the number
-   of entries after each call. When a cache is full, its oldest half is discarded, so 10 new keys give the lengths in
-   $cacheBehavior. It then replaces the stored values with "Cached" and calls f on the last input again, which must
-   give "Cached", so that f looks up the key that it stores: *)
+(* Caches that live for the whole session are bounded (see addToCache in Common.wl). cacheBehavior gives a cache room
+   for 4 entries, calls f on each input and gives the number of entries after each call. When a cache is full, its
+   oldest half is discarded, so 10 new keys give the lengths in $cacheBehavior. It then replaces the stored values with
+   "Cached" and calls f on the last input again, which must give "Cached", so that f looks up the key that it stores: *)
 VerificationTest[
     cacheBehavior // Attributes = { HoldFirst };
     cacheBehavior[ { cache_Symbol, size_Symbol }, f_, inputs_List ] :=
@@ -51,7 +50,7 @@ VerificationTest[
 VerificationTest[
     Module[ { cache = <| |>, values },
         values = Table[
-            Wolfram`Chatbook`Formatting`Private`addToCache[ cache, 4, key, ToUpperCase @ key ],
+            Wolfram`Chatbook`Common`addToCache[ cache, 4, key, ToUpperCase @ key ],
             { key, { "a", "b", "c", "d", "e" } }
         ];
         { values, cache }
@@ -197,6 +196,99 @@ VerificationTest[
     $cacheBehavior,
     SameTest -> MatchQ,
     TestID   -> "Caches-FreeformBoxes"
+]
+
+VerificationTest[
+    cacheBehavior[
+        { Wolfram`Chatbook`TeXBoxes`Private`$texBoxesCache, Wolfram`Chatbook`TeXBoxes`Private`$maxTeXBoxesCacheSize },
+        Wolfram`Chatbook`Common`makeTeXBoxes,
+        Table[ "x^{" <> ToString @ i <> "}", { i, 10 } ]
+    ],
+    $cacheBehavior,
+    SameTest -> MatchQ,
+    TestID   -> "Caches-TeXBoxes-GH#1928"
+]
+
+VerificationTest[
+    cacheBehavior[
+        {
+            Wolfram`Chatbook`Sandbox`Private`$simpleFormattingCache,
+            Wolfram`Chatbook`Sandbox`Private`$maxSimpleFormattingCacheSize
+        },
+        Function[ expr, Wolfram`Chatbook`Sandbox`Private`simpleFormattingQ @ expr ],
+        Table[ { i }, { i, 10 } ]
+    ],
+    $cacheBehavior,
+    SameTest -> MatchQ,
+    TestID   -> "Caches-SimpleFormatting-GH#1928"
+]
+
+VerificationTest[
+    cacheBehavior[
+        {
+            Wolfram`Chatbook`FrontEnd`Private`$openerViewCache,
+            Wolfram`Chatbook`FrontEnd`Private`$maxOpenerViewCacheSize
+        },
+        Function[ content, Wolfram`Chatbook`Common`openerView[ { "label", content, "Tool" }, False ] ],
+        Table[ "content " <> ToString @ i, { i, 10 } ]
+    ],
+    $cacheBehavior,
+    SameTest -> MatchQ,
+    TestID   -> "Caches-OpenerView-GH#1928"
+]
+
+(* The caches of tool call views and evaluator results don't keep the expressions they were given (a tool call's
+   content over 50,000 bytes is only kept compressed): *)
+VerificationTest[
+    Module[ { content = StringRepeat[ "x", 60000 ] },
+        Block[
+            {
+                Wolfram`Chatbook`FrontEnd`Private`$openerViewCache       = <| |>,
+                Wolfram`Chatbook`Sandbox`Private`$simpleFormattingCache = <| |>
+            },
+            Wolfram`Chatbook`Common`openerView[ { "label", content, "Tool" }, False ];
+            With[ { result = { content } }, Wolfram`Chatbook`Sandbox`Private`simpleFormattingQ @ result ];
+            {
+                Length /@ {
+                    Wolfram`Chatbook`FrontEnd`Private`$openerViewCache,
+                    Wolfram`Chatbook`Sandbox`Private`$simpleFormattingCache
+                },
+                (* Normal, since FreeQ doesn't look at the keys of an association: *)
+                FreeQ[
+                    Normal @ {
+                        Wolfram`Chatbook`FrontEnd`Private`$openerViewCache,
+                        Wolfram`Chatbook`Sandbox`Private`$simpleFormattingCache
+                    },
+                    content
+                ]
+            }
+        ]
+    ],
+    { { 1, 1 }, True },
+    SameTest -> MatchQ,
+    TestID   -> "Caches-Keys-Hashed-GH#1928"
+]
+
+(* The tool call shows the code that was evaluated, which toSandboxSegments stores. Code that isn't stored (here, the
+   oldest code, which was discarded) is shown as it is: *)
+VerificationTest[
+    Block[
+        {
+            Wolfram`Chatbook`Sandbox`Private`$normalizedSandboxStringCache        = <| |>,
+            Wolfram`Chatbook`Sandbox`Private`$maxNormalizedSandboxStringCacheSize = 4
+        },
+        {
+            Table[
+                Wolfram`Chatbook`Sandbox`Private`toSandboxSegments[ "f[" <> ToString @ i ];
+                Length @ Wolfram`Chatbook`Sandbox`Private`$normalizedSandboxStringCache,
+                { i, 10 }
+            ],
+            Wolfram`Chatbook`Sandbox`Private`sandboxStringNormalize /@ { "f[10", "f[1" }
+        }
+    ],
+    { First @ $cacheBehavior, { "f[10]", "f[1" } },
+    SameTest -> MatchQ,
+    TestID   -> "Caches-NormalizedSandboxString-GH#1928"
 ]
 
 (* :!CodeAnalysis::EndBlock:: *)

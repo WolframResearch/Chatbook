@@ -431,13 +431,29 @@ VerificationTest[
     TestID -> "LLMKitInfoRequest-UTF8"
 ]
 
-(* Nothing is sent when the user is not signed in: *)
+(* Nothing is sent when the user is not signed in, since the request would try to sign in: *)
 VerificationTest[
     withLLMKitInfoTest @ Block[ { $CloudConnected = False, $CloudUserID = None },
-        { Wolfram`Chatbook`Common`startLLMKitInfoRequest[ ], sent, Wolfram`Chatbook`Services`Private`$llmKitInfoRequest }
+        {
+            Wolfram`Chatbook`Common`startLLMKitInfoRequest[ ],
+            Wolfram`Chatbook`Services`Private`getLLMKitInfo0[ ],
+            sent,
+            updates,
+            Wolfram`Chatbook`Services`Private`$llmKitInfoRequest
+        }
     ],
-    { Null, 0, None },
+    { Null, None, 0, 0, None },
     TestID -> "LLMKitInfoRequest-NotSignedIn"
+]
+
+(* So resolving the default LLMKit model when not signed in sends no request (it sent three, each trying to sign in): *)
+VerificationTest[
+    withLLMKitInfoTest @ Block[ { $CloudConnected = False, $CloudUserID = None },
+        { Wolfram`Chatbook`Common`resolveFullModelSpec @ <| "Service" -> "LLMKit", "Name" -> Automatic |>, updates }
+    ],
+    { KeyValuePattern @ { "Name" -> _String, "Authentication" -> "LLMKit", "ResolvedModel" -> True }, 0 },
+    SameTest -> MatchQ,
+    TestID   -> "ResolveFullModelSpec-LLMKit-NotSignedIn-GH#1971"
 ]
 
 (* Nothing is sent when external LLM connectivity is disabled, since the request would only issue a message: *)

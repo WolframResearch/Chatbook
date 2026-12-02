@@ -85,7 +85,7 @@ The setting is evaluated by the `dynamicSplitQ` function (`Settings.wl`), which 
 
 ### Behavior
 
-When dynamic splitting is enabled (`$dynamicSplit` is `True`), the `splitDynamicContent` function (`SendChat.wl`) is called on each `"BodyChunkReceived"` event: it splits the accumulated dynamic content string using `$dynamicSplitRules` (`Formatting/Rules.wl`) — a set of string patterns defining safe split points (e.g., after complete code blocks, headings, paragraphs) — then writes the completed static portions as final formatted notebook cells and keeps only the remaining dynamic portion updating live. This reduces the amount of content being dynamically re-rendered, improving performance for long responses.
+When dynamic splitting is enabled (`$dynamicSplit` is `True`), the `streamingSplit` function (`Formatting/StreamSplit.wl`) is called on each `"BodyChunkReceived"` event. A line-based lexer reads each new line once and proposes split points after finished code blocks, think blocks, images and tool call results, and before tool calls; the formatter rules (`$textDataFormatRules`) confirm each proposal, so a split never cuts a formatted part. The finished part is then written as final formatted notebook content, and only the remaining dynamic portion keeps updating live. This reduces the amount of content being dynamically re-rendered, improving performance for long responses.
 
 When disabled, all streaming content remains in a single dynamic cell until the response completes.
 
@@ -271,6 +271,8 @@ Whether to auto-scroll the notebook to follow new output as it is placed during 
 ### Resolution
 
 Resolved via `scrollOutputQ` (`SendChat.wl`), which resolves an unspecified value to `True`, so auto-scrolling is enabled by default.
+
+An output that's written in place (main desktop notebooks, see `inPlaceOutputQ` in `SendChat.wl`) is written once, before the response streams, so the `PrivateCellOptions` setting doesn't follow it. Instead, `scrollInPlaceOutput` calls `SelectionMove` with `AutoScroll -> True` after each completed part is written, unless the selection is in a cell (e.g. the user is typing the next input).
 
 Note: `scrollOutputQ` has a two-argument form `scrollOutputQ[settings, cell]` that always returns `False` — this is used when computing the `"ScrollOutput"` key for the `reformatCell` path, meaning the post-write `SelectionMove`-based scrolling does not occur for reformatted cells (the `PrivateCellOptions`-based scrolling during streaming is sufficient).
 

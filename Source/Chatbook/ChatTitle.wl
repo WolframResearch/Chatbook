@@ -10,10 +10,13 @@ Needs[ "Wolfram`Chatbook`Common`" ];
 (* ::Section::Closed:: *)
 (*Configuration*)
 $maxTitleLength         = 30;
-$hardMaxTitleLength     = 50; (* Use 40 for gpt-4o-mini *)
+$hardMaxTitleLength     = 50;
 $maxContextLength       = 100000; (* characters *)
 $multimodalTitleContext = False;
-$defaultEvaluator       = <| "Model" -> <| "Service" -> Automatic, "Name" -> "gpt-4.1-nano" |> |>;
+
+(* Titles use the same small model as the other LLM subtasks ($defaultLLMSynthesizeEvaluator in LLMUtilities.wl), so
+   that a retired model only needs to be replaced in one place: *)
+$defaultEvaluator = <| |>;
 
 $titlePrompt := "\
 Please come up with a meaningful window title for the current chat conversation using no more than \

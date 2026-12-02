@@ -15,6 +15,25 @@ VerificationTest[
     TestID   -> "LoadContext"
 ]
 
+(* ::**************************************************************************************************************:: *)
+(* ::Section::Closed:: *)
+(*GenerateChatTitle*)
+
+(* Chats that don't use LLMKit send title requests to OpenAI directly. Titles used to fail there for every chat once
+   OpenAI retired the model they were generated with (gpt-4.1-nano), which mocked tests can't notice: *)
+VerificationTest[
+    Block[ { Wolfram`Chatbook`Common`$llmKit = False },
+        GenerateChatTitle @ {
+            <| "Role" -> "User"     , "Content" -> "What is the 1000th prime number?" |>,
+            <| "Role" -> "Assistant", "Content" -> "The 1000th prime number is 7919." |>
+        }
+    ],
+    _String? (StringLength @ # > 0 &),
+    SameTest       -> MatchQ,
+    TimeConstraint -> 120,
+    TestID         -> "GenerateChatTitle-OpenAI"
+]
+
 (* :!CodeAnalysis::BeginBlock:: *)
 (* :!CodeAnalysis::Disable::PrivateContextSymbol:: *)
 

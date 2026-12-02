@@ -313,6 +313,8 @@ droppedTemporaryMessageQ // beginDefinition;
 droppedTemporaryMessageQ[ settings_, KeyValuePattern[ "NotebookContext" -> True ] ] /;
     ! TrueQ @ settings[ "AllowSelectionContext" ] := True;
 droppedTemporaryMessageQ[ settings_, message_ ] /; promptCacheMessageQ @ message := ! promptCacheOptimizationQ @ settings;
+(* The images of a notebook context that is kept (see keepTurnContextQ) are kept with it: *)
+droppedTemporaryMessageQ[ settings_, _? contextImageMessageQ ] /; keepTurnContextQ @ settings := False;
 droppedTemporaryMessageQ[ settings_, KeyValuePattern[ "Temporary" -> True ] ] := True;
 droppedTemporaryMessageQ[ settings_, _ ] := False;
 droppedTemporaryMessageQ // endDefinition;
@@ -379,7 +381,7 @@ discourageExtraToolCallsQ // endDefinition;
 (*dynamicOutputCellQ*)
 dynamicOutputCellQ // beginDefinition;
 
-dynamicOutputCellQ[ Cell[ boxes_BoxData, ___, "ChatOutput", ___ ] ] :=
+dynamicOutputCellQ[ Cell[ boxes: (_BoxData | _TextData), ___, "ChatOutput", ___ ] ] :=
     ! FreeQ[ boxes, TagBox[ _, "DynamicTextDisplay", ___ ] | DynamicModuleBox[ ___, BoxID -> "DynamicTextDisplay", ___ ] ];
 
 dynamicOutputCellQ[ _ ] :=
@@ -391,6 +393,9 @@ dynamicOutputCellQ // endDefinition;
 (* ::Subsubsection::Closed:: *)
 (*addPrompts*)
 addPrompts // beginDefinition;
+
+addPrompts[ settings_Association, messages_List ] /; keepTurnContextQ @ settings :=
+    noteTurnContext @ messages;
 
 addPrompts[ settings_Association, messages_List ] := Enclose[
     Block[ { $contextImages = { } },
@@ -430,6 +435,51 @@ addPrompts[ prompt_String, { messages___ } ] := {
 };
 
 addPrompts // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*keepTurnContextQ*)
+(* Without prompt cache optimization, addPrompts makes the notebook context again for each request. The notebook tools
+   write to a hidden snapshot, and the user's notebook only changes when the turn ends, so a context made again after a
+   tool call would show the notebook without the turn's edits as the current notebook (#1916). The request after a tool
+   call keeps the added prompts of the turn's first request instead (the custom prompt, which is the same within a turn,
+   and the notebook context), with a note (noteTurnContext). Chats without the tools still make the context again: *)
+keepTurnContextQ // beginDefinition;
+
+keepTurnContextQ[ settings_ ] :=
+    TrueQ[ $toolResponseRequest && ! promptCacheOptimizationQ @ settings && notebookToolsSelectedQ[ ] ];
+
+keepTurnContextQ // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*noteTurnContext*)
+(* The added prompts end with the notebook context (see addPrompts), which is in notebook tags
+   ($notebookContextTemplate in ChatModes/Context.wl), so the note follows it: *)
+noteTurnContext // beginDefinition;
+
+noteTurnContext[ { sysMessage: KeyValuePattern[ "Content" -> s_String ]? addedPromptsMessageQ, messages___ } ] /;
+    StringContainsQ[ s, "</notebook>" ] := {
+        <|
+            sysMessage,
+            "Content" -> StringReplace[
+                s,
+                $addedPromptsClose ~~ EndOfString :> "\n\n" <> $turnContextNote <> $addedPromptsClose
+            ]
+        |>,
+        messages
+    };
+
+noteTurnContext[ messages_List ] :=
+    messages;
+
+noteTurnContext // endDefinition;
+
+$turnContextNote = "\
+<system-hint>
+The notebook content above is from the start of this turn. It does not show the changes made with the notebook tools \
+since then. The tool results show those.
+</system-hint>";
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
@@ -537,7 +587,10 @@ makeContextImageMessage // beginDefinition;
 makeContextImageMessage[ images_List ] := <|
     "Role"      -> "User",
     "Content"   -> Flatten @ {
-        <| "Type" -> "Text", "Data" -> $contextImagesLabel |>,
+        <|
+            "Type" -> "Text",
+            "Data" -> If[ TrueQ @ notebookToolsSelectedQ[ ], $contextImageLinksLabel, $contextImagesLabel ]
+        |>,
         Replace[
             images,
             {
@@ -554,6 +607,12 @@ makeContextImageMessage // endDefinition;
 
 $contextImagesLabel = "\
 [Original images for the MarkdownImageBoxes in the notebook context. Each image follows its markdown link. \
+The user's message follows the images.]";
+
+(* A chat with the notebook tools gets the notebook context in the cell syntax (see withContextCellSyntax), where an
+   image is only its link: *)
+$contextImageLinksLabel = "\
+[Original images for the image links in the notebook context. Each image follows its link. \
 The user's message follows the images.]";
 
 (* ::**************************************************************************************************************:: *)
@@ -600,7 +659,7 @@ contextImageMessageQ // beginDefinition;
 
 contextImageMessageQ[ KeyValuePattern @ {
     "Role"      -> "User",
-    "Content"   -> { KeyValuePattern[ "Data" -> $contextImagesLabel ], ___ },
+    "Content"   -> { KeyValuePattern[ "Data" -> $contextImagesLabel | $contextImageLinksLabel ], ___ },
     "Temporary" -> True
 } ] := True;
 
@@ -1064,7 +1123,7 @@ cutMessageContent[ as_, message: KeyValuePattern[ "Content" -> content_String ],
         (* A few characters can't be shortened any further (and wouldn't say anything), so nothing is left of the
            content when the budget is that small: *)
         resized = ConfirmBy[
-            If[ length < $minCutMessageLength, "", truncateString[ content, length ] ],
+            If[ length < $minCutMessageLength, "", cutCellString[ content, length ] ],
             StringQ,
             "Resized"
         ];
@@ -1088,6 +1147,37 @@ cutMessageContent[ as_, message_String, count_, budget_ ] :=
 cutMessageContent // endDefinition;
 
 $minCutMessageLength = 20;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsubsection::Closed:: *)
+(*cutCellString*)
+(* The text of a cell shortened to about length characters. A cell in the cell syntax (docs/cell-syntax.md) keeps its
+   tags: its body is shortened, and its tag says so (truncated='true'), so that the body is not taken for the whole
+   cell and written back. Nothing is left of the cell if there is no room for a body. *)
+cutCellString // beginDefinition;
+
+cutCellString[ content_String, length_Integer ] /; TrueQ @ $includeCellXML := First[
+    StringCases[
+        content,
+        StartOfString ~~ tag: ("<cell" ~~ Except[ "\n" ]...) ~~ ">\n" ~~ body___ ~~ "\n</cell>" ~~ EndOfString :>
+            With[ { room = length - StringLength @ tag - 27 },
+                If[ room < $minCutMessageLength,
+                    "",
+                    StringJoin[
+                        tag, If[ StringEndsQ[ tag, " truncated='true'" ], "", " truncated='true'" ], ">\n",
+                        truncateString[ body, room ],
+                        "\n</cell>"
+                    ]
+                ]
+            ],
+        1
+    ],
+    truncateString[ content, length ]
+];
+
+cutCellString[ content_String, length_Integer ] := truncateString[ content, length ];
+
+cutCellString // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
@@ -1321,10 +1411,15 @@ makeCurrentRole // endDefinition;
 needsSettingsBasePrompts // beginDefinition;
 
 needsSettingsBasePrompts[ settings_Association ] := (
-    If[ settings[ "ToolMethod" ] === "Service", needsBasePrompt[ "ServiceToolCallRetry" ] ];
+    (* With prompt cache optimization, the model isn't asked for /retry (see PromptCache.wl): *)
+    If[ settings[ "ToolMethod" ] === "Service" && ! promptCacheOptimizationQ @ settings,
+        needsBasePrompt[ "ServiceToolCallRetry" ]
+    ];
     If[ settings[ "AutoFormat" ], needsBasePrompt[ "Formatting" ] ];
     If[ discourageExtraToolCallsQ @ settings, needsBasePrompt[ "DiscourageExtraToolCalls" ] ];
     If[ toolSelectedQ[ "WolframLanguageEvaluator" ], needsBasePrompt[ "WolframLanguageEvaluatorTool" ] ];
+    (* With the notebook tools, the notebook context, NotebookReader and the tools show cells in the cell syntax: *)
+    If[ notebookToolsSelectedQ[ ], needsBasePrompt[ "CellSyntax" ] ];
     (* Replaces the temporary message that is added after tool responses without prompt cache optimization: *)
     If[ toolCallRetryPromptQ @ settings, needsBasePrompt[ "ToolCallRetry" ] ];
     needsBasePrompt @ settings
@@ -1556,7 +1651,10 @@ allowedMultimodalRoles0 // endDefinition;
 (*expandMultimodalStrings*)
 expandMultimodalString // beginDefinition;
 
-expandMultimodalString[ string_String ] /; $multimodalMessages := Enclose[
+expandMultimodalString[ string_String ] := expandMultimodalString[ string, Infinity ];
+
+(* At most max images are attached, the first ones of the string. The other links stay as they are: *)
+expandMultimodalString[ string_String, max_ ] /; $multimodalMessages := Enclose[
     Module[ { split, joined, typed },
 
         split = Flatten @ StringSplit[
@@ -1567,21 +1665,23 @@ expandMultimodalString[ string_String ] /; $multimodalMessages := Enclose[
                         md,
                         ConfirmBy[ GetExpressionURI[ link, Tooltip -> False ], graphicsQ, "MarkdownImageBox" ]
                     },
-                md: Shortest[ link: ("![" ~~ __ ~~ "](" ~~ uri__ ~~ ")") ] /; graphicsURIQ @ uri :> {
+                md: Shortest[ link: ("![" ~~ __ ~~ "](" ~~ uri: $$graphicsURI ~~ ")") ] /; graphicsURIQ @ uri :> {
                     md,
                     ConfirmBy[ GetExpressionURI[ link, Tooltip -> False ], graphicsQ, "GetExpressionURI" ]
                 }
             }
         ];
 
+        split = Delete[ split, Drop[ Position[ split, Except[ _String ], { 1 }, Heads -> False ], UpTo @ max ] ];
+
         joined = Flatten @ Replace[ SplitBy[ split, StringQ ], s: { _String, ___ } :> StringJoin @ s, { 1 } ];
         typed  = ConfirmMatch[ inferMultimodalTypes @ joined, { ___? AssociationQ } | { ___? StringQ }, "Typed" ];
         Replace[ typed, { msg_String } :> msg ]
     ],
-    throwInternalFailure[ expandMultimodalString @ string, ## ] &
+    throwInternalFailure[ expandMultimodalString[ string, max ], ## ] &
 ];
 
-expandMultimodalString[ string_String ] :=
+expandMultimodalString[ string_String, _ ] :=
     string;
 
 expandMultimodalString // endDefinition;
@@ -1630,11 +1730,17 @@ inferMultimodalTypes0 // endDefinition;
 graphicsURIQ // beginDefinition;
 
 graphicsURIQ[ uri_String ] := MatchQ[
-    Lookup[ $attachments, StringDelete[ uri, StartOfString ~~ __ ~~ "://" ] ],
+    Lookup[ $attachments, StringDelete[ uri, StartOfString ~~ LetterCharacter.. ~~ "://" ] ],
     HoldComplete[ e_ ] /; graphicsQ @ Unevaluated @ e
 ];
 
 graphicsURIQ // endDefinition;
+
+(* The address of an image link: a scheme and the key of an attachment, or the key alone (as the formatter writes the
+   image of a reply). A long output is cut in the middle (stringTrimMiddle), and an address that the cut went through,
+   such as attachment://c ... ://content-xxxxx, is neither: its link stays text. An address that may hold anything would
+   also make the match try every ")" after each "](" of the links before an image link. *)
+$$graphicsURI = Repeated[ LetterCharacter.. ~~ "://", { 0, 1 } ] ~~ "content-" ~~ (LetterCharacter|DigitCharacter)..;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)

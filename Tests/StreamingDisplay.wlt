@@ -192,7 +192,7 @@ VerificationTest[
 
             (* Completing the code block writes it as static content, which requests an update: *)
             Wolfram`Chatbook`SendChat`Private`writeChunk0[ Dynamic @ container, None, "```\n", "```\n" ];
-            Wolfram`Chatbook`SendChat`Private`writeChunk0[ Dynamic @ container, None, "Done", "Done" ];
+            Wolfram`Chatbook`SendChat`Private`writeChunk0[ Dynamic @ container, None, "Done now", "Done now" ];
             afterStatic = { written, container[ "DynamicContent" ], ReleaseHold @ trigger === first, container[ "DynamicUpdatePending" ] };
 
             (* The pending update fires with the next chunk once the throttle interval has passed: *)
@@ -206,7 +206,8 @@ VerificationTest[
     ],
     {
         True,
-        { { "Here is some code:\n\n```wl\n1 + 1\n```" }, "Done", True, True },
+        (* The rest starts with the newline after the code block, as it does in the whole response: *)
+        { { "Here is some code:\n\n```wl\n1 + 1\n```" }, "\nDone now", True, True },
         { True, False }
     },
     SameTest -> MatchQ,
@@ -231,7 +232,12 @@ VerificationTest[
         { body, opts } = activeDynamic @ dm;
         { Head @ dm, opts, container[ "DynamicTrigger" ] }
     ],
-    { DynamicModule, { TrackedSymbols :> { t_Symbol }, UpdateInterval -> 0.5 }, HoldComplete[ t_Symbol ] },
+    (* The second tracked symbol opens a tool call whose arguments are streaming (see withStreamingToolCallState): *)
+    {
+        DynamicModule,
+        { TrackedSymbols :> { t_Symbol, o_Symbol /; StringStartsQ[ SymbolName @ Unevaluated @ o, "toolCallOpen" ] }, UpdateInterval -> 0.5 },
+        HoldComplete[ t_Symbol ]
+    },
     SameTest -> MatchQ,
     TestID   -> "ActiveDynamic-TracksTrigger"
 ]
@@ -247,7 +253,7 @@ VerificationTest[
                 Cases[ HoldComplete @ vars, HoldPattern[ s_Symbol = _ ] | s_Symbol :> SymbolName @ Unevaluated @ s ]
         ]
     ],
-    _List? (SubsetQ[ #, { "cachedDynamicOutput", "displayedContentHash", "scrollPending" } ] &),
+    _List? (SubsetQ[ #, { "cachedDynamicOutput", "displayedContentHash", "scrollPending", "toolCallOpen" } ] &),
     SameTest -> MatchQ,
     TestID   -> "ActiveDynamic-LocalVariables"
 ]

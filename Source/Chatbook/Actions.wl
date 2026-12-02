@@ -78,6 +78,8 @@ chatbookAction[ "AssistantMessageLabel"           , args___ ] := assistantMessag
 chatbookAction[ "AttachAssistantMessageButtons"   , args___ ] := attachAssistantMessageButtons @ args;
 chatbookAction[ "AttachCodeButtons"               , args___ ] := AttachCodeButtons @ args;
 chatbookAction[ "AttachWorkspaceChatInput"        , args___ ] := attachWorkspaceChatInput @ args;
+chatbookAction[ "CodeBlockButton"                 , args___ ] := codeBlockButtonAction @ args;
+chatbookAction[ "CodeBlockTargetLabel"            , args___ ] := targetNotebookLabel @ args;
 chatbookAction[ "CopyChatObject"                  , args___ ] := CopyChatObject @ args;
 chatbookAction[ "CopyExplodedCells"               , args___ ] := CopyExplodedCells @ args;
 chatbookAction[ "CopyImage"                       , args___ ] := copyImage @ args;
@@ -504,10 +506,14 @@ EvaluateChatInput[ evalCell_CellObject, nbo_NotebookObject, settings_Association
             $enableLLMServices  = settings[ "EnableLLMServices" ];
             (* clearMinimizedChats @ nbo; *) (* this occurs within sendChat when determining $selectedChatCells *)
 
-            (* Send chat while listening for an abort: *)
+            (* Send chat while listening for an abort. Then the user sees the edits that the notebook tools made in this
+               turn, if any, however the turn ended (also by a throw: out of tool responses, a failed request): *)
             CheckAbort[
-                sendChat[ evalCell, nbo, resolveAppContainer[ evalCell, nbo ], settings ] // LogChatTiming[ "SendChat" ];
-                waitForLastTask @ settings
+                WithCleanup[
+                    sendChat[ evalCell, nbo, resolveAppContainer[ evalCell, nbo ], settings ] // LogChatTiming[ "SendChat" ];
+                    waitForLastTask @ settings,
+                    showChatEdits[ ]
+                ]
                 ,
                 (* The user has issued an abort: *)
                 $aborted = True;

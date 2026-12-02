@@ -25,18 +25,23 @@ reformatTextData0 // beginDefinition;
    split, so the escaped characters are not seen as markdown, and an entity such as &#92; never acts as an escape. The
    placeholders are removed again for each part in makeResultCell1: *)
 reformatTextData0[ string_String ] :=
-    Block[ { $markdownEscapes = StringContainsQ[ string, $$mdEscapedCharacter ] },
-        joinAdjacentStrings @ Flatten[
-            makeResultCell /@ discardBadToolCalls @ DeleteCases[
-                Quiet[
-                    StringSplit[
-                        importHTMLEntities @ If[ $markdownEscapes, StringReplace[ string, $mdEscapeRules ], string ],
-                        $textDataFormatRules,
-                        IgnoreCase -> True
-                    ],
-                    RegularExpression::maxrec
+    With[ { trim = $trimTextDataEnds },
+        Block[ { $markdownEscapes = StringContainsQ[ string, $$mdEscapedCharacter ], $trimTextDataEnds = True },
+            joinTextDataParts[
+                Flatten[
+                    makeResultCell /@ discardBadToolCalls @ DeleteCases[
+                        Quiet[
+                            StringSplit[
+                                importHTMLEntities @ If[ $markdownEscapes, StringReplace[ string, $mdEscapeRules ], string ],
+                                $textDataFormatRules,
+                                IgnoreCase -> True
+                            ],
+                            RegularExpression::maxrec
+                        ],
+                        ""
+                    ]
                 ],
-                ""
+                trim
             ]
         ]
     ];
@@ -45,6 +50,23 @@ reformatTextData0 // endDefinition;
 
 (* Whether the text that is being formatted contains markdown escapes (set by reformatTextData0): *)
 $markdownEscapes = False;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*joinTextDataParts*)
+
+(* A part of a response that's written while the response streams (see writeStaticChunkInPlace in SendChat.wl) is
+   between other parts, so the whitespace is only trimmed at the ends of the whole response: Left for the first part,
+   False for the parts in between, and Right for the last one. This only applies to the top level, so nested text (e.g.
+   tool results or list items) is formatted as usual: *)
+joinTextDataParts // beginDefinition;
+joinTextDataParts[ parts_List, True ] := joinAdjacentStrings @ parts;
+joinTextDataParts[ parts_List, False ] := Flatten[ joinAdjacentStrings0 /@ SplitBy[ parts, StringQ ] ];
+joinTextDataParts[ { "\n"|StyleBox[ "\n", ___ ], parts___ }, Left ] := joinTextDataParts[ { parts }, Left ];
+joinTextDataParts[ parts_List, Left ] := trimWhitespaceL @ joinTextDataParts[ parts, False ];
+joinTextDataParts[ { parts___, "\n"|StyleBox[ "\n", ___ ] }, Right ] := joinTextDataParts[ { parts }, Right ];
+joinTextDataParts[ parts_List, Right ] := trimWhitespaceR @ joinTextDataParts[ parts, False ];
+joinTextDataParts // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
@@ -192,6 +214,10 @@ discardBadToolCalls // endDefinition;
 (* ::Subsection::Closed:: *)
 (*makeResultCell*)
 makeResultCell // beginDefinition;
+
+(* A tool call whose arguments are streaming has an open state, and changes with every chunk (see streamingToolCallView): *)
+makeResultCell[ expr_inlineToolCallCell ] /; $dynamicText && MatchQ[ $streamingToolCallOpen, Hold[ _Symbol ] ] :=
+    makeResultCell1 @ expr;
 
 makeResultCell[ expr_ ] /; $dynamicText :=
     Lookup[ $resultCellCache,
