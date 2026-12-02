@@ -93,8 +93,9 @@ VerificationTest[
         nb
     ];
     nbtFE[ "Excluded", _ ] := $nbtExcluded;
+    nbtFE[ "Open", nb_ ] := nb =!= $nbtClosedSource;
     nbtList[ nb_ ] := Lookup[ $nbtNotebooks, nb, Lookup[ $nbtSources, nb, { } ] ];
-    nbtFE[ "Cells", nb_ ] := If[ nb === $nbtClosedSource, $Failed, CellObject[ #, "instance" ] & /@ nbtList[ nb ][[ All, 1 ]] ];
+    nbtFE[ "Cells", nb_ ] := CellObject[ #, "instance" ] & /@ nbtList[ nb ][[ All, 1 ]];
     nbtFE[ "Cells", nb_, style_ ] := CellObject[ First @ #, "instance" ] & /@ Select[ nbtList @ nb, MatchQ[ Last @ #, Cell[ __, style, ___ ] ] & ];
     nbtFE[ "Read", nb_, cells_List ] := Lookup[ Association[ Rule @@@ nbtList @ nb ], First /@ cells ];
     nbtFE[ "Locks", nb_, cells_List ] := { FreeQ[ #, Editable -> False ], FreeQ[ #, Deletable -> False ] } & /@ nbtFE[ "Read", nb, cells ];
@@ -148,7 +149,8 @@ VerificationTest[
             $nbtWriteFails = False,
             (* { Editable, Deletable } of every notebook *)
             $nbtNotebookLocks = { True, True },
-            (* a notebook that the user closed: the front end gives $Failed for its cells *)
+            (* a notebook that the user closed. The front end still gives its cells, as it does when a copy of its
+               file is open (GH#1968). *)
             $nbtClosedSource = None
         },
         eval
@@ -2114,7 +2116,8 @@ VerificationTest[
 ]
 
 (* A notebook that the user closed before the turn ended can't be shown the edits either: the snapshot is closed,
-   with no message, rather than kept for later turns, whose tool calls would read and edit it *)
+   with no message, rather than kept for later turns, whose tool calls would read and edit it. This holds also if the
+   front end still gives cells for the closed notebook, those of an open copy of its file (GH#1968). *)
 VerificationTest[
     nbtWithFE[
         nbtEditCell[ "c1", "Mechanics" -> "Dynamics" ];
@@ -2741,6 +2744,73 @@ VerificationTest[
     Missing[ "TestSkipped" ] | { { a_String, b_String } /; a =!= b, { { "Problem 1" }, { "Problem 2" } } },
     SameTest -> MatchQ,
     TestID   -> "NotebookTools-FrontEnd-CopiedFile-GH#1910"
+]
+
+(* A notebook that the user closed during the turn while a copy of its file is open. The front end resolves the
+   NotebookObject of the closed notebook to the copy, by the ExpressionUUID that the file has, so the edits are not
+   shown: the snapshot is closed and its edits are discarded, as for a closed notebook without a copy, and the copy is
+   left as it is (GH#1968). *)
+VerificationTest[
+    Module[ { dir, files, nb, opened = { }, copies = { }, id },
+        nbtRealFE[ copies,
+            WithCleanup[
+                dir   = CreateDirectory[ ];
+                files = FileNameJoin @ { dir, # } & /@ { "nbt-1968.nb", "nbt-1968 - Copy.nb" };
+                nb    = NotebookPut @ Notebook @ { Cell[ "Homework", "Title" ], Cell[ "Problem 1", "Text" ] };
+                NotebookSave[ nb, First @ files ];
+                NotebookClose @ nb;
+                CopyFile @@ files;
+                opened = NotebookOpen /@ files;
+                If[ ! MatchQ[ opened, { NotebookObject[ _String, _String, ___ ].. } ] || ! nbtShowsDiffQ @ First @ opened,
+                    Missing[ "TestSkipped" ],
+                    id = ToLowerCase @ StringTake[ opened[[ 1, 2 ]], 8 ];
+                    {
+                        nbtEditCell[ "c2", "Problem" -> "Task", "notebook" -> id ],
+                        NotebookClose @ First @ opened;
+                        nbtShow[ ],
+                        Cells[ Last @ opened, CellTags -> "NotebookDiff" ],
+                        First /@ NotebookRead @ Cells @ Last @ opened
+                    }
+                ],
+                NotebookClose /@ Intersection[ Join[ copies, opened ], Notebooks[ ] ];
+                DeleteDirectory[ dir, DeleteContents -> True ]
+            ]
+        ]
+    ],
+    Missing[ "TestSkipped" ] | {
+        "Edited c2 of s1. It now reads:\n<cell id='c2' style='Text'>\nTask 1\n</cell>",
+        { },
+        { },
+        { "Homework", "Problem 1" }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "NotebookTools-FrontEnd-ClosedWithCopy-GH#1968"
+]
+
+(* Whether a notebook is still open is told by its window. The NotebookObject of a closed notebook is resolved to an
+   open copy of its file, so its cells can't tell (GH#1968). Nothing is compared, so this runs before 16.0 too. *)
+VerificationTest[
+    Module[ { dir, files, nb, opened = { } },
+        UsingFrontEnd @ WithCleanup[
+            dir   = CreateDirectory[ ];
+            files = FileNameJoin @ { dir, # } & /@ { "nbt-1968.nb", "nbt-1968 - Copy.nb" };
+            nb    = NotebookPut @ Notebook @ { Cell[ "Problem 1", "Text" ] };
+            NotebookSave[ nb, First @ files ];
+            NotebookClose @ nb;
+            CopyFile @@ files;
+            opened = NotebookOpen /@ files;
+            If[ ! MatchQ[ opened, { NotebookObject[ _String, _String, ___ ].. } ],
+                Missing[ "TestSkipped" ],
+                NotebookClose @ First @ opened;
+                Wolfram`Chatbook`Tools`NotebookTools`Private`notebookFrontEnd[ "Open", # ] & /@ opened
+            ],
+            NotebookClose /@ Intersection[ opened, Notebooks[ ] ];
+            DeleteDirectory[ dir, DeleteContents -> True ]
+        ]
+    ],
+    Missing[ "TestSkipped" ] | { False, True },
+    SameTest -> MatchQ,
+    TestID   -> "NotebookTools-FrontEnd-OpenWindow-GH#1968"
 ]
 
 (* :!CodeAnalysis::EndBlock:: *)
