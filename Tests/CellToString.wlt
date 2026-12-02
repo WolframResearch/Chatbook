@@ -462,3 +462,45 @@ VerificationTest[
     SameTest -> MatchQ,
     TestID   -> "BackslashEscapes-StandardFormString-GH#1827"
 ]
+
+(* A string token shown without its quotes, such as a plain-text entry of a formatted table or a heading, is written as
+   the text it shows, so its backslashes and quotes aren't escaped: *)
+VerificationTest[
+    CellToString @ First @ FormatChatOutput[ "| Name | Path |\n|---|---|\n| a | C:\\Users\\x |", <| "Status" -> "Finished" |> ],
+    "| Name | Path       |\n| ---- | ---------- |\n| a    | C:\\Users\\x |",
+    SameTest -> MatchQ,
+    TestID   -> "BackslashEscapes-TableText-GH#1931"
+]
+
+VerificationTest[
+    CellToString @ First @ FormatChatOutput[
+        "| a | b | c |\n|---|---|---|\n| say \"hi\" | C:\\temp\\new | x\\\"q |",
+        <| "Status" -> "Finished" |>
+    ],
+    "| a        | b           | c    |\n| -------- | ----------- | ---- |\n| say \"hi\" | C:\\temp\\new | x\\\"q |",
+    SameTest -> MatchQ,
+    TestID   -> "BackslashEscapes-TableTextQuotes-GH#1931"
+]
+
+VerificationTest[
+    CellToString @ First @ FormatChatOutput[ "## Path C:\\Users\\x\n\nText", <| "Status" -> "Finished" |> ],
+    "## Path C:\\Users\\x\n\nText",
+    SameTest -> MatchQ,
+    TestID   -> "BackslashEscapes-Heading-GH#1931"
+]
+
+(* In an output cell, "\n" in such a string is still a line break, but an escaped backslash before "t" isn't a tab: *)
+VerificationTest[
+    CellToString @ Cell[ BoxData @ StyleBox[ "\"a\\nb C:\\\\temp\"", ShowStringCharacters -> False ], "Output" ],
+    "```wl\na\nb C:\\temp\n```",
+    SameTest -> MatchQ,
+    TestID   -> "BackslashEscapes-OutputHiddenQuotes-GH#1931"
+]
+
+(* Text that isn't a string token keeps its backslashes: *)
+VerificationTest[
+    CellToString @ Cell[ TextData @ { "a ", StyleBox[ "\\\\server", ShowStringCharacters -> False ] }, "Text" ],
+    "a \\\\server",
+    SameTest -> MatchQ,
+    TestID   -> "BackslashEscapes-UnquotedText-GH#1931"
+]

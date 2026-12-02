@@ -1006,6 +1006,24 @@ VerificationTest[
     TestID   -> "Text-LinkWithParentheses"
 ]
 
+(* A label that is a string box is written with its "\\" escapes, which are also the markdown escapes of its
+   backslashes, so it comes back as it was: *)
+VerificationTest[
+    With[ { items = { "See ", Cell @ BoxData @ ToBoxes @ Hyperlink[ "\\\\server\\share", "https://example.com" ], " here." } },
+        {
+            csText @ items,
+            Cases[
+                csRoundTrip[ Cell[ TextData @ items, "Text" ], StringReplace[ "here" -> "there" ], False ],
+                (ButtonBox | TemplateBox)[ label_String | { label_String, ___ }, ___ ] :> label,
+                Infinity
+            ]
+        }
+    ],
+    { "See [\\\\\\\\server\\\\share](https://example.com) here.", { "\\\\server\\share" } },
+    SameTest -> MatchQ,
+    TestID   -> "Text-LinkLabelBackslashes-GH#1931"
+]
+
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
 (*Inline Code*)
@@ -1146,6 +1164,23 @@ VerificationTest[
     { 60, { _String? (StringMatchQ[ "| Name" ~~ " "... ~~ " | Value" ~~ " "... ~~ " |" ]) }, True },
     SameTest -> MatchQ,
     TestID   -> "Text-Table"
+]
+
+(* A backslash in a plain-text entry is written once, so the formatter reads the entry back as it was when another
+   entry changes: *)
+VerificationTest[
+    Cases[
+        csRoundTrip[
+            First @ FormatChatOutput[ "| Name | Path |\n|---|---|\n| a | C:\\new\\temp |", <| "Status" -> "Finished" |> ],
+            StringReplace[ "| a " -> "| b " ],
+            False
+        ],
+        GridBox[ grid_, ___ ] :> grid[[ 2, 2 ]],
+        Infinity
+    ],
+    { "\"C:\\\\new\\\\temp\"" },
+    SameTest -> MatchQ,
+    TestID   -> "Text-Table-Backslashes-GH#1931"
 ]
 
 (* ::**************************************************************************************************************:: *)
