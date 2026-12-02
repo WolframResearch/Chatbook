@@ -267,42 +267,6 @@ toolCallStringFreeQ // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
-(*$dynamicSplitRules*)
-
-(* Defines safe points to split content into static/dynamic parts. These patterns must be different from
-   `$textDataFormatRules`, since there will be no additional formatting passes once static content is written.
-   Therefore, some of the patterns that would match up to `EndOfString` must instead be explicitly terminated here.
-
-   While streaming, the split is skipped if new text can't complete a match (see `dynamicSplitSkipQ` in SendChat.wl).
-   That relies on all of the following, so it needs to be updated if any of them change:
-   - Every match ends with "```", "ENDRESULT", or ")", and no delimiter that ends a match is longer than
-     `$dynamicSplitOverlap + 1` characters.
-   - A match that ends with ")" is only possible when the content contains "![" or "ENDRESULT(".
-   - No pattern looks past the end of its match, and conditions only depend on the matched text. The exceptions are
-     the conditions of the code block and simple tool call rules, which also depend on
-     `$ChatHandlerData[ "ToolShortNames" ]`. If that changed while a response streams, a split could be delayed, which
-     only affects the streaming display.
-
-   The rules are built from the same pieces as $textDataFormatRules. The code block and image rules differ only in how
-   they end: a match has to be complete (there's no EndOfString alternative). The tool call rules also leave out the
-   code fence line that can come before a tool call (it stays in the static part, where formatTextString drops it) and
-   the /retry check. The other block rules aren't here, so a match can also be found inside a think tag, list item,
-   heading, table, block quote or unclosed code block, where $textDataFormatRules gives no split (see the Consistency
-   tests in Tests/DynamicSplit.wlt). splitDynamicContent declines a split in a think tag (see `thinkTagSplitQ` in
-   SendChat.wl).
-
-   When the output isn't written in place, the static part is written as an inline cell followed by a line break (see
-   `writeDynamicChunkAsStatic` in SendChat.wl).
-*)
-$dynamicSplitRules = {
-    s: ($$codeFenceOpen ~~ $$codeFenceBody ~~ "```") /; toolCallStringFreeQ @ code :> s,
-    s: $$markdownImage /; StringFreeQ[ alt, "["~~___~~"]("~~__~~")" ] :> s,
-    s: Shortest[ "TOOLCALL:" ~~ ___ ~~ $$toolCallEnd ] :> s,
-    s: Shortest[ $$simpleToolCommand ~~ ___ ~~ $$toolCallEnd ] /; simpleToolCallStringQ @ s :> s
-};
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsection::Closed:: *)
 (*$stringFormatRules*)
 
 (* The inline rules, for each text part and for the text of list items, headings, quotes and table cells. The order

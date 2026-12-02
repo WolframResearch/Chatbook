@@ -181,12 +181,21 @@ ResetPerResponseState[ ] := (
     Wolfram`Chatbook`Common`$staticCodeBlockCache = <| |>;
     Wolfram`Chatbook`Common`$thinkingStart        = None;
     Wolfram`Chatbook`Common`$thinkingEnd          = None;
-    Wolfram`Chatbook`SendChat`Private`$dynamicSplitChecked = None;
 );
 
 SetAttributes[ WithFormatterEnvironment, HoldRest ];
 WithFormatterEnvironment[ name_String, eval_ ] :=
-    Block[ { Wolfram`Chatbook`$ChatHandlerData = baseHandlerData @ name }, ResetPerResponseState[ ]; eval ];
+    With[ { data = baseHandlerData @ name },
+        (* writeChunk0 reads the chat settings from $settings, as it does in a real chat (see sendChat): *)
+        Block[
+            {
+                Wolfram`Chatbook`$ChatHandlerData = data,
+                Wolfram`Chatbook`SendChat`Private`$settings = data[ "ChatNotebookSettings" ]
+            },
+            ResetPerResponseState[ ];
+            eval
+        ]
+    ];
 
 FormatFinished[ text_String ] :=
     Wolfram`Chatbook`FormatChatOutput[ text, <| "Status" -> "Finished" |> ];
@@ -227,7 +236,6 @@ SimulateStream[ text_String, size_Integer: $ChunkSize ] := Module[
         {
             Wolfram`Chatbook`Common`$alwaysOpen                    = False,
             Wolfram`Chatbook`SendChat`Private`$dynamicSplit        = True,
-            Wolfram`Chatbook`SendChat`Private`$dynamicSplitChecked = None,
             Wolfram`Chatbook`SendChat`Private`openChatCell         = Function[ Null ],
             NotebookRead  = Null &,
             NotebookWrite = (Internal`StuffBag[ bag, #2 ]; Null) &
