@@ -322,7 +322,7 @@ streamingToolCallView[ as_Association, name_String, Hold[ open_Symbol ] ] := (
             If[ TrueQ @ open,
                 Grid[
                     {
-                        { clickableOpenerRow[ Dynamic @ open, label, Down ], SpanFromLeft },
+                        { streamingOpenerRow[ label, Down, Hold @ open ], SpanFromLeft },
                         {
                             streamingToolCallDivider @ open,
                             streamingToolCallRawView @ streamingToolCallRawText @ Lookup[ as, "ToolCall", "" ]
@@ -336,7 +336,7 @@ streamingToolCallView[ as_Association, name_String, Hold[ open_Symbol ] ] := (
                     Spacings         -> { 0.6, 0.5 }
                 ],
                 Grid[
-                    { { clickableOpenerRow[ Dynamic @ open, label, Right ] } },
+                    { { streamingOpenerRow[ label, Right, Hold @ open ] } },
                     Alignment        -> { Left, Baseline },
                     BaselinePosition -> { 1, 1 },
                     BaseStyle        -> { ShowStringCharacters -> False }
@@ -350,6 +350,36 @@ streamingToolCallView[ as_Association, name_String, Hold[ open_Symbol ] ] := (
 );
 
 streamingToolCallView // endDefinition;
+
+
+(* The opener row has three copies of the label (default, hover and pressed), so making its boxes costs more than the
+   rest of the view. The label doesn't change while the arguments stream, so the boxes are cached: *)
+streamingOpenerRow // beginDefinition;
+
+streamingOpenerRow[ label_, direction_, Hold[ open_Symbol ] ] :=
+    With[ { key = { label, direction, Hold @ open } },
+        Lookup[
+            $streamingOpenerRowCache,
+            Key @ key,
+            cacheStreamingOpenerRow[ key, RawBoxes @ ToBoxes @ clickableOpenerRow[ Dynamic @ open, label, direction ] ]
+        ]
+    ];
+
+streamingOpenerRow // endDefinition;
+
+
+cacheStreamingOpenerRow // beginDefinition;
+
+(* The cache is emptied when it's full: *)
+cacheStreamingOpenerRow[ key_List, value_ ] := (
+    If[ Length @ $streamingOpenerRowCache >= $streamingOpenerRowCacheSize, $streamingOpenerRowCache = <| |> ];
+    $streamingOpenerRowCache[ key ] = value
+);
+
+cacheStreamingOpenerRow // endDefinition;
+
+$streamingOpenerRowCache     = <| |>;
+$streamingOpenerRowCacheSize = 20;
 
 
 streamingToolCallDivider // beginDefinition;
