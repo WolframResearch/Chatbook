@@ -298,7 +298,7 @@ $stringFormatRules = {
         { $freeformPromptBox, "paclet:guide/KnowledgeRepresentationAndAccess#203374175" },
         "HyperlinkPaclet"
     ],
-    $$contentURI :> image[ None, uri ]
+    $$contentURI :> image[ "", uri ]
 };
 
 (* styleBox and hyperlink format their text with formatTextString, which splits it with these same rules. Starting a

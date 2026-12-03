@@ -1052,7 +1052,7 @@ VerificationTest[
 
 (* The key can have at most five characters after "content-" (the length of keys made by MakeExpressionURI), otherwise
    the text is left as is. Shorter keys are matched too, but keys made by MakeExpressionURI are never shorter, so they
-   are unknown and hit the missing key failure reported as a quirk: *)
+   are unknown and show the "image not found" placeholder (see Images-Inline-URI-Missing-Key-GH#2009): *)
 VerificationTest[
     NormalizeTextData /@ {
         imgFormat[ "See <!attachment://content-abc123!> here" ],
@@ -1064,6 +1064,33 @@ VerificationTest[
     },
     SameTest -> MatchQ,
     TestID   -> "Images-Inline-URI-Key-Length"
+]
+
+(* An inline URI whose key is unknown (e.g. from chat history after a kernel restart, or a key the model made up) shows
+   the "image not found" placeholder in prose, list items, headings and table cells, instead of an internal failure.
+   This only checks that the placeholder is there: attachment:// and expression:// placeholders are currently wrapped in
+   a code block frame (see Images-Attachment-Missing-Key), and the boxes serialize as the bare URI instead of the text
+   the model wrote (both reported as quirks): *)
+VerificationTest[
+    Table[
+        FirstCase[ imgFormat[ md, status ], imgTagged[ _? imgNotFoundQ, _String ], $Failed, Infinity ],
+        {
+            md,
+            {
+                "See <!attachment://content-zzzzz!> here",
+                "<!expression://content-zzzzz!>",
+                "See <!dynamic://content-zzzzz!> here",
+                "See <!attachment://content-abc!> here",
+                "- item <!attachment://content-zzzzz!>",
+                "# Heading <!attachment://content-zzzzz!>",
+                "| a | b |\n|---|---|\n| <!attachment://content-zzzzz!> | x |"
+            }
+        },
+        { status, { "Finished", "Streaming" } }
+    ],
+    { { _TagBox, _TagBox } .. },
+    SameTest -> MatchQ,
+    TestID   -> "Images-Inline-URI-Missing-Key-GH#2009"
 ]
 
 (* Inline URIs inside list items and headings: *)

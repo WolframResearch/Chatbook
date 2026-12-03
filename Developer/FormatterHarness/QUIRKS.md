@@ -1309,7 +1309,7 @@ Each item was reproduced against main (375156fb). **[not encoded]** means no tes
 - **Observed:** Re-verified. It returns "![Recorded Speech Input](audio://content-zfais)", so the result is <audio>\!\(\*AudioBox["![Recorded Speech Input](audio://...)"]\)</audio>. parseAudio still reads it back.
 - **Expected:** Probably only the URI was intended. It works, so the test asserts it loosely and accepts either form.
 
-## Images (28)
+## Images (27)
 
 ### Attachment image serialization drops the URL scheme [not encoded]
 
@@ -1325,15 +1325,9 @@ Each item was reproduced against main (375156fb). **[not encoded]** means no tes
 
 ### Missing attachment key renders inside a Wolfram Language code block and serializes as a wl code fence [not encoded]
 
-- **Repro:** `FormatMarkdown["![alt](attachment://content-zzz99)"] and MarkdownRoundTrip of the same (key not in $attachments); also "![](attachment://content-zzz99)"`
+- **Repro:** `FormatMarkdown["![alt](attachment://content-zzz99)"] and MarkdownRoundTrip of the same (key not in $attachments); also "![](attachment://content-zzz99)" and the inline URI "See <!attachment://content-zzz99!> here"`
 - **Observed:** The ImageNotFound placeholder is wrapped in ChatCodeBlockTemplate with a ChatCode/Input cell (ChatCodeActive while streaming). The round trip gives "```wl\n![alt](attachment://content-zzz99)\n```". An expression:// URL also serializes with attachment://. With empty alt the round trip is "```wl\nattachment://content-zzz99\n```". Cause: attachment[alt, key, _Missing] substitutes $missingImage (RawBoxes, not an Image), so the generic-expression branch runs.
 - **Expected:** A plain placeholder, as for missing files, serializing as "![alt](attachment://content-zzz99)"
-
-### Inline <!...!> URI with an unknown key causes an internal failure [not encoded]
-
-- **Repro:** `FormatMarkdown["See <!attachment://content-zzz99!> here"]; also "<!foo://content-zzz99!>" and short keys such as "<!attachment://content-abc1!>"`
-- **Observed:** A General::ChatbookInternal message and a Failure inside the TextData. attachment[None, key] and importedImage[None, url] have no definitions for alt None.
-- **Expected:** The ImageNotFound placeholder, with no message
 
 ### Expression link with an unknown key issues a message and embeds a Failure [not encoded]
 
