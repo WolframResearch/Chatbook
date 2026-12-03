@@ -449,4 +449,90 @@ VerificationTest[
     TestID   -> "Caches-Keys-Hashed-GH#1990"
 ]
 
+(* ::**************************************************************************************************************:: *)
+(* ::Section::Closed:: *)
+(*Expression Strings and Merged Code Blocks*)
+
+(* The boxes of a Tabular contain the pattern _Missing, so a memo that stored them in its definitions never matched
+   them again: *)
+VerificationTest[
+    With[ { boxes = Table[ ToBoxes[ Tabular @ { { i, i + 1 } }, StandardForm ], { i, 10 } ] },
+        {
+            AllTrue[ boxes, ! FreeQ[ #, Verbatim[ _Missing ] ] & ],
+            cacheBehavior[
+                {
+                    Wolfram`Chatbook`Serialization`Private`$expressionStringCache,
+                    Wolfram`Chatbook`Serialization`Private`$maxExpressionStringCacheSize
+                },
+                Wolfram`Chatbook`Serialization`Private`makeExpressionString,
+                boxes
+            ]
+        }
+    ],
+    { True, $cacheBehavior },
+    SameTest -> MatchQ,
+    TestID   -> "Caches-ExpressionString-GH#2028"
+]
+
+(* The string depends on the page width: *)
+VerificationTest[
+    Block[ { Wolfram`Chatbook`Serialization`Private`$expressionStringCache = <| |> },
+        With[ { box = ToBoxes[ ConditionalExpression[ Sum[ x^k / k!, { k, 1, 12 } ], x > 0 ], StandardForm ] },
+            Table[
+                Block[ { Wolfram`Chatbook`Serialization`Private`$cellPageWidth = width },
+                    StringCount[ Wolfram`Chatbook`Serialization`Private`makeExpressionString @ box, "\n" ] > 0
+                ],
+                { width, { 40, Infinity } }
+            ]
+        ]
+    ],
+    { True, False },
+    SameTest -> MatchQ,
+    TestID   -> "Caches-ExpressionString-PageWidth-GH#2028"
+]
+
+VerificationTest[
+    cacheBehavior[
+        {
+            Wolfram`Chatbook`ChatMessages`Private`$mergedCodeBlocksCache,
+            Wolfram`Chatbook`ChatMessages`Private`$maxMergedCodeBlocksCacheSize
+        },
+        Wolfram`Chatbook`Common`mergeCodeBlocks,
+        Table[ "```wl\nx = " <> ToString @ i <> "\n```\n\n```wl\ny\n```", { i, 10 } ]
+    ],
+    $cacheBehavior,
+    SameTest -> MatchQ,
+    TestID   -> "Caches-MergedCodeBlocks-GH#2028"
+]
+
+(* Both caches are keyed by hashes. A box over $maxInputFormByteCount gives a shortened string and isn't cached: *)
+VerificationTest[
+    Module[ { box, big, string },
+        box    = ToBoxes[ Quantity[ 3, "Meters" ], StandardForm ];
+        big    = RowBox @ { "{", RowBox @ Riffle[ ToString /@ Range[ 30000 ], "," ], "}" };
+        string = "```wl\nx\n```\n\n```wl\ny\n```";
+        Block[
+            {
+                Wolfram`Chatbook`Serialization`Private`$expressionStringCache = <| |>,
+                Wolfram`Chatbook`ChatMessages`Private`$mergedCodeBlocksCache  = <| |>
+            },
+            {
+                Wolfram`Chatbook`Serialization`Private`makeExpressionString /@ { box, big },
+                Wolfram`Chatbook`Common`mergeCodeBlocks @ string,
+                Keys @ {
+                    Wolfram`Chatbook`Serialization`Private`$expressionStringCache,
+                    Wolfram`Chatbook`ChatMessages`Private`$mergedCodeBlocksCache
+                }
+            }
+        ]
+    ],
+    {
+        { "Quantity[3, \"Meters\"]", "List[\[LeftSkeleton]30000\[RightSkeleton]]" },
+        "```wl\nx\n\ny\n```",
+        { { _Integer }, { _Integer } }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "Caches-Keys-Hashed-GH#2028"
+]
+
 (* :!CodeAnalysis::EndBlock:: *)

@@ -3696,21 +3696,45 @@ serializeThemeColor // endDefinition;
 (*makeExpressionString*)
 makeExpressionString // beginDefinition;
 
+(* Boxes this large give expressions that inputFormString shortens, so they're not cached: hashing them would cost more
+   than the work. The other boxes are keyed by a hash, so that the cache doesn't keep them, together with the settings
+   that inputFormString uses: *)
+makeExpressionString[ box_ ] /; ByteCount @ box > $maxInputFormByteCount :=
+    makeExpressionString0 @ box;
+
 makeExpressionString[ box_ ] :=
-    makeExpressionString[ box, Quiet @ ToExpression[ box, StandardForm, HoldComplete ] ];
-
-makeExpressionString[ box_, HoldComplete[ e_ ] ] := makeExpressionString[ box ] =
-    inputFormString @ Unevaluated @ e;
-
-makeExpressionString[ box_, $Failed ] :=
-    With[ { expr = Quiet @ MakeExpression @ box },
-        makeExpressionString[ box, expr ] /; ! FailureQ @ expr
+    With[ { key = Hash @ { box, $cellPageWidth, $cellCharacterEncoding } },
+        Lookup[
+            $expressionStringCache,
+            key,
+            addToCache[ $expressionStringCache, $maxExpressionStringCacheSize, key, makeExpressionString0 @ box ]
+        ]
     ];
 
-makeExpressionString[ box_, _ ] := makeExpressionString[ box ] =
+makeExpressionString // endDefinition;
+
+(* The cache is serialized again for every request, so it has room for many more boxes than a chat usually has: *)
+$expressionStringCache        = <| |>;
+$maxExpressionStringCacheSize = 500;
+
+
+makeExpressionString0 // beginDefinition;
+
+makeExpressionString0[ box_ ] :=
+    makeExpressionString0[ box, Quiet @ ToExpression[ box, StandardForm, HoldComplete ] ];
+
+makeExpressionString0[ box_, HoldComplete[ e_ ] ] :=
+    inputFormString @ Unevaluated @ e;
+
+makeExpressionString0[ box_, $Failed ] :=
+    With[ { expr = Quiet @ MakeExpression @ box },
+        makeExpressionString0[ box, expr ] /; ! FailureQ @ expr
+    ];
+
+makeExpressionString0[ box_, _ ] :=
     $Failed;
 
-makeExpressionString // endDefinition;
+makeExpressionString0 // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)

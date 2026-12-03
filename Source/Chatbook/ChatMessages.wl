@@ -1890,7 +1890,28 @@ mergeCodeBlocks[ content_List ] := Enclose[
     throwInternalFailure
 ];
 
-mergeCodeBlocks[ string0_String ] := Enclose[
+(* Keyed by a hash, so that the cache doesn't keep the strings it was given. They include the notebook context of each
+   assistant request: *)
+mergeCodeBlocks[ string_String ] :=
+    With[ { key = Hash @ string },
+        Lookup[
+            $mergedCodeBlocksCache,
+            key,
+            addToCache[ $mergedCodeBlocksCache, $maxMergedCodeBlocksCacheSize, key, mergeCodeBlocks0 @ string ]
+        ]
+    ];
+
+mergeCodeBlocks // endDefinition;
+
+(* The messages of the chat history are merged again for every request, so the cache has room for many more of them
+   than a chat usually has: *)
+$mergedCodeBlocksCache        = <| |>;
+$maxMergedCodeBlocksCacheSize = 200;
+
+
+mergeCodeBlocks0 // beginDefinition;
+
+mergeCodeBlocks0[ string0_String ] := Enclose[
     Catch @ Module[ { string, split, strings },
         string = StringReplace[ string0, "```\n\n"~~("\n"..)~~"```" :> "```\n\n```" ];
 
@@ -1914,12 +1935,12 @@ mergeCodeBlocks[ string0_String ] := Enclose[
 
         ConfirmAssert[ AllTrue[ strings, StringQ ], "StringCheck" ];
 
-        mergeCodeBlocks[ string0 ] = StringJoin @ strings
+        StringJoin @ strings
     ],
     throwInternalFailure
 ];
 
-mergeCodeBlocks // endDefinition;
+mergeCodeBlocks0 // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
