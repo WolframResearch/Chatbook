@@ -23,6 +23,8 @@ PacletDirectoryLoad[ "path/to/Chatbook" ];
 Get[ "Wolfram`Chatbook`" ]
 ```
 
+Don't end the directory with a path separator (`"path/to/Chatbook/"`, or the result of `DirectoryName[ file, 2 ]`). Because of a PacletManager bug, `PacletDirectoryLoad` then saves the directory in the paclet manager's startup data, and every new kernel of that Wolfram version loads Chatbook from it until `PacletDataRebuild[ ]` is evaluated in a new kernel (#2025). Use `FileNameDrop[ file, -2 ]` to get the repository directory from a file in it.
+
 Use fully qualified names for Chatbook symbols in the WolframLanguageEvaluator tool to avoid accidental shadowing with the global context.
 
 Note: Using the TestReport tool is much more reliable for testing code changes.

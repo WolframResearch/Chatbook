@@ -1388,8 +1388,12 @@ chatbookString // endDefinition;
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsubsection::Closed:: *)
 (*pacletDataRebuild*)
+(* Gives True if it rebuilt the paclet data. PacletDataRebuild only keeps the startup data of installed paclets that are
+   the newest copy, so it's skipped while a directory is loaded with PacletDirectoryLoad (e.g. in tests): it would remove
+   the startup data of installed copies with a newer or equal copy in that directory, and new kernels would no longer
+   load them (#2025). *)
 pacletDataRebuild // beginDefinition;
-pacletDataRebuild[ ] := pacletDataRebuild[ ] = PacletDataRebuild[ ];
+pacletDataRebuild[ ] := pacletDataRebuild[ ] = If[ PacletDirectoryLoad[ ] === { }, PacletDataRebuild[ ]; True, False ];
 pacletDataRebuild // endDefinition;
 
 (* ::**************************************************************************************************************:: *)

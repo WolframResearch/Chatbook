@@ -16,7 +16,7 @@
    A directory stands for its .nb files. The documentation directory of the system (.../Documentation/English/System)
    stands for the pages of $documentationPages. *)
 
-PacletDirectoryLoad @ DirectoryName[ $InputFileName, 2 ];
+PacletDirectoryLoad @ FileNameDrop[ $InputFileName, -2 ];
 Get[ "Wolfram`Chatbook`" ];
 
 $documentationPages = Join[
