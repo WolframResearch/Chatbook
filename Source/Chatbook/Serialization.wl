@@ -1275,7 +1275,7 @@ boxToString[ Cell[ BoxData @ PaneBox[ StyleBox[ box_, style_String, ___ ], ___ ]
     Block[ { $showStringCharacters = False, $escapeMarkdown = False },
         StringJoin[
             "\n",
-            boxToString @ Cell[ boxToString @ box, style ],
+            boxToString @ StyleBox[ box, style ],
             "\n"
         ]
     ];
@@ -1396,10 +1396,14 @@ boxToString[ char: $$longNameCharacter ] := Lookup[ $longNameCharacters, char, c
 boxToString[ string_String ] /; StringContainsQ[ string, $$longNameCharacter|$$invisibleCharacter ] :=
     boxToString @ StringDelete[ StringReplace[ string, $longNameCharacters ], $$invisibleCharacter ];
 
-(* StandardForm strings *)
+(* StandardForm strings. A string token shown without its quotes loses them before it's split, since the rule for
+   other strings below only removes quotes from both ends of one string. *)
 boxToString[ s_String ] /;
     StringLength @ s < $maxStandardFormStringLength && StringContainsQ[ s, "\!\(" ~~ __ ~~ "\)" ] :=
-        serializeStandardFormString @ s;
+        serializeStandardFormString @ If[ ! TrueQ @ $showStringCharacters && StringMatchQ[ s, "\"" ~~ ___ ~~ "\"" ],
+            StringTake[ s, { 2, -2 } ],
+            s
+        ];
 
 boxToString[ a_String ] /;
     StringLength @ a < $maxStandardFormStringLength && StringMatchQ[ a, "\""~~___~~("\\!"|"\!")~~___~~"\"" ] :=
@@ -1423,13 +1427,15 @@ boxToString[ a_String ] /;
         CharacterEncoding -> $cellCharacterEncoding
     ];
 
-(* Other strings *)
+(* Other strings. Where string characters are hidden, a string that starts and ends with a quote is read as a string
+   token: it loses its quotes, and its escaped quotes become quotes. Other text, such as ` "y"` after bold text in a
+   table entry, is kept as it is. *)
 boxToString[ a_String ] :=
     niceWhitespace @ ToString[
         escapeMarkdownCharacters @
-            If[ TrueQ @ $showStringCharacters,
+            If[ TrueQ @ $showStringCharacters || ! StringMatchQ[ a, "\"" ~~ ___ ~~ "\"" ],
                 a,
-                StringReplace[ StringTrim[ a, "\"" ], { "\\\"" -> "\"" } ]
+                StringReplace[ StringTake[ a, { 2, -2 } ], { "\\\"" -> "\"" } ]
             ],
         CharacterEncoding -> $cellCharacterEncoding
     ];
