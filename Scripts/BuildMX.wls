@@ -268,6 +268,10 @@ DumpSave[ $mxFile, { "Wolfram`Chatbook`" }, "SymbolAttributes" -> False ];
 Wolfram`ChatbookInternal`$BuildingMX =.;
 
 PacletDirectoryUnload @ tmp;
+
+(* Enable the installed paclets before loading the source directory again. While a newer copy is loaded,
+   PacletEnable doesn't give them back their startup files, and new kernels would load no Chatbook at startup: *)
+PacletEnable /@ activePaclets;
 PacletDirectoryLoad @ $pacletDir;
 
 result = If[ ! FileExistsQ @ $mxFile,
@@ -276,8 +280,6 @@ result = If[ ! FileExistsQ @ $mxFile,
          ];
 
 (* :!CodeAnalysis::EndBlock:: *)
-
-PacletEnable /@ activePaclets
 
 EndPackage[ ];
 

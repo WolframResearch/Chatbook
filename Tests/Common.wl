@@ -59,7 +59,7 @@ endDefinition[ sym_Symbol ] := sym[ args___ ] := abort[ "Invalid arguments in ",
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
 (*Configuration*)
-$sourceDirectory = DirectoryName[ $InputFileName, 2 ];
+$sourceDirectory = FileNameDrop[ $InputFileName, -2 ];
 $buildDirectory  = FileNameJoin @ { $sourceDirectory, "build", "Wolfram__Chatbook" };
 $pacletDirectory = Quiet @ SelectFirst[ { $buildDirectory, $sourceDirectory }, PacletObjectQ @* PacletObject @* File ];
 $mxFile          = FileNameJoin @ { $pacletDirectory, "Source", "Chatbook", "64Bit", "Chatbook.mx" };

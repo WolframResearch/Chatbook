@@ -29,7 +29,7 @@ Begin["`Private`"]
 
 
 $inputFileName        = Replace[ $InputFileName, "" :> NotebookFileName[ ] ];
-$pacletDirectory      = DirectoryName[ $inputFileName, 2 ];
+$pacletDirectory      = FileNameDrop[ $inputFileName, -2 ];
 $sourceDirectory      = FileNameJoin @ { $pacletDirectory, "Developer", "Resources", "FrontEndResources" };
 $sourceDirectory2     = FileNameJoin @ { $pacletDirectory, "Developer", "Resources", "Icons" };
 $resourceLocation     = FileNameJoin @ { $pacletDirectory, "FrontEnd", "TextResources", "ChatbookResources.tr" };
