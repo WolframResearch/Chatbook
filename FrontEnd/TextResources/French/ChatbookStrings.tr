@@ -125,6 +125,12 @@
 "FormattingThinkingCompleteFallback" -> "R\[EAcute]flexion",
 "FormattingHide" -> "Cacher",
 "FormattingDiscardedMaterial" -> "Mat\[EAcute]riel rejet\[EAcute]",
+"FormattingWorking" -> "Working",
+"FormattingWorked" -> "Worked",
+"FormattingWorkedFor" -> "Worked for `1`",
+"FormattingDurationSeconds" -> "`1`s",
+"FormattingDurationMinutes" -> "`1`m `2`s",
+"FormattingDurationHours" -> "`1`h `2`m",
 
 "InlineReferencesFieldHint" -> "Nom de l\[CloseCurlyQuote]invite",
 "InlineReferencesInsertLabel" -> "Ins\[EAcute]rer\[NonBreakingSpace]:",

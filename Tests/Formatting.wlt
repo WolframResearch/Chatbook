@@ -524,7 +524,7 @@ VerificationTest[
                 "/wl\n2+2\n/exec\nRESULT\nOut[1]= 4\nENDRESULT(def456)\n"
             ]
         },
-        FormatChatOutput[ "Cost " <> # <> "5:\n\n" <> toolCalls <> "Done." ][[ 1, 1, 1 ]] & /@ { "\\$", "$" }
+        UnwrapWorkGroups @ FormatChatOutput[ "Cost " <> # <> "5:\n\n" <> toolCalls <> "Done." ][[ 1, 1, 1 ]] & /@ { "\\$", "$" }
     ],
     {
         { "Cost $5: \n", Cell[ _, "InlineToolCall", ___ ], "\n", Cell[ _, "InlineToolCall", ___ ], "\nDone." },
@@ -545,7 +545,7 @@ VerificationTest[
             ]
         },
         {
-            boxes[[ 1, 1, 1 ]],
+            UnwrapWorkGroups @ boxes[[ 1, 1, 1 ]],
             (* The discarded material is compressed until it's viewed: *)
             FirstCase[
                 boxes,

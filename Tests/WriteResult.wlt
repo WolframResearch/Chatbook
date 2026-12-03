@@ -288,10 +288,12 @@ VerificationTest[
 ]
 
 (* Each static part is an inline cell before the streaming display, followed by a line break, so that the next part
-   starts on a new line, as in the final cell (otherwise consecutive tool calls are next to each other): *)
+   starts on a new line, as in the final cell (otherwise consecutive tool calls are next to each other). This is without
+   work groups, which put the tool calls in a group (see InPlaceChatOutput.wlt): *)
 VerificationTest[
     withoutFrontEnd @ Block[
         {
+            Wolfram`Chatbook`Common`$workGroups                    = False,
             Wolfram`Chatbook`Common`$alwaysOpen                    = False,
             Wolfram`Chatbook`Common`$staticCodeBlockCache          = <| |>,
             Wolfram`Chatbook`SendChat`Private`$dynamicSplit        = True,

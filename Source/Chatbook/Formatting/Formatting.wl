@@ -222,6 +222,7 @@ Get[ "Wolfram`Chatbook`Formatting`Inline`"           ];
 Get[ "Wolfram`Chatbook`Formatting`CodeBlocks`"       ];
 Get[ "Wolfram`Chatbook`Formatting`CodeBlockButtons`" ];
 Get[ "Wolfram`Chatbook`Formatting`ToolCalls`"        ];
+Get[ "Wolfram`Chatbook`Formatting`WorkGroups`"       ];
 Get[ "Wolfram`Chatbook`Formatting`WLBoxes`"          ];
 Get[ "Wolfram`Chatbook`Formatting`Images`"           ];
 Get[ "Wolfram`Chatbook`Formatting`MessageBoxes`"     ];

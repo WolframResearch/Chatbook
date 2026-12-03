@@ -19,7 +19,9 @@ Needs[ "Wolfram`Chatbook`Common`" ];
    fence, think tag, tool call (its result) or image. It tracks whether it's in a code fence, think tag or tool call, so
    it doesn't propose splits in their contents. There's no split before a tool call: the text before it is written with
    the pending tool call (see writePendingToolCallAsStatic in SendChat.wl), and a separate static part before it wasn't
-   shown in the sidebar while the tool call streamed in the first chat after the front end started.
+   shown in the sidebar while the tool call streamed in the first chat after the front end started. With work groups,
+   the text before a run is written when the run starts, once the sidebar's display has the box that static parts are
+   written before (see startWorkGroup in SendChat.wl).
 
    The formatter decides whether a proposal is used: the uncommitted text is split once with the rules of
    $textDataFormatRules (see $streamSplitSpanRules), and the split point must not cut one of the formatted parts. The
@@ -259,6 +261,107 @@ $streamSplitOpenEnded = Flatten @ Position[
     { 1 },
     Heads -> False
 ];
+
+(* ::**************************************************************************************************************:: *)
+(* ::Section::Closed:: *)
+(*Work Runs*)
+
+(* While a response streams, a run of tool calls and thoughts is folded into a work group as soon as it starts, and the
+   group is finished once visible text follows it (see "Work Groups" in SendChat.wl). *)
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*workRunStart*)
+
+(* The position where the first work token (see $$workToken in WorkGroups.wl) starts in `content`, or None. The text is
+   split with the rules of $textDataFormatRules, as in streamSplitPointQ, so it's only searched once the lexer has found
+   a line that can start a run (see startWorkGroup in SendChat.wl): *)
+workRunStart // beginDefinition;
+
+workRunStart[ content_String ] := Catch @ Module[ { pos = 1 },
+    Scan[
+        Function[
+            part,
+            If[ MatchQ[ part, streamSplitSpan[ i_, _ ] /; MemberQ[ $streamSplitWorkRules, i ] ],
+                (* A tool call's token can start with whitespace or a code fence, which stay before the group, as they do
+                   before a pending tool call (see splitPendingToolCall in SendChat.wl): *)
+                Throw[ pos + StringLength @ First[ StringCases[ partText @ part, StartOfString ~~ (("```" ~~ Except[ "\n" ]... ~~ "\n") | "") ~~ WhitespaceCharacter..., 1 ], "" ] ]
+            ];
+            pos += StringLength @ partText @ part
+        ],
+        Quiet[ StringSplit[ content, $streamSplitSpanRules, IgnoreCase -> True ], RegularExpression::maxrec ]
+    ];
+    None
+];
+
+workRunStart // endDefinition;
+
+(* The rules of $textDataFormatRules that give work tokens, which are the ones that thoughts leave out: *)
+$streamSplitWorkRules = Flatten @ Position[ $textDataFormatRules, $$thoughtsExcludedRule, { 1 }, Heads -> False ];
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*workRunEndedQ*)
+
+(* Whether the text that hasn't been written yet (which follows the blocks that were written into the group in progress)
+   starts with visible text that can't be the start of another block: a think tag, a tool call (possibly in a code
+   fence, or a line of the simple tool method) or /retry. Text that could still become one waits for more text: *)
+workRunEndedQ // beginDefinition;
+
+(* This runs for every chunk, so it only looks at the start of the text: *)
+workRunEndedQ[ content_String ] :=
+    With[ { text = StringDelete[ StringTake[ content, UpTo[ 300 ] ], StartOfString ~~ WhitespaceCharacter.. ] },
+        text =!= "" && ! workStartPossibleQ @ text
+    ];
+
+workRunEndedQ[ _ ] := False;
+
+workRunEndedQ // endDefinition;
+
+
+workStartPossibleQ // beginDefinition;
+
+workStartPossibleQ[ text_String ] := Or[
+    AnyTrue[
+        { "<think", "TOOLCALL:" },
+        StringStartsQ[ text, #, IgnoreCase -> True ] || StringStartsQ[ #, text, IgnoreCase -> True ] &
+    ],
+    StringStartsQ[ text, "```" ] && fencedWorkPossibleQ @ text,
+    StringStartsQ[ text, "/" ] && slashLineWorkPossibleQ @ text
+];
+
+workStartPossibleQ // endDefinition;
+
+
+(* A code fence can start a tool call (see $$toolCallFence), which is on the next line: *)
+fencedWorkPossibleQ // beginDefinition;
+
+fencedWorkPossibleQ[ text_String ] :=
+    Replace[
+        StringCases[ text, StartOfString ~~ "```" ~~ Except[ "\n" ]... ~~ "\n" ~~ rest___ :> rest, 1 ],
+        {
+            { } -> True,
+            { rest_String } :> With[ { next = StringDelete[ rest, StartOfString ~~ WhitespaceCharacter.. ] },
+                next === "" || StringStartsQ[ next, "/" ] && slashLineWorkPossibleQ @ next ||
+                    StringStartsQ[ next, "TOOLCALL:", IgnoreCase -> True ] || StringStartsQ[ "TOOLCALL:", next, IgnoreCase -> True ]
+            ]
+        }
+    ];
+
+fencedWorkPossibleQ // endDefinition;
+
+
+(* A line of the simple tool method (e.g. "/wl") or /retry is a command without spaces. The tool names aren't checked,
+   since the chunk handlers don't always have them (a line that only looks like a command keeps the group open until the
+   next line): *)
+slashLineWorkPossibleQ // beginDefinition;
+
+slashLineWorkPossibleQ[ text_String ] :=
+    With[ { line = First @ StringSplit[ text, "\n", 2 ] },
+        StringLength @ line <= 80 && StringMatchQ[ line, "/" ~~ Except[ WhitespaceCharacter ]... ~~ " "... ]
+    ];
+
+slashLineWorkPossibleQ // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
