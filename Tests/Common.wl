@@ -72,7 +72,6 @@ $$rules = (Rule|RuleDelayed)[ _, _ ]..;
 If[ ! DirectoryQ @ $pacletDirectory, abort[ "Paclet directory ", $pacletDirectory, " does not exist!" ] ];
 If[ $pacletDirectory =!= $buildDirectory, cicd`ConsoleWarning[ "Warning: Testing unbuilt paclet" ] ];
 Quiet @ PacletDirectoryUnload @ $sourceDirectory;
-PacletDataRebuild[ ];
 PacletDirectoryLoad @ $pacletDirectory;
 Get[ "Wolfram`Chatbook`" ];
 If[ ! MemberQ[ $LoadedFiles, $mxFile ], cicd`ConsoleWarning[ "Warning: Paclet MX file was not loaded" ] ];
