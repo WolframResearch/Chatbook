@@ -1660,8 +1660,8 @@ expandMultimodalString[ string_String, max_ ] /; $multimodalMessages := Enclose[
         split = Flatten @ StringSplit[
             string,
             {
-                md: Shortest[ "MarkdownImageBox[\"" ~~ link: ("![" ~~ __ ~~ "](" ~~ uri__ ~~ ")") ~~ "\"]" ] /;
-                    expressionURIQ @ uri :> {
+                md: Shortest[ "MarkdownImageBox[\"" ~~ link: ("![" ~~ __ ~~ "](" ~~ uri: $$graphicsURI ~~ ")") ~~ "\"]" ] /;
+                    graphicsURIQ @ uri :> {
                         md,
                         ConfirmBy[ GetExpressionURI[ link, Tooltip -> False ], graphicsQ, "MarkdownImageBox" ]
                     },

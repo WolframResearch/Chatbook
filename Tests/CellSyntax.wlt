@@ -1711,6 +1711,35 @@ VerificationTest[
     TestID   -> "Automatic-BrokenGraphicsLinks"
 ]
 
+(* An image box, as the "MarkdownImageBox" base prompt shows images to the model and models repeat them, stays text if
+   its key is not an attachment or holds no image. The key may be from an earlier kernel session (a formatted reply
+   keeps it without a scheme) or mistyped. A later box with an image still gets it, and the text is kept. Both failed
+   the chat: *)
+VerificationTest[
+    csStores @ Block[ { Wolfram`Chatbook`Common`$multimodalMessages = True },
+        Module[ { box, stale, staleKey, data, link, expand, text, parts },
+            box      = StringJoin[ "MarkdownImageBox[\"", #, "\"]" ] &;
+            stale    = box[ "![image](attachment://content-zzzzz)" ];
+            staleKey = box[ "![Image](content-zzzzz)" ];
+            data     = box @ MakeExpressionURI[ "expression", "Range", Range[ 3 ] ];
+            link     = box @ MakeExpressionURI @ Image @ { { 0.5 } };
+            expand   = Wolfram`Chatbook`Common`catchTop @ Wolfram`Chatbook`Common`expandMultimodalString @ # &;
+            text     = StringJoin[ "a ", stale, " b ", staleKey, " c ", data, " d ", link, " e" ];
+            parts    = expand @ text;
+            {
+                expand[ # ] === # & @ StringJoin[ "Use ", stale, " in your code." ],
+                expand[ # ] === # & @ StringJoin[ "Use ", staleKey, " in your code." ],
+                expand[ # ] === # & @ StringJoin[ "Use ", data, " in your code." ],
+                Replace[ parts, KeyValuePattern @ { "Type" -> type_, "Data" -> d_ } :> { type, Head @ d }, { 1 } ],
+                StringJoin @ Cases[ parts, KeyValuePattern @ { "Type" -> "Text", "Data" -> s_String } :> s ] === text
+            }
+        ]
+    ],
+    { True, True, True, { { "Text", String }, { "Image", Image }, { "Text", String } }, True },
+    SameTest -> MatchQ,
+    TestID   -> "Automatic-UnknownImageBoxKeys-GH#2008"
+]
+
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
 (*Selections*)
