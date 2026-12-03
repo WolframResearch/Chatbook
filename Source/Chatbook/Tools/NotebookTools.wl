@@ -1036,7 +1036,10 @@ notOpenText // endDefinition;
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
 (*newSnapshot*)
+(* Whether two sources are the same notebook. Notebooks are compared by their window, the second element of the
+   NotebookObject, as notebookID does: Save As changes the first element and keeps the window. *)
 sameSourceQ // beginDefinition;
+sameSourceQ[ NotebookObject[ _String, window_String, ___ ], NotebookObject[ _String, window_String, ___ ] ] := True;
 sameSourceQ[ a_NotebookObject, b_NotebookObject ] := a === b;
 sameSourceQ[ a_String, b_String ] := sameFileQ[ a, b ];
 sameSourceQ[ _, _ ] := False;
@@ -1569,7 +1572,7 @@ listNotebooks[ _Association ] := Module[ { user, snapshots },
                     "modified" -> entry[ "Modified" ],
                     "cells"    -> Count[ notebookFrontEnd[ "Cells", entry[ "NotebookObject" ] ], _CellObject ],
                     "current"  -> entry[ "NotebookObject" ] === user,
-                    "snapshot" -> First[ Keys @ Select[ snapshots, #[ "Source" ] === entry[ "NotebookObject" ] & ], Null ]
+                    "snapshot" -> First[ Keys @ Select[ snapshots, sameSourceQ[ #[ "Source" ], entry[ "NotebookObject" ] ] & ], Null ]
                 |> ],
                 listedNotebooks[ ]
             ],
