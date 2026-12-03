@@ -69,16 +69,14 @@ VerificationTest[
     |>;
 
     (* Formats markdown with known attachments. The streaming result cell cache is reset so that each test is
-       independent. $CloudBase is set because missing images currently issue URLParse::invuri when it is Automatic
-       (see cloudURLQ): *)
+       independent: *)
     imgFormat[ md_String ] := imgFormat[ md, "Finished" ];
     imgFormat[ md_String, status_String ] := imgFormat[ md, status, $imgAttachments ];
     imgFormat[ md_String, status_String, attachments_Association ] :=
         Block[
             {
                 Wolfram`Chatbook`Common`$attachments     = attachments,
-                Wolfram`Chatbook`Common`$resultCellCache = <| |>,
-                $CloudBase                               = "https://www.wolframcloud.com/"
+                Wolfram`Chatbook`Common`$resultCellCache = <| |>
             },
             FormatMarkdown[ md, status ]
         ];
@@ -88,8 +86,7 @@ VerificationTest[
         Block[
             {
                 Wolfram`Chatbook`Common`$attachments     = $imgAttachments,
-                Wolfram`Chatbook`Common`$resultCellCache = <| |>,
-                $CloudBase                               = "https://www.wolframcloud.com/"
+                Wolfram`Chatbook`Common`$resultCellCache = <| |>
             },
             MarkdownRoundTrip[ md, status ]
         ];
@@ -868,6 +865,37 @@ VerificationTest[
     { Cell[ BoxData @ imgPane @ TagBox[ TemplateBox[ { }, "ImageNotFound" ], "MarkdownImage", ___ ], ___ ] },
     SameTest -> MatchQ,
     TestID   -> "Images-Missing-File-Empty-Alt"
+]
+
+(* $CloudBase is Automatic until something sets up the cloud, for example in a standalone kernel. A missing image is
+   then not looked up as a cloud object, and no message is issued. The file name is new, since imported images are
+   cached by path: *)
+VerificationTest[
+    Block[ { $CloudBase = Automatic },
+        imgFormat[ "![alt](" <> FileNameJoin @ { $imgDir, "missing-automatic-cloud-base.png" } <> ")" ]
+    ],
+    { imgCell[ _? imgNotFoundQ, "alt", _String ] },
+    SameTest -> MatchQ,
+    TestID   -> "Images-Missing-File-Automatic-CloudBase-GH#2030"
+]
+
+(* Images that fail to import are looked up as cloud objects if they are in the cloud of $CloudBase: *)
+VerificationTest[
+    {
+        Block[ { $CloudBase = "https://www.wolframcloud.com/" },
+            Wolfram`Chatbook`Formatting`Private`cloudURLQ /@ {
+                "https://www.wolframcloud.com/obj/user/image.png",
+                "https://example.com/image.png",
+                "image.png"
+            }
+        ],
+        Block[ { $CloudBase = Automatic },
+            Wolfram`Chatbook`Formatting`Private`cloudURLQ[ "https://www.wolframcloud.com/obj/user/image.png" ]
+        ]
+    },
+    { { True, False, False }, False },
+    SameTest -> MatchQ,
+    TestID   -> "Images-CloudURLQ-GH#2030"
 ]
 
 (* ::**************************************************************************************************************:: *)

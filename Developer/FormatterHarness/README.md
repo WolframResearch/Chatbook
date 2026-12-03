@@ -142,9 +142,8 @@ than in the golden run (this needed the `$CloudBase` and serialization fixes bel
   downloaded the first time it's used (tool call parameters with the "Simple" tool method). The harness replaces it
   with an inert `FormatterHarness`ClickToCopyStub`.
 * `$CloudBase` is set to its resolved default (`https://www.wolframcloud.com/`) if it is still `Automatic`. It is
-  resolved as a side effect of formatting `ResourceFunction` boxes, and until then, images that fail to import issue
-  `URLParse::invuri` (from `cloudURLQ`), so the messages for `l06-image-processing.md` depended on which files ran
-  before it.
+  resolved as a side effect of formatting `ResourceFunction` boxes, and until then, images that fail to import are not
+  looked up as cloud objects (`cloudURLQ`), so results could depend on which files ran before.
 * Before each `CellToString` call, the memoized values of `serializeTraditionalForm` and
   `serializeStandardFormString` (Serialization.wl) are cleared. They cache results that depend on Block-scoped flags
   at the time of the first call, so the same math box serializes differently depending on where it was first seen

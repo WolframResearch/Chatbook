@@ -99,9 +99,9 @@ LoadChatbook[ ] := Module[ { mx, loaded, dir },
     If[ ! StringQ @ dir || ! StringStartsQ[ ExpandFileName @ dir, ExpandFileName @ $Repo ],
         Abort2[ "Loaded Chatbook from ", dir, " instead of ", $Repo ]
     ];
-    (* $CloudBase stays Automatic until something resolves it (formatting ResourceFunction boxes does), and the
-       cloudURLQ check for images that fail to import issues URLParse::invuri while it is Automatic. Resolve it up
-       front, so results don't depend on which documents were formatted before: *)
+    (* $CloudBase stays Automatic until something resolves it (formatting ResourceFunction boxes does), and images
+       that fail to import are only looked up as cloud objects (cloudURLQ) once it is resolved. Resolve it up front, so
+       results don't depend on which documents were formatted before: *)
     If[ $CloudBase === Automatic, $CloudBase = "https://www.wolframcloud.com/" ];
     setUpAttachments[ ];
     stubResourceFunctions[ ];
