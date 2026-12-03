@@ -119,7 +119,7 @@
 "FormattingToolLabelDoneWriteCells" -> "\:30bb\:30eb\:3092\:66f8\:304d\:8fbc\:307f\:307e\:3057\:305f",
 "FormattingToolLabelWritingCreateNotebook" -> "\:30ce\:30fc\:30c8\:30d6\:30c3\:30af\:306e\:5185\:5bb9\:3092\:66f8\:3044\:3066\:3044\:307e\:3059",
 "FormattingToolLabelWritingWolframLanguageEvaluator" -> "Wolfram\:8a00\:8a9e\:306e\:30b3\:30fc\:30c9\:3092\:66f8\:3044\:3066\:3044\:307e\:3059",
-"FormattingThinkingActive" -> "\:8003\:3048\:3066\:3044\:307e\:3059\[Ellipsis]",
+"FormattingThinkingActive" -> "\:8003\:3048\:3066\:3044\:307e\:3059",
 "FormattingThinkingComplete" -> "`time`\:79d2\:9593\:8003\:3048\:307e\:3057\:305f",
 "FormattingThinkingCompleteSingular" -> "1\:79d2\:9593\:8003\:3048\:307e\:3057\:305f",
 "FormattingThinkingCompleteFallback" -> "\:8003\:3048\:307e\:3057\:305f",
