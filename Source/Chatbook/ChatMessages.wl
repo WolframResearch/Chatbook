@@ -1903,10 +1903,10 @@ mergeCodeBlocks[ string_String ] :=
 
 mergeCodeBlocks // endDefinition;
 
-(* The messages of the chat history are merged again for every request, so the cache has room for many more of them
-   than a chat usually has: *)
+(* The messages of the chat history are merged again for each request, so the cache has room for many more of them than
+   a chat usually has: *)
 $mergedCodeBlocksCache        = <| |>;
-$maxMergedCodeBlocksCacheSize = 200;
+$maxMergedCodeBlocksCacheSize = 500;
 
 
 mergeCodeBlocks0 // beginDefinition;

@@ -3696,26 +3696,37 @@ serializeThemeColor // endDefinition;
 (*makeExpressionString*)
 makeExpressionString // beginDefinition;
 
-(* Boxes this large give expressions that inputFormString shortens, so they're not cached: hashing them would cost more
-   than the work. The other boxes are keyed by a hash, so that the cache doesn't keep them, together with the settings
-   that inputFormString uses: *)
-makeExpressionString[ box_ ] /; ByteCount @ box > $maxInputFormByteCount :=
-    makeExpressionString0 @ box;
-
+(* Keyed by a hash, so that the caches don't keep the boxes, together with the settings that inputFormString uses: *)
 makeExpressionString[ box_ ] :=
     With[ { key = Hash @ { box, $cellPageWidth, $cellCharacterEncoding } },
         Lookup[
             $expressionStringCache,
             key,
-            addToCache[ $expressionStringCache, $maxExpressionStringCacheSize, key, makeExpressionString0 @ box ]
+            Lookup[ $longExpressionStringCache, key, cacheExpressionString[ key, makeExpressionString0 @ box ] ]
         ]
     ];
 
 makeExpressionString // endDefinition;
 
-(* The cache is serialized again for every request, so it has room for many more boxes than a chat usually has: *)
-$expressionStringCache        = <| |>;
-$maxExpressionStringCacheSize = 500;
+(* The chat history and the notebook context are serialized again for each request, so the cache has room for many more
+   boxes than a request usually has (one output can have hundreds of Quantity boxes). Most strings are short, but some
+   (a Tabular or a TabView of graphics) can be hundreds of KB, so long strings go to a smaller cache: *)
+$expressionStringCache            = <| |>;
+$maxExpressionStringCacheSize     = 5000;
+$longExpressionStringCache        = <| |>;
+$maxLongExpressionStringCacheSize = 50;
+$maxShortExpressionStringLength   = 2^14;
+
+
+cacheExpressionString // beginDefinition;
+
+cacheExpressionString[ key_, string_String ] /; StringLength @ string > $maxShortExpressionStringLength :=
+    addToCache[ $longExpressionStringCache, $maxLongExpressionStringCacheSize, key, string ];
+
+cacheExpressionString[ key_, value_ ] :=
+    addToCache[ $expressionStringCache, $maxExpressionStringCacheSize, key, value ];
+
+cacheExpressionString // endDefinition;
 
 
 makeExpressionString0 // beginDefinition;
@@ -3723,7 +3734,7 @@ makeExpressionString0 // beginDefinition;
 makeExpressionString0[ box_ ] :=
     makeExpressionString0[ box, Quiet @ ToExpression[ box, StandardForm, HoldComplete ] ];
 
-makeExpressionString0[ box_, HoldComplete[ e_ ] ] :=
+makeExpressionString0[ _, HoldComplete[ e_ ] ] :=
     inputFormString @ Unevaluated @ e;
 
 makeExpressionString0[ box_, $Failed ] :=
@@ -3731,7 +3742,7 @@ makeExpressionString0[ box_, $Failed ] :=
         makeExpressionString0[ box, expr ] /; ! FailureQ @ expr
     ];
 
-makeExpressionString0[ box_, _ ] :=
+makeExpressionString0[ _, _ ] :=
     $Failed;
 
 makeExpressionString0 // endDefinition;
