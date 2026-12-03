@@ -536,6 +536,37 @@ VerificationTest[
     TestID   -> "NotebookTools-NotebookArgument"
 ]
 
+(* Save As gives the notebook a new NotebookObject: the first element changes, and the second, its window, stays, as
+   does its id. The chat's snapshot of it is still its snapshot: ListNotebooks says so, a call that names it by its id
+   edits that snapshot, and the end of the turn shows one comparison (GH#2021). *)
+VerificationTest[
+    nbtWithFE @ Module[ { window, before, after },
+        window = "abcdef11-0000-4000-8000-0000000000aa";
+        before = NotebookObject[ "abcdef11-0000-4000-8000-000000000001", window ];
+        after  = NotebookObject[ "cf1395d1-0000-4000-8000-000000000003", window ];
+        Block[
+            {
+                $nbtUser    = before,
+                $nbtSources = <| before -> $nbtSourceCells |>,
+                $nbtListed  = { <| First @ $nbtListed, "NotebookObject" -> before |> }
+            },
+            nbtWriteCells @ $nbtNew;
+            $nbtUser = after;
+            $nbtSources[ after ] = $nbtSources[ before ];
+            $nbtListed = { <| First @ $nbtListed, "NotebookObject" -> after, "File" -> "/tmp/Hamiltonian 2.nb" |> };
+            {
+                Lookup[ Developer`ReadRawJSONString[ nbt[ "ListNotebooks" ] ][ "notebooks" ], "snapshot" ],
+                nbtWriteCells[ $nbtNew, "notebook" -> "abcdef11" ],
+                nbtShow[ ],
+                Length @ $nbtShown
+            }
+        ]
+    ],
+    { { "s1" }, "Wrote to s1: new c8 (Text) at the end.", { }, 1 },
+    SameTest -> MatchQ,
+    TestID   -> "NotebookTools-SaveAs-GH#2021"
+]
+
 (* Without a notebook that the user is working in, the tools say what to do, and CloseNotebook and the end of the
    turn open nothing *)
 VerificationTest[
@@ -2842,6 +2873,30 @@ VerificationTest[
     Missing[ "TestSkipped" ] | { False, True },
     SameTest -> MatchQ,
     TestID   -> "NotebookTools-FrontEnd-OpenWindow-GH#1968"
+]
+
+(* Save As gives a saved notebook a new NotebookObject that keeps its window, so it is the same source as before
+   (GH#2021). Nothing is compared, so this runs before 16.0 too. *)
+VerificationTest[
+    Module[ { dir, files, before, after },
+        UsingFrontEnd @ WithCleanup[
+            dir    = CreateDirectory[ ];
+            files  = FileNameJoin @ { dir, # } & /@ { "nbt-2021.nb", "nbt-2021 - Copy.nb" };
+            before = NotebookPut @ Notebook @ { Cell[ "Problem 1", "Text" ] };
+            NotebookSave[ before, First @ files ];
+            NotebookSave[ before, Last @ files ];
+            after = SelectFirst[ Notebooks[ ], Quiet @ NotebookFileName @ # === Last @ files &, None ];
+            If[ ! MatchQ[ before, NotebookObject[ _String, _String, ___ ] ],
+                Missing[ "TestSkipped" ],
+                Wolfram`Chatbook`Tools`NotebookTools`Private`sameSourceQ[ before, after ]
+            ],
+            NotebookClose /@ Intersection[ { before, after }, Notebooks[ ] ];
+            DeleteDirectory[ dir, DeleteContents -> True ]
+        ]
+    ],
+    Missing[ "TestSkipped" ] | True,
+    SameTest -> MatchQ,
+    TestID   -> "NotebookTools-FrontEnd-SaveAs-GH#2021"
 ]
 
 (* :!CodeAnalysis::EndBlock:: *)
