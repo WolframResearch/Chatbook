@@ -365,7 +365,8 @@ codePieces[ token_String ] :=
         ]
     ];
 
-(* Conversion rules and selections mark text that is not content with Verbatim: *)
+(* Verbatim text is written as it is: text that is not content (the markers of a selection, text from conversion rules),
+   and the pieces of a code cell's string that has a selection in it (see placeSelectionMarkers): *)
 codePieces[ Verbatim[ Verbatim ][ marker_String ] ] := marker;
 codePieces[ box_ ] := rawBoxes @ box;
 codePieces // endDefinition;
