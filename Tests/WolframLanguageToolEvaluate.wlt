@@ -314,6 +314,70 @@ VerificationTest[
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
+(*Break and Continue*)
+
+(* Break and Continue in the code are reported like an uncaught Throw, as the Local method does, and don't escape to a
+   loop that runs the evaluator (GH#2001). The evaluator is called in a loop, as in a chat: *)
+
+(* :!CodeAnalysis::BeginBlock:: *)
+(* :!CodeAnalysis::Disable::Control:: *)
+VerificationTest[
+    evaluateInLoop // ClearAll;
+    evaluateInLoop[ code_String ] := Module[ { result = None },
+        Do[ result = WolframLanguageToolEvaluate[ code, All, Method -> "Session", Line -> 1 ], 1 ];
+        result
+    ],
+    Null,
+    SameTest -> MatchQ,
+    TestID   -> "EdgeCases-LoopControl-Definitions"
+]
+
+VerificationTest[
+    evaluateInLoop[ "Break[]" ],
+    KeyValuePattern @ {
+        "String" -> _String? (StringMatchQ[ "Break::nofwd: " ~~ __ ~~ "\n\nOut[1]= Hold[Break[]]" ]),
+        "Result" -> HoldCompleteForm @ Hold @ Break[ ]
+    },
+    { Break::nofwd },
+    SameTest -> MatchQ,
+    TestID   -> "EdgeCases-UncaughtBreak-GH#2001"
+]
+
+VerificationTest[
+    evaluateInLoop[ "Continue[]" ],
+    KeyValuePattern @ {
+        "String" -> _String? (StringMatchQ[ "Continue::nofwd: " ~~ __ ~~ "\n\nOut[1]= Hold[Continue[]]" ]),
+        "Result" -> HoldCompleteForm @ Hold @ Continue[ ]
+    },
+    { Continue::nofwd },
+    SameTest -> MatchQ,
+    TestID   -> "EdgeCases-UncaughtContinue-GH#2001"
+]
+
+(* Scan doesn't catch Break: *)
+VerificationTest[
+    evaluateInLoop[ "Scan[If[# > 1, Break[]] &, {1, 2, 3}]" ],
+    KeyValuePattern[ "Result" -> HoldCompleteForm @ Hold @ Break[ ] ],
+    { Break::nofwd },
+    SameTest -> MatchQ,
+    TestID   -> "EdgeCases-UncaughtBreak-Scan-GH#2001"
+]
+
+(* A loop in the code still catches its own Break, and Return is not caught by the loop that catches Break: *)
+VerificationTest[
+    evaluateInLoop[ "Do[If[i > 2, Break[]]; Print[i], {i, 5}]\nReturn[5]; 2" ],
+    KeyValuePattern[
+        "String" -> _String? (StringMatchQ[
+            "During evaluation of In[1]:= 1\nDuring evaluation of In[1]:= 2\n\nOut[2]= Return[5]"
+        ])
+    ],
+    SameTest -> MatchQ,
+    TestID   -> "EdgeCases-CaughtBreak-Return-GH#2001"
+]
+(* :!CodeAnalysis::EndBlock:: *)
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
 (*Abort*)
 VerificationTest[
     WolframLanguageToolEvaluate[ "Abort[]", All, Method -> "Session", Line -> 1 ],
@@ -1274,6 +1338,26 @@ VerificationTest[
     SameTest -> MatchQ,
     TestID   -> "MultipleInputs-Throw"
 ]
+
+(* So does an uncaught Break (GH#2001): *)
+(* :!CodeAnalysis::BeginBlock:: *)
+(* :!CodeAnalysis::Disable::Control:: *)
+VerificationTest[
+    Block[ { Wolfram`Chatbook`Common`$selectedTools = <| |> },
+        Module[ { result = None },
+            Do[ result = WolframLanguageToolEvaluate[ "1 + 1\nBreak[]\n3 + 3", All, Method -> "Session", Line -> 1 ], 1 ];
+            result
+        ]
+    ],
+    KeyValuePattern @ {
+        "String" -> _String? (StringMatchQ[ "Out[1]= 2\n\nBreak::nofwd: " ~~ __ ~~ "\n\nOut[2]= Hold[Break[]]\n\nOut[3]= 6" ]),
+        "Result" -> HoldCompleteForm[ 6 ]
+    },
+    { Break::nofwd },
+    SameTest -> MatchQ,
+    TestID   -> "MultipleInputs-Break-GH#2001"
+]
+(* :!CodeAnalysis::EndBlock:: *)
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
