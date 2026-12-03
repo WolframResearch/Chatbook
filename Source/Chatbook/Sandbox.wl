@@ -3323,7 +3323,11 @@ cellCapture[ True, messages: True|False ] :=
                         (* The cells of Echo and its relatives are what they CellPrint when $Notebooks is True. Their
                            text is what they Print when it is False, which doesn't make a cell. As with $withEchoPrint,
                            their definitions are loaded before the InheritedBlock, and they are not hooked if they
-                           have none. *)
+                           have none. The Block that gets their cells also sets BoxForm`oldfe to False, as for a
+                           current front end. The kernel computes it from $Notebooks and a front end call the first
+                           time it typesets a graphic or control, and then keeps it. If that first time were inside
+                           this Block in a kernel without a front end, it would keep True and typeset every later
+                           graphic or control as code text (GH#1969). *)
                         QuietEcho @ Null;
                         If[ DownValues @ Language`EchoDump`echoPrint =!= { } &&
                             DownValues @ Language`EchoDump`echoEvaluationPrint =!= { },
@@ -3334,7 +3338,10 @@ cellCapture[ True, messages: True|False ] :=
                                         With[ { echoCells = $segmentCells },
                                             Block[ { $segmentCells = None },
                                                 Replace[
-                                                    Quiet @ Block[ { $Notebooks = True, CellPrint = Identity }, Language`EchoDump`echoPrint @ echoArgs ],
+                                                    Quiet @ Block[
+                                                        { $Notebooks = True, CellPrint = Identity, BoxForm`oldfe = False },
+                                                        Language`EchoDump`echoPrint @ echoArgs
+                                                    ],
                                                     echoCell_Cell :> Internal`StuffBag[ echoCells, Replace[ echoCell, fixBox ] ]
                                                 ];
                                                 Block[ { $Notebooks = False }, Language`EchoDump`echoPrint @ echoArgs ]
@@ -3347,7 +3354,10 @@ cellCapture[ True, messages: True|False ] :=
                                         With[ { echoCells = $segmentCells },
                                             Block[ { $segmentCells = None },
                                                 Replace[
-                                                    Quiet @ Block[ { $Notebooks = True, CellPrint = Identity }, Language`EchoDump`echoEvaluationPrint[ echoExpr, echoArgs ] ],
+                                                    Quiet @ Block[
+                                                        { $Notebooks = True, CellPrint = Identity, BoxForm`oldfe = False },
+                                                        Language`EchoDump`echoEvaluationPrint[ echoExpr, echoArgs ]
+                                                    ],
                                                     echoCell_Cell :> Internal`StuffBag[ echoCells, Replace[ echoCell, fixBox ] ]
                                                 ];
                                                 (* In HoldForm, as in $withEchoPrint: *)
