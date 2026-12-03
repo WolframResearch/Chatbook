@@ -2047,6 +2047,37 @@ If[ $nbtLocalEvaluator,
     ]
 ]
 
+(* Echo of a graphic and EchoEvaluation don't leave the sandbox kernel typesetting later graphics as text (GH#1969).
+   The kernel computes BoxForm`oldfe from $Notebooks the first time it typesets a graphic or control, and then keeps
+   it. A sandbox kernel that has already typeset one (for example, at startup when Chatbook is loaded from source) has
+   it as False, which hides the bug, so each evaluation gives it a definition like the kernel's, computed on first
+   use: *)
+If[ $nbtLocalEvaluator,
+    VerificationTest[
+        nbtEvaluatorTool[
+            "Local",
+            Wolfram`Chatbook`Common`evaluateToCells /@ {
+                "Block[{BoxForm`oldfe},
+                    BoxForm`oldfe := (BoxForm`oldfe = TrueQ[$Notebooks]);
+                    Echo[Graphics[Disk[]]];
+                    Head @ ToBoxes @ Graphics @ Disk[]
+                ]",
+                "Block[{BoxForm`oldfe},
+                    BoxForm`oldfe := (BoxForm`oldfe = TrueQ[$Notebooks]);
+                    EchoEvaluation[1 + 1];
+                    Head @ ToBoxes @ Graphics @ Disk[]
+                ]"
+            }
+        ],
+        {
+            <| "Cells" -> { Cell[ BoxData[ "GraphicsBox" ], "Output" ] }, "Left" -> { "Echo" } |>,
+            <| "Cells" -> { Cell[ BoxData[ "GraphicsBox" ], "Output" ] }, "Left" -> { "EchoBefore", "EchoAfter" } |>
+        },
+        SameTest -> MatchQ,
+        TestID   -> "NotebookTools-EvaluateToCells-Local-Echo-GH#1969"
+    ]
+]
+
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
 (*Showing the Edits*)
