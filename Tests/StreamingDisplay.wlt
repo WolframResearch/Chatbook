@@ -367,4 +367,39 @@ VerificationTest[
     TestID   -> "ActiveDynamic-ReadsTrigger"
 ]
 
+(* ::**************************************************************************************************************:: *)
+(* ::Section::Closed:: *)
+(*activeAIAssistantCell*)
+
+(* The active dingbat is only for chat outputs in notebooks. The ChatOutput styles of the assistant window and the
+   sidebar have no dingbat, and an explicit CellDingbat option would override them. The outputs here aren't written in
+   place (see InPlaceChatOutput.wlt), since that's only for notebooks: *)
+VerificationTest[
+    Function[ { workspace, sidebar },
+        Block[
+            {
+                $WorkspaceChat                          = workspace,
+                $SidebarChat                            = sidebar,
+                $AutomaticAssistance                    = False,
+                Wolfram`Chatbook`Common`$cloudNotebooks = False
+            },
+            Module[ { container, cell },
+                container = <| "DynamicContent" -> None, "FullContent" -> "", "UUID" -> "test" |>;
+                Count[
+                    Wolfram`Chatbook`SendChat`Private`activeAIAssistantCell[
+                        container,
+                        <| "AutoFormat" -> False, "CellObject" :> cell, "Task" :> None |>,
+                        { }
+                    ],
+                    CellDingbat -> _,
+                    { 1 }
+                ]
+            ]
+        ]
+    ] @@@ { { True, False }, { False, True }, { False, False } },
+    { 0, 0, 1 },
+    SameTest -> MatchQ,
+    TestID   -> "ActiveCell-Dingbat-GH#2043"
+]
+
 (* :!CodeAnalysis::EndBlock:: *)
