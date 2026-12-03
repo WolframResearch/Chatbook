@@ -317,15 +317,18 @@ VerificationTest[
 (*Break and Continue*)
 
 (* Break and Continue in the code are reported like an uncaught Throw, as the Local method does, and don't escape to a
-   loop that runs the evaluator (GH#2001). The evaluator is called in a loop, as in a chat: *)
+   loop that runs the evaluator (GH#2001). The evaluator is called in a loop, as in a chat. No tools are selected, so
+   that no hint is added to the output after the messages: *)
 
 (* :!CodeAnalysis::BeginBlock:: *)
 (* :!CodeAnalysis::Disable::Control:: *)
 VerificationTest[
     evaluateInLoop // ClearAll;
-    evaluateInLoop[ code_String ] := Module[ { result = None },
-        Do[ result = WolframLanguageToolEvaluate[ code, All, Method -> "Session", Line -> 1 ], 1 ];
-        result
+    evaluateInLoop[ code_String ] := Block[ { Wolfram`Chatbook`Common`$selectedTools = <| |> },
+        Module[ { result = None },
+            Do[ result = WolframLanguageToolEvaluate[ code, All, Method -> "Session", Line -> 1 ], 1 ];
+            result
+        ]
     ],
     Null,
     SameTest -> MatchQ,
