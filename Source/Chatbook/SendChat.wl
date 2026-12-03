@@ -1289,7 +1289,7 @@ makeLLMConfiguration0[ as_Association ] /; as[ "ToolMethod" ] === "Service" || a
         as,
         DeleteMissing @ Association[
             KeyTake[ as, $llmConfigPassedKeys ],
-            "Tools"      -> toCustomTools[ as, Cases[ Flatten @ { as[ "Tools" ] }, _LLMTool ] ],
+            "Tools"      -> labelledTool /@ toCustomTools[ as, Cases[ Flatten @ { as[ "Tools" ] }, _LLMTool ] ],
             "StopTokens" -> makeStopTokens @ as,
             "ToolMethod" -> "Service"
         ] // dropModelUnsupportedParameters[ as ]

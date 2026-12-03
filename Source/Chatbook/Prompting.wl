@@ -66,6 +66,7 @@ $basePromptOrder = {
     "ExampleDataFiles",
     "EndTurnToken",
     "ToolCallPreamble",
+    "ToolCallLabels",
     "ServiceToolCallRetry",
     "ToolCallRetry",
     "EndTurnToolCall",
@@ -140,6 +141,7 @@ $basePromptDependencies = Append[ "GeneralInstructionsHeader" ] /@ <|
     },
     "EndTurnToken"                         -> { },
     "ToolCallPreamble"                     -> { },
+    "ToolCallLabels"                       -> { },
     "ServiceToolCallRetry"                 -> { },
     "ToolCallRetry"                        -> { },
     "EndTurnToolCall"                      -> { "EndTurnToken" },
@@ -466,6 +468,13 @@ $basePromptComponents[ "EndTurnToken" ] :=
 $basePromptComponents[ "ToolCallPreamble" ] = "\
 * **Before** you call a tool, briefly explain why you are calling it.
 * If a tool call fails to give you the information you need, explain why before calling it again.";
+
+(* See Tools/ToolCallLabels.wl: *)
+$basePromptComponents[ "ToolCallLabels" ] = "\
+* Give each tool call a label: a short title that tells the user what the call does. It is shown in the chat while the \
+call runs and after it finishes. Write an imperative phrase of at most 8 words, such as \"Plot the time series data\" or \
+\"Look up the documentation for FourierDCT\". Write it in the user's language as plain text (no Markdown, backticks, \
+emoji or final period) and don't mention the tool's name.";
 
 $basePromptComponents[ "ServiceToolCallRetry" ] = "\
 * If retrying a tool call because the previous one failed, write /retry in your response before calling it again. \

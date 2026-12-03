@@ -1,0 +1,295 @@
+(* ::Section::Closed:: *)
+(*Package Header*)
+BeginPackage[ "Wolfram`Chatbook`Tools`" ];
+Begin[ "`Private`" ];
+
+Needs[ "Wolfram`Chatbook`"        ];
+Needs[ "Wolfram`Chatbook`Common`" ];
+
+(* ::**************************************************************************************************************:: *)
+(* ::Section::Closed:: *)
+(*Overview*)
+
+(* Tool call labels: the model gives each call of a built-in tool a short title (e.g. "Plot the time series data"),
+   which the tool call's header shows instead of "Using Wolfram Language Evaluator" (see makeToolCallBoxLabel0 in
+   Formatting/ToolCalls.wl and toolCallLabel in Developer/Resources/Styles.wl). The "ToolCallLabels" base prompt tells
+   the model how to write them.
+
+   The label is only added to what the model sees: the tool schemas and listings (labelledTool), the examples, and the
+   text input of custom tools and the Simple tool method. The tools that are invoked don't have the parameter, so
+   LLMFunctions leaves it out of the values that a tool's function gets, and the label is read from the tool request
+   (toolCallLabels). User tools don't get labels, since they might have a "label" parameter of their own. *)
+
+$toolCallLabelParameter = "label" -> <|
+    "Interpreter" -> "String",
+    "Help"        -> "Short title for this tool call, shown to the user",
+    "Required"    -> False
+|>;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Section::Closed:: *)
+(*Tool Definitions*)
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*toolCallLabelsQ*)
+(* Labels are only shown in tool call boxes, so they're left out for headless chats, unformatted output and exported
+   configurations, which exclude the base prompt (see Settings.wl and GenerateLLMConfiguration): *)
+toolCallLabelsQ // beginDefinition;
+toolCallLabelsQ[ ] := ! MemberQ[ $excludedBasePrompts, "ToolCallLabels" ];
+toolCallLabelsQ // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*labelledToolQ*)
+labelledToolQ // beginDefinition;
+
+labelledToolQ[ tool: $$llmTool ] := labelledToolQ @ toolData @ tool;
+
+labelledToolQ[ as_Association ] := And[
+    Lookup[ as, "Origin" ] === "BuiltIn",
+    MatchQ[ Lookup[ as, "Parameters" ], { ___Rule } ],
+    ! toolHasLabelParameterQ @ as
+];
+
+labelledToolQ[ _ ] := False;
+
+labelledToolQ // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*labelledTool*)
+labelledTool // beginDefinition;
+
+(* Creating an LLMTool takes a few milliseconds and this runs for every request, so the last result for each tool name
+   is kept (only built-in tools are labelled, so there are as many entries as built-in tools): *)
+labelledTool[ tool: $$llmToolH[ KeyValuePattern[ "Name" -> name_String ], ___ ] ] /;
+    toolCallLabelsQ[ ] && labelledToolQ @ tool :=
+    With[ { cached = Lookup[ $labelledToolCache, name ] },
+        If[ MatchQ[ cached, { _, _ } ] && First @ cached === tool,
+            Last @ cached,
+            Last[ $labelledToolCache[ name ] = { tool, makeLabelledTool @ tool } ]
+        ]
+    ];
+
+labelledTool[ tool_ ] := tool;
+
+labelledTool // endDefinition;
+
+$labelledToolCache = <| |>;
+
+(* Creating the labelled tools takes about 50 ms for all built-in tools (about 2.5 ms each), so the Notebook Assistant
+   does it in its warm-up (initializeWorkspaceChat) instead of its first chat, whose tools are these same objects. Chat
+   notebooks create the ones they use in their first request (about 15-20 ms for the default tools): *)
+initializeToolCallLabels // beginDefinition;
+initializeToolCallLabels[ ] := Block[ { $excludedBasePrompts = { } }, labelledTool /@ Values @ $defaultChatTools; ];
+initializeToolCallLabels // endDefinition;
+
+
+makeLabelledTool // beginDefinition;
+
+(* The label comes first, so that models that keep the order of the schema (gpt-6.2-sol does, Claude Sonnet 5.5
+   doesn't) write it before the other arguments, and it can be shown while they stream: *)
+makeLabelledTool[ $$llmToolH[ as: KeyValuePattern[ "Parameters" -> params_List ], opts___ ] ] :=
+    LLMTool[ <| as, "Parameters" -> Prepend[ params, $toolCallLabelParameter ] |>, opts ];
+
+makeLabelledTool // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*simpleToolLabelPrompt*)
+(* The Simple tool method gives the label on the line after the command (see parseSimpleToolCallParameterStrings): *)
+simpleToolLabelPrompt // beginDefinition;
+
+simpleToolLabelPrompt[ ] :=
+    If[ toolCallLabelsQ[ ] && AnyTrue[ Values @ $selectedTools, labelledToolQ ], $simpleToolLabelPrompt, Nothing ];
+
+simpleToolLabelPrompt // endDefinition;
+
+$simpleToolLabelPrompt = "\
+Write the label of a tool call on the line after the command, after `label: `:
+
+/command
+label: Plot the time series data
+arg1
+/exec";
+
+(* ::**************************************************************************************************************:: *)
+(* ::Section::Closed:: *)
+(*Reading Labels*)
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*takeToolCallLabel*)
+(* Separates the label from the other parameter values, unless the tool has a "label" parameter of its own: *)
+takeToolCallLabel // beginDefinition;
+
+takeToolCallLabel[ tool_, params_Association ] /; toolHasLabelParameterQ @ tool :=
+    { Missing[ "NotAvailable" ], params };
+
+takeToolCallLabel[ tool_, params_Association ] :=
+    { Lookup[ params, "label", Missing[ "NotAvailable" ] ], KeyDrop[ params, "label" ] };
+
+takeToolCallLabel // endDefinition;
+
+
+toolHasLabelParameterQ // beginDefinition;
+toolHasLabelParameterQ[ tool: $$llmTool ] := toolHasLabelParameterQ @ toolData @ tool;
+toolHasLabelParameterQ[ KeyValuePattern[ "Parameters" -> params: { ___Rule } ] ] := KeyExistsQ[ Association @ params, "label" ];
+toolHasLabelParameterQ[ _ ] := False;
+toolHasLabelParameterQ // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*requestToolCallLabel*)
+requestToolCallLabel // beginDefinition;
+
+requestToolCallLabel[ resp: HoldPattern[ _LLMToolResponse ] ] :=
+    requestToolCallLabel @ resp[ "Request" ];
+
+requestToolCallLabel[ req: HoldPattern[ _LLMToolRequest ] ] :=
+    Replace[
+        req[ "ParameterValues" ],
+        {
+            params: _List | _Association :> Lookup[ params, "label", Missing[ "NotAvailable" ] ],
+            _ :> Missing[ "NotAvailable" ]
+        }
+    ];
+
+requestToolCallLabel[ _ ] := Missing[ "NotAvailable" ];
+
+requestToolCallLabel // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*partialToolCallLabel*)
+(* The label in the JSON arguments of a tool call that is only known as text: once its value is complete while they
+   stream, or once they are complete (e.g. while the tool is evaluated). While they stream, only the start is searched,
+   so the work for each refresh of the display doesn't grow with the length of the tool call (the label is the first
+   parameter, so models that keep the order of the schema write it first): *)
+partialToolCallLabel // beginDefinition;
+
+partialToolCallLabel[ arguments_String, "Writing" ] :=
+    partialToolCallLabel @ StringTake[ arguments, UpTo[ 2000 ] ];
+
+partialToolCallLabel[ arguments_String, "Complete" ] :=
+    partialToolCallLabel @ First[ StringSplit[ arguments, "ENDARGUMENTS", 2 ], arguments ];
+
+partialToolCallLabel[ arguments_String ] :=
+    First[
+        StringCases[
+            arguments,
+            "\"label\"" ~~ WhitespaceCharacter... ~~ ":" ~~ WhitespaceCharacter... ~~
+                json: ("\"" ~~ (("\\" ~~ _) | Except[ "\"" | "\\" ])... ~~ "\"") :>
+                    Replace[ Quiet @ Developer`ReadRawJSONString[ "[" <> json <> "]" ], { { s_String } :> s, _ :> Missing[ "NotAvailable" ] } ],
+            1
+        ],
+        Missing[ "NotAvailable" ]
+    ];
+
+partialToolCallLabel // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Section::Closed:: *)
+(*Displaying Labels*)
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*toolCallLabels*)
+(* The header texts of a tool call, as { while in progress, when finished }: the model's label, or the tool's default
+   labels. Tools without either show "Using <tool>" and "Used <tool>" instead. The state is "Writing" while the
+   arguments are still being written, or "Complete". A user tool's own "label" parameter is not a tool call label. *)
+toolCallLabels // beginDefinition;
+
+toolCallLabels[ tool_, label_ ] :=
+    toolCallLabels[ tool, label, "Complete" ];
+
+toolCallLabels[ tool_, label_, state_String ] :=
+    With[ { clean = If[ StringQ @ label && ! toolHasLabelParameterQ @ tool, cleanToolCallLabel @ label, "" ] },
+        If[ clean === "", defaultToolCallLabels[ tool, state ], { clean, clean } ]
+    ];
+
+toolCallLabels // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*cleanToolCallLabel*)
+(* A label is a short line of plain text. Anything after the first line is left out, as are Markdown code and bold
+   marks, and long labels are shortened, so that a model that doesn't follow the instructions can't fill the header: *)
+cleanToolCallLabel // beginDefinition;
+
+cleanToolCallLabel[ label_String ] :=
+    Module[ { line },
+        line = StringTrim @ First[ StringSplit[ label, "\n" ], "" ];
+        line = StringTrim[
+            StringReplace[ StringDelete[ line, "`" | "**" ], WhitespaceCharacter.. -> " " ],
+            ("." | WhitespaceCharacter)..
+        ];
+        If[ StringLength @ line > $maxToolCallLabelLength,
+            StringTrim @ StringTake[ line, $maxToolCallLabelLength - 1 ] <> "\[Ellipsis]",
+            line
+        ]
+    ];
+
+cleanToolCallLabel // endDefinition;
+
+$maxToolCallLabelLength = 80;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*defaultToolCallLabels*)
+(* The built-in tools have default labels, which are text resources, e.g. "FormattingToolLabelActiveWebSearcher"
+   ("Searching the web") and "FormattingToolLabelDoneWebSearcher" ("Searched the web"). Tools with long arguments also
+   have one for while these are written, e.g. "FormattingToolLabelWritingWolframLanguageEvaluator" ("Writing Wolfram
+   Language code"): *)
+$defaultToolCallLabelNames = {
+    "ActivateSkill",
+    "CloseNotebook",
+    "CreateNotebook",
+    "DocumentationLookup",
+    "DocumentationSearcher",
+    "EditInCell",
+    "FileReader",
+    "GetOutline",
+    "ListNotebooks",
+    "NotebookReader",
+    "OpenNotebook",
+    "ReadCells",
+    "SearchNotebook",
+    "WebFetcher",
+    "WebImageSearcher",
+    "WebSearcher",
+    "WolframAlpha",
+    "WolframLanguageEvaluator",
+    "WriteCells"
+};
+
+$writingToolCallLabelNames = { "CreateNotebook", "WolframLanguageEvaluator" };
+
+defaultToolCallLabels // beginDefinition;
+
+defaultToolCallLabels[ tool: $$llmTool | _Association, state_String ] :=
+    defaultToolCallLabels[ Lookup[ toolData @ tool, "Origin" ], toolName @ tool, state ];
+
+defaultToolCallLabels[ "BuiltIn", name_String, state_String ] /; MemberQ[ $defaultToolCallLabelNames, name ] := {
+    tr @ If[ state === "Writing" && MemberQ[ $writingToolCallLabelNames, name ],
+        "FormattingToolLabelWriting" <> name,
+        "FormattingToolLabelActive" <> name
+    ],
+    tr[ "FormattingToolLabelDone" <> name ]
+};
+
+defaultToolCallLabels[ ___ ] :=
+    Missing[ "NotAvailable" ];
+
+defaultToolCallLabels // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Section::Closed:: *)
+(*Package Footer*)
+addToMXInitialization[
+    Null
+];
+
+End[ ];
+EndPackage[ ];

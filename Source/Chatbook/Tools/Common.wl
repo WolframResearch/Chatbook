@@ -392,13 +392,19 @@ toDisplayToolName // endDefinition;
 (*formatToolCallExample*)
 formatToolCallExample // beginDefinition;
 
+(* The examples give a tool call label (see Tools/ToolCallLabels.wl), which is left out when labels are not used: *)
 formatToolCallExample[ name_String, params_Association ] :=
-    formatToolCallExample[ name, params, $ChatHandlerData[ "ChatNotebookSettings", "ToolMethod" ] ];
+    formatToolCallExample[
+        name,
+        If[ toolCallLabelsQ[ ] && labelledToolQ @ getToolByName @ name, params, KeyDrop[ params, "label" ] ],
+        $ChatHandlerData[ "ChatNotebookSettings", "ToolMethod" ]
+    ];
 
 formatToolCallExample[ name_String, params_Association, "Simple" ] := Enclose[
-    Module[ { command, values },
+    Module[ { command, label, values },
         command = ConfirmBy[ toolShortName @ name, StringQ, "Command" ];
-        values = ConfirmMatch[ Values @ params, { ___String }, "Values" ];
+        { label, values } = { Lookup[ params, "label" ], Values @ KeyDrop[ params, "label" ] };
+        values = ConfirmMatch[ If[ StringQ @ label, Prepend[ values, "label: " <> label ], values ], { ___String }, "Values" ];
         TemplateApply[ "/`1`\n`2`\n/exec", { command, StringRiffle[ values, "\n" ] } ]
     ],
     throwInternalFailure
@@ -407,7 +413,7 @@ formatToolCallExample[ name_String, params_Association, "Simple" ] := Enclose[
 (* Custom tools take plain text instead of JSON: *)
 formatToolCallExample[ name_String, params_Association, "Service" ] /;
     customToolsQ @ $ChatHandlerData[ "ChatNotebookSettings" ] && StringQ @ params @ customToolParameter @ name :=
-        TemplateApply[ "TOOLCALL: `1`\n`2`", { toMachineToolName @ name, params @ customToolParameter @ name } ];
+        TemplateApply[ "TOOLCALL: `1`\n`2`", { toMachineToolName @ name, customToolInput[ name, params ] } ];
 
 formatToolCallExample[ name_String, params_Association, "Service" ] :=
     TemplateApply[
@@ -945,6 +951,17 @@ $$argNameDelimiter = (":"|"="|"-") ~~ " "...;
 
 parseSimpleToolCallParameterStrings // beginDefinition;
 
+(* A tool call label (see Tools/ToolCallLabels.wl) is written on the first line as "label: ...", unless the tool has a
+   parameter of that name: *)
+parseSimpleToolCallParameterStrings[ paramNames: { ___String }, argString_String ] /;
+    ! MemberQ[ paramNames, "label" ] && StringStartsQ[ argString, WhitespaceCharacter... ~~ "label:" ] :=
+        With[ { lines = StringSplit[ StringDelete[ argString, StartOfString ~~ WhitespaceCharacter... ], "\n", 2 ] },
+            Prepend[
+                parseSimpleToolCallParameterStrings[ paramNames, If[ Length @ lines === 2, Last @ lines, "" ] ],
+                "label" -> StringTrim @ StringDelete[ First @ lines, StartOfString ~~ "label:" ]
+            ]
+        ];
+
 (* A tool without parameters, e.g. "/nb_list": *)
 parseSimpleToolCallParameterStrings[ { }, _String ] := <| |>;
 
@@ -1051,7 +1068,7 @@ makeToolPrompt // endDefinition;
 getToolPrePrompt // beginDefinition;
 getToolPrePrompt[ as_Association ] := getToolPrePrompt[ as, as[ "ToolMethod" ], as[ "ToolPrePrompt" ] ];
 getToolPrePrompt[ as_, "Service", $$unspecified ] := Nothing;
-getToolPrePrompt[ as_, "Simple", $$unspecified ] := $simpleToolPre;
+getToolPrePrompt[ as_, "Simple", $$unspecified ] := { $simpleToolPre, simpleToolLabelPrompt[ ] };
 getToolPrePrompt[ as_, method_, $$unspecified ] := $toolPre;
 getToolPrePrompt[ as_, method_, prompt: $$template ] := prompt;
 getToolPrePrompt[ as_, method_, None ] := Nothing;
@@ -1186,7 +1203,7 @@ $toolListing = {
         TemplateExpression @ Map[
             Association[
                 #[ "Data" ],
-                "Schema" -> ExportString[ #[ "JSONSchema" ], "JSON" ],
+                "Schema" -> ExportString[ labelledTool[ # ][ "JSONSchema" ], "JSON" ],
                 "DisplayName" -> getToolDisplayName @ #
             ] &,
             TemplateSlot[ "Tools" ]
@@ -1549,13 +1566,14 @@ toCustomTools // endDefinition;
 toCustomTool // beginDefinition;
 
 (* Creating an LLMTool takes a few milliseconds and this runs for every request, so the last result for each tool name
-   is kept (one entry for each name in $customToolParameters): *)
+   is kept (one entry for each name in $customToolParameters). Its description depends on whether tool call labels are
+   used: *)
 toCustomTool[ tool: $$llmToolH[ KeyValuePattern[ "Name" -> name_String ], ___ ] ] /;
     StringQ @ customToolParameter @ name :=
-        With[ { cached = Lookup[ $customToolCache, name ] },
-            If[ MatchQ[ cached, { _, _ } ] && First @ cached === tool,
+        With[ { key = { tool, toolCallLabelsQ[ ] }, cached = Lookup[ $customToolCache, name ] },
+            If[ MatchQ[ cached, { _, _ } ] && First @ cached === key,
                 Last @ cached,
-                Last[ $customToolCache[ name ] = { tool, makeCustomTool @ tool } ]
+                Last[ $customToolCache[ name ] = { key, makeCustomTool @ tool } ]
             ]
         ];
 
@@ -1590,7 +1608,13 @@ makeCustomTool // endDefinition;
 customToolDescription // beginDefinition;
 
 customToolDescription[ description_String, KeyValuePattern[ "Help" -> help_String ] ] :=
-    StringTrim @ description <> "\n\nThe input of this tool is plain text (not JSON): " <> help;
+    StringJoin[
+        StringTrim @ description,
+        "\n\nThe input of this tool is plain text (not JSON): ",
+        help,
+        (* The tool call label is the first line (see customToolInput): *)
+        If[ toolCallLabelsQ[ ], ", after a first line `label: ` followed by the label.", "" ]
+    ];
 
 customToolDescription[ description_, _ ] := description;
 
@@ -1608,7 +1632,13 @@ fromCustomToolRequest[ HoldPattern @ LLMToolRequest[
     With[ { param = customToolParameter @ name },
         (* The input usually ends with a newline, which would show up as an empty line in the formatted tool call: *)
         LLMToolRequest[
-            <| as, "ParameterValues" -> { param -> StringDelete[ input, WhitespaceCharacter.. ~~ EndOfString ] } |>,
+            <|
+                as,
+                "ParameterValues" -> customToolParameterValues[
+                    param,
+                    StringDelete[ input, WhitespaceCharacter.. ~~ EndOfString ]
+                ]
+            |>,
             opts
         ] /; StringQ @ param
     ];
@@ -1677,6 +1707,9 @@ toCustomToolCallData[ as: KeyValuePattern[ "Name" -> name_String ] ] :=
         {
             { param_String -> input_String } /; customToolParameter @ name === param :>
                 <| as, "ParameterValues" -> input |>,
+            params: { OrderlessPatternSequence[ "label" -> _String, param_String -> _String ] } /;
+                customToolParameter @ name === param :>
+                    <| as, "ParameterValues" -> customToolInput[ name, Association @ params ] |>,
             _ :> as
         }
     ];
@@ -1684,6 +1717,35 @@ toCustomToolCallData[ as: KeyValuePattern[ "Name" -> name_String ] ] :=
 toCustomToolCallData[ as_Association ] := as;
 
 toCustomToolCallData // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*customToolInput*)
+(* The text input of a custom tool: the value of its parameter, after the tool call label (see Tools/ToolCallLabels.wl)
+   on a first line "label: ...". customToolParameterValues reads it back. *)
+customToolInput // beginDefinition;
+
+customToolInput[ name_String, params_Association ] :=
+    With[ { input = params @ customToolParameter @ name, label = Lookup[ params, "label" ] },
+        If[ StringQ @ label && StringFreeQ[ label, "\n" ], "label: " <> label <> "\n" <> input, input ]
+    ];
+
+customToolInput // endDefinition;
+
+
+customToolParameterValues // beginDefinition;
+
+customToolParameterValues[ param_String, input_String ] /; StringStartsQ[ input, "label:" ] :=
+    With[ { lines = StringSplit[ input, "\n", 2 ] },
+        {
+            "label" -> StringTrim @ StringDelete[ First @ lines, StartOfString ~~ "label:" ],
+            param   -> If[ Length @ lines === 2, Last @ lines, "" ]
+        }
+    ];
+
+customToolParameterValues[ param_String, input_String ] := { param -> input };
+
+customToolParameterValues // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
