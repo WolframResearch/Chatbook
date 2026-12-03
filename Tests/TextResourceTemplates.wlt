@@ -155,4 +155,18 @@ VerificationTest[
     TestID   -> "Translations-Have-Same-Slots"
 ]
 
+(* ::**************************************************************************************************************:: *)
+(* ::Section::Closed:: *)
+(*pacletDataRebuild*)
+
+(* chatbookString rebuilds the paclet data when a string is missing, which happens in tests on 15.0 (for strings added
+   since the installed Chatbook). The test kernel has this paclet loaded with PacletDirectoryLoad, where a rebuild would
+   remove the installed Chatbook's startup data, so it must be skipped. The Block keeps a broken check from rebuilding: *)
+VerificationTest[
+    Block[ { PacletDataRebuild = Null & }, Wolfram`Chatbook`Common`Private`pacletDataRebuild[ ] ],
+    False,
+    SameTest -> MatchQ,
+    TestID   -> "PacletDataRebuild-Skipped-With-Loaded-Directory-GH#2025"
+]
+
 (* :!CodeAnalysis::EndBlock:: *)
