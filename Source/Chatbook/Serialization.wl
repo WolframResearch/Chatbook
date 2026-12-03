@@ -122,8 +122,8 @@ $cellCharacterEncoding = "Unicode";
 $maxOutputCellStringLength        = Automatic;
 $defaultMaxOutputCellStringLength = 500;
 
-(* The TotalWidth of InputForm strings, which is the output cell limit in output cells, for expressions larger than
-   $minTotalWidthByteCount (see inputFormString) *)
+(* The TotalWidth of InputForm strings, which is the output cell limit in output cells, for a Tabular or a TabView
+   larger than $minTotalWidthByteCount and other expressions larger than $maxInputFormByteCount (see inputFormString) *)
 $inputFormTotalWidth    = Infinity;
 $minTotalWidthByteCount = 2^15;
 
@@ -3660,13 +3660,19 @@ inputFormString[ expr: h_[ args___ ], opts: OptionsPattern[ ] ] /;
             "[\[LeftSkeleton]", ToString @ Length @ HoldComplete @ args, "\[RightSkeleton]]"
         ];
 
-(* Output cells are cut to $maxOutputCellStringLength anyway, so in them the string of a large expression is built no
-   longer than that: TotalWidth puts <<n>> in place of the parts that don't fit (#2042). It drops middle parts at every
-   level (e.g. the dimensions of a SparseArray), so smaller expressions, whose whole string is cheap, keep the start and
-   the end of it. A width too small for the head of the expression gives "-toobig-" or "" (Format::toobig), and then
-   the whole string is built: *)
+(* Output cells are cut to $maxOutputCellStringLength anyway, so in them the string of a Tabular or a TabView larger
+   than $minTotalWidthByteCount, or of any other expression larger than $maxInputFormByteCount (one that the definition
+   above doesn't shorten because it is atomic, e.g. a NumericArray), is built no longer than that: TotalWidth puts <<n>>
+   in place of the parts that don't fit (#2042). At any width shorter than the whole string, TotalWidth drops short
+   middle parts at every level (e.g. the dimensions of a SparseArray, the MessageParameters of a Failure, the keys of a
+   Dataset after the first), so other expressions keep the start and the end of the whole string. A width too small
+   for the head of the expression gives "-toobig-" or "" (Format::toobig), and then the whole string is built: *)
 inputFormString[ expr_, opts: OptionsPattern[ ] ] /;
-    $inputFormTotalWidth < Infinity && ByteCount @ Unevaluated @ expr > $minTotalWidthByteCount :=
+    $inputFormTotalWidth < Infinity && ByteCount @ Unevaluated @ expr > If[
+        MatchQ[ Unevaluated @ expr, _Tabular | _TabView ],
+        $minTotalWidthByteCount,
+        $maxInputFormByteCount
+    ] :=
     Replace[
         Quiet[
             Check[
@@ -3732,7 +3738,9 @@ serializeThemeColor // endDefinition;
 (*makeExpressionString*)
 makeExpressionString // beginDefinition;
 
-(* Keyed by a hash, so that the caches don't keep the boxes, together with the settings that inputFormString uses: *)
+(* Keyed by a hash, so that the caches don't keep the boxes, together with the settings that inputFormString uses. The
+   width only changes the strings of large boxes, but it is in every key: checking the size of each box would cost
+   about a microsecond per box on every request, while a box seen at a new width is only built again once: *)
 makeExpressionString[ box_ ] :=
     With[ { key = Hash @ { box, $cellPageWidth, $cellCharacterEncoding, $inputFormTotalWidth } },
         Lookup[
