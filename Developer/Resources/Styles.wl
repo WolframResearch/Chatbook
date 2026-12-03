@@ -1649,36 +1649,66 @@ toolCallIconPane[ name_ ] := PaneBox[
 $toolCallIconPane = toolCallIconPane @ FEPrivate`StringJoin[ "ToolIconCall", #1 ];
 
 
-(* Fills the tool name into a "Used `1`" style template, like trTemplate. It's evaluated by the "System" kernel, and has
-   no slots (#), since it's part of a template's display function: *)
+(* Shows the tool call's label, or fills the tool name into a "Used `1`" style template, like trTemplate. The label is
+   the cell's { TaggingRules, "Label" }: its forms { in progress, finished } (see toolCallLabels in
+   Tools/ToolCallLabels.wl), and `index` is the one to show, or None for the template. Cells from earlier versions don't
+   have a label. A default label is a text resource (a Dynamic FrontEndResource), which is looked up here, so that one
+   the front end doesn't have (e.g. an older Chatbook opening a newer notebook) shows the template instead of $Failed.
+   It's evaluated by the "System" kernel, and has no slots (#), since it's part of a template's display function: *)
 $toolCallLabelFunction = Function[
-    { Typeset`name, Typeset`template },
+    { Typeset`name, Typeset`template, Typeset`index, Typeset`label },
     Style[
-        If[ StringQ @ Typeset`template,
-            Row @ MapIndexed[
-                Function[ { Typeset`s, Typeset`i }, If[ EvenQ @ First @ Typeset`i, Typeset`name, Typeset`s ] ],
-                StringSplit[ Typeset`template, "`", All ]
-            ],
-            Typeset`name
+        With[
+            {
+                Typeset`text = If[ IntegerQ @ Typeset`index && MatchQ[ Typeset`label, { _, _ } ],
+                    Replace[
+                        Typeset`label[[ Typeset`index ]],
+                        Dynamic[ FEPrivate`FrontEndResource[ Typeset`resource___ ], ___ ] :> FrontEndResource[ Typeset`resource ]
+                    ],
+                    None
+                ]
+            },
+            Which[
+                StringQ @ Typeset`text,
+                    Style[ Typeset`text, FontWeight -> "Plain" ],
+                StringQ @ Typeset`template,
+                    Row @ MapIndexed[
+                        Function[ { Typeset`s, Typeset`i }, If[ EvenQ @ First @ Typeset`i, Typeset`name, Typeset`s ] ],
+                        StringSplit[ Typeset`template, "`", All ]
+                    ],
+                True,
+                    Typeset`name
+            ]
         ],
         ShowStringCharacters -> False
     ]
 ];
 
 
-(* The display name (#2) is a plain string, which is filled into the label in the "System" kernel. `resource` is held, so
-   it can depend on the template arguments (e.g. the state #5): *)
-toolCallLabel // Attributes = { HoldFirst };
-toolCallLabel[ resource_ ] := With[ { f = $toolCallLabelFunction },
+(* The display name (#2) is a plain string, which is filled into the label in the "System" kernel. `resource` and
+   `index` are held, so they can depend on the template arguments (e.g. the state #5): *)
+toolCallLabel // Attributes = { HoldAll };
+toolCallLabel[ resource_, index_ ] := With[ { f = $toolCallLabelFunction },
     DynamicBox[
-        ToBoxes[ f[ Style[ #2, FontWeight -> "Plain" ], FrontEndResource[ "ChatbookStrings", resource ] ], StandardForm ],
+        ToBoxes[
+            f[
+                Style[ #2, FontWeight -> "Plain" ],
+                FrontEndResource[ "ChatbookStrings", resource ],
+                index,
+                CurrentValue[ EvaluationCell[ ], { TaggingRules, "Label" } ]
+            ],
+            StandardForm
+        ],
         Evaluator      -> "System",
         TrackedSymbols :> { }
     ]
 ];
 
 
-$toolCallFinishedLabel = toolCallLabel @ If[ #5 === "Cancelled", "FormattingToolCancelledTemplate", "FormattingToolUsedTemplate" ];
+$toolCallFinishedLabel = toolCallLabel[
+    If[ #5 === "Cancelled", "FormattingToolCancelledTemplate", "FormattingToolUsedTemplate" ],
+    If[ #5 === "Cancelled", None, 2 ]
+];
 
 
 (* The items of a row (e.g. chevron, icon and label) in `fontColor`: *)
@@ -1959,7 +1989,7 @@ Cell[
 
 (* A pending tool call has the same views as a finished one, with a progress indicator in the header when it's closed,
    and in place of the output when it's open. The finished tool call keeps the open state. *)
-With[ { label = toolCallLabel[ "FormattingToolUsingTemplate" ] },
+With[ { label = toolCallLabel[ "FormattingToolUsingTemplate", 1 ] },
     Cell[
         StyleData[ "ChatToolCallPending" ],
         TemplateBoxOptions -> {

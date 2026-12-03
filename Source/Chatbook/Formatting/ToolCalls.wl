@@ -72,7 +72,7 @@ parsePartialToolCallString // beginDefinition;
 (* TODO: define a `parsePartialSimpleToolCallString` that can also be used in `simpleToolRequestParser` *)
 
 parsePartialToolCallString[ string_String ] /; $simpleToolMethod := Enclose[
-    Catch @ Module[ { command, argString, tool, name, paramNames, params, result },
+    Catch @ Module[ { command, argString, tool, name, paramNames, params, label, result },
         command = First @ ConfirmMatch[
             StringCases[
                 string,
@@ -125,6 +125,8 @@ parsePartialToolCallString[ string_String ] /; $simpleToolMethod := Enclose[
             params = <| |>
         ];
 
+        { label, params } = takeToolCallLabel[ tool, params ];
+
         result = First[ StringCases[ string, "RESULT\n" ~~ r___ ~~ "\nENDRESULT" :> r ], "" ];
 
         (* A pending tool call shows its input as the finished one will (see parseFullToolCallString), which also
@@ -135,6 +137,7 @@ parsePartialToolCallString[ string_String ] /; $simpleToolMethod := Enclose[
             "Icon"               -> getToolIcon @ tool,
             "CallIcon"           -> getToolCallIcon @ tool,
             "FormattingFunction" -> If[ TrueQ @ $pendingToolCall, getToolFormattingFunction @ tool, Missing[ ] ],
+            "Label"              -> toolCallLabels[ tool, label, toolCallArgumentsState[ string, "/exec" ] ],
             "ToolCall"           -> StringTrim @ string,
             "Parameters"         -> params,
             "Result"             -> result
@@ -144,7 +147,7 @@ parsePartialToolCallString[ string_String ] /; $simpleToolMethod := Enclose[
 ];
 
 parsePartialToolCallString[ string_String ] /; StringMatchQ[ string, "TOOLCALL:"~~__~~"{"~~___ ] :=
-    Module[ { noPrefix, noSuffix, name, tool, displayName, icon, callIcon, query, result },
+    Module[ { noPrefix, noSuffix, name, tool, displayName, icon, callIcon, query, result, state },
 
         noPrefix    = StringDelete[ string, StartOfString~~"TOOLCALL:" ];
         noSuffix    = StringTrim @ StringDelete[ noPrefix, "ENDRESULT"~~___~~EndOfString ];
@@ -158,20 +161,46 @@ parsePartialToolCallString[ string_String ] /; StringMatchQ[ string, "TOOLCALL:"
         If[ query === "" && TrueQ @ $pendingToolCall, query = StringDelete[ noPrefix, "\n"... ~~ EndOfString ] ];
         result      = First[ StringCases[ string, "RESULT\n" ~~ r___ ~~ "\nENDRESULT" :> r ], "" ];
 
-        <|
-            "Name"        -> name,
-            "DisplayName" -> displayName,
-            "Icon"        -> icon,
-            "CallIcon"    -> callIcon,
-            "ToolCall"    -> StringTrim @ string,
-            "Parameters"  -> StringTrim @ query,
-            "Result"      -> StringTrim @ result
-        |>
+        state       = toolCallArgumentsState[ string, "ENDARGUMENTS" ];
+
+        addToolCallLabel[
+            <|
+                "Name"        -> name,
+                "DisplayName" -> displayName,
+                "Icon"        -> icon,
+                "CallIcon"    -> callIcon,
+                "ToolCall"    -> StringTrim @ string,
+                "Parameters"  -> StringTrim @ query,
+                "Result"      -> StringTrim @ result
+            |>,
+            toolCallLabels[ tool, partialToolCallLabel[ noPrefix, state ], state ]
+        ]
     ];
 
 parsePartialToolCallString[ string_String ] := <| "ToolCall" -> StringTrim @ string |>;
 
 parsePartialToolCallString // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsubsection::Closed:: *)
+(*addToolCallLabel*)
+(* Tools without labels (see toolCallLabels) show "Using <tool>" and "Used <tool>": *)
+addToolCallLabel // beginDefinition;
+addToolCallLabel[ as_Association, labels: { _, _ } ] := Append[ as, "Label" -> labels ];
+addToolCallLabel[ as_Association, _Missing ] := as;
+addToolCallLabel // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsubsection::Closed:: *)
+(*toolCallArgumentsState*)
+(* Whether the arguments of a partial tool call are still being written. They are complete once the tool is evaluated
+   ($pendingToolCall), since the stop token that ends them (e.g. "/exec") is not part of the text: *)
+toolCallArgumentsState // beginDefinition;
+
+toolCallArgumentsState[ string_String, end_String ] :=
+    If[ TrueQ @ $pendingToolCall || StringContainsQ[ string, end ], "Complete", "Writing" ];
+
+toolCallArgumentsState // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
@@ -188,12 +217,15 @@ parseFullToolCallString[ id_, failed_Failure, string_String ] :=
     failed;
 
 parseFullToolCallString[ id_String, resp: HoldPattern[ _LLMToolResponse ], string_String ] :=
-    parseFullToolCallString[
-        id,
-        resp[ "Tool" ],
-        resp[ "InterpretedParameterValues" ],
-        resp[ "Output" ],
-        string
+    Replace[
+        parseFullToolCallString[
+            id,
+            resp[ "Tool" ],
+            resp[ "InterpretedParameterValues" ],
+            resp[ "Output" ],
+            string
+        ],
+        as_Association :> addToolCallLabel[ as, toolCallLabels[ resp[ "Tool" ], requestToolCallLabel @ resp ] ]
     ];
 
 (* The tool couldn't be called (see toolResponseString): *)
@@ -374,7 +406,8 @@ streamingToolCallView // endDefinition;
 
 
 (* The opener row has three copies of the label (default, hover and pressed), so making its boxes costs more than the
-   rest of the view. The label doesn't change while the arguments stream, so the boxes are cached: *)
+   rest of the view. The label rarely changes while the arguments stream (e.g. once the model's tool call label is
+   complete, see toolCallLabels), so the boxes are cached: *)
 streamingOpenerRow // beginDefinition;
 
 streamingOpenerRow[ label_, direction_, Hold[ open_Symbol ] ] :=
@@ -570,24 +603,40 @@ makeToolCallBoxLabel0[ as: KeyValuePattern[ "Result" -> "" ], string_String, ico
     trTemplate[ "FormattingToolCancelledTemplate", Style[ string, FontWeight -> "Plain" ] ]
 };
 
-makeToolCallBoxLabel0[ KeyValuePattern[ "Result" -> "" ], string_String, icon_ ] /; TrueQ @ $pendingToolCall := {
+makeToolCallBoxLabel0[ as: KeyValuePattern[ "Result" -> "" ], string_String, icon_ ] /; TrueQ @ $pendingToolCall := {
     toolCallIconPane @ icon,
-    trTemplate[ "FormattingToolUsingTemplate", Style[ string, FontWeight -> "Plain" ] ],
+    toolCallHeaderText[ as, string, "FormattingToolUsingTemplate" ],
     activeToolProgressIndicator[ ]
 };
 
-makeToolCallBoxLabel0[ KeyValuePattern[ "Result" -> "" ], string_String, icon_ ] /; TrueQ @ $dynamicText := {
+makeToolCallBoxLabel0[ as: KeyValuePattern[ "Result" -> "" ], string_String, icon_ ] /; TrueQ @ $dynamicText := {
     toolCallIconPane @ icon,
-    Style[ trTemplate[ "FormattingToolUsingTemplate", Style[ string, FontWeight -> "Plain" ] ], FontColor -> $fakeOpenerColor ],
+    Style[ toolCallHeaderText[ as, string, "FormattingToolUsingTemplate" ], FontColor -> $fakeOpenerColor ],
     activeToolProgressIndicator[ ]
 };
 
 makeToolCallBoxLabel0[ as_, string_String, icon_ ] := {
     toolCallIconPane @ icon,
-    trTemplate[ "FormattingToolUsedTemplate", Style[ string, FontWeight -> "Plain" ] ]
+    toolCallHeaderText[ as, string, "FormattingToolUsedTemplate" ]
 };
 
 makeToolCallBoxLabel0 // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsubsection::Closed:: *)
+(*toolCallHeaderText*)
+(* The tool call's label (see toolCallLabels), in the form for its state, or the "Using `1`" or "Used `1`" template with
+   the tool name. The "ChatToolCall" templates show the label from the cell's tagging rules the same way (see
+   toolCallLabel in Styles.wl). *)
+toolCallHeaderText // beginDefinition;
+
+toolCallHeaderText[ KeyValuePattern[ "Label" -> { active_, done_ } ], _, template_String ] :=
+    Style[ If[ template === "FormattingToolUsedTemplate", done, active ], FontWeight -> "Plain" ];
+
+toolCallHeaderText[ _, string_String, template_String ] :=
+    trTemplate[ template, Style[ string, FontWeight -> "Plain" ] ];
+
+toolCallHeaderText // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsubsection::Closed:: *)

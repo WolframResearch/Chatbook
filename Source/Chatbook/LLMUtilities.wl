@@ -26,7 +26,13 @@ $backgroundHandlers = False;
 
 $defaultConfigSettings = <|
     "LLMEvaluator"        -> $defaultConfigPersona,
-    "ExcludedBasePrompts" -> { "Notebooks", "NotebooksPreamble", "CodeFolding", "WolframLanguageEvaluatorToolCode" },
+    "ExcludedBasePrompts" -> {
+        "Notebooks",
+        "NotebooksPreamble",
+        "CodeFolding",
+        "ToolCallLabels",
+        "WolframLanguageEvaluatorToolCode"
+    },
     "ToolPrePrompt"       -> "",
     "ToolListingPrompt"   -> "",
     "ToolPostPrompt"      -> ""
@@ -520,11 +526,13 @@ toolRequestToString // beginDefinition;
 toolRequestToString[ req_ ] /; $receivedToolCall := "";
 
 toolRequestToString[ req: HoldPattern[ _LLMToolRequest ] ] /; $simpleToolMethod := Enclose[
-    Module[ { name, tool, command, declared, params, argString },
+    Module[ { name, tool, command, declared, label, params, argString },
         name = ConfirmBy[ req[ "Name" ], StringQ, "Name" ];
         tool = ConfirmMatch[ getToolByName @ name, _LLMTool, "Tool" ];
         command = ConfirmBy[ toolShortName @ tool, StringQ, "Command" ];
         declared = Keys @ ConfirmMatch[ tool[ "Parameters" ], KeyValuePattern @ { }, "Parameters" ];
+        (* The tool call label, which the tool doesn't declare, is written first (see parseSimpleToolCallParameterStrings): *)
+        label = First @ takeToolCallLabel[ tool, Association @ req[ "ParameterValues" ] ];
         (* A parameter that the tool does not have is left out: simpleToolRequestParser only knows the tool's own
            names, so it would read "name: value" as more text of the value before it. A blank value is left out too
            (the parser gives "" to a parameter without a value): a last line "name:" with nothing after it would make
@@ -537,6 +545,7 @@ toolRequestToString[ req: HoldPattern[ _LLMToolRequest ] ] /; $simpleToolMethod 
             _String? (StringMatchQ[ WhitespaceCharacter... ])
         ];
         argString = ConfirmBy[ simpleParameterString[ params, Length @ declared ], StringQ, "ArgumentString" ];
+        If[ StringQ @ label && StringFreeQ[ label, "\n" ], argString = "label: " <> label <> "\n" <> argString ];
         $receivedToolCall = True;
         StringJoin[ "\n/", command, "\n", argString ]
     ],

@@ -117,7 +117,7 @@ PacletInfo.wl defines three kernel extensions loaded in order:
 - **ChatModes/** — Chat mode extensions (Evaluate, UI, Context, NotebookAssistance, ContentSuggestions)
 - **Formatting/** — LLM response formatting for notebook display (`Formatting.wl` loads the other files, which share its ``Wolfram`Chatbook`Formatting`Private` `` context)
 - **PromptGenerators/** — Prompt augmentation (RelatedDocumentation, WolframAlpha queries, VectorDatabases, NotebookChunking)
-- **Tools/** — LLM tool definitions (WolframLanguageEvaluator, WebSearcher, WebFetcher, DocumentationSearcher, WolframAlpha, NotebookReader, etc.); the AI Assistant's notebook editing tools are implemented in `Tools/NotebookTools.wl` and registered in `Tools/DefaultToolDefinitions/NotebookTools.wl` (see [notebook-tools.md](docs/notebook-tools.md))
+- **Tools/** — LLM tool definitions (WolframLanguageEvaluator, WebSearcher, WebFetcher, DocumentationSearcher, WolframAlpha, NotebookReader, etc.); the AI Assistant's notebook editing tools are implemented in `Tools/NotebookTools.wl` and registered in `Tools/DefaultToolDefinitions/NotebookTools.wl` (see [notebook-tools.md](docs/notebook-tools.md)); `Tools/ToolCallLabels.wl` has the labels that the model gives tool calls, shown in their headers (see [tools.md](docs/settings/setting-groups/tools.md#tool-call-labels))
 
 ### Error Handling Pattern
 

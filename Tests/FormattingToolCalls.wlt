@@ -76,34 +76,42 @@ VerificationTest[
          from the "Open" tagging rule) or of a cloud opener, "Static" for the placeholder that only looks like a closed
          opener (streaming output), or "Loading" for the plain "Using tool..." label that's shown when the tool call
          can't be parsed
-       - "Label": the "Used"/"Using"/"Cancelled" template resource, without its "Template" suffix
-       - "Name": the displayed tool name
+       - "Label": the "Used"/"Using"/"Cancelled" template resource, without its "Template" suffix, or the tool call
+         label that is shown instead: the text resource of a default label (e.g. "FormattingToolLabelDoneWebFetcher")
+         or the label that the model wrote
+       - "Name": the displayed tool name (None when a label is shown)
        - "Icon": the tool icon resource
        - "Progress": whether the active tool progress indicator is shown *)
-    tcLabel[ cell: Cell[ BoxData[ boxes_ ], ___ ] ] := tcLabel[ boxes, tcOpenTag @ cell ];
-    tcLabel[ boxes_ ] := tcLabel[ boxes, False ];
+    tcLabel[ cell: Cell[ BoxData[ boxes_ ], ___ ] ] := tcLabel[ boxes, tcOpenTag @ cell, tcLabelTag @ cell ];
+    tcLabel[ boxes_ ] := tcLabel[ boxes, False, None ];
 
-    tcLabel[ TemplateBox[ { icon_String, name_String, ___, state: "Finished"|"Cancelled" }, "ChatToolCall", ___ ], open_ ] := <|
+    (* The templates show the label from the cell's tagging rules (its finished form, or its form in progress), except
+       for a cancelled tool call: *)
+    tcLabel[ TemplateBox[ { icon_String, name_String, ___, state: "Finished"|"Cancelled" }, "ChatToolCall", ___ ], open_, label_ ] := <|
         "State"    -> open,
-        "Label"    -> If[ state === "Cancelled", "FormattingToolCancelled", "FormattingToolUsed" ],
-        "Name"     -> name,
+        "Label"    -> Which[
+            state === "Cancelled"  , "FormattingToolCancelled",
+            MatchQ[ label, { _, _ } ], tcLabelText @ Last @ label,
+            True                   , "FormattingToolUsed"
+        ],
+        "Name"     -> If[ state === "Finished" && MatchQ[ label, { _, _ } ], None, name ],
         "Icon"     -> "ToolIconCall" <> icon,
         "Progress" -> False
     |>;
 
-    tcLabel[ TemplateBox[ { icon_String, name_String, _ }, "ChatToolCallPending", ___ ], _ ] := <|
+    tcLabel[ TemplateBox[ { icon_String, name_String, _ }, "ChatToolCallPending", ___ ], _, label_ ] := <|
         "State"    -> "Pending",
-        "Label"    -> "FormattingToolUsing",
-        "Name"     -> name,
+        "Label"    -> If[ MatchQ[ label, { _, _ } ], tcLabelText @ First @ label, "FormattingToolUsing" ],
+        "Name"     -> If[ MatchQ[ label, { _, _ } ], None, name ],
         "Icon"     -> "ToolIconCall" <> icon,
         "Progress" -> True
     |>;
 
-    tcLabel[ boxes_, _ ] := Module[ { row },
+    tcLabel[ boxes_, _, _ ] := Module[ { row },
         row = FirstCase[ boxes, GridBox[ { { _GraphicsBox, rest___ } }, ___ ] :> { rest }, { }, Infinity ];
         <|
             "State"    -> tcOpenerState @ boxes,
-            "Label"    -> FirstCase[ row, HoldPattern @ FrontEndResource[ "ChatbookStrings", s_String ] :> StringDelete[ s, "Template" ~~ EndOfString ], None, Infinity ],
+            "Label"    -> tcRowLabel @ row,
             "Name"     -> FirstCase[ row, Style[ s_String, FontWeight -> "Plain" ] :> s, None, Infinity ],
             "Icon"     -> FirstCase[ row, FEPrivate`FrontEndResource[ "ChatbookExpressions", s_String ][ _ ] :> s, None, Infinity ],
             "Progress" -> ! FreeQ[ row, TagBox[ _, "ChatbookActiveToolProgress" ] ]
@@ -113,6 +121,33 @@ VerificationTest[
     (* The template's open state is the "Open" tagging rule of the cell: *)
     tcOpenTag[ Cell[ ___, TaggingRules -> tags_, ___ ] ] := TrueQ @ Lookup[ tags, "Open", False ];
     tcOpenTag[ _ ] := False;
+
+    (* The label's forms { in progress, finished } are the "Label" tagging rule of the cell: *)
+    tcLabelTag[ Cell[ ___, TaggingRules -> tags_, ___ ] ] := Lookup[ tags, "Label", None ];
+    tcLabelTag[ _ ] := None;
+
+    tcLabelText[ Dynamic[ FEPrivate`FrontEndResource[ "ChatbookStrings", s_String ], ___ ] ] := s;
+    tcLabelText[ s_String ] := s;
+
+    (* A header drawn in the kernel has a "Used `1`" style template, or a label (a text resource, or a string): *)
+    tcRowLabel[ row_ ] := FirstCase[
+        row,
+        HoldPattern @ FrontEndResource[ "ChatbookStrings", s_String ] :> StringDelete[ s, "Template" ~~ EndOfString ],
+        FirstCase[
+            row,
+            DynamicBox[ ToBoxes[ FEPrivate`FrontEndResource[ "ChatbookStrings", s_String ], _ ], ___ ] :> s,
+            FirstCase[ row, StyleBox[ s_String, FontWeight -> "Plain", ___ ] :> ToExpression @ s, None, Infinity ],
+            Infinity
+        ],
+        Infinity
+    ];
+
+    (* The "Label" tagging rules of the default labels of these tools: *)
+    tcDefaultLabels[ name_String ] := tcDefaultLabels[ name, "FormattingToolLabelActive" <> name ];
+    tcDefaultLabels[ name_String, active_String ] := With[ { done = "FormattingToolLabelDone" <> name }, {
+        Dynamic[ FEPrivate`FrontEndResource[ "ChatbookStrings", active ] ],
+        Dynamic[ FEPrivate`FrontEndResource[ "ChatbookStrings", done ] ]
+    } ];
 
     (* The opener's DynamicModule variable holds its open state (its name is incidental): *)
     tcOpenerState[ DynamicModuleBox[ { Verbatim[ Set ][ _, state: True|False ] }, ___ ] ] := state;
@@ -275,6 +310,7 @@ VerificationTest[
     KeySort @ <|
         "Name"        -> "web_fetcher",
         "DisplayName" -> "Web Fetcher",
+        "Label"       -> tcDefaultLabels[ "WebFetcher" ],
         "ToolCall"    -> tcWebFetcher[ "tc0002" ],
         "Parameters"  -> $tcWebFetcherQuery
     |>,
@@ -282,13 +318,14 @@ VerificationTest[
     TestID   -> "ToolCalls-Full-TaggingRules"
 ]
 
-(* A finished tool call is a closed opener labeled "Used <display name>" with the tool's icon: *)
+(* A finished tool call is a closed opener with the tool's icon, labeled with the tool's default label (from the
+   tagging rules, see ToolCalls-Full-TaggingRules): *)
 VerificationTest[
     tcLabel @ First @ tcCells[ "Before\n\n" <> tcWebFetcher[ "tc0003" ] <> "\n\nAfter" ],
     <|
         "State"    -> False,
-        "Label"    -> "FormattingToolUsed",
-        "Name"     -> "Web Fetcher",
+        "Label"    -> "FormattingToolLabelDoneWebFetcher",
+        "Name"     -> None,
         "Icon"     -> "ToolIconCallWebFetcher",
         "Progress" -> False
     |>,
@@ -340,14 +377,15 @@ VerificationTest[
         { "Before\n", "InlineToolCall", "\nAfter" },
         <|
             "State"    -> "Static",
-            "Label"    -> "FormattingToolUsed",
-            "Name"     -> "Web Fetcher",
+            "Label"    -> "FormattingToolLabelDoneWebFetcher",
+            "Name"     -> None,
             "Icon"     -> "ToolIconCallWebFetcher",
             "Progress" -> False
         |>,
         KeySort @ <|
             "Name"        -> "web_fetcher",
             "DisplayName" -> "Web Fetcher",
+            "Label"       -> tcDefaultLabels[ "WebFetcher" ],
             "ToolCall"    -> tcWebFetcher[ "tc0008" ],
             "Parameters"  -> $tcWebFetcherQuery
         |>,
@@ -380,7 +418,7 @@ VerificationTest[
             tcLabel[ First @ tcCells[ tool <> "\nAfter" ] ][ "Label" ]
         }
     ],
-    { { "InlineToolCall", "\nAfter" }, True, "FormattingToolUsed" },
+    { { "InlineToolCall", "\nAfter" }, True, "FormattingToolLabelDoneWebFetcher" },
     SameTest -> MatchQ,
     TestID   -> "ToolCalls-EndResult-Without-ID"
 ]
@@ -500,6 +538,7 @@ VerificationTest[
         KeySort @ <|
             "Name"        -> "web_fetcher",
             "DisplayName" -> "Web Fetcher",
+            "Label"       -> tcDefaultLabels[ "WebFetcher" ],
             "ToolCall"    -> "TOOLCALL: web_fetcher\n{\"url\":\"https://example.com\"}\nENDARGUMENTS\nENDTOOLCALL",
             "Parameters"  -> ""
         |>
@@ -517,14 +556,15 @@ VerificationTest[
         { "Before\n", "InlineToolCall" },
         <|
             "State"    -> "Static",
-            "Label"    -> "FormattingToolUsing",
-            "Name"     -> "Web Fetcher",
+            "Label"    -> "FormattingToolLabelActiveWebFetcher",
+            "Name"     -> None,
             "Icon"     -> "ToolIconCallWebFetcher",
             "Progress" -> True
         |>,
         KeySort @ <|
             "Name"        -> "web_fetcher",
             "DisplayName" -> "Web Fetcher",
+            "Label"       -> tcDefaultLabels[ "WebFetcher" ],
             "ToolCall"    -> "TOOLCALL: web_fetcher\n{\"url\":\"https://examp",
             "Parameters"  -> ""
         |>
@@ -533,12 +573,13 @@ VerificationTest[
     TestID   -> "ToolCalls-Unterminated-Streaming"
 ]
 
-(* A result that is still streaming in (no ENDRESULT yet) still shows "Using", but "Parameters" is known: *)
+(* A result that is still streaming in (no ENDRESULT yet) still shows the label in progress, but "Parameters" is
+   known: *)
 VerificationTest[
     With[ { md = "TOOLCALL: web_fetcher\n{\"url\":\"https://example.com\"}\nENDARGUMENTS\nENDTOOLCALL\nRESULT\npartial result" },
         { tcLabel[ First @ tcCells[ md, "Streaming" ] ][[ { "Label", "Progress" } ]], tcTags[ md <> "s", "Streaming" ][ "Parameters" ] }
     ],
-    { <| "Label" -> "FormattingToolUsing", "Progress" -> True |>, $tcWebFetcherQuery },
+    { <| "Label" -> "FormattingToolLabelActiveWebFetcher", "Progress" -> True |>, $tcWebFetcherQuery },
     SameTest -> MatchQ,
     TestID   -> "ToolCalls-Unterminated-Streaming-Result"
 ]
@@ -589,7 +630,10 @@ VerificationTest[
             "TOOLCALL: web_fetcher\n{\"url\":\"https://example.com\"}\nENDARGUMENTS\nENDTOOLCALL\nRESULT\n\nENDRESULT(tc0576)"
         }
     ],
-    ConstantArray[ <| "Label" -> "FormattingToolUsed", "Progress" -> False |>, 2 ],
+    {
+        <| "Label" -> "FormattingToolUsed", "Progress" -> False |>,
+        <| "Label" -> "FormattingToolLabelDoneWebFetcher", "Progress" -> False |>
+    },
     SameTest -> MatchQ,
     TestID   -> "ToolCalls-Empty-Result-Not-Cancelled-GH#575"
 ]
@@ -713,6 +757,7 @@ VerificationTest[
         KeySort @ <|
             "Name"        -> "web_fetcher",
             "DisplayName" -> "Web Fetcher",
+            "Label"       -> tcDefaultLabels[ "WebFetcher" ],
             "ToolCall"    -> "TOOLCALL: web_fetcher\n{\"url\":\"y\"}\nENDARGUMENTS\nENDTOOLCALL",
             "Parameters"  -> ""
         |>
@@ -772,8 +817,8 @@ VerificationTest[
         1,
         <|
             "State"    -> False,
-            "Label"    -> "FormattingToolUsed",
-            "Name"     -> "Web Fetcher",
+            "Label"    -> "FormattingToolLabelDoneWebFetcher",
+            "Name"     -> None,
             "Icon"     -> "ToolIconCallWebFetcher",
             "Progress" -> False
         |>,
@@ -932,6 +977,7 @@ VerificationTest[
         KeySort @ <|
             "Name"        -> "WolframLanguageEvaluator",
             "DisplayName" -> "Wolfram Language Evaluator",
+            "Label"       -> tcDefaultLabels[ "WolframLanguageEvaluator" ],
             "ToolCall"    -> "/wl\n1+1\n/exec",
             "Parameters"  -> <| "code" -> "1+1\n" |>
         |>
@@ -955,7 +1001,7 @@ VerificationTest[
     ],
     {
         { "Text\n", "InlineToolCall", "\nAfter" },
-        <| "State" -> False, "Label" -> "FormattingToolUsed", "Progress" -> False |>,
+        <| "State" -> False, "Label" -> "FormattingToolLabelDoneWolframLanguageEvaluator", "Progress" -> False |>,
         "/wl\n1+1\n/exec\nRESULT\nOut[1]= **2**\nENDRESULT(tc0110)",
         <|
             "Input"  -> { { "\"code\"", StyleBox[ "\"1+1\\n\"", "TCClickToCopy", ___ ] } },
@@ -966,7 +1012,7 @@ VerificationTest[
     TestID   -> "ToolCalls-Simple-Method-Result"
 ]
 
-(* While streaming, parsed simple tool calls are static placeholders: *)
+(* While streaming, parsed simple tool calls are static placeholders. Until "/exec", the code is still being written: *)
 VerificationTest[
     Block[ { Wolfram`Chatbook`$ChatHandlerData = $tcSimpleMethod },
         {
@@ -977,14 +1023,15 @@ VerificationTest[
     {
         <|
             "State"    -> "Static",
-            "Label"    -> "FormattingToolUsing",
-            "Name"     -> "Wolfram Language Evaluator",
+            "Label"    -> "FormattingToolLabelActiveWolframLanguageEvaluator",
+            "Name"     -> None,
             "Icon"     -> "ToolIconCallWolframLanguageEvaluator",
             "Progress" -> True
         |>,
         KeySort @ <|
             "Name"        -> "WolframLanguageEvaluator",
             "DisplayName" -> "Wolfram Language Evaluator",
+            "Label"       -> tcDefaultLabels[ "WolframLanguageEvaluator", "FormattingToolLabelWritingWolframLanguageEvaluator" ],
             "ToolCall"    -> "/wl",
             "Parameters"  -> <| "code" -> "" |>
         |>
@@ -1184,14 +1231,15 @@ VerificationTest[
             "ID"          -> "tc0208",
             "Name"        -> "WolframLanguageEvaluator",
             "DisplayName" -> "Wolfram Language Evaluator",
+            "Label"       -> tcDefaultLabels[ "WolframLanguageEvaluator" ],
             "ToolCall"    -> "/wl\n1+1\n/exec\nRESULT\nOut[1]= 2\nENDRESULT(tc0208)",
             "Parameters"  -> <| "code" -> "1+1" |>,
             "Open"        -> False
         |>,
         <|
             "State"    -> False,
-            "Label"    -> "FormattingToolUsed",
-            "Name"     -> "Wolfram Language Evaluator",
+            "Label"    -> "FormattingToolLabelDoneWolframLanguageEvaluator",
+            "Name"     -> None,
             "Icon"     -> "ToolIconCallWolframLanguageEvaluator",
             "Progress" -> False
         |>,
@@ -1212,8 +1260,8 @@ VerificationTest[
     ],
     <|
         "State"    -> "Static",
-        "Label"    -> "FormattingToolUsed",
-        "Name"     -> "Wolfram Language Evaluator",
+        "Label"    -> "FormattingToolLabelDoneWolframLanguageEvaluator",
+        "Name"     -> None,
         "Icon"     -> "ToolIconCallWolframLanguageEvaluator",
         "Progress" -> False
     |>,
@@ -1730,6 +1778,7 @@ VerificationTest[
                     TaggingRules -> tags_ /; KeySort @ tags === KeySort @ <|
                         "Name"        -> "web_fetcher",
                         "DisplayName" -> "Web Fetcher",
+                        "Label"       -> tcDefaultLabels[ "WebFetcher" ],
                         "ToolCall"    -> tcWebFetcher[ "tc0301" ],
                         "Parameters"  -> $tcWebFetcherQuery
                     |>
@@ -1805,7 +1854,7 @@ VerificationTest[
         },
         tcLabel[ First @ tcCells @ tcWebFetcher[ "tc0305" ] ][[ { "State", "Label", "Name" } ]]
     ],
-    <| "State" -> False, "Label" -> "FormattingToolUsed", "Name" -> "Web Fetcher" |>,
+    <| "State" -> False, "Label" -> "FormattingToolLabelDoneWebFetcher", "Name" -> None |>,
     SameTest -> MatchQ,
     TestID   -> "ToolCalls-Custom-Formatter-None"
 ]

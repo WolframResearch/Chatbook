@@ -280,7 +280,10 @@ $fullExamples0[ "NaturalLanguageInput" ] := toolExample[
     "assistant" -> {
         "tool" -> {
             "WolframLanguageEvaluator",
-            <| "code" -> "GeoDistance[\[FreeformPrompt][\"Boston, MA\"], \[FreeformPrompt][\"New York City\"]]" |>
+            <|
+                "label" -> "Compute the distance from Boston to NYC",
+                "code"  -> "GeoDistance[\[FreeformPrompt][\"Boston, MA\"], \[FreeformPrompt][\"New York City\"]]"
+            |>
         }
     },
     "system" -> "Quantity[164.41, \"Miles\"]",
@@ -289,7 +292,10 @@ $fullExamples0[ "NaturalLanguageInput" ] := toolExample[
     "assistant" -> {
         "tool" -> {
             "WolframLanguageEvaluator",
-            <| "code" -> "\[FreeformPrompt][\"164.41 Miles\"] / \[FreeformPrompt][\"3h 17m\"]" |>
+            <|
+                "label" -> "Compute the average speed",
+                "code"  -> "\[FreeformPrompt][\"164.41 Miles\"] / \[FreeformPrompt][\"3h 17m\"]"
+            |>
         }
     },
     "system" -> "Quantity[50.071, \"Miles\" / \"Hours\"]",
@@ -298,7 +304,7 @@ $fullExamples0[ "NaturalLanguageInput" ] := toolExample[
     "assistant" -> {
         "tool" -> {
             "WolframLanguageEvaluator",
-            <| "code" -> "\[FreeformPrompt][\"3h 17m from now\"]" |>
+            <| "label" -> "Compute the arrival time", "code" -> "\[FreeformPrompt][\"3h 17m from now\"]" |>
         }
     }
 ];
@@ -367,7 +373,10 @@ $fullExamples0[ "PlotEvaluate" ] := toolExample[
     "assistant" -> {
         "tool" -> {
             "WolframLanguageEvaluator",
-            <| "code" -> "Plot[Sin[x], {x, -5, 5}, AxesLabel -> {\"x\", \"sin(x)\"}]" |>
+            <|
+                "label" -> "Plot sin(x) from -5 to 5",
+                "code"  -> "Plot[Sin[x], {x, -5, 5}, AxesLabel -> {\"x\", \"sin(x)\"}]"
+            |>
         }
     },
     "system" -> "Out[n]= ![image](attachment://content-{id})",

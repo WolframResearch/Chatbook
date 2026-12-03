@@ -3011,6 +3011,7 @@ initializeWorkspaceChat[ ] := LogChatTiming[
         settings = initializationStep[ initializeWorkspaceChatSettings[ ], "InitializeSettings" ];
         initializationStep[ initializeChatSubmit @ settings, "InitializeChatSubmit" ];
         initializationStep[ initializeRelatedDocumentation @ settings, "InitializeRelatedDocumentation" ];
+        initializationStep[ initializeToolCallLabels[ ], "InitializeToolCallLabels" ];
         initializationStep[ initializeCellSyntax[ ], "InitializeCellSyntax" ];
         $workspaceChatInitialized = True
     ],

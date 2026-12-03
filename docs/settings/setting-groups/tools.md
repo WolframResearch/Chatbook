@@ -277,8 +277,22 @@ This only changes what is exchanged with the service:
 - `fromCustomToolRequest` converts a custom tool call to a tool call with named parameters as soon as it is received, so the response text, tool evaluation, formatting and saved chats are the same as for any other service tool call.
 - These calls (and the requests of their responses) are converted back when they are sent as chat history (`prepareMessagesForLLM`): `toolStringSplit` creates the calls of earlier messages in that form (`toCustomToolCallData`) and keeps the objects for the following requests, and `toCustomToolCalls` converts the call that was just evaluated.
 - Tool call examples in the system prompt show plain text input for these tools (`formatToolCallExample`).
+- The [tool call label](#tool-call-labels) is the first line of the input, `label: ...`, which these conversions take out and put back.
 
 The original JSON parameter schema is used whenever the request doesn't go to the responses endpoint (e.g. `"RequestMethod" -> "ChatCompletions"`, or when the installed `Wolfram/LLMFunctions` and `LLMConnections` paclets don't support it), and for all other models and services. For the models of the `"GPT6Plus"` family themselves that is not a working fallback: the chat completions endpoint rejects their function tools (see the [case study](../../model-support-examples/gpt-6-1-sol.md#finding-out-what-the-model-accepts)), so without the responses endpoint their tools need `"ToolMethod" -> "Simple"`.
+
+### Tool Call Labels
+
+The model gives each call of a built-in tool a short label, such as "Plot the time series data", which the tool call's header shows instead of "Using Wolfram Language Evaluator" (`Tools/ToolCallLabels.wl`). The `"ToolCallLabels"` base prompt asks for an imperative phrase of a few words in plain text. Imperative labels read the same while the tool runs and after it finishes. A `(Plotting|Plotted)` syntax for both tenses was tried and dropped: Claude Sonnet 5.5 followed it for only 63% of its labels, against 100% for gpt-6.2-sol. User tools don't get labels, since they might have a `"label"` parameter of their own.
+
+The label is only added to what the model sees, so the tools that are invoked don't have it, and LLMFunctions leaves it out of the values that a tool's function gets:
+
+- **JSON tools** (`"Service"`, and the `$toolListing` of the prompt-based methods): an optional `"label"` parameter, first in the schema (`labelledTool`, cached for each tool, and created in the Notebook Assistant's warm-up).
+- **Custom tools**: a first line `label: ...` of the text input, described in the tool's description. `fromCustomToolRequest` takes it out as a `"label"` value and `toCustomToolCallData` writes it back for the chat history (`customToolInput`).
+- **`"Simple"`**: a first line `label: ...` after the command (`$simpleToolLabelPrompt`), which `parseSimpleToolCallParameterStrings` reads, so it doesn't take the place of a parameter value. Native calls with the hybrid tool method are written with that line too.
+- **Examples** in the system prompt have labels in the form of the tool method, and leave them out when labels aren't used.
+
+The header reads the label from the tool request (`requestToolCallLabel`), or while JSON arguments are streaming from the start of their text (`partialToolCallLabel`). It's kept as the forms `{ in progress, finished }` in the `"Label"` tagging rule of the tool call cell, which the `"ChatToolCall"` templates show (`toolCallLabel` in `Developer/Resources/Styles.wl`). Without a label, built-in tools have default labels in the text resources: `"FormattingToolLabelActive<tool>"` and `"FormattingToolLabelDone<tool>"`, and for tools with long arguments `"FormattingToolLabelWriting<tool>"` while they are being written (e.g. "Writing Wolfram Language code"). Other tools, cells from earlier versions, and default labels that the front end doesn't have (e.g. an older Chatbook opening a notebook saved by a newer one) show "Using <tool>" and "Used <tool>": the templates look up a default label's text resource in the "System" kernel and fall back to the template. With the `"Service"` method, the arguments don't stream into Chatbook, so the label appears once the call is complete.
 
 ### Integration Points
 

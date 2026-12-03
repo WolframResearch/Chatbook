@@ -11,7 +11,7 @@ Notebook[
   Cell["Chatbook Core.nb Extensions", "Title"],
   Cell[
    StyleData["ChatStyleSheetInformation"],
-   TaggingRules -> <|"StyleSheetVersion" -> "2.7.218.4005219969"|>
+   TaggingRules -> <|"StyleSheetVersion" -> "2.7.222.4005233660"|>
   ],
   Cell[
    StyleData["NotebookAssistant`Text"],
@@ -6355,7 +6355,7 @@ Notebook[
                      ],
                      DynamicBox[
                       ToBoxes[
-                       Function[{Typeset`name, Typeset`template}, Style[If[StringQ[Typeset`template], Row[MapIndexed[Function[{Typeset`s, Typeset`i}, If[EvenQ[First[Typeset`i]], Typeset`name, Typeset`s]], StringSplit[Typeset`template, "`", All]]], Typeset`name], ShowStringCharacters -> False]][
+                       Function[{Typeset`name, Typeset`template, Typeset`index, Typeset`label}, Style[With[{Typeset`text = If[IntegerQ[Typeset`index] && MatchQ[Typeset`label, {Blank[], Blank[]}], Replace[Part[Typeset`label, Typeset`index], Dynamic[FEPrivate`FrontEndResource[Pattern[Typeset`resource, BlankNullSequence[]]], BlankNullSequence[]] :> FrontEndResource[Typeset`resource]], None]}, Which[StringQ[Typeset`text], Style[Typeset`text, FontWeight -> "Plain"], StringQ[Typeset`template], Row[MapIndexed[Function[{Typeset`s, Typeset`i}, If[EvenQ[First[Typeset`i]], Typeset`name, Typeset`s]], StringSplit[Typeset`template, "`", All]]], True, Typeset`name]], ShowStringCharacters -> False]][
                         Style[#2, FontWeight -> "Plain"],
                         FrontEndResource[
                          "ChatbookStrings",
@@ -6363,7 +6363,9 @@ Notebook[
                           "FormattingToolCancelledTemplate",
                           "FormattingToolUsedTemplate"
                          ]
-                        ]
+                        ],
+                        If[ #5 === "Cancelled", None, 2 ],
+                        CurrentValue[EvaluationCell[], {TaggingRules, "Label"}]
                        ],
                        StandardForm
                       ],
@@ -6507,7 +6509,7 @@ Notebook[
                      ],
                      DynamicBox[
                       ToBoxes[
-                       Function[{Typeset`name, Typeset`template}, Style[If[StringQ[Typeset`template], Row[MapIndexed[Function[{Typeset`s, Typeset`i}, If[EvenQ[First[Typeset`i]], Typeset`name, Typeset`s]], StringSplit[Typeset`template, "`", All]]], Typeset`name], ShowStringCharacters -> False]][
+                       Function[{Typeset`name, Typeset`template, Typeset`index, Typeset`label}, Style[With[{Typeset`text = If[IntegerQ[Typeset`index] && MatchQ[Typeset`label, {Blank[], Blank[]}], Replace[Part[Typeset`label, Typeset`index], Dynamic[FEPrivate`FrontEndResource[Pattern[Typeset`resource, BlankNullSequence[]]], BlankNullSequence[]] :> FrontEndResource[Typeset`resource]], None]}, Which[StringQ[Typeset`text], Style[Typeset`text, FontWeight -> "Plain"], StringQ[Typeset`template], Row[MapIndexed[Function[{Typeset`s, Typeset`i}, If[EvenQ[First[Typeset`i]], Typeset`name, Typeset`s]], StringSplit[Typeset`template, "`", All]]], True, Typeset`name]], ShowStringCharacters -> False]][
                         Style[#2, FontWeight -> "Plain"],
                         FrontEndResource[
                          "ChatbookStrings",
@@ -6515,7 +6517,9 @@ Notebook[
                           "FormattingToolCancelledTemplate",
                           "FormattingToolUsedTemplate"
                          ]
-                        ]
+                        ],
+                        If[ #5 === "Cancelled", None, 2 ],
+                        CurrentValue[EvaluationCell[], {TaggingRules, "Label"}]
                        ],
                        StandardForm
                       ],
@@ -6998,12 +7002,14 @@ Notebook[
                      ],
                      DynamicBox[
                       ToBoxes[
-                       Function[{Typeset`name, Typeset`template}, Style[If[StringQ[Typeset`template], Row[MapIndexed[Function[{Typeset`s, Typeset`i}, If[EvenQ[First[Typeset`i]], Typeset`name, Typeset`s]], StringSplit[Typeset`template, "`", All]]], Typeset`name], ShowStringCharacters -> False]][
+                       Function[{Typeset`name, Typeset`template, Typeset`index, Typeset`label}, Style[With[{Typeset`text = If[IntegerQ[Typeset`index] && MatchQ[Typeset`label, {Blank[], Blank[]}], Replace[Part[Typeset`label, Typeset`index], Dynamic[FEPrivate`FrontEndResource[Pattern[Typeset`resource, BlankNullSequence[]]], BlankNullSequence[]] :> FrontEndResource[Typeset`resource]], None]}, Which[StringQ[Typeset`text], Style[Typeset`text, FontWeight -> "Plain"], StringQ[Typeset`template], Row[MapIndexed[Function[{Typeset`s, Typeset`i}, If[EvenQ[First[Typeset`i]], Typeset`name, Typeset`s]], StringSplit[Typeset`template, "`", All]]], True, Typeset`name]], ShowStringCharacters -> False]][
                         Style[#2, FontWeight -> "Plain"],
                         FrontEndResource[
                          "ChatbookStrings",
                          "FormattingToolUsingTemplate"
-                        ]
+                        ],
+                        1,
+                        CurrentValue[EvaluationCell[], {TaggingRules, "Label"}]
                        ],
                        StandardForm
                       ],
@@ -7157,12 +7163,14 @@ Notebook[
                      ],
                      DynamicBox[
                       ToBoxes[
-                       Function[{Typeset`name, Typeset`template}, Style[If[StringQ[Typeset`template], Row[MapIndexed[Function[{Typeset`s, Typeset`i}, If[EvenQ[First[Typeset`i]], Typeset`name, Typeset`s]], StringSplit[Typeset`template, "`", All]]], Typeset`name], ShowStringCharacters -> False]][
+                       Function[{Typeset`name, Typeset`template, Typeset`index, Typeset`label}, Style[With[{Typeset`text = If[IntegerQ[Typeset`index] && MatchQ[Typeset`label, {Blank[], Blank[]}], Replace[Part[Typeset`label, Typeset`index], Dynamic[FEPrivate`FrontEndResource[Pattern[Typeset`resource, BlankNullSequence[]]], BlankNullSequence[]] :> FrontEndResource[Typeset`resource]], None]}, Which[StringQ[Typeset`text], Style[Typeset`text, FontWeight -> "Plain"], StringQ[Typeset`template], Row[MapIndexed[Function[{Typeset`s, Typeset`i}, If[EvenQ[First[Typeset`i]], Typeset`name, Typeset`s]], StringSplit[Typeset`template, "`", All]]], True, Typeset`name]], ShowStringCharacters -> False]][
                         Style[#2, FontWeight -> "Plain"],
                         FrontEndResource[
                          "ChatbookStrings",
                          "FormattingToolUsingTemplate"
-                        ]
+                        ],
+                        1,
+                        CurrentValue[EvaluationCell[], {TaggingRules, "Label"}]
                        ],
                        StandardForm
                       ],
@@ -10386,7 +10394,7 @@ Notebook[
     "NotebookAssistant`Sidebar`StyleSheetInformation"
    ],
    TaggingRules -> <|
-    "WorkspaceChatStyleSheetVersion" -> "2.7.218.4005219969"
+    "WorkspaceChatStyleSheetVersion" -> "2.7.222.4005233660"
    |>
   ],
   Cell[

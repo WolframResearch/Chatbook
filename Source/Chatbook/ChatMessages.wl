@@ -1417,6 +1417,7 @@ needsSettingsBasePrompts[ settings_Association ] := (
     ];
     If[ settings[ "AutoFormat" ], needsBasePrompt[ "Formatting" ] ];
     If[ discourageExtraToolCallsQ @ settings, needsBasePrompt[ "DiscourageExtraToolCalls" ] ];
+    If[ toolCallLabelsPromptQ @ settings, needsBasePrompt[ "ToolCallLabels" ] ];
     If[ toolSelectedQ[ "WolframLanguageEvaluator" ], needsBasePrompt[ "WolframLanguageEvaluatorTool" ] ];
     (* With the notebook tools, the notebook context, NotebookReader and the tools show cells in the cell syntax: *)
     If[ notebookToolsSelectedQ[ ], needsBasePrompt[ "CellSyntax" ] ];
@@ -1426,6 +1427,15 @@ needsSettingsBasePrompts[ settings_Association ] := (
 );
 
 needsSettingsBasePrompts // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*toolCallLabelsPromptQ*)
+(* Only built-in tools get labels (see Tools/ToolCallLabels.wl): *)
+toolCallLabelsPromptQ // beginDefinition;
+toolCallLabelsPromptQ[ KeyValuePattern[ "ToolsEnabled" -> False ] ] := False;
+toolCallLabelsPromptQ[ settings_Association ] := AnyTrue[ Values @ $selectedTools, labelledToolQ ];
+toolCallLabelsPromptQ // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)

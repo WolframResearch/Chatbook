@@ -876,9 +876,10 @@ resolveAutoSettings[ settings0_Association ] := Enclose[
             $openToolCallBoxes       = resolved[ "OpenToolCallBoxes" ];
             $experimentalFeatures    = resolved[ "ExperimentalFeatures" ];
             $excludedBasePrompts     = DeleteDuplicates @ Select[ resolved[ "ExcludedBasePrompts" ], StringQ ];
-            (* Folded code is only displayed as intended when the response is formatted in a notebook: *)
+            (* Folded code and tool call labels are only displayed as intended when the response is formatted in a
+               notebook: *)
             If[ TrueQ @ $headlessChat || ! TrueQ @ resolved[ "AutoFormat" ],
-                AppendTo[ $excludedBasePrompts, "CodeFolding" ]
+                $excludedBasePrompts = Join[ $excludedBasePrompts, { "CodeFolding", "ToolCallLabels" } ]
             ];
             $disabledBasePrompts     = Complement[ $disabledBasePrompts, Flatten @ { resolved[ "EnabledBasePrompts" ] } ];
             $endToken                = resolved[ "EndToken" ];
