@@ -317,4 +317,136 @@ VerificationTest[
     TestID   -> "Caches-StreamingOpenerRow"
 ]
 
+(* ::**************************************************************************************************************:: *)
+(* ::Section::Closed:: *)
+(*Expression URIs, Images and Freeform Input*)
+VerificationTest[
+    cacheBehavior[
+        {
+            Wolfram`Chatbook`Sandbox`Private`$expressionURIBoxesCache,
+            Wolfram`Chatbook`Sandbox`Private`$maxExpressionURIBoxesCacheSize
+        },
+        Function[ expr, Wolfram`Chatbook`Sandbox`Private`makeCachedBoxes @ expr ],
+        Table[ Graphics @ Point @ { i, i }, { i, 10 } ]
+    ],
+    $cacheBehavior,
+    SameTest -> MatchQ,
+    TestID   -> "Caches-ExpressionURIBoxes-GH#1990"
+]
+
+(* The token counts of images are keyed by their dimensions (see the next test), so each image has its own size: *)
+VerificationTest[
+    With[ { images = Table[ Image @ ConstantArray[ 0.5, { 1, i } ], { i, 10 } ] },
+        {
+            cacheBehavior[
+                {
+                    Wolfram`Chatbook`ChatMessages`Private`$gpt4ImageTokenCountCache,
+                    Wolfram`Chatbook`ChatMessages`Private`$maxImageTokenCountCacheSize
+                },
+                Wolfram`Chatbook`ChatMessages`Private`gpt4ImageTokenCount,
+                images
+            ],
+            cacheBehavior[
+                {
+                    Wolfram`Chatbook`ChatMessages`Private`$claude3ImageTokenCountCache,
+                    Wolfram`Chatbook`ChatMessages`Private`$maxImageTokenCountCacheSize
+                },
+                Wolfram`Chatbook`ChatMessages`Private`claude3ImageTokenCount,
+                images
+            ]
+        }
+    ],
+    { $cacheBehavior, $cacheBehavior },
+    SameTest -> MatchQ,
+    TestID   -> "Caches-ImageTokenCounts-GH#1990"
+]
+
+(* The first Hash of an image reads all of its pixels, and the images of a chat are new Image expressions in every
+   request, so image token counts are keyed by the image's dimensions instead. Two images of the same size share an
+   entry: *)
+VerificationTest[
+    Block[ { Wolfram`Chatbook`ChatMessages`Private`$gpt4ImageTokenCountCache = <| |> },
+        Wolfram`Chatbook`ChatMessages`Private`gpt4ImageTokenCount /@ {
+            RandomImage[ 1, { 600, 400 } ],
+            RandomImage[ 1, { 600, 400 } ]
+        };
+        Keys @ Wolfram`Chatbook`ChatMessages`Private`$gpt4ImageTokenCountCache
+    ],
+    { { 600, 400 } },
+    SameTest -> MatchQ,
+    TestID   -> "Caches-ImageTokenCountKeys-GH#1990"
+]
+
+VerificationTest[
+    cacheBehavior[
+        { Wolfram`Chatbook`SendChat`Private`$imageURICache, Wolfram`Chatbook`SendChat`Private`$maxImageURICacheSize },
+        Wolfram`Chatbook`Common`toImageURI,
+        Table[ Image @ { { i / 10 } }, { i, 10 } ]
+    ],
+    $cacheBehavior,
+    SameTest -> MatchQ,
+    TestID   -> "Caches-ImageURI-GH#1990"
+]
+
+(* SemanticInterpretation is replaced by a function that gives its arguments, so that no query is sent: *)
+VerificationTest[
+    Block[ { SemanticInterpretation = Function[ Null, HoldComplete @ ##, HoldAllComplete ] },
+        cacheBehavior[
+            {
+                Wolfram`Chatbook`Sandbox`Private`$semanticInterpretationCache,
+                Wolfram`Chatbook`Sandbox`Private`$maxSemanticInterpretationCacheSize
+            },
+            Function[
+                query,
+                Wolfram`Chatbook`Sandbox`Private`semanticInterpretation[
+                    query,
+                    _,
+                    HoldComplete,
+                    AmbiguityFunction -> All
+                ]
+            ],
+            Table[ "query " <> ToString @ i, { i, 10 } ]
+        ]
+    ],
+    $cacheBehavior,
+    SameTest -> MatchQ,
+    TestID   -> "Caches-SemanticInterpretation-GH#1990"
+]
+
+(* The image and expression URI caches don't keep the images and expressions they were given. The image is larger than
+   $maxMMImageSize, so that its image URI is made from a resized image. makeCachedBoxes holds its argument, so the
+   expression is put into the call with With: *)
+VerificationTest[
+    Module[ { image = RandomImage[ 1, { 600, 400 } ], expr = Graphics @ Point @ RandomReal[ 1, { 1000, 2 } ], caches },
+        Block[
+            {
+                Wolfram`Chatbook`ChatMessages`Private`$gpt4ImageTokenCountCache    = <| |>,
+                Wolfram`Chatbook`ChatMessages`Private`$claude3ImageTokenCountCache = <| |>,
+                Wolfram`Chatbook`SendChat`Private`$imageURICache                   = <| |>,
+                Wolfram`Chatbook`Sandbox`Private`$expressionURIBoxesCache          = <| |>
+            },
+            Wolfram`Chatbook`ChatMessages`Private`gpt4ImageTokenCount @ image;
+            Wolfram`Chatbook`ChatMessages`Private`claude3ImageTokenCount @ image;
+            Wolfram`Chatbook`Common`toImageURI @ image;
+            With[ { e = expr }, Wolfram`Chatbook`Sandbox`Private`makeCachedBoxes @ e ];
+            caches = {
+                Wolfram`Chatbook`ChatMessages`Private`$gpt4ImageTokenCountCache,
+                Wolfram`Chatbook`ChatMessages`Private`$claude3ImageTokenCountCache,
+                Wolfram`Chatbook`SendChat`Private`$imageURICache,
+                Wolfram`Chatbook`Sandbox`Private`$expressionURIBoxesCache
+            };
+            (* Normal, since FreeQ doesn't look at the keys of an association: *)
+            {
+                Length /@ caches,
+                FreeQ[ Normal @ caches, image ],
+                FreeQ[ Normal @ caches, expr ],
+                MatchQ[ Values @ Wolfram`Chatbook`Sandbox`Private`$expressionURIBoxesCache, { _GraphicsBox } ]
+            }
+        ]
+    ],
+    { { 1, 1, 1, 1 }, True, True, True },
+    SameTest -> MatchQ,
+    TestID   -> "Caches-Keys-Hashed-GH#1990"
+]
+
 (* :!CodeAnalysis::EndBlock:: *)

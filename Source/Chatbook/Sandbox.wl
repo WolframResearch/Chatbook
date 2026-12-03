@@ -2542,16 +2542,38 @@ smallExpressionString // endDefinition;
 (*semanticInterpretation*)
 semanticInterpretation // beginDefinition;
 
-semanticInterpretation[ in_, patt: Verbatim[ _ ], args___ ] := Verbatim @ semanticInterpretation[ in, patt, args ] =
-    SemanticInterpretation[ in, patt, args ];
-
-semanticInterpretation[ in_, patt_, args___ ] := Verbatim @ semanticInterpretation[ in, patt, args ] =
-    SemanticInterpretation[ in, _? (Function[ Null, MatchQ[ Unevaluated @ #, patt ], HoldAllComplete ]), args ];
-
-semanticInterpretation[ args___ ] := Verbatim @ semanticInterpretation[ args ] =
-    SemanticInterpretation @ args;
+semanticInterpretation[ args___ ] :=
+    With[ { key = HoldComplete @ args },
+        Lookup[
+            $semanticInterpretationCache,
+            key,
+            addToCache[
+                $semanticInterpretationCache,
+                $maxSemanticInterpretationCacheSize,
+                key,
+                semanticInterpretation0 @ args
+            ]
+        ]
+    ];
 
 semanticInterpretation // endDefinition;
+
+$semanticInterpretationCache        = <| |>;
+$maxSemanticInterpretationCacheSize = 100;
+
+
+semanticInterpretation0 // beginDefinition;
+
+semanticInterpretation0[ in_, patt: Verbatim[ _ ], args___ ] :=
+    SemanticInterpretation[ in, patt, args ];
+
+semanticInterpretation0[ in_, patt_, args___ ] :=
+    SemanticInterpretation[ in, _? (Function[ Null, MatchQ[ Unevaluated @ #, patt ], HoldAllComplete ]), args ];
+
+semanticInterpretation0[ args___ ] :=
+    SemanticInterpretation @ args;
+
+semanticInterpretation0 // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsubsection::Closed:: *)
@@ -4581,8 +4603,22 @@ makeCachedBoxesQ // endDefinition;
 (*makeCachedBoxes*)
 makeCachedBoxes // beginDefinition;
 makeCachedBoxes // Attributes = { HoldAllComplete };
-makeCachedBoxes[ expr_ ] := Verbatim[ makeCachedBoxes @ expr ] = Quiet @ MakeBoxes @ expr;
+
+(* The cache is keyed by a hash, so that it doesn't keep the expressions alive. Its values can be the boxes of large
+   expressions (inlineExpressionURI iconizes them after), so the cache is kept small: *)
+makeCachedBoxes[ expr_ ] :=
+    With[ { h = Hash @ Unevaluated @ expr },
+        Lookup[
+            $expressionURIBoxesCache,
+            h,
+            addToCache[ $expressionURIBoxesCache, $maxExpressionURIBoxesCacheSize, h, Quiet @ MakeBoxes @ expr ]
+        ]
+    ];
+
 makeCachedBoxes // endDefinition;
+
+$expressionURIBoxesCache        = <| |>;
+$maxExpressionURIBoxesCacheSize = 50;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
