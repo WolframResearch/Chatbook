@@ -2831,7 +2831,7 @@ catchEverything[ e_ ] :=
             Protect[ Catch, Throw ]
         ];
         catchEverything0 @ CheckAbort[
-            overrideTagForcing @ Catch[ handleKernelQuit @ contained @ e, _, uncaughtThrow ],
+            overrideTagForcing @ Catch[ catchLoopControl @ handleKernelQuit @ contained @ e, _, uncaughtThrow ],
             $Aborted,
             PropagateAborts -> False
         ]
@@ -2864,6 +2864,11 @@ catchEverything0[ uncaughtThrow[ uncaught__ ] ] := (
     makeHeldResultAssociation @ Hold @ Throw @ uncaught
 );
 
+catchEverything0[ uncaughtLoopControl[ head_Symbol ] ] := (
+    Message[ MessageName[ head, "nofwd" ], HoldForm @ head[ ] ];
+    makeHeldResultAssociation @ Hold @ head[ ]
+);
+
 catchEverything0[ uncaught_ ] :=
     catchEverything0 @ uncaughtThrow @ uncaught;
 
@@ -2877,6 +2882,31 @@ catchEverything0 // endDefinition;
 
 contained // Attributes = { SequenceHold };
 uncaughtThrow // Attributes = { HoldAllComplete };
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*catchLoopControl*)
+(* Evaluates eval in a loop, so that a Break or Continue in it that no loop of its own catches ends here instead of in
+   a loop of the caller, e.g. one of the chat that runs the tool (GH#2001). Continue starts the second iteration, and
+   Break leaves result as it was.
+   Known gaps: a Return[ value, Do ] with no Do of its own also ends this loop, and is reported as a Break. Goto with
+   no Label and Return[ value, head ] for other heads still escape. *)
+catchLoopControl // beginDefinition;
+catchLoopControl // Attributes = { HoldAllComplete };
+
+(* :!CodeAnalysis::Disable::Control:: *)
+catchLoopControl[ eval_ ] := Module[ { result = uncaughtLoopControl @ Break, started = False },
+    Do[
+        If[ started, result = uncaughtLoopControl @ Continue; Break[ ] ];
+        started = True;
+        result = eval;
+        Break[ ],
+        2
+    ];
+    result
+];
+
+catchLoopControl // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
