@@ -1777,7 +1777,7 @@ VerificationTest[
         csSelected[ Cell[ "x = 1", "Program" ], { 2, 3 } ],
         csSelected[ Cell[ "a,b", "Program" ], { 1, 2 } ],
         csSelected[ Cell[ "-1", "Program" ], { 1, 1 } ],
-        csSelected[ Cell[ "s = '<cell>'", "Program" ], { 2, 2 } ]
+        csSelected[ Cell[ "s = '<cell>'", "Program" ], { 6, 6 } ]
     },
     {
         "<cell id='c1' style='ExternalLanguage' options='CellEvaluationLanguage -> \"Python\"'>\nimport re\n<selection></selection>pat = re.compile(r\"\\*\\*(.+?)\\*\\*\")\n</cell>",
@@ -1910,7 +1910,8 @@ VerificationTest[
 
 (* A Program or ExternalLanguage cell that is a string loses every marker, also in what would be a string of its code:
    edited from what the reader writes for a caret in it (as the context gives it), with a selection in new text, and in
-   a new cell. The text of a marker that is content is in <RawBoxes>, with an escape, and stays. *)
+   a new cell. The text of a marker that is content is in <RawBoxes>, with an escape, and stays (the context selects
+   such a cell as a whole, but a model can still write a caret before the <RawBoxes>). *)
 VerificationTest[
     csStores @ With[
         {
@@ -1957,7 +1958,7 @@ VerificationTest[
             csSelectedRoundTrip[ Cell[ "x = 1", "Program" ], { 2, 3 } ],
             csSelectedRoundTrip[ Cell[ "a,b", "Program" ], { 1, 2 } ],
             csSelectedRoundTrip[ Cell[ "-1", "Program" ], { 1, 1 } ],
-            csSelectedRoundTrip[ Cell[ "s = '<cell>'", "Program" ], { 2, 2 } ],
+            csSelectedRoundTrip[ Cell[ "s = '<cell>'", "Program" ], { 6, 6 } ],
             csSelectedRoundTrip[ python, { 10, 10 }, StringReplace[ "<selection></selection>" -> "flags = 0\n" ] ],
             csSelectedRoundTrip[ program, { 2, 2 }, StringReplace[ "z = 2" -> "z = 3" ] ],
             csSelectedRoundTrip[ Cell[ "x = 1", "Program" ], { 2, 3 }, StringReplace[ "<selection>=</selection>" -> "+=" ] ]

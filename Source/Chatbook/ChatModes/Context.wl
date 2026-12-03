@@ -1170,18 +1170,18 @@ insertSelectionMarkers0 // endDefinition;
 (* ::Subsubsection::Closed:: *)
 (*placeSelectionMarkers*)
 (* The cell with the pieces of its marked strings (insertSelectionMarkers0 in the cell syntax) in place: in the list
-   that had the string, or as the list of a string that was the whole text. A StyleBox stays one piece: the end of a
-   selection in it goes after it, and its start or a caret before it. Boxes in a cell of text are not written as text
-   or code, so a marker has no place in them, and the whole cell is selected.
+   that had the string, or as the list of a string that was the whole text or boxes. A StyleBox stays one piece: the
+   end of a selection in it goes after it, and its start or a caret before it. Boxes in a cell of text are not written
+   as text or code, so a marker has no place in them, and the whole cell is selected.
    Not handled: in code that is boxes, where a marker splits something that the reader writes as one piece (an
    operator of several characters, an escape), the body is not what the tools read for the cell, and an edit has to
    read the cell first. *)
 placeSelectionMarkers // beginDefinition;
 
 (* A string that is the whole content of a code cell (e.g. of a Program cell) is written as it is (see exactBody), and
-   so are its pieces, as Verbatim, with the markers between them. A string that is written as a <RawBoxes> has no place
-   for a marker, and the whole cell is selected. ($$plainStringStyle has no value yet when this file is loaded, so the
-   style is matched in the condition.) *)
+   so are its pieces when they are Verbatim (in BoxData[RowBox[...]]), with the markers between them. A string that is
+   written as a <RawBoxes> has no place for a marker, and the whole cell is selected. ($$plainStringStyle has no value
+   yet when this file is loaded, so the style is matched in the condition.) *)
 placeSelectionMarkers[ cell: Cell[ content_String, a___ ], markedString[ pieces__ ] ] /;
     MatchQ[ cell, Cell[ _, ___, $$plainStringStyle, ___ ] ] :=
         If[ unwritableTextQ @ content,
