@@ -504,3 +504,69 @@ VerificationTest[
     SameTest -> MatchQ,
     TestID   -> "BackslashEscapes-UnquotedText-GH#1931"
 ]
+
+(* ::**************************************************************************************************************:: *)
+(* ::Section::Closed:: *)
+(*Quotes*)
+
+(* Text that ends or starts with a quote keeps it, unless it's a string token with quotes on both ends: *)
+VerificationTest[
+    CellToString @ First @ FormatChatOutput[ "| a | b |\n|---|---|\n| **x** \"y\" | 2 |", <| "Status" -> "Finished" |> ],
+    "| a         | b |\n| --------- | - |\n| **x** \"y\" | 2 |",
+    SameTest -> MatchQ,
+    TestID   -> "Quotes-TableTextAfterBold-GH#1994"
+]
+
+VerificationTest[
+    CellToString @ First @ FormatChatOutput[ "| a | b |\n|---|---|\n| \"**bold**\" | 2 |", <| "Status" -> "Finished" |> ],
+    "| a          | b |\n| ---------- | - |\n| \"**bold**\" | 2 |",
+    SameTest -> MatchQ,
+    TestID   -> "Quotes-TableQuotedBold-GH#1994"
+]
+
+VerificationTest[
+    CellToString @ First @ FormatChatOutput[
+        "| a | b |\n|---|---|\n| [say \"hi\"](https://example.com) | 2 |",
+        <| "Status" -> "Finished" |>
+    ],
+    "| a                               | b |\n| ------------------------------- | - |\n| [say \"hi\"](https://example.com) | 2 |",
+    SameTest -> MatchQ,
+    TestID   -> "Quotes-TableLinkLabel-GH#1994"
+]
+
+VerificationTest[
+    CellToString @ First @ FormatChatOutput[ "## Say \"hi\"\n\nText", <| "Status" -> "Finished" |> ],
+    "## Say \"hi\"\n\nText",
+    SameTest -> MatchQ,
+    TestID   -> "Quotes-Heading-GH#1994"
+]
+
+VerificationTest[
+    CellToString @ First @ FormatChatOutput[ "## \"Hello, World\"\n\nText", <| "Status" -> "Finished" |> ],
+    "## \"Hello, World\"\n\nText",
+    SameTest -> MatchQ,
+    TestID   -> "Quotes-QuotedHeading-GH#1994"
+]
+
+VerificationTest[
+    CellToString @ First @ FormatChatOutput[ "## **Bold** \"quoted\"\n\nText", <| "Status" -> "Finished" |> ],
+    "## **Bold** \"quoted\"\n\nText",
+    SameTest -> MatchQ,
+    TestID   -> "Quotes-HeadingAfterBold-GH#1994"
+]
+
+(* A heading is serialized once, so a backslash before a quote isn't unescaped a second time (prose gives the same): *)
+VerificationTest[
+    CellToString @ First @ FormatChatOutput[ "## x \\\\\" y\n\nText", <| "Status" -> "Finished" |> ],
+    "## x \\\" y\n\nText",
+    SameTest -> MatchQ,
+    TestID   -> "Quotes-HeadingSerializedOnce-GH#1994"
+]
+
+(* A string token with linear syntax is split into pieces, so its quotes are removed before that: *)
+VerificationTest[
+    CellToString @ Cell[ TextData @ { "a ", StyleBox[ "\"[\!\(x\)]\"", ShowStringCharacters -> False ] }, "Text" ],
+    "a [x]",
+    SameTest -> MatchQ,
+    TestID   -> "Quotes-HiddenStandardFormString-GH#1994"
+]
