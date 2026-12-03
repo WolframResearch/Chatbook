@@ -169,7 +169,7 @@ Notebook[
   Cell[
    StyleData["WorkspaceChatStyleSheetInformation"],
    TaggingRules -> <|
-    "WorkspaceChatStyleSheetVersion" -> "2.7.215.4005210694"
+    "WorkspaceChatStyleSheetVersion" -> "2.7.222.4005228170"
    |>
   ],
   Cell[
