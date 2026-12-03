@@ -13,10 +13,12 @@
 
 BeginPackage[ "FormatterHarness`" ];
 
-(* The harness drives SendChat internals to simulate streaming, and its recursive helpers return early from Module: *)
+(* The harness drives SendChat internals to simulate streaming, its recursive helpers return early from Module, and as
+   a command line tool it prints progress and exits on errors: *)
 (* :!CodeAnalysis::BeginBlock:: *)
 (* :!CodeAnalysis::Disable::PrivateContextSymbol:: *)
 (* :!CodeAnalysis::Disable::ReturnAmbiguous:: *)
+(* :!CodeAnalysis::Disable::SuspiciousSessionSymbol:: *)
 
 $Repo;
 $HarnessDir;

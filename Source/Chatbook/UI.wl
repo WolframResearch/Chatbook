@@ -930,6 +930,8 @@ errorMessageCloseButton // beginDefinition;
 
 Options[ errorMessageCloseButton ] = { Appearance -> "NonFatal" };
 
+(* :!CodeAnalysis::BeginBlock:: *)
+(* :!CodeAnalysis::Disable::PrivateContextSymbol:: *)
 errorMessageCloseButton[ OptionsPattern[ ] ] :=
 Button[
 	errorMessageCloseButtonAppearance[ OptionValue[ Appearance ] ],
@@ -943,6 +945,7 @@ Button[
 	BaselinePosition -> Baseline,
 	ImageSize        -> Automatic
 ];
+(* :!CodeAnalysis::EndBlock:: *)
 
 errorMessageCloseButton // endDefinition;
 
@@ -1032,6 +1035,9 @@ makeChatInputActiveCellDingbat // beginDefinition;
 	The CellObject may change when we cut+paste the cell.
 	The Initialization runs every time we cut+paste the cell.
 	Recalculate the CellObjects during initialization. *)
+(* The dingbat tracks the "ChatBlock" trigger of Dynamics.wl, which is a private symbol there: *)
+(* :!CodeAnalysis::BeginBlock:: *)
+(* :!CodeAnalysis::Disable::PrivateContextSymbol:: *)
 makeChatInputActiveCellDingbat[ anchor_, offest_, relativeAnchor_ ] :=
 DynamicModule[
 	{
@@ -1107,6 +1113,7 @@ DynamicModule[
 	),
 	UnsavedVariables :> { Typeset`dingbatCell, Typeset`targetCell }
 ]
+(* :!CodeAnalysis::EndBlock:: *)
 
 makeChatInputActiveCellDingbat // endDefinition;
 
@@ -1504,6 +1511,9 @@ makeChatActionMenu[
 
 createMenuPersonas // beginDefinition;
 
+(* The menu actions update the active dingbat's trigger (see makeChatInputActiveCellDingbat): *)
+(* :!CodeAnalysis::BeginBlock:: *)
+(* :!CodeAnalysis::Disable::PrivateContextSymbol:: *)
 createMenuPersonas[ targetObj_ ] :=
 With[
 	{
@@ -1654,6 +1664,7 @@ With[
 	|>
 ]
 };
+(* :!CodeAnalysis::EndBlock:: *)
 
 createMenuPersonas // endDefinition;
 
