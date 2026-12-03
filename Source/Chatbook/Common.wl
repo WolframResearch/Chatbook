@@ -55,6 +55,7 @@ System`HoldCompleteForm;
 `$$chatMessage;
 `$$chatMessages;
 `$$thinkTagAttributes;
+`$$linkLabel;
 `wordsPattern;
 
 `tr;
@@ -225,6 +226,15 @@ $$chatMessages        = { $$chatMessage... };
 
 (* Attributes in an opening think tag, e.g. the " type='summary' id='...'" in <think type='summary' id='...'>: *)
 $$thinkTagAttributes = WhitespaceCharacter ~~ Except[ ">" | "<" ]...;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*Image Links*)
+
+(* The label of an image link: the shortest text without "![", which can have any brackets. Without "![", a stray "!["
+   in the text can't take the text up to the next link, and the search for a label from a "![" that isn't a link stops
+   at the next "![": *)
+$$linkLabel = RegularExpression[ "(?:(?!!\\[)[\\s\\S])*?" ];
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)

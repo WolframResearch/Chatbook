@@ -1663,19 +1663,20 @@ expandMultimodalString // beginDefinition;
 
 expandMultimodalString[ string_String ] := expandMultimodalString[ string, Infinity ];
 
-(* At most max images are attached, the first ones of the string. The other links stay as they are: *)
+(* At most max images are attached, the first ones of the string. The other links stay as they are. A link's label
+   can't hold another link ($$linkLabel), so a link that stays text doesn't take the links after it with it: *)
 expandMultimodalString[ string_String, max_ ] /; $multimodalMessages := Enclose[
     Module[ { split, joined, typed },
 
         split = Flatten @ StringSplit[
             string,
             {
-                md: Shortest[ "MarkdownImageBox[\"" ~~ link: ("![" ~~ __ ~~ "](" ~~ uri: $$graphicsURI ~~ ")") ~~ "\"]" ] /;
+                md: Shortest[ "MarkdownImageBox[\"" ~~ link: ("![" ~~ $$linkLabel ~~ "](" ~~ uri: $$graphicsURI ~~ ")") ~~ "\"]" ] /;
                     graphicsURIQ @ uri :> {
                         md,
                         ConfirmBy[ GetExpressionURI[ link, Tooltip -> False ], graphicsQ, "MarkdownImageBox" ]
                     },
-                md: Shortest[ link: ("![" ~~ __ ~~ "](" ~~ uri: $$graphicsURI ~~ ")") ] /; graphicsURIQ @ uri :> {
+                md: Shortest[ link: ("![" ~~ $$linkLabel ~~ "](" ~~ uri: $$graphicsURI ~~ ")") ] /; graphicsURIQ @ uri :> {
                     md,
                     ConfirmBy[ GetExpressionURI[ link, Tooltip -> False ], graphicsQ, "GetExpressionURI" ]
                 }

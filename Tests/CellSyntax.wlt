@@ -1755,6 +1755,42 @@ VerificationTest[
     TestID   -> "Automatic-UnknownImageBoxKeys-GH#2008"
 ]
 
+(* A link's label ends before the next link: an image box that stays text doesn't take the links after it up to the
+   next image box or link, also when their labels have brackets or quotes. Each link gets its image, after the end of
+   its box, also one with an empty label: *)
+VerificationTest[
+    csStores @ Block[ { Wolfram`Chatbook`Common`$multimodalMessages = True },
+        Module[ { box, label, link1, link2, link3, https, stale, expand, images, parts },
+            box    = StringJoin[ "MarkdownImageBox[\"", #, "\"]" ] &;
+            label  = StringReplace[ #1, "![" ~~ Except[ "]" ].. ~~ "](" -> "![" <> #2 <> "](" ] &;
+            link1  = MakeExpressionURI @ Image @ { { 0.5 } };
+            link2  = MakeExpressionURI @ Image @ { { 0.25 } };
+            link3  = MakeExpressionURI @ Image @ { { 0.75 } };
+            https  = box[ "![x](https://example.com/a.png)" ];
+            stale  = box[ "![image](attachment://content-zzzzz)" ];
+            expand = Wolfram`Chatbook`Common`catchTop @ Wolfram`Chatbook`Common`expandMultimodalString @ # &;
+            images = Count[ expand @ #, KeyValuePattern[ "Type" -> "Image" ] ] &;
+            parts  = Replace[ #, KeyValuePattern @ { "Type" -> type_, "Data" -> d_ } :> { type, Head @ d }, { 1 } ] &;
+            {
+                images @ StringJoin[ "a ", https, " b ", link2, " c ", box @ link1, " d" ],
+                parts @ expand @ StringJoin[ "a ", stale, " b ", link2, " c ", box @ link1, " d" ],
+                images @ StringJoin[ "a ", https, " b ", label[ link2, "Plot[Sin[x], \"a\"]" ], " c ", box @ link1, " d" ],
+                Last @ expand @ StringJoin[ "a ", https, " b ", box @ label[ link1, "Plot[Sin[x]]" ], " d" ],
+                images @ StringJoin[ "a ", label[ link1, "" ], " b ", box @ label[ link3, "" ], " c" ]
+            }
+        ]
+    ],
+    {
+        2,
+        { { "Text", String }, { "Image", Image }, { "Text", String }, { "Image", Image }, { "Text", String } },
+        2,
+        KeyValuePattern @ { "Type" -> "Text", "Data" -> " d" },
+        2
+    },
+    SameTest -> MatchQ,
+    TestID   -> "Automatic-ImageLinksAfterTextBox-GH#2033"
+]
+
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
 (*Selections*)

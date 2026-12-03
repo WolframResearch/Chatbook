@@ -275,7 +275,7 @@ getExpressionURI0[ str_String ] :=
     Module[ { split },
 
         split = First[
-            StringSplit[ str, "![" ~~ alt__ ~~ "](" ~~ url__ ~~ ")" :> { alt, StringReplace[ url, "\\/" -> "/" ] } ],
+            StringSplit[ str, "![" ~~ alt___ ~~ "](" ~~ url__ ~~ ")" :> { alt, StringReplace[ url, "\\/" -> "/" ] } ],
             $Failed
         ];
 
