@@ -122,6 +122,11 @@ $cellCharacterEncoding = "Unicode";
 $maxOutputCellStringLength        = Automatic;
 $defaultMaxOutputCellStringLength = 500;
 
+(* The TotalWidth of InputForm strings, which is the output cell limit in output cells, for expressions larger than
+   $minTotalWidthByteCount (see inputFormString) *)
+$inputFormTotalWidth    = Infinity;
+$minTotalWidthByteCount = 2^15;
+
 (* Set an overall max string length for any type of cell *)
 $maxCellStringLength        = Automatic;
 $defaultMaxCellStringLength = 10000;
@@ -838,7 +843,13 @@ cellToString[ cell: Cell[ __, $$noTruncateStyle, ___ ] ] /; ! TrueQ @ $truncatin
 
 (* Output styles that should be truncated *)
 cellToString[ cell: Cell[ __, $$outputStyle, ___ ] ] /; ! TrueQ @ $truncatingOutput :=
-    Block[ { $truncatingOutput = True }, truncateString @ cellToString @ cell ];
+    Block[
+        {
+            $truncatingOutput    = True,
+            $inputFormTotalWidth = outputTotalWidth @ $maxOutputCellStringLength
+        },
+        truncateString @ cellToString @ cell
+    ];
 
 (* Don't escape markdown characters for ChatOutput cells, since a plain string means formatting was toggled off *)
 cellToString[ cell: Cell[ _String, "ChatOutput", ___ ] ] := Block[ { $escapeMarkdown = False }, cellToString0 @ cell ];
@@ -3649,7 +3660,32 @@ inputFormString[ expr: h_[ args___ ], opts: OptionsPattern[ ] ] /;
             "[\[LeftSkeleton]", ToString @ Length @ HoldComplete @ args, "\[RightSkeleton]]"
         ];
 
-inputFormString[ expr_, opts: OptionsPattern[ ] ] := StringReplace[
+(* Output cells are cut to $maxOutputCellStringLength anyway, so in them the string of a large expression is built no
+   longer than that: TotalWidth puts <<n>> in place of the parts that don't fit (#2042). It drops middle parts at every
+   level (e.g. the dimensions of a SparseArray), so smaller expressions, whose whole string is cheap, keep the start and
+   the end of it. A width too small for the head of the expression gives "-toobig-" or "" (Format::toobig), and then
+   the whole string is built: *)
+inputFormString[ expr_, opts: OptionsPattern[ ] ] /;
+    $inputFormTotalWidth < Infinity && ByteCount @ Unevaluated @ expr > $minTotalWidthByteCount :=
+    Replace[
+        Quiet[
+            Check[
+                toInputFormString[ Unevaluated @ expr, opts, TotalWidth -> $inputFormTotalWidth ],
+                $Failed,
+                Format::toobig
+            ],
+            Format::toobig
+        ],
+        $Failed :> toInputFormString[ Unevaluated @ expr, opts ]
+    ];
+
+inputFormString[ expr_, opts: OptionsPattern[ ] ] :=
+    toInputFormString[ Unevaluated @ expr, opts ];
+
+
+toInputFormString // SetFallthroughError;
+
+toInputFormString[ expr_, opts___ ] := StringReplace[
     ToString[ Unevaluated @ expr,
               InputForm,
               opts,
@@ -3698,7 +3734,7 @@ makeExpressionString // beginDefinition;
 
 (* Keyed by a hash, so that the caches don't keep the boxes, together with the settings that inputFormString uses: *)
 makeExpressionString[ box_ ] :=
-    With[ { key = Hash @ { box, $cellPageWidth, $cellCharacterEncoding } },
+    With[ { key = Hash @ { box, $cellPageWidth, $cellCharacterEncoding, $inputFormTotalWidth } },
         Lookup[
             $expressionStringCache,
             key,
@@ -3834,6 +3870,15 @@ truncateString[ str_String, max: $$size ] :=
 truncateString[ other_ ] := other;
 truncateString[ other_, _Integer ] := other;
 truncateString // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*outputTotalWidth*)
+outputTotalWidth // beginDefinition;
+outputTotalWidth[ Automatic ] := $defaultMaxOutputCellStringLength;
+(* TotalWidth has to be a positive integer or Infinity: *)
+outputTotalWidth[ max: $$size ] := Max[ 1, Ceiling @ max ];
+outputTotalWidth // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)

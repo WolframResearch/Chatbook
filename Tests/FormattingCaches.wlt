@@ -525,6 +525,28 @@ VerificationTest[
     TestID   -> "Caches-ExpressionString-Settings-GH#2028"
 ]
 
+(* ... and on the total width, which output cells set for large expressions (the string of the second call would be cut
+   otherwise): *)
+VerificationTest[
+    Block[
+        {
+            Wolfram`Chatbook`Serialization`Private`$expressionStringCache     = <| |>,
+            Wolfram`Chatbook`Serialization`Private`$longExpressionStringCache = <| |>
+        },
+        With[ { box = ToBoxes[ Tabular[ N @ Partition[ Range[ 10000 ], 5 ] ], StandardForm ] },
+            Table[
+                Block[ { Wolfram`Chatbook`Serialization`Private`$inputFormTotalWidth = width },
+                    StringContainsQ[ Wolfram`Chatbook`Serialization`Private`makeExpressionString @ box, "<<" ]
+                ],
+                { width, { 500, Infinity, 500 } }
+            ]
+        ]
+    ],
+    { True, False, True },
+    SameTest -> MatchQ,
+    TestID   -> "Caches-ExpressionString-TotalWidth-GH#2042"
+]
+
 VerificationTest[
     cacheBehavior[
         {

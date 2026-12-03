@@ -100,9 +100,10 @@ When `Automatic`, resolved by `chooseMaxOutputCellStringLength` (`Settings.wl`):
 
 ### Implementation
 
-The resolved value flows through to `CellToString` as the `"MaxOutputCellStringLength"` option; within `CellToString`, it is assigned to the `$maxOutputCellStringLength` dynamic variable (`Serialization.wl`), which controls two behaviors:
+The resolved value flows through to `CellToString` as the `"MaxOutputCellStringLength"` option; within `CellToString`, it is assigned to the `$maxOutputCellStringLength` dynamic variable (`Serialization.wl`), which controls these behaviors:
 
-1. **Output cell truncation**: cells matching `$$outputStyle` (`"Output"`, `"Print"`, `"Echo"`) are wrapped through `truncateString` after serialization, which calls `stringTrimMiddle[str, $maxOutputCellStringLength]` to trim strings exceeding the limit by replacing the middle with an elision marker.
+1. **Output cell truncation**: cells matching `$$outputStyle` (`"Output"`, `"Print"`; `"Echo"` cells drop their style before this rule, so they are not cut) are wrapped through `truncateString` after serialization, which calls `stringTrimMiddle[str, $maxOutputCellStringLength]` to trim strings exceeding the limit by replacing the middle with an elision marker.
+   - Since the string is cut anyway, `InputForm` strings in these cells (from `inputFormString`, e.g. for a `Tabular` or a `TabView`) of expressions larger than `$minTotalWidthByteCount` (32 KB) are built with `TotalWidth` set to the limit (`$inputFormTotalWidth`): `<<n>>` takes the place of the parts that don't fit, instead of building a string of hundreds of thousands of characters and throwing nearly all of it away (#2042). `TotalWidth` drops middle parts at every level (e.g. the dimensions of a `SparseArray`, the unit of a `QuantityArray`, the options at the end of a graphic), so smaller expressions, whose whole string is cheap, keep the start and the end of it. If the limit is too small for the head of the expression (`Format::toobig`), the whole string is built and cut as before.
 2. **Graphics serialization threshold**: for graphics boxes, `ByteCount @ box < $maxOutputCellStringLength` determines whether a small graphics expression is serialized as an `InputForm` string (below threshold) or replaced with a placeholder like `"[GRAPHIC]"` (above threshold).
 
 Additionally, `truncateString` is used throughout `Serialization.wl` for other content (e.g., `InputForm` strings, compressed data, export packets), always defaulting to `$maxOutputCellStringLength` when no explicit size is given.

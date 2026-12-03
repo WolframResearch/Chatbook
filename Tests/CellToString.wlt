@@ -570,3 +570,80 @@ VerificationTest[
     SameTest -> MatchQ,
     TestID   -> "Quotes-HiddenStandardFormString-GH#1994"
 ]
+
+(* ::**************************************************************************************************************:: *)
+(* ::Section::Closed:: *)
+(*Output Cells*)
+
+(* :!CodeAnalysis::BeginBlock:: *)
+(* :!CodeAnalysis::Disable::PrivateContextSymbol:: *)
+
+(* An output cell is cut to "MaxOutputCellStringLength", so the InputForm string of a large expression in it is built
+   no longer than that, with <<n>> in place of what doesn't fit. A Tabular from kernel boxes is atomic, so the ByteCount
+   check doesn't shorten it, and its whole string is 236,000 characters, which went to the cache of long strings: *)
+VerificationTest[
+    Block[
+        {
+            Wolfram`Chatbook`Serialization`Private`$expressionStringCache     = <| |>,
+            Wolfram`Chatbook`Serialization`Private`$longExpressionStringCache = <| |>
+        },
+        With[
+            {
+                string = CellToString @ Cell[
+                    BoxData @ ToBoxes[ Tabular[ N @ Partition[ Range[ 10000 ], 5 ], { "a", "b", "c", "d", "e" } ] ],
+                    "Output"
+                ]
+            },
+            {
+                StringContainsQ[ string, "\"ColumnProperties\"" ],
+                StringContainsQ[ string, "<<" ~~ DigitCharacter.. ~~ ">>" ],
+                Wolfram`Chatbook`Serialization`Private`$longExpressionStringCache
+            }
+        ]
+    ],
+    { True, True, <| |> },
+    SameTest -> MatchQ,
+    TestID   -> "OutputCell-TotalWidth-GH#2042"
+]
+
+(* Other cells are not cut to that length: *)
+VerificationTest[
+    CellToString @ Cell[
+        BoxData @ ToBoxes @ Tabular[ N @ Partition[ Range[ 10000 ], 5 ], { "a", "b", "c", "d", "e" } ],
+        "Input"
+    ],
+    _String? (StringContainsQ[ #, "10000." ] && StringFreeQ[ #, "<<" | "\:00ab" ] &),
+    SameTest -> MatchQ,
+    TestID   -> "OutputCell-TotalWidth-InputCell-GH#2042"
+]
+
+(* TotalWidth drops middle parts at every level, such as the dimensions of a SparseArray, so a smaller expression keeps
+   the start and the end of its string: *)
+VerificationTest[
+    CellToString @ Cell[ BoxData @ ToBoxes @ SparseArray[ { i_, i_ } -> 1., { 500, 500 } ], "Output" ],
+    _String? (StringStartsQ[ "```wl\nSparseArray[Automatic, {500, 500}, 0., " ]),
+    SameTest -> MatchQ,
+    TestID   -> "OutputCell-TotalWidth-SmallExpression-GH#2042"
+]
+
+(* A width that the head of the expression doesn't fit in gives "-toobig-" (Format::toobig), so the whole string is
+   built instead: *)
+VerificationTest[
+    With[ { list = Range[ 5000 ] },
+        CellToString[
+            Cell[
+                BoxData @ ToBoxes @ Interpretation[
+                    "x",
+                    AVeryLongContextName`AVeryLongSubcontextName`AVeryLongFunctionName @ list
+                ],
+                "Output"
+            ],
+            "MaxOutputCellStringLength" -> 40
+        ]
+    ],
+    _String? (StringStartsQ[ #, "```wl\nAVeryLongContext" ] && StringFreeQ[ #, "toobig" ] &),
+    SameTest -> MatchQ,
+    TestID   -> "OutputCell-TotalWidth-TooSmall-GH#2042"
+]
+
+(* :!CodeAnalysis::EndBlock:: *)
