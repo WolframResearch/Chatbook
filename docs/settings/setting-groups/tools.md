@@ -237,7 +237,7 @@ When `Automatic`, resolved by `chooseToolMethod` (`Settings.wl`): if all resolve
 
 **Message Preparation:**
 - `"Service"`: `prepareMessagesForLLM0` rewrites messages via `rewriteServiceToolCalls`.
-- Other methods: `"ToolRequests"` and `"ToolResponses"` keys are dropped from messages.
+- Other methods: `"ToolRequests"` and `"ToolResponses"` keys are dropped from messages, and the whitespace around tool calls in assistant messages is normalized (`normalizeToolCallWhitespace`), so that the text sent during a turn stays a prefix of the history rebuilt from the output cell (GH#1976).
 
 **Tool Call Parsing:**
 - `"Simple"`: Uses `simpleToolRequestParser`.

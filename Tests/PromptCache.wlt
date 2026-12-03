@@ -369,7 +369,7 @@ VerificationTest[
             <|
                 "Role"    -> "Assistant",
                 "Content" -> StringJoin[
-                    "See /usr/bin, here:\n\n/usr/bin/python\nUse the syntax TOOLCALL: name.  \n\n/wl\n1+1\n/exec\n",
+                    "See /usr/bin, here:\n\n/usr/bin/python\nUse the syntax TOOLCALL: name.  \n\n/wl  \n1+1\n/exec\n",
                     "RESULT\n2\nENDRESULT(abcdefghi)\n\n    indented\n"
                 ]
             |>
@@ -380,7 +380,7 @@ VerificationTest[
         <|
             "Role"    -> "Assistant",
             "Content" -> StringJoin[
-                "See /usr/bin, here:\n\n/usr/bin/python\nUse the syntax TOOLCALL: name.\n/wl\n1+1\n/exec\n",
+                "See /usr/bin, here:\n\n/usr/bin/python\nUse the syntax TOOLCALL: name.\n/wl  \n1+1\n/exec\n",
                 "RESULT\n2\nENDRESULT\n    indented"
             ]
         |>
