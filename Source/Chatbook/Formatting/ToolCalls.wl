@@ -268,7 +268,8 @@ makeToolCallBoxLabel[ as: KeyValuePattern[ "Name" -> name_String ] ] :=
 makeToolCallBoxLabel[ as_Association ] :=
     If[ toolCallCancelledQ @ as, tr[ "FormattingToolCancelledUnnamed" ], tr[ "FormattingToolUsingLoading" ] ];
 
-makeToolCallBoxLabel[ as: KeyValuePattern[ "Result" -> "" ], name_String ] /;
+(* A streaming tool call can be opened once some of its arguments have arrived (GH#2013): *)
+makeToolCallBoxLabel[ as: KeyValuePattern @ { "Result" -> "", "ToolCall" -> _String? toolCallArgumentsQ }, name_String ] /;
     $dynamicText && MatchQ[ $streamingToolCallOpen, Hold[ _Symbol ] ] :=
         streamingToolCallView[ as, name, $streamingToolCallOpen ];
 
@@ -300,6 +301,26 @@ makeToolCallBoxLabel[ as0_Association, name_String ] :=
     ];
 
 makeToolCallBoxLabel // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*toolCallArgumentsQ*)
+
+(* Whether a (trimmed) tool call string has anything after its start, which is "TOOLCALL: name" and "{", or the
+   "/command" line with the simple tool method. A service tool call on the responses endpoint is only its start until
+   the whole request arrives (see toolCallStartHandler in SendChat.wl). The start is short, so a longer string isn't
+   matched, which would take time proportional to its length: *)
+toolCallArgumentsQ // beginDefinition;
+
+toolCallArgumentsQ[ toolCall_String ] :=
+    StringLength @ toolCall > 200 || ! StringMatchQ[ toolCall, $$toolCallStart ];
+
+toolCallArgumentsQ // endDefinition;
+
+$$toolCallStart = Alternatives[
+    "TOOLCALL:" ~~ WhitespaceCharacter... ~~ Except[ WhitespaceCharacter|"{" ].. ~~ WhitespaceCharacter... ~~ ("{"|""),
+    "/" ~~ Except[ WhitespaceCharacter ]..
+];
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)

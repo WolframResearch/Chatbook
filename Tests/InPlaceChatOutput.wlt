@@ -249,6 +249,21 @@ VerificationTest[
     TestID   -> "StreamingToolCall-Reset"
 ]
 
+(* A streaming tool call can't be opened before any of its arguments have arrived, as with a service tool call on the
+   responses endpoint, which is only "TOOLCALL: name\n{" until the whole request arrives: *)
+VerificationTest[
+    Module[ { container },
+        container = <| "DynamicContent" -> "", "FullContent" -> "" |>;
+        Function[
+            container[ "DynamicContent" ] = "Let me check.\n\nTOOLCALL: wolfram_language_evaluator\n" <> #;
+            { Length @ rawToolCallText @ First @ streamingDisplay[ container, True ], container[ "StreamingToolCallOpen" ] }
+        ] /@ { "{", "{\n ", "{\"" }
+    ],
+    { { 0, False }, { 0, False }, { 1, True } },
+    SameTest -> MatchQ,
+    TestID   -> "StreamingToolCall-No-Arguments-GH#2013"
+]
+
 (* The tail has nothing that runs in the kernel on its own: an Initialization would make the front end start a new kernel
    after a quit, and an asynchronous DynamicWrapper leaves the cell marked as evaluating (see inPlaceTailDynamicModule).
    Like the streaming display in other outputs (see the ActiveDynamic tests in StreamingDisplay.wlt), it only tracks its
