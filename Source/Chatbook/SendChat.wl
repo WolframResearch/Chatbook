@@ -2615,7 +2615,7 @@ findOutputBox // endDefinition;
    since it still shows the text that was just written: *)
 replaceActiveTail // beginDefinition;
 
-replaceActiveTail[ cell_CellObject, items_List, tail_, scroll_ ] :=
+replaceActiveTail[ cell_CellObject, items_List, tail_ ] :=
     With[ { box = findOutputBox[ cell, "DynamicTextDisplay" ] },
         If[ ! MatchQ[ box, _BoxObject ], throwTop[ removeTask @ $lastTask; Null ] ];
         Which[
@@ -2628,8 +2628,7 @@ replaceActiveTail[ cell_CellObject, items_List, tail_, scroll_ ] :=
                     None,
                     AutoScroll -> False
                 ]
-        ];
-        scrollInPlaceOutput[ scroll, cell ]
+        ]
     ];
 
 replaceActiveTail // endDefinition;
@@ -2671,26 +2670,6 @@ $outputCellCheckInterval = 1;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
-(*scrollInPlaceOutput*)
-
-(* "TrackScrollingWhenPlaced" only applies when a cell is written, so an in-place output scrolls to its end after each
-   write instead. This is skipped while the selection is in a cell (e.g. the user is typing the next input). It still
-   scrolls if the user has put the cursor between other cells; follow up if that turns out to matter: *)
-scrollInPlaceOutput // beginDefinition;
-
-scrollInPlaceOutput[ True, cell_CellObject ] :=
-    With[ { nbo = parentNotebook @ cell },
-        If[ MatchQ[ nbo, _NotebookObject ] && SelectedCells @ nbo === { },
-            SelectionMove[ cell, After, Cell, AutoScroll -> True ]
-        ]
-    ];
-
-scrollInPlaceOutput[ _, _ ] := Null;
-
-scrollInPlaceOutput // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsubsection::Closed:: *)
 (*writeStaticChunkInPlace*)
 writeStaticChunkInPlace // beginDefinition;
 writeStaticChunkInPlace // Attributes = { HoldFirst };
@@ -2700,7 +2679,7 @@ writeStaticChunkInPlace[ container_Symbol, cell_CellObject, static_String, rest_
         (* The chat's own settings, which its handlers give in $settings (see writeDynamicChunkAsStatic): *)
         items = formatStaticChunk[ $settings, static, staticTrim @ container ];
         container[ "DynamicContent" ] = rest;
-        replaceActiveTail[ cell, items, container[ "TailCell" ], container[ "ScrollOutput" ] ];
+        replaceActiveTail[ cell, items, container[ "TailCell" ] ];
         refreshTail @ container;
         addInPlaceItems[ container, items ];
         If[ items =!= { }, container[ "StaticWritten" ] = True ]
@@ -2734,7 +2713,7 @@ writePendingToolCallInPlace[ container_Symbol, settings_, cell_CellObject, parse
 
     container[ "DynamicContent" ] = "";
     container[ "ActiveToolCall" ] = <| "BoxID" -> id, "String" -> call, "CellObject" -> cell |>;
-    replaceActiveTail[ cell, Join[ items, blob ], container[ "TailCell" ], container[ "ScrollOutput" ] ];
+    replaceActiveTail[ cell, Join[ items, blob ], container[ "TailCell" ] ];
     refreshTail @ container;
     (* The finished tool call takes the place of the BoxID (see writeFinishedToolCallInPlace): *)
     addInPlaceItems[ container, Append[ items, id ] ];
@@ -3076,7 +3055,7 @@ finishChatOutputInPlace[ settings_, container_Association, cell_CellObject ] := 
             Throw @ Block[ { $keepOpenToolCalls = True }, writeReformattedCell[ settings, string, cell ] ]
         ];
 
-        replaceActiveTail[ cell, restItems, None, False ];
+        replaceActiveTail[ cell, restItems, None ];
 
         tag = ConfirmMatch[
             Replace[ CurrentValue[ cell, { TaggingRules, "MessageTag" } ], $Failed -> Inherited ],
@@ -4271,7 +4250,7 @@ openChatCellOnce // endDefinition;
 WriteChatOutputCell[
     cell_CellObject,
     new_Cell,
-    info: KeyValuePattern @ { "ExpressionUUID" -> uuid_String, "ScrollOutput" -> scroll_ }
+    info: KeyValuePattern[ "ExpressionUUID" -> uuid_String ]
 ] := Enclose[
     Module[ { output, input, sidebarQ },
         sidebarQ = cellTaggedQ[ cell, "SidebarTopCell" ];
@@ -4282,13 +4261,6 @@ WriteChatOutputCell[
         setCurrentValue[ output, CellTags , Replace[ new, Cell[ ___, CellTags -> { uuid, rest___ }, ___ ] :> { rest } ] ]; (* an empty list clears the CellTags option *)
         $lastChatOutput = output;
         attachChatOutputMenu @ output;
-        If[ TrueQ @ scroll,
-            If[ sidebarQ,
-                Lookup[ CurrentValue[ ParentCell @ output, TaggingRules ], "ScrollPositionSymbol", Null, Function[ Null, # = { 0, Scaled[ 1. ] }, HoldFirst ] ]
-                ,
-                scrollOutput[ True, output ]
-            ]
-        ];
 
         (*
             At this point, the selection behavior mimics standard cell evaluations.
@@ -4504,9 +4476,8 @@ activeAIAssistantCell[
             ],
             cellTags = Replace[ cellTags0, Except[ _String | { ___String } ] :> Inherited ]
         },
-        container[ "InPlace"      ] = True;
-        container[ "TailCell"     ] = tail;
-        container[ "ScrollOutput" ] = scrollOutputQ @ settings;
+        container[ "InPlace"  ] = True;
+        container[ "TailCell" ] = tail;
         Cell[
             TextData @ { tail },
             "ChatOutput",
@@ -4569,11 +4540,7 @@ activeAIAssistantCell[
             Selectable         -> Not[ TrueQ @ $WorkspaceChat || TrueQ @ $SidebarChat ],
             ShowAutoSpellCheck -> False,
             ShowCursorTracker  -> False,
-            TaggingRules       -> <| "ChatNotebookSettings" -> toSmallSettings @ settings |>,
-            If[ scrollOutputQ @ settings,
-                PrivateCellOptions -> { "TrackScrollingWhenPlaced" -> True },
-                Sequence @@ { }
-            ]
+            TaggingRules       -> <| "ChatNotebookSettings" -> toSmallSettings @ settings |>
         ]
     ];
 
@@ -4734,16 +4701,10 @@ DynamicModule[ { kernelWasQuitQ = False, originalSessionID = $SessionID, dmBox, 
                         Function[ x, Function[ x = { 0, Scaled[ 1. ] } ], HoldFirst ]
                     ]
                 ],
-            TrueQ @ $WorkspaceChat,
-                topCell = ParentCell @ EvaluationCell[ ];
-                If[ scrollOutputQ @ settings,
-                    scrollToEnd = Function[ scrollOutput[ True, topCell ] ]
-                ],
             True,
-                (* The display can be an inline cell in the chat output (see inPlaceOutputQ): *)
-                topCell = With[ { c = EvaluationCell[ ] }, Replace[ ParentCell @ c, Except[ _CellObject ] :> c ] ];
-                (* do not scroll main notebook chat evaluations *)
-                (* If[ scrollOutputQ @ settings, scrollToEnd = Function[ scrollOutput[ True, topCell ] ] ] *)
+                (* Only the sidebar follows the response as it streams (see scrollOutputQ). In the assistant window,
+                   the display is in an inline cell of the chat output (its message box): *)
+                topCell = With[ { c = EvaluationCell[ ] }, Replace[ ParentCell @ c, Except[ _CellObject ] :> c ] ]
         ];
         If[ AssociationQ @ container, container[ "DynamicBoxObject" ] = dmBox ];
         kernelWasQuitQ = (originalSessionID =!= $SessionID))  (* whenever the cell re-draws, check the $SessionID *)
@@ -4967,7 +4928,7 @@ writeReformattedCell[ settings_, None, cell_CellObject ] :=
 
 writeReformattedCell[ settings_, string0_String, cell_CellObject ] := Enclose[
     Block[ { $dynamicText = False },
-        Module[ { string, tag, scroll, open, label, pageData, cellTags, uuid, new, info },
+        Module[ { string, tag, open, label, pageData, cellTags, uuid, new, info },
 
             string = ConfirmBy[ StringTrim @ string0, StringQ, "String" ];
 
@@ -4977,7 +4938,6 @@ writeReformattedCell[ settings_, string0_String, cell_CellObject ] := Enclose[
                 "Tag"
             ];
 
-            scroll   = scrollOutputQ[ settings, cell ];
             open     = $lastOpen = cellOpenQ @ cell;
             label    = RawBoxes @ TemplateBox[ { }, "MinimizedChat" ];
             pageData = CurrentValue[ cell, { TaggingRules, "PageData" } ];
@@ -4996,7 +4956,6 @@ writeReformattedCell[ settings_, string0_String, cell_CellObject ] := Enclose[
                 "WriteChatOutputCell",
                 <|
                     "Result"         -> string,
-                    "ScrollOutput"   -> scroll,
                     "CellOpen"       -> open,
                     "ExpressionUUID" -> uuid
                 |>
@@ -5005,11 +4964,7 @@ writeReformattedCell[ settings_, string0_String, cell_CellObject ] := Enclose[
             If[ Lookup[ info, "Container", False, Function[ Null, MatchQ[ Unevaluated @ #, _Symbol ] && AssociationQ @ #, HoldFirst ] ],
                 (* add a key to container, which signals the stream-of-thought dynamic cell that the chat is complete so the cell can rewrite itself *)
                 Lookup[ info, "Container", Null,
-                    Function[ Null,
-                        AssociateTo[ #, {
-                            "FinishedCell"     -> $reformattedCell,
-                            "FinishedCellInfo" -> KeyTake[ info, { "ExpressionUUID", "ScrollOutput" } ] } ],
-                        HoldFirst ] ]
+                    Function[ Null, AssociateTo[ #, "FinishedCell" -> $reformattedCell ], HoldFirst ] ]
             ];
 
             setCurrentValue[ cell, Editable, True ];
@@ -5095,6 +5050,9 @@ waitForLastChatOutput // endDefinition;
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsubsection::Closed:: *)
 (*scrollOutputQ*)
+
+(* Chat notebooks and the assistant window never follow the response as it streams, since it's written faster than
+   it can be read. The sidebar still does, unless "TrackScrollingWhenPlaced" is False: *)
 scrollOutputQ // beginDefinition;
 
 scrollOutputQ[ settings_Association ] :=
@@ -5102,23 +5060,7 @@ scrollOutputQ[ settings_Association ] :=
                      $$unspecified :> True
             ];
 
-scrollOutputQ[ settings_Association, cell_ ] := False;
-
 scrollOutputQ // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsubsubsection::Closed:: *)
-(*scrollOutput*)
-scrollOutput // beginDefinition;
-
-scrollOutput[ True, cell_ ] := (
-    SelectionMove[ cell, Before, Cell, AutoScroll -> True ];
-    SelectionMove[ cell, After , Cell, AutoScroll -> True ];
-);
-
-scrollOutput[ False, cell_ ] := Null;
-
-scrollOutput // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)

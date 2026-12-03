@@ -145,7 +145,7 @@ See additional details in [Tools Settings](setting-groups/tools.md).
 | `"ShowMinimized"` | `Automatic` | Whether LLM response output cells are displayed in a minimized (collapsed) state. |
 | `"ShowProgressText"` | `Automatic` | Whether to show progress text (e.g., status labels with an ellipsis indicator) in the progress panel while the LLM is generating a response. |
 | `"OpenToolCallBoxes"` | `Automatic` | Whether tool call display boxes are initially expanded (open) when rendered in the notebook. |
-| `"TrackScrollingWhenPlaced"` | `Automatic` | Whether to auto-scroll the notebook to follow new output as it is placed during and after LLM response streaming. |
+| `"TrackScrollingWhenPlaced"` | `Automatic` | Whether the sidebar scrolls to follow new output while the LLM response streams (chat notebooks and the Notebook Assistant window never do). |
 | `"AppendCitations"` | `Automatic` | Whether to automatically append formatted source citations to the LLM response. |
 
 See additional details in [Formatting & Output Settings](setting-groups/formatting-and-output.md).
