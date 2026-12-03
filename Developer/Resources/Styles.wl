@@ -1652,21 +1652,33 @@ $toolCallIconPane = toolCallIconPane @ FEPrivate`StringJoin[ "ToolIconCall", #1 
 (* Shows the tool call's label, or fills the tool name into a "Used `1`" style template, like trTemplate. The label is
    the cell's { TaggingRules, "Label" }: its forms { in progress, finished } (see toolCallLabels in
    Tools/ToolCallLabels.wl), and `index` is the one to show, or None for the template. Cells from earlier versions don't
-   have a label. It's evaluated by the "System" kernel, and has no slots (#), since it's part of a template's display
-   function: *)
+   have a label. A default label is a text resource (a Dynamic FrontEndResource), which is looked up here, so that one
+   the front end doesn't have (e.g. an older Chatbook opening a newer notebook) shows the template instead of $Failed.
+   It's evaluated by the "System" kernel, and has no slots (#), since it's part of a template's display function: *)
 $toolCallLabelFunction = Function[
     { Typeset`name, Typeset`template, Typeset`index, Typeset`label },
     Style[
-        Which[
-            IntegerQ @ Typeset`index && MatchQ[ Typeset`label, { _, _ } ],
-                Style[ Typeset`label[[ Typeset`index ]], FontWeight -> "Plain" ],
-            StringQ @ Typeset`template,
-                Row @ MapIndexed[
-                    Function[ { Typeset`s, Typeset`i }, If[ EvenQ @ First @ Typeset`i, Typeset`name, Typeset`s ] ],
-                    StringSplit[ Typeset`template, "`", All ]
-                ],
-            True,
-                Typeset`name
+        With[
+            {
+                Typeset`text = If[ IntegerQ @ Typeset`index && MatchQ[ Typeset`label, { _, _ } ],
+                    Replace[
+                        Typeset`label[[ Typeset`index ]],
+                        Dynamic[ FEPrivate`FrontEndResource[ Typeset`resource___ ], ___ ] :> FrontEndResource[ Typeset`resource ]
+                    ],
+                    None
+                ]
+            },
+            Which[
+                StringQ @ Typeset`text,
+                    Style[ Typeset`text, FontWeight -> "Plain" ],
+                StringQ @ Typeset`template,
+                    Row @ MapIndexed[
+                        Function[ { Typeset`s, Typeset`i }, If[ EvenQ @ First @ Typeset`i, Typeset`name, Typeset`s ] ],
+                        StringSplit[ Typeset`template, "`", All ]
+                    ],
+                True,
+                    Typeset`name
+            ]
         ],
         ShowStringCharacters -> False
     ]

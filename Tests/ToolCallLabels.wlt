@@ -141,6 +141,51 @@ VerificationTest[
     TestID   -> "LabelledTool-WarmUp"
 ]
 
+(* It is a step of the warm-up (the steps themselves are not run here): *)
+VerificationTest[
+    Module[ { steps = { } },
+        Block[
+            {
+                Wolfram`Chatbook`ChatModes`UI`Private`initializationStep  = Function[ Null, AppendTo[ steps, #2 ], HoldFirst ],
+                Wolfram`Chatbook`ChatModes`UI`Private`$workspaceChatInitialized = False
+            },
+            Wolfram`Chatbook`ChatModes`UI`Private`initializeWorkspaceChat[ ]
+        ];
+        steps
+    ],
+    { ___String, "InitializeToolCallLabels", ___String },
+    SameTest -> MatchQ,
+    TestID   -> "LabelledTool-WarmUpStep"
+]
+
+(* The model gets the labelled tools: with native tool calls (the "Service" method), and in the tool listing of the
+   methods that describe tools in the system prompt (the listing has the label parameter's description): *)
+VerificationTest[
+    {
+        Wolfram`Chatbook`Common`withChatState @ Module[ { resolved },
+            resolved = Wolfram`Chatbook`Common`resolveAutoSettings @ Wolfram`Chatbook`Common`mergeChatSettings @ {
+                Wolfram`Chatbook`Common`$defaultChatSettings,
+                <|
+                    "LLMEvaluator"     -> "CodeAssistant",
+                    "Model"            -> <| "Service" -> "Anthropic", "Name" -> "claude-sonnet-4-5" |>,
+                    "ToolMethod"       -> "Service",
+                    "PromptGenerators" -> { }
+                |>
+            };
+            DeleteDuplicates[
+                First @* schemaProperties /@ Wolfram`Chatbook`SendChat`Private`makeLLMConfiguration0[ resolved ][ "Tools" ]
+            ]
+        ],
+        StringContainsQ[
+            systemPrompt @ <| "Model" -> <| "Service" -> "Anthropic", "Name" -> "claude-sonnet-4-5" |>, "ToolMethod" -> "Textual" |>,
+            "Short title for this tool call, shown to the user"
+        ]
+    },
+    { { "label" }, True },
+    SameTest -> MatchQ,
+    TestID   -> "LabelledTool-Requests"
+]
+
 (* The tools that are invoked don't have the parameter, so the label never reaches a tool's function: *)
 VerificationTest[
     With[
@@ -368,6 +413,55 @@ VerificationTest[
     { False, { { "Add numbers", "Add numbers" }, <| "code" -> "1+1" |>, True } },
     SameTest -> MatchQ,
     TestID   -> "ToolCall-Header"
+]
+
+(* The "ChatToolCall" templates show the label with a function in the stylesheet (see toolCallLabel in Styles.wl), which
+   is evaluated by the front end's "System" kernel. Without a label (cells from earlier versions), for cancelled calls,
+   and for a default label that the front end doesn't have (e.g. an older Chatbook opening a newer notebook), it fills
+   the tool name into the template instead: *)
+VerificationTest[
+    Module[ { labelFunction, name },
+        labelFunction = FirstCase[
+            Import[ FileNameJoin @ { ParentDirectory @ DirectoryName @ $TestFileName, "FrontEnd", "StyleSheets", "Chatbook.nb" }, "NB" ],
+            Cell[ StyleData[ "ChatToolCall", ___ ], ___, TemplateBoxOptions -> KeyValuePattern[ DisplayFunction -> f_ ], ___ ] :>
+                FirstCase[
+                    f,
+                    g: Function[ { Typeset`name, Typeset`template, Typeset`index, Typeset`label }, __ ] :> g,
+                    Missing[ "LabelFunction" ],
+                    Infinity,
+                    Heads -> True
+                ],
+            Missing[ "ChatToolCall" ],
+            Infinity
+        ];
+        name = Style[ "Web Searcher", FontWeight -> "Plain" ];
+        (* The front end only has the default labels of the web searcher: *)
+        Block[ { FrontEndResource },
+            FrontEndResource[ "ChatbookStrings", "FormattingToolLabelActiveWebSearcher" ] = "Searching the web";
+            FrontEndResource[ "ChatbookStrings", "FormattingToolLabelDoneWebSearcher"   ] = "Searched the web";
+            FrontEndResource[ ___ ] = $Failed;
+            {
+                labelFunction[ name, "Used `1`", 2, { "Search for news", "Search for news" } ],
+                labelFunction[ name, "Using `1`", 1, Wolfram`Chatbook`Common`toolCallLabels[ $DefaultTools[ "WebSearcher" ], Missing[ ] ] ],
+                labelFunction[ name, "Used `1`", 2, Wolfram`Chatbook`Common`toolCallLabels[ $DefaultTools[ "WebSearcher" ], Missing[ ] ] ],
+                labelFunction[ name, "Used `1`", 2, Wolfram`Chatbook`Common`toolCallLabels[ $evaluatorTool, Missing[ ] ] ],
+                labelFunction[ name, "Used `1`", 2, Inherited ],
+                labelFunction[ name, "Cancelled `1`", None, { "Search for news", "Search for news" } ],
+                labelFunction[ name, $Failed, 2, Inherited ]
+            }
+        ]
+    ],
+    {
+        Style[ Style[ "Search for news", FontWeight -> "Plain" ], ShowStringCharacters -> False ],
+        Style[ Style[ "Searching the web", FontWeight -> "Plain" ], ShowStringCharacters -> False ],
+        Style[ Style[ "Searched the web", FontWeight -> "Plain" ], ShowStringCharacters -> False ],
+        Style[ Row @ { "Used ", Style[ "Web Searcher", FontWeight -> "Plain" ], "" }, ShowStringCharacters -> False ],
+        Style[ Row @ { "Used ", Style[ "Web Searcher", FontWeight -> "Plain" ], "" }, ShowStringCharacters -> False ],
+        Style[ Row @ { "Cancelled ", Style[ "Web Searcher", FontWeight -> "Plain" ], "" }, ShowStringCharacters -> False ],
+        Style[ Style[ "Web Searcher", FontWeight -> "Plain" ], ShowStringCharacters -> False ]
+    },
+    SameTest -> MatchQ,
+    TestID   -> "ToolCall-Header-Template"
 ]
 
 (* Every language has the default labels: *)
