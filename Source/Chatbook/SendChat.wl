@@ -600,7 +600,7 @@ prepareMessagesForLLM0[ settings: KeyValuePattern[ "ToolMethod" -> "Service" ], 
 
 prepareMessagesForLLM0[ settings_, messages: { ___Association } ] :=
     contentFlatten[
-        KeyDrop[ { "ToolRequests", "ToolResponses" } ] /@ ReplaceAll[
+        normalizeToolCallWhitespace /@ KeyDrop[ { "ToolRequests", "ToolResponses" } ] /@ ReplaceAll[
             messages,
             s_String :> RuleCondition @ StringTrim @ StringReplace[
                 s,
@@ -611,6 +611,39 @@ prepareMessagesForLLM0[ settings_, messages: { ___Association } ] :=
     ];
 
 prepareMessagesForLLM0 // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*normalizeToolCallWhitespace*)
+(* With a text-based tool method, the next turn rebuilds an assistant message from its output cell, whose text has
+   different whitespace around tool calls than the text sent during the turn. The formatter adds a space before the line
+   break that precedes a tool call (joinAdjacentStrings0 in Formatting/Pipeline.wl) and keeps one of the two line breaks
+   after a tool result, while the request after a tool call trims the line break that the ENDTOOLCALL stop token leaves
+   before the end token. The whitespace is normalized the same way in both, so that the text sent during a turn stays a
+   prefix of the next turn's (GH#1976): *)
+normalizeToolCallWhitespace // beginDefinition;
+
+normalizeToolCallWhitespace[ message: KeyValuePattern[ "Role" -> "Assistant" ] ] :=
+    MapAt[
+        ReplaceAll[ s_String :> RuleCondition @ StringReplace[ s, $toolCallWhitespaceRules ] ],
+        message,
+        Key[ "Content" ]
+    ];
+
+normalizeToolCallWhitespace[ message_Association ] := message;
+
+normalizeToolCallWhitespace // endDefinition;
+
+
+$toolCallWhitespaceRules = {
+    (* One line break after a tool result, keeping the indentation of the line that follows: *)
+    "\nENDRESULT" ~~ ((" "|"\t")... ~~ "\n").. :> "\nENDRESULT\n",
+    (* One line break before a line that starts or ends a tool call (TOOLCALL:, ENDTOOLCALL, or a Simple command such
+       as /wl or /exec): *)
+    WhitespaceCharacter... ~~ "\n" ~~
+        line: ("TOOLCALL:" | "ENDTOOLCALL" | ("/" ~~ (WordCharacter|"_").. ~~ (" "|"\t")... ~~ "\n")) :>
+            "\n" <> line
+};
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)

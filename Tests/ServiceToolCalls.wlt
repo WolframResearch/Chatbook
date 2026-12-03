@@ -459,7 +459,7 @@ VerificationTest[
 (* ::Section::Closed:: *)
 (*Other Tool Methods*)
 
-(* Other tool methods send tool calls as text, without IDs: *)
+(* Other tool methods send tool calls as text, without IDs, and with one line break after a tool result (GH#1976): *)
 VerificationTest[
     prepareMessages[
         "Textual",
@@ -476,13 +476,13 @@ VerificationTest[
         <| "Role" -> "User", "Content" -> "Hello" |>,
         <|
             "Role"    -> "Assistant",
-            "Content" -> "Let me compute.\n" <> toolCall[ "1+1" ] <> "\nENDTOOLCALL\nRESULT\n2\nENDRESULT\n\nDone."
+            "Content" -> "Let me compute.\n" <> toolCall[ "1+1" ] <> "\nENDTOOLCALL\nRESULT\n2\nENDRESULT\nDone."
         |>,
         <|
             "Role"        -> "Assistant",
             "Content"     -> StringJoin[
                 toolCall[ "2+2" ],
-                "\nENDTOOLCALL\nRESULT\n4\nENDRESULT\n\n",
+                "\nENDTOOLCALL\nRESULT\n4\nENDRESULT\n",
                 toolCall[ "3+3" ],
                 "\nENDTOOLCALL"
             ],
