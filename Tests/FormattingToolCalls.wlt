@@ -993,6 +993,23 @@ VerificationTest[
     TestID   -> "ToolCalls-Simple-Method-Streaming"
 ]
 
+(* In a streaming display, which gives the open state, a simple tool call can be opened once its first argument has
+   arrived. Until then, it's the static placeholder (GH#2013): *)
+VerificationTest[
+    Module[ { open = False },
+        Block[
+            {
+                Wolfram`Chatbook`$ChatHandlerData              = $tcSimpleMethod,
+                Wolfram`Chatbook`Common`$streamingToolCallOpen = Hold @ open
+            },
+            tcLabel[ First @ tcCells[ #, "Streaming" ] ][ "State" ] & /@ { "Text GH#2013\n/wl\n", "Text\n/wl\n1+2013" }
+        ]
+    ],
+    { "Static", StyleBox },
+    SameTest -> MatchQ,
+    TestID   -> "ToolCalls-Simple-Method-Streaming-No-Arguments-GH#2013"
+]
+
 (* Tools with several parameters take them one per line, or by name: *)
 VerificationTest[
     Block[ { Wolfram`Chatbook`$ChatHandlerData = $tcSimpleMethod },
