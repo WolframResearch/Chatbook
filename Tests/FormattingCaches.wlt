@@ -449,4 +449,119 @@ VerificationTest[
     TestID   -> "Caches-Keys-Hashed-GH#1990"
 ]
 
+(* ::**************************************************************************************************************:: *)
+(* ::Section::Closed:: *)
+(*Expression Strings and Merged Code Blocks*)
+
+(* The boxes of a Tabular contain the pattern _Missing, so a memo that stored them in its definitions never matched
+   them again: *)
+VerificationTest[
+    cacheBehavior[
+        {
+            Wolfram`Chatbook`Serialization`Private`$expressionStringCache,
+            Wolfram`Chatbook`Serialization`Private`$maxExpressionStringCacheSize
+        },
+        Wolfram`Chatbook`Serialization`Private`makeExpressionString,
+        Table[ ToBoxes[ Tabular @ { { i, i + 1 } }, StandardForm ], { i, 10 } ]
+    ],
+    $cacheBehavior,
+    SameTest -> MatchQ,
+    TestID   -> "Caches-ExpressionString-GH#2028"
+]
+
+(* Strings longer than $maxShortExpressionStringLength go to their own cache, made short here: *)
+VerificationTest[
+    Block[
+        {
+            Wolfram`Chatbook`Serialization`Private`$expressionStringCache          = <| |>,
+            Wolfram`Chatbook`Serialization`Private`$maxShortExpressionStringLength = 10
+        },
+        {
+            cacheBehavior[
+                {
+                    Wolfram`Chatbook`Serialization`Private`$longExpressionStringCache,
+                    Wolfram`Chatbook`Serialization`Private`$maxLongExpressionStringCacheSize
+                },
+                Wolfram`Chatbook`Serialization`Private`makeExpressionString,
+                Table[ ToBoxes[ Quantity[ i, "Meters" ], StandardForm ], { i, 10 } ]
+            ],
+            Length @ Wolfram`Chatbook`Serialization`Private`$expressionStringCache
+        }
+    ],
+    { $cacheBehavior, 0 },
+    SameTest -> MatchQ,
+    TestID   -> "Caches-LongExpressionString-GH#2028"
+]
+
+(* The string depends on the page width and the character encoding: *)
+VerificationTest[
+    Block[
+        {
+            Wolfram`Chatbook`Serialization`Private`$expressionStringCache     = <| |>,
+            Wolfram`Chatbook`Serialization`Private`$longExpressionStringCache = <| |>
+        },
+        With[
+            {
+                box = ToBoxes[ ConditionalExpression[ Sum[ \[Alpha]^k / k!, { k, 1, 12 } ], \[Alpha] > 0 ], StandardForm ]
+            },
+            {
+                Table[
+                    Block[ { Wolfram`Chatbook`Serialization`Private`$cellPageWidth = width },
+                        StringContainsQ[ Wolfram`Chatbook`Serialization`Private`makeExpressionString @ box, "\n" ]
+                    ],
+                    { width, { 40, Infinity } }
+                ],
+                Table[
+                    Block[ { Wolfram`Chatbook`Serialization`Private`$cellCharacterEncoding = encoding },
+                        StringContainsQ[ Wolfram`Chatbook`Serialization`Private`makeExpressionString @ box, "\\[Alpha]" ]
+                    ],
+                    { encoding, { "PrintableASCII", "Unicode" } }
+                ]
+            }
+        ]
+    ],
+    { { True, False }, { True, False } },
+    SameTest -> MatchQ,
+    TestID   -> "Caches-ExpressionString-Settings-GH#2028"
+]
+
+VerificationTest[
+    cacheBehavior[
+        {
+            Wolfram`Chatbook`ChatMessages`Private`$mergedCodeBlocksCache,
+            Wolfram`Chatbook`ChatMessages`Private`$maxMergedCodeBlocksCacheSize
+        },
+        Wolfram`Chatbook`Common`mergeCodeBlocks,
+        Table[ "```wl\nx = " <> ToString @ i <> "\n```\n\n```wl\ny\n```", { i, 10 } ]
+    ],
+    $cacheBehavior,
+    SameTest -> MatchQ,
+    TestID   -> "Caches-MergedCodeBlocks-GH#2028"
+]
+
+(* The caches are keyed by hashes: *)
+VerificationTest[
+    Module[ { box, string },
+        box    = ToBoxes[ Quantity[ 3, "Meters" ], StandardForm ];
+        string = "```wl\nx\n```\n\n```wl\ny\n```";
+        Block[
+            {
+                Wolfram`Chatbook`Serialization`Private`$expressionStringCache = <| |>,
+                Wolfram`Chatbook`ChatMessages`Private`$mergedCodeBlocksCache  = <| |>
+            },
+            {
+                Wolfram`Chatbook`Serialization`Private`makeExpressionString @ box,
+                Wolfram`Chatbook`Common`mergeCodeBlocks @ string,
+                Keys @ {
+                    Wolfram`Chatbook`Serialization`Private`$expressionStringCache,
+                    Wolfram`Chatbook`ChatMessages`Private`$mergedCodeBlocksCache
+                }
+            }
+        ]
+    ],
+    { "Quantity[3, \"Meters\"]", "```wl\nx\n\ny\n```", { { _Integer }, { _Integer } } },
+    SameTest -> MatchQ,
+    TestID   -> "Caches-Keys-Hashed-GH#2028"
+]
+
 (* :!CodeAnalysis::EndBlock:: *)

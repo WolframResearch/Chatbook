@@ -3696,21 +3696,56 @@ serializeThemeColor // endDefinition;
 (*makeExpressionString*)
 makeExpressionString // beginDefinition;
 
+(* Keyed by a hash, so that the caches don't keep the boxes, together with the settings that inputFormString uses: *)
 makeExpressionString[ box_ ] :=
-    makeExpressionString[ box, Quiet @ ToExpression[ box, StandardForm, HoldComplete ] ];
-
-makeExpressionString[ box_, HoldComplete[ e_ ] ] := makeExpressionString[ box ] =
-    inputFormString @ Unevaluated @ e;
-
-makeExpressionString[ box_, $Failed ] :=
-    With[ { expr = Quiet @ MakeExpression @ box },
-        makeExpressionString[ box, expr ] /; ! FailureQ @ expr
+    With[ { key = Hash @ { box, $cellPageWidth, $cellCharacterEncoding } },
+        Lookup[
+            $expressionStringCache,
+            key,
+            Lookup[ $longExpressionStringCache, key, cacheExpressionString[ key, makeExpressionString0 @ box ] ]
+        ]
     ];
 
-makeExpressionString[ box_, _ ] := makeExpressionString[ box ] =
+makeExpressionString // endDefinition;
+
+(* The chat history and the notebook context are serialized again for each request, so the cache has room for many more
+   boxes than a request usually has (one output can have hundreds of Quantity boxes). Most strings are short, but some
+   (a Tabular or a TabView of graphics) can be hundreds of KB, so long strings go to a smaller cache: *)
+$expressionStringCache            = <| |>;
+$maxExpressionStringCacheSize     = 5000;
+$longExpressionStringCache        = <| |>;
+$maxLongExpressionStringCacheSize = 50;
+$maxShortExpressionStringLength   = 2^14;
+
+
+cacheExpressionString // beginDefinition;
+
+cacheExpressionString[ key_, string_String ] /; StringLength @ string > $maxShortExpressionStringLength :=
+    addToCache[ $longExpressionStringCache, $maxLongExpressionStringCacheSize, key, string ];
+
+cacheExpressionString[ key_, value_ ] :=
+    addToCache[ $expressionStringCache, $maxExpressionStringCacheSize, key, value ];
+
+cacheExpressionString // endDefinition;
+
+
+makeExpressionString0 // beginDefinition;
+
+makeExpressionString0[ box_ ] :=
+    makeExpressionString0[ box, Quiet @ ToExpression[ box, StandardForm, HoldComplete ] ];
+
+makeExpressionString0[ _, HoldComplete[ e_ ] ] :=
+    inputFormString @ Unevaluated @ e;
+
+makeExpressionString0[ box_, $Failed ] :=
+    With[ { expr = Quiet @ MakeExpression @ box },
+        makeExpressionString0[ box, expr ] /; ! FailureQ @ expr
+    ];
+
+makeExpressionString0[ _, _ ] :=
     $Failed;
 
-makeExpressionString // endDefinition;
+makeExpressionString0 // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
