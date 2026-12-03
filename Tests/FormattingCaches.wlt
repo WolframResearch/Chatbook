@@ -91,17 +91,14 @@ VerificationTest[
     TestID   -> "Caches-ExternalLanguage"
 ]
 
-(* A failed import is checked for a cloud URL, which needs a $CloudBase: *)
 VerificationTest[
-    Block[ { $CloudBase = "https://www.wolframcloud.com/" },
-        cacheBehavior[
-            {
-                Wolfram`Chatbook`Formatting`Private`$importedImageCache,
-                Wolfram`Chatbook`Formatting`Private`$maxImportedImageCacheSize
-            },
-            Wolfram`Chatbook`Formatting`Private`importImage,
-            Table[ FileNameJoin @ { $TemporaryDirectory, "missing-image-" <> ToString @ i <> ".png" }, { i, 10 } ]
-        ]
+    cacheBehavior[
+        {
+            Wolfram`Chatbook`Formatting`Private`$importedImageCache,
+            Wolfram`Chatbook`Formatting`Private`$maxImportedImageCacheSize
+        },
+        Wolfram`Chatbook`Formatting`Private`importImage,
+        Table[ FileNameJoin @ { $TemporaryDirectory, "missing-image-" <> ToString @ i <> ".png" }, { i, 10 } ]
     ],
     $cacheBehavior,
     SameTest -> MatchQ,

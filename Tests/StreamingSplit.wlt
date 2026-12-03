@@ -68,14 +68,13 @@ VerificationTest[
         <| "Static" -> static, "Dynamic" -> container[ "DynamicContent" ], "Full" -> container[ "FullContent" ] |>
     ];
 
-    (* Formats a part of the response as writeStaticChunkInPlace and finishChatOutputInPlace do. The link with a
-       relative URL in the Images corpus ("[nested](link)") gives a URLParse message, also in the whole response: *)
+    (* Formats a part of the response as writeStaticChunkInPlace and finishChatOutputInPlace do: *)
     ssFormat[ text_String, trim_ ] := Block[
         {
             Wolfram`Chatbook`Common`$cloudNotebooks = False,
             Wolfram`Chatbook`SendChat`Private`$settings = $ssSettings
         },
-        Quiet[ Wolfram`Chatbook`SendChat`Private`formatStaticChunk[ $ssSettings, text, trim ], URLParse::invuri ]
+        Wolfram`Chatbook`SendChat`Private`formatStaticChunk[ $ssSettings, text, trim ]
     ];
 
     (* The static parts that change the formatted response, as { static parts so far, expected, actual }. This is the
