@@ -4512,6 +4512,7 @@ activeAIAssistantCell[
             uuid      = container[ "UUID" ],
             formatter = getFormattingFunction @ settings,
             cellTags  = Replace[ cellTags0, Except[ _String | { ___String } ] :> Inherited ],
+            assistant = TrueQ @ $WorkspaceChat || TrueQ @ $SidebarChat,
             outer     = Which[
                 TrueQ @ $WorkspaceChat, assistantMessageBoxActive[ #, "Workspace" ]&,
                 TrueQ @ $SidebarChat,   assistantMessageBoxActive[ #, "Sidebar" ]&,
@@ -4528,16 +4529,21 @@ activeAIAssistantCell[
                 } ],
                 Initialization -> None
             ],
-            CellDingbat        -> ToBoxes @ chatbookIcon[ "ChatOutputCellDingbatActive", False ],
+            (* The active dingbat is only for chat outputs in notebooks. In the assistant window and the sidebar, the
+               ChatOutput styles have no dingbat, and an explicit one would override them (GH#2043): *)
+            If[ assistant,
+                Sequence @@ { },
+                CellDingbat -> ToBoxes @ chatbookIcon[ "ChatOutputCellDingbatActive", False ]
+            ],
             CellEditDuplicate  -> False,
             CellTags           -> cellTags,
             CellTrayWidgets    -> <| "ChatFeedback" -> <| "Visible" -> False |> |>,
             CodeAssistOptions  -> { "AutoDetectHyperlinks" -> False },
-            Editable           -> Not[ TrueQ @ $WorkspaceChat || TrueQ @ $SidebarChat ],
+            Editable           -> ! assistant,
             LanguageCategory   -> None,
             LineIndent         -> 0,
             PrivateCellOptions -> { "ContentsOpacity" -> 1 },
-            Selectable         -> Not[ TrueQ @ $WorkspaceChat || TrueQ @ $SidebarChat ],
+            Selectable         -> ! assistant,
             ShowAutoSpellCheck -> False,
             ShowCursorTracker  -> False,
             TaggingRules       -> <| "ChatNotebookSettings" -> toSmallSettings @ settings |>
