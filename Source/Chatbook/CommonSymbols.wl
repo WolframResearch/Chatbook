@@ -465,6 +465,7 @@ BeginPackage[ "Wolfram`Chatbook`Common`" ];
 `truncateString;
 `unsetChatSettingsKeys;
 `unsetCV;
+`unwritableTextQ;
 `updateCellDingbats;
 `updateDynamics;
 `uriToSnippetID;

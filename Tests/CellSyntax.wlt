@@ -31,7 +31,7 @@ VerificationTest[
     (* CI runs every test file in one kernel and one context: these helpers are only defined here *)
     ClearAll[
         csTag, csExact, csBody, csExactBody, csCode, csText, csStores, csKey, csWrite, csCells, csFailureMessage, csMessage,
-        csRoundTrip, csFormula, csFrontEnd, csEvaluator, csHeld, csRefusal, csNotRefused
+        csRoundTrip, csSelected, csSelectedRoundTrip, csFormula, csFrontEnd, csEvaluator, csHeld, csRefusal, csNotRefused
     ];
 
     (* Cells in cell tags, with lossy and with exact bodies *)
@@ -97,6 +97,21 @@ VerificationTest[
                 "Cells"     -> <| "c1" -> cell |>,
                 "Originals" -> If[ originals, Wolfram`Chatbook`Common`$cellOriginals, <| |> ]
             ],
+            { KeyValuePattern[ "Cell" -> new_ ] } :> new
+        ]
+    ];
+
+    (* The text that the notebook context gives for a cell with the caret or a selection at pos (insertSelectionMarkers
+       gives a list of cells when the whole cell is selected), and that text written back as the cell after edit, with
+       what reading recorded, as the notebook tools do *)
+    csSelected[ cell_Cell, pos_ ] := Block[ { Wolfram`Chatbook`Common`$includeCellXML = True },
+        csExact @ Notebook @ Flatten @ { Wolfram`Chatbook`ChatModes`Context`Private`insertSelectionMarkers[ cell, pos ] }
+    ];
+
+    csSelectedRoundTrip[ cell_Cell, pos_, edit_: Identity ] := csStores @ Module[ { text },
+        text = csSelected[ cell, pos ];
+        Replace[
+            csWrite[ edit @ text, "Cells" -> <| "c1" -> cell |>, "Originals" -> Wolfram`Chatbook`Common`$cellOriginals ],
             { KeyValuePattern[ "Cell" -> new_ ] } :> new
         ]
     ];
@@ -1751,6 +1766,31 @@ VerificationTest[
     TestID   -> "Selection-InsideCells"
 ]
 
+(* In a code cell whose content is a string (a Program or ExternalLanguage cell), the notebook context gives the string
+   as it is with the markers in it, also where a piece would be a token that code writes otherwise (with linear syntax,
+   a long name, an operator, a comma). A string that is written as one <RawBoxes> has no place for a marker, and the
+   whole cell is selected: *)
+VerificationTest[
+    csStores @ {
+        csSelected[ Cell[ "import re\npat = re.compile(r\"\\*\\*(.+?)\\*\\*\")", "ExternalLanguage", CellEvaluationLanguage -> "Python" ], { 10, 10 } ],
+        csSelected[ Cell[ "x = 1 \[DifferentialD]y", "Program" ], { 2, 2 } ],
+        csSelected[ Cell[ "x = 1", "Program" ], { 2, 3 } ],
+        csSelected[ Cell[ "a,b", "Program" ], { 1, 2 } ],
+        csSelected[ Cell[ "-1", "Program" ], { 1, 1 } ],
+        csSelected[ Cell[ "s = '<cell>'", "Program" ], { 6, 6 } ]
+    },
+    {
+        "<cell id='c1' style='ExternalLanguage' options='CellEvaluationLanguage -> \"Python\"'>\nimport re\n<selection></selection>pat = re.compile(r\"\\*\\*(.+?)\\*\\*\")\n</cell>",
+        "<cell id='c1' style='Program'>\nx <selection></selection>= 1 \[DifferentialD]y\n</cell>",
+        "<cell id='c1' style='Program'>\nx <selection>=</selection> 1\n</cell>",
+        "<cell id='c1' style='Program'>\na<selection>,</selection>b\n</cell>",
+        "<cell id='c1' style='Program'>\n-<selection></selection>1\n</cell>",
+        "<selection>\n\n<cell id='c1' style='Program'>\n<RawBoxes>\"s = '\\.3ccell>'\"</RawBoxes>\n</cell>\n\n</selection>"
+    },
+    SameTest -> MatchQ,
+    TestID   -> "Selection-PlainCode-GH#1984"
+]
+
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
 (*Truncated*)
@@ -1870,7 +1910,8 @@ VerificationTest[
 
 (* A Program or ExternalLanguage cell that is a string loses every marker, also in what would be a string of its code:
    edited from what the reader writes for a caret in it (as the context gives it), with a selection in new text, and in
-   a new cell. The text of a marker that is content is in <RawBoxes>, with an escape, and stays. *)
+   a new cell. The text of a marker that is content is in <RawBoxes>, with an escape, and stays (the context selects
+   such a cell as a whole, but a model can still write a caret before the <RawBoxes>). *)
 VerificationTest[
     csStores @ With[
         {
@@ -1880,7 +1921,7 @@ VerificationTest[
         },
         {
             csCells[
-                StringReplace[ csExact @ Cell[ BoxData @ RowBox @ { "x = ", Verbatim[ "<selection></selection>" ], "1;\ny = 2" }, "Program" ], "1;" -> "5;" ],
+                StringReplace[ csSelected[ program, { 4, 4 } ], "1;" -> "5;" ],
                 "Cells" -> <| "c1" -> program |>
             ],
             csCells[ "<cell id='c1'>\ndef f(x):\n    return x + <selection>2</selection>\n</cell>", "Cells" -> <| "c1" -> python |> ],
@@ -1899,6 +1940,44 @@ VerificationTest[
     },
     SameTest -> MatchQ,
     TestID   -> "Write-SelectionMarkers-PlainCode-GH#1920"
+]
+
+(* Written back from the notebook context unchanged (as a model does when it repeats the cell while rewriting the cells
+   next to it), such a cell is what it was, also where a piece of its string would be a token that code writes
+   otherwise. An edit at the caret or elsewhere changes only what was edited. *)
+VerificationTest[
+    With[
+        {
+            python  = Cell[ "import re\npat = re.compile(r\"\\*\\*(.+?)\\*\\*\")", "ExternalLanguage", CellEvaluationLanguage -> "Python" ],
+            program = Cell[ "x = 1 \[DifferentialD]y\nz = 2", "Program" ]
+        },
+        {
+            csSelectedRoundTrip[ python, { 10, 10 } ],
+            csSelectedRoundTrip[ program, { 2, 2 } ],
+            csSelectedRoundTrip[ Cell[ "x = \[DifferentialD]y", "Program" ], { 6, 6 } ],
+            csSelectedRoundTrip[ Cell[ "x = 1", "Program" ], { 2, 3 } ],
+            csSelectedRoundTrip[ Cell[ "a,b", "Program" ], { 1, 2 } ],
+            csSelectedRoundTrip[ Cell[ "-1", "Program" ], { 1, 1 } ],
+            csSelectedRoundTrip[ Cell[ "s = '<cell>'", "Program" ], { 6, 6 } ],
+            csSelectedRoundTrip[ python, { 10, 10 }, StringReplace[ "<selection></selection>" -> "flags = 0\n" ] ],
+            csSelectedRoundTrip[ program, { 2, 2 }, StringReplace[ "z = 2" -> "z = 3" ] ],
+            csSelectedRoundTrip[ Cell[ "x = 1", "Program" ], { 2, 3 }, StringReplace[ "<selection>=</selection>" -> "+=" ] ]
+        }
+    ],
+    {
+        Cell[ "import re\npat = re.compile(r\"\\*\\*(.+?)\\*\\*\")", "ExternalLanguage", CellEvaluationLanguage -> "Python" ],
+        Cell[ "x = 1 \[DifferentialD]y\nz = 2", "Program" ],
+        Cell[ "x = \[DifferentialD]y", "Program" ],
+        Cell[ "x = 1", "Program" ],
+        Cell[ "a,b", "Program" ],
+        Cell[ "-1", "Program" ],
+        Cell[ "s = '<cell>'", "Program" ],
+        Cell[ "import re\nflags = 0\npat = re.compile(r\"\\*\\*(.+?)\\*\\*\")", "ExternalLanguage", CellEvaluationLanguage -> "Python" ],
+        Cell[ "x = 1 \[DifferentialD]y\nz = 3", "Program" ],
+        Cell[ "x += 1", "Program" ]
+    },
+    SameTest -> MatchQ,
+    TestID   -> "Write-SelectionMarkers-PlainCode-RoundTrip-GH#1984"
 ]
 
 (* Cell tags are read wherever they start outside of a body, so several can be on one line, with and without bodies.
