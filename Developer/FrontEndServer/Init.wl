@@ -22,6 +22,10 @@
 (*it again.*)
 
 
+(* $autoStarted is shared with FrontEndServer.wl, which keeps it when the file is reloaded: *)
+(* :!CodeAnalysis::BeginBlock:: *)
+(* :!CodeAnalysis::Disable::PrivateContextSymbol:: *)
+(* :!CodeAnalysis::Disable::SuspiciousSessionSymbol:: *)
 If[ $FrontEnd =!= Null && ! MemberQ[ $CommandLine, "-sandbox" ] && ! TrueQ @ Wolfram`ChatbookFrontEndServer`Private`$autoStarted,
     Wolfram`ChatbookFrontEndServer`Private`$autoStarted = True;
     Module[ { env, chatbook, port, token, start, servedQ, result },
@@ -62,3 +66,4 @@ If[ $FrontEnd =!= Null && ! MemberQ[ $CommandLine, "-sandbox" ] && ! TrueQ @ Wol
         If[ FailureQ @ result && ! servedQ[ ], Print[ "Failed to start front end server: ", result ] ]
     ]
 ];
+(* :!CodeAnalysis::EndBlock:: *)
