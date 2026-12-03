@@ -2465,14 +2465,14 @@ tokenizerName // endDefinition;
 (*resizeMultimodalImage*)
 resizeMultimodalImage // beginDefinition;
 
+(* Not cached, since the token counts and image URIs that are made from the resized image have their own caches: *)
 resizeMultimodalImage[ image0_ ] := Enclose[
-    Module[ { image, dimensions, max, small, resized },
+    Module[ { image, dimensions, max, small },
         image = ConfirmBy[ If[ image2DQ @ image0, image0, rasterize @ image0 ], image2DQ, "Image" ];
         dimensions = ConfirmMatch[ ImageDimensions @ image, { _Integer, _Integer }, "Dimensions" ];
         max = ConfirmMatch[ $maxMMImageSize, _Integer? Positive, "MaxSize" ];
         small = ConfirmMatch[ AllTrue[ dimensions, LessThan @ max ], True|False, "Small" ];
-        resized = ConfirmBy[ If[ small, image, ImageResize[ image, { UpTo @ max, UpTo @ max } ] ], ImageQ, "Resized" ];
-        resizeMultimodalImage[ image0 ] = resized
+        ConfirmBy[ If[ small, image, ImageResize[ image, { UpTo @ max, UpTo @ max } ] ], ImageQ, "Resized" ]
     ],
     throwInternalFailure[ resizeMultimodalImage @ image0, ## ] &
 ];
@@ -2499,9 +2499,19 @@ claude3ImageTokenizer // endDefinition;
 (* ::Subsubsection::Closed:: *)
 (*gpt4ImageTokenCount*)
 gpt4ImageTokenCount // beginDefinition;
-gpt4ImageTokenCount[ image_ ] := gpt4ImageTokenCount[ image, gpt4ImageTokenCount0 @ image ];
-gpt4ImageTokenCount[ image_, count: $$size ] := gpt4ImageTokenCount[ image ] = count;
+
+gpt4ImageTokenCount[ image_ ] :=
+    With[ { key = imageTokenCountKey @ image },
+        Lookup[ $gpt4ImageTokenCountCache, Key @ key, gpt4ImageTokenCount[ key, gpt4ImageTokenCount0 @ image ] ]
+    ];
+
+gpt4ImageTokenCount[ key_, count: $$size ] :=
+    addToCache[ $gpt4ImageTokenCountCache, $maxImageTokenCountCacheSize, key, count ];
+
 gpt4ImageTokenCount // endDefinition;
+
+$gpt4ImageTokenCountCache    = <| |>;
+$maxImageTokenCountCacheSize = 500;
 
 
 gpt4ImageTokenCount0 // beginDefinition;
@@ -2515,9 +2525,22 @@ gpt4ImageTokenCount0 // endDefinition;
 (* ::Subsubsection::Closed:: *)
 (*claude3ImageTokenCount*)
 claude3ImageTokenCount // beginDefinition;
-claude3ImageTokenCount[ image_ ] := claude3ImageTokenCount[ image, claude3ImageTokenCount0 @ image ];
-claude3ImageTokenCount[ image_, count: $$size ] := claude3ImageTokenCount[ image ] = count;
+
+claude3ImageTokenCount[ image_ ] :=
+    With[ { key = imageTokenCountKey @ image },
+        Lookup[
+            $claude3ImageTokenCountCache,
+            Key @ key,
+            claude3ImageTokenCount[ key, claude3ImageTokenCount0 @ image ]
+        ]
+    ];
+
+claude3ImageTokenCount[ key_, count: $$size ] :=
+    addToCache[ $claude3ImageTokenCountCache, $maxImageTokenCountCacheSize, key, count ];
+
 claude3ImageTokenCount // endDefinition;
+
+$claude3ImageTokenCountCache = <| |>;
 
 
 claude3ImageTokenCount0 // beginDefinition;
@@ -2526,6 +2549,19 @@ claude3ImageTokenCount0[ image_, resized: $$image ] := claude3ImageTokenCount0[ 
 claude3ImageTokenCount0[ image_, { w_, h_ } ] := claude3ImageTokenCount0[ w, h ];
 claude3ImageTokenCount0[ w_Integer, h_Integer ] := Ceiling[ (w * h) / 750 ];
 claude3ImageTokenCount0 // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*imageTokenCountKey*)
+imageTokenCountKey // beginDefinition;
+
+(* The token count of an image only depends on its dimensions. They make a much cheaper key than a hash: the first Hash
+   of an image reads all of its pixels, and the images of a chat are new Image expressions in every request (they are
+   stored unevaluated in $attachments). Other graphics are keyed by a hash, so that the caches don't keep them: *)
+imageTokenCountKey[ image_? image2DQ ] := ImageDimensions @ image;
+imageTokenCountKey[ gfx_ ] := Hash @ gfx;
+
+imageTokenCountKey // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)

@@ -1110,22 +1110,37 @@ partType0 // endDefinition;
 (*toImageURI*)
 toImageURI // beginDefinition;
 
-toImageURI[ image_? image2DQ ] :=
-    toImageURI[ image, "JPEG" ];
-
+(* The cache is keyed by a hash, so that it doesn't keep the images it was given. Hashing reads all of an image's pixels
+   the first time it sees that Image expression. This is only used for feedback and when LLMServices is disabled, so
+   that's cheaper than encoding every image of the chat history again in every request: *)
 toImageURI[ image_ ] :=
-    toImageURI[ image, "PNG" ];
-
-toImageURI[ image_, fmt_ ] := Enclose[
-    Module[ { resized, uri },
-        resized = ConfirmBy[ resizeMultimodalImage @ image, image2DQ, "Resized" ];
-        uri     = ConfirmBy[ exportDataURI[ resized, fmt ], StringQ, "URI" ];
-        toImageURI[ image ] = uri
-    ],
-    throwInternalFailure[ toImageURI @ image, ## ] &
-];
+    With[ { h = Hash @ image },
+        Lookup[ $imageURICache, h, addToCache[ $imageURICache, $maxImageURICacheSize, h, toImageURI0 @ image ] ]
+    ];
 
 toImageURI // endDefinition;
+
+$imageURICache        = <| |>;
+$maxImageURICacheSize = 50;
+
+
+toImageURI0 // beginDefinition;
+
+toImageURI0[ image_? image2DQ ] :=
+    toImageURI0[ image, "JPEG" ];
+
+toImageURI0[ image_ ] :=
+    toImageURI0[ image, "PNG" ];
+
+toImageURI0[ image_, fmt_ ] := Enclose[
+    Module[ { resized },
+        resized = ConfirmBy[ resizeMultimodalImage @ image, image2DQ, "Resized" ];
+        ConfirmBy[ exportDataURI[ resized, fmt ], StringQ, "URI" ]
+    ],
+    throwInternalFailure[ toImageURI0 @ image, ## ] &
+];
+
+toImageURI0 // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)

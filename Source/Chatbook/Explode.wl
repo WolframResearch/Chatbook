@@ -297,7 +297,7 @@ explodeToolCall // endDefinition;
 extractText // beginDefinition;
 extractText[ text_String ] := If[ StringMatchQ[ text, "\"" ~~ ___ ~~ "\"" ], ToExpression @ text, text ];
 extractText[ (Cell|StyleBox)[ text_, ___ ] ] := extractText @ text;
-extractText[ text_ ] := extractText[ text ] = CellToString @ text;
+extractText[ text_ ] := CellToString @ text;
 extractText // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
