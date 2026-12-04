@@ -506,7 +506,7 @@ VerificationTest[
         { active_String, done_String } /; And[
             StringStartsQ[ active, "Reading \[Ellipsis]" ],
             StringEndsQ[ done, "aaa/report.csv" ],
-            StringLength @ done === StringLength[ "Read " ] + 60
+            StringLength @ done === StringLength[ "Read " ] + 40
         ],
         { Dynamic[ _[ "ChatbookStrings", "FormattingToolLabelActiveFileReader" ] ], _Dynamic }
     },

@@ -342,7 +342,8 @@ toolCallLabelTemplate // endDefinition;
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
 (*leftTruncatedLabelValue*)
-(* A value in a label, such as a file path, with its start left out if it's long, since its end says the most: *)
+(* A value in a label, such as a file path, with its start left out if it's long, since its end says the most. It's
+   short enough for the label to fit on one line in the sidebar and the Notebook Assistant window: *)
 leftTruncatedLabelValue // beginDefinition;
 
 leftTruncatedLabelValue[ value_String ] :=
@@ -355,7 +356,7 @@ leftTruncatedLabelValue[ value_String ] :=
 
 leftTruncatedLabelValue // endDefinition;
 
-$maxToolCallLabelValueLength = 60;
+$maxToolCallLabelValueLength = 40;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
