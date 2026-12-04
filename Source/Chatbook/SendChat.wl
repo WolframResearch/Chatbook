@@ -1472,6 +1472,9 @@ chatHandlers[ container_, cellObject_, settings_, messages_ ] :=
             (* An auto-assist chat's handlers write its final output cell, and they run outside its chat state, where
                $headlessChat would otherwise be True: *)
             headless      = TrueQ @ $headlessChat,
+            (* Its tool responses are requested from there too, with tools that depend on the excluded base prompts
+               (e.g. tool call labels, see toolCallLabelsQ): *)
+            excluded      = $excludedBasePrompts,
             dynamicSplit  = dynamicSplitQ @ settings,
             handlers      = getHandlerFunctions @ settings,
             useTasks      = feTaskQ @ settings,
@@ -1508,6 +1511,7 @@ chatHandlers[ container_, cellObject_, settings_, messages_ ] :=
                         $chatStartTime       = startTime,
                         $customToolFormatter = toolFormatter,
                         $dynamicSplit        = dynamicSplit,
+                        $excludedBasePrompts = excluded,
                         $headlessChat        = headless,
                         $settings            = settings,
                         $usageData           = usageData
@@ -1558,6 +1562,7 @@ chatHandlers[ container_, cellObject_, settings_, messages_ ] :=
                         $chatStartTime       = startTime,
                         $customToolFormatter = toolFormatter,
                         $dynamicSplit        = dynamicSplit,
+                        $excludedBasePrompts = excluded,
                         $headlessChat        = headless,
                         $settings            = settings,
                         $usageData           = usageData

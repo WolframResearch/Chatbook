@@ -39,7 +39,8 @@ $toolCallLabelParameter = "label" -> <|
 (* ::Subsection::Closed:: *)
 (*toolCallLabelsQ*)
 (* Labels are only shown in tool call boxes, so they're left out for headless chats, unformatted output and exported
-   configurations, which exclude the base prompt (see Settings.wl and GenerateLLMConfiguration): *)
+   configurations, which exclude the base prompt (see Settings.wl and GenerateLLMConfiguration). The "ToolCallLabels"
+   setting excludes it too, which turns off the labels that the model writes, but not the default labels: *)
 toolCallLabelsQ // beginDefinition;
 toolCallLabelsQ[ ] := ! MemberQ[ $excludedBasePrompts, "ToolCallLabels" ];
 toolCallLabelsQ // endDefinition;

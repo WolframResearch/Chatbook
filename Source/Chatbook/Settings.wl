@@ -92,6 +92,7 @@ $defaultChatSettings = <|
     "Tokenizer"                      -> Automatic,
     "ToolCallExamplePromptStyle"     -> Automatic,
     "ToolCallFrequency"              -> Automatic,
+    "ToolCallLabels"                 -> True,
     "ToolCallRetryMessage"           -> Automatic,
     "ToolExamplePrompt"              -> Automatic,
     "ToolMethod"                     -> Automatic,
@@ -877,9 +878,13 @@ resolveAutoSettings[ settings0_Association ] := Enclose[
             $experimentalFeatures    = resolved[ "ExperimentalFeatures" ];
             $excludedBasePrompts     = DeleteDuplicates @ Select[ resolved[ "ExcludedBasePrompts" ], StringQ ];
             (* Folded code and tool call labels are only displayed as intended when the response is formatted in a
-               notebook: *)
+               notebook. The "ToolCallLabels" setting turns off the labels that the model writes, which the code that
+               writes the prompts and tool schemas checks this way too (see toolCallLabelsQ): *)
             If[ TrueQ @ $headlessChat || ! TrueQ @ resolved[ "AutoFormat" ],
                 $excludedBasePrompts = Join[ $excludedBasePrompts, { "CodeFolding", "ToolCallLabels" } ]
+            ];
+            If[ ! TrueQ @ resolved[ "ToolCallLabels" ],
+                $excludedBasePrompts = Union[ $excludedBasePrompts, { "ToolCallLabels" } ]
             ];
             $disabledBasePrompts     = Complement[ $disabledBasePrompts, Flatten @ { resolved[ "EnabledBasePrompts" ] } ];
             $endToken                = resolved[ "EndToken" ];

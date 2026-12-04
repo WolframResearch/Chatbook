@@ -290,6 +290,8 @@ A tool's `"LabelFunction"` property says which tools get one:
 - **`Automatic`**: the model writes the label. These are the open-ended tools, where the label says what the call is for: `"WolframAlpha"`, `"WolframLanguageEvaluator"`, `"DocumentationSearcher"`, `"WebFetcher"`, `"WebSearcher"`, `"WebImageSearcher"`, and the notebook tools `"SearchNotebook"`, `"EditInCell"` and `"WriteCells"` (`$notebookToolLabelFunctions`).
 - **`None`** (or no `"LabelFunction"`): the model isn't asked for a label, and the header shows the tool's default label (see below), even if the model writes a label anyway. This is for tools with a narrow scope, where a label wouldn't say more than the default one (e.g. `"DocumentationLookup"` and `"ListNotebooks"`), and for user tools, which might have a `"label"` parameter of their own. A tool with its own `"label"` parameter never gets one.
 
+The model isn't asked for labels when they can't be shown (headless chats, `"AutoFormat" -> False` and `GenerateLLMConfiguration`), or when the [`"ToolCallLabels"`](#toolcalllabels) setting is `False`. These exclude the `"ToolCallLabels"` base prompt, which `toolCallLabelsQ` checks.
+
 The label is only added to what the model sees, so the tools that are invoked don't have it, and LLMFunctions leaves it out of the values that a tool's function gets:
 
 - **JSON tools** (`"Service"`, and the `$toolListing` of the prompt-based methods): an optional `"label"` parameter, first in the schema (`labelledTool`, cached for each tool, and created in the Notebook Assistant's warm-up).
@@ -472,6 +474,28 @@ Setting this to a non-positive value (`0` or negative) causes `ToolsEnabled` to 
 ### Preferences UI
 
 Exposed in the preferences UI (`PreferencesContent.wl`) as a popup menu (Automatic/Custom) with a slider from "Rare" to "Often" when "Custom" is selected; selecting "Custom" defaults the frequency to `0.5`. Also exposed in the advanced chat UI (`UI.wl`) as a slider with an option to reset to `Inherited`.
+
+## `"ToolCallLabels"`
+
+Whether the model writes the [labels](#tool-call-labels) shown in the headers of its tool calls, such as "Plot the time series data".
+
+### Accepted Values
+
+- **`True`** (default): the tools with `"LabelFunction" -> Automatic` get a label from the model, unless the response isn't formatted in a notebook (headless chats and `"AutoFormat" -> False`).
+- **`False`**: the model isn't asked for labels: the tool schemas have no `"label"` parameter, custom tools and the `"Simple"` method have no `label: ` line, the `"ToolCallLabels"` base prompt is left out, and the examples have no labels. Tool calls show their default labels instead (e.g. "Searched the web", or "Using <tool>" for tools without one).
+
+### Resolution
+
+`resolveAutoSettings` (`Settings.wl`) adds `"ToolCallLabels"` to `$excludedBasePrompts` when the setting isn't `True`, the same as `"ExcludedBasePrompts" -> {"ToolCallLabels"}`. The code that writes the prompts and tool schemas checks it with `toolCallLabelsQ`. The handlers of a chat's requests keep its `$excludedBasePrompts` (`chatHandlers` in `SendChat.wl`), since the async tool loop of auto assist and `WidgetSend` requests tool responses from them, outside the chat state.
+
+### Integration Points
+
+- **LLM passthrough**: Not in `$llmConfigPassedKeys`.
+- **Persona inheritance**: Not listed in `$nonInheritedPersonaValues`, so a persona can set it.
+
+### Preferences UI
+
+Not exposed in the preferences UI.
 
 ## `"ToolCallRetryMessage"`
 
