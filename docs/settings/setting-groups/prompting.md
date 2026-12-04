@@ -51,7 +51,7 @@ Part of `$modelInheritedLists` (along with `"BasePrompt"`), which enables specia
 
 ### Automatic Exclusions
 
-`"CodeFolding"` (the instructions for folding code with `IconizedObject`, a dependency of `"WolframLanguageStyle"`) and `"ToolCallLabels"` (see [tool call labels](tools.md#tool-call-labels)) are added to `$excludedBasePrompts` in `resolveAutoSettings` when the response is not formatted in a notebook: for headless chats such as `AgentEvaluate`, and when `"AutoFormat"` is `False`. Folded code relies on the notebook formatting to be displayed as an icon and to be evaluated like the code inside, and tool call labels are only shown in tool call boxes.
+`"CodeFolding"` (the instructions for folding code with `IconizedObject`, a dependency of `"WolframLanguageStyle"`) and `"ToolCallLabels"` (see [tool call labels](tools.md#tool-call-labels)) are added to `$excludedBasePrompts` in `resolveAutoSettings` when the response is not formatted in a notebook: for headless chats such as `AgentEvaluate`, and when `"AutoFormat"` is `False`. Folded code relies on the notebook formatting to be displayed as an icon and to be evaluated like the code inside, and tool call labels are only shown in tool call boxes. `"ToolCallLabels"` is also added when the [`"ToolCallLabels"`](tools.md#toolcalllabels) setting is `False`.
 
 ### Integration Points
 

@@ -31,7 +31,8 @@ VerificationTest[
     $labelUserTool = LLMTool[ { "label_tool", "A user tool with its own label" }, { "label" -> "String" }, #label & ];
 
     (* Labels are used unless the "ToolCallLabels" base prompt is excluded (headless chats, unformatted output, exported
-       configurations): *)
+       configurations, the "ToolCallLabels" setting). Tests that depend on it say so, since a test file that runs before
+       this one in the same kernel (as CI runs them) can leave $excludedBasePrompts set: *)
     SetAttributes[ withLabels, HoldRest ];
     withLabels[ labels_, eval_ ] := Block[
         { Wolfram`Chatbook`Common`$excludedBasePrompts = If[ TrueQ @ labels, { }, { "ToolCallLabels" } ] },
@@ -215,6 +216,65 @@ VerificationTest[
     TestID   -> "LabelledTool-Requests"
 ]
 
+(* With the "ToolCallLabels" setting off, the model doesn't get labelled tools: *)
+VerificationTest[
+    Wolfram`Chatbook`Common`withChatState @ Module[ { resolved },
+        resolved = Wolfram`Chatbook`Common`resolveAutoSettings @ Wolfram`Chatbook`Common`mergeChatSettings @ {
+            Wolfram`Chatbook`Common`$defaultChatSettings,
+            <|
+                "LLMEvaluator"     -> "CodeAssistant",
+                "Model"            -> <| "Service" -> "Anthropic", "Name" -> "claude-sonnet-4-5" |>,
+                "ToolMethod"       -> "Service",
+                "PromptGenerators" -> { },
+                "ToolCallLabels"   -> False
+            |>
+        };
+        {
+            Wolfram`Chatbook`Common`toolCallLabelsQ[ ],
+            FreeQ[
+                schemaProperties /@ Wolfram`Chatbook`SendChat`Private`makeLLMConfiguration0[ resolved ][ "Tools" ],
+                "label"
+            ]
+        }
+    ],
+    { False, True },
+    SameTest -> MatchQ,
+    TestID   -> "LabelledTool-Requests-Off-GH#2040"
+]
+
+(* An auto-assist chat requests its tool responses from its handlers, which run outside of its chat state, so they keep
+   whether it uses labels: *)
+VerificationTest[
+    Module[ { labels = { }, container = <| "FullContent" -> "", "DynamicContent" -> "" |>, handlers },
+        Block[
+            {
+                Wolfram`Chatbook`Common`$lastTask,
+                Wolfram`Chatbook`Common`$lastCellObject,
+                Wolfram`Chatbook`SendChat`Private`$debugLog          = Internal`Bag[ ],
+                Wolfram`Chatbook`Common`getHandlerFunctions          = <| |> &,
+                Wolfram`Chatbook`Common`dynamicSplitQ                = False &,
+                Wolfram`Chatbook`SendChat`Private`feTaskQ            = False &,
+                Wolfram`Chatbook`SendChat`Private`getToolFormatter   = None &,
+                Wolfram`Chatbook`SendChat`Private`makeStopTokens     = None &,
+                Wolfram`Chatbook`SendChat`Private`emulatedStopTokens = None &,
+                Wolfram`Chatbook`SendChat`Private`checkFinishReason  = Null &,
+                Wolfram`Chatbook`SendChat`Private`trimStopTokens     = Null &,
+                Wolfram`Chatbook`Common`logUsage                     = Null &,
+                (* Stands in for the tool evaluation, which requests the tool response: *)
+                Wolfram`Chatbook`SendChat`Private`checkResponse = Function[
+                    AppendTo[ labels, Wolfram`Chatbook`Common`toolCallLabelsQ[ ] ]
+                ]
+            },
+            handlers = withLabels[ False, Wolfram`Chatbook`SendChat`Private`chatHandlers[ container, None, <| |> ] ];
+            withLabels[ True, handlers[ "TaskFinished" ][ <| "StatusCode" -> 200 |> ] ]
+        ];
+        labels
+    ],
+    { False },
+    SameTest -> MatchQ,
+    TestID   -> "ToolCallLabels-Handlers-GH#2040"
+]
+
 (* The tools that are invoked don't have the parameter, so the label never reaches a tool's function: *)
 VerificationTest[
     With[
@@ -242,23 +302,31 @@ VerificationTest[
         StringContainsQ[ systemPrompt @ <| |>, $labelPromptText ],
         StringContainsQ[ systemPrompt @ <| "ToolsEnabled" -> False |>, $labelPromptText ],
         StringContainsQ[ systemPrompt @ <| "AutoFormat" -> False |>, $labelPromptText ],
+        StringContainsQ[ systemPrompt @ <| "ToolCallLabels" -> False |>, $labelPromptText ],
         StringContainsQ[ GenerateLLMConfiguration[ "CodeAssistant" ][ "Prompts" ][[ 1 ]], $labelPromptText ]
     },
-    { True, False, False, False },
+    { True, False, False, False, False },
     SameTest -> MatchQ,
     TestID   -> "BasePrompt-ToolCallLabels"
 ]
 
 (* The Simple tool method (gpt-4o) describes where the label goes, for the commands that take one, since its tool
-   listing doesn't have the label, and its examples have labels: *)
+   listing doesn't have the label, and its examples have labels, unless the "ToolCallLabels" setting is off: *)
 VerificationTest[
-    With[ { prompt = systemPrompt @ <| |> },
-        {
-            StringCases[ prompt, "Write the label of a call of " ~~ commands: Shortest[ __ ] ~~ " on the line after" :> commands ],
-            StringContainsQ[ prompt, "/wl\nlabel: " ]
-        }
+    Table[
+        With[ { prompt = systemPrompt @ <| "ToolCallLabels" -> labels |> },
+            {
+                StringCases[ prompt, "Write the label of a call of " ~~ commands: Shortest[ __ ] ~~ " on the line after" :> commands ],
+                StringContainsQ[ prompt, "/wl\nlabel: " ],
+                StringContainsQ[ prompt, "/wl\n" ]
+            }
+        ],
+        { labels, { True, False } }
     ],
-    { { commands_String /; StringContainsQ[ commands, "/wl" ] && StringFreeQ[ commands, "/doc_lookup" ] }, True },
+    {
+        { { commands_String /; StringContainsQ[ commands, "/wl" ] && StringFreeQ[ commands, "/doc_lookup" ] }, True, True },
+        { { }, False, True }
+    },
     SameTest -> MatchQ,
     TestID   -> "SimpleToolPrompt-ToolCallLabels"
 ]
@@ -315,13 +383,15 @@ VerificationTest[
 
 (* A label is one short line of plain text: *)
 VerificationTest[
-    Wolfram`Chatbook`Common`toolCallLabels[ $evaluatorTool, # ] & /@ {
-        "Plot the data",
-        "  Plot the data.\nand more",
-        "`Plot` **the** data",
-        "Search the documentation...",
-        StringRepeat[ "word ", 30 ]
-    },
+    withLabels[ True,
+        Wolfram`Chatbook`Common`toolCallLabels[ $evaluatorTool, # ] & /@ {
+            "Plot the data",
+            "  Plot the data.\nand more",
+            "`Plot` **the** data",
+            "Search the documentation...",
+            StringRepeat[ "word ", 30 ]
+        }
+    ],
     {
         { "Plot the data", "Plot the data" },
         { "Plot the data", "Plot the data" },
@@ -337,17 +407,19 @@ VerificationTest[
    being written. User tools have none (they show "Using <tool>" and "Used <tool>"), and their own "label" parameter is
    not a tool call label. A label that the model writes for a tool that doesn't take one isn't shown: *)
 VerificationTest[
-    {
-        Wolfram`Chatbook`Common`toolCallLabels[ $evaluatorTool, Missing[ ] ],
-        Wolfram`Chatbook`Common`toolCallLabels[ $evaluatorTool, "   " ],
-        Wolfram`Chatbook`Common`toolCallLabels[ $evaluatorTool, Missing[ ], "Writing" ],
-        Wolfram`Chatbook`Common`toolCallLabels[ $evaluatorTool, "Plot the data", "Writing" ],
-        Wolfram`Chatbook`Common`toolCallLabels[ $alphaTool, Missing[ ], "Writing" ],
-        Wolfram`Chatbook`Common`toolCallLabels[ $userTool, Missing[ ] ],
-        Wolfram`Chatbook`Common`toolCallLabels[ $userTool, "Echo some text" ],
-        Wolfram`Chatbook`Common`toolCallLabels[ $labelUserTool, "Not a tool call label" ],
-        Wolfram`Chatbook`Common`toolCallLabels[ $DefaultTools[ "DocumentationLookup" ], "Look up Plot" ]
-    },
+    withLabels[ True,
+        {
+            Wolfram`Chatbook`Common`toolCallLabels[ $evaluatorTool, Missing[ ] ],
+            Wolfram`Chatbook`Common`toolCallLabels[ $evaluatorTool, "   " ],
+            Wolfram`Chatbook`Common`toolCallLabels[ $evaluatorTool, Missing[ ], "Writing" ],
+            Wolfram`Chatbook`Common`toolCallLabels[ $evaluatorTool, "Plot the data", "Writing" ],
+            Wolfram`Chatbook`Common`toolCallLabels[ $alphaTool, Missing[ ], "Writing" ],
+            Wolfram`Chatbook`Common`toolCallLabels[ $userTool, Missing[ ] ],
+            Wolfram`Chatbook`Common`toolCallLabels[ $userTool, "Echo some text" ],
+            Wolfram`Chatbook`Common`toolCallLabels[ $labelUserTool, "Not a tool call label" ],
+            Wolfram`Chatbook`Common`toolCallLabels[ $DefaultTools[ "DocumentationLookup" ], "Look up Plot" ]
+        }
+    ],
     {
         { Dynamic[ _[ "ChatbookStrings", "FormattingToolLabelActiveWolframLanguageEvaluator" ] ], Dynamic[ _[ "ChatbookStrings", "FormattingToolLabelDoneWolframLanguageEvaluator" ] ] },
         { Dynamic[ _[ "ChatbookStrings", "FormattingToolLabelActiveWolframLanguageEvaluator" ] ], _Dynamic },
@@ -361,6 +433,21 @@ VerificationTest[
     },
     SameTest -> MatchQ,
     TestID   -> "ToolCallLabels-Defaults"
+]
+
+(* With the "ToolCallLabels" setting off, a label that the model writes anyway (e.g. copied from earlier calls in the
+   chat) isn't shown: *)
+VerificationTest[
+    {
+        withLabels[ True, Wolfram`Chatbook`Common`toolCallLabels[ $evaluatorTool, "Plot the data" ] ],
+        withLabels[ False, Wolfram`Chatbook`Common`toolCallLabels[ $evaluatorTool, "Plot the data" ] ]
+    },
+    {
+        { "Plot the data", "Plot the data" },
+        { Dynamic[ _[ "ChatbookStrings", "FormattingToolLabelActiveWolframLanguageEvaluator" ] ], _Dynamic }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "ToolCallLabels-Off-GH#2040"
 ]
 
 (* While JSON arguments stream, the label is known once its value is complete: *)
@@ -418,28 +505,30 @@ VerificationTest[
 (* The header shows the label: while the tool call is streaming or its tool is evaluated, and when it's finished (the
    "ChatToolCall" templates show the "Label" tagging rule): *)
 VerificationTest[
-    Module[ { md, response, cells },
-        md = "TOOLCALL: wolfram_language_evaluator\n{\"label\":\"Add numbers\",\"code\":\"1+1\"}\nENDARGUMENTS\nENDTOOLCALL";
-        response = GenerateLLMToolResponse[
-            LLMConfiguration @ <| "Tools" -> { $evaluatorTool } |>,
-            LLMToolRequest[ "wolfram_language_evaluator", { "label" -> "Add numbers", "code" -> "1+1" }, md ]
-        ];
-        cells[ text_, status_ ] := Cases[ FormatMarkdown[ text, status ], Cell[ _, "InlineToolCall", ___ ], Infinity ];
-        Block[
-            {
-                Wolfram`Chatbook`$ChatHandlerData              = <| |>,
-                Wolfram`Chatbook`Common`$toolEvaluationResults = <| "lbl0001" -> response |>
-            },
-            {
-                (* Streaming: *)
-                FreeQ[ cells[ md, "Streaming" ], StyleBox[ "\"Add numbers\"", FontWeight -> "Plain", ___ ] ],
-                (* Finished, with the evaluation result: *)
-                Replace[
-                    cells[ md <> "\nRESULT\nOut[1]= 2\nENDRESULT(lbl0001)", "Finished" ],
-                    { Cell[ BoxData @ TemplateBox[ { _, _, input_, _, "Finished" }, "ChatToolCall" ], ___, TaggingRules -> tags_, ___ ] } :>
-                        { tags[ "Label" ], tags[ "Parameters" ], FreeQ[ input, "label" ] }
-                ]
-            }
+    withLabels[ True,
+        Module[ { md, response, cells },
+            md = "TOOLCALL: wolfram_language_evaluator\n{\"label\":\"Add numbers\",\"code\":\"1+1\"}\nENDARGUMENTS\nENDTOOLCALL";
+            response = GenerateLLMToolResponse[
+                LLMConfiguration @ <| "Tools" -> { $evaluatorTool } |>,
+                LLMToolRequest[ "wolfram_language_evaluator", { "label" -> "Add numbers", "code" -> "1+1" }, md ]
+            ];
+            cells[ text_, status_ ] := Cases[ FormatMarkdown[ text, status ], Cell[ _, "InlineToolCall", ___ ], Infinity ];
+            Block[
+                {
+                    Wolfram`Chatbook`$ChatHandlerData              = <| |>,
+                    Wolfram`Chatbook`Common`$toolEvaluationResults = <| "lbl0001" -> response |>
+                },
+                {
+                    (* Streaming: *)
+                    FreeQ[ cells[ md, "Streaming" ], StyleBox[ "\"Add numbers\"", FontWeight -> "Plain", ___ ] ],
+                    (* Finished, with the evaluation result: *)
+                    Replace[
+                        cells[ md <> "\nRESULT\nOut[1]= 2\nENDRESULT(lbl0001)", "Finished" ],
+                        { Cell[ BoxData @ TemplateBox[ { _, _, input_, _, "Finished" }, "ChatToolCall" ], ___, TaggingRules -> tags_, ___ ] } :>
+                            { tags[ "Label" ], tags[ "Parameters" ], FreeQ[ input, "label" ] }
+                    ]
+                }
+            ]
         ]
     ],
     { False, { { "Add numbers", "Add numbers" }, <| "code" -> "1+1" |>, True } },
