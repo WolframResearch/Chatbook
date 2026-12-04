@@ -414,6 +414,26 @@ VerificationTest[
     TestID   -> "ServiceToolCalls-InTurn-Matches-History"
 ]
 
+(* Consecutive tool calls are one line break apart in the output cell that later requests are built from (GH#2045), and
+   three in the response text that the requests during the response are built from. They're sent the same way: *)
+VerificationTest[
+    Module[ { text, inTurn, output, history },
+        text   = "Let me compute.\n" <> toolCallWithResult[ "1+1", "2", "id1111111" ] <> "\n";
+        inTurn = prepareMessages[ "Service", { $userMessage, inTurnMessage[ text, "2+2", "id2222222" ] } ];
+        output = Block[ { Wolfram`Chatbook`$ChatHandlerData = <| |> },
+            Replace[
+                FormatChatOutput[ text <> toolCallWithResult[ "2+2", "4", "id2222222" ] <> "Done.", <| "Status" -> "Finished" |> ],
+                RawBoxes @ Cell[ t_TextData, ___ ] :> CellToString @ Cell[ t, "ChatOutput" ]
+            ]
+        ];
+        history = prepareMessages[ "Service", { $userMessage, <| "Role" -> "Assistant", "Content" -> output |> } ];
+        { StringContainsQ[ output, "ENDRESULT(id1111111)\nTOOLCALL:" ], summarize @ Take[ history, 4 ] === summarize @ inTurn }
+    ],
+    { True, True },
+    SameTest -> MatchQ,
+    TestID   -> "ServiceToolCalls-Consecutive-InTurn-Matches-History-GH#2045"
+]
+
 (* The IDs are kept until the messages are prepared for the LLM: *)
 VerificationTest[
     Wolfram`Chatbook`Common`withChatState @ Module[ { settings, messages },

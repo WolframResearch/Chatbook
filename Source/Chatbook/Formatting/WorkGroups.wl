@@ -15,9 +15,10 @@ Needs[ "Wolfram`Chatbook`Common`" ];
    "ChatWorkGroup" cell, so that the text of the answer is easy to follow. The group is closed by default, and its header
    says how long the work took ("Worked for 7m 23s"). Whitespace between the blocks doesn't end a run, any other text does.
 
-   The content of a group is a "ChatWorkGroupContent" cell with the formatted blocks and the whitespace between them,
+   The content of a group is a "ChatWorkGroupContent" cell with the formatted blocks and the line breaks between them,
    exactly as they would be without the group, so the output gives the model the same string (see the "ChatWorkGroup"
-   rule in Serialization.wl). Whitespace after the last block of a run is put after the group.
+   rule in Serialization.wl). Consecutive blocks are one line break apart, however much whitespace the response has
+   between them (see spaceWorkBlocks). Whitespace after the last block of a run is put after the group.
 
    The cell's boxes are its own (see workGroupBoxes), with templates only for the header and the Hide row (see
    Developer/Resources/Styles.wl): the front end doesn't write into a template slot that isn't shown, and blocks are
@@ -163,7 +164,7 @@ formatWorkGroup // beginDefinition;
 
 formatWorkGroup[ seconds_, tokens___ ] :=
     Module[ { items, trailing },
-        items = joinTextDataParts[ Flatten[ makeResultCell /@ { tokens } ], False ];
+        items = joinTextDataParts[ spaceWorkBlocks @ Flatten[ makeResultCell /@ { tokens } ], False ];
         { items, trailing } = splitTrailingWhitespace @ items;
         Flatten @ { makeWorkGroupCell[ items, seconds ], trailing }
     ];
@@ -192,6 +193,38 @@ workGroupSeconds // beginDefinition;
 workGroupSeconds[ seconds_? NumberQ ] := Max[ 1, Round @ seconds ];
 workGroupSeconds[ _ ] := None;
 workGroupSeconds // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*spaceWorkBlocks*)
+
+(* Consecutive blocks in formatted items are one line break apart, however much whitespace (or none) the response has
+   between them, which would otherwise show blank lines (GH#2045): e.g. the service's tool calls are separated by three
+   line breaks ("ENDRESULT(id)\n\n" from appendToolResult in SendChat.wl, then "\nTOOLCALL: "), and discarded material
+   comes with one of its own (see makeDiscardedMaterialCell0). This is done for the whole response, with and without
+   groups (see reformatTextData0 and formatWorkGroup), and for the blocks that are written into a group while the
+   response streams in place, however its whitespace was split into parts (see insertWorkItems in SendChat.wl). In
+   practice, this only changes the output's string (see makeMessageContent) between consecutive tool calls, whose
+   whitespace requests normalize (see normalizeToolCallWhitespace and rewriteServiceToolCalls in SendChat.wl): *)
+spaceWorkBlocks // beginDefinition;
+
+(* Most of the text that's formatted (e.g. the streaming display, for each chunk) has fewer than two blocks: *)
+spaceWorkBlocks[ items_List ] /; Count[ items, $$workCell ] < 2 := items;
+
+(* Each run of whitespace and each other item is given with the runs before and after it: *)
+spaceWorkBlocks[ items_List ] :=
+    With[ { runs = Split[ items, MatchQ[ { ## }, { $$whitespaceString, $$whitespaceString } ] & ] },
+        Flatten[ MapThread[ spaceWorkRun, { runs, Most @ Prepend[ runs, { } ], Rest @ Append[ runs, { } ] } ], 1 ]
+    ];
+
+spaceWorkBlocks // endDefinition;
+
+
+spaceWorkRun // beginDefinition;
+spaceWorkRun[ { $$whitespaceString.. }, { $$workCell }, { $$workCell } ] := { "\n" };
+spaceWorkRun[ run: { $$workCell }, _, { $$workCell } ] := Append[ run, "\n" ];
+spaceWorkRun[ run_List, _, _ ] := run;
+spaceWorkRun // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)

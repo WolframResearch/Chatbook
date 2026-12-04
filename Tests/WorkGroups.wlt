@@ -58,6 +58,12 @@ VerificationTest[
         "RESULT\nok\nENDRESULT(", id, ")"
     ];
 
+    (* A tool call and a reasoning summary as the service tool method and the Responses API write them: the tool call
+       starts with a line break (toolRequestToString in LLMUtilities.wl) and its result ends with two (appendToolResult
+       in SendChat.wl), and the summary ends with one (see Reasoning.wl): *)
+    wgServiceToolCall[ id_String ] := "\n" <> wgToolCall[ id ] <> "\n\n";
+    wgSummary[ id_String, text_String ] := "<think type='summary' id='" <> id <> "'>\n" <> text <> "\n</think>\n";
+
     (* The items of formatted output with work groups, without them, and in groups (see Tests/Common.wl): *)
     wgGrouped[ md_String ] := wgState @ FormatMarkdownGrouped @ md;
     wgUngrouped[ md_String ] := wgState @ Block[ { Wolfram`Chatbook`Common`$workGroups = False }, FormatMarkdownGrouped @ md ];
@@ -92,7 +98,10 @@ VerificationTest[
         "Answer first.\n\n" <> wgToolCall[ "wg0007" ],
         "```wl\n1+1\n```\n\n<think>y</think>\n\n| a | b |\n|---|---|\n| 1 | 2 |",
         "<think></think>\nX",
-        "- item one\n- item two\n\n<think>\n# Heading\nmore\n</think>\n## Section\nText."
+        "- item one\n- item two\n\n<think>\n# Heading\nmore\n</think>\n## Section\nText.",
+        "Intro." <> wgServiceToolCall[ "wg0008" ] <> wgSummary[ "rs0001", "Check." ] <> wgServiceToolCall[ "wg0009" ] <>
+            wgServiceToolCall[ "wg0010" ] <> wgSummary[ "rs0002", "Done." ] <> "The answer.",
+        wgSummary[ "rs0003", "Plan." ] <> wgServiceToolCall[ "wg0011" ] <> wgServiceToolCall[ "wg0012" ] <> "The answer."
     };
     ,
     Null,
@@ -109,15 +118,43 @@ VerificationTest[
     wgShape @ wgGrouped[
         "Intro.\n\n<think>x</think>\n\n" <> wgToolCall[ "wg0101" ] <> "\nBad.\n/retry\n" <> wgToolCall[ "wg0102" ] <> "\n\nAnswer."
     ],
-    { "Intro. \n", { "Group", None, { "ThoughtsOpener", "\n\n", "DiscardedMaterial", "\n", "InlineToolCall" } }, "\nAnswer." },
+    { "Intro. \n", { "Group", None, { "ThoughtsOpener", "\n", "DiscardedMaterial", "\n", "InlineToolCall" } }, "\nAnswer." },
     SameTest -> MatchQ,
     TestID   -> "Grouping-One-Run"
+]
+
+(* The blocks of a group are one line break apart, however much whitespace the response has between them, and the answer
+   after the group starts on the next line, whether the group ends with a thought or a tool call, and also when the
+   answer starts with a list (GH#2045). The corpus has the first two responses, so they're the same without groups (see
+   Grouping-Keeps-Items): *)
+VerificationTest[
+    wgShape @ wgGrouped @ # & /@ {
+        "Intro." <> wgServiceToolCall[ "wg0106" ] <> wgSummary[ "rs0101", "Check." ] <> wgServiceToolCall[ "wg0107" ] <>
+            wgServiceToolCall[ "wg0108" ] <> wgSummary[ "rs0102", "Done." ] <> "The answer.",
+        wgSummary[ "rs0103", "Plan." ] <> wgServiceToolCall[ "wg0109" ] <> wgServiceToolCall[ "wg0110" ] <> "The answer.",
+        wgSummary[ "rs0104", "Plan." ] <> "- The answer."
+    },
+    {
+        {
+            "Intro. \n",
+            {
+                "Group",
+                None,
+                { "InlineToolCall", "\n", "ThoughtsOpener", "\n", "InlineToolCall", "\n", "InlineToolCall", "\n", "ThoughtsOpener" }
+            },
+            "\nThe answer."
+        },
+        { { "Group", None, { "ThoughtsOpener", "\n", "InlineToolCall", "\n", "InlineToolCall" } }, "\nThe answer." },
+        { { "Group", None, { "ThoughtsOpener" } }, "\n", "InlineItem" }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "Grouping-Block-Spacing-GH#2045"
 ]
 
 (* Visible text between blocks ends a run, so there are two groups: *)
 VerificationTest[
     wgShape @ wgGrouped[ "<think>a</think>\n\nAn update.\n\n" <> wgToolCall[ "wg0103" ] <> "\n\nDone." ],
-    { { "Group", None, { "ThoughtsOpener" } }, "\n\nAn update. \n", { "Group", None, { "InlineToolCall" } }, "\nDone." },
+    { { "Group", None, { "ThoughtsOpener" } }, "\nAn update. \n", { "Group", None, { "InlineToolCall" } }, "\nDone." },
     SameTest -> MatchQ,
     TestID   -> "Grouping-Text-Ends-Run"
 ]
