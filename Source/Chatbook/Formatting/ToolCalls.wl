@@ -137,7 +137,12 @@ parsePartialToolCallString[ string_String ] /; $simpleToolMethod := Enclose[
             "Icon"               -> getToolIcon @ tool,
             "CallIcon"           -> getToolCallIcon @ tool,
             "FormattingFunction" -> If[ TrueQ @ $pendingToolCall, getToolFormattingFunction @ tool, Missing[ ] ],
-            "Label"              -> toolCallLabels[ tool, label, toolCallArgumentsState[ string, "/exec" ] ],
+            "Label"              -> toolCallLabels[
+                tool,
+                label,
+                toolCallArgumentsState[ string, "/exec" ],
+                <| "Parameters" -> params |>
+            ],
             "ToolCall"           -> StringTrim @ string,
             "Parameters"         -> params,
             "Result"             -> result
@@ -173,7 +178,12 @@ parsePartialToolCallString[ string_String ] /; StringMatchQ[ string, "TOOLCALL:"
                 "Parameters"  -> StringTrim @ query,
                 "Result"      -> StringTrim @ result
             |>,
-            toolCallLabels[ tool, partialToolCallLabel[ noPrefix, state ], state ]
+            toolCallLabels[
+                tool,
+                partialToolCallLabel[ noPrefix, state ],
+                state,
+                partialToolCallInfo[ tool, noPrefix, state ]
+            ]
         ]
     ];
 
@@ -225,7 +235,15 @@ parseFullToolCallString[ id_String, resp: HoldPattern[ _LLMToolResponse ], strin
             resp[ "Output" ],
             string
         ],
-        as_Association :> addToolCallLabel[ as, toolCallLabels[ resp[ "Tool" ], requestToolCallLabel @ resp ] ]
+        as_Association :> addToolCallLabel[
+            as,
+            toolCallLabels[
+                resp[ "Tool" ],
+                requestToolCallLabel @ resp,
+                "Complete",
+                <| "Parameters" -> resp[ "InterpretedParameterValues" ], "Result" -> resp[ "Output" ] |>
+            ]
+        ]
     ];
 
 (* The tool couldn't be called (see toolResponseString): *)

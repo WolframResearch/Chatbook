@@ -39,6 +39,7 @@ $defaultChatTools0[ "FileReader" ] = <|
     "Function"           -> readFile,
     "FormattingFunction" -> toolAutoFormatter,
     "Origin"             -> "BuiltIn",
+    "LabelFunction"      -> fileReaderToolCallLabels,
     "Icon"               -> RawBoxes @ TemplateBox[ { }, "ToolIconFileReader" ],
     "CallIcon"           -> toolCallIconResource[ "FileReader" ],
     "Parameters"         -> {
@@ -67,6 +68,21 @@ $defaultChatTools0[ "FileReader" ] = <|
         |>
     }
 |>;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*fileReaderToolCallLabels*)
+(* The tool call's labels "Reading <path>" and "Read <path>", with the path as the model wrote it (see
+   Tools/ToolCallLabels.wl): *)
+fileReaderToolCallLabels // beginDefinition;
+
+fileReaderToolCallLabels[ KeyValuePattern[ "Parameters" -> KeyValuePattern[ "Path" -> path_String ] ] ] /;
+    StringTrim @ path =!= "" :=
+        templatedToolCallLabels[ "Read", leftTruncatedLabelValue @ path ];
+
+fileReaderToolCallLabels[ _ ] := None;
+
+fileReaderToolCallLabels // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)

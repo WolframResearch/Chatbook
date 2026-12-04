@@ -338,9 +338,11 @@ workToolCallLabel[ _, _ ] :=
 workToolCallLabel // endDefinition;
 
 
-(* The label of a tool call that's being evaluated (see writePendingToolCallInGroup in SendChat.wl): *)
+(* The label of a tool call that's being evaluated (see writePendingToolCallInGroup in SendChat.wl). Its arguments are
+   complete, even without the text that ends them (a stop token, e.g. "/exec"), so it shows the label of a running call
+   (e.g. from the tool's label function) instead of the one for arguments that are being written: *)
 pendingToolCallLabel // beginDefinition;
-pendingToolCallLabel[ call_String ] := workTokenLabel @ inlineToolCallCell @ call;
+pendingToolCallLabel[ call_String ] := Block[ { $pendingToolCall = True }, workTokenLabel @ inlineToolCallCell @ call ];
 pendingToolCallLabel // endDefinition;
 
 (* ::**************************************************************************************************************:: *)

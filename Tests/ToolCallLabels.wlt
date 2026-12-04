@@ -450,6 +450,105 @@ VerificationTest[
     TestID   -> "ToolCallLabels-Off-GH#2040"
 ]
 
+(* A tool's "LabelFunction" can be a function, which gives the labels from the tool call's parameters (and its result,
+   once it's finished): one label for both, or { in progress, finished }. The model doesn't write these labels, and the
+   default labels are used while the arguments are being written, or when the function doesn't give a label: *)
+VerificationTest[
+    Module[ { tool },
+        tool = Replace[
+            $userTool,
+            HoldPattern @ LLMTool[ as_, rest___ ] :> LLMTool[
+                <|
+                    as,
+                    "LabelFunction" -> Function @ Replace[
+                        #Parameters[ "x" ],
+                        {
+                            "" -> None,
+                            x_String :> { "Echoing " <> x, "Echoed " <> x <> Replace[ Lookup[ #, "Result" ], { r_String :> " to " <> r, _ -> "" } ] }
+                        }
+                    ]
+                |>,
+                rest
+            ]
+        ];
+        {
+            Wolfram`Chatbook`Common`labelledToolQ @ tool,
+            Wolfram`Chatbook`Common`toolCallLabels[ tool, "Model label", "Complete", <| "Parameters" -> <| "x" -> "hi" |> |> ],
+            Wolfram`Chatbook`Common`toolCallLabels[ tool, Missing[ ], "Complete", <| "Parameters" -> <| "x" -> "hi" |>, "Result" -> "out" |> ],
+            Wolfram`Chatbook`Common`toolCallLabels[ tool, Missing[ ], "Writing", <| "Parameters" -> <| "x" -> "hi" |> |> ],
+            Wolfram`Chatbook`Common`toolCallLabels[ tool, Missing[ ], "Complete", <| "Parameters" -> <| "x" -> "" |> |> ],
+            Wolfram`Chatbook`Common`toolCallLabels[ tool, "Model label", "Complete", <| |> ]
+        }
+    ],
+    {
+        False,
+        { "Echoing hi", "Echoed hi" },
+        { "Echoing hi", "Echoed hi to out" },
+        _Missing,
+        _Missing,
+        _Missing
+    },
+    SameTest -> MatchQ,
+    TestID   -> "LabelFunction-Labels"
+]
+
+(* FileReader's labels show the path, without its start if it's long. Without a front end, they're in English: *)
+VerificationTest[
+    With[ { tool = Wolfram`Chatbook`Common`$defaultChatTools[ "FileReader" ], long = "/data/" <> StringRepeat[ "a", 80 ] <> "/report.csv" },
+        {
+            Wolfram`Chatbook`Common`toolCallLabels[ tool, Missing[ ], "Complete", <| "Parameters" -> <| "Path" -> "~/data/report.csv" |> |> ],
+            Wolfram`Chatbook`Common`toolCallLabels[ tool, Missing[ ], "Complete", <| "Parameters" -> <| "Path" -> long |> |> ],
+            Wolfram`Chatbook`Common`toolCallLabels[ tool, Missing[ ], "Complete", <| "Parameters" -> <| "Path" -> " " |> |> ]
+        }
+    ],
+    {
+        { "Reading ~/data/report.csv", "Read ~/data/report.csv" },
+        { active_String, done_String } /; And[
+            StringStartsQ[ active, "Reading \[Ellipsis]" ],
+            StringEndsQ[ done, "aaa/report.csv" ],
+            StringLength @ done === StringLength[ "Read " ] + 60
+        ],
+        { Dynamic[ _[ "ChatbookStrings", "FormattingToolLabelActiveFileReader" ] ], _Dynamic }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "LabelFunction-FileReader"
+]
+
+(* A label function gets the parameters of a JSON tool call once its arguments are complete (e.g. while its tool is
+   evaluated), and the interpreted parameters and output once it's finished. The cell keeps the label: *)
+VerificationTest[
+    Module[ { tool, md, response },
+        tool = Replace[
+            $userTool,
+            HoldPattern @ LLMTool[ as_, rest___ ] :> LLMTool[
+                <| as, "LabelFunction" -> Function @ { "Echoing " <> #Parameters[ "x" ], "Echoed " <> ToString @ Lookup[ #, "Result", "" ] } |>,
+                rest
+            ]
+        ];
+        md = "TOOLCALL: user_tool\n{\"x\":\"hi\"}\nENDARGUMENTS\nENDTOOLCALL";
+        response = GenerateLLMToolResponse[ LLMConfiguration @ <| "Tools" -> { tool } |>, LLMToolRequest[ "user_tool", { "x" -> "hi" }, md ] ];
+        Block[
+            {
+                Wolfram`Chatbook`$ChatHandlerData              = <| |>,
+                Wolfram`Chatbook`Common`$selectedTools         = <| "user_tool" -> tool |>,
+                Wolfram`Chatbook`Common`$toolEvaluationResults = <| "lbf0001" -> response |>
+            },
+            {
+                Block[ { Wolfram`Chatbook`Common`$pendingToolCall = True },
+                    Wolfram`Chatbook`Formatting`Private`parseToolCallString[ "TOOLCALL: user_tool\n{\"x\":\"hi\"}" ][ "Label" ]
+                ],
+                Block[ { Wolfram`Chatbook`Common`$pendingToolCall = False },
+                    Lookup[ Wolfram`Chatbook`Formatting`Private`parseToolCallString[ "TOOLCALL: user_tool\n{\"x\":\"h" ], "Label" ]
+                ],
+                Wolfram`Chatbook`Formatting`Private`parseToolCallString[ md <> "\nRESULT\nhi\nENDRESULT(lbf0001)" ][ "Label" ]
+            }
+        ]
+    ],
+    { { "Echoing hi", "Echoed " }, _Missing, { "Echoing hi", "Echoed hi" } },
+    SameTest -> MatchQ,
+    TestID   -> "LabelFunction-ToolCallString"
+]
+
 (* While JSON arguments stream, the label is known once its value is complete: *)
 VerificationTest[
     Wolfram`Chatbook`Common`partialToolCallLabel /@ {
@@ -500,6 +599,23 @@ VerificationTest[
     },
     SameTest -> MatchQ,
     TestID   -> "ToolCallLabels-Writing"
+]
+
+(* In a work group, the header of a tool call whose tool is evaluated shows the label of a running call, also with the
+   Simple tool method, whose arguments end with a stop token ("/exec"), which isn't in the text: *)
+VerificationTest[
+    Block[
+        {
+            Wolfram`Chatbook`$ChatHandlerData = <|
+                "ToolShortNames"       -> <| "wl" -> $evaluatorTool |>,
+                "ChatNotebookSettings" -> <| "ToolMethod" -> "Simple" |>
+            |>
+        },
+        Wolfram`Chatbook`Common`pendingToolCallLabel[ "/wl\n1+1" ]
+    ],
+    { _String, Style[ Dynamic[ _[ "ChatbookStrings", "FormattingToolLabelActiveWolframLanguageEvaluator" ] ], ___ ] },
+    SameTest -> MatchQ,
+    TestID   -> "ToolCallLabels-Pending-WorkGroup"
 ]
 
 (* The header shows the label: while the tool call is streaming or its tool is evaluated, and when it's finished (the
@@ -585,7 +701,7 @@ VerificationTest[
     TestID   -> "ToolCall-Header-Template"
 ]
 
-(* Every language has the default labels: *)
+(* Every language has the default labels and label templates: *)
 VerificationTest[
     With[
         {
@@ -595,7 +711,13 @@ VerificationTest[
                     { "FormattingToolLabelActive", "FormattingToolLabelDone" },
                     Wolfram`Chatbook`Tools`Private`$defaultToolCallLabelNames
                 ],
-                "FormattingToolLabelWriting" <> # & /@ Wolfram`Chatbook`Tools`Private`$writingToolCallLabelNames
+                "FormattingToolLabelWriting" <> # & /@ Wolfram`Chatbook`Tools`Private`$writingToolCallLabelNames,
+                (* The templates of label functions: *)
+                Flatten @ Outer[
+                    StringJoin[ #1, #2, "Template" ] &,
+                    { "FormattingToolLabelActive", "FormattingToolLabelDone" },
+                    { "Read", "Skill", "SkillFile" }
+                ]
             ]
         },
         Select[
