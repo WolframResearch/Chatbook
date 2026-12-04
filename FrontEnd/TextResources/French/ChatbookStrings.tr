@@ -119,7 +119,7 @@
 "FormattingToolLabelDoneWriteCells" -> "Cellules \[EAcute]crites",
 "FormattingToolLabelWritingCreateNotebook" -> "R\[EAcute]daction du contenu du notebook",
 "FormattingToolLabelWritingWolframLanguageEvaluator" -> "\[CapitalEAcute]criture de code Wolfram Language",
-"FormattingThinkingActive" -> "En train de r\[EAcute]fl\[EAcute]chir\[Ellipsis]",
+"FormattingThinkingActive" -> "En train de r\[EAcute]fl\[EAcute]chir",
 "FormattingThinkingComplete" -> "A r\[EAcute]fl\[EAcute]chi pendant `time` secondes",
 "FormattingThinkingCompleteSingular" -> "A r\[EAcute]fl\[EAcute]chi pendant une seconde",
 "FormattingThinkingCompleteFallback" -> "R\[EAcute]flexion",

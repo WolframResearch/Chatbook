@@ -264,27 +264,23 @@ Not exposed in the preferences UI.
 
 ## `"TrackScrollingWhenPlaced"`
 
-Whether to auto-scroll the notebook to follow new output as it is placed during and after LLM response streaming.
+Whether the sidebar scrolls to follow new output while the LLM response streams. Chat notebooks and the Notebook Assistant window never auto-scroll during streaming, whatever this setting is, so the user can read at their own pace.
 
 ### Accepted Values
 
-- **`True`** — the output cell includes `PrivateCellOptions -> {"TrackScrollingWhenPlaced" -> True}`, enabling auto-scroll during streaming; after the final reformatted cell is written, `scrollOutput` calls `SelectionMove` with `AutoScroll -> True` to scroll to the completed output
-- **`False`** — auto-scrolling is disabled entirely
+- **`True`** — the sidebar scrolls to its end each time the streaming display updates, by setting the `"ScrollPositionSymbol"` of its scrolling content cell (see `activeAIAssistantDynamicModule` in `SendChat.wl`)
+- **`False`** — the sidebar doesn't scroll
 - **`Automatic`** (default) — resolves to `True` (see Resolution)
 
 ### Resolution
 
-Resolved via `scrollOutputQ` (`SendChat.wl`), which resolves an unspecified value to `True`, so auto-scrolling is enabled by default.
-
-An output that's written in place (main desktop notebooks, see `inPlaceOutputQ` in `SendChat.wl`) is written once, before the response streams, so the `PrivateCellOptions` setting doesn't follow it. Instead, `scrollInPlaceOutput` calls `SelectionMove` with `AutoScroll -> True` after each completed part is written, unless the selection is in a cell (e.g. the user is typing the next input).
-
-Note: `scrollOutputQ` has a two-argument form `scrollOutputQ[settings, cell]` that always returns `False` — this is used when computing the `"ScrollOutput"` key for the `reformatCell` path, meaning the post-write `SelectionMove`-based scrolling does not occur for reformatted cells (the `PrivateCellOptions`-based scrolling during streaming is sufficient).
+Resolved via `scrollOutputQ` (`SendChat.wl`), which resolves an unspecified value to `True`.
 
 ### Integration Points
 
 - **Dependencies**: None in `$autoSettingKeyDependencies`.
 - **Model-specific overrides**: None in `$modelAutoSettings`.
-- **LLM passthrough**: Not in `$llmConfigPassedKeys` (used internally by Chatbook for notebook scroll behavior).
+- **LLM passthrough**: Not in `$llmConfigPassedKeys` (used internally by Chatbook for sidebar scroll behavior).
 - **Persona inheritance**: Not listed in `$nonInheritedPersonaValues`, so it is inherited from persona configurations.
 
 ### Preferences UI

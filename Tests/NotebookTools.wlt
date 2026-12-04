@@ -536,6 +536,37 @@ VerificationTest[
     TestID   -> "NotebookTools-NotebookArgument"
 ]
 
+(* Save As gives the notebook a new NotebookObject: the first element changes, and the second, its window, stays, as
+   does its id. The chat's snapshot of it is still its snapshot: ListNotebooks says so, a call that names it by its id
+   edits that snapshot, and the end of the turn shows one comparison (GH#2021). *)
+VerificationTest[
+    nbtWithFE @ Module[ { window, before, after },
+        window = "abcdef11-0000-4000-8000-0000000000aa";
+        before = NotebookObject[ "abcdef11-0000-4000-8000-000000000001", window ];
+        after  = NotebookObject[ "cf1395d1-0000-4000-8000-000000000003", window ];
+        Block[
+            {
+                $nbtUser    = before,
+                $nbtSources = <| before -> $nbtSourceCells |>,
+                $nbtListed  = { <| First @ $nbtListed, "NotebookObject" -> before |> }
+            },
+            nbtWriteCells @ $nbtNew;
+            $nbtUser = after;
+            $nbtSources[ after ] = $nbtSources[ before ];
+            $nbtListed = { <| First @ $nbtListed, "NotebookObject" -> after, "File" -> "/tmp/Hamiltonian 2.nb" |> };
+            {
+                Lookup[ Developer`ReadRawJSONString[ nbt[ "ListNotebooks" ] ][ "notebooks" ], "snapshot" ],
+                nbtWriteCells[ $nbtNew, "notebook" -> "abcdef11" ],
+                nbtShow[ ],
+                Length @ $nbtShown
+            }
+        ]
+    ],
+    { { "s1" }, "Wrote to s1: new c8 (Text) at the end.", { }, 1 },
+    SameTest -> MatchQ,
+    TestID   -> "NotebookTools-SaveAs-GH#2021"
+]
+
 (* Without a notebook that the user is working in, the tools say what to do, and CloseNotebook and the end of the
    turn open nothing *)
 VerificationTest[
@@ -850,8 +881,8 @@ VerificationTest[
 ]
 
 (* A cell that the user excluded from chats (by its settings or its style, as in the notebook context) is not shown,
-   and the result says how many were left out. A search does not find it, and it is not edited, moved or deleted. A
-   new cell can still be placed next to it. *)
+   and the result says how many were left out. A search does not find it, and it is not edited, moved or deleted: the
+   message names it with its notebook (GH#2016). A new cell can still be placed next to it. *)
 VerificationTest[
     nbtWithFE @ Block[ { $nbtSources = <| $nbtSource -> {
             { "u1", Cell[ "A title", "Title" ] },
@@ -881,9 +912,9 @@ VerificationTest[
         True,
         "No matches for \"private\" in abcdef11 (\"Hamiltonian Mechanics\").\n[2 cells that the user excluded from AI chats are left out.]",
         "1 match for \"text\" in abcdef11 (\"Hamiltonian Mechanics\") (id (style) line:column: the line):\nc4 (Text) 1:6: Some text\n[2 cells that the user excluded from AI chats are left out.]",
-        "c2 is a cell that the user excluded from AI chats, so it is not read or changed. Nothing was written.",
+        "c2 of abcdef11 (\"Hamiltonian Mechanics\") is a cell that the user excluded from AI chats, so it is not read or changed. Nothing was written.",
         True,
-        "c3 is a cell that the user excluded from AI chats, so it is not read or changed. Nothing was written.",
+        "c3 of abcdef11 (\"Hamiltonian Mechanics\") is a cell that the user excluded from AI chats, so it is not read or changed. Nothing was written.",
         { { }, <| |> },
         "Wrote to s1: new c5 (Text) after c2.",
         { "A title", "A private note", "New text", "Another private note", "Some text" }
@@ -1539,8 +1570,9 @@ VerificationTest[
 ]
 
 (* A cell that is locked in the notebook (not deletable, or not editable) is not edited, changed in its attributes,
-   moved or deleted: nothing of the call is written, and the message names the cells. A generated cell that is not
-   editable by its style (a message) is no locked cell. A tag that only names a locked cell is fine. *)
+   moved or deleted: nothing of the call is written, and the message names the notebook and the cells (GH#2016); a
+   snapshot that stays open is named by its handle. A generated cell that is not editable by its style (a message) is
+   no locked cell. A tag that only names a locked cell is fine. *)
 VerificationTest[
     nbtWithFE @ Block[ { $nbtSources = <| $nbtSource -> {
             { "u1", Cell[ "A function", "Title" ] },
@@ -1553,17 +1585,19 @@ VerificationTest[
         {
             nbtEditCell[ "c2", "Documentation" -> "Docs" ],
             nbtWriteCells[ "<cell id='c5'>\nOther text\n</cell>\n<cell id='c3' CellTags='t'/>\n<cell id='c2' after='c5'/>" ],
-            StringStartsQ[ nbtWriteCells[ "<cell id='c2' delete='true'/>" ], "Locked in the notebook: c2. " ],
+            StringStartsQ[ nbtWriteCells[ "<cell id='c2' delete='true'/>" ], "Locked in abcdef11 (\"Hamiltonian Mechanics\"): c2. " ],
             { $nbtWrites, Wolfram`Chatbook`Tools`NotebookTools`Private`$snapshots },
-            nbtWriteCells[ "<cell id='c4' delete='true'/>\n<cell id='c2'/>\n" <> $nbtNew ]
+            nbtWriteCells[ "<cell id='c4' delete='true'/>\n<cell id='c2'/>\n" <> $nbtNew ],
+            nbtEditCell[ "c2", "Documentation" -> "Docs" ]
         }
     ],
     {
-        "Locked in the notebook: c2. A cell that the user or the author of the notebook made not editable or not deletable is not changed, moved or deleted. Nothing was written.",
-        "Locked in the notebook: c3, c2. A cell that the user or the author of the notebook made not editable or not deletable is not changed, moved or deleted. Nothing was written.",
+        "Locked in abcdef11 (\"Hamiltonian Mechanics\"): c2. A cell that the user or the author of the notebook made not editable or not deletable is not changed, moved or deleted. Nothing was written.",
+        "Locked in abcdef11 (\"Hamiltonian Mechanics\"): c3, c2. A cell that the user or the author of the notebook made not editable or not deletable is not changed, moved or deleted. Nothing was written.",
         True,
         { { }, <| |> },
-        "Wrote to s1: new c6 (Text) after c2; deleted c4."
+        "Wrote to s1: new c6 (Text) after c2; deleted c4.",
+        "Locked in s1 (\"Hamiltonian Mechanics\"): c2. A cell that the user or the author of the notebook made not editable or not deletable is not changed, moved or deleted. Nothing was written."
     },
     SameTest -> MatchQ,
     TestID   -> "NotebookTools-WriteCells-LockedCells"
@@ -2670,7 +2704,10 @@ VerificationTest[
                     id = ToLowerCase @ StringTake[ source[[ 2 ]], 8 ];
                     CurrentChatSettings[ Cells[ source ][[ 4 ]], "ExcludeFromChat" ] = True;
                     {
-                        nbtEditCell[ "c2", "Documentation" -> "Docs", "notebook" -> id ],
+                        StringMatchQ[
+                            nbtEditCell[ "c2", "Documentation" -> "Docs", "notebook" -> id ],
+                            "Locked in " <> id <> " (\"" ~~ __ ~~ "\"): c2. A cell that the user or the author of the notebook made not editable or not deletable is not changed, moved or deleted. Nothing was written."
+                        ],
                         copies,
                         StringCases[ nbt[ "ReadCells", <| "notebook" -> id |> ], "<cell id='" ~~ i: WordCharacter.. :> i ],
                         nbtWriteCells[ "<cell id='c3' delete='true'/>", "notebook" -> id ],
@@ -2697,7 +2734,7 @@ VerificationTest[
         ]
     ],
     Missing[ "TestSkipped" ] | {
-        "Locked in the notebook: c2. A cell that the user or the author of the notebook made not editable or not deletable is not changed, moved or deleted. Nothing was written.",
+        True,
         { _NotebookObject },
         { "c1", "c2", "c3", "c5" },
         "Wrote to s1: deleted c3.",
@@ -2842,6 +2879,30 @@ VerificationTest[
     Missing[ "TestSkipped" ] | { False, True },
     SameTest -> MatchQ,
     TestID   -> "NotebookTools-FrontEnd-OpenWindow-GH#1968"
+]
+
+(* Save As gives a saved notebook a new NotebookObject that keeps its window, so it is the same source as before
+   (GH#2021). Nothing is compared, so this runs before 16.0 too. *)
+VerificationTest[
+    Module[ { dir, files, before, after },
+        UsingFrontEnd @ WithCleanup[
+            dir    = CreateDirectory[ ];
+            files  = FileNameJoin @ { dir, # } & /@ { "nbt-2021.nb", "nbt-2021 - Copy.nb" };
+            before = NotebookPut @ Notebook @ { Cell[ "Problem 1", "Text" ] };
+            NotebookSave[ before, First @ files ];
+            NotebookSave[ before, Last @ files ];
+            after = SelectFirst[ Notebooks[ ], Quiet @ NotebookFileName @ # === Last @ files &, None ];
+            If[ ! MatchQ[ before, NotebookObject[ _String, _String, ___ ] ],
+                Missing[ "TestSkipped" ],
+                Wolfram`Chatbook`Tools`NotebookTools`Private`sameSourceQ[ before, after ]
+            ],
+            NotebookClose /@ Intersection[ { before, after }, Notebooks[ ] ];
+            DeleteDirectory[ dir, DeleteContents -> True ]
+        ]
+    ],
+    Missing[ "TestSkipped" ] | True,
+    SameTest -> MatchQ,
+    TestID   -> "NotebookTools-FrontEnd-SaveAs-GH#2021"
 ]
 
 (* :!CodeAnalysis::EndBlock:: *)

@@ -505,7 +505,7 @@ createPump[ ] := Enclose[
                     Cell[
                         BoxData @ ButtonBox[
                             "\"Front End Server Pump\"",
-                            ButtonFunction :> Wolfram`ChatbookFrontEndServer`Private`pump[ ],
+                            ButtonFunction :> pump[ ],
                             Evaluator      -> evaluator,
                             Method         -> "Queued",
                             BoxID          -> "FrontEndServerPump"
@@ -1030,7 +1030,7 @@ $commands[ "evaluateCell" ] = Function[ args,
            "Evaluating" in the front end: *)
         With[ { id = cell[[ 1 ]] },
             $doneCells[ id ] = False;
-            SetOptions[ cell, CellEpilog :> Wolfram`ChatbookFrontEndServer`Private`markCellDone[ id ] ]
+            SetOptions[ cell, CellEpilog :> markCellDone[ id ] ]
         ];
         SelectionEvaluate @ nb;
         <| "cell" -> cell[[ 1 ]], "notebook" -> nb[[ 1 ]] |>
@@ -1609,6 +1609,8 @@ evaluatorArguments[ _ ] := "";
 (* Runs once the "linkSnooper" response has been sent. If the server does not show up in the new kernel in time (e.g.
    because Java or the kernel failed to start; LinkSnooper's errors are in its log), this kernel takes it back and
    restores the default evaluator. *)
+(* :!CodeAnalysis::BeginBlock:: *)
+(* :!CodeAnalysis::Disable::SuspiciousSessionSymbol:: *)
 handOffServer[ name_String, previous_, timeout_ ] := Module[ { info = $FrontEndServer, file },
     file = info[ "RegistryFile" ];
     StopFrontEndServer[ ];
@@ -1622,6 +1624,7 @@ handOffServer[ name_String, previous_, timeout_ ] := Module[ { info = $FrontEndS
             Quit[ ]
     ]
 ];
+(* :!CodeAnalysis::EndBlock:: *)
 
 waitForServer[ file_, timeout_ ] := Module[ { deadline = AbsoluteTime[ ] + timeout },
     While[ ! serverMovedQ @ file && AbsoluteTime[ ] < deadline, Pause[ 0.5 ] ];

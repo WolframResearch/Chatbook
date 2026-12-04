@@ -1663,19 +1663,20 @@ expandMultimodalString // beginDefinition;
 
 expandMultimodalString[ string_String ] := expandMultimodalString[ string, Infinity ];
 
-(* At most max images are attached, the first ones of the string. The other links stay as they are: *)
+(* At most max images are attached, the first ones of the string. The other links stay as they are. A link's label
+   can't hold another link ($$linkLabel), so a link that stays text doesn't take the links after it with it: *)
 expandMultimodalString[ string_String, max_ ] /; $multimodalMessages := Enclose[
     Module[ { split, joined, typed },
 
         split = Flatten @ StringSplit[
             string,
             {
-                md: Shortest[ "MarkdownImageBox[\"" ~~ link: ("![" ~~ __ ~~ "](" ~~ uri: $$graphicsURI ~~ ")") ~~ "\"]" ] /;
+                md: Shortest[ "MarkdownImageBox[\"" ~~ link: ("![" ~~ $$linkLabel ~~ "](" ~~ uri: $$graphicsURI ~~ ")") ~~ "\"]" ] /;
                     graphicsURIQ @ uri :> {
                         md,
                         ConfirmBy[ GetExpressionURI[ link, Tooltip -> False ], graphicsQ, "MarkdownImageBox" ]
                     },
-                md: Shortest[ link: ("![" ~~ __ ~~ "](" ~~ uri: $$graphicsURI ~~ ")") ] /; graphicsURIQ @ uri :> {
+                md: Shortest[ link: ("![" ~~ $$linkLabel ~~ "](" ~~ uri: $$graphicsURI ~~ ")") ] /; graphicsURIQ @ uri :> {
                     md,
                     ConfirmBy[ GetExpressionURI[ link, Tooltip -> False ], graphicsQ, "GetExpressionURI" ]
                 }
@@ -1921,7 +1922,28 @@ mergeCodeBlocks[ content_List ] := Enclose[
     throwInternalFailure
 ];
 
-mergeCodeBlocks[ string0_String ] := Enclose[
+(* Keyed by a hash, so that the cache doesn't keep the strings it was given. They include the notebook context of each
+   assistant request: *)
+mergeCodeBlocks[ string_String ] :=
+    With[ { key = Hash @ string },
+        Lookup[
+            $mergedCodeBlocksCache,
+            key,
+            addToCache[ $mergedCodeBlocksCache, $maxMergedCodeBlocksCacheSize, key, mergeCodeBlocks0 @ string ]
+        ]
+    ];
+
+mergeCodeBlocks // endDefinition;
+
+(* The messages of the chat history are merged again for each request, so the cache has room for many more of them than
+   a chat usually has: *)
+$mergedCodeBlocksCache        = <| |>;
+$maxMergedCodeBlocksCacheSize = 500;
+
+
+mergeCodeBlocks0 // beginDefinition;
+
+mergeCodeBlocks0[ string0_String ] := Enclose[
     Catch @ Module[ { string, split, strings },
         string = StringReplace[ string0, "```\n\n"~~("\n"..)~~"```" :> "```\n\n```" ];
 
@@ -1945,12 +1967,12 @@ mergeCodeBlocks[ string0_String ] := Enclose[
 
         ConfirmAssert[ AllTrue[ strings, StringQ ], "StringCheck" ];
 
-        mergeCodeBlocks[ string0 ] = StringJoin @ strings
+        StringJoin @ strings
     ],
     throwInternalFailure
 ];
 
-mergeCodeBlocks // endDefinition;
+mergeCodeBlocks0 // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)

@@ -55,6 +55,7 @@ System`HoldCompleteForm;
 `$$chatMessage;
 `$$chatMessages;
 `$$thinkTagAttributes;
+`$$linkLabel;
 `wordsPattern;
 
 `tr;
@@ -225,6 +226,15 @@ $$chatMessages        = { $$chatMessage... };
 
 (* Attributes in an opening think tag, e.g. the " type='summary' id='...'" in <think type='summary' id='...'>: *)
 $$thinkTagAttributes = WhitespaceCharacter ~~ Except[ ">" | "<" ]...;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*Image Links*)
+
+(* The label of an image link: the shortest text without "![", which can have any brackets. Without "![", a stray "!["
+   in the text can't take the text up to the next link, and the search for a label from a "![" that isn't a link stops
+   at the next "![": *)
+$$linkLabel = RegularExpression[ "(?:(?!!\\[)[\\s\\S])*?" ];
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
@@ -1388,8 +1398,12 @@ chatbookString // endDefinition;
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsubsection::Closed:: *)
 (*pacletDataRebuild*)
+(* Gives True if it rebuilt the paclet data. PacletDataRebuild only keeps the startup data of installed paclets that are
+   the newest copy, so it's skipped while a directory is loaded with PacletDirectoryLoad (e.g. in tests): it would remove
+   the startup data of installed copies with a newer or equal copy in that directory, and new kernels would no longer
+   load them (#2025). *)
 pacletDataRebuild // beginDefinition;
-pacletDataRebuild[ ] := pacletDataRebuild[ ] = PacletDataRebuild[ ];
+pacletDataRebuild[ ] := pacletDataRebuild[ ] = If[ PacletDirectoryLoad[ ] === { }, PacletDataRebuild[ ]; True, False ];
 pacletDataRebuild // endDefinition;
 
 (* ::**************************************************************************************************************:: *)

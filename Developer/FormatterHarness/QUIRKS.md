@@ -754,7 +754,7 @@ Each item was reproduced against main (375156fb). **[not encoded]** means no tes
 - **Observed:** PaneBox[PaneBox[StyleBox[...], ImageMargins -> {{0,0},{5,5}}], ImageMargins -> {{0,0},{5,5}}]. Headless tables have one, so headed tables get twice the vertical margin.
 - **Expected:** Probably unintentional. Pinned in Tables-Structure-Headed because it affects spacing.
 
-## Codeblocks (24)
+## Codeblocks (23)
 
 ### Text after the language tag on the opening fence line swallows the code and shows the closing fence as content [not encoded]
 
@@ -893,12 +893,6 @@ Each item was reproduced against main (375156fb). **[not encoded]** means no tes
 - **Repro:** FormatMarkdown["> ```python\n> x = 1\n> ```"]; MarkdownRoundTrip["> ```python\n> x = 1\n> ```"]
 - **Observed:** The block quote rule matches first (at an earlier position), giving a BlockQuote cell that shows "python" and "x = 1" as quoted text with the backticks gone (rasterized). It serializes as "> \"python\n> x = 1\n> \"".
 - **Expected:** A Python code block inside the quote (or at least the fence text kept verbatim).
-
-### A missing relative image in a code block emits URLParse::invuri [not encoded]
-
-- **Repro:** FormatMarkdown["```\n![alt](cb-missing-image.png)\n```"] in a kernel where $CloudBase is Automatic
-- **Observed:** "URLParse::invuri: The URI Automatic is invalid." from cloudURLQ -> URLParse[$CloudBase, "Domain"] when the import fails. The output is the ImageNotFound template. This is in the images area, but code blocks reach it. The tests use an existing local file.
-- **Expected:** No message.
 
 ## Escapes (24)
 
@@ -1309,7 +1303,7 @@ Each item was reproduced against main (375156fb). **[not encoded]** means no tes
 - **Observed:** Re-verified. It returns "![Recorded Speech Input](audio://content-zfais)", so the result is <audio>\!\(\*AudioBox["![Recorded Speech Input](audio://...)"]\)</audio>. parseAudio still reads it back.
 - **Expected:** Probably only the URI was intended. It works, so the test asserts it loosely and accepts either form.
 
-## Images (27)
+## Images (26)
 
 ### Attachment image serialization drops the URL scheme [not encoded]
 
@@ -1406,12 +1400,6 @@ Each item was reproduced against main (375156fb). **[not encoded]** means no tes
 - **Repro:** `FormatMarkdown["![  alt  ](/tmp/dir/small.png)"] or any missing file`
 - **Observed:** TooltipBox[TagBox[TooltipBox[img, "\"  alt  \"", TooltipStyle -> "TextStyling"], Annotation[...]], "\"alt\""]. importedImage's tooltip[] and markdownImageBoxes both add a tooltip, and the inner one has the untrimmed alt. Alt "result" skips the inner one.
 - **Expected:** A single tooltip
-
-### Missing images issue URLParse::invuri when $CloudBase is Automatic [not encoded]
-
-- **Repro:** `Block[{$CloudBase = Automatic}, FormatChatOutput["![alt](/nonexistent.png)"]] ($CloudBase is Automatic in wolframscript and the test runner)`
-- **Observed:** URLParse::invuri "The URI Automatic is invalid." from cloudURLQ, which calls URLParse[$CloudBase, "Domain"]
-- **Expected:** No message. The tests Block $CloudBase to a string to avoid it.
 
 ### Streaming display size differs from finished size for medium images [not encoded]
 

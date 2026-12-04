@@ -119,7 +119,7 @@
 "FormattingToolLabelDoneWriteCells" -> "Se escribieron celdas",
 "FormattingToolLabelWritingCreateNotebook" -> "Escribiendo el contenido del cuaderno",
 "FormattingToolLabelWritingWolframLanguageEvaluator" -> "Escribiendo c\[OAcute]digo de Wolfram Language",
-"FormattingThinkingActive" -> "Pensando\[Ellipsis]",
+"FormattingThinkingActive" -> "Pensando",
 "FormattingThinkingComplete" -> "Se pens\[OAcute] durante `time` segundos",
 "FormattingThinkingCompleteSingular" -> "Pensado por un segundo",
 "FormattingThinkingCompleteFallback" -> "Pensado",

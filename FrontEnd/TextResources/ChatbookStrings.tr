@@ -119,7 +119,7 @@
 "FormattingToolLabelDoneWriteCells" -> "Wrote cells",
 "FormattingToolLabelWritingCreateNotebook" -> "Writing notebook content",
 "FormattingToolLabelWritingWolframLanguageEvaluator" -> "Writing Wolfram Language code",
-"FormattingThinkingActive" -> "Thinking\[Ellipsis]",
+"FormattingThinkingActive" -> "Thinking",
 "FormattingThinkingComplete" -> "Thought for `time` seconds",
 "FormattingThinkingCompleteSingular" -> "Thought for a second",
 "FormattingThinkingCompleteFallback" -> "Thought",

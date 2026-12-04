@@ -2297,11 +2297,6 @@ preprocessSandboxString[ s_String ] := StringReplace[
 
 preprocessSandboxString // endDefinition;
 
-(* The label of an image link: the shortest text without "![", which can have any brackets. Without "![", a stray "!["
-   in the code can't take the code up to the next link, and the search for a label from a "![" that isn't a link stops
-   at the next "![": *)
-$$linkLabel = RegularExpression[ "(?:(?!!\\[)[\\s\\S])*?" ];
-
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
 (*expandSandboxMacros*)

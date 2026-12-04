@@ -1036,7 +1036,10 @@ notOpenText // endDefinition;
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
 (*newSnapshot*)
+(* Whether two sources are the same notebook. Notebooks are compared by their window, the second element of the
+   NotebookObject, as notebookID does: Save As changes the first element and keeps the window. *)
 sameSourceQ // beginDefinition;
+sameSourceQ[ NotebookObject[ _String, window_String, ___ ], NotebookObject[ _String, window_String, ___ ] ] := True;
 sameSourceQ[ a_NotebookObject, b_NotebookObject ] := a === b;
 sameSourceQ[ a_String, b_String ] := sameFileQ[ a, b ];
 sameSourceQ[ _, _ ] := False;
@@ -1425,7 +1428,11 @@ namedEntry // beginDefinition;
 namedEntry[ record_Association, cells_List, spec_String ] := With[ { cell = cells[[ cellPosition[ record, cells, spec ] ]] },
     First[
         readEntries[ record, { cell }, Infinity ],
-        toolError[ "`1` is a cell that the user excluded from AI chats, so it is not read or changed. Nothing was written.", cell[ "ID" ] ]
+        toolError[
+            "`1` of `2` is a cell that the user excluded from AI chats, so it is not read or changed. Nothing was written.",
+            cell[ "ID" ],
+            notebookLabel @ record
+        ]
     ]
 ];
 
@@ -1482,8 +1489,9 @@ requireUnlocked // beginDefinition;
 requireUnlocked[ record_Association, entries_List ] := Replace[
     lockedEntries[ record, entries ],
     locked: { __ } :> toolError[
-        "Locked in the notebook: `1`. A cell that the user or the author of the notebook made not editable or not \
-deletable is not changed, moved or deleted. Nothing was written.",
+        "Locked in `1`: `2`. A cell that the user or the author of the notebook made not editable or not deletable \
+is not changed, moved or deleted. Nothing was written.",
+        notebookLabel @ record,
         StringRiffle[ DeleteDuplicates @ locked[[ All, "ID" ]], ", " ]
     ]
 ];
@@ -1569,7 +1577,7 @@ listNotebooks[ _Association ] := Module[ { user, snapshots },
                     "modified" -> entry[ "Modified" ],
                     "cells"    -> Count[ notebookFrontEnd[ "Cells", entry[ "NotebookObject" ] ], _CellObject ],
                     "current"  -> entry[ "NotebookObject" ] === user,
-                    "snapshot" -> First[ Keys @ Select[ snapshots, #[ "Source" ] === entry[ "NotebookObject" ] & ], Null ]
+                    "snapshot" -> First[ Keys @ Select[ snapshots, sameSourceQ[ #[ "Source" ], entry[ "NotebookObject" ] ] & ], Null ]
                 |> ],
                 listedNotebooks[ ]
             ],
@@ -1841,7 +1849,8 @@ cellMatches // endDefinition;
 
 (* The body of the cell as ReadCells shows it, the replacements, and then cellsFromString with the cell as the
    existing one, so that what the edits leave alone is written back as it was. Its own errors name the cell together
-   with its notebook (cellName): a model that left out notebook may have read the text in another notebook (GH#1964). *)
+   with its notebook (cellName): a model that left out notebook may have read the text in another notebook (GH#1964).
+   The errors of namedEntry and requireUnlocked, which WriteCells shares, name the notebook too (GH#2016). *)
 editInCell // beginDefinition;
 
 editInCell[ args_Association ] := withSnapshot[ args[ "notebook" ], Function[ record,

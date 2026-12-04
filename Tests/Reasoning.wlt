@@ -241,7 +241,7 @@ VerificationTest[
     TestID   -> "Format-Summary-In-Progress"
 ]
 
-(* Before there is any text, the streaming preview is the "Thinking..." label. When finished, there is no summary to
+(* Before there is any text, the streaming preview is the "Thinking" label. When finished, there is no summary to
    show, so only the label is shown: *)
 VerificationTest[
     withReasoningData @ {

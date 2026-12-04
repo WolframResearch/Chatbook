@@ -38,7 +38,7 @@ VerificationTest[
          { "", label boxes, metadata association }
      (label only),
    - unterminated tags while streaming give a "StreamingThoughts" template box with one argument, { preview boxes }. The
-     thoughts aren't formatted until they're finished, and the preview is the "Thinking..." label until there is some
+     thoughts aren't formatted until they're finished, and the preview is the "Thinking" label until there is some
      text, then the most recent heading (or the first line if there are no headings), and
    - unterminated tags in a finished response (e.g. a chat that was stopped) are shown like closed tags.
    The metadata is <| "Type" -> "Literal" |> for literal tags and <| "Type" -> "Summary", "ID" -> ..., ... |> for
@@ -118,12 +118,12 @@ thinkingEmptyCell[ label_, meta_ ] :=
 thinkingText[ s_String ] := _? (MatchQ[ NormalizeTextData @ #, TextData @ { s } | s ] &);
 
 (* Labels. Fixed labels are front end resources, so they are localized by the front end; labels with a number of
-   seconds fill in the "FormattingThinkingComplete" template in the front end's "System" kernel. The "Thinking..." label
+   seconds fill in the "FormattingThinkingComplete" template in the front end's "System" kernel. The "Thinking" label
    is the preview of streaming thoughts that have no text yet: *)
 thinkingResourceLabel[ name_String ] :=
     DynamicBox[ ToBoxes[ FEPrivate`FrontEndResource[ "ChatbookStrings", name ], ___ ], ___ ];
 
-$thinkingActiveLabel    = thinkingResourceLabel[ "FormattingThinkingActive"           ]; (* "Thinking..."          *)
+$thinkingActiveLabel    = thinkingResourceLabel[ "FormattingThinkingActive"           ]; (* "Thinking"             *)
 $thinkingFallbackLabel  = thinkingResourceLabel[ "FormattingThinkingCompleteFallback" ]; (* "Thought"              *)
 $thinkingOneSecondLabel = thinkingResourceLabel[ "FormattingThinkingCompleteSingular" ]; (* "Thought for a second" *)
 
@@ -541,7 +541,7 @@ VerificationTest[
     TestID   -> "Thinking-Unterminated-Thinking-Tag"
 ]
 
-(* Right after the opening tag and a line break, there are no thoughts yet, so the preview is the "Thinking..." label.
+(* Right after the opening tag and a line break, there are no thoughts yet, so the preview is the "Thinking" label.
    The streaming box has no metadata, so summaries look the same: *)
 VerificationTest[
     thinkingBoxes[ #, "Streaming" ] & /@ { "<think>\n", "<thinking>\n", "<think type='summary'>" },
@@ -968,6 +968,29 @@ VerificationTest[
     TestID   -> "Thinking-Label-Multiple-Blocks"
 ]
 
+(* The "Thinking" label of streaming thoughts is shown next to their progress indicator, so in every language it has no
+   ellipsis of its own (#2044): *)
+VerificationTest[
+    Map[
+        Lookup[
+            Association @ ToExpression @ First @ StringCases[
+                ReadString @ #,
+                "@@resource ChatbookStrings" ~~ WhitespaceCharacter... ~~ rules: Shortest[ "{" ~~ ___ ~~ "}" ] :> rules,
+                1
+            ],
+            "FormattingThinkingActive"
+        ] &,
+        FileNames[
+            "ChatbookStrings.tr",
+            FileNameJoin @ { ParentDirectory @ DirectoryName @ $TestFileName, "FrontEnd", "TextResources" },
+            2
+        ]
+    ],
+    { _String? (StringFreeQ[ #, "\[Ellipsis]" | "..." ] &) .. },
+    SameTest -> MatchQ,
+    TestID   -> "Thinking-Label-Active-No-Ellipsis"
+]
+
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
 (*Preview*)
@@ -1075,7 +1098,7 @@ VerificationTest[
     TestID   -> "Thinking-Preview-Truncated"
 ]
 
-(* Thoughts with no text have no preview (the streaming box shows the "Thinking..." label instead, see
+(* Thoughts with no text have no preview (the streaming box shows the "Thinking" label instead, see
    Thinking-Unterminated-Just-Opened): *)
 VerificationTest[
     Wolfram`Chatbook`Formatting`Private`thoughtsPreview /@ { "", " \n\t\n " },
@@ -1722,7 +1745,7 @@ VerificationTest[
     TestID   -> "Thinking-Serialize-Legacy-Thinking-Box"
 ]
 
-(* The streaming "StreamingThoughts" box only holds a preview (of some thoughts, or the "Thinking..." label), so it's
+(* The streaming "StreamingThoughts" box only holds a preview (of some thoughts, or the "Thinking" label), so it's
    written as "": *)
 VerificationTest[
     Map[
@@ -1957,7 +1980,7 @@ VerificationTest[
     TestID   -> "Thinking-Empty-No-Content"
 ]
 
-(* While streaming, a complete opening tag with nothing after it yet shows the "Thinking..." preview, as it does after
+(* While streaming, a complete opening tag with nothing after it yet shows the "Thinking" preview, as it does after
    a line break (see Thinking-Unterminated-Just-Opened). When finished, it's shown like a closed tag with nothing
    inside: *)
 VerificationTest[
