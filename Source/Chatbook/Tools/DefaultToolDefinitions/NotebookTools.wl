@@ -30,12 +30,16 @@ $notebookToolShortNames = <|
    canonical name "EditIncell" is not its key, so getToolByName would not find it *)
 $notebookToolNames = <| "EditInCell" -> "edit_in_cell" |>;
 
-(* The tools whose calls get a label from the model (see Tools/ToolCallLabels.wl). What a search or an edit is for says
-   more than a default label: *)
+(* Where the labels of the tools' calls come from (see Tools/ToolCallLabels.wl). What a search or an edit is for says
+   more than a default label, so the model writes those. The others name the notebook that they work on: *)
 $notebookToolLabelFunctions = <|
     "SearchNotebook" -> Automatic,
     "EditInCell"     -> Automatic,
-    "WriteCells"     -> Automatic
+    "WriteCells"     -> Automatic,
+    "OpenNotebook"   -> notebookToolCallLabels[ "OpenNotebook" ],
+    "GetOutline"     -> notebookToolCallLabels[ "GetOutline" ],
+    "ReadCells"      -> notebookToolCallLabels[ "ReadCells" ],
+    "CloseNotebook"  -> notebookToolCallLabels[ "CloseNotebook" ]
 |>;
 
 (* ::**************************************************************************************************************:: *)

@@ -330,7 +330,7 @@ VerificationTest[
                         ],
                         Names[ "Wolfram`Chatbook`Tools`NotebookTools`Private`" <> # ] === { } &
                     ],
-                    { "notebookToolsSupportedQ", "showChatEdits", "withNotebookCellSyntax" }
+                    { "notebookToolCallLabels", "notebookToolsSupportedQ", "showChatEdits", "withNotebookCellSyntax" }
                 ]
             },
             NotebookClose @ nb
@@ -534,6 +534,100 @@ VerificationTest[
     },
     SameTest -> MatchQ,
     TestID   -> "NotebookTools-NotebookArgument"
+]
+
+(* The labels of the tools' calls name the notebook that they work on (see Tools/ToolCallLabels.wl): the notebook the
+   user is working in, a notebook named by its id or its title, or the source of a snapshot. OpenNotebook without a
+   notebook (a new one) and a name that is nothing have the default labels. The notebook is only looked for while the
+   call is in progress: a finished call (with a result) has the default labels, unless it has the labels from when its
+   tool was evaluated (NotebookTools-ToolCallLabels-Run). Without the installed Chatbook's text resources, the labels
+   are in English: *)
+VerificationTest[
+    nbtWithFE @ nbtChat[ "chat-labels",
+        Module[ { label },
+            label[ name_String, params_Association, more___ ] := Wolfram`Chatbook`Common`toolCallLabels[
+                $nbtTools[ name ],
+                Missing[ ],
+                "Complete",
+                <| "Parameters" -> params, more |>
+            ];
+            {
+                label[ "GetOutline", <| |> ],
+                label[ "ReadCells", <| "notebook" -> "12345678" |> ],
+                label[ "OpenNotebook", <| "notebook" -> " Other " |> ],
+                label[ "OpenNotebook", <| "notebook" -> "" |> ],
+                label[ "GetOutline", <| "notebook" -> "nothing" |> ],
+                label[ "GetOutline", <| |>, "Result" -> "abcdef11 (\"Hamiltonian Mechanics\"), 6 cells" ],
+                nbtWriteCells[ $nbtNew, "notebook" -> "12345678" ]; label[ "CloseNotebook", <| "notebook" -> "s1" |> ],
+                nbt[ "CloseNotebook", <| "notebook" -> "s1" |> ]; label[ "CloseNotebook", <| "notebook" -> "s1" |> ]
+            }
+        ]
+    ],
+    {
+        { "Reading Hamiltonian Mechanics", "Read Hamiltonian Mechanics" },
+        { "Reading cells in Other", "Read cells in Other" },
+        { "Opening Other", "Opened Other" },
+        { _, Dynamic[ _[ "ChatbookStrings", "FormattingToolLabelDoneOpenNotebook" ] ] },
+        { _, Dynamic[ _[ "ChatbookStrings", "FormattingToolLabelDoneGetOutline" ] ] },
+        { _, Dynamic[ _[ "ChatbookStrings", "FormattingToolLabelDoneGetOutline" ] ] },
+        { "Closing Other", "Closed Other" },
+        { _, Dynamic[ _[ "ChatbookStrings", "FormattingToolLabelDoneCloseNotebook" ] ] }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "NotebookTools-ToolCallLabels"
+]
+
+(* The labels of a call are made right before its tool is evaluated, and kept for its tool ID, so that the finished
+   call names the notebook that it worked on, also when that has changed since (here CloseNotebook closed it): *)
+VerificationTest[
+    nbtWithFE @ nbtChat[ "chat-run-labels",
+        Block[ { Wolfram`Chatbook`Tools`Private`$runToolCallLabels = <| |> },
+            Module[ { request, labels, response },
+                nbtWriteCells[ $nbtNew, "notebook" -> "12345678" ];
+                request  = LLMToolRequest[ "close_notebook", <| "notebook" -> "s1" |>, "call" ];
+                labels   = Wolfram`Chatbook`Common`runToolCallLabels @ request;
+                response = GenerateLLMToolResponse[ LLMConfiguration @ <| "Tools" -> { $nbtTools[ "CloseNotebook" ] } |>, request ];
+                Wolfram`Chatbook`Common`keepToolCallLabels[ "run0001", labels ];
+                {
+                    labels,
+                    response[ "Output" ],
+                    Wolfram`Chatbook`Common`finishedToolCallLabels[ "run0001", response ],
+                    Wolfram`Chatbook`Common`finishedToolCallLabels[ "run0002", response ]
+                }
+            ]
+        ]
+    ],
+    {
+        { "Closing Other", "Closed Other" },
+        "Closed s1; its edits were discarded.",
+        { "Closing Other", "Closed Other" },
+        { _, Dynamic[ _[ "ChatbookStrings", "FormattingToolLabelDoneCloseNotebook" ] ] }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "NotebookTools-ToolCallLabels-Run"
+]
+
+(* NotebookReader's labels name the notebook that the user is working in by its window title: *)
+VerificationTest[
+    UsingFrontEnd @ Module[ { nb = CreateDocument[ { }, WindowTitle -> "Reader Notes", Visible -> False ] },
+        WithCleanup[
+            Block[
+                {
+                    Wolfram`Chatbook`Tools`NotebookTools`Private`userNotebook = nb &
+                },
+                Wolfram`Chatbook`Common`toolCallLabels[
+                    Wolfram`Chatbook`$DefaultTools[ "NotebookReader" ],
+                    Missing[ ],
+                    "Complete",
+                    <| "Parameters" -> <| "scope" -> "all" |> |>
+                ]
+            ],
+            NotebookClose @ nb
+        ]
+    ],
+    { "Reading Reader Notes", "Read Reader Notes" },
+    SameTest -> MatchQ,
+    TestID   -> "NotebookTools-ToolCallLabels-NotebookReader"
 ]
 
 (* Save As gives the notebook a new NotebookObject: the first element changes, and the second, its window, stays, as

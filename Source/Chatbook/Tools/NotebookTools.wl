@@ -806,7 +806,7 @@ $excludedNotebookText = "`1` is a notebook that the user excluded from AI chats,
 userNotebook // beginDefinition;
 
 userNotebook[ ] := Replace[
-    Quiet @ catchAlways @ contextNotebook @ Replace[ $ChatHandlerData[ "ChatNotebookSettings" ], Except[ _Association ] -> <| |> ],
+    catchQuiet @ contextNotebook @ Replace[ $ChatHandlerData[ "ChatNotebookSettings" ], Except[ _Association ] -> <| |> ],
     { { nbo_NotebookObject, _ } :> nbo, _ -> None }
 ];
 
@@ -2751,6 +2751,100 @@ closeNotebook[ args_Association ] := With[ { handle = resolveNotebook[ args[ "no
 ];
 
 closeNotebook // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Section::Closed:: *)
+(*Tool Call Labels*)
+
+(* The labels of the tools' calls (see Tools/ToolCallLabels.wl), with the title of the notebook that the call works on:
+   "Opening <title>" for OpenNotebook, "Closing <title>" for CloseNotebook, "Reading <title>" for GetOutline and
+   NotebookReader, and "Reading cells in <title>" for ReadCells. Without a title, they're the tools' default labels
+   (e.g. for OpenNotebook without a notebook, which opens a new one). Known edge case: a long title isn't shortened.
+
+   The title is found in what's open now, which is only the notebook that the call works on while the call is in
+   progress: a finished call (with a "Result") keeps the labels that were made when its tool was evaluated
+   (runToolCallLabels), and one that has none (e.g. a chat from an earlier session that is shown again) has the
+   default labels. *)
+notebookToolCallLabels // beginDefinition;
+
+notebookToolCallLabels[ name_String ] := Function[ info, notebookToolCallLabels[ name, info ] ];
+
+notebookToolCallLabels[ _String, KeyValuePattern[ "Result" -> _ ] ] :=
+    None;
+
+notebookToolCallLabels[ name_String, info_Association ] :=
+    Replace[
+        notebookToolCallTitle[
+            name,
+            labelArgument @ Lookup[ Replace[ Lookup[ info, "Parameters" ], Except[ _Association ] -> <| |> ], "notebook" ]
+        ],
+        {
+            title_String :> templatedToolCallLabels[ $notebookToolLabelTemplates @ name, title ],
+            _ -> None
+        }
+    ];
+
+notebookToolCallLabels // endDefinition;
+
+
+(* The names of the label templates (see templatedToolCallLabels), e.g. "Open" for "Opening `1`" and "Opened `1`": *)
+$notebookToolLabelTemplates = <|
+    "CloseNotebook"  -> "Close",
+    "GetOutline"     -> "Read",
+    "NotebookReader" -> "Read",
+    "OpenNotebook"   -> "Open",
+    "ReadCells"      -> "ReadCells"
+|>;
+
+
+(* The notebook argument as resolveNotebook takes it: a clean name, or Missing when it's left out or blank (the Simple
+   tool method gives "" for a parameter without a value) *)
+labelArgument // beginDefinition;
+labelArgument[ name_String ] := With[ { clean = cleanName @ name }, If[ clean === "", Missing[ "NoInput" ], clean ] ];
+labelArgument[ _ ] := Missing[ "NoInput" ];
+labelArgument // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*notebookToolCallTitle*)
+
+(* The title of the notebook that a call works on, or None. NotebookReader reads the user's notebook. The others work
+   on what resolveNotebook finds for their notebook argument (CloseNotebook only takes a snapshot), whose title is that
+   of its source for a snapshot. OpenNotebook without a notebook opens a new one, which has no title yet. Finding it
+   takes a few front end calls (e.g. listing the notebooks: about 6-8 ms with 3 notebooks open, 30-65 ms with 30, and
+   twice that for a file that isn't open; during a chat they wait behind the front end's rendering, about 40-90 ms),
+   once for each call, right before its tool is evaluated (runToolCallLabels).
+   An internal failure gives no title, and doesn't silence the messages of later failures in the chat (catchQuiet). *)
+notebookToolCallTitle // beginDefinition;
+
+notebookToolCallTitle[ "NotebookReader", _ ] :=
+    Replace[ userNotebook[ ], { nbo_NotebookObject :> notebookWindowTitle @ nbo, _ -> None } ];
+
+notebookToolCallTitle[ "OpenNotebook", _Missing ] :=
+    None;
+
+notebookToolCallTitle[ name_String, argument_ ] :=
+    Replace[
+        catchQuiet @ Catch[ resolveNotebook[ argument, name =!= "CloseNotebook" ], $toolErrorTag, None & ],
+        {
+            handle_String :> labelTitle @ $snapshots[ handle, "Title" ],
+            KeyValuePattern[ "Title" -> title_ ] :> labelTitle @ title,
+            _ -> None
+        }
+    ];
+
+notebookToolCallTitle // endDefinition;
+
+
+notebookWindowTitle // beginDefinition;
+notebookWindowTitle[ nbo_NotebookObject ] := labelTitle @ Quiet @ AbsoluteCurrentValue[ nbo, WindowTitle ];
+notebookWindowTitle // endDefinition;
+
+
+labelTitle // beginDefinition;
+labelTitle[ title_String ] := If[ StringTrim @ title === "", None, title ];
+labelTitle[ _ ] := None;
+labelTitle // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
