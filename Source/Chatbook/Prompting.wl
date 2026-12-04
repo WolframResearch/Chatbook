@@ -471,10 +471,11 @@ $basePromptComponents[ "ToolCallPreamble" ] = "\
 
 (* See Tools/ToolCallLabels.wl: *)
 $basePromptComponents[ "ToolCallLabels" ] = "\
-* Give each tool call a label: a short title that tells the user what the call does. It is shown in the chat while the \
-call runs and after it finishes. Write an imperative phrase of at most 8 words, such as \"Plot the time series data\" or \
-\"Look up the documentation for FourierDCT\". Write it in the user's language as plain text (no Markdown, backticks, \
-emoji or final period) and don't mention the tool's name.";
+* Some tools take a label for each call (a `label` parameter or a `label: ` line): a short title that tells the user \
+what the call does. It is shown in the chat while the call runs and after it finishes. Write an imperative phrase of at \
+most 8 words, such as \"Plot the time series data\" or \"Search the web for recent eclipse dates\". Write it in the \
+user's language as plain text (no Markdown, backticks, emoji or final period) and don't mention the tool's name. Don't \
+give a label to a tool that doesn't take one.";
 
 $basePromptComponents[ "ServiceToolCallRetry" ] = "\
 * If retrying a tool call because the previous one failed, write /retry in your response before calling it again. \

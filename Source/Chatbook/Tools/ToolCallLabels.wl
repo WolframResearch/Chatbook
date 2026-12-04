@@ -49,14 +49,13 @@ toolCallLabelsQ // endDefinition;
 (*labelledToolQ*)
 labelledToolQ // beginDefinition;
 
-(* The tool's own data, since toolData leaves out properties whose value is Automatic: *)
+(* Whether the model writes the labels of a tool's calls. The tool's own data, since toolData leaves out properties
+   whose value is Automatic: *)
 labelledToolQ[ $$llmToolH[ as_Association, ___ ] ] := labelledToolQ @ as;
 
-(* A tool with a "label" parameter of its own can't have one for the label, and custom tools ("Parameters" -> None, see
-   toCustomTool) get it in the description of their text input instead (customToolDescription): *)
+(* A tool with a "label" parameter of its own can't have one for the label: *)
 labelledToolQ[ as_Association ] := And[
     Lookup[ as, "LabelFunction" ] === Automatic,
-    MatchQ[ Lookup[ as, "Parameters" ], { ___Rule } ],
     ! toolHasLabelParameterQ @ as
 ];
 
@@ -71,7 +70,9 @@ labelledTool // beginDefinition;
 
 (* Creating an LLMTool takes a few milliseconds and this runs for every request, so the last result for each tool name
    is kept (only tools with "LabelFunction" -> Automatic are labelled, so there is one entry for each of them): *)
-labelledTool[ tool: $$llmToolH[ KeyValuePattern[ "Name" -> name_String ], ___ ] ] /;
+(* Custom tools ("Parameters" -> None, see toCustomTool) get the label in their text input instead, which their
+   description explains (customToolDescription): *)
+labelledTool[ tool: $$llmToolH[ KeyValuePattern @ { "Name" -> name_String, "Parameters" -> { ___Rule } }, ___ ] ] /;
     toolCallLabelsQ[ ] && labelledToolQ @ tool :=
     With[ { cached = Lookup[ $labelledToolCache, name ] },
         If[ MatchQ[ cached, { _, _ } ] && First @ cached === tool,
@@ -106,17 +107,28 @@ makeLabelledTool // endDefinition;
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
 (*simpleToolLabelPrompt*)
-(* The Simple tool method gives the label on the line after the command (see parseSimpleToolCallParameterStrings): *)
+(* The Simple tool method gives the label on the line after the command (see parseSimpleToolCallParameterStrings). Its
+   tool listing doesn't have the label, so this says which commands take one: *)
 simpleToolLabelPrompt // beginDefinition;
 
 simpleToolLabelPrompt[ ] :=
-    If[ toolCallLabelsQ[ ] && AnyTrue[ Values @ $selectedTools, labelledToolQ ], $simpleToolLabelPrompt, Nothing ];
+    If[ toolCallLabelsQ[ ],
+        simpleToolLabelPrompt @ Select[ Values @ $selectedTools, labelledToolQ ],
+        Nothing
+    ];
+
+simpleToolLabelPrompt[ { } ] := Nothing;
+
+simpleToolLabelPrompt[ tools_List ] := StringJoin[
+    "Write the label of a call of ",
+    StringRiffle[ "/" <> toolShortName @ # & /@ tools, ", " ],
+    " on the line after the command, after `label: `:\n\n",
+    $simpleToolLabelExample
+];
 
 simpleToolLabelPrompt // endDefinition;
 
-$simpleToolLabelPrompt = "\
-Write the label of a tool call on the line after the command, after `label: `:
-
+$simpleToolLabelExample = "\
 /command
 label: Plot the time series data
 arg1
@@ -206,14 +218,16 @@ partialToolCallLabel // endDefinition;
 (*toolCallLabels*)
 (* The header texts of a tool call, as { while in progress, when finished }: the model's label, or the tool's default
    labels. Tools without either show "Using <tool>" and "Used <tool>" instead. The state is "Writing" while the
-   arguments are still being written, or "Complete". A user tool's own "label" parameter is not a tool call label. *)
+   arguments are still being written, or "Complete". A label is only shown for the tools that the model is asked to
+   label (labelledToolQ), so one that it writes anyway for another tool doesn't replace the default labels. A user
+   tool's own "label" parameter is not a tool call label. *)
 toolCallLabels // beginDefinition;
 
 toolCallLabels[ tool_, label_ ] :=
     toolCallLabels[ tool, label, "Complete" ];
 
 toolCallLabels[ tool_, label_, state_String ] :=
-    With[ { clean = If[ StringQ @ label && ! toolHasLabelParameterQ @ tool, cleanToolCallLabel @ label, "" ] },
+    With[ { clean = If[ StringQ @ label && labelledToolQ @ tool, cleanToolCallLabel @ label, "" ] },
         If[ clean === "", defaultToolCallLabels[ tool, state ], { clean, clean } ]
     ];
 
