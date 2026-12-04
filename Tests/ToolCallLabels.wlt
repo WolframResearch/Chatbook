@@ -93,15 +93,35 @@ VerificationTest[
 ]
 
 (* User tools are not labelled, since the base prompt about labels could confuse a "label" parameter of their own, and
-   neither are tools when labels are not used: *)
+   neither are built-in tools without "LabelFunction" -> Automatic, or any tool when labels are not used: *)
 VerificationTest[
     {
         withLabels[ True, Wolfram`Chatbook`Common`labelledTool /@ { $userTool, $labelUserTool } ] === { $userTool, $labelUserTool },
+        withLabels[ True, Wolfram`Chatbook`Common`labelledTool @ $DefaultTools[ "DocumentationLookup" ] ] === $DefaultTools[ "DocumentationLookup" ],
         withLabels[ False, Wolfram`Chatbook`Common`labelledTool @ $evaluatorTool ] === $evaluatorTool
     },
-    { True, True },
+    { True, True, True },
     SameTest -> MatchQ,
     TestID   -> "LabelledTool-Unlabelled"
+]
+
+(* The model labels the calls of open-ended tools, where the label says what the call is for. The other built-in tools
+   show their default labels (e.g. "Checked documentation"): *)
+VerificationTest[
+    Sort @ Keys @ Select[ Wolfram`Chatbook`Common`$defaultChatTools, Wolfram`Chatbook`Common`labelledToolQ ],
+    Sort @ {
+        "DocumentationSearcher",
+        "EditInCell",
+        "SearchNotebook",
+        "WebFetcher",
+        "WebImageSearcher",
+        "WebSearcher",
+        "WolframAlpha",
+        "WolframLanguageEvaluator",
+        "WriteCells"
+    },
+    SameTest -> MatchQ,
+    TestID   -> "LabelledTool-LabelFunction"
 ]
 
 (* The labelled tool is created once for each tool (this runs for every request), and created again when the tool
@@ -159,7 +179,8 @@ VerificationTest[
 ]
 
 (* The model gets the labelled tools: with native tool calls (the "Service" method), and in the tool listing of the
-   methods that describe tools in the system prompt (the listing has the label parameter's description): *)
+   methods that describe tools in the system prompt (the listing has the label parameter's description). Tools without
+   labels keep their own parameters: *)
 VerificationTest[
     {
         Wolfram`Chatbook`Common`withChatState @ Module[ { resolved },
@@ -172,8 +193,9 @@ VerificationTest[
                     "PromptGenerators" -> { }
                 |>
             };
-            DeleteDuplicates[
-                First @* schemaProperties /@ Wolfram`Chatbook`SendChat`Private`makeLLMConfiguration0[ resolved ][ "Tools" ]
+            Association[
+                #[ "Name" ] -> First @ schemaProperties @ # & /@
+                    Wolfram`Chatbook`SendChat`Private`makeLLMConfiguration0[ resolved ][ "Tools" ]
             ]
         ],
         StringContainsQ[
@@ -181,7 +203,14 @@ VerificationTest[
             "Short title for this tool call, shown to the user"
         ]
     },
-    { { "label" }, True },
+    {
+        KeyValuePattern @ {
+            "wolfram_language_evaluator" -> "label",
+            "documentation_searcher"     -> "label",
+            "documentation_lookup"       -> "ids"
+        },
+        True
+    },
     SameTest -> MatchQ,
     TestID   -> "LabelledTool-Requests"
 ]

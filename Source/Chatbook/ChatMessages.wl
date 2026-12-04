@@ -1431,7 +1431,7 @@ needsSettingsBasePrompts // endDefinition;
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
 (*toolCallLabelsPromptQ*)
-(* Only built-in tools get labels (see Tools/ToolCallLabels.wl): *)
+(* Only tools with "LabelFunction" -> Automatic get labels from the model (see Tools/ToolCallLabels.wl): *)
 toolCallLabelsPromptQ // beginDefinition;
 toolCallLabelsPromptQ[ KeyValuePattern[ "ToolsEnabled" -> False ] ] := False;
 toolCallLabelsPromptQ[ settings_Association ] := AnyTrue[ Values @ $selectedTools, labelledToolQ ];

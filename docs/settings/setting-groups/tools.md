@@ -283,7 +283,12 @@ The original JSON parameter schema is used whenever the request doesn't go to th
 
 ### Tool Call Labels
 
-The model gives each call of a built-in tool a short label, such as "Plot the time series data", which the tool call's header shows instead of "Using Wolfram Language Evaluator" (`Tools/ToolCallLabels.wl`). The `"ToolCallLabels"` base prompt asks for an imperative phrase of a few words in plain text. Imperative labels read the same while the tool runs and after it finishes. A `(Plotting|Plotted)` syntax for both tenses was tried and dropped: Claude Sonnet 5.5 followed it for only 63% of its labels, against 100% for gpt-6.2-sol. User tools don't get labels, since they might have a `"label"` parameter of their own.
+The model gives each call of some built-in tools a short label, such as "Plot the time series data", which the tool call's header shows instead of "Using Wolfram Language Evaluator" (`Tools/ToolCallLabels.wl`). The `"ToolCallLabels"` base prompt asks for an imperative phrase of a few words in plain text. Imperative labels read the same while the tool runs and after it finishes. A `(Plotting|Plotted)` syntax for both tenses was tried and dropped: Claude Sonnet 5.5 followed it for only 63% of its labels, against 100% for gpt-6.2-sol.
+
+A tool's `"LabelFunction"` property says which tools get one:
+
+- **`Automatic`**: the model writes the label. These are the open-ended tools, where the label says what the call is for: `"WolframAlpha"`, `"WolframLanguageEvaluator"`, `"DocumentationSearcher"`, `"WebFetcher"`, `"WebSearcher"`, `"WebImageSearcher"`, and the notebook tools `"SearchNotebook"`, `"EditInCell"` and `"WriteCells"` (`$notebookToolLabelFunctions`).
+- **`None`** (or no `"LabelFunction"`): the model isn't asked for a label, and the header shows the tool's default label (see below). This is for tools with a narrow scope, where a label wouldn't say more than the default one (e.g. `"DocumentationLookup"` and `"ListNotebooks"`), and for user tools, which might have a `"label"` parameter of their own. A tool with its own `"label"` parameter never gets one.
 
 The label is only added to what the model sees, so the tools that are invoked don't have it, and LLMFunctions leaves it out of the values that a tool's function gets:
 

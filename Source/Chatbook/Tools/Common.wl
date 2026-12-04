@@ -1594,7 +1594,11 @@ makeCustomTool[ $$llmToolH[
     opts___
 ] ] /; customToolParameter @ name === param :=
     LLMTool[
-        <| as, "Description" -> customToolDescription[ as[ "Description" ], info ], "Parameters" -> None |>,
+        <|
+            as,
+            "Description" -> customToolDescription[ as[ "Description" ], info, toolCallLabelsQ[ ] && labelledToolQ @ as ],
+            "Parameters"  -> None
+        |>,
         opts
     ];
 
@@ -1607,16 +1611,16 @@ makeCustomTool // endDefinition;
 (*customToolDescription*)
 customToolDescription // beginDefinition;
 
-customToolDescription[ description_String, KeyValuePattern[ "Help" -> help_String ] ] :=
+customToolDescription[ description_String, KeyValuePattern[ "Help" -> help_String ], label_ ] :=
     StringJoin[
         StringTrim @ description,
         "\n\nThe input of this tool is plain text (not JSON): ",
         help,
         (* The tool call label is the first line (see customToolInput): *)
-        If[ toolCallLabelsQ[ ], ", after a first line `label: ` followed by the label.", "" ]
+        If[ TrueQ @ label, ", after a first line `label: ` followed by the label.", "" ]
     ];
 
-customToolDescription[ description_, _ ] := description;
+customToolDescription[ description_, _, _ ] := description;
 
 customToolDescription // endDefinition;
 

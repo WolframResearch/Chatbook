@@ -86,7 +86,8 @@ VerificationTest[
 ]
 
 (* A custom tool has no parameter schema, so the tool description needs to say what the input is, including the tool
-   call label on the first line, unless labels are not used (e.g. in headless chats): *)
+   call label on the first line, unless labels are not used (e.g. in headless chats) or the tool doesn't get one
+   (CreateNotebook has a default label instead): *)
 VerificationTest[
     Block[ { Wolfram`Chatbook`Tools`Private`$customToolCache = <| |> }, Table[
         Block[
@@ -96,17 +97,19 @@ VerificationTest[
                 LLMTool
             },
             Replace[
-                Wolfram`Chatbook`Common`toCustomTools[ $customSettings, { $evaluatorTool } ],
-                { HoldPattern[ LLMTool ][ as_Association, ___ ] } :> {
+                Wolfram`Chatbook`Common`toCustomTools[ $customSettings, { $evaluatorTool, $notebookTool } ],
+                { HoldPattern[ LLMTool ][ as_Association, ___ ], HoldPattern[ LLMTool ][ nb_Association, ___ ] } :> {
                     StringStartsQ[ as[ "Description" ], $description ],
                     StringContainsQ[ as[ "Description" ], "plain text (not JSON): " <> $evaluatorHelp ],
-                    StringContainsQ[ as[ "Description" ], "after a first line `label: `" ]
+                    StringContainsQ[ as[ "Description" ], "after a first line `label: `" ],
+                    StringContainsQ[ nb[ "Description" ], "plain text (not JSON): " ],
+                    StringContainsQ[ nb[ "Description" ], "after a first line `label: `" ]
                 }
             ]
         ],
         { excluded, { { }, { "ToolCallLabels" } } }
     ] ],
-    { { True, True, True }, { True, True, False } },
+    { { True, True, True, True, False }, { True, True, False, True, False } },
     SameTest -> MatchQ,
     TestID   -> "ToCustomTools-Description"
 ]
