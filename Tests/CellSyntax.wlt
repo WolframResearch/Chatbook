@@ -3566,9 +3566,9 @@ VerificationTest[
 ]
 
 (* Nothing in the data runs code when the cell is shown, evaluated or clicked: no dynamic box, no option that holds
-   code (by its name, as a symbol or as a string) or that makes the cell evaluate by itself, no linear syntax in a
-   string, a TagBox only with a string as its tag (the kernel reads another tag as a function of the content), and a
-   button only as a hyperlink: one link style, its address and its note. *)
+   code (by its name, as a symbol or as a string), no linear syntax in a string, a TagBox only with a string as its
+   tag (the kernel reads another tag as a function of the content), and a button only as a hyperlink: one link style,
+   its address and its note. *)
 VerificationTest[
     csNotRefused @ {
         { "RawBoxes", "DynamicBox[\"x\"]", "not only boxes and plain data" },
@@ -3576,9 +3576,7 @@ VerificationTest[
         { "RawBoxes in text", "ButtonBox[\"x\", \"ButtonFunction\" :> \"y\"]", "not only boxes and plain data" },
         { "RawBoxes in text", "StyleBox[\"x\", ContextMenu -> {\"y\"}]", "not only boxes and plain data" },
         { "RawBoxes in text", "Cell[BoxData[\"x\"], CellEventActions -> {\"MouseClicked\" :> \"y\"}]", "not only boxes and plain data" },
-        { "RawBoxes in text", "Cell[BoxData[\"x\"], \"Input\", InitializationCell -> True]", "not only boxes and plain data" },
         { "options", "CellEventActions -> {\"MouseClicked\" :> \"y\"}", "has options that are not only boxes and plain data" },
-        { "options", "InitializationCell -> True", "has options that are not only boxes and plain data" },
         { "RawBoxes", "RowBox[{\"f\", \"\\\\!\\\\(\\\\*DynamicBox[1]\\\\)\"}]", "not only boxes and plain data" },
         { "RawBoxes", "RowBox[{\"f\", \"\\.5c!\\.5c(\\.5c*DynamicBox[1]\\.5c)\"}]", "not only boxes and plain data" },
         { "RawBoxes", "TagBox[\"\\\"file\\\"\", DeleteFile]", "not only boxes and plain data" },
@@ -3593,7 +3591,7 @@ VerificationTest[
 
 (* A TemplateBox is not plain data: it shows and does what the stylesheet style of its name says, which for some
    styles is to evaluate or to open something on a click. The model can't write one in a cell or in options,
-   whatever its style is. One that the notebook has is the user's own, and is written back (see
+   whatever its style is, unless the evaluator is the user's session (see Refused-Data-Session). One that the notebook has is the user's own, and is written back (see
    WriteCode-EditKeepsBoxes and WriteText-EditKeepsItems). *)
 VerificationTest[
     csNotRefused @ Append[
@@ -3666,8 +3664,9 @@ VerificationTest[
 
 (* What the rule lets through is written as it is: a TagBox with a string as its tag, and a hyperlink with its options
    in any order. The values of options can be colors (also by name), Scaled, Offset, Infinity and arithmetic on numbers
-   and Inherited, which is not evaluated before it is known to be that. An option of the cell itself is kept, also one
-   that a new option could not be. *)
+   and Inherited, which is not evaluated before it is known to be that. InitializationCell holds no code (the user can
+   see which cells are initialization cells). An option of the cell itself is kept, also one that a new option could
+   not be. *)
 VerificationTest[
     {
         csCells[ "<cell style='Input'>\n<RawBoxes>TagBox[GridBox[{{\"1\"}}], \"Grid\"]</RawBoxes>\n</cell>" ],
@@ -3675,9 +3674,10 @@ VerificationTest[
         csCells[ "<cell style='Text'>\n<RawBoxes>ButtonBox[\"x\", BaseStyle -> \"Hyperlink\", ButtonData -> {URL[\"https://example.com\"], None}]</RawBoxes>\n</cell>" ],
         csCells[ "<cell style='Text' options='Background -> LightBlue, CellMargins -> {{10, 10}, {5, 5}}, TaggingRules -> <|\"a\" -> {1, 2.5}|>'>\nx\n</cell>" ],
         csCells[ "<cell style='Text' options='FontSize -> 1.5*Inherited, CellSize -> {Scaled[0.5], Automatic}, LineSpacing -> {1/2, 1 + 1}, CellMargins -> {{Offset[2], -Inherited}, {0, 0}}, CellFrameColor -> Opacity[0.5, Red], PageWidth -> Infinity'>\nx\n</cell>" ],
-        With[ { cell = Cell[ "x", "Input", InitializationCell -> True, CellID -> 5 ] },
-            csCells[ StringReplace[ csTag @ cell, "True'>" -> "True, CellFrame -> True'>" ], "Cells" -> <| "c1" -> cell |> ]
-        ]
+        With[ { cell = Cell[ "x", "Input", CellEventActions -> { "MouseClicked" :> Beep[ ] }, CellID -> 5 ] },
+            csCells[ StringReplace[ csTag @ cell, "}'>" -> "}, CellFrame -> True'>" ], "Cells" -> <| "c1" -> cell |> ]
+        ],
+        csCells[ "<cell style='Code' options='InitializationCell -> True'>\nx = 1\n</cell>" ]
     },
     {
         { Cell[ BoxData @ TagBox[ GridBox @ { { "1" } }, "Grid" ], "Input" ] },
@@ -3685,10 +3685,68 @@ VerificationTest[
         { Cell[ TextData @ { ButtonBox[ "x", BaseStyle -> "Hyperlink", ButtonData -> { URL[ "https://example.com" ], None } ] }, "Text" ] },
         { Cell[ "x", "Text", Background -> RGBColor[ 0.87, 0.94, 1 ], CellMargins -> { { 10, 10 }, { 5, 5 } }, TaggingRules -> <| "a" -> { 1, 2.5 } |> ] },
         { Cell[ "x", "Text", FontSize -> 1.5 Inherited, CellSize -> { Scaled[ 0.5 ], Automatic }, LineSpacing -> { 1/2, 2 }, CellMargins -> { { Offset[ 2 ], -Inherited }, { 0, 0 } }, CellFrameColor -> Opacity[ 0.5, RGBColor[ 1, 0, 0 ] ], PageWidth -> Infinity ] },
-        { Cell[ "x", "Input", InitializationCell -> True, CellID -> 5, CellFrame -> True ] }
+        { Cell[ "x", "Input", CellEventActions -> { "MouseClicked" :> Beep[ ] }, CellID -> 5, CellFrame -> True ] },
+        { Cell[ BoxData[ _ ], "Code", InitializationCell -> True ] }
     },
     SameTest -> MatchQ,
     TestID   -> "Refused-Data-WhatIsWritten"
+]
+
+(* With the user's session as the evaluator the model can run any code, so what it writes is not checked for code:
+   dynamic boxes, options that hold code, templates, graphics and symbols of other contexts are written, and the
+   symbols are made in $Context, as the evaluator makes the symbols of code. The rules still apply with a sandboxed
+   evaluator, and with "Session" in a chat without the evaluator tool. <RawBoxes> are evaluated, and still have to
+   give boxes or an inline cell (not an expression, a Sequence, a head that is not a symbol, or a System` function
+   whose name ends in Box). Linear syntax and the options that a tag never shows are still refused. *)
+VerificationTest[
+    Module[ { texts },
+        texts = {
+            "<cell style='Input'>\nf[<RawBoxes>DynamicBox[ToBoxes[$csSessionX, StandardForm]]</RawBoxes>]\n</cell>",
+            "<cell style='Text'>\nA <RawBoxes>ButtonBox[\"go\", ButtonFunction :> Print[1], Evaluator -> Automatic]</RawBoxes> button.\n</cell>",
+            "<cell style='Input'>\n<RawBoxes>TemplateBox[{\"5\", \"\\\"m\\\"\", \"meters\", \"\\\"Meters\\\"\"}, \"Quantity\"]</RawBoxes>\n</cell>",
+            "<cell style='Input'>\n<RawBoxes>GraphicsBox[DiskBox[{0, 0}]]</RawBoxes>\n</cell>",
+            "<cell style='Text' options='CellEventActions -> {\"MouseClicked\" :> Print[$csSessionX]}'>\nx\n</cell>",
+            "<cell style='Input'>\n<RawBoxes>ToBoxes[$csSessionX^2]</RawBoxes>\n</cell>"
+        };
+        {
+            csEvaluator[ "Session", csCells /@ texts ],
+            csEvaluator[ "Local", csMessage /@ texts ],
+            csEvaluator[ "Session", Block[ { Wolfram`Chatbook`Common`$selectedTools = <| |> }, csMessage /@ texts ] ],
+            csEvaluator[
+                "Session",
+                csMessage /@ {
+                    "<cell style='Text'>\nA <RawBoxes>Style[\"x\", Red]</RawBoxes> b\n</cell>",
+                    "<cell style='Input'>\n<RawBoxes>RowBox[{\"a\"}];</RawBoxes>\n</cell>",
+                    "<cell style='Input'>\n<RawBoxes>Sequence[\"a\", \"b\"]</RawBoxes>\n</cell>",
+                    "<cell style='Input'>\n<RawBoxes>$csSessionX[1][2]</RawBoxes>\n</cell>",
+                    "<cell style='Input'>\n<RawBoxes>UnitBox[$csSessionX]</RawBoxes>\n</cell>",
+                    "<cell style='Input'>\n<RawBoxes>RowBox[{\"f\", \"\\\\!\\\\(\\\\*DynamicBox[1]\\\\)\"}]</RawBoxes>\n</cell>",
+                    "<cell style='Text' options='CellID -> 5'>\nx\n</cell>"
+                }
+            ],
+            csEvaluator[ "Session", csCells[ "<cell style='Text'>\nA <RawBoxes>Cell[BoxData[SuperscriptBox[\"x\", \"2\"]]]</RawBoxes> b\n</cell>" ] ]
+        }
+    ],
+    {
+        {
+            { Cell[ BoxData @ RowBox @ { "f", "[", DynamicBox[ ToBoxes[ $csSessionX, StandardForm ] ], "]" }, "Input" ] },
+            { Cell[ TextData @ { "A ", ButtonBox[ "go", ButtonFunction :> Print[ 1 ], Evaluator -> Automatic ], " button." }, "Text" ] },
+            { Cell[ BoxData @ TemplateBox[ { "5", "\"m\"", "meters", "\"Meters\"" }, "Quantity" ], "Input" ] },
+            { Cell[ BoxData @ GraphicsBox @ DiskBox @ { 0, 0 }, "Input" ] },
+            { Cell[ "x", "Text", CellEventActions -> { "MouseClicked" :> Print[ $csSessionX ] } ] },
+            { Cell[ BoxData @ SuperscriptBox[ "$csSessionX", "2" ], "Input" ] }
+        },
+        { Repeated[ _String? (StringContainsQ[ "not written" ]), { 6 } ] },
+        { Repeated[ _String? (StringContainsQ[ "not written" ]), { 6 } ] },
+        {
+            Repeated[ _String? (StringContainsQ[ "<RawBoxes> that are not boxes" ]), { 5 } ],
+            _String? (StringContainsQ[ "has linear syntax" ]),
+            _String? (StringContainsQ[ "has the option CellID, which a cell tag does not show" ])
+        },
+        { Cell[ TextData @ { "A ", Cell[ BoxData @ SuperscriptBox[ "x", "2" ] ], " b" }, "Text" ] }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "Refused-Data-Session"
 ]
 
 (* ::**************************************************************************************************************:: *)

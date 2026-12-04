@@ -443,9 +443,21 @@ boxDataQ // endDefinition;
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
 (*boxSymbolQ*)
+(* System` symbols whose names end in "Box" that are not boxes *)
+$$notBoxSymbol = HoldPattern @ Alternatives[
+    CoordinateBoundingBox,
+    EvaluationBox,
+    GeoBoundingBox,
+    ParentBox,
+    UnitBox
+];
+
 boxSymbolQ // beginDefinition;
+boxSymbolQ[ $$notBoxSymbol ] := False;
 boxSymbolQ[ RowBox ] := True;
 boxSymbolQ[ s_Symbol ] := boxSymbolQ[ s ] = Context @ s === "System`" && StringEndsQ[ SymbolName @ s, "Box" ];
+(* A head that is not a symbol (f[x] in f[x][y]): *)
+boxSymbolQ[ _ ] := False;
 boxSymbolQ // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
