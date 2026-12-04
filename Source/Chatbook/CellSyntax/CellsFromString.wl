@@ -9,7 +9,8 @@ Needs[ "Wolfram`Chatbook`ErrorUtils`" ];
 
 (* Reads text in the cell syntax of docs/cell-syntax.md, which CellToString writes with "IncludeXML" and
    "PreserveBoxes" (cellsFromString). Nothing is written to a notebook, and no code of the text is run, except for the
-   <MakeBoxes> and <ToBoxes> tags, which are given to the kernel of the evaluator tool.
+   <MakeBoxes> and <ToBoxes> tags, which are given to the kernel of the evaluator tool, and for data (<RawBoxes>,
+   options) when that kernel is the user's session, where data is evaluated without being checked (sessionEvaluatorQ).
    Serialization.wl loads this file after ExactBodies.wl, the reader of the bodies. The two share its private context,
    so the writer uses what the reader defines. *)
 
@@ -86,12 +87,13 @@ $$dynamicHead = Alternatives[
     EventHandlerTag
 ];
 
-(* Options that make code run without being asked for, by the name that they are written with as a symbol or as a
-   string: the ones that hold the code, and InitializationCell *)
+(* Options that hold code that runs without being asked for, by the name that they are written with as a symbol or as
+   a string. InitializationCell is not one of them: models need to set it often, and an initialization cell has a
+   background of its own, so the user can see which cells are. *)
 $codeOptions = {
     "ButtonFunction", "CellDynamicExpression", "CellEpilog", "CellEvaluationFunction", "CellEventActions",
     "CellProlog", "ComponentwiseContextMenu", "ContextMenu", "Deinitialization", "Initialization",
-    "InitializationCell", "NotebookDynamicExpression", "NotebookEventActions"
+    "NotebookDynamicExpression", "NotebookEventActions"
 };
 
 $$codeOption = (Rule | RuleDelayed)[ _? codeOptionQ, _ ];
@@ -460,8 +462,8 @@ attributeOptions[ "CellTags", tags_String, _ ] := (
 
 (* An option that is written as the tag of the cell showed it, as a whole item of the list, is the cell's own
    (FontSize -> 12.5 starts with FontSize -> 12, and is a new option). A string stands for it while the others are
-   parsed and checked, so that it is neither: they are the model's, and have to be plain data. The options that a tag
-   never shows are not the model's to set.
+   parsed and checked, so that it is neither: they are the model's, and have to pass the rule for its data (see
+   checkedData). The options that a tag never shows are not the model's to set.
    Not handled: an option of the cell that is written between two commas inside of the value of another option is also
    taken for an item. Its string is left there in a list, an association or the arguments of a function, and in a
    string it gives a refusal about the symbol Option. *)
@@ -1252,7 +1254,8 @@ requireNoTag // endDefinition;
 rawData // beginDefinition;
 
 (* The boxes that the text between <RawBoxes> tags stands for: what was recorded for it when it was read, marked as the
-   user's own, or else what the model wrote, which has to pass the rule for its data (see dataQ).
+   user's own, or else what the model wrote, which has to pass the rule for its data (see checkedData) and be boxes
+   (see requireBoxes). The value is held from checkedData on, so that a Sequence is one value.
    A TemplateBox that the existing cell holds is not the model's, also in boxes that the model changed around it: a
    string stands for it while the rest is read and checked, and the template of the cell is written in its place,
    marked as the user's own. *)
@@ -1261,13 +1264,26 @@ rawData[ text_String ] := originalOr[
     Replace[
         ownTemplates @ $existingCell,
         { inText_, inData_ } :> ReplaceAll[
-            checkedData[ heldData[ StringReplace[ text, inText ], "<RawBoxes>", text ], "<RawBoxes>", text ],
+            requireBoxes[
+                HoldComplete @@ { checkedData[ heldData[ StringReplace[ text, inText ], "<RawBoxes>", text ], "<RawBoxes>", text ] },
+                text
+            ],
             inData
         ]
     ]
 ];
 
 rawData // endDefinition;
+
+
+(* With the user's session as the evaluator the rule for data does not apply, and <RawBoxes> are evaluated as they
+   are: what they give has to be boxes, as the result of a <ToBoxes> tag has to be. An expression is not
+   (Graphics[...], Style[...], Null after a ;). A Cell is an inline cell of text. *)
+requireBoxes // beginDefinition;
+requireBoxes[ HoldComplete[ data: _Cell | _? boxDataQ ], _String ] := data;
+requireBoxes[ HoldComplete[ data_ ], _String ] /; ! sessionEvaluatorQ[ ] := data;
+requireBoxes[ _HoldComplete, text_String ] := refuse[ $notBoxesText, "<RawBoxes>", quoted @ text ];
+requireBoxes // endDefinition;
 
 
 (* The templates of a cell as two lists of rules: from the text of each template to the text of the string that stands
@@ -1291,21 +1307,26 @@ heldData // beginDefinition;
 
 (* The expression that a text is, held. Nothing is evaluated and no symbol is made to get it:
    - Linear syntax is evaluated when it is parsed, also when the result is held, so it is refused before that.
-   - CodeParser reads the text without making symbols. Only names of System` symbols that exist are let through. *)
+   - CodeParser reads the text without making symbols. Only names of System` symbols that exist are let through.
+   With the user's session as the evaluator (sessionEvaluatorQ) any symbol is let through, and made in $Context, as
+   the evaluator makes the symbols of code. *)
 heldData[ text_String, what_String, shown_String ] := (
     requireInertText[ text, $$linearSyntax ];
-    Needs[ "CodeParser`" -> None ];
-    Scan[
-        Function[ name,
-            If[ StringContainsQ[ name, "`" ] || ! NameQ[ "System`" <> name ],
-                refuse[ "`1` has `2` with the symbol `3`, which is not written: boxes and plain data can only have \
-symbols of the System context that exist, without a context mark: `4`", what, name, quoted @ shown ]
-            ]
-        ],
-        Cases[ CodeParser`CodeTokenize @ text, CodeParser`LeafNode[ Symbol, name_String, _ ] :> name ]
-    ];
-    Block[ { $Context = $dataContext, $ContextPath = { "System`" } },
-        Quiet @ Check[ ToExpression[ text, InputForm, HoldComplete ], $Failed ]
+    If[ sessionEvaluatorQ[ ],
+        Quiet @ Check[ ToExpression[ text, InputForm, HoldComplete ], $Failed ],
+        Needs[ "CodeParser`" -> None ];
+        Scan[
+            Function[ name,
+                If[ StringContainsQ[ name, "`" ] || ! NameQ[ "System`" <> name ],
+                    refuse[ "`1` has `2` with the symbol `3`, which is not written: boxes and plain data can only \
+have symbols of the System context that exist, without a context mark: `4`", what, name, quoted @ shown ]
+                ]
+            ],
+            Cases[ CodeParser`CodeTokenize @ text, CodeParser`LeafNode[ Symbol, name_String, _ ] :> name ]
+        ];
+        Block[ { $Context = $dataContext, $ContextPath = { "System`" } },
+            Quiet @ Check[ ToExpression[ text, InputForm, HoldComplete ], $Failed ]
+        ]
     ]
 );
 
@@ -1318,9 +1339,13 @@ checkedData // beginDefinition;
 
 (* What the model writes as an expression is only boxes and plain data (see dataQ): the kernel evaluates what it reads
    from a notebook, and the front end runs dynamic content when it shows it. The data is evaluated once it is known to
-   be plain: an association and a fraction are only then what they are. *)
+   be plain: an association and a fraction are only then what they are. With the user's session as the evaluator
+   (sessionEvaluatorQ) it is not checked, and is evaluated as it is (<RawBoxes> still have to give boxes, see
+   requireBoxes). *)
 checkedData[ held: HoldComplete[ _ ], what_String, text_String ] := (
-    If[ ! dataQ @ held, refuse[ If[ FreeQ[ held, TemplateBox ], $notDataText, $templateText ], what, quoted @ text ] ];
+    If[ ! sessionEvaluatorQ[ ] && ! dataQ @ held,
+        refuse[ If[ FreeQ[ held, TemplateBox ], $notDataText, $templateText ], what, quoted @ text ]
+    ];
     ReleaseHold @ held
 );
 
@@ -1334,9 +1359,13 @@ $notDataText = "\
 `1` has `2` that are not only boxes and plain data, so they are not written. Allowed: boxes that typeset (RowBox, \
 FractionBox, StyleBox, GridBox and the like) with strings, numbers, lists, rules, associations, colors and System \
 symbols without a value. Not allowed: a dynamic box, graphics, an option that holds code (ButtonFunction, \
-CellEventActions, InitializationCell and the like), linear syntax in a string, a TagBox whose tag is not a string, a \
+CellEventActions and the like), linear syntax in a string, a TagBox whose tag is not a string, a \
 ButtonBox that is not a link (BaseStyle -> \"Hyperlink\" with ButtonData), and any other function or symbol with a \
 value. What was written: `3`";
+
+$notBoxesText = "\
+`1` has `2` that are not boxes, so they are not written. Write the boxes themselves (RowBox, StyleBox, GridBox and the \
+like), or write the expression as <ToBoxes>expr</ToBoxes>. What was written: `3`";
 
 $templateText = "\
 `1` has `2` with a TemplateBox, which is not written: a template shows and does what its stylesheet style says, which \
@@ -1395,6 +1424,20 @@ codeOptionQ[ _ ] := False;
 codeOptionQ // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*sessionEvaluatorQ*)
+sessionEvaluatorQ // beginDefinition;
+
+(* True if the chat has the evaluator tool and it runs code in the user's kernel ("Method" -> "Session", as in the
+   Notebook Assistant). The model can run any code there, so what it writes is not checked for code: its data does
+   not have to be plain (checkedData; <RawBoxes> only have to give boxes, see requireBoxes), it can name any symbol
+   (heldData), and what is made of its text can be dynamic (requireInert). The checks of text (control characters, linear syntax), of the options that a tag never shows, and
+   of the tags still apply. Without the tool the model runs no code, and the rules apply with any method. *)
+sessionEvaluatorQ[ ] := toolSelectedQ[ "WolframLanguageEvaluator" ] && useSessionQ[ ];
+
+sessionEvaluatorQ // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
 (*requireInert*)
 requireInert // beginDefinition;
@@ -1404,7 +1447,8 @@ requireInert // beginDefinition;
    the model wrote is checked by dataQ.)
    - Text has no control characters and no characters of linear syntax.
    - Boxes have no string with linear syntax, also as it is typed (the front end reads that in the text of boxes), no
-     dynamic box and no option that holds code. *)
+     dynamic box and no option that holds code. With the user's session as the evaluator (sessionEvaluatorQ) they can
+     have dynamic boxes and options that hold code. *)
 requireInert[ text_String ] := requireInertText[ text, $$unwritableCharacter ];
 
 requireInert[ TextData[ text_, ___ ] ] := (
@@ -1414,7 +1458,7 @@ requireInert[ TextData[ text_, ___ ] ] := (
 
 requireInert[ boxes_ ] := (
     requireInertText[ StringRiffle[ Cases[ boxes, _String, { 0, Infinity } ], "\n" ], $$linearSyntax ];
-    If[ ! FreeQ[ boxes, $$dynamicHead[ ___ ] | $$codeOption ],
+    If[ ! sessionEvaluatorQ[ ] && ! FreeQ[ boxes, $$dynamicHead[ ___ ] | $$codeOption ],
         refuse[ "`1` has boxes that would run code when the cell is shown (a dynamic box or an option that holds \
 code), so they are not written." ]
     ]
