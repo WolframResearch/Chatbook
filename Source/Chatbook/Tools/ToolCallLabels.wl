@@ -211,17 +211,42 @@ partialToolCallLabel[ arguments_String ] :=
 partialToolCallLabel // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*partialToolCallInfo*)
+(* What a label function gets (see toolCallLabelFunctionLabels) from the JSON arguments of a tool call that is only
+   known as text, e.g. while its tool is evaluated: the parameter values, once the arguments are complete. They're only
+   read for tools with a label function: *)
+partialToolCallInfo // beginDefinition;
+
+partialToolCallInfo[ tool_, arguments_String, "Complete" ] /; toolLabelFunction @ tool =!= None :=
+    Replace[
+        Quiet @ Developer`ReadRawJSONString @ StringTrim @ First[
+            StringCases[ arguments, Shortest[ json: ("{" ~~ ___ ~~ "}") ~~ WhitespaceCharacter... ~~ "ENDARGUMENTS" ] :> json, 1 ],
+            StringDelete[ arguments, StartOfString ~~ Except[ "{" ]... ]
+        ],
+        {
+            params_Association :> <| "Parameters" -> params |>,
+            _ :> <| |>
+        }
+    ];
+
+partialToolCallInfo[ _, _, _ ] := <| |>;
+
+partialToolCallInfo // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
 (*Displaying Labels*)
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
 (*toolCallLabels*)
-(* The header texts of a tool call, as { while in progress, when finished }: the model's label, or the tool's default
-   labels. Tools without either show "Using <tool>" and "Used <tool>" instead. The state is "Writing" while the
-   arguments are still being written, or "Complete". A label is only shown for the tools that the model is asked to
-   label (labelledToolQ), and only while labels are used (toolCallLabelsQ), so one that it writes anyway (e.g. copied
-   from earlier calls in the chat) doesn't replace the default labels. A user tool's own "label" parameter is not a
+(* The header texts of a tool call, as { while in progress, when finished }: the label from the tool's label function,
+   the model's label, or the tool's default labels. Tools without any show "Using <tool>" and "Used <tool>" instead. The
+   state is "Writing" while the arguments are still being written, or "Complete". `info` has what's known about the
+   call for a label function (see toolCallLabelFunctionLabels). The model's label is only shown for the tools that it's
+   asked to label (labelledToolQ), and only while labels are used (toolCallLabelsQ), so one that it writes anyway (e.g.
+   copied from earlier calls in the chat) doesn't replace their labels. A user tool's own "label" parameter is not a
    tool call label. *)
 toolCallLabels // beginDefinition;
 
@@ -229,11 +254,109 @@ toolCallLabels[ tool_, label_ ] :=
     toolCallLabels[ tool, label, "Complete" ];
 
 toolCallLabels[ tool_, label_, state_String ] :=
-    With[ { clean = If[ StringQ @ label && labelledToolQ @ tool && toolCallLabelsQ[ ], cleanToolCallLabel @ label, "" ] },
-        If[ clean === "", defaultToolCallLabels[ tool, state ], { clean, clean } ]
+    toolCallLabels[ tool, label, state, <| |> ];
+
+toolCallLabels[ tool_, label_, state_String, info_Association ] :=
+    Replace[
+        toolCallLabelFunctionLabels[ toolLabelFunction @ tool, tool, state, info ],
+        _Missing :> With[ { clean = If[ StringQ @ label && labelledToolQ @ tool && toolCallLabelsQ[ ], cleanToolCallLabel @ label, "" ] },
+            If[ clean === "", defaultToolCallLabels[ tool, state ], { clean, clean } ]
+        ]
     ];
 
 toolCallLabels // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*toolLabelFunction*)
+(* A tool's "LabelFunction", if it's a function. The tool's own data, since toolData leaves out Automatic values: *)
+toolLabelFunction // beginDefinition;
+toolLabelFunction[ $$llmToolH[ as_Association, ___ ] ] := toolLabelFunction @ as;
+toolLabelFunction[ as_Association ] := Replace[ Lookup[ as, "LabelFunction", None ], Automatic | _Missing -> None ];
+toolLabelFunction[ _ ] := None;
+toolLabelFunction // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*toolCallLabelFunctionLabels*)
+(* A tool's label function gives its labels from what's known about the call, such as the file that FileReader reads.
+   It's applied to <| "Name" -> name, "Parameters" -> params |> once the arguments are complete, and with "Result" once
+   the call is finished. Until then, the parameter values are as the model wrote them (strings with the Simple tool
+   method, JSON values with the others), and the interpreted values (LLMToolResponse's "InterpretedParameterValues")
+   after that. A finished call whose response is no longer known (e.g. in another kernel session) has only the values
+   as written. It gives { in progress, finished }, or one label for
+   both, or anything else for the tool's default labels (e.g. for a call that has no file name yet). Labels are only
+   made once the arguments are complete, so the function doesn't run for each update while they stream: *)
+toolCallLabelFunctionLabels // beginDefinition;
+
+toolCallLabelFunctionLabels[ None, _, _, _ ] :=
+    Missing[ "NotAvailable" ];
+
+toolCallLabelFunctionLabels[ function_, tool_, "Complete", info: KeyValuePattern[ "Parameters" -> _Association ] ] :=
+    Replace[
+        Quiet @ function @ <| "Name" -> toolName @ tool, info |>,
+        {
+            label_String? labelStringQ :> { label, label },
+            labels: { _String? labelStringQ, _String? labelStringQ } :> labels,
+            _ :> Missing[ "NotAvailable" ]
+        }
+    ];
+
+toolCallLabelFunctionLabels[ _, _, _, _ ] :=
+    Missing[ "NotAvailable" ];
+
+toolCallLabelFunctionLabels // endDefinition;
+
+
+labelStringQ[ label_String ] := StringLength @ StringTrim @ label > 0;
+labelStringQ[ _ ] := False;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*templatedToolCallLabels*)
+(* The labels { in progress, finished } from text resources "FormattingToolLabelActive<name>Template" and
+   "FormattingToolLabelDone<name>Template" (e.g. "Reading `1`" and "Read `1`") with `1` filled in, for label functions.
+   Labels are plain strings, like the model's labels, so they're in the front end's language when the chat is made.
+   Without a front end (e.g. headless tests), or for a resource that the front end doesn't have (it gets text resources
+   from the installed Chatbook, which might be older than the one that's loaded), they're in English: *)
+templatedToolCallLabels // beginDefinition;
+
+templatedToolCallLabels[ name_String, value_String ] := {
+    toolCallLabelTemplate[ "FormattingToolLabelActive" <> name <> "Template" ][ value ],
+    toolCallLabelTemplate[ "FormattingToolLabelDone" <> name <> "Template" ][ value ]
+};
+
+templatedToolCallLabels // endDefinition;
+
+
+(* There's one for each label template, so they're kept for the session: *)
+toolCallLabelTemplate // beginDefinition;
+
+toolCallLabelTemplate[ resource_String ] := toolCallLabelTemplate[ resource ] = StringTemplate @ Replace[
+    Quiet @ FrontEndResource[ "ChatbookStrings", resource ],
+    Except[ _String ] :> trPaclet @ resource
+];
+
+toolCallLabelTemplate // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*leftTruncatedLabelValue*)
+(* A value in a label, such as a file path, with its start left out if it's long, since its end says the most. It's
+   short enough for the label to fit on one line in the sidebar and the Notebook Assistant window: *)
+leftTruncatedLabelValue // beginDefinition;
+
+leftTruncatedLabelValue[ value_String ] :=
+    With[ { trimmed = StringTrim @ value },
+        If[ StringLength @ trimmed > $maxToolCallLabelValueLength,
+            "\[Ellipsis]" <> StringTake[ trimmed, -( $maxToolCallLabelValueLength - 1 ) ],
+            trimmed
+        ]
+    ];
+
+leftTruncatedLabelValue // endDefinition;
+
+$maxToolCallLabelValueLength = 40;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)

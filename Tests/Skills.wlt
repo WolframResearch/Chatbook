@@ -542,6 +542,33 @@ VerificationTest[
     TestID   -> "SkillTool-Schema"
 ]
 
+(* The tool call's labels name the skill, or the skill's file (see Tools/ToolCallLabels.wl). Without a front end, the
+   labels are in English. The model doesn't write them: *)
+VerificationTest[
+    {
+        Wolfram`Chatbook`Common`labelledToolQ @ $skillTool,
+        Wolfram`Chatbook`Common`toolCallLabels[ $skillTool, "Model label", "Complete", <| "Parameters" -> # |> ] & /@ {
+            <| "name" -> "sample-skill" |>,
+            <| "name" -> "sample-skill", "path" -> "" |>,
+            <| "name" -> "sample-skill", "path" -> "./skill.md" |>,
+            <| "name" -> "sample-skill", "path" -> "references/guide.md" |>
+        },
+        Wolfram`Chatbook`Common`toolCallLabels[ $skillTool, Missing[ ], "Writing", <| "Parameters" -> <| "name" -> "sample-skill" |> |> ]
+    },
+    {
+        False,
+        {
+            { "Using skill sample-skill", "Used skill sample-skill" },
+            { "Using skill sample-skill", "Used skill sample-skill" },
+            { "Using skill sample-skill", "Used skill sample-skill" },
+            { "Reading skill file sample-skill:guide.md", "Read skill file sample-skill:guide.md" }
+        },
+        { Dynamic[ _[ "ChatbookStrings", "FormattingToolLabelActiveActivateSkill" ] ], _Dynamic }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "SkillTool-Labels"
+]
+
 VerificationTest[
     activate // ClearAll;
     activate[ name_String ] := activate[ name, Missing[ "NoInput" ] ];
