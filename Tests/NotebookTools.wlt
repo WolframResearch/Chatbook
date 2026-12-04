@@ -569,7 +569,8 @@ VerificationTest[
 
 (* The notebook context shows the NotebookObject, and models give its first UUID as notebook: the whole UUID, in any
    letter case, names the notebook too, and a start of it does not. Copies of a file share that UUID, so with a copy
-   open it matches more than one notebook (GH#2070). *)
+   open it matches more than one notebook. The NotebookObject as text names the notebook by its window, also when a
+   copy is open (GH#2070). *)
 VerificationTest[
     nbtWithFE @ Module[ { uuid, source, copy },
         uuid   = "6bbe5b1e-a801-9b45-b053-3e169e614b6a";
@@ -585,8 +586,12 @@ VerificationTest[
                 StringStartsQ[ nbt[ "GetOutline", <| "notebook" -> uuid |> ], "abcdef11 (\"Hamiltonian Mechanics\"), 6 cells" ],
                 nbt[ "ReadCells", <| "notebook" -> ToUpperCase @ uuid, "cells" -> "c1" |> ],
                 nbt[ "GetOutline", <| "notebook" -> StringTake[ uuid, 8 ] |> ],
+                StringStartsQ[ nbt[ "GetOutline", <| "notebook" -> ToString[ source, InputForm ] |> ], "abcdef11 (\"Hamiltonian Mechanics\"), 6 cells" ],
                 Block[ { $nbtListed = Append[ $nbtListed, <| First @ $nbtListed, "NotebookObject" -> copy, "ID" -> "abcdef22", "Title" -> "Copy" |> ] },
-                    nbt[ "GetOutline", <| "notebook" -> uuid |> ]
+                    {
+                        nbt[ "GetOutline", <| "notebook" -> uuid |> ],
+                        StringStartsQ[ nbt[ "GetOutline", <| "notebook" -> ToString[ copy, InputForm ] |> ], "abcdef22 (\"Copy\")" ]
+                    }
                 ]
             }
         ]
@@ -595,7 +600,11 @@ VerificationTest[
         True,
         "<cell id='c1' style='Title'>\nHamiltonian Mechanics\n</cell>",
         "\"6bbe5b1e\" is not an open snapshot, and no open notebook or .nb file matches it.",
-        "\"6bbe5b1e-a801-9b45-b053-3e169e614b6a\" matches more than one notebook: abcdef11 (\"Hamiltonian Mechanics\"), abcdef22 (\"Copy\"). Give its id, its title or its file."
+        True,
+        {
+            "\"6bbe5b1e-a801-9b45-b053-3e169e614b6a\" matches more than one notebook: abcdef11 (\"Hamiltonian Mechanics\"), abcdef22 (\"Copy\"). Give its id, its title or its file.",
+            True
+        }
     },
     SameTest -> MatchQ,
     TestID   -> "NotebookTools-NotebookUUID-GH#2070"

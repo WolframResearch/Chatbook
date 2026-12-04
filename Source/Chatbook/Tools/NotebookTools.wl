@@ -722,6 +722,20 @@ notebookUUID[ _ ] := None;
 notebookUUID // endDefinition;
 
 
+(* A NotebookObject that the model gives as text, as the notebook context shows it (NotebookObject["uuid1", "uuid2"]),
+   as its second UUID, which names the notebook's window, or as its only one. Any other name stays as it is. *)
+nameFromObject // beginDefinition;
+
+nameFromObject[ spec_String ] /; StringStartsQ[ spec, "NotebookObject[" ] := Replace[
+    StringCases[ spec, "\"" ~~ uuid: Except[ "\"" ].. ~~ "\"" :> uuid ],
+    { { _, uuid_, ___ } | { uuid_ } :> uuid, _ -> spec }
+];
+
+nameFromObject[ spec_String ] := spec;
+
+nameFromObject // endDefinition;
+
+
 (* A name as the model may give it: without white space and quotes around it *)
 cleanName // beginDefinition;
 cleanName[ s_String ] := StringTrim[ s, (WhitespaceCharacter | "\"" | "'" | "`").. ];
@@ -805,15 +819,15 @@ userNotebook // endDefinition;
 (* What a snapshot is made of: <| "Source" -> a listed NotebookObject, a .nb file or None, "SourceID", "Title" |>, or
    None if nothing has the name (a clean one, see resolveNotebook). A listed notebook is named by its id (or a start of
    it, or the whole UUID of its window, see notebookID), else by the whole first UUID of its NotebookObject
-   (notebookUUID), else by its window title, else by its file. Only a name that is none of these is looked for on the
-   disk. *)
+   (notebookUUID), else by its window title, else by its file. Its NotebookObject as text names it by a UUID in it
+   (nameFromObject). Only a name that is none of these is looked for on the disk. *)
 openSource // beginDefinition;
 
 openSource[ _Missing ] := <| "Source" -> None, "SourceID" -> None, "Title" -> "Untitled" |>;
 
 openSource[ spec_String ] := Module[ { entries, id, matches, file },
     entries = listedNotebooks[ ];
-    id      = ToLowerCase @ spec;
+    id      = ToLowerCase @ nameFromObject @ spec;
     matches = If[ StringLength @ id >= $minPrefixLength,
         Select[ entries, StringStartsQ[ #[ "ID" ], id ] || StringStartsQ[ id, #[ "ID" ] ] & ],
         { }
