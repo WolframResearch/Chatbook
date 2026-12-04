@@ -159,6 +159,7 @@ UI colors are `LightDarkSwitched` pairs looked up by name with `color["Name"]` (
 - Code analysis directives: `(* :!CodeAnalysis::BeginBlock:: *)` to suppress specific warnings
 - Pattern variables use `$$` prefix for reusable patterns (e.g., `$$chatInputStyle`, `$$string`)
 - Build scripts use ``Wolfram`PacletCICD` `` for CI/CD utilities
+- New strings in `FrontEnd/TextResources/*/ChatbookStrings.tr` get the English text in every language file. Don't translate them: the localization team does translations
 
 ## Code style and review
 
