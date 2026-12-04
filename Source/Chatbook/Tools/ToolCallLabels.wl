@@ -317,9 +317,10 @@ labelStringQ[ _ ] := False;
 (* The labels of a call of a tool with a label function, made right before its tool is evaluated (see toolEvaluation in
    SendChat.wl), and kept for the call's tool ID (keepToolCallLabels). A label function can depend on what's open at
    that time (e.g. the notebook tools name the notebook that a call works on, which may be closed or changed later),
-   so the call is shown with these labels every time it's formatted again in this session: when it's finished, when
-   the response is written again at its end (also after a stop), and when the chat is shown again from its messages
-   (finishedToolCallLabels). There's at most one entry for each of the last $maxRunToolCallLabels calls: *)
+   and give no labels for the finished call. Then the call is shown with these labels every time it's formatted again
+   in this session: when it's finished, when the response is written again at its end (also after a stop), and when
+   the chat is shown again from its messages (finishedToolCallLabels). There's at most one entry for each of the last
+   $maxRunToolCallLabels calls: *)
 runToolCallLabels // beginDefinition;
 
 runToolCallLabels[ HoldPattern[ req_LLMToolRequest ] ] :=
@@ -355,19 +356,25 @@ $runToolCallLabels    = <| |>;
 $maxRunToolCallLabels = 100;
 
 
-(* The labels of a finished call: the ones that were made when its tool was evaluated, or else the ones from the
-   response (see toolCallLabels): *)
+(* The labels of a finished call: from the tool's label function with the response (its interpreted parameter values
+   and its "Result"), else the ones that were made when its tool was evaluated, else the model's label or the tool's
+   default labels (see toolCallLabels): *)
 finishedToolCallLabels // beginDefinition;
 
-finishedToolCallLabels[ id_String, resp_ ] := Replace[
-    Lookup[ $runToolCallLabels, id, Missing[ "NotAvailable" ] ],
-    _Missing :> toolCallLabels[
-        resp[ "Tool" ],
-        requestToolCallLabel @ resp,
-        "Complete",
-        <| "Parameters" -> resp[ "InterpretedParameterValues" ], "Result" -> resp[ "Output" ] |>
-    ]
-];
+finishedToolCallLabels[ id_String, resp_ ] :=
+    With[
+        {
+            tool = resp[ "Tool" ],
+            info = <| "Parameters" -> resp[ "InterpretedParameterValues" ], "Result" -> resp[ "Output" ] |>
+        },
+        Replace[
+            toolCallLabelFunctionLabels[ toolLabelFunction @ tool, tool, "Complete", info ],
+            _Missing :> Replace[
+                Lookup[ $runToolCallLabels, id, Missing[ "NotAvailable" ] ],
+                _Missing :> toolCallLabels[ tool, requestToolCallLabel @ resp, "Complete", info ]
+            ]
+        ]
+    ];
 
 finishedToolCallLabels // endDefinition;
 

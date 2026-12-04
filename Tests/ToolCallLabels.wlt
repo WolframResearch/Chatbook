@@ -543,16 +543,85 @@ VerificationTest[
                 Wolfram`Chatbook`Formatting`Private`parseToolCallString[ md <> "\nRESULT\nhi\nENDRESULT(lbf0001)" ][ "Label" ],
                 (* A finished call whose response isn't known (e.g. from another session) has its result too: *)
                 Wolfram`Chatbook`Formatting`Private`parseToolCallString[ md <> "\nRESULT\nold\nENDRESULT(lbf0002)" ][ "Label" ],
-                (* The labels that were made when the tool was evaluated are kept for the call (see runToolCallLabels): *)
+                (* The labels that were made when the tool was evaluated (see runToolCallLabels) are only used when the
+                   label function gives none for the finished call: *)
                 Block[ { Wolfram`Chatbook`Tools`Private`$runToolCallLabels = <| "lbf0001" -> { "Kept", "Kept too" } |> },
                     Wolfram`Chatbook`Formatting`Private`parseToolCallString[ md <> "\nRESULT\nhi\nENDRESULT(lbf0001)" ][ "Label" ]
                 ]
             }
         ]
     ],
-    { { "Echoing hi", "Echoed " }, _Missing, { "Echoing hi", "Echoed hi" }, { "Echoing hi", "Echoed old" }, { "Kept", "Kept too" } },
+    { { "Echoing hi", "Echoed " }, _Missing, { "Echoing hi", "Echoed hi" }, { "Echoing hi", "Echoed old" }, { "Echoing hi", "Echoed hi" } },
     SameTest -> MatchQ,
     TestID   -> "LabelFunction-ToolCallString"
+]
+
+(* toolEvaluation makes the labels of a tool with a label function right before the tool is evaluated, and keeps them
+   for the call's tool ID, so a label from what was open then (here $labelState, which the tool changes) is the one
+   that the finished call shows (the label function gives none for a finished call, as the notebook tools do): *)
+VerificationTest[
+    Module[ { tool, request, response, container },
+        tool = Replace[
+            $userTool,
+            HoldPattern @ LLMTool[ as_, rest___ ] :> LLMTool[
+                <| as, "LabelFunction" -> Function @ If[ KeyExistsQ[ #, "Result" ], None, { "Using " <> $labelState, "Used " <> $labelState } ] |>,
+                rest
+            ]
+        ];
+        request   = LLMToolRequest[ "user_tool", <| "x" -> "hi" |> ];
+        response  = GenerateLLMToolResponse[ LLMConfiguration @ <| "Tools" -> { tool } |>, request ];
+        container = <| "FullContent" -> "Calling a tool", "DynamicContent" -> "Calling a tool" |>;
+        $labelState = "before";
+        Block[
+            {
+                Wolfram`Chatbook`Common`$chatStopRequested                = False,
+                Wolfram`Chatbook`Common`$lastTask                         = None,
+                Wolfram`Chatbook`Common`$useLLMServices                   = True,
+                Wolfram`Chatbook`Common`$toolEvaluationResults            = <| |>,
+                Wolfram`Chatbook`Common`$selectedTools                    = <| "user_tool" -> tool |>,
+                Wolfram`Chatbook`Tools`Private`$runToolCallLabels         = <| |>,
+                Wolfram`Chatbook`Common`addHandlerArguments               = Null &,
+                Wolfram`Chatbook`Common`removeBasePrompt                  = #1 &,
+                Wolfram`Chatbook`Common`removeToolPreferencePrompt        = Identity,
+                Wolfram`Chatbook`Common`allowedMultimodalRoles            = All &,
+                Wolfram`Chatbook`Common`expandMultimodalString            = #1 &,
+                Wolfram`Chatbook`Common`toolRequestParser                 = { None, request } &,
+                Wolfram`Chatbook`Common`applyHandlerFunction              = Null &,
+                Wolfram`Chatbook`SendChat`Private`checkForBadRetry        = #2 &,
+                Wolfram`Chatbook`SendChat`Private`insertToolID            = #1 &,
+                Wolfram`Chatbook`SendChat`Private`toolResponseString      = "Tool output" &,
+                Wolfram`Chatbook`SendChat`Private`appendToolCallEndToken  = #2 &,
+                Wolfram`Chatbook`SendChat`Private`checkMarkdownOutput     = Identity,
+                Wolfram`Chatbook`SendChat`Private`makeToolResponseMessage = <| "Role" -> "User", "Content" -> #2 |> &,
+                Wolfram`Chatbook`SendChat`Private`prepareMessagesForLLM   = #2 &,
+                Wolfram`Chatbook`SendChat`Private`appendToolResult        = Null &,
+                Wolfram`Chatbook`SendChat`Private`sendToolResponseQ       = True &,
+                Wolfram`Chatbook`Common`constructMessages                 = #2 &,
+                Wolfram`Chatbook`SendChat`Private`chatSubmit              = "TestTask" &,
+                Wolfram`Chatbook`Common`setCurrentValue                   = Null &,
+                (* The tool changes what its label is made from: *)
+                GenerateLLMToolResponse = Function[ $labelState = "after"; response ]
+            },
+            Wolfram`Chatbook`SendChat`Private`toolEvaluation[
+                <| "Data" -> <| "Messages" -> { <| "Role" -> "User", "Content" -> "Hello" |> } |> |>,
+                Unevaluated @ container,
+                CellObject[ "TestOutputCell" ],
+                <| |>
+            ];
+            {
+                $labelState,
+                Normal @ Wolfram`Chatbook`Tools`Private`$runToolCallLabels,
+                Wolfram`Chatbook`Common`finishedToolCallLabels[ Wolfram`Chatbook`Common`tinyHash[ response, 9 ], response ]
+            }
+        ]
+    ],
+    {
+        "after",
+        { _String -> { "Using before", "Used before" } },
+        { "Using before", "Used before" }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "RunToolCallLabels-ToolEvaluation"
 ]
 
 (* While JSON arguments stream, the label is known once its value is complete: *)
