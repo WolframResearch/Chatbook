@@ -313,6 +313,66 @@ labelStringQ[ _ ] := False;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
+(*runToolCallLabels*)
+(* The labels of a call of a tool with a label function, made right before its tool is evaluated (see toolEvaluation in
+   SendChat.wl), and kept for the call's tool ID (keepToolCallLabels). A label function can depend on what's open at
+   that time (e.g. the notebook tools name the notebook that a call works on, which may be closed or changed later),
+   so the call is shown with these labels every time it's formatted again in this session: when it's finished, when
+   the response is written again at its end (also after a stop), and when the chat is shown again from its messages
+   (finishedToolCallLabels). There's at most one entry for each of the last $maxRunToolCallLabels calls: *)
+runToolCallLabels // beginDefinition;
+
+runToolCallLabels[ HoldPattern[ req_LLMToolRequest ] ] :=
+    With[ { tool = getToolByName @ req[ "Name" ] },
+        If[ toolLabelFunction @ tool === None,
+            Missing[ "NotAvailable" ],
+            toolCallLabelFunctionLabels[
+                toolLabelFunction @ tool,
+                tool,
+                "Complete",
+                <| "Parameters" -> Replace[ Association @ req[ "ParameterValues" ], Except[ _Association ] -> <| |> ] |>
+            ]
+        ]
+    ];
+
+runToolCallLabels[ _ ] := Missing[ "NotAvailable" ];
+
+runToolCallLabels // endDefinition;
+
+
+keepToolCallLabels // beginDefinition;
+
+keepToolCallLabels[ id_String, labels: { _String, _String } ] := (
+    If[ Length @ $runToolCallLabels >= $maxRunToolCallLabels, $runToolCallLabels = Rest @ $runToolCallLabels ];
+    $runToolCallLabels[ id ] = labels
+);
+
+keepToolCallLabels[ _, _ ] := Null;
+
+keepToolCallLabels // endDefinition;
+
+$runToolCallLabels    = <| |>;
+$maxRunToolCallLabels = 100;
+
+
+(* The labels of a finished call: the ones that were made when its tool was evaluated, or else the ones from the
+   response (see toolCallLabels): *)
+finishedToolCallLabels // beginDefinition;
+
+finishedToolCallLabels[ id_String, resp_ ] := Replace[
+    Lookup[ $runToolCallLabels, id, Missing[ "NotAvailable" ] ],
+    _Missing :> toolCallLabels[
+        resp[ "Tool" ],
+        requestToolCallLabel @ resp,
+        "Complete",
+        <| "Parameters" -> resp[ "InterpretedParameterValues" ], "Result" -> resp[ "Output" ] |>
+    ]
+];
+
+finishedToolCallLabels // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
 (*templatedToolCallLabels*)
 (* The labels { in progress, finished } from text resources "FormattingToolLabelActive<name>Template" and
    "FormattingToolLabelDone<name>Template" (e.g. "Reading `1`" and "Read `1`") with `1` filled in, for label functions.

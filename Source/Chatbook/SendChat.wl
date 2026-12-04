@@ -4141,7 +4141,7 @@ toolEvaluation[ settings_, container_Symbol, cell_, as_Association ] := Enclose[
     catchChatStopped @ Module[
         {
             string, simple, parser, callPos, toolCall, toolResponse, output,
-            messages, roles, response, newMessages, req, toolID, task, converted, found
+            messages, roles, response, newMessages, req, toolID, task, converted, found, labels
         },
 
         $toolCallCount = If[ IntegerQ @ $toolCallCount, $toolCallCount + 1, 1 ];
@@ -4178,6 +4178,10 @@ toolEvaluation[ settings_, container_Symbol, cell_, as_Association ] := Enclose[
             ]
         ];
 
+        (* The labels of a tool with a label function are made from what's open before its tool is evaluated, and
+           kept for the call (see runToolCallLabels): *)
+        labels = runToolCallLabels @ toolCall;
+
         toolResponse = ConfirmMatch[
             If[ FailureQ @ toolCall,
                 toolCall,
@@ -4191,6 +4195,7 @@ toolEvaluation[ settings_, container_Symbol, cell_, as_Association ] := Enclose[
         throwIfChatStopped[ ];
 
         toolID = tinyHash[ toolResponse, 9 ];
+        keepToolCallLabels[ toolID, labels ];
         toolCall = insertToolID[ toolCall, toolID ];
         toolResponse = insertToolID[ toolResponse, toolID, toolCall ];
 

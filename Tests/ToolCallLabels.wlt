@@ -540,11 +540,17 @@ VerificationTest[
                 Block[ { Wolfram`Chatbook`Common`$pendingToolCall = False },
                     Lookup[ Wolfram`Chatbook`Formatting`Private`parseToolCallString[ "TOOLCALL: user_tool\n{\"x\":\"h" ], "Label" ]
                 ],
-                Wolfram`Chatbook`Formatting`Private`parseToolCallString[ md <> "\nRESULT\nhi\nENDRESULT(lbf0001)" ][ "Label" ]
+                Wolfram`Chatbook`Formatting`Private`parseToolCallString[ md <> "\nRESULT\nhi\nENDRESULT(lbf0001)" ][ "Label" ],
+                (* A finished call whose response isn't known (e.g. from another session) has its result too: *)
+                Wolfram`Chatbook`Formatting`Private`parseToolCallString[ md <> "\nRESULT\nold\nENDRESULT(lbf0002)" ][ "Label" ],
+                (* The labels that were made when the tool was evaluated are kept for the call (see runToolCallLabels): *)
+                Block[ { Wolfram`Chatbook`Tools`Private`$runToolCallLabels = <| "lbf0001" -> { "Kept", "Kept too" } |> },
+                    Wolfram`Chatbook`Formatting`Private`parseToolCallString[ md <> "\nRESULT\nhi\nENDRESULT(lbf0001)" ][ "Label" ]
+                ]
             }
         ]
     ],
-    { { "Echoing hi", "Echoed " }, _Missing, { "Echoing hi", "Echoed hi" } },
+    { { "Echoing hi", "Echoed " }, _Missing, { "Echoing hi", "Echoed hi" }, { "Echoing hi", "Echoed old" }, { "Kept", "Kept too" } },
     SameTest -> MatchQ,
     TestID   -> "LabelFunction-ToolCallString"
 ]
@@ -716,7 +722,7 @@ VerificationTest[
                 Flatten @ Outer[
                     StringJoin[ #1, #2, "Template" ] &,
                     { "FormattingToolLabelActive", "FormattingToolLabelDone" },
-                    { "Read", "Skill", "SkillFile" }
+                    { "Read", "Skill", "SkillFile", "Open", "Close", "ReadCells" }
                 ]
             ]
         },

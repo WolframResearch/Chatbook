@@ -141,7 +141,7 @@ parsePartialToolCallString[ string_String ] /; $simpleToolMethod := Enclose[
                 tool,
                 label,
                 toolCallArgumentsState[ string, "/exec" ],
-                <| "Parameters" -> params |>
+                <| "Parameters" -> params, If[ result === "", Nothing, "Result" -> result ] |>
             ],
             "ToolCall"           -> StringTrim @ string,
             "Parameters"         -> params,
@@ -182,7 +182,8 @@ parsePartialToolCallString[ string_String ] /; StringMatchQ[ string, "TOOLCALL:"
                 tool,
                 partialToolCallLabel[ noPrefix, state ],
                 state,
-                partialToolCallInfo[ tool, noPrefix, state ]
+                (* A finished call has its result, so that a label function can tell it from one in progress: *)
+                <| partialToolCallInfo[ tool, noPrefix, state ], If[ StringTrim @ result === "", Nothing, "Result" -> StringTrim @ result ] |>
             ]
         ]
     ];
@@ -235,15 +236,7 @@ parseFullToolCallString[ id_String, resp: HoldPattern[ _LLMToolResponse ], strin
             resp[ "Output" ],
             string
         ],
-        as_Association :> addToolCallLabel[
-            as,
-            toolCallLabels[
-                resp[ "Tool" ],
-                requestToolCallLabel @ resp,
-                "Complete",
-                <| "Parameters" -> resp[ "InterpretedParameterValues" ], "Result" -> resp[ "Output" ] |>
-            ]
-        ]
+        as_Association :> addToolCallLabel[ as, finishedToolCallLabels[ id, resp ] ]
     ];
 
 (* The tool couldn't be called (see toolResponseString): *)
