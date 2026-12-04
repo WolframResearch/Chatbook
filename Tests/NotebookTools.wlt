@@ -567,6 +567,40 @@ VerificationTest[
     TestID   -> "NotebookTools-SaveAs-GH#2021"
 ]
 
+(* The notebook context shows the NotebookObject, and models give its first UUID as notebook: the whole UUID, in any
+   letter case, names the notebook too, and a start of it does not. Copies of a file share that UUID, so with a copy
+   open it matches more than one notebook (GH#2070). *)
+VerificationTest[
+    nbtWithFE @ Module[ { uuid, source, copy },
+        uuid   = "6bbe5b1e-a801-9b45-b053-3e169e614b6a";
+        source = NotebookObject[ uuid, "abcdef11-0000-4000-8000-0000000000aa" ];
+        copy   = NotebookObject[ uuid, "abcdef22-0000-4000-8000-0000000000bb" ];
+        Block[
+            {
+                $nbtUser    = source,
+                $nbtSources = <| source -> $nbtSourceCells |>,
+                $nbtListed  = { <| First @ $nbtListed, "NotebookObject" -> source |>, Last @ $nbtListed }
+            },
+            {
+                StringStartsQ[ nbt[ "GetOutline", <| "notebook" -> uuid |> ], "abcdef11 (\"Hamiltonian Mechanics\"), 6 cells" ],
+                nbt[ "ReadCells", <| "notebook" -> ToUpperCase @ uuid, "cells" -> "c1" |> ],
+                nbt[ "GetOutline", <| "notebook" -> StringTake[ uuid, 8 ] |> ],
+                Block[ { $nbtListed = Append[ $nbtListed, <| First @ $nbtListed, "NotebookObject" -> copy, "ID" -> "abcdef22", "Title" -> "Copy" |> ] },
+                    nbt[ "GetOutline", <| "notebook" -> uuid |> ]
+                ]
+            }
+        ]
+    ],
+    {
+        True,
+        "<cell id='c1' style='Title'>\nHamiltonian Mechanics\n</cell>",
+        "\"6bbe5b1e\" is not an open snapshot, and no open notebook or .nb file matches it.",
+        "\"6bbe5b1e-a801-9b45-b053-3e169e614b6a\" matches more than one notebook: abcdef11 (\"Hamiltonian Mechanics\"), abcdef22 (\"Copy\"). Give its id, its title or its file."
+    },
+    SameTest -> MatchQ,
+    TestID   -> "NotebookTools-NotebookUUID-GH#2070"
+]
+
 (* Without a notebook that the user is working in, the tools say what to do, and CloseNotebook and the end of the
    turn open nothing *)
 VerificationTest[
