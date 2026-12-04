@@ -10,15 +10,20 @@ Needs[ "Wolfram`Chatbook`Common`" ];
 (* ::Section::Closed:: *)
 (*Overview*)
 
-(* Tool call labels: the model gives each call of a built-in tool a short title (e.g. "Plot the time series data"),
+(* Tool call labels: the model gives each call of some built-in tools a short title (e.g. "Plot the time series data"),
    which the tool call's header shows instead of "Using Wolfram Language Evaluator" (see makeToolCallBoxLabel0 in
    Formatting/ToolCalls.wl and toolCallLabel in Developer/Resources/Styles.wl). The "ToolCallLabels" base prompt tells
    the model how to write them.
 
+   A tool's "LabelFunction" property says where its label comes from: Automatic for a label written by the model, for
+   open-ended tools where it says what the call is for (e.g. WolframLanguageEvaluator and WebSearcher). Tools without
+   it (None) show their default labels (defaultToolCallLabels), which say enough for tools with a narrow scope (e.g.
+   DocumentationLookup), so the model isn't asked for one.
+
    The label is only added to what the model sees: the tool schemas and listings (labelledTool), the examples, and the
    text input of custom tools and the Simple tool method. The tools that are invoked don't have the parameter, so
    LLMFunctions leaves it out of the values that a tool's function gets, and the label is read from the tool request
-   (toolCallLabels). User tools don't get labels, since they might have a "label" parameter of their own. *)
+   (toolCallLabels). *)
 
 $toolCallLabelParameter = "label" -> <|
     "Interpreter" -> "String",
@@ -44,11 +49,13 @@ toolCallLabelsQ // endDefinition;
 (*labelledToolQ*)
 labelledToolQ // beginDefinition;
 
-labelledToolQ[ tool: $$llmTool ] := labelledToolQ @ toolData @ tool;
+(* Whether the model writes the labels of a tool's calls. The tool's own data, since toolData leaves out properties
+   whose value is Automatic: *)
+labelledToolQ[ $$llmToolH[ as_Association, ___ ] ] := labelledToolQ @ as;
 
+(* A tool with a "label" parameter of its own can't have one for the label: *)
 labelledToolQ[ as_Association ] := And[
-    Lookup[ as, "Origin" ] === "BuiltIn",
-    MatchQ[ Lookup[ as, "Parameters" ], { ___Rule } ],
+    Lookup[ as, "LabelFunction" ] === Automatic,
     ! toolHasLabelParameterQ @ as
 ];
 
@@ -62,8 +69,10 @@ labelledToolQ // endDefinition;
 labelledTool // beginDefinition;
 
 (* Creating an LLMTool takes a few milliseconds and this runs for every request, so the last result for each tool name
-   is kept (only built-in tools are labelled, so there are as many entries as built-in tools): *)
-labelledTool[ tool: $$llmToolH[ KeyValuePattern[ "Name" -> name_String ], ___ ] ] /;
+   is kept (only tools with "LabelFunction" -> Automatic are labelled, so there is one entry for each of them): *)
+(* Custom tools ("Parameters" -> None, see toCustomTool) get the label in their text input instead, which their
+   description explains (customToolDescription): *)
+labelledTool[ tool: $$llmToolH[ KeyValuePattern @ { "Name" -> name_String, "Parameters" -> { ___Rule } }, ___ ] ] /;
     toolCallLabelsQ[ ] && labelledToolQ @ tool :=
     With[ { cached = Lookup[ $labelledToolCache, name ] },
         If[ MatchQ[ cached, { _, _ } ] && First @ cached === tool,
@@ -78,9 +87,9 @@ labelledTool // endDefinition;
 
 $labelledToolCache = <| |>;
 
-(* Creating the labelled tools takes about 50 ms for all built-in tools (about 2.5 ms each), so the Notebook Assistant
+(* Creating the labelled tools takes about 2.5 ms for each tool (about 25 ms for all of them), so the Notebook Assistant
    does it in its warm-up (initializeWorkspaceChat) instead of its first chat, whose tools are these same objects. Chat
-   notebooks create the ones they use in their first request (about 15-20 ms for the default tools): *)
+   notebooks create the ones they use in their first request: *)
 initializeToolCallLabels // beginDefinition;
 initializeToolCallLabels[ ] := Block[ { $excludedBasePrompts = { } }, labelledTool /@ Values @ $defaultChatTools; ];
 initializeToolCallLabels // endDefinition;
@@ -98,17 +107,28 @@ makeLabelledTool // endDefinition;
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
 (*simpleToolLabelPrompt*)
-(* The Simple tool method gives the label on the line after the command (see parseSimpleToolCallParameterStrings): *)
+(* The Simple tool method gives the label on the line after the command (see parseSimpleToolCallParameterStrings). Its
+   tool listing doesn't have the label, so this says which commands take one: *)
 simpleToolLabelPrompt // beginDefinition;
 
 simpleToolLabelPrompt[ ] :=
-    If[ toolCallLabelsQ[ ] && AnyTrue[ Values @ $selectedTools, labelledToolQ ], $simpleToolLabelPrompt, Nothing ];
+    If[ toolCallLabelsQ[ ],
+        simpleToolLabelPrompt @ Select[ Values @ $selectedTools, labelledToolQ ],
+        Nothing
+    ];
+
+simpleToolLabelPrompt[ { } ] := Nothing;
+
+simpleToolLabelPrompt[ tools_List ] := StringJoin[
+    "Write the label of a call of ",
+    StringRiffle[ "/" <> toolShortName @ # & /@ tools, ", " ],
+    " on the line after the command, after `label: `:\n\n",
+    $simpleToolLabelExample
+];
 
 simpleToolLabelPrompt // endDefinition;
 
-$simpleToolLabelPrompt = "\
-Write the label of a tool call on the line after the command, after `label: `:
-
+$simpleToolLabelExample = "\
 /command
 label: Plot the time series data
 arg1
@@ -198,14 +218,16 @@ partialToolCallLabel // endDefinition;
 (*toolCallLabels*)
 (* The header texts of a tool call, as { while in progress, when finished }: the model's label, or the tool's default
    labels. Tools without either show "Using <tool>" and "Used <tool>" instead. The state is "Writing" while the
-   arguments are still being written, or "Complete". A user tool's own "label" parameter is not a tool call label. *)
+   arguments are still being written, or "Complete". A label is only shown for the tools that the model is asked to
+   label (labelledToolQ), so one that it writes anyway for another tool doesn't replace the default labels. A user
+   tool's own "label" parameter is not a tool call label. *)
 toolCallLabels // beginDefinition;
 
 toolCallLabels[ tool_, label_ ] :=
     toolCallLabels[ tool, label, "Complete" ];
 
 toolCallLabels[ tool_, label_, state_String ] :=
-    With[ { clean = If[ StringQ @ label && ! toolHasLabelParameterQ @ tool, cleanToolCallLabel @ label, "" ] },
+    With[ { clean = If[ StringQ @ label && labelledToolQ @ tool, cleanToolCallLabel @ label, "" ] },
         If[ clean === "", defaultToolCallLabels[ tool, state ], { clean, clean } ]
     ];
 

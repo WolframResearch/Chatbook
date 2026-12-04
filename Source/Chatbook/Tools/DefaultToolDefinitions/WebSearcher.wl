@@ -18,6 +18,7 @@ $defaultChatTools0[ "WebSearcher" ] = <|
     "Function"           -> webSearch,
     "FormattingFunction" -> toolAutoFormatter,
     "Origin"             -> "BuiltIn",
+    "LabelFunction"      -> Automatic,
     "Parameters"         -> {
         "query" -> <|
             "Interpreter" -> "String",

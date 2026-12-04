@@ -30,6 +30,14 @@ $notebookToolShortNames = <|
    canonical name "EditIncell" is not its key, so getToolByName would not find it *)
 $notebookToolNames = <| "EditInCell" -> "edit_in_cell" |>;
 
+(* The tools whose calls get a label from the model (see Tools/ToolCallLabels.wl). What a search or an edit is for says
+   more than a default label: *)
+$notebookToolLabelFunctions = <|
+    "SearchNotebook" -> Automatic,
+    "EditInCell"     -> Automatic,
+    "WriteCells"     -> Automatic
+|>;
+
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
 (*Specs*)
@@ -51,6 +59,7 @@ KeyValueMap[
             "FormattingFunction" -> toolAutoFormatter,
             "Hidden"             -> True,
             "Origin"             -> "BuiltIn",
+            "LabelFunction"      -> Lookup[ $notebookToolLabelFunctions, name, None ],
             spec
         |>
     ],

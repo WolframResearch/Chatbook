@@ -22,8 +22,8 @@ VerificationTest[
 (* ::Section::Closed:: *)
 (*Definitions*)
 
-(* Tool call labels: the model gives each call of a built-in tool a short title, which is shown in the tool call's
-   header (see Source/Chatbook/Tools/ToolCallLabels.wl). *)
+(* Tool call labels: the model gives each call of some built-in tools ("LabelFunction" -> Automatic) a short title,
+   which is shown in the tool call's header (see Source/Chatbook/Tools/ToolCallLabels.wl). *)
 VerificationTest[
     $evaluatorTool = $DefaultTools[ "WolframLanguageEvaluator" ];
     $alphaTool     = $DefaultTools[ "WolframAlpha" ];
@@ -56,7 +56,7 @@ VerificationTest[
         ]
     ];
 
-    $labelPromptText = "Give each tool call a label";
+    $labelPromptText = "Some tools take a label for each call";
 
     nativeCallText[ method_String, request_ ] := Block[
         {
@@ -76,7 +76,7 @@ VerificationTest[
 (* ::Section::Closed:: *)
 (*Tool Definitions*)
 
-(* Built-in tools get an optional "label" parameter, first, so that models write it before the other arguments: *)
+(* Labelled tools get an optional "label" parameter, first, so that models write it before the other arguments: *)
 VerificationTest[
     withLabels[ True,
         With[ { labelled = Wolfram`Chatbook`Common`labelledTool @ $evaluatorTool },
@@ -93,15 +93,35 @@ VerificationTest[
 ]
 
 (* User tools are not labelled, since the base prompt about labels could confuse a "label" parameter of their own, and
-   neither are tools when labels are not used: *)
+   neither are built-in tools without "LabelFunction" -> Automatic, or any tool when labels are not used: *)
 VerificationTest[
     {
         withLabels[ True, Wolfram`Chatbook`Common`labelledTool /@ { $userTool, $labelUserTool } ] === { $userTool, $labelUserTool },
+        withLabels[ True, Wolfram`Chatbook`Common`labelledTool @ $DefaultTools[ "DocumentationLookup" ] ] === $DefaultTools[ "DocumentationLookup" ],
         withLabels[ False, Wolfram`Chatbook`Common`labelledTool @ $evaluatorTool ] === $evaluatorTool
     },
-    { True, True },
+    { True, True, True },
     SameTest -> MatchQ,
     TestID   -> "LabelledTool-Unlabelled"
+]
+
+(* The model labels the calls of open-ended tools, where the label says what the call is for. The other built-in tools
+   show their default labels (e.g. "Checked documentation"): *)
+VerificationTest[
+    Sort @ Keys @ Select[ Wolfram`Chatbook`Common`$defaultChatTools, Wolfram`Chatbook`Common`labelledToolQ ],
+    Sort @ {
+        "DocumentationSearcher",
+        "EditInCell",
+        "SearchNotebook",
+        "WebFetcher",
+        "WebImageSearcher",
+        "WebSearcher",
+        "WolframAlpha",
+        "WolframLanguageEvaluator",
+        "WriteCells"
+    },
+    SameTest -> MatchQ,
+    TestID   -> "LabelledTool-LabelFunction"
 ]
 
 (* The labelled tool is created once for each tool (this runs for every request), and created again when the tool
@@ -159,7 +179,8 @@ VerificationTest[
 ]
 
 (* The model gets the labelled tools: with native tool calls (the "Service" method), and in the tool listing of the
-   methods that describe tools in the system prompt (the listing has the label parameter's description): *)
+   methods that describe tools in the system prompt (the listing has the label parameter's description). Tools without
+   labels keep their own parameters: *)
 VerificationTest[
     {
         Wolfram`Chatbook`Common`withChatState @ Module[ { resolved },
@@ -172,8 +193,9 @@ VerificationTest[
                     "PromptGenerators" -> { }
                 |>
             };
-            DeleteDuplicates[
-                First @* schemaProperties /@ Wolfram`Chatbook`SendChat`Private`makeLLMConfiguration0[ resolved ][ "Tools" ]
+            Association[
+                #[ "Name" ] -> First @ schemaProperties @ # & /@
+                    Wolfram`Chatbook`SendChat`Private`makeLLMConfiguration0[ resolved ][ "Tools" ]
             ]
         ],
         StringContainsQ[
@@ -181,7 +203,14 @@ VerificationTest[
             "Short title for this tool call, shown to the user"
         ]
     },
-    { { "label" }, True },
+    {
+        KeyValuePattern @ {
+            "wolfram_language_evaluator" -> "label",
+            "documentation_searcher"     -> "label",
+            "documentation_lookup"       -> "ids"
+        },
+        True
+    },
     SameTest -> MatchQ,
     TestID   -> "LabelledTool-Requests"
 ]
@@ -206,7 +235,7 @@ VerificationTest[
 (* ::Section::Closed:: *)
 (*Prompts*)
 
-(* The base prompt is included with built-in tools. It's left out without tools, and in exported configurations, which
+(* The base prompt is included with labelled tools. It's left out without tools, and in exported configurations, which
    are not shown in tool call boxes: *)
 VerificationTest[
     {
@@ -220,15 +249,16 @@ VerificationTest[
     TestID   -> "BasePrompt-ToolCallLabels"
 ]
 
-(* The Simple tool method (gpt-4o) describes where the label goes, and its examples have labels: *)
+(* The Simple tool method (gpt-4o) describes where the label goes, for the commands that take one, since its tool
+   listing doesn't have the label, and its examples have labels: *)
 VerificationTest[
     With[ { prompt = systemPrompt @ <| |> },
         {
-            StringContainsQ[ prompt, "Write the label of a tool call on the line after the command" ],
+            StringCases[ prompt, "Write the label of a call of " ~~ commands: Shortest[ __ ] ~~ " on the line after" :> commands ],
             StringContainsQ[ prompt, "/wl\nlabel: " ]
         }
     ],
-    { True, True },
+    { { commands_String /; StringContainsQ[ commands, "/wl" ] && StringFreeQ[ commands, "/doc_lookup" ] }, True },
     SameTest -> MatchQ,
     TestID   -> "SimpleToolPrompt-ToolCallLabels"
 ]
@@ -305,7 +335,7 @@ VerificationTest[
 
 (* Without a label, built-in tools have default labels (text resources), some with one for while the arguments are
    being written. User tools have none (they show "Using <tool>" and "Used <tool>"), and their own "label" parameter is
-   not a tool call label: *)
+   not a tool call label. A label that the model writes for a tool that doesn't take one isn't shown: *)
 VerificationTest[
     {
         Wolfram`Chatbook`Common`toolCallLabels[ $evaluatorTool, Missing[ ] ],
@@ -315,7 +345,8 @@ VerificationTest[
         Wolfram`Chatbook`Common`toolCallLabels[ $alphaTool, Missing[ ], "Writing" ],
         Wolfram`Chatbook`Common`toolCallLabels[ $userTool, Missing[ ] ],
         Wolfram`Chatbook`Common`toolCallLabels[ $userTool, "Echo some text" ],
-        Wolfram`Chatbook`Common`toolCallLabels[ $labelUserTool, "Not a tool call label" ]
+        Wolfram`Chatbook`Common`toolCallLabels[ $labelUserTool, "Not a tool call label" ],
+        Wolfram`Chatbook`Common`toolCallLabels[ $DefaultTools[ "DocumentationLookup" ], "Look up Plot" ]
     },
     {
         { Dynamic[ _[ "ChatbookStrings", "FormattingToolLabelActiveWolframLanguageEvaluator" ] ], Dynamic[ _[ "ChatbookStrings", "FormattingToolLabelDoneWolframLanguageEvaluator" ] ] },
@@ -324,8 +355,9 @@ VerificationTest[
         { "Plot the data", "Plot the data" },
         { Dynamic[ _[ "ChatbookStrings", "FormattingToolLabelActiveWolframAlpha" ] ], Dynamic[ _[ "ChatbookStrings", "FormattingToolLabelDoneWolframAlpha" ] ] },
         _Missing,
-        { "Echo some text", "Echo some text" },
-        _Missing
+        _Missing,
+        _Missing,
+        { Dynamic[ _[ "ChatbookStrings", "FormattingToolLabelActiveDocumentationLookup" ] ], Dynamic[ _[ "ChatbookStrings", "FormattingToolLabelDoneDocumentationLookup" ] ] }
     },
     SameTest -> MatchQ,
     TestID   -> "ToolCallLabels-Defaults"
