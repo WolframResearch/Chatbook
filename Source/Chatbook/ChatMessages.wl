@@ -1789,13 +1789,34 @@ makeCellMessage // beginDefinition;
 
 makeCellMessage[ cell_Cell, settings_ ] :=
     With[ { role = cellRole @ cell },
-        <|
-            "Role"    -> role,
-            "Content" -> makeMessageContent[ cell, role, settings  ]
-        |>
+        addWorkDurations[
+            <|
+                "Role"    -> role,
+                "Content" -> makeMessageContent[ cell, role, settings  ]
+            |>,
+            cell
+        ]
     ];
 
 makeCellMessage // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*addWorkDurations*)
+
+(* The time that each folded run of tool calls and thoughts in an output cell took (see Formatting/WorkGroups.wl), so
+   that a saved chat shows it when it's restored (see chatMessageToCell). It's in the output cell's tagging rules (see
+   makeReformattedCellTaggingRules), and prepareMessagesForLLM removes it: *)
+addWorkDurations // beginDefinition;
+
+addWorkDurations[ message_Association, Cell[ __, TaggingRules -> rules: KeyValuePattern @ { }, ___ ] ] :=
+    With[ { durations = Lookup[ rules, "WorkDurations" ] },
+        If[ MatchQ[ durations, { __ } ], <| message, "WorkDurations" -> durations |>, message ]
+    ];
+
+addWorkDurations[ message_Association, _Cell ] := message;
+
+addWorkDurations // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)

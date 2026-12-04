@@ -12,9 +12,12 @@ HoldComplete[
     `CreateChatCells;
     `CreateTestChatNotebook;
     `FormatMarkdown;
+    `FormatMarkdownGrouped;
     `MarkdownRoundTrip;
     `NormalizeTextData;
+    `UnwrapWorkGroups;
     `WithTestNotebook;
+    `WorkGroupItems;
 ];
 
 Begin[ "`Private`" ];
@@ -172,10 +175,21 @@ CreateChatCell // endDefinition;
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
 (*FormatMarkdown*)
-(* Gives the list of TextData items that FormatChatOutput creates for a markdown string: *)
+(* Gives the list of TextData items that FormatChatOutput creates for a markdown string. Work groups, which fold runs of
+   tool calls and thoughts (see Formatting/WorkGroups.wl), are replaced with their items (see UnwrapWorkGroups), so the
+   tests of the blocks themselves also check that the groups keep them as they are. WorkGroups.wlt tests the groups: *)
 FormatMarkdown // ClearAll;
 FormatMarkdown[ md_String ] := FormatMarkdown[ md, "Finished" ];
-FormatMarkdown[ md_String, status: "Finished"|"Streaming" ] :=
+FormatMarkdown[ md_String, status: "Finished"|"Streaming" ] := UnwrapWorkGroups @ FormatMarkdownGrouped[ md, status ];
+FormatMarkdown // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*FormatMarkdownGrouped*)
+(* The list of TextData items that FormatChatOutput creates for a markdown string, with work groups: *)
+FormatMarkdownGrouped // ClearAll;
+FormatMarkdownGrouped[ md_String ] := FormatMarkdownGrouped[ md, "Finished" ];
+FormatMarkdownGrouped[ md_String, status: "Finished"|"Streaming" ] :=
     Replace[
         Wolfram`Chatbook`FormatChatOutput[ md, <| "Status" -> status |> ],
         {
@@ -184,7 +198,37 @@ FormatMarkdown[ md_String, status: "Finished"|"Streaming" ] :=
             other_ :> abort[ "Unexpected FormatChatOutput result: ", other ]
         }
     ];
-FormatMarkdown // endDefinition;
+FormatMarkdownGrouped // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*UnwrapWorkGroups*)
+(* Replaces the top-level work groups with the items in their content and joins the strings that are then next to each
+   other, which gives the items that the output has without groups: *)
+UnwrapWorkGroups // ClearAll;
+UnwrapWorkGroups[ items_List ] :=
+    Flatten @ Replace[
+        SplitBy[ Flatten @ Replace[ items, group: Cell[ _, "ChatWorkGroup", ___ ] :> WorkGroupItems @ group, { 1 } ], StringQ ],
+        strings: { __String } :> StringJoin @ strings,
+        { 1 }
+    ];
+UnwrapWorkGroups // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*WorkGroupItems*)
+(* The items in the content of a work group cell: *)
+WorkGroupItems // ClearAll;
+WorkGroupItems[ Cell[ boxes_, "ChatWorkGroup", ___ ] ] :=
+    Replace[
+        Cases[ boxes, Cell[ TextData[ items_, ___ ], "ChatWorkGroupContent", ___ ] :> items, Infinity ],
+        {
+            { items_List } :> items,
+            { item_ } :> { item },
+            other_ :> abort[ "Unexpected work group content: ", other ]
+        }
+    ];
+WorkGroupItems // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)

@@ -1728,15 +1728,15 @@ toolCallRowItems[ items_List, fontColor_ ] := StyleBox[
 ];
 
 
-(* A clickable row that toggles the open state: *)
-toolCallRow[ hover_Symbol, items_List, colors_: $toolCallColors ] := TagBox[
+(* A clickable row that toggles the open state, which is the cell's { TaggingRules, key }: *)
+toolCallRow[ hover_Symbol, items_List, colors_: $toolCallColors, key_: "Open" ] := TagBox[
     TagBox[
         ButtonBox[
             toolCallRowItems[ items, toolCallMouseColor[ hover, colors ] ],
             ButtonFunction :> (
                 FEPrivate`Set[
-                    CurrentValue[ EvaluationCell[ ], { TaggingRules, "Open" } ],
-                    FEPrivate`If[ FEPrivate`SameQ[ CurrentValue[ EvaluationCell[ ], { TaggingRules, "Open" } ], True ], False, True ]
+                    CurrentValue[ EvaluationCell[ ], { TaggingRules, key } ],
+                    FEPrivate`If[ FEPrivate`SameQ[ CurrentValue[ EvaluationCell[ ], { TaggingRules, key } ], True ], False, True ]
                 ];
                 (* Null result: the front end reports non-Null results as an "unknown packet" when Evaluator -> None *)
                 Null
@@ -1916,7 +1916,7 @@ $toolCallGridOptions = Sequence[
 (* A row has its own DynamicModule for its hover variable. The input and output (#3, #4) are outside of it: before the
    front end evaluates a Dynamic in a DynamicModule that needs the main kernel (e.g. the buttons of a code block), it sends
    the module's variables to the main kernel, and it waits for that even when the Dynamic updates asynchronously. *)
-toolCallHeader[ items_, colors_: $toolCallColors ] := With[ { row = toolCallRow[ Typeset`hover$$, items, colors ] },
+toolCallHeader[ items_, colors_: $toolCallColors, key_: "Open" ] := With[ { row = toolCallRow[ Typeset`hover$$, items, colors, key ] },
     DynamicModuleBox[
         { Typeset`hover$$ = False },
         row,
@@ -2147,6 +2147,151 @@ Cell[
     StyleData[ "ThinkingOpener" ],
     TemplateBoxOptions -> {
         DisplayFunction -> toolCallDisplayFunction[ thoughtsClosedView @ thoughtsRowLabel[ #2 ], $thoughtsOpenView ]
+    }
+]
+
+
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*ChatWorkGroup*)
+
+
+(* A run of tool calls, thoughts and discarded material in a chat output is folded into a "ChatWorkGroup" cell (see
+   Formatting/WorkGroups.wl). The cell's boxes are a grid of the header and a pane with the content and the Hide row,
+   which has no height while the group is closed (see workGroupBoxes). These are boxes of the cell instead of a template,
+   so that blocks can be written into the content while the response streams, even while the group is closed: the front
+   end doesn't write into a template slot that isn't shown. The header and the Hide row are templates:
+       "ChatWorkGroupHeader":       { seconds }         a finished group: "Worked for 7m 23s", or "Worked" when the time
+                                                        isn't known (seconds is None)
+       "ChatWorkGroupActiveHeader": { start, current }  a group in progress: "Working · 4m 5s · " and the current block
+                                                        (its icon and label), where start is the AbsoluteTime when the
+                                                        group started
+       "ChatWorkGroupHide":         { }                 the last row of an open group
+   The open state is { TaggingRules, "WorkGroupOpen" } of the cell. It isn't "Open": inline cells inherit the tagging
+   rules that they don't set themselves, so the thoughts in an open group would be open too. The texts are looked up by
+   the front end's "System" kernel, with defaults for an older Chatbook that doesn't have them, which also formats the
+   times, and keeps the timer of a group in progress running while the main kernel is busy (e.g. evaluating a tool). *)
+
+
+$workGroupColors  = $thoughtsColors;
+$workGroupOpenKey = "WorkGroupOpen";
+
+
+(* A duration such as "4m 5s" from a number of seconds: *)
+$workDurationFunction = Function[
+    Typeset`seconds,
+    With[ { Typeset`t = Max[ 0, Round @ Typeset`seconds ] },
+        With[
+            {
+                Typeset`spec = Which[
+                    Typeset`t < 60,
+                        { "FormattingDurationSeconds", { Typeset`t }, "`1`s" },
+                    Typeset`t < 3600,
+                        { "FormattingDurationMinutes", { Quotient[ Typeset`t, 60 ], Mod[ Typeset`t, 60 ] }, "`1`m `2`s" },
+                    True,
+                        { "FormattingDurationHours", { Quotient[ Typeset`t, 3600 ], Quotient[ Mod[ Typeset`t, 3600 ], 60 ] }, "`1`h `2`m" }
+                ]
+            },
+            StringReplace[
+                Replace[ FrontEndResource[ "ChatbookStrings", Typeset`spec[[ 1 ]] ], Except[ _String ] :> Typeset`spec[[ 3 ]] ],
+                "`" ~~ Typeset`i: DigitCharacter.. ~~ "`" :> ToString @ Typeset`spec[[ 2, ToExpression @ Typeset`i ]]
+            ]
+        ]
+    ]
+];
+
+
+(* "Worked for 7m 23s", or "Worked" when the time (#1) isn't known: *)
+$workGroupFinishedLabel = With[ { f = $workDurationFunction },
+    DynamicBox[
+        ToBoxes[
+            Style[
+                If[ NumberQ[ #1 ],
+                    StringReplace[
+                        Replace[ FrontEndResource[ "ChatbookStrings", "FormattingWorkedFor" ], Except[ _String ] :> "Worked for `1`" ],
+                        "`1`" -> f[ #1 ]
+                    ],
+                    Replace[ FrontEndResource[ "ChatbookStrings", "FormattingWorked" ], Except[ _String ] :> "Worked" ]
+                ],
+                FontWeight -> "Plain"
+            ],
+            StandardForm
+        ],
+        Evaluator      -> "System",
+        TrackedSymbols :> { }
+    ]
+];
+
+
+$workGroupSeparator = "\[MediumSpace]\[FilledVerySmallSquare]\[MediumSpace]";
+
+
+(* "Working · 4m 5s · " followed by the current block (#2), where the time since the start (#1) is updated every second: *)
+$workGroupActiveLabel = With[ { f = $workDurationFunction },
+    StyleBox[
+        RowBox @ {
+            DynamicBox[
+                ToBoxes[ Replace[ FrontEndResource[ "ChatbookStrings", "FormattingWorking" ], Except[ _String ] :> "Working" ], StandardForm ],
+                Evaluator      -> "System",
+                TrackedSymbols :> { }
+            ],
+            $workGroupSeparator,
+            DynamicBox[
+                ToBoxes[ f[ AbsoluteTime[ ] - #1 ], StandardForm ],
+                Evaluator      -> "System",
+                TrackedSymbols :> { },
+                UpdateInterval -> 1
+            ],
+            $workGroupSeparator,
+            #2
+        },
+        FontWeight      -> "Plain",
+        LineBreakWithin -> False
+    ]
+];
+
+
+(* The header's chevron points down while the group is open: *)
+$workGroupChevron = PaneSelectorBox[
+    {
+        True  -> toolCallChevron[ Typeset`hover$$, Down , $workGroupColors ],
+        False -> toolCallChevron[ Typeset`hover$$, Right, $workGroupColors ]
+    },
+    Dynamic[ TrueQ @ CurrentValue[ EvaluationCell[ ], { TaggingRules, "WorkGroupOpen" } ], Evaluator -> None ],
+    BaselinePosition -> Baseline,
+    ImageSize        -> Automatic
+];
+
+
+workGroupRowDisplayFunction[ items_List ] := Function @ Evaluate @ StyleBox[
+    GridBox[ { { toolCallHeader[ items, $workGroupColors, $workGroupOpenKey ] } }, $toolCallGridOptions ],
+    Deployed     -> False,
+    StripOnInput -> False
+];
+
+
+Cell[
+    StyleData[ "ChatWorkGroupHeader" ],
+    TemplateBoxOptions -> { DisplayFunction -> workGroupRowDisplayFunction @ { $workGroupChevron, $workGroupFinishedLabel } }
+]
+
+
+Cell[
+    StyleData[ "ChatWorkGroupActiveHeader" ],
+    TemplateBoxOptions -> {
+        DisplayFunction -> workGroupRowDisplayFunction @ { $workGroupChevron, $workGroupActiveLabel, $thoughtsProgress }
+    }
+]
+
+
+Cell[
+    StyleData[ "ChatWorkGroupHide" ],
+    TemplateBoxOptions -> {
+        DisplayFunction -> workGroupRowDisplayFunction @ {
+            toolCallChevron[ Typeset`hover$$, Up, $workGroupColors ],
+            $toolCallHideLabel
+        }
     }
 ]
 

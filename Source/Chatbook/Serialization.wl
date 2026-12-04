@@ -1566,6 +1566,16 @@ boxToString[
     Cell[ _, "InlineToolCall", ___, TaggingRules -> KeyValuePattern[ "ToolCall" -> s_String ], ___ ]
 ] := s;
 
+(* A folded run of tool calls and thoughts (see Formatting/WorkGroups.wl) gives the string of its content, which has the
+   blocks and the whitespace between them as they are without the group: *)
+boxToString[ Cell[ boxes_, "ChatWorkGroup", ___ ] ] :=
+    boxToString @ FirstCase[ boxes, c: Cell[ _, "ChatWorkGroupContent", ___ ] :> c, "", Infinity ];
+
+(* A group in progress in a chat notebook (left in the output if the kernel quit while the response streamed) ends with
+   its inner tail, which shows text that isn't in the output: *)
+boxToString[ Cell[ TextData[ { items___, Cell[ BoxData[ FormBox[ _DynamicModuleBox, TextForm ] ], ___ ] } ], "ChatWorkGroupContent", a___ ] ] :=
+    boxToString @ Cell[ TextData @ { items }, "ChatWorkGroupContent", a ];
+
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsubsection::Closed:: *)
 (*Wolfram Alpha Input*)

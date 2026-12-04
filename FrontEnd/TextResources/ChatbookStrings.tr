@@ -125,6 +125,12 @@
 "FormattingThinkingCompleteFallback" -> "Thought",
 "FormattingHide" -> "Hide",
 "FormattingDiscardedMaterial" -> "Discarded material",
+"FormattingWorking" -> "Working",
+"FormattingWorked" -> "Worked",
+"FormattingWorkedFor" -> "Worked for `1`",
+"FormattingDurationSeconds" -> "`1`s",
+"FormattingDurationMinutes" -> "`1`m `2`s",
+"FormattingDurationHours" -> "`1`h `2`m",
 
 "InlineReferencesFieldHint" -> "PromptName",
 "InlineReferencesInsertLabel" -> "Insert:",

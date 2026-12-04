@@ -23,22 +23,32 @@ reformatTextData0 // beginDefinition;
 
 (* Markdown escapes (e.g. \* or \$) are replaced with placeholders before HTML entities are decoded and the text is
    split, so the escaped characters are not seen as markdown, and an entity such as &#92; never acts as an escape. The
-   placeholders are removed again for each part in makeResultCell1: *)
+   placeholders are removed again for each part in makeResultCell1. Only the top level gets work groups (see
+   Formatting/WorkGroups.wl): *)
 reformatTextData0[ string_String ] :=
-    With[ { trim = $trimTextDataEnds },
-        Block[ { $markdownEscapes = StringContainsQ[ string, $$mdEscapedCharacter ], $trimTextDataEnds = True },
+    With[ { trim = $trimTextDataEnds, groups = workGroupMode[ ] },
+        Block[
+            {
+                $markdownEscapes  = StringContainsQ[ string, $$mdEscapedCharacter ],
+                $trimTextDataEnds = True,
+                $workGroups       = False,
+                $workGroupMode    = Automatic
+            },
             joinTextDataParts[
                 Flatten[
-                    makeResultCell /@ discardBadToolCalls @ DeleteCases[
-                        Quiet[
-                            StringSplit[
-                                importHTMLEntities @ If[ $markdownEscapes, StringReplace[ string, $mdEscapeRules ], string ],
-                                $textDataFormatRules,
-                                IgnoreCase -> True
+                    makeResultCell /@ groupWorkTokens[
+                        discardBadToolCalls @ DeleteCases[
+                            Quiet[
+                                StringSplit[
+                                    importHTMLEntities @ If[ $markdownEscapes, StringReplace[ string, $mdEscapeRules ], string ],
+                                    $textDataFormatRules,
+                                    IgnoreCase -> True
+                                ],
+                                RegularExpression::maxrec
                             ],
-                            RegularExpression::maxrec
+                            ""
                         ],
-                        ""
+                        groups
                     ]
                 ],
                 trim
@@ -237,6 +247,8 @@ makeResultCell1 // beginDefinition;
    characters (inline code and math replace their own placeholders first, see $codeUnescapeRules and
    $texUnescapeRules). This is done for each part, since some of them are compressed until they're viewed: *)
 makeResultCell1[ expr: $$rawTextToken[ ___ ] ] /; $markdownEscapes := makeResultCell0 @ restoreRawText @ expr;
+(* A group's blocks are each made with makeResultCell (see formatWorkGroup): *)
+makeResultCell1[ expr_workGroup ] := makeResultCell0 @ expr;
 makeResultCell1[ expr_ ] /; $markdownEscapes := unescapeMarkdownStrings @ makeResultCell0 @ expr;
 makeResultCell1[ expr_ ] := makeResultCell0 @ expr;
 
@@ -296,6 +308,9 @@ makeResultCell0[ speechCell[ speech_String ] ] :=
 
 makeResultCell0[ discardedMaterial[ stuff___ ] ] :=
     makeDiscardedMaterialCell @ stuff;
+
+makeResultCell0[ workGroup[ seconds_, tokens___ ] ] :=
+    formatWorkGroup[ seconds, tokens ];
 
 makeResultCell0[ str_String ] := formatTextString @ str;
 

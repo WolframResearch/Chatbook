@@ -238,6 +238,14 @@ $preprocessingRules := $preprocessingRules = Dispatch @ {
     Cell[ content_, "ExternalLanguage", OrderlessPatternSequence[ System`CellEvaluationLanguage -> lang_, __ ] ] :>
         Cell[ content, "ExternalLanguage", System`CellEvaluationLanguage -> lang ],
 
+    (* Folded runs of tool calls and thoughts (see Formatting/WorkGroups.wl) give their blocks: *)
+    Cell[ boxes_, "ChatWorkGroup", ___ ] :>
+        RuleCondition[
+            Sequence @@ Flatten @ {
+                FirstCase[ boxes, Cell[ TextData[ items_, ___ ], "ChatWorkGroupContent", ___ ] :> items, { }, Infinity ]
+            }
+        ],
+
     (* Inline tool calls: *)
     Cell[ _, "InlineToolCall", ___, TaggingRules -> tags: KeyValuePattern[ { } ], ___ ] :>
         RuleCondition @ explodeToolCall @ tags,

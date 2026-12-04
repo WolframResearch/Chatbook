@@ -125,6 +125,12 @@
 "FormattingThinkingCompleteFallback" -> "\:601D\:8003",
 "FormattingHide" -> "\:96B1\:85CF",
 "FormattingDiscardedMaterial" -> "\:6368\:68c4\:7684\:8cc7\:6599",
+"FormattingWorking" -> "Working",
+"FormattingWorked" -> "Worked",
+"FormattingWorkedFor" -> "Worked for `1`",
+"FormattingDurationSeconds" -> "`1`s",
+"FormattingDurationMinutes" -> "`1`m `2`s",
+"FormattingDurationHours" -> "`1`h `2`m",
 
 "InlineReferencesFieldHint" -> "\:63D0\:793A\:540D\:7A31",
 "InlineReferencesInsertLabel" -> "\:63D2\:5165\:FF1A",
