@@ -2788,7 +2788,8 @@ labelArgument // endDefinition;
    on what resolveNotebook finds for their notebook argument (CloseNotebook only takes a snapshot), whose title is that
    of its source for a snapshot. OpenNotebook without a notebook opens a new one, which has no title yet. Finding it
    takes a few front end calls (e.g. listing the notebooks: about 6-8 ms with 3 notebooks open, 30-65 ms with 30, and
-   twice that for a file that isn't open), once for each call, right before its tool is evaluated (runToolCallLabels).
+   twice that for a file that isn't open; during a chat they wait behind the front end's rendering, about 40-90 ms),
+   once for each call, right before its tool is evaluated (runToolCallLabels).
    An internal failure gives no title, and doesn't silence the messages of later failures in the chat (catchQuiet). *)
 notebookToolCallTitle // beginDefinition;
 

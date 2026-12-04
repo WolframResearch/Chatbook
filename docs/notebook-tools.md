@@ -145,7 +145,7 @@ The model has no tool to show its edits: when a turn of the chat ends, `showChat
 | First EditInCell of a session | 0.5 to 1 s for the `CompoundElement` interpreter |
 | A cell tag of WriteCells with an `id` or with `after` | One or two more reads of a cell, for the outputs of the cell that it names |
 | The writes of one call (`notebookFrontEnd["Write", ...]`) | One `Cells` call of the snapshot, and a `SelectedCells` call for each write that replaces or adds cells: 0.13 s for 299 deletions in 600 cells, 0.25 s for 400 in 3,000 cells |
-| The title in a tool call's label (`notebookToolCallTitle`), once for each call before its tool is evaluated | 6 to 8 ms with 3 notebooks open, 30 to 65 ms with 30, twice that for a file that isn't open; 0.2 ms for a snapshot handle, 2 to 7 ms for NotebookReader. During a chat the front end answers more slowly (77 ms median in the debug build) |
+| The title in a tool call's label (`notebookToolCallTitle`), once for each call before its tool is evaluated | 6 to 8 ms with 3 notebooks open, 30 to 65 ms with 30, twice that for a file that isn't open; 0.2 ms for a snapshot handle, 2 to 7 ms for NotebookReader. During a chat the lookup waits behind the front end's rendering: 37 to 93 ms (median 62) in the 16.0 front end, 77 ms median in the debug build |
 | `evaluate: true` with the user's session as the evaluator | Nothing measurable for a cell whose results hold no symbol without a value; 0.12 s for each cell whose results do, for which the other code cells of the notebook are read (400 of 800 cells) |
 
 `NotebookTools-PromptSize` bounds the descriptions and the help of the parameters (4,571 characters) at 4,600.
