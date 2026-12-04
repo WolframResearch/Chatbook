@@ -619,26 +619,29 @@ VerificationTest[
 (*Open Groups*)
 
 (* Groups that were opened while the response streamed stay open when the cell is rewritten. They have no ids, so they're
-   matched by their order, and an index without a group is ignored: *)
+   matched by their order, which is only known to be the same if the number of groups is (a retried tool call merges two
+   runs into one group, for example). Otherwise, the groups are left closed: *)
 VerificationTest[
-    Module[ { new, old },
-        new = Cell[ TextData @ wgGrouped[ "<think>a</think>\n\nOne.\n\n<think>b</think>\n\nTwo.\n\n<think>c</think>\n\nThree." ], "ChatOutput" ];
-        old = MapAt[
+    Module[ { new, old, fewer, openStates },
+        new   = Cell[ TextData @ wgGrouped[ "<think>a</think>\n\nOne.\n\n<think>b</think>\n\nTwo.\n\n<think>c</think>\n\nThree." ], "ChatOutput" ];
+        fewer = Cell[ TextData @ wgGrouped[ "<think>a</think>\n\nOne.\n\n<think>b</think>\n\nTwo." ], "ChatOutput" ];
+        old   = MapAt[
             Append[ #, TaggingRules -> <| "WorkGroupOpen" -> True |> ] &,
             new,
             Position[ new, Cell[ _, "ChatWorkGroup", ___ ] ][[ { 2 } ]]
         ];
+        openStates = Cases[
+            #,
+            Cell[ _, "ChatWorkGroup", opts___ ] :> MatchQ[ { opts }, { ___, TaggingRules -> KeyValuePattern[ "WorkGroupOpen" -> True ], ___ } ],
+            Infinity
+        ] &;
         {
-            Wolfram`Chatbook`SendChat`Private`openWorkGroups @ old,
-            Cases[
-                Wolfram`Chatbook`SendChat`Private`keepOpenWorkGroups[ new, Wolfram`Chatbook`SendChat`Private`openWorkGroups @ old ],
-                Cell[ _, "ChatWorkGroup", opts___ ] :> MatchQ[ { opts }, { ___, TaggingRules -> KeyValuePattern[ "WorkGroupOpen" -> True ], ___ } ],
-                Infinity
-            ],
-            Wolfram`Chatbook`SendChat`Private`keepOpenWorkGroups[ new, { 5 } ] === new
+            openStates @ Wolfram`Chatbook`SendChat`Private`keepOpenWorkGroups[ new, old ],
+            openStates @ Wolfram`Chatbook`SendChat`Private`keepOpenWorkGroups[ fewer, old ],
+            Wolfram`Chatbook`SendChat`Private`keepOpenWorkGroups[ new, new ] === new
         }
     ],
-    { { 2 }, { False, True, False }, True },
+    { { False, True, False }, { False, False }, True },
     SameTest -> MatchQ,
     TestID   -> "OpenGroups-Kept-By-Order"
 ]

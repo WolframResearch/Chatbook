@@ -1444,10 +1444,10 @@ VerificationTest[
             (* The text before the run is written outside the group, and the blocks are only in its symbol: *)
             Count[ pending, s_String /; StringContainsQ[ s, "Let me check." ], Infinity ],
             Count[ finished, Cell[ _, "ThoughtsOpener" | "InlineToolCall", ___ ], Infinity ],
-            Count[ Last @ #, Cell[ _, "ThoughtsOpener", ___ ], Infinity ] & /@ stateValues,
-            Cases[ Last @ #, TemplateBox[ { _, _, _, _, s_ }, "ChatToolCall", ___ ] :> s, Infinity ] & /@ stateValues,
+            Count[ #[[ 2 ]], Cell[ _, "ThoughtsOpener", ___ ], Infinity ] & /@ stateValues,
+            Cases[ #[[ 2 ]], TemplateBox[ { _, _, _, _, s_ }, "ChatToolCall", ___ ] :> s, Infinity ] & /@ stateValues,
             Replace[ First @ #, { TemplateBox[ _, name_, ___ ] :> name, _ -> None } ] & /@ stateValues,
-            Wolfram`Chatbook`SendChat`Private`workGroupContentBoxes @ Last @ Last @ stateValues,
+            Wolfram`Chatbook`SendChat`Private`workGroupContentBoxes @ Last[ stateValues ][[ 2 ]],
             (* The finished group's symbols are kept until the response is finished, since the group still shows them: *)
             container[ "WorkGroupStates" ] === { state },
             KeyExistsQ[ container, "WorkGroup" ],
@@ -1471,6 +1471,44 @@ VerificationTest[
     },
     SameTest -> MatchQ,
     TestID   -> "FrontEnd-Work-Group-Static"
+]
+
+(* When the response is finished, the cell of the sidebar or the assistant window is rewritten. It's only read before
+   that (to keep groups open that were opened while the response streamed) if a group showed its blocks, i.e. was opened
+   (see workGroupsMaybeOpenQ). The groups' symbols are cleared then, since the container outlives the response (see
+   clearWorkGroupStates): *)
+VerificationTest[
+    WithTestNotebook[ Module[ { finish },
+        finish[ opened_ ] := Module[ { container, cell, text, state, reads = 0, written, settings },
+            text = "<think>\nPlan it.\n</think>\n\nThe answer.";
+            settings = <| $inPlaceSettings, "ProcessingFunctions" -> <| "WriteChatOutputCell" -> Function[ written = #2 ] |> |>;
+            withChat @ Block[ { $WorkspaceChat = True },
+                { cell, container } = createAssistantWindowOutput[ ];
+                Wolfram`Chatbook`SendChat`Private`writeChunk0[ Dynamic @ container, cell, #, # ] & /@ StringPartition[ text, UpTo[ 6 ] ];
+                state = First @ container[ "WorkGroupStates" ];
+                (* As the group's content Dynamic does when the group is open (see workGroupDynamicCell): *)
+                If[ opened, Replace[ state, HoldComplete[ _, _, o_Symbol ] :> (o = True) ] ];
+                (* Counts the reads of the cell (see keepOpenToolCalls): *)
+                Internal`InheritedBlock[ { Wolfram`Chatbook`SendChat`Private`keepOpenToolCalls },
+                    PrependTo[
+                        DownValues @ Wolfram`Chatbook`SendChat`Private`keepOpenToolCalls,
+                        HoldPattern @ Wolfram`Chatbook`SendChat`Private`keepOpenToolCalls[ _CellObject, _Cell ] /; (reads++; False) :> Null
+                    ];
+                    Wolfram`Chatbook`SendChat`Private`writeFinalCell[ settings, container, cell ]
+                ]
+            ];
+            {
+                reads,
+                Cases[ written, TemplateBox[ { s_ }, "ChatWorkGroupHeader", ___ ] :> s, Infinity ],
+                (* The symbols have no values: *)
+                MatchQ[ List @@ state, { __Symbol } ]
+            }
+        ];
+        finish /@ { False, True }
+    ], { } ],
+    { { 0, { 1 }, True }, { 1, { 1 }, True } },
+    SameTest -> MatchQ,
+    TestID   -> "FrontEnd-Work-Group-Static-Finish"
 ]
 
 (* The next response is requested before the finished tool call is written (see toolEvaluation), so its first chunks can
@@ -1512,7 +1550,7 @@ ENDARGUMENTS
         ];
         {
             waiting,
-            Count[ Last @ state, Cell[ _, "ThoughtsOpener" | "InlineToolCall", ___ ], Infinity ],
+            Count[ state[[ 2 ]], Cell[ _, "ThoughtsOpener" | "InlineToolCall", ___ ], Infinity ],
             Replace[ First @ state, { TemplateBox[ _, name_, ___ ] :> name, _ -> None } ],
             KeyExistsQ[ container, "WorkGroup" ],
             (* The text is still streaming after the group: *)

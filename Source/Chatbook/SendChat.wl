@@ -3539,7 +3539,8 @@ ensureWorkGroup[ container_Symbol, cell_CellObject ] /; ! workGroupActiveQ @ con
                 },
                 { id }
             ],
-            (* The groups' symbols are kept until the response is finished, since the groups show them until then: *)
+            (* The groups' symbols are kept until the response is finished, since the groups show them until then (see
+               clearWorkGroupStates): *)
             container[ "WorkGroupStates" ] = Append[ Replace[ Lookup[ container, "WorkGroupStates" ], Except[ _List ] -> { } ], state ];
             writeWorkText[ container, cell, { workGroupDynamicCell @ state }, { id } ]
         ]
@@ -3614,7 +3615,7 @@ setWorkGroupLabel // endDefinition;
 (* Replaces the header of a group, which is in a symbol in the sidebar and the assistant window: *)
 writeWorkGroupHeader // beginDefinition;
 
-writeWorkGroupHeader[ cell_, KeyValuePattern[ "State" -> HoldComplete[ headerSymbol_Symbol, _ ] ], header_TemplateBox ] :=
+writeWorkGroupHeader[ cell_, KeyValuePattern[ "State" -> HoldComplete[ headerSymbol_Symbol, __ ] ], header_TemplateBox ] :=
     (headerSymbol = header; Null);
 
 writeWorkGroupHeader[ cell_CellObject, group_Association, header_TemplateBox ] :=
@@ -3632,15 +3633,17 @@ writeWorkGroupHeader // endDefinition;
    there when blocks were written into the content of a group while the response streamed, e.g. into a box at its end
    (see "Work Groups"). Instead, Dynamics show its header and its blocks, which are in symbols that the chunk handlers
    set (see createWorkGroupState). The blocks are only shown while the group is open, which the front end tracks along
-   with the symbol. The whole cell is rewritten when the response is finished: *)
+   with the symbol. The whole cell is rewritten when the response is finished, and it's only read then to keep groups
+   open if one was shown open (see workGroupsMaybeOpenQ): *)
 workGroupDynamicCell // beginDefinition;
 
-workGroupDynamicCell[ HoldComplete[ header_Symbol, boxes_Symbol ] ] :=
+workGroupDynamicCell[ HoldComplete[ header_Symbol, boxes_Symbol, opened_Symbol ] ] :=
     workGroupCell[
         DynamicBox[ workGroupHeaderBoxes @ header, TrackedSymbols :> { header } ],
         Cell[
             BoxData @ DynamicBox[
                 If[ TrueQ @ CurrentValue[ EvaluationCell[ ], { TaggingRules, "WorkGroupOpen" } ],
+                    opened = True;
                     workGroupContentBoxes @ boxes,
                     ""
                 ],
@@ -3657,22 +3660,60 @@ workGroupDynamicCell // endDefinition;
 (* ::Subsubsection::Closed:: *)
 (*createWorkGroupState*)
 
-(* The symbols of a group in progress in the sidebar or the assistant window: its header, and its blocks (static parts,
-   see staticChunkCell). They're separate, so that a new label doesn't send the blocks of an open group again: *)
+(* The symbols of a group in progress in the sidebar or the assistant window: its header, its blocks (static parts, see
+   staticChunkCell), and whether its blocks were shown. The header and the blocks are separate, so that a new label
+   doesn't send the blocks of an open group again: *)
 createWorkGroupState // beginDefinition;
 
-createWorkGroupState[ header0_TemplateBox ] := Module[ { header, boxes },
+createWorkGroupState[ header0_TemplateBox ] := Module[ { header, boxes, opened },
     header = header0;
     boxes  = { };
-    HoldComplete[ header, boxes ]
+    opened = False;
+    HoldComplete[ header, boxes, opened ]
 ];
 
 createWorkGroupState // endDefinition;
 
 
 appendWorkGroupBox // beginDefinition;
-appendWorkGroupBox[ HoldComplete[ _, boxes_Symbol ], box_ ] := (AppendTo[ boxes, box ]; Null);
+appendWorkGroupBox[ HoldComplete[ _, boxes_Symbol, _ ], box_ ] := (AppendTo[ boxes, box ]; Null);
 appendWorkGroupBox // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*clearWorkGroupStates*)
+
+(* The container outlives the response (see sendChat), so the symbols of its groups are cleared once the cell that showed
+   them is rewritten (see writeReformattedCell), which releases their blocks: *)
+clearWorkGroupStates // beginDefinition;
+
+clearWorkGroupStates[ container_Association ] :=
+    Scan[
+        Replace[ HoldComplete[ symbols__Symbol ] :> Clear @ symbols ],
+        Replace[ Lookup[ container, "WorkGroupStates" ], Except[ _List ] -> { } ]
+    ];
+
+clearWorkGroupStates // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*workGroupsMaybeOpenQ*)
+
+(* Whether a work group may have been opened while the response streamed, so the cell is read before it's rewritten (see
+   keepOpenWorkGroups). In place, a group can be opened at any time. In the sidebar and the assistant window, a group
+   that was opened has shown its blocks (see workGroupDynamicCell): *)
+workGroupsMaybeOpenQ // beginDefinition;
+
+workGroupsMaybeOpenQ[ container_Association ] /; TrueQ @ container[ "InPlace" ] :=
+    ListQ @ Lookup[ container, "WorkGroupTimes" ];
+
+workGroupsMaybeOpenQ[ container_Association ] :=
+    MemberQ[
+        Replace[ Lookup[ container, "WorkGroupStates" ], Except[ _List ] -> { } ],
+        HoldComplete[ _, _, opened_Symbol ] /; TrueQ @ opened
+    ];
+
+workGroupsMaybeOpenQ // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
@@ -5692,10 +5733,13 @@ writeReformattedCell // beginDefinition;
 writeReformattedCell[ settings_, container: KeyValuePattern[ "FullContent" -> string_ ], cell_CellObject ] :=
     Block[
         {
-            $keepOpenToolCalls  = TrueQ @ Lookup[ container, "StaticToolCallWritten" ] || ListQ @ Lookup[ container, "WorkGroupTimes" ],
+            $keepOpenToolCalls  = TrueQ @ Lookup[ container, "StaticToolCallWritten" ] || workGroupsMaybeOpenQ @ container,
             $workGroupDurations = containerWorkDurations @ container
         },
-        writeReformattedCell[ settings, string, cell ]
+        With[ { result = writeReformattedCell[ settings, string, cell ] },
+            clearWorkGroupStates @ container;
+            result
+        ]
     ];
 
 writeReformattedCell[ settings_, $$progressIndicator, cell_CellObject ] :=
@@ -5789,12 +5833,12 @@ writeReformattedCell // endDefinition;
 
 (* Tool calls that were opened while the response streamed (see writePendingToolCallAsStatic) stay open when the cell
    is rewritten. They're found by their "ID" tagging rule. This is only done if writePendingToolCallAsStatic wrote a
-   tool call ($keepOpenToolCalls): *)
+   tool call or a work group may have been opened ($keepOpenToolCalls, see workGroupsMaybeOpenQ): *)
 keepOpenToolCalls // beginDefinition;
 
 keepOpenToolCalls[ cell_CellObject, new_Cell ] :=
     With[ { old = NotebookRead @ cell },
-        keepOpenWorkGroups[ keepOpenToolCalls[ new, openToolCallIDs @ old ], openWorkGroups @ old ]
+        keepOpenWorkGroups[ keepOpenToolCalls[ new, openToolCallIDs @ old ], old ]
     ];
 
 keepOpenToolCalls[ new_Cell, { } ] :=
@@ -5826,35 +5870,28 @@ openToolCallIDs // endDefinition;
 (* ::Subsubsection::Closed:: *)
 (*keepOpenWorkGroups*)
 
-(* Work groups that were opened while the response streamed (see "Work Groups") stay open. They have no ids, so they're
-   found by their order: *)
+(* Work groups of the `old` cell that were opened while the response streamed (see "Work Groups") stay open. They have
+   no ids, so they're matched by their order, which is only known to be the same if the number of groups is (e.g. a
+   retried tool call merges two runs into one group, see groupWorkTokens). Otherwise, the groups are left closed: *)
 keepOpenWorkGroups // beginDefinition;
 
-keepOpenWorkGroups[ new_Cell, { } ] :=
-    new;
-
-keepOpenWorkGroups[ new_Cell, open: { __Integer } ] :=
-    With[ { positions = Position[ new, Cell[ _, "ChatWorkGroup", ___ ] ] },
-        MapAt[
-            Append[ #, TaggingRules -> <| "WorkGroupOpen" -> True |> ] &,
-            new,
-            positions[[ Select[ open, # <= Length @ positions & ] ]]
+keepOpenWorkGroups[ new_Cell, old_ ] :=
+    With[
+        {
+            positions = Position[ new, Cell[ _, "ChatWorkGroup", ___ ] ],
+            groups    = Cases[ old, Cell[ _, "ChatWorkGroup", ___ ], Infinity ]
+        },
+        If[ Length @ positions === Length @ groups,
+            MapAt[
+                Append[ #, TaggingRules -> <| "WorkGroupOpen" -> True |> ] &,
+                new,
+                Pick[ positions, MatchQ[ Cell[ ___, TaggingRules -> KeyValuePattern[ "WorkGroupOpen" -> True ], ___ ] ] /@ groups ]
+            ],
+            new
         ]
     ];
 
 keepOpenWorkGroups // endDefinition;
-
-
-openWorkGroups // beginDefinition;
-
-openWorkGroups[ cell_ ] := Flatten @ Position[
-    Cases[ cell, Cell[ _, "ChatWorkGroup", ___ ], Infinity ],
-    Cell[ ___, TaggingRules -> KeyValuePattern[ "WorkGroupOpen" -> True ], ___ ],
-    { 1 },
-    Heads -> False
-];
-
-openWorkGroups // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
