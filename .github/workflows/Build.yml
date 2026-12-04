@@ -19,6 +19,15 @@ jobs:
 
   Build:
     name: Build
+    # In a stack of PRs, Actions matches the branches filter above against the stack's base branch,
+    # so this workflow starts for every PR in the stack. Build only the PR that targets main or
+    # release/paclet (in a stack, the lowest unmerged PR) and the top PR of a stack, which contains
+    # all the others. The job is skipped for the PRs in between.
+    if: >-
+      github.event_name != 'pull_request' ||
+      github.event.pull_request.base.ref == 'main' ||
+      github.event.pull_request.base.ref == 'release/paclet' ||
+      (github.event.pull_request.stack && github.event.pull_request.stack.position == github.event.pull_request.stack.size)
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
