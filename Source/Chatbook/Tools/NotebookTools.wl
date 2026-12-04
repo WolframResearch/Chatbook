@@ -705,13 +705,35 @@ notebookDiffFunction // endDefinition;
 
 (* The id of a notebook: the start of the UUID of its window, the second element of its NotebookObject, which no other
    window has. The first element is the ExpressionUUID that the file has, and copies of a file share it (so do the
-   notebooks that Export writes in one session). Known edge cases: the id changes when the notebook is closed and opened
-   again, reverted, or the front end restarts (Save As keeps it), so an id from an earlier turn can name nothing; and
-   the first UUID of the NotebookObject that the notebook context shows does not name the notebook. *)
+   notebooks that Export writes in one session). Known edge case: the id changes when the notebook is closed and opened
+   again, reverted, or the front end restarts (Save As keeps it), so an id from an earlier turn can name nothing. *)
 notebookID // beginDefinition;
 notebookID[ NotebookObject[ _String, uuid_String, ___ ] ] := ToLowerCase @ StringTake[ uuid, UpTo @ $idLength ];
 notebookID[ nbo_NotebookObject ] := IntegerString[ Hash @ nbo, 16 ];
 notebookID // endDefinition;
+
+
+(* The first UUID of a NotebookObject in lower case, or None. The notebook context shows the NotebookObject, and models
+   give this UUID as notebook (GH#2070). It names a notebook as long as no other listed notebook shares it (see
+   notebookID). *)
+notebookUUID // beginDefinition;
+notebookUUID[ NotebookObject[ uuid_String, ___ ] ] := ToLowerCase @ uuid;
+notebookUUID[ _ ] := None;
+notebookUUID // endDefinition;
+
+
+(* A NotebookObject that the model gives as text, as the notebook context shows it (NotebookObject["uuid1", "uuid2"]),
+   as its second UUID, which names the notebook's window, or as its only one. Any other name stays as it is. *)
+nameFromObject // beginDefinition;
+
+nameFromObject[ spec_String ] /; StringStartsQ[ spec, "NotebookObject[" ] := Replace[
+    StringCases[ spec, "\"" ~~ uuid: Except[ "\"" ].. ~~ "\"" :> uuid ],
+    { { _, uuid_, ___ } | { uuid_ } :> uuid, _ -> spec }
+];
+
+nameFromObject[ spec_String ] := spec;
+
+nameFromObject // endDefinition;
 
 
 (* A name as the model may give it: without white space and quotes around it *)
@@ -796,19 +818,21 @@ userNotebook // endDefinition;
 
 (* What a snapshot is made of: <| "Source" -> a listed NotebookObject, a .nb file or None, "SourceID", "Title" |>, or
    None if nothing has the name (a clean one, see resolveNotebook). A listed notebook is named by its id (or a start of
-   it, or the whole UUID of its window, see notebookID), else by its window title, else by its file. Only a name that
-   is none of these is looked for on the disk. *)
+   it, or the whole UUID of its window, see notebookID), else by the whole first UUID of its NotebookObject
+   (notebookUUID), else by its window title, else by its file. Its NotebookObject as text names it by a UUID in it
+   (nameFromObject). Only a name that is none of these is looked for on the disk. *)
 openSource // beginDefinition;
 
 openSource[ _Missing ] := <| "Source" -> None, "SourceID" -> None, "Title" -> "Untitled" |>;
 
 openSource[ spec_String ] := Module[ { entries, id, matches, file },
     entries = listedNotebooks[ ];
-    id      = ToLowerCase @ spec;
+    id      = ToLowerCase @ nameFromObject @ spec;
     matches = If[ StringLength @ id >= $minPrefixLength,
         Select[ entries, StringStartsQ[ #[ "ID" ], id ] || StringStartsQ[ id, #[ "ID" ] ] & ],
         { }
     ];
+    If[ matches === { }, matches = Select[ entries, notebookUUID @ #[ "NotebookObject" ] === id & ] ];
     If[ matches === { }, matches = Select[ entries, #[ "Title" ] === spec & ] ];
     If[ matches === { }, matches = Select[ entries, sameFileQ[ #[ "File" ], spec ] & ] ];
     file = If[ matches === { }, notebookFile @ spec, None ];
