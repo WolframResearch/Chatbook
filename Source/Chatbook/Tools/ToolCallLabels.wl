@@ -281,8 +281,10 @@ toolLabelFunction // endDefinition;
 (*toolCallLabelFunctionLabels*)
 (* A tool's label function gives its labels from what's known about the call, such as the file that FileReader reads.
    It's applied to <| "Name" -> name, "Parameters" -> params |> once the arguments are complete, and with "Result" once
-   the call is finished. The parameter values are strings until the call is finished, and the interpreted values
-   (LLMToolResponse's "InterpretedParameterValues") after that. It gives { in progress, finished }, or one label for
+   the call is finished. Until then, the parameter values are as the model wrote them (strings with the Simple tool
+   method, JSON values with the others), and the interpreted values (LLMToolResponse's "InterpretedParameterValues")
+   after that. A finished call whose response is no longer known (e.g. in another kernel session) has only the values
+   as written. It gives { in progress, finished }, or one label for
    both, or anything else for the tool's default labels (e.g. for a call that has no file name yet). Labels are only
    made once the arguments are complete, so the function doesn't run for each update while they stream: *)
 toolCallLabelFunctionLabels // beginDefinition;
