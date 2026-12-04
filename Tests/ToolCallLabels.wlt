@@ -430,6 +430,21 @@ VerificationTest[
     TestID   -> "ToolCallLabels-Defaults"
 ]
 
+(* With the "ToolCallLabels" setting off, a label that the model writes anyway (e.g. copied from earlier calls in the
+   chat) isn't shown: *)
+VerificationTest[
+    {
+        withLabels[ True, Wolfram`Chatbook`Common`toolCallLabels[ $evaluatorTool, "Plot the data" ] ],
+        withLabels[ False, Wolfram`Chatbook`Common`toolCallLabels[ $evaluatorTool, "Plot the data" ] ]
+    },
+    {
+        { "Plot the data", "Plot the data" },
+        { Dynamic[ _[ "ChatbookStrings", "FormattingToolLabelActiveWolframLanguageEvaluator" ] ], _Dynamic }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "ToolCallLabels-Off-GH#2040"
+]
+
 (* While JSON arguments stream, the label is known once its value is complete: *)
 VerificationTest[
     Wolfram`Chatbook`Common`partialToolCallLabel /@ {

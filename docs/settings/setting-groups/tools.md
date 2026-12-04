@@ -482,7 +482,7 @@ Whether the model writes the [labels](#tool-call-labels) shown in the headers of
 ### Accepted Values
 
 - **`True`** (default): the tools with `"LabelFunction" -> Automatic` get a label from the model, unless the response isn't formatted in a notebook (headless chats and `"AutoFormat" -> False`).
-- **`False`**: the model isn't asked for labels: the tool schemas have no `"label"` parameter, custom tools and the `"Simple"` method have no `label: ` line, the `"ToolCallLabels"` base prompt is left out, and the examples have no labels. Tool calls show their default labels instead (e.g. "Searched the web", or "Using <tool>" for tools without one).
+- **`False`**: the model isn't asked for labels: the tool schemas have no `"label"` parameter, custom tools and the `"Simple"` method have no `label: ` line, the `"ToolCallLabels"` base prompt is left out, and the examples have no labels. Tool calls show their default labels instead (e.g. "Searched the web", or "Using <tool>" for tools without one), also when the model writes a label anyway (e.g. copied from earlier calls in the chat).
 
 ### Resolution
 

@@ -220,15 +220,16 @@ partialToolCallLabel // endDefinition;
 (* The header texts of a tool call, as { while in progress, when finished }: the model's label, or the tool's default
    labels. Tools without either show "Using <tool>" and "Used <tool>" instead. The state is "Writing" while the
    arguments are still being written, or "Complete". A label is only shown for the tools that the model is asked to
-   label (labelledToolQ), so one that it writes anyway for another tool doesn't replace the default labels. A user
-   tool's own "label" parameter is not a tool call label. *)
+   label (labelledToolQ), and only while labels are used (toolCallLabelsQ), so one that it writes anyway (e.g. copied
+   from earlier calls in the chat) doesn't replace the default labels. A user tool's own "label" parameter is not a
+   tool call label. *)
 toolCallLabels // beginDefinition;
 
 toolCallLabels[ tool_, label_ ] :=
     toolCallLabels[ tool, label, "Complete" ];
 
 toolCallLabels[ tool_, label_, state_String ] :=
-    With[ { clean = If[ StringQ @ label && labelledToolQ @ tool, cleanToolCallLabel @ label, "" ] },
+    With[ { clean = If[ StringQ @ label && labelledToolQ @ tool && toolCallLabelsQ[ ], cleanToolCallLabel @ label, "" ] },
         If[ clean === "", defaultToolCallLabels[ tool, state ], { clean, clean } ]
     ];
 
