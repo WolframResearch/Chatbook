@@ -4167,20 +4167,22 @@ toolEvaluation[ settings_, container_Symbol, cell_, as_Association ] := Enclose[
         (* Stopped before the tool is evaluated: *)
         throwIfChatStopped[ ];
 
+        (* The labels of a tool with a label function are made once, from what's open before its tool is evaluated: the
+           pending tool call shows them, and they're kept for the finished call (see runToolCallLabels): *)
+        labels = runToolCallLabels @ toolCall;
+
         If[ ! FailureQ @ toolCall,
             (* The tool call as it was found, so that it isn't parsed again (see splitPendingToolCall): *)
             found = If[ MatchQ[ callPos, { _Integer, _Integer } ], StringDrop[ converted, First @ callPos - 1 ], None ];
-            Which[
-                TrueQ @ container[ "InPlace" ],
-                    writePendingToolCallInPlace[ container, settings, cell, parser, found ],
-                staticToolCallQ @ settings,
-                    writePendingToolCallAsStatic[ container, settings, cell, parser, found ]
+            Block[ { $pendingToolCallLabels = labels },
+                Which[
+                    TrueQ @ container[ "InPlace" ],
+                        writePendingToolCallInPlace[ container, settings, cell, parser, found ],
+                    staticToolCallQ @ settings,
+                        writePendingToolCallAsStatic[ container, settings, cell, parser, found ]
+                ]
             ]
         ];
-
-        (* The labels of a tool with a label function are made from what's open before its tool is evaluated, and
-           kept for the call (see runToolCallLabels): *)
-        labels = runToolCallLabels @ toolCall;
 
         toolResponse = ConfirmMatch[
             If[ FailureQ @ toolCall,

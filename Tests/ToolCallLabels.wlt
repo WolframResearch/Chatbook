@@ -556,24 +556,102 @@ VerificationTest[
     TestID   -> "LabelFunction-ToolCallString"
 ]
 
-(* toolEvaluation makes the labels of a tool with a label function right before the tool is evaluated, and keeps them
-   for the call's tool ID, so a label from what was open then (here $labelState, which the tool changes) is the one
-   that the finished call shows (the label function gives none for a finished call, as the notebook tools do): *)
+(* A finished call whose label function gives no labels with the response (as the notebook tools' do) shows the labels
+   that were kept for it when its tool was evaluated (see runToolCallLabels). A finished call whose response isn't known
+   (e.g. from another session) has its result with both the JSON and the Simple tool call formats, so its label
+   function gives no labels either, and it shows the default labels: *)
 VerificationTest[
-    Module[ { tool, request, response, container },
+    Module[ { tool, md, response, label },
         tool = Replace[
             $userTool,
             HoldPattern @ LLMTool[ as_, rest___ ] :> LLMTool[
-                <| as, "LabelFunction" -> Function @ If[ KeyExistsQ[ #, "Result" ], None, { "Using " <> $labelState, "Used " <> $labelState } ] |>,
+                <| as, "LabelFunction" -> Function @ If[ KeyExistsQ[ #, "Result" ], None, { "Using now", "Used now" } ] |>,
+                rest
+            ]
+        ];
+        md = "TOOLCALL: user_tool\n{\"x\":\"hi\"}\nENDARGUMENTS\nENDTOOLCALL\nRESULT\nhi\nENDRESULT";
+        response = GenerateLLMToolResponse[ LLMConfiguration @ <| "Tools" -> { tool } |>, LLMToolRequest[ "user_tool", { "x" -> "hi" }, md ] ];
+        label[ data_, string_ ] := Block[ { Wolfram`Chatbook`$ChatHandlerData = data },
+            Wolfram`Chatbook`Formatting`Private`parseToolCallString[ string ][ "Label" ]
+        ];
+        Block[
+            {
+                Wolfram`Chatbook`Common`$selectedTools            = <| "user_tool" -> tool |>,
+                Wolfram`Chatbook`Common`$toolEvaluationResults    = <| "kpt0001" -> response |>,
+                Wolfram`Chatbook`Tools`Private`$runToolCallLabels = <| "kpt0001" -> { "Using then", "Used then" } |>
+            },
+            {
+                label[ <| |>, md <> "(kpt0001)" ],
+                label[ <| |>, md <> "(kpt0002)" ],
+                label[
+                    <| "ToolShortNames" -> <| "ut" -> tool |>, "ChatNotebookSettings" -> <| "ToolMethod" -> "Simple" |> |>,
+                    "/ut\nhi\n/exec\nRESULT\nhi\nENDRESULT(kpt0003)"
+                ]
+            }
+        ]
+    ],
+    { { "Using then", "Used then" }, _Missing, _Missing },
+    SameTest -> MatchQ,
+    TestID   -> "LabelFunction-KeptLabels-ToolCallString"
+]
+
+(* A call in progress gets its labels once: the pending tool call shows the ones that toolEvaluation made for it
+   ($pendingToolCallLabels), and the streaming display shows the default labels until then, also when the arguments
+   are complete. The label function only runs for the finished call here: *)
+VerificationTest[
+    Module[ { calls = 0, tool, complete },
+        tool = Replace[
+            $userTool,
+            HoldPattern @ LLMTool[ as_, rest___ ] :> LLMTool[
+                <| as, "LabelFunction" -> Function[ calls++; { "Using " <> #Parameters[ "x" ], "Used " <> #Parameters[ "x" ] } ] |>,
+                rest
+            ]
+        ];
+        complete = "TOOLCALL: user_tool\n{\"x\":\"hi\"}\nENDARGUMENTS";
+        Block[
+            {
+                Wolfram`Chatbook`$ChatHandlerData              = <| |>,
+                Wolfram`Chatbook`Common`$selectedTools         = <| "user_tool" -> tool |>,
+                Wolfram`Chatbook`Common`$toolEvaluationResults = <| |>
+            },
+            {
+                Block[ { Wolfram`Chatbook`Common`$pendingToolCall = True, Wolfram`Chatbook`Common`$pendingToolCallLabels = { "Using made", "Used made" } },
+                    Wolfram`Chatbook`Formatting`Private`parseToolCallString[ complete ][ "Label" ]
+                ],
+                Block[ { Wolfram`Chatbook`Common`$dynamicText = True, Wolfram`Chatbook`Common`$pendingToolCall = False },
+                    Wolfram`Chatbook`Formatting`Private`parseToolCallString[ complete ][ "Label" ]
+                ],
+                Block[ { Wolfram`Chatbook`Common`$dynamicText = True, Wolfram`Chatbook`Common`$pendingToolCall = False },
+                    Wolfram`Chatbook`Formatting`Private`parseToolCallString[ complete <> "\nENDTOOLCALL\nRESULT\nhi\nENDRESULT" ][ "Label" ]
+                ],
+                calls
+            }
+        ]
+    ],
+    { { "Using made", "Used made" }, _Missing, { "Using hi", "Used hi" }, 1 },
+    SameTest -> MatchQ,
+    TestID   -> "LabelFunction-PendingLabels"
+]
+
+(* toolEvaluation makes the labels of a tool with a label function once, before the pending tool call is written (which
+   shows them) and the tool is evaluated, and keeps them for the call's tool ID, so a label from what was open then (here
+   $labelState, which the tool changes) is the one that the finished call shows (the label function gives none for a
+   finished call, as the notebook tools do): *)
+VerificationTest[
+    Module[ { calls = 0, pending, tool, request, response, container },
+        tool = Replace[
+            $userTool,
+            HoldPattern @ LLMTool[ as_, rest___ ] :> LLMTool[
+                <| as, "LabelFunction" -> Function[ calls++; If[ KeyExistsQ[ #, "Result" ], None, { "Using " <> $labelState, "Used " <> $labelState } ] ] |>,
                 rest
             ]
         ];
         request   = LLMToolRequest[ "user_tool", <| "x" -> "hi" |> ];
         response  = GenerateLLMToolResponse[ LLMConfiguration @ <| "Tools" -> { tool } |>, request ];
         container = <| "FullContent" -> "Calling a tool", "DynamicContent" -> "Calling a tool" |>;
-        $labelState = "before";
         Block[
             {
+                $labelState                                               = "before",
                 Wolfram`Chatbook`Common`$chatStopRequested                = False,
                 Wolfram`Chatbook`Common`$lastTask                         = None,
                 Wolfram`Chatbook`Common`$useLLMServices                   = True,
@@ -599,6 +677,9 @@ VerificationTest[
                 Wolfram`Chatbook`Common`constructMessages                 = #2 &,
                 Wolfram`Chatbook`SendChat`Private`chatSubmit              = "TestTask" &,
                 Wolfram`Chatbook`Common`setCurrentValue                   = Null &,
+                (* The pending tool call is written with the labels, which are already made: *)
+                Wolfram`Chatbook`SendChat`Private`staticToolCallQ         = True &,
+                Wolfram`Chatbook`SendChat`Private`writePendingToolCallAsStatic = (pending = { calls, Wolfram`Chatbook`Common`$pendingToolCallLabels }) &,
                 (* The tool changes what its label is made from: *)
                 GenerateLLMToolResponse = Function[ $labelState = "after"; response ]
             },
@@ -610,6 +691,8 @@ VerificationTest[
             ];
             {
                 $labelState,
+                pending,
+                calls,
                 Normal @ Wolfram`Chatbook`Tools`Private`$runToolCallLabels,
                 Wolfram`Chatbook`Common`finishedToolCallLabels[ Wolfram`Chatbook`Common`tinyHash[ response, 9 ], response ]
             }
@@ -617,11 +700,23 @@ VerificationTest[
     ],
     {
         "after",
+        { 1, { "Using before", "Used before" } },
+        1,
         { _String -> { "Using before", "Used before" } },
         { "Using before", "Used before" }
     },
     SameTest -> MatchQ,
     TestID   -> "RunToolCallLabels-ToolEvaluation"
+]
+
+(* The labels of the last $maxRunToolCallLabels calls are kept: *)
+VerificationTest[
+    Block[ { Wolfram`Chatbook`Tools`Private`$runToolCallLabels = <| |>, Wolfram`Chatbook`Tools`Private`$maxRunToolCallLabels = 3 },
+        Do[ Wolfram`Chatbook`Common`keepToolCallLabels[ "id" <> ToString @ i, { "Using", "Used" } ], { i, 5 } ];
+        Keys @ Wolfram`Chatbook`Tools`Private`$runToolCallLabels
+    ],
+    { "id3", "id4", "id5" },
+    TestID -> "KeepToolCallLabels-Bound"
 ]
 
 (* While JSON arguments stream, the label is known once its value is complete: *)

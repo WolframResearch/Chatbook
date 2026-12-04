@@ -285,14 +285,38 @@ toolLabelFunction // endDefinition;
    method, JSON values with the others), and the interpreted values (LLMToolResponse's "InterpretedParameterValues")
    after that. A finished call whose response is no longer known (e.g. in another kernel session) has only the values
    as written. It gives { in progress, finished }, or one label for
-   both, or anything else for the tool's default labels (e.g. for a call that has no file name yet). Labels are only
-   made once the arguments are complete, so the function doesn't run for each update while they stream: *)
+   both, or anything else for the tool's default labels (e.g. for a call that has no file name yet).
+
+   A call in progress gets its labels once, right before its tool is evaluated (runToolCallLabels), since a label
+   function can look something up (e.g. the notebook tools find a notebook's title). The pending tool call shows them
+   ($pendingToolCallLabels), and the streaming display shows the default labels until then, so the function doesn't
+   run while the response streams (with the Service tool method, the arguments are complete before the tool is
+   evaluated): *)
 toolCallLabelFunctionLabels // beginDefinition;
 
 toolCallLabelFunctionLabels[ None, _, _, _ ] :=
     Missing[ "NotAvailable" ];
 
-toolCallLabelFunctionLabels[ function_, tool_, "Complete", info: KeyValuePattern[ "Parameters" -> _Association ] ] :=
+toolCallLabelFunctionLabels[ function_, tool_, "Complete", info_Association ] := Which[
+    KeyExistsQ[ info, "Result" ],
+        applyLabelFunction[ function, tool, info ],
+    TrueQ @ $pendingToolCall && $pendingToolCallLabels =!= None,
+        $pendingToolCallLabels,
+    TrueQ @ $dynamicText && ! TrueQ @ $pendingToolCall,
+        Missing[ "NotAvailable" ],
+    True,
+        applyLabelFunction[ function, tool, info ]
+];
+
+toolCallLabelFunctionLabels[ _, _, _, _ ] :=
+    Missing[ "NotAvailable" ];
+
+toolCallLabelFunctionLabels // endDefinition;
+
+
+applyLabelFunction // beginDefinition;
+
+applyLabelFunction[ function_, tool_, info: KeyValuePattern[ "Parameters" -> _Association ] ] :=
     Replace[
         Quiet @ function @ <| "Name" -> toolName @ tool, info |>,
         {
@@ -302,10 +326,10 @@ toolCallLabelFunctionLabels[ function_, tool_, "Complete", info: KeyValuePattern
         }
     ];
 
-toolCallLabelFunctionLabels[ _, _, _, _ ] :=
+applyLabelFunction[ _, _, _ ] :=
     Missing[ "NotAvailable" ];
 
-toolCallLabelFunctionLabels // endDefinition;
+applyLabelFunction // endDefinition;
 
 
 labelStringQ[ label_String ] := StringLength @ StringTrim @ label > 0;
@@ -314,13 +338,15 @@ labelStringQ[ _ ] := False;
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
 (*runToolCallLabels*)
-(* The labels of a call of a tool with a label function, made right before its tool is evaluated (see toolEvaluation in
-   SendChat.wl), and kept for the call's tool ID (keepToolCallLabels). A label function can depend on what's open at
-   that time (e.g. the notebook tools name the notebook that a call works on, which may be closed or changed later),
-   and give no labels for the finished call. Then the call is shown with these labels every time it's formatted again
-   in this session: when it's finished, when the response is written again at its end (also after a stop), and when
-   the chat is shown again from its messages (finishedToolCallLabels). There's at most one entry for each of the last
-   $maxRunToolCallLabels calls: *)
+(* The labels of a call of a tool with a label function, made once, before its pending tool call is written and its
+   tool is evaluated (see toolEvaluation in SendChat.wl). The pending tool call shows them ($pendingToolCallLabels), and
+   they're kept for the call's tool ID (keepToolCallLabels). A label function can depend on what's open at that time
+   (e.g. the notebook tools name the notebook that a call works on, which may be closed or changed later), and give no
+   labels for the finished call. Then the call is shown with these labels every time it's formatted again in this
+   session: when it's finished, when the response is written again at its end (also after a stop), and when the chat is
+   shown again from its messages (finishedToolCallLabels). There's at most one entry for each of the last
+   $maxRunToolCallLabels calls. Known issue: identical calls (the same arguments and result) have the same tool ID, so
+   they share their kept labels (GH#2072): *)
 runToolCallLabels // beginDefinition;
 
 runToolCallLabels[ HoldPattern[ req_LLMToolRequest ] ] :=
@@ -352,8 +378,9 @@ keepToolCallLabels[ _, _ ] := Null;
 
 keepToolCallLabels // endDefinition;
 
-$runToolCallLabels    = <| |>;
-$maxRunToolCallLabels = 100;
+$runToolCallLabels     = <| |>;
+$maxRunToolCallLabels  = 100;
+$pendingToolCallLabels = None;
 
 
 (* The labels of a finished call: from the tool's label function with the response (its interpreted parameter values

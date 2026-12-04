@@ -784,7 +784,7 @@ $excludedNotebookText = "`1` is a notebook that the user excluded from AI chats,
 userNotebook // beginDefinition;
 
 userNotebook[ ] := Replace[
-    Quiet @ catchAlways @ contextNotebook @ Replace[ $ChatHandlerData[ "ChatNotebookSettings" ], Except[ _Association ] -> <| |> ],
+    catchQuiet @ contextNotebook @ Replace[ $ChatHandlerData[ "ChatNotebookSettings" ], Except[ _Association ] -> <| |> ],
     { { nbo_NotebookObject, _ } :> nbo, _ -> None }
 ];
 
@@ -2745,7 +2745,7 @@ notebookToolCallLabels // beginDefinition;
 
 notebookToolCallLabels[ name_String ] := Function[ info, notebookToolCallLabels[ name, info ] ];
 
-notebookToolCallLabels[ name_String, KeyValuePattern[ "Result" -> _ ] ] :=
+notebookToolCallLabels[ _String, KeyValuePattern[ "Result" -> _ ] ] :=
     None;
 
 notebookToolCallLabels[ name_String, info_Association ] :=
@@ -2787,8 +2787,9 @@ labelArgument // endDefinition;
 (* The title of the notebook that a call works on, or None. NotebookReader reads the user's notebook. The others work
    on what resolveNotebook finds for their notebook argument (CloseNotebook only takes a snapshot), whose title is that
    of its source for a snapshot. OpenNotebook without a notebook opens a new one, which has no title yet. Finding it
-   takes a few front end calls (e.g. listing the notebooks), which happens a few times for each call: while its tool
-   is evaluated, and when the tool is about to be evaluated (runToolCallLabels). *)
+   takes a few front end calls (e.g. listing the notebooks: about 6-8 ms with 3 notebooks open, 30-65 ms with 30, and
+   twice that for a file that isn't open), once for each call, right before its tool is evaluated (runToolCallLabels).
+   An internal failure gives no title, and doesn't silence the messages of later failures in the chat (catchQuiet). *)
 notebookToolCallTitle // beginDefinition;
 
 notebookToolCallTitle[ "NotebookReader", _ ] :=
@@ -2799,7 +2800,7 @@ notebookToolCallTitle[ "OpenNotebook", _Missing ] :=
 
 notebookToolCallTitle[ name_String, argument_ ] :=
     Replace[
-        Quiet @ catchAlways @ Catch[ resolveNotebook[ argument, name =!= "CloseNotebook" ], $toolErrorTag, None & ],
+        catchQuiet @ Catch[ resolveNotebook[ argument, name =!= "CloseNotebook" ], $toolErrorTag, None & ],
         {
             handle_String :> labelTitle @ $snapshots[ handle, "Title" ],
             KeyValuePattern[ "Title" -> title_ ] :> labelTitle @ title,

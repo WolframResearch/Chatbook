@@ -130,6 +130,7 @@ BeginPackage[ "Wolfram`Chatbook`Common`" ];
 `$toolResultStringLength;
 `$trimTextDataEnds;
 `$pendingToolCall;
+`$pendingToolCallLabels;
 `$streamingToolCallOpen;
 `$streamingToolCallShown;
 `$useFastNLInputFormatting;
