@@ -70,3 +70,23 @@ VerificationTest[
     SameTest -> MatchQ,
     TestID   -> "GetExpressionURIs-ManyStrayLinks-GH#2053"
 ]
+
+(* Tooltip -> True gives each expression its link's label as a tooltip, as GetExpressionURI does, also when a wrapper
+   is given. The option had no effect: *)
+VerificationTest[
+    Block[ { Wolfram`Chatbook`Common`$attachments = <| |> },
+        Module[ { link },
+            link = MakeExpressionURI @ Graphics @ Disk[ ];
+            {
+                GetExpressionURIs[ "a " <> link, Tooltip -> True ],
+                GetExpressionURIs[ "a " <> link, HoldForm, Tooltip -> True ]
+            }
+        ]
+    ],
+    {
+        { "a ", Tooltip[ _Graphics, "Image" ] },
+        { "a ", HoldForm @ Tooltip[ _Graphics, "Image" ] }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "GetExpressionURIs-Tooltip-GH#2057"
+]
