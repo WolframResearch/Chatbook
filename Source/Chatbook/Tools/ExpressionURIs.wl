@@ -189,11 +189,11 @@ GetExpressionURIs[ str_, opts: OptionsPattern[ ] ] :=
    "![", such as a link to a web address, doesn't take the text up to the next link with it. The condition leaves a link
    with an empty label as text: *)
 GetExpressionURIs[ str_String, wrapper_, opts: OptionsPattern[ ] ] :=
-    catchMine @ Block[ { $uriTooltip = OptionValue @ Tooltip },
+    catchMine @ With[ { tooltip = OptionValue @ Tooltip },
         StringSplit[
             str,
             link: Shortest[ "![" ~~ $$linkLabel ~~ "](" ~~ $$expressionURIAddress ~~ ")" ] /; expressionURIQ @ link :>
-                catchAlways @ GetExpressionURI[ link, wrapper ]
+                catchAlways @ GetExpressionURI[ link, wrapper, Tooltip -> tooltip ]
         ]
     ];
 
