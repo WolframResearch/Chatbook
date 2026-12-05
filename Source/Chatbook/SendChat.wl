@@ -3199,6 +3199,8 @@ finishChatOutputInPlace[ settings_, container_Association, cell_CellObject ] := 
         $lastChatString = string;
         $lastWorkDurations = Lookup[ rules, "WorkDurations", None ];
         $reformattedCell = None;
+        (* Finishing in place skips WriteChatOutputCell, but chat handlers still need the completed result. *)
+        addHandlerArguments[ <| "Result" -> string |> ];
         attachChatOutputMenu @ cell;
         returnFocusToChatbar[ ]
     ] ],
