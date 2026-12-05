@@ -310,6 +310,45 @@ VerificationTest[
     TestID   -> "BasePrompt-ToolCallLabels"
 ]
 
+(* The base prompt's example labels are for the selected tools, at most two, in a fixed order whatever the order of the
+   tools. Without examples (e.g. with only user tools), the sentence goes on without them: *)
+VerificationTest[
+    Table[
+        Block[ { Wolfram`Chatbook`Common`$selectedTools = KeyTake[ Join[ $DefaultTools, <| "user_tool" -> $userTool |> ], tools ] },
+            StringCases[
+                Wolfram`Chatbook`Common`$basePromptComponents[ "ToolCallLabels" ],
+                "at most 8 words" ~~ examples: Shortest[ ___ ] ~~ ". Write it in" :> examples
+            ]
+        ],
+        { tools, { { "WolframAlpha" }, { "WolframAlpha", "WebSearcher", "WolframLanguageEvaluator" }, { "user_tool" } } }
+    ],
+    {
+        { ", such as \"Look up the population of France\"" },
+        { ", such as \"Plot the time series data\" or \"Search the web for recent eclipse dates\"" },
+        { "" }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "BasePrompt-ToolCallLabels-Examples-GH#2064"
+]
+
+(* The Notebook Assistant doesn't have web search, so its system prompt has no example label for it. PlainChat's has,
+   which is checked with the whole example, since its tool listing describes the web searcher as "Search the web."
+   anyway. Every labelled built-in tool has an example: *)
+VerificationTest[
+    {
+        StringContainsQ[ systemPrompt @ <| "LLMEvaluator" -> "NotebookAssistant" |>, "Search the web" ],
+        StringContainsQ[
+            systemPrompt @ <| "LLMEvaluator" -> "PlainChat" |>,
+            "such as \"Search the web for recent eclipse dates\""
+        ],
+        Sort @ Keys @ Wolfram`Chatbook`Prompting`Private`$toolCallLabelExamples ===
+            Sort @ Keys @ Select[ $DefaultTools, Wolfram`Chatbook`Common`labelledToolQ ]
+    },
+    { False, True, True },
+    SameTest -> MatchQ,
+    TestID   -> "BasePrompt-ToolCallLabels-SelectedTools-GH#2064"
+]
+
 (* The Simple tool method (gpt-4o) describes where the label goes, for the commands that take one, since its tool
    listing doesn't have the label, and its examples have labels, unless the "ToolCallLabels" setting is off: *)
 VerificationTest[

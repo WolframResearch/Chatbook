@@ -283,7 +283,7 @@ The original JSON parameter schema is used whenever the request doesn't go to th
 
 ### Tool Call Labels
 
-The model gives each call of some built-in tools a short label, such as "Plot the time series data", which the tool call's header shows instead of "Using Wolfram Language Evaluator" (`Tools/ToolCallLabels.wl`). The `"ToolCallLabels"` base prompt asks for an imperative phrase of a few words in plain text. Imperative labels read the same while the tool runs and after it finishes. A `(Plotting|Plotted)` syntax for both tenses was tried and dropped: Claude Sonnet 5.5 followed it for only 63% of its labels, against 100% for gpt-6.2-sol.
+The model gives each call of some built-in tools a short label, such as "Plot the time series data", which the tool call's header shows instead of "Using Wolfram Language Evaluator" (`Tools/ToolCallLabels.wl`). The `"ToolCallLabels"` base prompt asks for an imperative phrase of a few words in plain text. Its example labels are for the selected tools (at most two, in the order of `$toolCallLabelExamples` in `Prompting.wl`), so that the model isn't shown a label for a tool it doesn't have, such as web search in the Notebook Assistant ([#2064](https://github.com/WolframResearch/Chatbook/issues/2064)). A new built-in tool with `"LabelFunction" -> Automatic` needs an example there (`Tests/ToolCallLabels.wlt` checks this). Imperative labels read the same while the tool runs and after it finishes. A `(Plotting|Plotted)` syntax for both tenses was tried and dropped: Claude Sonnet 5.5 followed it for only 63% of its labels, against 100% for gpt-6.2-sol.
 
 A tool's `"LabelFunction"` property says which tools get one:
 
