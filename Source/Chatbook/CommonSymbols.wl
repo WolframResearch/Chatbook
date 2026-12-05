@@ -451,6 +451,7 @@ BeginPackage[ "Wolfram`Chatbook`Common`" ];
 `snapshotModelQ;
 `snippetIDToURI;
 `snippetRootURI;
+`spaceWorkBlocks;
 `standardizeMessageKeys;
 `standardizeModelData;
 `startLLMKitInfoRequest;

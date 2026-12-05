@@ -1173,6 +1173,7 @@ Each item was reproduced against main (375156fb). **[not encoded]** means no tes
 - **Repro:** `FormatChatOutput["A\n" <> tc1 <> "\n\n\n" <> tc2] (TOOLCALL) vs the same with simple '/wl' tool calls`
 - **Observed:** For TOOLCALL, one blank line becomes "\n" and two or more become "\n\n". For simple tool calls, the leading $$ws of $$simpleToolCommand puts preceding blank lines into the tool call (trimmed later), so they always get a single "\n"
 - **Expected:** Consistent spacing; the TOOLCALL behavior is encoded
+- **Fixed:** Consecutive blocks (tool calls of either syntax, thoughts and discarded material) are always one "\n" apart (`spaceWorkBlocks` in Formatting/WorkGroups.wl, GH#2045). ToolCalls-Consecutive in Tests/FormattingToolCalls.wlt checks this.
 
 ### Discarded material leaves a blank line in serialization [encoded]
 

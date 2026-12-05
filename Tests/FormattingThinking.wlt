@@ -312,7 +312,8 @@ VerificationTest[
 ]
 
 (* Consecutive summaries as Chatbook writes them (each closed with "\n</think>\n", see Reasoning.wl) are separated by
-   a blank line: *)
+   a single line break, as are other blocks (see spaceWorkBlocks, GH#2045). The text after the last one starts after a
+   blank line: *)
 VerificationTest[
     thinkingFormat[ "<think type='summary' id='a'>\nA\n</think>\n<think type='summary' id='b'>\nB\n</think>\nDone" ],
     {
@@ -322,7 +323,7 @@ VerificationTest[
             thinkingMeta[ "Type" -> "Summary", "ID" -> "a" ],
             thinkingPreview[ "A" ]
         ],
-        "\n\n",
+        "\n",
         thinkingThoughtsCell[
             thinkingText[ "B" ],
             $thinkingFallbackLabel,
@@ -629,7 +630,7 @@ VerificationTest[
 ]
 
 (* An unterminated literal tag after a summary, while streaming and when finished. It doesn't get the summary's
-   metadata: *)
+   metadata. Once it's finished, the two blocks are one line break apart (see spaceWorkBlocks): *)
 VerificationTest[
     thinkingFormat[ "<think type='summary' id='a'>A</think>\n<think>B", # ] & /@ { "Streaming", "Finished" },
     With[
@@ -645,7 +646,7 @@ VerificationTest[
             { summary, "\n\n", thinkingOpenerCell @ thinkingPreview[ "B" ] },
             {
                 summary,
-                "\n\n",
+                "\n",
                 thinkingThoughtsCell[ thinkingText[ "B" ], $thinkingFallbackLabel, $thinkingLiteralMeta, thinkingPreview[ "B" ] ]
             }
         }

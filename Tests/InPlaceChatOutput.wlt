@@ -1241,8 +1241,10 @@ VerificationTest[
 ]
 
 (* Other runs are finished in place too: two tool calls in a row, a thought followed by a short answer (which isn't
-   written before the response ends, see finishInPlaceWorkGroup), two groups, and a response that ends with a tool call.
-   Each step is streamed text, or "Tool" for a tool evaluation: *)
+   written before the response ends, see finishInPlaceWorkGroup), two groups, a response that ends with a tool call, and
+   tool calls and thoughts as the service tool method and the Responses API write them, whose blocks are one line break
+   apart however the whitespace between them was written (see insertWorkItems, GH#2045). Each step is streamed text, or
+   "Tool" for a tool evaluation: *)
 VerificationTest[
     Function[
         steps,
@@ -1259,9 +1261,24 @@ VerificationTest[
         { $toolCallText, "Tool", "TOOLCALL: wolfram_language_evaluator\n{\"code\": \"3+3\"}\nENDARGUMENTS\n", "Tool", "Done." },
         { "Let me see.\n\n<think>\nx\n</think>\n\nDone." },
         { "<think>\na\n</think>\n\nSome text in the middle.\n\n<think>\nb\n</think>\n\nThe end." },
-        { $toolCallText, "Tool", "" }
+        { $toolCallText, "Tool", "" },
+        {
+            "Let me check.",
+            "\nTOOLCALL: wolfram_language_evaluator\n{\"code\": \"2+2\"}\nENDARGUMENTS",
+            "Tool",
+            "\nTOOLCALL: wolfram_language_evaluator\n{\"code\": \"3+3\"}\nENDARGUMENTS",
+            "Tool",
+            "Done."
+        },
+        {
+            "<think type='summary' id='ip0001'>\nPlan it.\n</think>\n",
+            "\nTOOLCALL: wolfram_language_evaluator\n{\"code\": \"2+2\"}\nENDARGUMENTS",
+            "Tool",
+            "<think type='summary' id='ip0002'>\nCheck it.\n</think>\n",
+            "The answer is 4."
+        }
     },
-    { { None, 1 }, { None, 1 }, { None, 2 }, { None, 1 } },
+    { { None, 1 }, { None, 1 }, { None, 2 }, { None, 1 }, { None, 1 }, { None, 1 } },
     SameTest -> MatchQ,
     TestID   -> "FrontEnd-Work-Group-In-Place-Runs"
 ]

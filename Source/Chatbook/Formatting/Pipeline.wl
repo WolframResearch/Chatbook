@@ -24,7 +24,7 @@ reformatTextData0 // beginDefinition;
 (* Markdown escapes (e.g. \* or \$) are replaced with placeholders before HTML entities are decoded and the text is
    split, so the escaped characters are not seen as markdown, and an entity such as &#92; never acts as an escape. The
    placeholders are removed again for each part in makeResultCell1. Only the top level gets work groups (see
-   Formatting/WorkGroups.wl): *)
+   Formatting/WorkGroups.wl). Consecutive blocks are one line break apart (see spaceWorkBlocks): *)
 reformatTextData0[ string_String ] :=
     With[ { trim = $trimTextDataEnds, groups = workGroupMode[ ] },
         Block[
@@ -35,7 +35,7 @@ reformatTextData0[ string_String ] :=
                 $workGroupMode    = Automatic
             },
             joinTextDataParts[
-                Flatten[
+                spaceWorkBlocks @ Flatten[
                     makeResultCell /@ groupWorkTokens[
                         discardBadToolCalls @ DeleteCases[
                             Quiet[

@@ -279,8 +279,11 @@ textToolCall[ _, "Hybrid", code_ ] := "\nTOOLCALL: wolfram_language_evaluator\n{
 
 (* The requests after each of two tool calls in a turn, and the first request of the next turn. The requests after a
    tool call are built as toolEvaluation in SendChat.wl builds them, from the raw text of the response so far, and the
-   tool results are appended to it with appendToolResult. The next turn's history comes from the formatted output cell: *)
-textToolTurnRequests[ method_, style_ ] := withCacheSettings[
+   tool results are appended to it with appendToolResult. The next turn's history comes from the formatted output cell.
+   `between` is the text before the second tool call: *)
+textToolTurnRequests[ method_, style_ ] := textToolTurnRequests[ method, style, "Now the next step.\n" ];
+
+textToolTurnRequests[ method_, style_, between_String ] := withCacheSettings[
     <| "ToolMethod" -> method |>,
     Module[ { first, data, settings, response, toolCallRequest, requests, text, output },
         { first, data } = constructWithData[ $settings, { Cell[ "Hello", "ChatInput" ] } ];
@@ -311,7 +314,7 @@ textToolTurnRequests[ method_, style_ ] := withCacheSettings[
         ];
         requests = {
             toolCallRequest[ "Let me compute that.\n\n", "1+1", "2", "aaaaaaaaa" ],
-            toolCallRequest[ "Now the next step.\n", "2+2", "4", "bbbbbbbbb" ]
+            toolCallRequest[ between, "2+2", "4", "bbbbbbbbb" ]
         };
         text = response[ "FullContent" ] <> "The answer is 4.";
         output = Block[ { $ChatHandlerData = <| "ToolShortNames" -> <| "wl" -> $DefaultTools[ "WolframLanguageEvaluator" ] |> |> },
@@ -357,6 +360,20 @@ VerificationTest[
     ConstantArray[ True, { 3, 2, 2 } ],
     SameTest -> MatchQ,
     TestID   -> "TextToolCalls-CachedInNextRequest-GH#1976"
+]
+
+(* Also when the second tool call follows the first, which the output cell has one line break after (GH#2045): *)
+VerificationTest[
+    Table[
+        With[ { requests = textToolTurnRequests[ method, style, "" ] },
+            MapThread[ cachedInNextQ, { Most @ requests, Rest @ requests } ]
+        ],
+        { method, { "Textual", "JSON", "Simple" } },
+        { style, { "Model", "Hybrid" } }
+    ],
+    ConstantArray[ True, { 3, 2, 2 } ],
+    SameTest -> MatchQ,
+    TestID   -> "TextToolCalls-Consecutive-CachedInNextRequest-GH#2045"
 ]
 
 (* Only the whitespace around tool calls in assistant messages is changed. Text that looks like a tool call elsewhere is

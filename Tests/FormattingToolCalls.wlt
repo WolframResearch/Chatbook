@@ -466,8 +466,8 @@ VerificationTest[
     TestID   -> "ToolCalls-Mid-Line"
 ]
 
-(* Consecutive tool calls are separate cells. One blank line between them becomes a single line break, and more blank
-   lines become one blank line: *)
+(* Consecutive tool calls are separate cells, one line break apart however much whitespace is between them (GH#2045),
+   or none: *)
 VerificationTest[
     {
         tcStyles[ "A\n\n" <> tcWebFetcher[ "tc0016" ] <> "\n\n" <> tcWebFetcher[ "tc0017" ] <> "\n\nB" ],
@@ -478,10 +478,10 @@ VerificationTest[
     },
     {
         { "A\n", "InlineToolCall", "\n", "InlineToolCall", "\nB" },
-        { "A\n", "InlineToolCall", "InlineToolCall", "B" },
-        { "A\n", "InlineToolCall", "\n\n", "InlineToolCall", "B" },
+        { "A\n", "InlineToolCall", "\n", "InlineToolCall", "B" },
+        { "A\n", "InlineToolCall", "\n", "InlineToolCall", "B" },
         "A\n" <> tcWebFetcher[ "tc0022" ] <> "\n" <> tcWebFetcher[ "tc0023" ] <> "\nB",
-        "A\n" <> tcWebFetcher[ "tc0024" ] <> "\n\n" <> tcWebFetcher[ "tc0025" ] <> "\nB"
+        "A\n" <> tcWebFetcher[ "tc0024" ] <> "\n" <> tcWebFetcher[ "tc0025" ] <> "\nB"
     },
     SameTest -> MatchQ,
     TestID   -> "ToolCalls-Consecutive"

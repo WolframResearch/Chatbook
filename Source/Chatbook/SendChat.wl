@@ -3561,8 +3561,9 @@ ensureWorkGroup // endDefinition;
 (*insertWorkItems*)
 
 (* Writes blocks into the group in progress, before its inner tail (in place) or at the end of its symbol's blocks, and
-   keeps them for the in-place comparison. A block starts on a line of its own (the static parts of the sidebar have no
-   whitespace at their ends): *)
+   keeps them for the in-place comparison. The whitespace before them (e.g. from earlier parts, see writeWorkItems)
+   becomes one line break after the group's last block, as in the whole response (see spaceWorkBlocks). The static parts
+   of the sidebar have no whitespace at their ends, and are shown on lines of their own (see workGroupContentBoxes): *)
 insertWorkItems // beginDefinition;
 insertWorkItems // Attributes = { HoldFirst };
 
@@ -3572,7 +3573,7 @@ insertWorkItems[ container_Symbol, cell_, { } ] :=
 insertWorkItems[ container_Symbol, cell_CellObject, items0_List ] :=
     Module[ { group, items },
         group = container[ "WorkGroup" ];
-        items = If[ group[ "Items" ] =!= { } && ! MatchQ[ First @ items0, $$whitespaceOnly ], Prepend[ items0, "\n" ], items0 ];
+        items = If[ group[ "Items" ] === { }, items0, Rest @ spaceWorkBlocks @ Prepend[ items0, Last @ group[ "Items" ] ] ];
         If[ TrueQ @ container[ "InPlace" ],
             With[ { box = findOutputBox[ cell, group[ "IDs", "Tail" ] ] },
                 If[ ! MatchQ[ box, _BoxObject ], throwTop[ removeTask @ $lastTask; Null ] ];
