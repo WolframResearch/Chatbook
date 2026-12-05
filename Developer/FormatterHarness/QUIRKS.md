@@ -913,7 +913,6 @@ Each item was reproduced against main (375156fb). **[not encoded]** means no tes
 - **Repro:** `Compare FormatChatOutput["<think>thoughts</think>\n\nAnswer \\$5"] with the same text using a plain $5. Same while streaming, and after a code block inside think content.`
 - **Observed:** Escaped: {opener, "\nAnswer $5"}. Plain: {opener, "\n\nAnswer $5"}, which shows one extra blank line. Inside thoughts after a code block: "b" vs "\nb".
 - **Expected:** Both paths the same. The tests accept either form.
-- **Fixed:** The text after a thought starts on the next line without a blank line ({opener, "\nAnswer $5"}): the opener no longer comes with its own line break, which `thoughtLineBreaks` in Formatting/Pipeline.wl only adds when what follows doesn't start with one (GH#2045). Tests/FormattingThinking.wlt checks this.
 
 ### Two adjacent code blocks lose the line break between them in the escaped path [not encoded]
 

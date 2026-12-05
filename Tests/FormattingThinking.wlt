@@ -101,7 +101,8 @@ thinkingRoundTrip[ md_String ] := thinkingRoundTrip[ md, "Finished" ];
 thinkingRoundTrip[ md_String, status_String ] :=
     thinkingState @ StringReplace[ MarkdownRoundTrip[ md, status ], " ".. ~~ "\n" -> "\n" ];
 
-(* Patterns for the inline cells that hold the think boxes. The streaming thinking cell only holds the preview: *)
+(* Patterns for the inline cells that hold the think boxes. The streaming thinking cell only holds the preview, and has
+   no line break after it, since it always extends to the end of the text: *)
 thinkingThoughtsCell[ thoughts_, label_, meta_, preview_ ] :=
     Cell[ BoxData @ TemplateBox[ { thoughts, label, meta, preview }, "ThoughtsOpener", ___ ], "ThoughtsOpener", ___ ];
 
@@ -162,8 +163,8 @@ thinkingSpeechStub // ClearAll;
 (* ::Subsection::Closed:: *)
 (*Closed Tags*)
 
-(* A closed <think> tag becomes a collapsed "ThoughtsOpener" box. Without timers, literal tags get the fallback
-   label: *)
+(* A closed <think> tag becomes a collapsed "ThoughtsOpener" box. Its trailing line break is trimmed at the end of
+   the text. Without timers, literal tags get the fallback label: *)
 VerificationTest[
     thinkingFormat[ "<think>Some thoughts</think>" ],
     {
@@ -205,7 +206,7 @@ VerificationTest[
     TestID   -> "Thinking-Tags-Ignore-Case"
 ]
 
-(* The text after the box starts on the next line, without a blank line (GH#2045): *)
+(* The box is followed by a line break, so the text after it starts on a new line after a blank line: *)
 VerificationTest[
     thinkingFormat[ "Before\n<think>\nSome thoughts\n</think>\nAfter" ],
     {
@@ -216,7 +217,7 @@ VerificationTest[
             $thinkingLiteralMeta,
             thinkingPreview[ "Some thoughts" ]
         ],
-        "\nAfter"
+        "\n\nAfter"
     },
     SameTest -> MatchQ,
     TestID   -> "Thinking-Text-Before-And-After"
@@ -238,10 +239,10 @@ VerificationTest[
     TestID   -> "Thinking-Text-Directly-After"
 ]
 
-(* Extra blank lines after the closing tag are one blank line, as in other text: *)
+(* Extra blank lines after the closing tag are kept: *)
 VerificationTest[
     thinkingFormat[ "<think>x</think>\n\n\nAnswer" ],
-    { thinkingThoughtsCell[ thinkingText[ "x" ], $thinkingFallbackLabel, $thinkingLiteralMeta, thinkingPreview[ "x" ] ], "\n\nAnswer" },
+    { thinkingThoughtsCell[ thinkingText[ "x" ], $thinkingFallbackLabel, $thinkingLiteralMeta, thinkingPreview[ "x" ] ], "\n\n\nAnswer" },
     SameTest -> MatchQ,
     TestID   -> "Thinking-Extra-Blank-Lines-After"
 ]
@@ -279,9 +280,9 @@ VerificationTest[
     thinkingFormat[ "<think>A</think>\nMiddle\n<think>B</think>\nEnd" ],
     {
         thinkingThoughtsCell[ thinkingText[ "A" ], $thinkingFallbackLabel, $thinkingLiteralMeta, thinkingPreview[ "A" ] ],
-        "\nMiddle\n",
+        "\n\nMiddle\n",
         thinkingThoughtsCell[ thinkingText[ "B" ], $thinkingFallbackLabel, $thinkingLiteralMeta, thinkingPreview[ "B" ] ],
-        "\nEnd"
+        "\n\nEnd"
     },
     SameTest -> MatchQ,
     TestID   -> "Thinking-Multiple-Blocks"
@@ -311,7 +312,8 @@ VerificationTest[
 ]
 
 (* Consecutive summaries as Chatbook writes them (each closed with "\n</think>\n", see Reasoning.wl) are separated by
-   a single line break, as are other blocks (see spaceWorkBlocks): *)
+   a single line break, as are other blocks (see spaceWorkBlocks, GH#2045). The text after the last one starts after a
+   blank line: *)
 VerificationTest[
     thinkingFormat[ "<think type='summary' id='a'>\nA\n</think>\n<think type='summary' id='b'>\nB\n</think>\nDone" ],
     {
@@ -328,7 +330,7 @@ VerificationTest[
             thinkingMeta[ "Type" -> "Summary", "ID" -> "b" ],
             thinkingPreview[ "B" ]
         ],
-        "\nDone"
+        "\n\nDone"
     },
     SameTest -> MatchQ,
     TestID   -> "Thinking-Consecutive-Summaries"
@@ -372,7 +374,7 @@ VerificationTest[
             $thinkingLiteralMeta,
             thinkingPreview[ "Some thoughts" ]
         ],
-        "\nAfter"
+        "\n\nAfter"
     },
     SameTest -> MatchQ,
     TestID   -> "Thinking-CRLF"
@@ -421,7 +423,7 @@ VerificationTest[
         Cell[ BoxData @ TemplateBox[ { _, "Python" }, "ChatCodeBlockTemplate" ], "ChatCodeBlock", ___ ],
         "\n",
         thinkingThoughtsCell[ thinkingText[ "x" ], $thinkingFallbackLabel, $thinkingLiteralMeta, thinkingPreview[ "x" ] ],
-        "\nBody"
+        "\n\nBody"
     },
     SameTest -> MatchQ,
     TestID   -> "Thinking-After-Code-Block"
@@ -431,7 +433,7 @@ VerificationTest[
     thinkingFormat[ "<think>x</think>\n```python\nx=1\n```" ],
     {
         thinkingThoughtsCell[ thinkingText[ "x" ], $thinkingFallbackLabel, $thinkingLiteralMeta, thinkingPreview[ "x" ] ],
-        "\n",
+        "\n\n",
         Cell[ BoxData @ TemplateBox[ { _, "Python" }, "ChatCodeBlockTemplate" ], "ChatCodeBlock", ___ ]
     },
     SameTest -> MatchQ,
@@ -444,7 +446,7 @@ VerificationTest[
         Cell[ BoxData @ PaneBox[ StyleBox[ "\"Title\"" | "Title", "Title", ___ ], ___ ], "InlineSection", ___ ],
         "\n",
         thinkingThoughtsCell[ thinkingText[ "x" ], $thinkingFallbackLabel, $thinkingLiteralMeta, thinkingPreview[ "x" ] ],
-        "\nBody"
+        "\n\nBody"
     },
     SameTest -> MatchQ,
     TestID   -> "Thinking-After-Heading"
@@ -454,7 +456,7 @@ VerificationTest[
     thinkingFormat[ "<think>t</think>\n## Heading\ntext" ],
     {
         thinkingThoughtsCell[ thinkingText[ "t" ], $thinkingFallbackLabel, $thinkingLiteralMeta, thinkingPreview[ "t" ] ],
-        "\n",
+        "\n\n",
         Cell[ BoxData @ PaneBox[ StyleBox[ "\"Heading\"" | "Heading", "Section", ___ ], ___ ], "InlineSection", ___ ],
         "\ntext"
     },
@@ -466,7 +468,7 @@ VerificationTest[
     thinkingFormat[ "<think>x</think>\n- a\n- b" ],
     {
         thinkingThoughtsCell[ thinkingText[ "x" ], $thinkingFallbackLabel, $thinkingLiteralMeta, thinkingPreview[ "x" ] ],
-        "\n",
+        "\n\n",
         Cell[ TextData @ { $$thinkingBullet, " a" }, "InlineItem" ],
         "\n",
         Cell[ TextData @ { $$thinkingBullet, " b" }, "InlineItem" ]
@@ -488,7 +490,7 @@ VerificationTest[
             Cell[ TextData @ { $$thinkingBullet, " b" }, "InlineItem" ],
             "\n",
             thinkingThoughtsCell[ thinkingText[ "x" ], $thinkingFallbackLabel, $thinkingLiteralMeta, thinkingPreview[ "x" ] ],
-            "\nBody"
+            "\n\nBody"
         },
         2
     ],
@@ -500,7 +502,7 @@ VerificationTest[
     thinkingFormat[ "<think>x</think>\n| a | b |\n|---|---|\n| 1 | 2 |" ],
     {
         thinkingThoughtsCell[ thinkingText[ "x" ], $thinkingFallbackLabel, $thinkingLiteralMeta, thinkingPreview[ "x" ] ],
-        "\n",
+        "\n\n",
         Cell[ _BoxData, "TextTableForm", ___ ]
     },
     SameTest -> MatchQ,
@@ -511,7 +513,7 @@ VerificationTest[
     thinkingFormat[ "<think>x</think>\n---\nAfter" ],
     {
         thinkingThoughtsCell[ thinkingText[ "x" ], $thinkingFallbackLabel, $thinkingLiteralMeta, thinkingPreview[ "x" ] ],
-        "\n",
+        "\n\n",
         Cell[ _BoxData, "MarkdownDelimiter", ___ ],
         "\nAfter"
     },
@@ -614,12 +616,12 @@ VerificationTest[
     {
         {
             thinkingThoughtsCell[ thinkingText[ "A" ], $thinkingFallbackLabel, $thinkingLiteralMeta, thinkingPreview[ "A" ] ],
-            "\nMiddle\n",
+            "\n\nMiddle\n",
             thinkingOpenerCell @ thinkingPreview[ "B" ]
         },
         {
             thinkingThoughtsCell[ thinkingText[ "A" ], $thinkingFallbackLabel, $thinkingLiteralMeta, thinkingPreview[ "A" ] ],
-            "\nMiddle\n",
+            "\n\nMiddle\n",
             thinkingThoughtsCell[ thinkingText[ "B" ], $thinkingFallbackLabel, $thinkingLiteralMeta, thinkingPreview[ "B" ] ]
         }
     },
@@ -628,7 +630,7 @@ VerificationTest[
 ]
 
 (* An unterminated literal tag after a summary, while streaming and when finished. It doesn't get the summary's
-   metadata: *)
+   metadata. Once it's finished, the two blocks are one line break apart (see spaceWorkBlocks): *)
 VerificationTest[
     thinkingFormat[ "<think type='summary' id='a'>A</think>\n<think>B", # ] & /@ { "Streaming", "Finished" },
     With[
@@ -641,7 +643,7 @@ VerificationTest[
             ]
         },
         {
-            { summary, "\n", thinkingOpenerCell @ thinkingPreview[ "B" ] },
+            { summary, "\n\n", thinkingOpenerCell @ thinkingPreview[ "B" ] },
             {
                 summary,
                 "\n",
@@ -725,7 +727,7 @@ VerificationTest[
 
 VerificationTest[
     thinkingFormat[ "<think>\n\n</think>\nAnswer" ],
-    { thinkingEmptyCell[ $thinkingFallbackLabel, $thinkingLiteralMeta ], "\nAnswer" },
+    { thinkingEmptyCell[ $thinkingFallbackLabel, $thinkingLiteralMeta ], "\n\nAnswer" },
     SameTest -> MatchQ,
     TestID   -> "Thinking-Empty-Then-Text"
 ]
@@ -742,10 +744,10 @@ VerificationTest[
         ]
     },
     {
-        { thinkingEmptyCell[ thinkingSecondsLabel @ 3, $thinkingLiteralMeta ], "\nAnswer" },
+        { thinkingEmptyCell[ thinkingSecondsLabel @ 3, $thinkingLiteralMeta ], "\n\nAnswer" },
         {
             thinkingEmptyCell[ thinkingSecondsLabel @ 13, thinkingMeta[ "Type" -> "Summary", "ID" -> "a", "Duration" -> 12.6 ] ],
-            "\nAnswer"
+            "\n\nAnswer"
         }
     },
     SameTest -> MatchQ,
@@ -757,8 +759,8 @@ VerificationTest[
 VerificationTest[
     thinkingFormat /@ { "<think type='summary' id='a'></think>\nAnswer", "<think type='summary'>\n</think>\nAnswer" },
     {
-        { thinkingEmptyCell[ $thinkingFallbackLabel, thinkingMeta[ "Type" -> "Summary", "ID" -> "a" ] ], "\nAnswer" },
-        { thinkingEmptyCell[ $thinkingFallbackLabel, thinkingMeta[ "Type" -> "Summary" ] ], "\nAnswer" }
+        { thinkingEmptyCell[ $thinkingFallbackLabel, thinkingMeta[ "Type" -> "Summary", "ID" -> "a" ] ], "\n\nAnswer" },
+        { thinkingEmptyCell[ $thinkingFallbackLabel, thinkingMeta[ "Type" -> "Summary" ] ], "\n\nAnswer" }
     },
     SameTest -> MatchQ,
     TestID   -> "Thinking-Empty-Summary"
@@ -1439,7 +1441,7 @@ VerificationTest[
             $thinkingLiteralMeta,
             thinkingPreview[ "bold" ]
         ],
-        "\nafter"
+        "\n\nafter"
     },
     SameTest -> MatchQ,
     TestID   -> "Thinking-Escaped-Literal"
@@ -1968,11 +1970,11 @@ VerificationTest[
     },
     {
         {
-            { thinkingEmptyCell[ $thinkingFallbackLabel, $thinkingLiteralMeta ], "\nAnswer" },
-            { thinkingEmptyCell[ $thinkingFallbackLabel, $thinkingLiteralMeta ], "\nAnswer" },
+            { thinkingEmptyCell[ $thinkingFallbackLabel, $thinkingLiteralMeta ], "\n\nAnswer" },
+            { thinkingEmptyCell[ $thinkingFallbackLabel, $thinkingLiteralMeta ], "\n\nAnswer" },
             { thinkingEmptyCell[ $thinkingFallbackLabel, $thinkingLiteralMeta ] }
         },
-        { thinkingEmptyCell[ $thinkingFallbackLabel, $thinkingLiteralMeta ], "\nAnswer" },
+        { thinkingEmptyCell[ $thinkingFallbackLabel, $thinkingLiteralMeta ], "\n\nAnswer" },
         "<think>\n\n</think>\n\nAnswer"
     },
     SameTest -> MatchQ,

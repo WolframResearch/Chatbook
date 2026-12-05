@@ -37,7 +37,7 @@ reformatTextData0[ string_String ] :=
             joinTextDataParts[
                 spaceWorkBlocks @ Flatten[
                     makeResultCell /@ groupWorkTokens[
-                        discardBadToolCalls @ thoughtLineBreaks @ DeleteCases[
+                        discardBadToolCalls @ DeleteCases[
                             Quiet[
                                 StringSplit[
                                     importHTMLEntities @ If[ $markdownEscapes, StringReplace[ string, $mdEscapeRules ], string ],
@@ -221,37 +221,6 @@ discardBadToolCalls[ textData_List ] :=
 discardBadToolCalls // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
-(* ::Subsubsection::Closed:: *)
-(*thoughtLineBreaks*)
-
-(* What follows a thought starts on a new line. The text after it usually starts with its own line break (e.g. reasoning
-   summaries end with "\n</think>\n", see Reasoning.wl), and bullets, headings and tables take that line break and come
-   with one (see makeResultCell0), so one is only added for anything else (GH#2045). This is done before tool calls are
-   discarded, so a thought in discarded material keeps its line break too.
-
-   While a response streams, a static part is only split at the end of a line (see Formatting/StreamSplit.wl), so a part
-   that ends with a thought is followed by one that starts with that line break, as in the whole response. A tool call in
-   the simple syntax takes the line break, and gets one from spaceWorkBlocks when it's written into the thought's group.
-   Known exception: a /retry right after a thought (with no tool call to discard) also takes it, so an output written in
-   place is rewritten at the end. *)
-thoughtLineBreaks // beginDefinition;
-
-thoughtLineBreaks[ tokens_List ] /; FreeQ[ tokens, _thoughtsOpener, { 1 } ] := tokens;
-
-thoughtLineBreaks[ tokens_List ] := Flatten[
-    MapThread[
-        If[ MatchQ[ #1, _thoughtsOpener ] && ! MatchQ[ #2, $$newLineToken ], { #1, "\n" }, { #1 } ] &,
-        { tokens, Rest @ Append[ tokens, None ] }
-    ],
-    1
-];
-
-thoughtLineBreaks // endDefinition;
-
-(* Nothing (the end of the text), or a token that starts on a new line: *)
-$$newLineToken = None | _String? (StringStartsQ[ "\n" ]) | _bulletCell | _sectionCell | _tableCell;
-
-(* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
 (*makeResultCell*)
 makeResultCell // beginDefinition;
@@ -328,8 +297,10 @@ makeResultCell0[ thoughtsOpener[ thoughts_String, meta_Association ] ] :=
                       "ThoughtsOpener"
                   ]
               ];
-        (* The line break after the thought is in the text that follows it (see thoughtLineBreaks): *)
-        Cell[ BoxData @ box, "ThoughtsOpener", Background -> None ]
+        {
+            Cell[ BoxData @ box, "ThoughtsOpener", Background -> None ],
+            "\n"
+        }
     ];
 
 makeResultCell0[ speechCell[ speech_String ] ] :=

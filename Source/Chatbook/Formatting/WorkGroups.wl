@@ -200,12 +200,13 @@ workGroupSeconds // endDefinition;
 
 (* Consecutive blocks in formatted items are one line break apart, however much whitespace (or none) the response has
    between them, which would otherwise show blank lines (GH#2045): e.g. the service's tool calls are separated by three
-   line breaks ("ENDRESULT(id)\n\n" from appendToolResult in SendChat.wl, then "\nTOOLCALL: "), and discarded material
-   comes with one of its own (see makeDiscardedMaterialCell0). This is done for the whole response, with and without
-   groups (see reformatTextData0 and formatWorkGroup), and for the blocks that are written into a group while the
-   response streams in place, however its whitespace was split into parts (see insertWorkItems in SendChat.wl). In
-   practice, this only changes the output's string (see makeMessageContent) between consecutive tool calls, whose
-   whitespace requests normalize (see normalizeToolCallWhitespace and rewriteServiceToolCalls in SendChat.wl): *)
+   line breaks ("ENDRESULT(id)\n\n" from appendToolResult in SendChat.wl, then "\nTOOLCALL: "), and a thought comes
+   with one of its own (see makeResultCell0), before the text after "</think>", which usually starts with another one.
+   This is done for the whole response, with and without groups (see reformatTextData0 and formatWorkGroup), and for
+   the blocks that are written into a group while the response streams in place, however its whitespace was split into
+   parts (see insertWorkItems in SendChat.wl). In practice, this only changes the output's string (see
+   makeMessageContent) between consecutive tool calls, whose whitespace requests normalize (see
+   normalizeToolCallWhitespace and rewriteServiceToolCalls in SendChat.wl): *)
 spaceWorkBlocks // beginDefinition;
 
 (* Most of the text that's formatted (e.g. the streaming display, for each chunk) has fewer than two blocks: *)

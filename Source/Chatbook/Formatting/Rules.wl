@@ -190,8 +190,7 @@ $$escapedDisplayMathInline = RegularExpression[ "(?s)(?<=\\s)" <> esc[ "[" ] <> 
    table                       the blank lines before it
    block quote, thematic break none
    Then formatTextString turns a "\n\n" at either end of a text part into "\n", and joinAdjacentStrings adds " \n"
-   before a cell and trims both ends. A thought gets a "\n" after it only if what follows doesn't start on a new line
-   (see thoughtLineBreaks), and the whitespace between consecutive blocks becomes one "\n" (see spaceWorkBlocks). *)
+   before a cell and trims both ends. The whitespace between consecutive blocks becomes one "\n" (see spaceWorkBlocks). *)
 $textDataFormatRules = {
     Shortest[ $$thinkTagWithAttributes ~~ thoughts___ ~~ "</think>" ] :> thoughtsOpener[ thoughts, attributes ],
     Shortest[ "<think>"~~thoughts___~~"</think>" ] :> thoughtsOpener @ thoughts,

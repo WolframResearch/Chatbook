@@ -123,10 +123,11 @@ VerificationTest[
     TestID   -> "Grouping-One-Run"
 ]
 
-(* The blocks of a group are one line break apart, however much whitespace the response has between them, and the answer
-   after the group starts on the next line, whether the group ends with a thought or a tool call, and also when the
-   answer starts with a list (GH#2045). The corpus has the first two responses, so they're the same without groups (see
-   Grouping-Keeps-Items): *)
+(* The blocks of a group are one line break apart, however much whitespace the response has between them (GH#2045). A
+   thought still comes with a line break of its own, so the text after a group that ends with a thought starts after a
+   blank line, also when it's a list. Without that blank line, the 16.0 front end crashed in testing while a list after
+   such a group streamed in place before a later group (GH#2077). The corpus has the first two responses, so they're the
+   same without groups (see Grouping-Keeps-Items): *)
 VerificationTest[
     wgShape @ wgGrouped @ # & /@ {
         "Intro." <> wgServiceToolCall[ "wg0106" ] <> wgSummary[ "rs0101", "Check." ] <> wgServiceToolCall[ "wg0107" ] <>
@@ -142,10 +143,10 @@ VerificationTest[
                 None,
                 { "InlineToolCall", "\n", "ThoughtsOpener", "\n", "InlineToolCall", "\n", "InlineToolCall", "\n", "ThoughtsOpener" }
             },
-            "\nThe answer."
+            "\n\nThe answer."
         },
         { { "Group", None, { "ThoughtsOpener", "\n", "InlineToolCall", "\n", "InlineToolCall" } }, "\nThe answer." },
-        { { "Group", None, { "ThoughtsOpener" } }, "\n", "InlineItem" }
+        { { "Group", None, { "ThoughtsOpener" } }, "\n\n", "InlineItem" }
     },
     SameTest -> MatchQ,
     TestID   -> "Grouping-Block-Spacing-GH#2045"
@@ -154,7 +155,7 @@ VerificationTest[
 (* Visible text between blocks ends a run, so there are two groups: *)
 VerificationTest[
     wgShape @ wgGrouped[ "<think>a</think>\n\nAn update.\n\n" <> wgToolCall[ "wg0103" ] <> "\n\nDone." ],
-    { { "Group", None, { "ThoughtsOpener" } }, "\nAn update. \n", { "Group", None, { "InlineToolCall" } }, "\nDone." },
+    { { "Group", None, { "ThoughtsOpener" } }, "\n\nAn update. \n", { "Group", None, { "InlineToolCall" } }, "\nDone." },
     SameTest -> MatchQ,
     TestID   -> "Grouping-Text-Ends-Run"
 ]
