@@ -469,13 +469,42 @@ $basePromptComponents[ "ToolCallPreamble" ] = "\
 * **Before** you call a tool, briefly explain why you are calling it.
 * If a tool call fails to give you the information you need, explain why before calling it again.";
 
-(* See Tools/ToolCallLabels.wl: *)
-$basePromptComponents[ "ToolCallLabels" ] = "\
+(* See Tools/ToolCallLabels.wl. The examples are for the selected tools, so that the model isn't shown a label for a
+   tool it doesn't have (e.g. web search in the Notebook Assistant): *)
+$basePromptComponents[ "ToolCallLabels" ] := StringJoin[ "\
 * Some tools take a label for each call (a `label` parameter or a `label: ` line): a short title that tells the user \
 what the call does. It is shown in the chat while the call runs and after it finishes. Write an imperative phrase of at \
-most 8 words, such as \"Plot the time series data\" or \"Search the web for recent eclipse dates\". Write it in the \
-user's language as plain text (no Markdown, backticks, emoji or final period) and don't mention the tool's name. Don't \
-give a label to a tool that doesn't take one.";
+most 8 words",
+    toolCallLabelExamples[ ],
+    ". Write it in the user's language as plain text (no Markdown, backticks, emoji or final period) and don't mention \
+the tool's name. Don't give a label to a tool that doesn't take one."
+];
+
+(* Example labels for the built-in tools whose labels the model writes (see labelledToolQ), in order of preference: *)
+$toolCallLabelExamples = <|
+    "WolframLanguageEvaluator" -> "Plot the time series data",
+    "WebSearcher"              -> "Search the web for recent eclipse dates",
+    "WolframAlpha"             -> "Look up the population of France",
+    "DocumentationSearcher"    -> "Find functions for image segmentation",
+    "WebFetcher"               -> "Read the release notes page",
+    "WebImageSearcher"         -> "Find photos of snow leopards",
+    "SearchNotebook"           -> "Find the cell that defines the model",
+    "EditInCell"               -> "Fix the plot range",
+    "WriteCells"               -> "Add a section on data cleaning"
+|>;
+
+(* At most two, in the order above, so that the system prompt is the same for every request with the same tools. There
+   are none if the only labelled tools are user tools. $fullBasePrompt is built when this file is loaded, before
+   toolSelectedQ is defined, hence TrueQ: *)
+toolCallLabelExamples // beginDefinition;
+
+toolCallLabelExamples[ ] :=
+    toolCallLabelExamples @ Take[ Values @ KeySelect[ $toolCallLabelExamples, TrueQ @* toolSelectedQ ], UpTo[ 2 ] ];
+
+toolCallLabelExamples[ { } ] := "";
+toolCallLabelExamples[ examples: { __String } ] := ", such as " <> StringRiffle[ "\"" <> # <> "\"" & /@ examples, " or " ];
+
+toolCallLabelExamples // endDefinition;
 
 $basePromptComponents[ "ServiceToolCallRetry" ] = "\
 * If retrying a tool call because the previous one failed, write /retry in your response before calling it again. \
