@@ -4284,6 +4284,12 @@ toolEvaluation[ settings_, container_Symbol, cell_, as_Association ] := Enclose[
 
         writeFinishedToolCall[ container, settings ];
 
+        (* The notebook edits of the call are shown to the user now, so that they can review them while the chat goes on
+           (see "Showing the Edits" in Tools/NotebookTools.wl). This is after the next request is sent, so that it takes
+           place while the model answers. If the chat ends before (stopped, or no request), the end of the turn shows
+           them. *)
+        showToolCallEdits[ ];
+
         throwIfChatStopped @ task;
 
         addHandlerArguments[ "Task" -> task ];

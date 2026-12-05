@@ -102,10 +102,19 @@ VerificationTest[
     nbtFE[ "NotebookLocks", _ ] := $nbtNotebookLocks;
     nbtFE[ "Write", nb_, writes_List ] := If[ TrueQ @ $nbtWriteFails, $Failed, AppendTo[ $nbtWrites, writes ]; Scan[ nbtWrite[ nb, # ] &, writes ] ];
     nbtFE[ "Close", nb_ ] := (AppendTo[ $nbtClosed, nb ]; KeyDropFrom[ $nbtNotebooks, nb ];);
-    nbtFE[ "DiffCells", nb_ ] := Lookup[ $nbtDiffCells, nb, { } ];
-    (* the comparison against a snapshot gives $nbtDiffResult, and the one against a Notebook expression marks 1 cell *)
+    (* the comparison of a file against a snapshot gives $nbtDiffResult, and the one against a Notebook expression marks
+       1 cell. Showing the edits of an open notebook in place gives the failure $nbtDiffResult, or what was shown so far
+       with the source's cells as the order (the source does not get the edits). *)
     nbtFE[ "ShowDiff", source_, snapshot_NotebookObject, edited_ ] := (AppendTo[ $nbtShown, { source, snapshot, edited } ]; $nbtDiffResult);
     nbtFE[ "ShowDiff", source_, notebook_Notebook ] := (AppendTo[ $nbtShown, { source, notebook } ]; 1);
+    nbtFE[ "ShowDiff", source_NotebookObject, snapshot_NotebookObject, edited_, start_List, shown_Association ] := (
+        AppendTo[ $nbtShown, { source, snapshot, edited } ];
+        If[ FailureQ @ $nbtDiffResult,
+            $nbtDiffResult,
+            <| shown, "Order" -> nbtList[ source ][[ All, 1 ]], "Cells" -> Lookup[ shown, "Cells", <| |> ] |>
+        ]
+    );
+    nbtFE[ "FinishDiff", nb_, options_ ] := AppendTo[ $nbtFinished, { nb, options } ];
 
     nbtWrite[ nb_, { "Replace", uuid_, cell_ } ] :=
         $nbtNotebooks[ nb ] = Replace[ $nbtNotebooks @ nb, { uuid, _ } :> { uuid, DeleteCases[ cell, ExpressionUUID -> uuid ] }, { 1 } ];
@@ -131,6 +140,7 @@ VerificationTest[
             Wolfram`Chatbook`Tools`NotebookTools`Private`$snapshots       = <| |>,
             Wolfram`Chatbook`Tools`NotebookTools`Private`$snapshotCount   = 0,
             Wolfram`Chatbook`Tools`NotebookTools`Private`$cellTables      = <| |>,
+            Wolfram`Chatbook`Tools`NotebookTools`Private`$shownDiffs      = <| |>,
             (* what reading a graphic stores, and the keys that reading made *)
             Wolfram`Chatbook`Common`$attachments                          = <| |>,
             Wolfram`Chatbook`Common`$notebookAttachments                  = <| |>,
@@ -143,8 +153,8 @@ VerificationTest[
             $nbtWrites     = { },
             $nbtClosed     = { },
             $nbtShown      = { },
+            $nbtFinished   = { },
             $nbtDiffResult = 1,
-            $nbtDiffCells  = <| |>,
             $nbtExcluded   = False,
             $nbtWriteFails = False,
             (* { Editable, Deletable } of every notebook *)
@@ -199,6 +209,7 @@ VerificationTest[
             Wolfram`Chatbook`Tools`NotebookTools`Private`$snapshots     = <| |>,
             Wolfram`Chatbook`Tools`NotebookTools`Private`$snapshotCount = 0,
             Wolfram`Chatbook`Tools`NotebookTools`Private`$cellTables    = <| |>,
+            Wolfram`Chatbook`Tools`NotebookTools`Private`$shownDiffs    = <| |>,
             Wolfram`Chatbook`$ChatHandlerData                           = <| |>
         },
         Internal`InheritedBlock[ { Wolfram`Chatbook`Tools`NotebookTools`Private`notebookFrontEnd },
@@ -222,6 +233,9 @@ VerificationTest[
        global option once notebooks that were given one have been closed. *)
     nbtShowsDiffQ[ source_NotebookObject ] :=
         Wolfram`Chatbook`Common`sufficientVersionQ[ 16.0 ] && MatchQ[ Cells @ source, { CellObject[ _String, ___ ].. } ];
+
+    (* Results of the tools for a real notebook, with its id written as ID: the id is the handle of its snapshots *)
+    nbtWithoutID[ id_String, results_ ] := results /. s_String :> StringReplace[ s, id -> "ID" ];
 
     (* What WriteCells gives if it changes nothing *)
     $nbtNothing  = "Nothing was changed: the cells read as before. Attributes that a tag leaves out keep their values: to remove one, give it empty, e.g. <cell id='c3' CellTags=''/>.";
@@ -330,7 +344,7 @@ VerificationTest[
                         ],
                         Names[ "Wolfram`Chatbook`Tools`NotebookTools`Private`" <> # ] === { } &
                     ],
-                    { "notebookToolCallLabels", "notebookToolsSupportedQ", "showChatEdits", "withNotebookCellSyntax" }
+                    { "notebookToolCallLabels", "notebookToolsSupportedQ", "showChatEdits", "showToolCallEdits", "withNotebookCellSyntax" }
                 ]
             },
             NotebookClose @ nb
@@ -469,19 +483,19 @@ VerificationTest[
     },
     {
         "<cell id='c5' style='Section'>\nEquations of motion\n</cell>",
-        "Opened s1 (\"Hamiltonian Mechanics\"), a snapshot of the notebook.\n\nEdited c5 of s1. It now reads:\n<cell id='c5' style='Section'>\nEquations of rest\n</cell>",
+        "Edited c5 of abcdef11. It now reads:\n<cell id='c5' style='Section'>\nEquations of rest\n</cell>",
         1,
         Cell[ "Lagrangian Mechanics", "Title" ],
         "<cell id='c5' style='Section'>\nEquations of rest\n</cell>",
         "<cell id='c5' style='Section'>\nEquations of rest\n</cell>",
-        { <| "notebook" -> "s1", "title" -> "Hamiltonian Mechanics", "source" -> "abcdef11", "edited" -> True |> },
+        { <| "notebook" -> "abcdef11", "title" -> "Hamiltonian Mechanics", "source" -> "abcdef11", "edited" -> True |> },
         Cell[ "Equations of motion", "Section" ]
     },
     SameTest -> MatchQ,
     TestID   -> "NotebookTools-SnapshotAtFirstEdit"
 ]
 
-(* An edit that fails, and one that changes nothing, leave no snapshot, and the next one is s1 again *)
+(* An edit that fails, and one that changes nothing, leave no snapshot *)
 VerificationTest[
     nbtWithFE @ {
         nbtEditCell[ "c2", "Pendulum" -> "x" ],
@@ -495,7 +509,7 @@ VerificationTest[
         $nbtNothing,
         { 2, { NotebookObject[ "snapshot-1" ], NotebookObject[ "snapshot-2" ] }, <| |> },
         { { }, { } },
-        "Wrote to s1: new c7 (Text) at the end."
+        "Wrote to abcdef11: new c7 (Text) at the end."
     },
     SameTest -> MatchQ,
     TestID   -> "NotebookTools-NoSnapshotWithoutEdits"
@@ -514,7 +528,7 @@ VerificationTest[
         Block[ { $nbtListed = Append[ $nbtListed, <| First @ $nbtListed, "ID" -> "abcdef22" |> ] }, nbt[ "GetOutline", <| "notebook" -> "Hamiltonian Mechanics" |> ] ],
         $nbtCount,
         nbtWriteCells @ $nbtNew; nbtWriteCells[ $nbtNew, "notebook" -> "12345678" ]; nbt[ "GetOutline" ],
-        StringStartsQ[ nbt[ "GetOutline", <| "notebook" -> "12345678" |> ], "s2 (\"Other\"), 2 cells" ],
+        StringStartsQ[ nbt[ "GetOutline", <| "notebook" -> "12345678" |> ], "12345678 (\"Other\"), 2 cells" ],
         nbt[ "GetOutline", <| "notebook" -> "s7" |> ],
         nbt[ "CloseNotebook", <| "notebook" -> "s7" |> ],
         $nbtCount
@@ -526,10 +540,10 @@ VerificationTest[
         "\"nothing\" is not an open snapshot, and no open notebook or .nb file matches it.",
         "\"Hamiltonian Mechanics\" matches more than one notebook: abcdef11 (\"Hamiltonian Mechanics\"), abcdef22 (\"Hamiltonian Mechanics\"). Give its id, its title or its file.",
         0,
-        "Several snapshots are open: s1 (\"Hamiltonian Mechanics\"), s2 (\"Other\"). Give one of them as notebook.",
+        "Several snapshots are open: abcdef11 (\"Hamiltonian Mechanics\"), 12345678 (\"Other\"). Give one of them as notebook.",
         True,
-        "\"s7\" is not an open snapshot (open: s1 (\"Hamiltonian Mechanics\"), s2 (\"Other\")), and no open notebook or .nb file matches it.",
-        "\"s7\" is not an open snapshot (open: s1 (\"Hamiltonian Mechanics\"), s2 (\"Other\")).",
+        "\"s7\" is not an open snapshot (open: abcdef11 (\"Hamiltonian Mechanics\"), 12345678 (\"Other\")), and no open notebook or .nb file matches it.",
+        "\"s7\" is not an open snapshot (open: abcdef11 (\"Hamiltonian Mechanics\"), 12345678 (\"Other\")).",
         2
     },
     SameTest -> MatchQ,
@@ -558,8 +572,8 @@ VerificationTest[
                 label[ "OpenNotebook", <| "notebook" -> "" |> ],
                 label[ "GetOutline", <| "notebook" -> "nothing" |> ],
                 label[ "GetOutline", <| |>, "Result" -> "abcdef11 (\"Hamiltonian Mechanics\"), 6 cells" ],
-                nbtWriteCells[ $nbtNew, "notebook" -> "12345678" ]; label[ "CloseNotebook", <| "notebook" -> "s1" |> ],
-                nbt[ "CloseNotebook", <| "notebook" -> "s1" |> ]; label[ "CloseNotebook", <| "notebook" -> "s1" |> ]
+                nbtWriteCells[ $nbtNew, "notebook" -> "12345678" ]; label[ "CloseNotebook", <| "notebook" -> "12345678" |> ],
+                nbt[ "CloseNotebook", <| "notebook" -> "12345678" |> ]; label[ "CloseNotebook", <| "notebook" -> "12345678" |> ]
             }
         ]
     ],
@@ -584,7 +598,7 @@ VerificationTest[
         Block[ { Wolfram`Chatbook`Tools`Private`$runToolCallLabels = <| |> },
             Module[ { request, labels, response },
                 nbtWriteCells[ $nbtNew, "notebook" -> "12345678" ];
-                request  = LLMToolRequest[ "close_notebook", <| "notebook" -> "s1" |>, "call" ];
+                request  = LLMToolRequest[ "close_notebook", <| "notebook" -> "12345678" |>, "call" ];
                 labels   = Wolfram`Chatbook`Common`runToolCallLabels @ request;
                 response = GenerateLLMToolResponse[ LLMConfiguration @ <| "Tools" -> { $nbtTools[ "CloseNotebook" ] } |>, request ];
                 Wolfram`Chatbook`Common`keepToolCallLabels[ "run0001", labels ];
@@ -599,7 +613,7 @@ VerificationTest[
     ],
     {
         { "Closing Other", "Closed Other" },
-        "Closed s1; its edits were discarded.",
+        "Closed 12345678; its edits were discarded.",
         { "Closing Other", "Closed Other" },
         { _, Dynamic[ _[ "ChatbookStrings", "FormattingToolLabelDoneCloseNotebook" ] ] }
     },
@@ -656,7 +670,7 @@ VerificationTest[
             }
         ]
     ],
-    { { "s1" }, "Wrote to s1: new c8 (Text) at the end.", { }, 1 },
+    { { "abcdef11" }, "Wrote to abcdef11: new c8 (Text) at the end.", { }, 1 },
     SameTest -> MatchQ,
     TestID   -> "NotebookTools-SaveAs-GH#2021"
 ]
@@ -736,7 +750,7 @@ VerificationTest[
         nbt[ "OpenNotebook", <| "notebook" -> "abc" |> ],
         $nbtCount,
         nbtWriteCells[ $nbtNew, "notebook" -> "12345678" ]; nbt[ "OpenNotebook", <| "notebook" -> "12345678" |> ],
-        StringStartsQ[ nbt[ "OpenNotebook", <| "notebook" -> "\"s1\"" |> ], "s1 (\"Other\"): a snapshot of the notebook 12345678 with your edits, 2 cells." ]
+        StringStartsQ[ nbt[ "OpenNotebook", <| "notebook" -> "\"12345678\"" |> ], "12345678 (\"Other\"): a snapshot of the notebook 12345678 with your edits, 2 cells." ]
     },
     {
         "12345678 (\"Other\"): an open notebook, 1 cells.\n\n<cell id='c1' style='Text'>\nAnother notebook\n</cell>",
@@ -748,7 +762,7 @@ VerificationTest[
         True,
         "\"abc\" is not an open snapshot, and no open notebook or .nb file matches it.",
         0,
-        "s1 (\"Other\"): a snapshot of the notebook 12345678 with your edits, 2 cells.\n\n<cell id='c1' style='Text'>\nAnother notebook\n</cell>\n\n<cell id='c2' style='Text'>\nNew text\n</cell>",
+        "12345678 (\"Other\"): a snapshot of the notebook 12345678 with your edits, 2 cells.\n\n<cell id='c1' style='Text'>\nAnother notebook\n</cell>\n\n<cell id='c2' style='Text'>\nNew text\n</cell>",
         True
     },
     SameTest -> MatchQ,
@@ -847,21 +861,21 @@ VerificationTest[
     nbtWithFE @ Block[ { Wolfram`Chatbook`Tools`NotebookTools`Private`$maxSnapshots = 3 },
         {
             nbtChat[ "chat-1", nbtWriteCells @ $nbtNew; nbt[ "OpenNotebook" ]; nbt[ "OpenNotebook" ]; nbt[ "OpenNotebook" ] ],
-            nbtChat[ "chat-1", nbt[ "CloseNotebook", <| "notebook" -> "s3" |> ] ],
+            nbtChat[ "chat-1", nbt[ "CloseNotebook", <| "notebook" -> "s2" |> ] ],
             nbtChat[ "chat-2", nbt[ "CloseNotebook" ] ],
             nbtChat[ "chat-2", StringStartsQ[ nbt[ "GetOutline" ], "abcdef11 (\"Hamiltonian Mechanics\"), 6 cells" ] ],
-            (* two snapshots are open, so there is room: s1 is closed because it is of the same notebook *)
-            nbtChat[ "chat-2", StringStartsQ[ nbt[ "WriteCells", <| "cells" -> $nbtNew |> ], "Opened s4 " ] ],
+            (* two snapshots are open, so there is room: chat-1's is closed because it is of the same notebook *)
+            nbtChat[ "chat-2", StringStartsQ[ nbt[ "WriteCells", <| "cells" -> $nbtNew |> ], "Wrote to abcdef11: " ] ],
             $nbtClosed,
-            (* the second one is the fourth snapshot: s2 of chat-1 makes room *)
-            nbtChat[ "chat-2", nbt[ "OpenNotebook" ]; StringStartsQ[ nbt[ "OpenNotebook" ], "s6 " ] ],
+            (* the second one is the fourth snapshot: s1 of chat-1 makes room *)
+            nbtChat[ "chat-2", nbt[ "OpenNotebook" ]; StringStartsQ[ nbt[ "OpenNotebook" ], "s4 " ] ],
             $nbtClosed,
             nbtChat[ "chat-1", nbt[ "CloseNotebook" ] ]
         }
     ],
     {
-        "3 snapshots are open already, the most there can be: s1 (\"Hamiltonian Mechanics\"), s2 (\"Untitled\"), s3 (\"Untitled\"). Close one with CloseNotebook before opening another.",
-        "Closed s3; its edits were discarded.",
+        "3 snapshots are open already, the most there can be: abcdef11 (\"Hamiltonian Mechanics\"), s1 (\"Untitled\"), s2 (\"Untitled\"). Close one with CloseNotebook before opening another.",
+        "Closed s2; its edits were discarded.",
         "No snapshot is open.",
         True,
         True,
@@ -887,7 +901,7 @@ VerificationTest[
         ]
     },
     {
-        "Closed s1; its edits were discarded.",
+        "Closed abcdef11; its edits were discarded.",
         { NotebookObject[ "snapshot-1" ] },
         { },
         True,
@@ -1053,7 +1067,7 @@ VerificationTest[
         True,
         "c3 of abcdef11 (\"Hamiltonian Mechanics\") is a cell that the user excluded from AI chats, so it is not read or changed. Nothing was written.",
         { { }, <| |> },
-        "Wrote to s1: new c5 (Text) after c2.",
+        "Wrote to abcdef11: new c5 (Text) after c2.",
         { "A title", "A private note", "New text", "Another private note", "Some text" }
     },
     SameTest -> MatchQ,
@@ -1178,7 +1192,7 @@ VerificationTest[
     {
         "<cell id='c5' style='Text'>\nSome text\n</cell>",
         "<cell id='c7' style='Text'>\nSome text\n</cell>",
-        "Wrote to s1: new c8 (Text) at the end.",
+        "Wrote to abcdef11: new c8 (Text) at the end.",
         "<cell id='c9' style='Text'>\nSome text\n</cell>",
         { "c1", "c2", "c3", "c4", "c5", "c6", "c8" }
     },
@@ -1237,7 +1251,7 @@ VerificationTest[
         $nbtWrites
     },
     {
-        "Edited c2 of s1. It now reads:\n<cell id='c2' style='Text' CellTags='intro'>\nThe **simple** *ideal* pendulum, see [the docs](https://www.wolfram.com).\n</cell>",
+        "Edited c2 of abcdef11. It now reads:\n<cell id='c2' style='Text' CellTags='intro'>\nThe **simple** *ideal* pendulum, see [the docs](https://www.wolfram.com).\n</cell>",
         Cell[ TextData @ { "The ", $nbtBold, " ", StyleBox[ "ideal", FontSlant -> Italic ], " pendulum, see ", $nbtLink, "." }, "Text", CellTags -> "intro" ],
         { { { "Replace", "u2", Cell[ _TextData, "Text", CellTags -> "intro", ExpressionUUID -> "u2" ] } } }
     },
@@ -1296,12 +1310,12 @@ VerificationTest[
     nbtWithFE @ {
         nbtEditCell[ "c1", "Another" -> "One more" ],
         nbtEditCell[ "c1", "Another" -> "One more", "notebook" -> "12345678" ],
-        nbtEditCell[ "c1", "Another" -> "x", "notebook" -> "s1" ]
+        nbtEditCell[ "c1", "Another" -> "x", "notebook" -> "12345678" ]
     },
     {
         "The oldText \"Another\" does not occur in the content of c1 of abcdef11 (\"Hamiltonian Mechanics\"). Copy it exactly from ReadCells. Nothing was written.",
-        "Edited c1 of s1. It now reads:\n<cell id='c1' style='Text'>\nOne more notebook\n</cell>",
-        "The oldText \"Another\" does not occur in the content of c1 of s1 (\"Other\"). Copy it exactly from ReadCells. Nothing was written."
+        "Edited c1 of 12345678. It now reads:\n<cell id='c1' style='Text'>\nOne more notebook\n</cell>",
+        "The oldText \"Another\" does not occur in the content of c1 of 12345678 (\"Other\"). Copy it exactly from ReadCells. Nothing was written."
     },
     SameTest -> MatchQ,
     TestID   -> "NotebookTools-EditInCell-ErrorNamesNotebook-GH#1964"
@@ -1333,7 +1347,7 @@ VerificationTest[
                 nbtEditCell[ "c9", "a" -> "b", "notebook" -> "12345678" ],
                 StringStartsQ[
                     nbt[ "GetOutline", <| "notebook" -> named @ fileError |> ],
-                    "Opened s2 (\"" <> FileNameTake @ file <> "\"), a snapshot of the notebook.\n\ns2 (\"" <> FileNameTake @ file <> "\"), 6 cells"
+                    "Opened s1 (\"" <> FileNameTake @ file <> "\"), a snapshot of the notebook.\n\ns1 (\"" <> FileNameTake @ file <> "\"), 6 cells"
                 ]
             },
             DeleteDirectory[ dir, DeleteContents -> True ]
@@ -1346,7 +1360,7 @@ VerificationTest[
         True,
         { },
         True,
-        nbtNoCell[ "s1 (\"Other\")", "s1" ],
+        nbtNoCell[ "12345678 (\"Other\")", "12345678" ],
         True
     },
     SameTest -> MatchQ,
@@ -1384,7 +1398,7 @@ VerificationTest[
         }
     ],
     {
-        "Edited c5 of s1. It now reads:\n<cell id='c5' style='Section'>\nLaws of motion\n</cell>",
+        "Edited c5 of abcdef11. It now reads:\n<cell id='c5' style='Section'>\nLaws of motion\n</cell>",
         Cell[ BoxData @ RowBox @ { RowBox @ { "s", "=", "\"<selection>\"" }, ";" }, "Input" ],
         BoxData @ RowBox @ { "H", "=", RowBox @ { FractionBox[ SuperscriptBox[ "p", "2" ], RowBox @ { "2", " ", "m" } ], "-", "\"</selection>\"" } }
     },
@@ -1426,10 +1440,10 @@ Right after the moved cell.
 </cell>
 " ],
         nbtCells[ ],
-        Wolfram`Chatbook`Tools`NotebookTools`Private`$snapshots[ "s1", "Edits" ]
+        Wolfram`Chatbook`Tools`NotebookTools`Private`$snapshots[ "abcdef11", "Edits" ]
     },
     {
-        "Wrote to s1: changed c5, c1, c2; new c9 (Text), c10 (Input), c8 (Item) after c6; new c7 (Text) at the end; moved c6; deleted c4.",
+        "Wrote to abcdef11: changed c5, c1, c2; new c9 (Text), c10 (Input), c8 (Item) after c6; new c7 (Text) at the end; moved c6; deleted c4.",
         {
             Cell[ "Hamiltonian Mechanics", "Chapter", CellTags -> "top" ],
             Cell[ BoxData @ RowBox @ { "f", "[", "x", "]" }, "Input" ],
@@ -1471,8 +1485,8 @@ VerificationTest[
     },
     {
         {
-            "Wrote to s1: new c7 (Section), c8 (Text), c9 (Text) after c1; new c10 (Item) after c6; moved c6.",
-            "Wrote to s1: new c11 (Text), c12 (Text) after c4.",
+            "Wrote to abcdef11: new c7 (Section), c8 (Text), c9 (Text) after c1; new c10 (Item) after c6; moved c6.",
+            "Wrote to abcdef11: new c11 (Text), c12 (Text) after c4.",
             {
                 "Hamiltonian Mechanics", "A", "B", "B2", BoxData @ RowBox @ { "f", "[", "x", "]" }, "C", _TextData, BoxData @ $nbtCode,
                 BoxData[ "42" ], "After the output", "Also after it", "Equations of motion"
@@ -1507,15 +1521,15 @@ VerificationTest[
         }
     ],
     {
-        "Wrote to s1: changed c5; deleted c1.",
+        "Wrote to abcdef11: changed c5; deleted c1.",
         { { { "Delete", { "u1" } }, { "Replace", "u5", Cell[ "ONE", "Section", ExpressionUUID -> "u5" ] } } },
-        "Wrote to s1: changed c6; moved c6.",
+        "Wrote to abcdef11: changed c6; moved c6.",
         { BoxData @ RowBox @ { "g", "[", "x", "]" }, _TextData, BoxData @ $nbtCode, BoxData[ "42" ], "ONE" },
         $nbtNothing,
         2,
-        "c1 is not in s1 any more: an earlier call of this chat deleted it, with its content. If the cell is still needed, write it as a new cell (<cell style='...'>...</cell>, with after= or before= for its place). To move a cell, do not delete it: <cell id='c7' before='c2'/> moves it as it is.",
-        "c1 is not in s1 any more: an earlier call of this chat deleted it, with its content. If the cell is still needed, write it as a new cell (<cell style='...'>...</cell>, with after= or before= for its place). To move a cell, do not delete it: <cell id='c7' before='c2'/> moves it as it is.",
-        nbtNoCell[ "s1 (\"Hamiltonian Mechanics\")", "s1" ],
+        "c1 is not in abcdef11 any more: an earlier call of this chat deleted it, with its content. If the cell is still needed, write it as a new cell (<cell style='...'>...</cell>, with after= or before= for its place). To move a cell, do not delete it: <cell id='c7' before='c2'/> moves it as it is.",
+        "c1 is not in abcdef11 any more: an earlier call of this chat deleted it, with its content. If the cell is still needed, write it as a new cell (<cell style='...'>...</cell>, with after= or before= for its place). To move a cell, do not delete it: <cell id='c7' before='c2'/> moves it as it is.",
+        nbtNoCell[ "abcdef11 (\"Hamiltonian Mechanics\")", "abcdef11" ],
         True
     },
     SameTest -> MatchQ,
@@ -1608,8 +1622,8 @@ after= or before= to move it. Nothing was written.",
         ],
         { },
         <| |>,
-        "Wrote to s1: changed c2.",
-        "Wrote to s1: changed c2; moved c2.",
+        "Wrote to abcdef11: changed c2.",
+        "Wrote to abcdef11: changed c2; moved c2.",
         Cell[ TextData @ { "Newer intro." }, "Text", CellTags -> "x" ]
     },
     SameTest -> MatchQ,
@@ -1634,7 +1648,7 @@ VerificationTest[
         True,
         True,
         { },
-        "Wrote to s1: changed c4; moved c4.",
+        "Wrote to abcdef11: changed c4; moved c4.",
         Cell[ BoxData @ "42", "Output", CellLabel -> "Out[1]=", CellTags -> "result" ]
     },
     SameTest -> MatchQ,
@@ -1696,11 +1710,11 @@ VerificationTest[
     {
         "c5 has not been shown whole in this chat (only cut, or as a line of an outline or a search), so its content is not replaced: read it with ReadCells first (full: true shows a long cell whole), or change a part of it with EditInCell. Nothing was written.",
         { True, True },
-        "Wrote to s1: changed c2.",
-        "Wrote to s1: changed c1; new c7 (Text) after c6; moved c6; deleted c4.",
-        "Wrote to s1: changed c5.",
-        "Wrote to s1: changed c7.",
-        { "Wrote to s1: changed c3.", True }
+        "Wrote to abcdef11: changed c2.",
+        "Wrote to abcdef11: changed c1; new c7 (Text) after c6; moved c6; deleted c4.",
+        "Wrote to abcdef11: changed c5.",
+        "Wrote to abcdef11: changed c7.",
+        { "Wrote to abcdef11: changed c3.", True }
     },
     SameTest -> MatchQ,
     TestID   -> "NotebookTools-WriteCells-SeenCells"
@@ -1733,8 +1747,8 @@ VerificationTest[
         "Locked in abcdef11 (\"Hamiltonian Mechanics\"): c3, c2. A cell that the user or the author of the notebook made not editable or not deletable is not changed, moved or deleted. Nothing was written.",
         True,
         { { }, <| |> },
-        "Wrote to s1: new c6 (Text) after c2; deleted c4.",
-        "Locked in s1 (\"Hamiltonian Mechanics\"): c2. A cell that the user or the author of the notebook made not editable or not deletable is not changed, moved or deleted. Nothing was written."
+        "Wrote to abcdef11: new c6 (Text) after c2; deleted c4.",
+        "Locked in abcdef11 (\"Hamiltonian Mechanics\"): c2. A cell that the user or the author of the notebook made not editable or not deletable is not changed, moved or deleted. Nothing was written."
     },
     SameTest -> MatchQ,
     TestID   -> "NotebookTools-WriteCells-LockedCells"
@@ -1791,7 +1805,7 @@ VerificationTest[
         }
     ],
     {
-        "Wrote to s1: changed c1, c3; new c7 (Text) after c1.\n\nEvaluated c3. Its output:\n<cell id='c8' style='Message, MSG' CellLabel='During evaluation of In[1]:='>\nf::argx: \"bad\"\n</cell>\n\n<cell id='c9' style='Output, EvaluationUnmatched'>\n1 + f[x]\n</cell>\n\n<cell id='c10' style='Output, EvaluationUnmatched'>\n5\n</cell>",
+        "Wrote to abcdef11: changed c1, c3; new c7 (Text) after c1.\n\nEvaluated c3. Its output:\n<cell id='c8' style='Message, MSG' CellLabel='During evaluation of In[1]:='>\nf::argx: \"bad\"\n</cell>\n\n<cell id='c9' style='Output, EvaluationUnmatched'>\n1 + f[x]\n</cell>\n\n<cell id='c10' style='Output, EvaluationUnmatched'>\n5\n</cell>",
         { "f[x] + 1\ny = 5;\ny" },
         { { "Title" }, { "Text" }, { "Text" }, { "Input" }, { "Message", "MSG" }, { "Output", "EvaluationUnmatched" }, { "Output", "EvaluationUnmatched" }, { "Section" }, { "Input" } },
         {
@@ -1822,7 +1836,7 @@ VerificationTest[
         { { { "Delete", { "u4" } } } },
         { { "Title" }, { "Text" }, { "Input" }, { "Section" }, { "Input" } },
         $nbtNothing <> "\n\nNothing was evaluated: the call wrote no Input or Code cell.",
-        "Edited c6 of s1. It now reads:\n<cell id='c6' style='Input'>\ng[x]\n</cell>\n\nEvaluated c6. Its output:\n<cell id='c7' style='Output, EvaluationUnmatched'>\n7\n</cell>"
+        "Edited c6 of abcdef11. It now reads:\n<cell id='c6' style='Input'>\ng[x]\n</cell>\n\nEvaluated c6. Its output:\n<cell id='c7' style='Output, EvaluationUnmatched'>\n7\n</cell>"
     },
     SameTest -> MatchQ,
     TestID   -> "NotebookTools-Evaluate-Unchanged"
@@ -1848,7 +1862,7 @@ VerificationTest[
         }
     ],
     {
-        "Edited c3 of s1. It now reads:\n<cell id='c3' style='Input' CellLabel='In[1]:='>\n1\nPause[100]\n2\n</cell>\n\nc3's outputs are as they were. Cell c3 was stopped: it did not finish within the time limit of the evaluator. What the evaluator gave: Out= 1",
+        "Edited c3 of abcdef11. It now reads:\n<cell id='c3' style='Input' CellLabel='In[1]:='>\n1\nPause[100]\n2\n</cell>\n\nc3's outputs are as they were. Cell c3 was stopped: it did not finish within the time limit of the evaluator. What the evaluator gave: Out= 1",
         { "1\nPause[100]\n2" },
         { { "Title" }, { "Text" }, { "Input" }, { "Output" }, { "Section" }, { "Input" } },
         "c3 was not evaluated: an output of it is locked in the notebook (not deletable), so it can't be replaced.",
@@ -1873,7 +1887,7 @@ VerificationTest[
         }
     ],
     {
-        "Edited c3 of s1. It now reads:\n<cell id='c3' style='Input' CellLabel='In[1]:='>\n{1, 2, 3}\n</cell>\n\nEvaluated c3. Its output:\n<cell id='c7' style='Output' CellLabel='Out[1]='>\n{1, 2, 3}\n</cell>",
+        "Edited c3 of abcdef11. It now reads:\n<cell id='c3' style='Input' CellLabel='In[1]:='>\n{1, 2, 3}\n</cell>\n\nEvaluated c3. Its output:\n<cell id='c7' style='Output' CellLabel='Out[1]='>\n{1, 2, 3}\n</cell>",
         Cell[ BoxData @ RowBox @ { "{", RowBox @ { "1", ",", "2", ",", "3" }, "}" }, "Output", CellLabel -> "Out[1]=" ]
     },
     SameTest -> MatchQ,
@@ -1917,7 +1931,7 @@ VerificationTest[
         ]
     ],
     {
-        "Edited c3 of s1. It now reads:\n<cell id='c3' style='Input'>\nnbtProj.nbtProj + 2\n</cell>\n\nc3 was evaluated, but its outputs are as they were. Its result still has symbols that the kernel has no value for: nbtProj (c1 defines it). To evaluate those cells first, name them with this one in one call: <cell id='c1'/><cell id='c3'/>. Cells are evaluated in the order of the notebook, whatever the order of the tags is: a defining cell that is below this one only counts for the next call.",
+        "Edited c3 of abcdef11. It now reads:\n<cell id='c3' style='Input'>\nnbtProj.nbtProj + 2\n</cell>\n\nc3 was evaluated, but its outputs are as they were. Its result still has symbols that the kernel has no value for: nbtProj (c1 defines it). To evaluate those cells first, name them with this one in one call: <cell id='c1'/><cell id='c3'/>. Cells are evaluated in the order of the notebook, whatever the order of the tags is: a defining cell that is below this one only counts for the next call.",
         Cell[ BoxData @ "2", "Output" ],
         "Evaluated c5. Its output:\n<cell id='c10' style='Output'>\n{4, {1, 4, 9}, 7, 3}\n</cell>\n\nc8 was evaluated, but its outputs are as they were. Its result still has symbols that the kernel has no value for: nbtProj (c7 defines it). To evaluate those cells first, name them with this one in one call: <cell id='c7'/><cell id='c8'/>. Cells are evaluated in the order of the notebook, whatever the order of the tags is: a defining cell that is below this one only counts for the next call.",
         { Cell[ BoxData @ RowBox @ { "{", RowBox @ { "4", ",", _RowBox, ",", "7", ",", "3" }, "}" }, "Output" ], Cell[ BoxData @ "\"old\"", "Output" ] },
@@ -1950,8 +1964,8 @@ VerificationTest[
         }
     ],
     {
-        "Edited c2 of s1. It now reads:\n<cell id='c2' style='Input'>\nnbtProj.nbtProj + 2\n</cell>\n\nEvaluated c2. Its output:\n<cell id='c4' style='Output, EvaluationUnmatched'>\n2 + nbtProj.nbtProj\n</cell>",
-        "Edited c2 of s1. It now reads:\n<cell id='c2' style='Input'>\nnbtProj.nbtProj + 3\n</cell>\n\nNothing was evaluated: evaluate needs the Wolfram Language evaluator tool, which this chat does not have.",
+        "Edited c2 of abcdef11. It now reads:\n<cell id='c2' style='Input'>\nnbtProj.nbtProj + 2\n</cell>\n\nEvaluated c2. Its output:\n<cell id='c4' style='Output, EvaluationUnmatched'>\n2 + nbtProj.nbtProj\n</cell>",
+        "Edited c2 of abcdef11. It now reads:\n<cell id='c2' style='Input'>\nnbtProj.nbtProj + 3\n</cell>\n\nNothing was evaluated: evaluate needs the Wolfram Language evaluator tool, which this chat does not have.",
         "nbtProj.nbtProj + 3"
     },
     SameTest -> MatchQ,
@@ -2060,9 +2074,9 @@ VerificationTest[
         }
     ],
     {
-        "Wrote to s1: new c7 (Input) at the end.\n\nEvaluated c7. Its output:\n<cell id='c8' style='Print'>\n\"twice\"\n</cell>\n\n<cell id='c9' style='Output'>\n42\n</cell>",
+        "Wrote to abcdef11: new c7 (Input) at the end.\n\nEvaluated c7. Its output:\n<cell id='c8' style='Print'>\n\"twice\"\n</cell>\n\n<cell id='c9' style='Output'>\n42\n</cell>",
         Cell[ BoxData[ "42" ], "Output" ],
-        "Edited c6 of s1. It now reads:\n<cell id='c6' style='Input'>\nnbtNotDefined[3, x]\n</cell>\n\nEvaluated c6. Its output:\n<cell id='c10' style='Output'>\nnbtNotDefined[3, x]\n</cell>"
+        "Edited c6 of abcdef11. It now reads:\n<cell id='c6' style='Input'>\nnbtNotDefined[3, x]\n</cell>\n\nEvaluated c6. Its output:\n<cell id='c10' style='Output'>\nnbtNotDefined[3, x]\n</cell>"
     },
     SameTest -> MatchQ,
     TestID   -> "NotebookTools-Evaluate-Evaluator"
@@ -2253,15 +2267,15 @@ If[ $nbtLocalEvaluator,
 (* ::Section::Closed:: *)
 (*Showing the Edits*)
 
-(* At the end of a turn the user is shown their notebook as a comparison against the snapshot, of which CellDiff reads
-   only the changed cells (it is given the ExpressionUUIDs of the edited ones), and the snapshot is closed. If it can't
-   be shown, a message says so and the snapshot stays open. *)
+(* The user is shown the edits of a snapshot of an open notebook in the notebook, given the ExpressionUUIDs of the
+   edited cells, and the snapshot is closed. If they can't be shown, a message says so and the snapshot stays open.
+   (The tools here are called outside of a chat's tool calls, so the edits are shown when nbtShow ends the turn.) *)
 VerificationTest[
     nbtWithFE[
         nbtEditCell[ "c1", "Mechanics" -> "Dynamics" ];
         nbtWriteCells @ $nbtNew;
         {
-            Block[ { $nbtDiffResult = Failure[ "DiffShown", <| "MessageTemplate" -> "`1` already shows a notebook diff.", "MessageParameters" -> { "It" } |> ] },
+            Block[ { $nbtDiffResult = Failure[ "NoUUIDs", <| "MessageTemplate" -> "a cell has no ExpressionUUID, or two have the same." |> ] },
                 nbtShow[ ]
             ],
             $nbtClosed,
@@ -2272,7 +2286,7 @@ VerificationTest[
         }
     ],
     {
-        { "s1" },
+        { "abcdef11" },
         { },
         { },
         { { $nbtSource, NotebookObject[ "snapshot-1" ], { "u1" } }, { $nbtSource, NotebookObject[ "snapshot-1" ], { "u1" } } },
@@ -2296,9 +2310,9 @@ VerificationTest[
         $nbtShown
     },
     {
-        { "s1", "s2" },
+        { "abcdef11", "s1" },
         { },
-        { "s2" },
+        { "s1" },
         { { $nbtSource, NotebookObject[ "snapshot-1" ], { } } }
     },
     SameTest -> MatchQ,
@@ -2391,11 +2405,14 @@ VerificationTest[
     TestID   -> "NotebookTools-ShowEdits-File"
 ]
 
-(* A chat shows the edits when its turn ends, with no tool call for it: here a headless chat (AgentEvaluate, with the
-   service replaced by a script) in which the model writes a cell and then replies. The tool is a stand-in for
-   WriteCells, which this front end and a headless chat do not enable. *)
+(* A chat shows the edits of a tool call right after the call, once its next request is sent (so that this takes place
+   while the model answers), with no tool call for it, and finishes what it showed when the turn ends: here a headless
+   chat (AgentEvaluate, with the service replaced by a script) in which the model writes a cell and then replies. The
+   tool is a stand-in for WriteCells, which this front end and a headless chat do not enable. The show after the call
+   is a stand-in that records when it is called (FrontEnd-PerCall tests the show itself), so the end of the turn shows
+   the snapshot. *)
 VerificationTest[
-    nbtWithFE @ Module[ { calls = 0, chunks, submit, result },
+    nbtWithFE @ Module[ { calls = 0, chunks, submit, result, shows = { } },
         chunks = {
             {
                 <| "BodyChunkProcessed" -> { <|
@@ -2414,7 +2431,11 @@ VerificationTest[
             None
         ];
         (* A tool that is given in the settings stays in the tool box for the session, so the tool box is restored: *)
-        result = Block[ { Wolfram`Chatbook`Common`$responsesAPIAvailable = True },
+        result = Block[
+            {
+                Wolfram`Chatbook`Common`$responsesAPIAvailable = True,
+                Wolfram`Chatbook`Common`showToolCallEdits = AppendTo[ shows, { calls, Keys @ Wolfram`Chatbook`Tools`NotebookTools`Private`$snapshots } ] &
+            },
             Internal`InheritedBlock[ { Wolfram`Chatbook`Tools`Private`$toolBox },
                 Wolfram`Chatbook`AgentEvaluate[
                     "Add a cell",
@@ -2429,61 +2450,122 @@ VerificationTest[
                 ]
             ]
         ];
-        { calls, result, $nbtShown, Keys @ Wolfram`Chatbook`Tools`NotebookTools`Private`$snapshots }
-    ],
-    { 2, _String? (StringEndsQ[ "Done" ]), { { $nbtSource, NotebookObject[ "snapshot-1" ], { } } }, { } },
-    SameTest -> MatchQ,
-    TestID   -> "NotebookTools-ShowEdits-EndOfTurn"
-]
-
-(* If the changed cells alone do not do (CellDiff then asks for the whole snapshot, which NotebookGet does not give
-   right), the source is compared against a Notebook expression that the tools make: the cells of the snapshot in
-   their order, each with its ExpressionUUID. A cell that no call changed is the source's own, as the user has it now.
-   A moved cell has another ExpressionUUID and CellDiff's tag, so that it is shown as deleted at the old place and
-   inserted at the new one. *)
-VerificationTest[
-    nbtWithFE @ Block[ { $nbtDiffResult = Failure[ "InvalidSnapshot", <| |> ] },
-        nbtEditCell[ "c1", "Mechanics" -> "Dynamics" ];
-        nbtWriteCells[ "<cell id='c5' before='c2'/>\n" <> $nbtNew <> "\n<cell id='c4' delete='true'/>" ];
-        $nbtSources[ $nbtSource ] = ReplacePart[ $nbtSources @ $nbtSource, { 6, 2 } -> Cell[ BoxData @ RowBox @ { "g", "[", "x", "]" }, "Input" ] ];
-        { nbtShow[ ], Most /@ $nbtShown, Last @ Last @ $nbtShown, $nbtClosed }
+        { calls, result, shows, $nbtShown, Keys @ Wolfram`Chatbook`Tools`NotebookTools`Private`$snapshots, $nbtFinished }
     ],
     {
+        2,
+        _String? (StringEndsQ[ "Done" ]),
+        { { 2, { "abcdef11" } } },
+        { { $nbtSource, NotebookObject[ "snapshot-1" ], { } } },
         { },
-        { { $nbtSource, NotebookObject[ "snapshot-1" ] }, { $nbtSource } },
-        Notebook @ {
-            Cell[ "Hamiltonian Dynamics", "Title", ExpressionUUID -> "u1" ],
-            Cell[ "Equations of motion", "Section", CellTags -> { "NotebookDiff" }, ExpressionUUID -> Except[ "u5", _String ] ],
-            Cell[ "New text", "Text", ExpressionUUID -> _String ],
-            Cell[ TextData @ { "The ", $nbtBold, " pendulum, see ", $nbtLink, "." }, "Text", CellTags -> "intro", ExpressionUUID -> "u2" ],
-            Cell[ BoxData @ $nbtCode, "Input", CellLabel -> "In[1]:=", ExpressionUUID -> "u3" ],
-            Cell[ BoxData @ RowBox @ { "g", "[", "x", "]" }, "Input", ExpressionUUID -> "u6" ]
-        },
-        { NotebookObject[ "snapshot-1" ] }
+        { { $nbtSource, None } }
     },
     SameTest -> MatchQ,
-    TestID   -> "NotebookTools-ShowEdits-WholeNotebook"
+    TestID   -> "NotebookTools-ShowEdits-AfterToolCall"
 ]
 
-(* The moved cells are those outside of the longest run of cells that the notebook and the snapshot have in the same
-   order: nine cells that are moved before one are shown as that one cell moved *)
+(* What a call did to a snapshot of an open notebook, from the ExpressionUUIDs of the cells: in the notebook now (x is
+   a cell that the user added while the call ran, which is left alone), in the snapshot when it was made and now, and
+   those of the cells that the call replaced. The moved cells are those outside of the longest run of cells that keep
+   their order, and the moved and new cells go after the cell before them that stays in its place. *)
 VerificationTest[
-    nbtWithFE @ Block[
+    Wolfram`Chatbook`Tools`NotebookTools`Private`inPlaceSets[
+        { "a", "b", "c", "d", "e", "x" },
+        { "a", "b", "c", "d", "e" },
+        { "a", "n1", "d", "b", "c", "n2" },
+        { "b", "n1" }
+    ],
+    <|
+        "Changed" -> { "b" },
+        "Deleted" -> { "e" },
+        "Moved"   -> { "d" },
+        "New"     -> { "n1", "n2" },
+        "Runs"    -> { { "a", "After", { "n1", "d" } }, { "c", "After", { "n2" } } }
+    |>,
+    TestID -> "NotebookTools-InPlaceSets"
+]
+
+(* Nine cells that are moved before one are shown as that one cell moved. A cell that the user resolved while the call
+   ran (u4, which has another ExpressionUUID now) is left out, and moved cells before the first cell that stays go
+   before it. *)
+VerificationTest[
+    With[ { u = Table[ "u" <> ToString @ i, { i, 12 } ] },
+        Wolfram`Chatbook`Tools`NotebookTools`Private`inPlaceSets[
+            Prepend[ ReplacePart[ u, 4 -> "r4" ], "x" ],
+            u,
+            Join[ { "u12" }, u[[ { 1 } ]], u[[ 3 ;; 11 ]], u[[ { 2 } ]] ],
+            { }
+        ][[ { "Moved", "Deleted", "Runs" } ]]
+    ],
+    <| "Moved" -> { "u12", "u2" }, "Deleted" -> { }, "Runs" -> { { "u1", "Before", { "u12" } }, { "u11", "After", { "u2" } } } |>,
+    TestID -> "NotebookTools-InPlaceSets-Moved"
+]
+
+(* The writes that show those sets with CellDiff's cells: a changed cell shows its change against the cell as it was,
+   or against the original of a cell that shows a change already (and is written without a change if it reads as its
+   original again); a deleted cell shows its deletion under its own ExpressionUUID; a moved cell is a deletion with a
+   new ExpressionUUID at the old place and an insertion at the new one; a new cell is an insertion. *)
+VerificationTest[
+    Module[ { host, sets, plan },
+        host = Cell[ "newer", "Text", CellTags -> { "NotebookDiff" }, CellDiff -> FE`CellDiffData[ 1, Cell[ "orig", "Text" ] ] ];
+        sets = Wolfram`Chatbook`Tools`NotebookTools`Private`inPlaceSets[
+            { "u1", "u2", "u3", "u4", "u5", "u6" },
+            { "u1", "u2", "u3", "u4", "u5", "u6" },
+            { "u5", "u1", "n1", "u2", "u3", "u6" },
+            { "u2", "u3" }
+        ];
+        plan = Wolfram`Chatbook`Tools`NotebookTools`Private`inPlaceWrites[
+            { "u1", "u2", "u3", "u4", "u5", "u6" },
+            sets,
+            <| "u2" -> Cell[ "old", "Text" ], "u3" -> host, "u4" -> Cell[ "gone", "Text" ], "u5" -> Cell[ "five", "Text" ] |>,
+            <| "u2" -> Cell[ "new", "Text" ], "u3" -> Cell[ "orig", "Text", CellTags -> { "NotebookDiff" } ], "u5" -> Cell[ "five", "Text" ], "n1" -> Cell[ "n1", "Text" ] |>
+        ];
         {
-            $nbtDiffResult = Failure[ "InvalidSnapshot", <| |> ],
-            $nbtSources    = <| $nbtSource -> Table[ { "u" <> ToString @ i, Cell[ "Cell " <> ToString @ i, "Text" ] }, { i, 12 } ] |>
+            Cases[ plan[ "Insert" ], { anchor_, side_, { Cell[ text_, ___, CellTags -> tags_, ExpressionUUID -> uuid_ ] } } :> { anchor, side, text, tags, uuid } ],
+            Cases[ plan[ "Replace" ], { uuid_, { cell_ } } :> { uuid, First @ cell, Cases[ cell, (_ -> FE`CellDiffData[ _, old_ ]) :> old ], Lookup[ Options @ cell, ExpressionUUID ] } ],
+            plan[ "Delete" ],
+            plan[ "Order" ],
+            plan[ "Written" ],
+            Map[ { #[ "Kind" ], #[ "Of" ] } &, plan[ "Shown" ] ]
+        }
+    ],
+    {
+        {
+            { "u1", "Before", "five", { "NotebookDiff", "NotebookDiffInserted" }, "u5" },
+            { "u1", "After", "n1", { "NotebookDiff", "NotebookDiffInserted" }, "n1" }
         },
-        nbt[ "WriteCells", <| "cells" -> StringRiffle[ "<cell id='c" <> ToString @ # <> "' before='c2'/>" & /@ Range[ 3, 11 ], "\n" ] |> ];
-        nbtShow[ ];
-        Cases[ Last @ Last @ $nbtShown, Cell[ text_, ___, ExpressionUUID -> uuid_ ] :> { text, StringStartsQ[ uuid, "u" ] }, { 2 } ]
-    ],
-    Join[
-        { { "Cell 1", True } },
-        Table[ { "Cell " <> ToString @ i, True }, { i, 3, 11 } ],
-        { { "Cell 2", False }, { "Cell 12", True } }
-    ],
+        {
+            { "u2", "new", { Cell[ "old", "Text" ] }, "u2" },
+            { "u3", "orig", { }, "u3" },
+            { "u4", TextData[ "" ], { Cell[ "gone", "Text" ] }, "u4" },
+            { "u5", TextData[ "" ], { Cell[ "five", "Text" ] }, Except[ "u5", _String ] }
+        },
+        { },
+        { "u5", "u1", "n1", "u2", "u3", "u4", _String, "u6" },
+        { "u2", "u3", "u4", "u5" },
+        KeyValuePattern @ {
+            "u2" -> { "Changed", "u2" }, "u4" -> { "Deleted", "u4" }, "u5" -> { "Inserted", "u5" }, "n1" -> { "Inserted", "n1" },
+            _String -> { "Deleted", "u5" }
+        }
+    },
     SameTest -> MatchQ,
-    TestID   -> "NotebookTools-ShowEdits-MovedCells"
+    TestID   -> "NotebookTools-InPlaceWrites"
+]
+
+(* A cell that shows an insertion has no original: a change of it stays an insertion, and its deletion deletes it *)
+VerificationTest[
+    Module[ { inserted, plan },
+        inserted = Cell[ "added", "Text", CellTags -> { "NotebookDiff", "NotebookDiffInserted" }, CellDiff -> FE`CellDiffData[ 1, Cell[ TextData[ "" ], "Text" ] ] ];
+        plan = Wolfram`Chatbook`Tools`NotebookTools`Private`inPlaceWrites[
+            { "u1", "u2" },
+            Wolfram`Chatbook`Tools`NotebookTools`Private`inPlaceSets[ { "u1", "u2" }, { "u1", "u2" }, { "u1" }, { "u1" } ],
+            <| "u1" -> inserted, "u2" -> inserted |>,
+            <| "u1" -> Cell[ "added more", "Text", CellTags -> { "NotebookDiff", "NotebookDiffInserted" } ] |>
+        ];
+        { plan[ "Replace" ][[ All, 2, 1, 1 ]], plan[ "Delete" ], plan[ "Order" ], plan[ "Shown" ][[ All, "Kind" ]] }
+    ],
+    { { "added more" }, { "u2" }, { "u1" }, <| "u1" -> "Inserted" |> },
+    TestID -> "NotebookTools-InPlaceWrites-Inserted"
 ]
 
 (* A new notebook has no source to compare with: it is shown as it is, as a Notebook expression of its cells *)
@@ -2502,27 +2584,49 @@ VerificationTest[
     TestID   -> "NotebookTools-ShowEdits-NewNotebook"
 ]
 
-(* A notebook that still shows the changes of a comparison is not edited: the first edit makes no snapshot, and says
-   what the user has to do first. Reading it, and editing another notebook, is as always. *)
+(* A notebook that shows changes that the chat's turn made can be edited. A cell that only shows a deletion is not
+   the model's cell any more (its id says that an earlier call deleted it). What the user did with the changes since
+   is in the next result for the notebook, once: here the user rejected the change of c5, whose cell has another
+   ExpressionUUID now (u5x) and keeps its id. *)
 VerificationTest[
-    nbtWithFE @ Block[ { $nbtDiffCells = <| $nbtSource -> { CellObject[ "u2", "instance" ] } |> },
+    nbtWithFE @ Module[ { host, deleted },
+        nbt[ "GetOutline" ];
+        host    = Cell[ "Equations of rest", "Section", CellTags -> { "NotebookDiff" }, CellDiff -> FE`CellDiffData[ 1, Cell[ "Equations of motion", "Section" ] ] ];
+        deleted = Cell[ TextData[ "" ], "Text", CellTags -> { "NotebookDiff", "NotebookDiffDeleted" }, CellDiff -> FE`CellDiffData[ 1, $nbtSourceCells[[ 2, 2 ]] ] ];
+        $nbtSources[ $nbtSource ] = ReplacePart[ $nbtSourceCells, { 2 -> { "u2", deleted }, 5 -> { "u5x", Cell[ "Equations of motion", "Section" ] } } ];
+        Wolfram`Chatbook`Tools`NotebookTools`Private`$shownDiffs = <|
+            { None, $nbtSource } -> <|
+                "Order" -> $nbtSourceCells[[ All, 1 ]],
+                "Cells" -> <|
+                    "u2" -> <| "Kind" -> "Deleted", "Cell" -> deleted, "Of" -> "u2" |>,
+                    "u5" -> <| "Kind" -> "Changed", "Cell" -> host, "Of" -> "u5" |>
+                |>
+            |>
+        |>;
         {
-            nbtEditCell[ "c5", "motion" -> "rest" ],
-            nbtWriteCells @ $nbtNew === nbtEditCell[ "c5", "motion" -> "rest" ],
-            { $nbtCount, $nbtWrites },
+            nbt[ "GetOutline" ],
             nbt[ "ReadCells", <| "cells" -> "c5" |> ],
-            nbtWriteCells[ $nbtNew, "notebook" -> "12345678" ]
+            nbtWriteCells[ "<cell id='c2' delete='true'/>" ],
+            nbtEditCell[ "c5", "motion" -> "rest" ],
+            $nbtCount
         }
     ],
     {
-        "\"Hamiltonian Mechanics\" still shows earlier changes, which the user has not all accepted or rejected. It can't be edited until they have: tell the user to accept or reject the changes that are shown (the toolbar has Accept All and Reject All), and make this edit after that. Nothing was written.",
-        True,
-        { 0, { } },
-        "<cell id='c5' style='Section'>\nEquations of motion\n</cell>",
-        "Wrote to s1: new c2 (Text) at the end."
+        _String? (StringStartsQ[ #, "Notebook abcdef11: The user rejected these changes that your calls made: the change of c5. Those cells are as they were before. Don't make these changes again unless the user asks for them.
+
+abcdef11 (\"Hamiltonian Mechanics\"), 5 cells" ] && StringFreeQ[ #, "c2 " ] &),
+        "<cell id='c5' style='Section'>
+Equations of motion
+</cell>",
+        "c2 is not in abcdef11 any more: an earlier call of this chat deleted it, with its content. If the cell is still needed, write it as a new cell (<cell style='...'>...</cell>, with after= or before= for its place). To move a cell, do not delete it: <cell id='c7' before='c2'/> moves it as it is.",
+        "Edited c5 of abcdef11. It now reads:
+<cell id='c5' style='Section'>
+Equations of rest
+</cell>",
+        2
     },
     SameTest -> MatchQ,
-    TestID   -> "NotebookTools-UnresolvedDiff"
+    TestID   -> "NotebookTools-ShownChanges"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -2543,9 +2647,9 @@ VerificationTest[
         ]
     ],
     {
-        "Opened s1 (\"Hamiltonian Mechanics\"), a snapshot of the notebook.\n\nWrote to s1: new c7 (Text) after c5.",
+        "Wrote to abcdef11: new c7 (Text) after c5.",
         Cell[ "A backslash \\ and \[Alpha]: done.", "Text" ],
-        "Edited c6 of s1. It now reads:\n<cell id='c6' style='Input'>\ng[\"y\"]\n</cell>",
+        "Edited c6 of abcdef11. It now reads:\n<cell id='c6' style='Input'>\ng[\"y\"]\n</cell>",
         { True }
     },
     SameTest -> MatchQ,
@@ -2694,9 +2798,10 @@ VerificationTest[
 ]
 
 (* The tools on a real notebook, with only the snapshot made up (a hidden copy): the notebook is read as it is, an
-   edit and new cells end up in the snapshot, and the end of the turn has CellDiff show the source as a comparison,
-   which marks the two changes. While the notebook shows them, it is not edited. A new notebook is shown as a notebook that is
-   visible. *)
+   edit and new cells end up in the snapshot, and the notebook then shows the two changes as CellDiff's cells, with
+   CellDiff's toolbar once the turn ends. The notebook can be edited while it shows them: a cell that shows a change
+   keeps the original (Some text), and the toolbar stays the one that it has. A new notebook is shown as a notebook
+   that is visible. *)
 VerificationTest[
     Module[ { source, copies = { }, listed, id },
         nbtRealFE[ copies,
@@ -2706,7 +2811,7 @@ VerificationTest[
                     Missing[ "TestSkipped" ],
                     listed = SelectFirst[ Developer`ReadRawJSONString[ nbt[ "ListNotebooks" ] ][ "notebooks" ], StringStartsQ[ source[[ 2 ]], #[ "id" ] ] & ];
                     id     = listed[ "id" ];
-                    {
+                    nbtWithoutID[ id, {
                         KeyDrop[ listed, { "id", "title" } ],
                         nbt[ "OpenNotebook", <| "notebook" -> id |> ],
                         nbtEditCell[ "c2", "Some" -> "More", "notebook" -> id ],
@@ -2714,7 +2819,16 @@ VerificationTest[
                         First /@ NotebookRead @ Cells @ First @ copies,
                         nbtShow[ ],
                         { ! FreeQ[ NotebookGet @ source, "More text" ], Length @ Cells[ source, CellTags -> "NotebookDiff" ] },
-                        nbtWriteCells[ $nbtNew, "notebook" -> id ],
+                        nbtWriteCells[ "<cell id='c2'>
+More text, again
+</cell>
+" <> $nbtNew, "notebook" -> id ],
+                        nbtShow[ ],
+                        {
+                            Length @ Cells[ source, CellTags -> "NotebookDiff" ],
+                            Replace[ NotebookRead @ Cells[ source ][[ 3 ]], Cell[ new_, ___, _ -> FE`CellDiffData[ _, Cell[ old_, ___ ] ], ___ ] :> { new, old } ],
+                            Length @ Cells[ source, AttachedCell -> True, CellTags -> "NotebookDiffToolbar" ]
+                        },
                         nbt[ "OpenNotebook" ]; nbtWriteCells @ $nbtNew,
                         With[ { before = Notebooks[ ] },
                             {
@@ -2725,7 +2839,7 @@ VerificationTest[
                                 ]
                             }
                         ]
-                    }
+                    } ]
                 ],
                 NotebookClose /@ Append[ copies, source ]
             ]
@@ -2734,17 +2848,80 @@ VerificationTest[
     Missing[ "TestSkipped" ] | {
         <| "file" -> Null, "modified" -> _, "cells" -> 2, "current" -> False, "snapshot" -> Null |>,
         _String? (StringEndsQ[ ": an open notebook, 2 cells.\n\n<cell id='c1' style='Title'>\nA title\n</cell>\n\n<cell id='c2' style='Text'>\nSome text\n</cell>" ]),
-        "Edited c2 of s1. It now reads:\n<cell id='c2' style='Text'>\nMore text\n</cell>",
-        "Wrote to s1: new c3 (Text) at the start.",
+        "Edited c2 of ID. It now reads:\n<cell id='c2' style='Text'>\nMore text\n</cell>",
+        "Wrote to ID: new c3 (Text) at the start.",
         { "A preface", "A title", "More text" },
         { },
         { True, 2 },
-        _String? (StringContainsQ[ " still shows earlier changes, which the user has not all accepted or rejected." ]),
-        "Wrote to s2: new c1 (Text) at the end.",
+        "Wrote to ID: changed c2; new c4 (Text) at the end.",
+        { },
+        { 3, { "More text, again", "Some text" }, 1 },
+        "Wrote to s1: new c1 (Text) at the end.",
         { { }, { { "New text" }, True } }
     },
     SameTest -> MatchQ,
     TestID   -> "NotebookTools-FrontEnd-Tools"
+]
+
+(* The edits of each tool call shown right after it, in a real notebook: without CellDiff's toolbar until the turn
+   ends. The user rejects the change of c2 with the cell's own control (which writes the original with another
+   ExpressionUUID), and the next call's result says so; c2 keeps its id. A cell that shows a deletion is not listed. *)
+VerificationTest[
+    Module[ { source, copies = { }, id, show, toolbars },
+        nbtRealFE[ copies,
+            WithCleanup[
+                source = NotebookPut @ Notebook @ { Cell[ "A title", "Title" ], Cell[ "Some text", "Text" ], Cell[ "Last", "Text" ] };
+                If[ ! nbtShowsDiffQ @ source,
+                    Missing[ "TestSkipped" ],
+                    id       = ToLowerCase @ StringTake[ source[[ 2 ]], 8 ];
+                    show     = Wolfram`Chatbook`Common`showToolCallEdits;
+                    toolbars = Length @ Cells[ source, AttachedCell -> True, CellTags -> "NotebookDiffToolbar" ] &;
+                    nbtWithoutID[ id, {
+                        nbtEditCell[ "c2", "Some" -> "More", "notebook" -> id ],
+                        show[ ]; Length @ Cells[ source, CellTags -> "NotebookDiff" ],
+                        toolbars[ ],
+                        With[ { cell = Cells[ source ][[ 2 ]] },
+                            NotebookWrite[
+                                cell,
+                                Append[
+                                    Wolfram`Chatbook`Tools`NotebookTools`Private`cellDiff[ "$rejectedCell" ][ NotebookRead @ cell ],
+                                    ExpressionUUID -> CreateUUID[ ]
+                                ]
+                            ]
+                        ];
+                        nbt[ "WriteCells", <| "cells" -> "<cell id='c3' delete='true'/>", "notebook" -> id |> ],
+                        show[ ]; First /@ NotebookRead @ Cells @ source,
+                        toolbars[ ],
+                        nbt[ "GetOutline", <| "notebook" -> id |> ],
+                        nbtShow[ ]; toolbars[ ]
+                    } ]
+                ],
+                NotebookClose /@ Append[ copies, source ]
+            ]
+        ]
+    ],
+    Missing[ "TestSkipped" ] | {
+        "Edited c2 of ID. It now reads:
+<cell id='c2' style='Text'>
+More text
+</cell>",
+        1,
+        0,
+        _String? (StringMatchQ[
+            "Notebook ID: The user rejected these changes that your calls made: the change of c2. " ~~
+                "Those cells are as they were before. Don't make these changes again unless the user asks for them.
+
+Wrote to ID: deleted c3."
+        ]),
+        { "A title", "Some text", "" | TextData[ "" ] },
+        0,
+        _String? (StringEndsQ[ "2 cells (id, style, start of content):
+c1 (Title) A title
+c2 (Text) Some text" ]),
+        1
+    },
+    SameTest -> MatchQ,
+    TestID   -> "NotebookTools-FrontEnd-PerCall"
 ]
 
 (* A move and an edit on a real notebook with cell groups. NotebookGet of a hidden notebook leaves out the cells after
@@ -2762,7 +2939,7 @@ VerificationTest[
                 If[ ! nbtShowsDiffQ @ source,
                     Missing[ "TestSkipped" ],
                     id = ToLowerCase @ StringTake[ source[[ 2 ]], 8 ];
-                    {
+                    nbtWithoutID[ id, {
                         nbt[ "OpenNotebook", <| "notebook" -> id |> ];
                         nbtEditCell[ "c7", "four" -> "FOUR", "notebook" -> id ];
                         nbtWriteCells[ "<cell id='c5' before='c3'/>" ],
@@ -2771,14 +2948,14 @@ VerificationTest[
                         Length /@ { Cells[ source, CellTags -> "NotebookDiff" ], Cells[ source, CellTags -> "NotebookDiffDeleted" ], Cells[ source, CellTags -> "NotebookDiffInserted" ] },
                         First /@ NotebookRead @ Cells[ source, CellTags -> "NotebookDiffInserted" ],
                         Attributes @ NotebookGet
-                    }
+                    } ]
                 ],
                 NotebookClose /@ Append[ copies, source ]
             ]
         ]
     ],
     Missing[ "TestSkipped" ] | {
-        "Wrote to s1: moved c5.",
+        "Wrote to ID: moved c5.",
         { },
         9,
         { 3, 1, 1 },
@@ -2801,7 +2978,7 @@ VerificationTest[
                 If[ ! nbtShowsDiffQ @ source,
                     Missing[ "TestSkipped" ],
                     id = ToLowerCase @ StringTake[ source[[ 2 ]], 8 ];
-                    {
+                    nbtWithoutID[ id, {
                         nbtWriteCells[ "<cell id='c2' CellTags='new'/>", "notebook" -> id ],
                         nbtShow[ ]; Length @ Cells[ source, CellTags -> "NotebookDiff" ],
                         Rest @ NotebookRead[ Cells[ source ][[ 2 ]] ],
@@ -2809,13 +2986,13 @@ VerificationTest[
                         nbtWriteCells[ "<cell id='c1' style='Chapter'/>", "notebook" -> id ];
                         nbtShow[ ]; Length @ Cells[ source, CellTags -> "NotebookDiff" ] > 0,
                         Options[ source, { StyleDefinitions, NotebookDynamicExpression } ] === options
-                    }
+                    } ]
                 ],
                 NotebookClose /@ Append[ copies, source ]
             ]
         ]
     ],
-    Missing[ "TestSkipped" ] | { "Wrote to s1: changed c2.", 0, Cell[ "Text", CellTags -> "new" ], True, True, False },
+    Missing[ "TestSkipped" ] | { "Wrote to ID: changed c2.", 0, Cell[ "Text", CellTags -> "new" ], True, True, False },
     SameTest -> MatchQ,
     TestID   -> "NotebookTools-FrontEnd-NothingMarked"
 ]
@@ -2840,7 +3017,7 @@ VerificationTest[
                     Missing[ "TestSkipped" ],
                     id = ToLowerCase @ StringTake[ source[[ 2 ]], 8 ];
                     CurrentChatSettings[ Cells[ source ][[ 4 ]], "ExcludeFromChat" ] = True;
-                    {
+                    nbtWithoutID[ id, {
                         StringMatchQ[
                             nbtEditCell[ "c2", "Documentation" -> "Docs", "notebook" -> id ],
                             "Locked in " <> id <> " (\"" ~~ __ ~~ "\"): c2. A cell that the user or the author of the notebook made not editable or not deletable is not changed, moved or deleted. Nothing was written."
@@ -2863,7 +3040,7 @@ VerificationTest[
                         NotebookClose @ excluded;
                         StringEndsQ[ nbt[ "OpenNotebook", <| "notebook" -> file |> ], " is a notebook that the user excluded from AI chats, so it is not read or edited." ],
                         Keys @ Wolfram`Chatbook`Tools`NotebookTools`Private`$snapshots
-                    }
+                    } ]
                 ],
                 NotebookClose /@ Join[ copies, { source, excluded } ];
                 DeleteFile @ file
@@ -2874,9 +3051,9 @@ VerificationTest[
         True,
         { _NotebookObject },
         { "c1", "c2", "c3", "c5" },
-        "Wrote to s1: deleted c3.",
+        "Wrote to ID: deleted c3.",
         { "A function", "Documentation", "Private", "Last" },
-        "Closed s1; its edits were discarded.",
+        "Closed ID; its edits were discarded.",
         True,
         { True, True },
         True,
@@ -2969,13 +3146,13 @@ VerificationTest[
                 If[ ! MatchQ[ opened, { NotebookObject[ _String, _String, ___ ].. } ] || ! nbtShowsDiffQ @ First @ opened,
                     Missing[ "TestSkipped" ],
                     id = ToLowerCase @ StringTake[ opened[[ 1, 2 ]], 8 ];
-                    {
+                    nbtWithoutID[ id, {
                         nbtEditCell[ "c2", "Problem" -> "Task", "notebook" -> id ],
                         NotebookClose @ First @ opened;
                         nbtShow[ ],
                         Cells[ Last @ opened, CellTags -> "NotebookDiff" ],
                         First /@ NotebookRead @ Cells @ Last @ opened
-                    }
+                    } ]
                 ],
                 NotebookClose /@ Intersection[ Join[ copies, opened ], Notebooks[ ] ];
                 DeleteDirectory[ dir, DeleteContents -> True ]
@@ -2983,7 +3160,7 @@ VerificationTest[
         ]
     ],
     Missing[ "TestSkipped" ] | {
-        "Edited c2 of s1. It now reads:\n<cell id='c2' style='Text'>\nTask 1\n</cell>",
+        "Edited c2 of ID. It now reads:\n<cell id='c2' style='Text'>\nTask 1\n</cell>",
         { },
         { },
         { "Homework", "Problem 1" }

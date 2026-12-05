@@ -284,7 +284,7 @@ VerificationTest[
                     "<cell id='c3' style='Input'>", "The id names the cell in the notebook tools", "Markdown",
                     "Wolfram Language", "<RawBoxes>...</RawBoxes>", "copy it unchanged, with its tags", "attachment://",
                     "expression://", "Output cells", "truncated='true'", "NEVER write these tags in replies to the user",
-                    "without asking first: when your turn ends, the user sees your edits as a diff"
+                    "without asking first: after each call, the user sees its edits as a diff in the notebook"
                 },
                 StringLength @ text <= 860,
                 StringContainsQ[ BasePrompt[ "CellSyntax" ], text ],
