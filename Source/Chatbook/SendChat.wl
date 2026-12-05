@@ -2167,7 +2167,7 @@ writeChunk[ as: KeyValuePattern[ "ExtractedBodyChunks" -> strings_ ], container_
         MatchQ[ strings, { __String } ],
             With[ { chunk = StringJoin @ strings }, writeChunk0[ container, cell, chunk, chunk ] ],
         True,
-            Null
+            updateWorkGroupLabel[ container, cell ]
     ];
 
 (* TODO: this definition is obsolete once LLMServices is widely available: *)
@@ -3374,6 +3374,26 @@ updateWorkGroup[ container_Symbol, cell_CellObject ] := Which[
 ];
 
 updateWorkGroup // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*updateWorkGroupLabel*)
+
+(* After a body chunk without text, the header shows the label that the tail found since the last chunk. The tail finds
+   it after the chunk that changed the text, so without this, the header would wait for the next text: the start of a
+   service tool call is followed by none until its complete request arrives (see toolCallStartHandler), while the body
+   chunks with its arguments keep arriving. While a tool call waits to be finished, the header shows it (see
+   workToolCallPendingQ): *)
+updateWorkGroupLabel // beginDefinition;
+
+updateWorkGroupLabel[ Dynamic[ container_ ], cell_CellObject ] /;
+    workGroupActiveQ @ container && ! workToolCallPendingQ @ container :=
+        setWorkGroupLabel[ container, cell, container[ "WorkLabel" ] ];
+
+updateWorkGroupLabel[ _, _ ] :=
+    Null;
+
+updateWorkGroupLabel // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
