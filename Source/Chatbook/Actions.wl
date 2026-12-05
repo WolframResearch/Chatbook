@@ -78,6 +78,8 @@ chatbookAction[ "AssistantMessageLabel"           , args___ ] := assistantMessag
 chatbookAction[ "AttachAssistantMessageButtons"   , args___ ] := attachAssistantMessageButtons @ args;
 chatbookAction[ "AttachCodeButtons"               , args___ ] := AttachCodeButtons @ args;
 chatbookAction[ "AttachWorkspaceChatInput"        , args___ ] := attachWorkspaceChatInput @ args;
+chatbookAction[ "CodeBlockButton"                 , args___ ] := codeBlockButtonAction @ args;
+chatbookAction[ "CodeBlockTargetLabel"            , args___ ] := targetNotebookLabel @ args;
 chatbookAction[ "CopyChatObject"                  , args___ ] := CopyChatObject @ args;
 chatbookAction[ "CopyExplodedCells"               , args___ ] := CopyExplodedCells @ args;
 chatbookAction[ "CopyImage"                       , args___ ] := copyImage @ args;
@@ -288,11 +290,22 @@ toggleFormatting // endDefinition;
 
 toggleFormatting0 // beginDefinition;
 (* FIXME: define an "Unformatted" mix-in style (with different background) that's added/removed when toggling *)
-(* Convert a plain string to formatted TextData: *)
-toggleFormatting0[ Cell[ content_String, rest___ ] ] := Cell[ TextData @ reformatTextData @ content, rest ];
+(* Convert a plain string to formatted TextData, where work groups get the times in the cell's tagging rules (see
+   makeReformattedCellTaggingRules in SendChat.wl): *)
+toggleFormatting0[ cell: Cell[ content_String, rest___ ] ] :=
+    Block[ { $workGroupDurations = cellWorkDurations @ cell },
+        Cell[ TextData @ reformatTextData @ content, rest ]
+    ];
 (* Convert formatted TextData to a plain string: *)
 toggleFormatting0[ Cell[ content_TextData, rest___ ] ] := Cell[ CellToString @ Cell[ content, "ChatOutput" ], rest ];
 toggleFormatting0 // endDefinition;
+
+
+cellWorkDurations // beginDefinition;
+cellWorkDurations[ Cell[ __, TaggingRules -> rules: KeyValuePattern @ { }, ___ ] ] := cellWorkDurations @ Lookup[ rules, "WorkDurations" ];
+cellWorkDurations[ durations_List ] := durations;
+cellWorkDurations[ _ ] := { };
+cellWorkDurations // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
@@ -475,6 +488,8 @@ writePageContent // endDefinition;
 (*EvaluateChatInput*)
 EvaluateChatInput // beginDefinition;
 
+EvaluateChatInput[ ___ ] /; $playerFrontEnd := Null;
+
 EvaluateChatInput[ ] := EvaluateChatInput @ rootEvaluationCell[ ];
 
 EvaluateChatInput[ evalCell_CellObject? chatInputCellQ ] :=
@@ -498,14 +513,19 @@ EvaluateChatInput[ evalCell_CellObject, nbo_NotebookObject, settings_Association
             $lastCellObject     = None;
             $lastChatString     = None;
             $lastMessages       = None;
+            $lastWorkDurations  = None;
             $nextTaskEvaluation = None;
             $enableLLMServices  = settings[ "EnableLLMServices" ];
             (* clearMinimizedChats @ nbo; *) (* this occurs within sendChat when determining $selectedChatCells *)
 
-            (* Send chat while listening for an abort: *)
+            (* Send chat while listening for an abort. Then the user sees the edits that the notebook tools made in this
+               turn, if any, however the turn ended (also by a throw: out of tool responses, a failed request): *)
             CheckAbort[
-                sendChat[ evalCell, nbo, resolveAppContainer[ evalCell, nbo ], settings ] // LogChatTiming[ "SendChat" ];
-                waitForLastTask @ settings
+                WithCleanup[
+                    sendChat[ evalCell, nbo, resolveAppContainer[ evalCell, nbo ], settings ] // LogChatTiming[ "SendChat" ];
+                    waitForLastTask @ settings,
+                    showChatEdits[ ]
+                ]
                 ,
                 (* The user has issued an abort: *)
                 $aborted = True;
@@ -523,7 +543,11 @@ EvaluateChatInput[ evalCell_CellObject, nbo_NotebookObject, settings_Association
                     {
                         chat = constructChatObject @ mergeToolCallMessages @ Append[
                             $lastMessages,
-                            <| "Role" -> "Assistant", "Content" -> $lastChatString |>
+                            (* The time of each work group is kept for restoring the chat (see addWorkDurations): *)
+                            If[ MatchQ[ $lastWorkDurations, { __ } ],
+                                <| "Role" -> "Assistant", "Content" -> $lastChatString, "WorkDurations" -> $lastWorkDurations |>,
+                                <| "Role" -> "Assistant", "Content" -> $lastChatString |>
+                            ]
                         ] // LogChatTiming[ "ConstructChatObject" ]
                     },
                     If[ TrueQ @ settings[ "AutoSaveConversations" ],
@@ -768,7 +792,8 @@ StopChat[ cell0_CellObject ] := Enclose[
         If[ MatchQ[ container, _Symbol ], finish[ ] ];
         content = ConfirmMatch[ Lookup[ container, "FullContent" ], _String|$$progressIndicator, "Content" ];
         FinishDynamic[ ];
-        Block[ { createFETask = # & }, writeReformattedCell[ settings, content, cell ] ]
+        (* As at the end of a response, work groups get their times, and what was opened while it streamed stays open: *)
+        Block[ { createFETask = # & }, writeReformattedCell[ settings, container, cell ] ]
     ],
     throwInternalFailure
 ];

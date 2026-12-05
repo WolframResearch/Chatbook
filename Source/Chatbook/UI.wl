@@ -930,6 +930,8 @@ errorMessageCloseButton // beginDefinition;
 
 Options[ errorMessageCloseButton ] = { Appearance -> "NonFatal" };
 
+(* :!CodeAnalysis::BeginBlock:: *)
+(* :!CodeAnalysis::Disable::PrivateContextSymbol:: *)
 errorMessageCloseButton[ OptionsPattern[ ] ] :=
 Button[
 	errorMessageCloseButtonAppearance[ OptionValue[ Appearance ] ],
@@ -943,6 +945,7 @@ Button[
 	BaselinePosition -> Baseline,
 	ImageSize        -> Automatic
 ];
+(* :!CodeAnalysis::EndBlock:: *)
 
 errorMessageCloseButton // endDefinition;
 
@@ -1032,6 +1035,9 @@ makeChatInputActiveCellDingbat // beginDefinition;
 	The CellObject may change when we cut+paste the cell.
 	The Initialization runs every time we cut+paste the cell.
 	Recalculate the CellObjects during initialization. *)
+(* The dingbat tracks the "ChatBlock" trigger of Dynamics.wl, which is a private symbol there: *)
+(* :!CodeAnalysis::BeginBlock:: *)
+(* :!CodeAnalysis::Disable::PrivateContextSymbol:: *)
 makeChatInputActiveCellDingbat[ anchor_, offest_, relativeAnchor_ ] :=
 DynamicModule[
 	{
@@ -1107,6 +1113,7 @@ DynamicModule[
 	),
 	UnsavedVariables :> { Typeset`dingbatCell, Typeset`targetCell }
 ]
+(* :!CodeAnalysis::EndBlock:: *)
 
 makeChatInputActiveCellDingbat // endDefinition;
 
@@ -1349,7 +1356,7 @@ MakeChatInputCellDingbat[ ] :=
 	PaneSelector[
 		{
 			True  -> chatbookIcon[ "ChatIconUser", False ],
-			False -> makeChatInputActiveCellDingbat[ { Left, Center }, 0, { Right, Center } ]
+			False -> playerSelector[ chatbookIcon[ "ChatIconUser", False ], makeChatInputActiveCellDingbat[ { Left, Center }, 0, { Right, Center } ] ]
 		},
 		Dynamic @ TrueQ @ CloudSystem`$CloudNotebooks,
 		ImageSize -> Automatic
@@ -1362,11 +1369,22 @@ MakeChatDelimiterCellDingbat[ ] :=
 	PaneSelector[
 		{
 			True  -> "",
-			False -> makeChatInputActiveCellDingbat[ { Center, Bottom }, 0, { Center, Top } ]
+			False -> playerSelector[ "", makeChatInputActiveCellDingbat[ { Center, Bottom }, 0, { Center, Top } ] ]
 		},
 		Dynamic @ TrueQ @ CloudSystem`$CloudNotebooks,
 		ImageSize -> Automatic
 	];
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*playerSelector*)
+(* Shows `player` in Wolfram Player (but not Player Pro), which does not allow chat. The check is evaluated by the front
+   end alone, so it costs no kernel round trip. It is not used in the cloud, which has no FEPrivate`Runtime. *)
+playerSelector[ player_, other_ ] := PaneSelector[
+	{ True -> player, False -> other },
+	Dynamic @ FEPrivate`SameQ[ FEPrivate`Runtime`CurrentEnvironment[ ][ "Name" ], "Player" ],
+	ImageSize -> Automatic
+];
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
@@ -1493,6 +1511,9 @@ makeChatActionMenu[
 
 createMenuPersonas // beginDefinition;
 
+(* The menu actions update the active dingbat's trigger (see makeChatInputActiveCellDingbat): *)
+(* :!CodeAnalysis::BeginBlock:: *)
+(* :!CodeAnalysis::Disable::PrivateContextSymbol:: *)
 createMenuPersonas[ targetObj_ ] :=
 With[
 	{
@@ -1643,6 +1664,7 @@ With[
 	|>
 ]
 };
+(* :!CodeAnalysis::EndBlock:: *)
 
 createMenuPersonas // endDefinition;
 
@@ -1935,9 +1957,12 @@ makeServiceModelMenu[ obj_, currentModel_, service_String, Missing[ "NoModelList
 	<|
 		"Type"   -> "Setter",
 		"Label"  -> "Automatic",
+		"Icon"   -> None,
 		(* TODO: this could probably prompt the user with an InputField to enter a name: *)
 		"Action" :> setModel[ obj, <| "Service" -> service, "Name" -> Automatic |> ],
-		"Value"  -> None,
+		"Value"    -> Automatic,
+		(* The sidebar check mark compares the service too, since LLMKit's model name (in $DefaultModel) is also Automatic: *)
+		"Service"  -> service,
 		"Category" -> "ModelName"
 	|>
 }

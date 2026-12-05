@@ -92,6 +92,7 @@ $defaultChatSettings = <|
     "Tokenizer"                      -> Automatic,
     "ToolCallExamplePromptStyle"     -> Automatic,
     "ToolCallFrequency"              -> Automatic,
+    "ToolCallLabels"                 -> True,
     "ToolCallRetryMessage"           -> Automatic,
     "ToolExamplePrompt"              -> Automatic,
     "ToolMethod"                     -> Automatic,
@@ -991,9 +992,14 @@ resolveAutoSettings[ settings0_Association ] := Enclose[
             $openToolCallBoxes       = resolved[ "OpenToolCallBoxes" ];
             $experimentalFeatures    = resolved[ "ExperimentalFeatures" ];
             $excludedBasePrompts     = DeleteDuplicates @ Select[ resolved[ "ExcludedBasePrompts" ], StringQ ];
-            (* Folded code is only displayed as intended when the response is formatted in a notebook: *)
+            (* Folded code and tool call labels are only displayed as intended when the response is formatted in a
+               notebook. The "ToolCallLabels" setting turns off the labels that the model writes, which the code that
+               writes the prompts and tool schemas checks this way too (see toolCallLabelsQ): *)
             If[ TrueQ @ $headlessChat || ! TrueQ @ resolved[ "AutoFormat" ],
-                AppendTo[ $excludedBasePrompts, "CodeFolding" ]
+                $excludedBasePrompts = Join[ $excludedBasePrompts, { "CodeFolding", "ToolCallLabels" } ]
+            ];
+            If[ ! TrueQ @ resolved[ "ToolCallLabels" ],
+                $excludedBasePrompts = Union[ $excludedBasePrompts, { "ToolCallLabels" } ]
             ];
             $disabledBasePrompts     = Complement[ $disabledBasePrompts, Flatten @ { resolved[ "EnabledBasePrompts" ] } ];
             $endToken                = resolved[ "EndToken" ];
@@ -1175,7 +1181,7 @@ resolveAutoSetting0[ as_, name_String ] :=
     ];
 
 (* Otherwise resolve defaults normally: *)
-resolveAutoSetting0[ as_, "AllowSelectionContext"          ] := TrueQ[ $WorkspaceChat (*|| $SidebarChat*) ];
+resolveAutoSetting0[ as_, "AllowSelectionContext"          ] := TrueQ[ $WorkspaceChat || $SidebarChat ];
 resolveAutoSetting0[ as_, "AppName"                        ] := $defaultAppName;
 resolveAutoSetting0[ as_, "Assistance"                     ] := False;
 resolveAutoSetting0[ as_, "Authentication"                 ] := autoAuthentication @ as;

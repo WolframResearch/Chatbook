@@ -226,7 +226,7 @@ Each item was reproduced against main (375156fb). **[not encoded]** means no tes
 - **Observed:** {"Text", ChatCodeBlock containing "More"}
 - **Expected:** Plain text (code-block area)
 
-## Inline (36)
+## Inline (35)
 
 ### Emphasis around inline code at paragraph level is not applied; markers shown literally [not encoded]
 
@@ -365,12 +365,6 @@ Each item was reproduced against main (375156fb). **[not encoded]** means no tes
 - **Repro:** MarkdownRoundTrip /@ {"Use `f[x_] := x^2` here", "Use `#` here", "Use `a*b*c` here", "Use `Wolfram`Chatbook`` here", "Use `*` here", "Use ``a`b`` here"}
 - **Observed:** "Use ``f[x\\_] := x^2`` here", "Use ``\\#`` here", "Use ``a\\*b\\*c`` here", "Use ``Wolfram\\`Chatbook\\``` here", "Use `` * `` here", "Use ``a\\`b`` here". Re-formatting gives the same boxes (Inline-RoundTrip-Reformat-Stable), but the chat history shows backslashes inside code (verified)
 - **Expected:** Code content serialized verbatim, e.g. "``f[x_] := x^2``"
-
-### Serializer turns backslash-t / backslash-n in text into tab / newline [not encoded]
-
-- **Repro:** `CellToString[Cell[TextData[{"a \\textit{x} b"}], "ChatOutput"]]; MarkdownRoundTrip["\\textit{a{b}c}"]; CellToString[Cell[TextData[{"a \\n b"}], "ChatOutput"]]`
-- **Observed:** "a <TAB>extit{x} b"; "extit{a{b}c}" (the leading tab is trimmed away); "a <newline> b". The formatter output is correct; Serialization.wl interprets the escape sequences (verified)
-- **Expected:** Backslashes preserved: "a \\textit{x} b"
 
 ### Serializer spacing around some inline items [not encoded]
 
@@ -760,7 +754,7 @@ Each item was reproduced against main (375156fb). **[not encoded]** means no tes
 - **Observed:** PaneBox[PaneBox[StyleBox[...], ImageMargins -> {{0,0},{5,5}}], ImageMargins -> {{0,0},{5,5}}]. Headless tables have one, so headed tables get twice the vertical margin.
 - **Expected:** Probably unintentional. Pinned in Tables-Structure-Headed because it affects spacing.
 
-## Codeblocks (24)
+## Codeblocks (23)
 
 ### Text after the language tag on the opening fence line swallows the code and shows the closing fence as content [not encoded]
 
@@ -899,12 +893,6 @@ Each item was reproduced against main (375156fb). **[not encoded]** means no tes
 - **Repro:** FormatMarkdown["> ```python\n> x = 1\n> ```"]; MarkdownRoundTrip["> ```python\n> x = 1\n> ```"]
 - **Observed:** The block quote rule matches first (at an earlier position), giving a BlockQuote cell that shows "python" and "x = 1" as quoted text with the backticks gone (rasterized). It serializes as "> \"python\n> x = 1\n> \"".
 - **Expected:** A Python code block inside the quote (or at least the fence text kept verbatim).
-
-### A missing relative image in a code block emits URLParse::invuri [not encoded]
-
-- **Repro:** FormatMarkdown["```\n![alt](cb-missing-image.png)\n```"] in a kernel where $CloudBase is Automatic
-- **Observed:** "URLParse::invuri: The URI Automatic is invalid." from cloudURLQ -> URLParse[$CloudBase, "Domain"] when the import fails. The output is the ImageNotFound template. This is in the images area, but code blocks reach it. The tests use an existing local file.
-- **Expected:** No message.
 
 ## Escapes (24)
 
@@ -1215,13 +1203,13 @@ Each item was reproduced against main (375156fb). **[not encoded]** means no tes
 ### Mismatched closing tags never close the block [not encoded]
 
 - **Repro:** `FormatChatOutput["<thinking>a</think>\nAnswer"]; FormatChatOutput["<think>a</thinking>\nAnswer"]; FormatChatOutput["<think type='summary' id='a'>x</thinking>\nAnswer"]`
-- **Observed:** A ThinkingOpener ("Thinking..." forever) whose thoughts include the wrong closing tag and the answer text.
+- **Observed:** The block extends to the end, with the wrong closing tag and the answer text in it. Since the thoughts were drawn like tool calls (2026-12), this hides the answer: while streaming, the box is a "StreamingThoughts" box that only shows the preview (the first line) and can't be opened, and in the finished response it's a collapsed "ThoughtsOpener" (before, an expanded "Thinking..." box showed the text). A bare `<think>` in prose (not in inline code) does the same.
 - **Expected:** Probably accept either closing tag, so that the block closes and the answer is shown outside it.
 
 ### Partial closing tag is shown inside the open thinking box while streaming [not encoded]
 
 - **Repro:** `FormatChatOutput["<think>abc</thi", <|"Status" -> "Streaming"|>]`
-- **Observed:** A ThinkingOpener with thoughts TextData[{"abc</thi"}]. The box is expanded while thinking, so the partial tag is briefly visible.
+- **Observed:** A StreamingThoughts box whose preview is "abc</thi". Only the preview (the first line) is shown while streaming, so the partial tag is briefly visible when it's on the first line.
 - **Expected:** Trailing partial "</think" / "</thinking" hidden from the thoughts.
 
 ### Code block inside an open think tag is split out as static content while streaming [not encoded]
@@ -1229,6 +1217,7 @@ Each item was reproduced against main (375156fb). **[not encoded]** means no tes
 - **Repro:** fmt-rewrite harness: WithFormatterEnvironment["x.md", SimulateStream["<think>\nLet me compute:\n```wl\n1+1\n```\nThat gives 2.\n</think>\nThe answer is 2.", 20]]
 - **Observed:** Re-verified. At 40 characters, a static cell is written that holds a ThinkingOpener ("Thinking...") with the code block inside. The dynamic display then shows "That gives 2.\n</think>\nThe answer is 2." as raw text, including the literal "</think>". Only the final reformat is correct (a ThoughtsOpener, then "\n\nThe answer is 2."). $dynamicSplitRules (Formatting.wl 1894) has no think-tag awareness. dropReasoningPositions in SendChat.wl only handles emulated stop tokens. Images and tool calls inside thoughts most likely split the same way (not verified).
 - **Expected:** No split points inside an open think tag, or a split that keeps the thoughts in one box.
+- **Fixed:** The streaming split (`streamingSplit` in Formatting/StreamSplit.wl) doesn't split inside open think tags, code fences or tool calls, and writes a finished think block as a static part. Tests/StreamingSplit.wlt checks this.
 
 ### Escaped-markdown path drops the line breaks and spaces around think boxes and speech elements [not encoded]
 
@@ -1314,7 +1303,7 @@ Each item was reproduced against main (375156fb). **[not encoded]** means no tes
 - **Observed:** Re-verified. It returns "![Recorded Speech Input](audio://content-zfais)", so the result is <audio>\!\(\*AudioBox["![Recorded Speech Input](audio://...)"]\)</audio>. parseAudio still reads it back.
 - **Expected:** Probably only the URI was intended. It works, so the test asserts it loosely and accepts either form.
 
-## Images (28)
+## Images (26)
 
 ### Attachment image serialization drops the URL scheme [not encoded]
 
@@ -1330,15 +1319,9 @@ Each item was reproduced against main (375156fb). **[not encoded]** means no tes
 
 ### Missing attachment key renders inside a Wolfram Language code block and serializes as a wl code fence [not encoded]
 
-- **Repro:** `FormatMarkdown["![alt](attachment://content-zzz99)"] and MarkdownRoundTrip of the same (key not in $attachments); also "![](attachment://content-zzz99)"`
+- **Repro:** `FormatMarkdown["![alt](attachment://content-zzz99)"] and MarkdownRoundTrip of the same (key not in $attachments); also "![](attachment://content-zzz99)" and the inline URI "See <!attachment://content-zzz99!> here"`
 - **Observed:** The ImageNotFound placeholder is wrapped in ChatCodeBlockTemplate with a ChatCode/Input cell (ChatCodeActive while streaming). The round trip gives "```wl\n![alt](attachment://content-zzz99)\n```". An expression:// URL also serializes with attachment://. With empty alt the round trip is "```wl\nattachment://content-zzz99\n```". Cause: attachment[alt, key, _Missing] substitutes $missingImage (RawBoxes, not an Image), so the generic-expression branch runs.
 - **Expected:** A plain placeholder, as for missing files, serializing as "![alt](attachment://content-zzz99)"
-
-### Inline <!...!> URI with an unknown key causes an internal failure [not encoded]
-
-- **Repro:** `FormatMarkdown["See <!attachment://content-zzz99!> here"]; also "<!foo://content-zzz99!>" and short keys such as "<!attachment://content-abc1!>"`
-- **Observed:** A General::ChatbookInternal message and a Failure inside the TextData. attachment[None, key] and importedImage[None, url] have no definitions for alt None.
-- **Expected:** The ImageNotFound placeholder, with no message
 
 ### Expression link with an unknown key issues a message and embeds a Failure [not encoded]
 
@@ -1417,12 +1400,6 @@ Each item was reproduced against main (375156fb). **[not encoded]** means no tes
 - **Repro:** `FormatMarkdown["![  alt  ](/tmp/dir/small.png)"] or any missing file`
 - **Observed:** TooltipBox[TagBox[TooltipBox[img, "\"  alt  \"", TooltipStyle -> "TextStyling"], Annotation[...]], "\"alt\""]. importedImage's tooltip[] and markdownImageBoxes both add a tooltip, and the inner one has the untrimmed alt. Alt "result" skips the inner one.
 - **Expected:** A single tooltip
-
-### Missing images issue URLParse::invuri when $CloudBase is Automatic [not encoded]
-
-- **Repro:** `Block[{$CloudBase = Automatic}, FormatChatOutput["![alt](/nonexistent.png)"]] ($CloudBase is Automatic in wolframscript and the test runner)`
-- **Observed:** URLParse::invuri "The URI Automatic is invalid." from cloudURLQ, which calls URLParse[$CloudBase, "Domain"]
-- **Expected:** No message. The tests Block $CloudBase to a string to avoid it.
 
 ### Streaming display size differs from finished size for medium images [not encoded]
 

@@ -370,6 +370,8 @@ fixPattern[target_][code_String, pat : $$TrailingStarCallFalseCommentCloser[so_]
 balancedCommentQ[code_String]:=
 	listCommentCloser[code][[All,2]] // ReplaceRepeated[{a___, "(*", "*)", b___} :> {a, b}] // Replace[{}->True] // TrueQ
 
+(* The Throws below are caught by the Catch in stringScans and listCommentCloser: *)
+(* :!CodeAnalysis::Disable::NoSurroundingCatch:: *)
 scanStrayCommentCloser[code_String]:=
 	With[
 		{
@@ -1145,7 +1147,7 @@ fixPattern[target_][code_String, pat : $$BadSnakeUsage[so_], patToIgnore_ : {}] 
 			,
 
 			{formatSnake@StringTake[code, #], #} & /@ so // Transpose // StringReplacePart[code, Sequence @@ #] &
-			// If[success=StringQ@#, fixedCode=#]&
+			// (success=StringQ@#; If[success, fixedCode=#])&
 			;
 			{ "Success" -> success
 			, "TotalFixes" -> If[success, Length@so, 0]
@@ -1246,7 +1248,7 @@ fixPattern[target_][code_String, pat:$$BadSingleSnakeUsage[so_], patToIgnore_ : 
 			}
 			,
 			{formatSnake@StringTake[code, #], #} & /@ so // Transpose // StringReplacePart[code, Sequence @@ #] &
-			// If[success=StringQ@#, fixedCode=#]&
+			// (success=StringQ@#; If[success, fixedCode=#])&
 			;
 			{ "Success" -> success
 			, "TotalFixes" -> If[success, 1, 0]

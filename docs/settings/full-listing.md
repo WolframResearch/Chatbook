@@ -121,13 +121,14 @@ See additional details in [Prompting Settings](setting-groups/prompting.md).
 | `"ToolOptions"` | `$DefaultToolOptions` | Per-tool option overrides mapping tool names to option associations. |
 | `"ToolSelectionType"` | `<\|\|>` | Per-tool global override: `All` (always enabled), `None` (always disabled), or `Inherited` (per-persona). |
 | `"ToolCallFrequency"` | `Automatic` | How often the LLM should use tools (`Automatic` or a number between `0` and `1`). |
+| `"ToolCallLabels"` | `True` | Whether the model writes the labels shown in the headers of its tool calls. With `False`, tool calls show their default labels (e.g. "Searched the web"), or the labels from their tool's label function. |
 | `"ToolCallRetryMessage"` | `Automatic` | Whether to append a retry-guidance system message after each tool response (with `"PromptCacheOptimization"`, the guidance is in the system prompt instead). |
 | `"ToolExamplePrompt"` | `Automatic` | Tool example prompt included in the system prompt to demonstrate tool usage patterns. |
 | `"ToolCallExamplePromptStyle"` | `Automatic` | Template style for tool call examples in the system prompt. |
 | `"ToolResponseRole"` | `Automatic` | Message role assigned to tool response messages sent back to the LLM. |
 | `"ToolResponseStyle"` | `Automatic` | How tool response content is wrapped/formatted before being sent back to the LLM. |
 | `"SplitToolResponseMessages"` | `Automatic` | Whether to split tool responses into separate messages. |
-| `"MaxToolResponses"` | `5` | Maximum number of tool responses allowed per chat turn. |
+| `"MaxToolResponses"` | `5` | Maximum number of tool responses allowed per chat turn (at least 20 when the notebook tools are selected). |
 | `"SendToolResponse"` | `Automatic` | Whether to send tool responses back to the LLM for further processing. |
 | `"EndToken"` | `Automatic` | End-of-turn token that signals the LLM has finished its response. |
 
@@ -145,7 +146,7 @@ See additional details in [Tools Settings](setting-groups/tools.md).
 | `"ShowMinimized"` | `Automatic` | Whether LLM response output cells are displayed in a minimized (collapsed) state. |
 | `"ShowProgressText"` | `Automatic` | Whether to show progress text (e.g., status labels with an ellipsis indicator) in the progress panel while the LLM is generating a response. |
 | `"OpenToolCallBoxes"` | `Automatic` | Whether tool call display boxes are initially expanded (open) when rendered in the notebook. |
-| `"TrackScrollingWhenPlaced"` | `Automatic` | Whether to auto-scroll the notebook to follow new output as it is placed during and after LLM response streaming. |
+| `"TrackScrollingWhenPlaced"` | `Automatic` | Whether the sidebar scrolls to follow new output while the LLM response streams (chat notebooks and the Notebook Assistant window never do). |
 | `"AppendCitations"` | `Automatic` | Whether to automatically append formatted source citations to the LLM response. |
 
 See additional details in [Formatting & Output Settings](setting-groups/formatting-and-output.md).

@@ -23,6 +23,8 @@ PacletDirectoryLoad[ "path/to/Chatbook" ];
 Get[ "Wolfram`Chatbook`" ]
 ```
 
+Don't end the directory with a path separator (`"path/to/Chatbook/"`, or the result of `DirectoryName[ file, 2 ]`). Because of a PacletManager bug, `PacletDirectoryLoad` then saves the directory in the paclet manager's startup data, and every new kernel of that Wolfram version loads Chatbook from it until `PacletDataRebuild[ ]` is evaluated in a new kernel (#2025). Use `FileNameDrop[ file, -2 ]` to get the repository directory from a file in it.
+
 Use fully qualified names for Chatbook symbols in the WolframLanguageEvaluator tool to avoid accidental shadowing with the global context.
 
 Note: Using the TestReport tool is much more reliable for testing code changes.
@@ -113,10 +115,11 @@ PacletInfo.wl defines three kernel extensions loaded in order:
 - **CreateChatNotebook.wl** / **ConvertChatNotebook.wl** — Notebook creation/conversion
 
 **Subdirectories:**
+- **CellSyntax/** — The syntax that shows cells to an LLM and reads them back (see [cell-syntax.md](docs/cell-syntax.md)): `ExactBodies.wl` (the cell bodies that `CellToString` writes with `"PreserveBoxes"`) and `CellsFromString.wl` (`cellsFromString`, which reads the syntax). `Serialization.wl` loads the two files, which share its ``Wolfram`Chatbook`Serialization`Private` `` context
 - **ChatModes/** — Chat mode extensions (Evaluate, UI, Context, NotebookAssistance, ContentSuggestions)
 - **Formatting/** — LLM response formatting for notebook display (`Formatting.wl` loads the other files, which share its ``Wolfram`Chatbook`Formatting`Private` `` context)
 - **PromptGenerators/** — Prompt augmentation (RelatedDocumentation, WolframAlpha queries, VectorDatabases, NotebookChunking)
-- **Tools/** — LLM tool definitions (WolframLanguageEvaluator, WebSearcher, WebFetcher, DocumentationSearcher, WolframAlpha, NotebookEditor, etc.)
+- **Tools/** — LLM tool definitions (WolframLanguageEvaluator, WebSearcher, WebFetcher, DocumentationSearcher, WolframAlpha, NotebookReader, etc.); the AI Assistant's notebook editing tools are implemented in `Tools/NotebookTools.wl` and registered in `Tools/DefaultToolDefinitions/NotebookTools.wl` (see [notebook-tools.md](docs/notebook-tools.md)); `Tools/ToolCallLabels.wl` has the labels that the model gives tool calls, shown in their headers (see [tools.md](docs/settings/setting-groups/tools.md#tool-call-labels))
 
 ### Error Handling Pattern
 
@@ -147,6 +150,7 @@ UI colors are `LightDarkSwitched` pairs looked up by name with `color["Name"]` (
 - `Assets/Tokenizers/` — Token counting resources
 - `Assets/AIAssistant/` — AI assistant configurations
 - `Assets/Skills/` — Built-in agent skills (`<name>/SKILL.md` plus supporting files), declared as the `"Skills"` asset in PacletInfo.wl
+- `Assets/CellDiff/` — CellDiff's notebook comparison (a copy of the FE repository's `docs/CellDiff`; keep it in sync), used to show the notebook tools' edits, declared as the `"CellDiff"` asset in PacletInfo.wl
 
 ## Code Conventions
 
@@ -155,6 +159,7 @@ UI colors are `LightDarkSwitched` pairs looked up by name with `color["Name"]` (
 - Code analysis directives: `(* :!CodeAnalysis::BeginBlock:: *)` to suppress specific warnings
 - Pattern variables use `$$` prefix for reusable patterns (e.g., `$$chatInputStyle`, `$$string`)
 - Build scripts use ``Wolfram`PacletCICD` `` for CI/CD utilities
+- New strings in `FrontEnd/TextResources/*/ChatbookStrings.tr` get the English text in every language file. Don't translate them: the localization team does translations
 
 ## Code style and review
 
@@ -184,6 +189,8 @@ Developer documentation lives in the `docs/` directory:
 - **[adding-model-support.md](docs/adding-model-support.md)** — Guide for adding support for new LLM models
 - **[model-support-examples/](docs/model-support-examples/)** — Real-world case studies (e.g., GPT 5.4)
 - **[settings/](docs/settings/)** — Complete settings reference with per-group documentation
+- **[notebook-tools.md](docs/notebook-tools.md)** — The AI Assistant's notebook editing tools: the tools, snapshots and the gate, cell ids, evaluation, CellDiff, limits, tests
+- **[cell-syntax.md](docs/cell-syntax.md)** — The syntax that shows cells to an LLM and reads them back: who calls it, guarantees and known gaps, cell tags and exact bodies, `cellsFromString`, what is refused, tests and the corpus measure
 - **[docs-todo.md](docs/docs-todo.md)** — Backlog of documentation still needed
 
 ## Special Considerations

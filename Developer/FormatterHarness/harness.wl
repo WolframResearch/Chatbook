@@ -13,10 +13,12 @@
 
 BeginPackage[ "FormatterHarness`" ];
 
-(* The harness drives SendChat internals to simulate streaming, and its recursive helpers return early from Module: *)
+(* The harness drives SendChat internals to simulate streaming, its recursive helpers return early from Module, and as
+   a command line tool it prints progress and exits on errors: *)
 (* :!CodeAnalysis::BeginBlock:: *)
 (* :!CodeAnalysis::Disable::PrivateContextSymbol:: *)
 (* :!CodeAnalysis::Disable::ReturnAmbiguous:: *)
+(* :!CodeAnalysis::Disable::SuspiciousSessionSymbol:: *)
 
 $Repo;
 $HarnessDir;
@@ -97,9 +99,9 @@ LoadChatbook[ ] := Module[ { mx, loaded, dir },
     If[ ! StringQ @ dir || ! StringStartsQ[ ExpandFileName @ dir, ExpandFileName @ $Repo ],
         Abort2[ "Loaded Chatbook from ", dir, " instead of ", $Repo ]
     ];
-    (* $CloudBase stays Automatic until something resolves it (formatting ResourceFunction boxes does), and the
-       cloudURLQ check for images that fail to import issues URLParse::invuri while it is Automatic. Resolve it up
-       front, so results don't depend on which documents were formatted before: *)
+    (* $CloudBase stays Automatic until something resolves it (formatting ResourceFunction boxes does), and images
+       that fail to import are only looked up as cloud objects (cloudURLQ) once it is resolved. Resolve it up front, so
+       results don't depend on which documents were formatted before: *)
     If[ $CloudBase === Automatic, $CloudBase = "https://www.wolframcloud.com/" ];
     setUpAttachments[ ];
     stubResourceFunctions[ ];
@@ -181,12 +183,21 @@ ResetPerResponseState[ ] := (
     Wolfram`Chatbook`Common`$staticCodeBlockCache = <| |>;
     Wolfram`Chatbook`Common`$thinkingStart        = None;
     Wolfram`Chatbook`Common`$thinkingEnd          = None;
-    Wolfram`Chatbook`SendChat`Private`$dynamicSplitChecked = None;
 );
 
 SetAttributes[ WithFormatterEnvironment, HoldRest ];
 WithFormatterEnvironment[ name_String, eval_ ] :=
-    Block[ { Wolfram`Chatbook`$ChatHandlerData = baseHandlerData @ name }, ResetPerResponseState[ ]; eval ];
+    With[ { data = baseHandlerData @ name },
+        (* writeChunk0 reads the chat settings from $settings, as it does in a real chat (see sendChat): *)
+        Block[
+            {
+                Wolfram`Chatbook`$ChatHandlerData = data,
+                Wolfram`Chatbook`SendChat`Private`$settings = data[ "ChatNotebookSettings" ]
+            },
+            ResetPerResponseState[ ];
+            eval
+        ]
+    ];
 
 FormatFinished[ text_String ] :=
     Wolfram`Chatbook`FormatChatOutput[ text, <| "Status" -> "Finished" |> ];
@@ -227,7 +238,6 @@ SimulateStream[ text_String, size_Integer: $ChunkSize ] := Module[
         {
             Wolfram`Chatbook`Common`$alwaysOpen                    = False,
             Wolfram`Chatbook`SendChat`Private`$dynamicSplit        = True,
-            Wolfram`Chatbook`SendChat`Private`$dynamicSplitChecked = None,
             Wolfram`Chatbook`SendChat`Private`openChatCell         = Function[ Null ],
             NotebookRead  = Null &,
             NotebookWrite = (Internal`StuffBag[ bag, #2 ]; Null) &
@@ -416,9 +426,9 @@ NormalizeOutput[ expr_ ] := ReplaceAll[
         BoxObject[ __ ]      :> BoxObject[ "<normalized>" ],
         NotebookObject[ __ ] :> NotebookObject[ "<normalized>" ],
         FrontEndObject[ __ ] :> FrontEndObject[ "<normalized>" ],
-        TemplateBox[ { c_, label_, meta_ }, name: "ThoughtsOpener"|"EmptyThoughts", rest___ ] /;
+        TemplateBox[ { c_, label_, meta_, preview___ }, name: "ThoughtsOpener"|"EmptyThoughts", rest___ ] /;
             thoughtDurationLabelQ @ label :>
-                TemplateBox[ { c, "<ThoughtDurationLabel>", meta }, name, rest ],
+                TemplateBox[ { c, "<ThoughtDurationLabel>", meta, preview }, name, rest ],
         str_String /; StringContainsQ[ str, $$uuid ] :> RuleCondition @ StringReplace[ str, $$uuid -> "<UUID>" ],
         (* Entity boxes are only formatted when the entity is in the local entity store cache (the harness runs
            offline), so the same code gives different boxes depending on what this machine has cached. Compare the

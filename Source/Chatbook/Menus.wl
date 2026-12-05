@@ -627,7 +627,13 @@ Attributes[ sidebarMenuItemIcon ] = { HoldRest };
 (* The sidebar is persistent so keep the check marks up-to-date in all categories *)
 (* Note: we've deemed it looks best to have the check mark always darker in color regardless of whether it's inherited *)
 sidebarMenuItemIcon[ spec_Association?AssociationQ, sidebarNotebook_ ] :=
-With[ { val = Lookup[ spec, "Value", None ], c1 = color @ "Gray25_92", c2 = color @ "Gray75_52" },
+With[
+    {
+        val     = Lookup[ spec, "Value"  , None ],
+        service = Lookup[ spec, "Service", None ],
+        c1      = color @ "Gray25_92",
+        c2      = color @ "Gray75_52"
+    },
 Row[ Flatten @ {
     Switch[ Lookup[ spec, "Category", None ],
         "Persona",
@@ -644,8 +650,8 @@ Row[ Flatten @ {
             Dynamic[
                 Function[
                     If[ #1 === Inherited,
-                        If[ Lookup[ #2, "Service", None ] === val, Style[ "\[Checkmark]", FontColor -> c1 ], Style[ "\[Checkmark]", ShowContents -> False ] ],
-                        If[ Lookup[ #1, "Service", None ] === val, Style[ "\[Checkmark]", FontColor -> c1 ], Style[ "\[Checkmark]", ShowContents -> False ] ] ]
+                        If[ sidebarModelValue[ #2, "Service" ] === val, Style[ "\[Checkmark]", FontColor -> c1 ], Style[ "\[Checkmark]", ShowContents -> False ] ],
+                        If[ sidebarModelValue[ #1, "Service" ] === val, Style[ "\[Checkmark]", FontColor -> c1 ], Style[ "\[Checkmark]", ShowContents -> False ] ] ]
                 ][
                     CurrentValue[ sidebarNotebook , { TaggingRules, "ChatNotebookSettings", "Model" } ],
                     Wolfram`Chatbook`CurrentChatSettings[ sidebarNotebook , "Model" ] ]
@@ -654,8 +660,8 @@ Row[ Flatten @ {
             Dynamic[
                 Function[
                     If[ #1 === Inherited,
-                        If[ Lookup[ #2, "Name", None ] === val, Style[ "\[Checkmark]", FontColor -> c1 ], Style[ "\[Checkmark]", ShowContents -> False ] ],
-                        If[ Lookup[ #1, "Name", None ] === val, Style[ "\[Checkmark]", FontColor -> c1 ], Style[ "\[Checkmark]", ShowContents -> False ] ] ]
+                        If[ sidebarModelNameQ[ #2, service, val ], Style[ "\[Checkmark]", FontColor -> c1 ], Style[ "\[Checkmark]", ShowContents -> False ] ],
+                        If[ sidebarModelNameQ[ #1, service, val ], Style[ "\[Checkmark]", FontColor -> c1 ], Style[ "\[Checkmark]", ShowContents -> False ] ] ]
                 ][
                     CurrentValue[ sidebarNotebook , { TaggingRules, "ChatNotebookSettings", "Model" } ],
                     Wolfram`Chatbook`CurrentChatSettings[ sidebarNotebook , "Model" ] ]
@@ -667,6 +673,52 @@ Row[ Flatten @ {
 ]
 
 sidebarMenuItemIcon // endDefinition
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*sidebarModelValue*)
+(* The "Service" or "Name" of a "Model" setting, compared with the "Value" of a sidebar menu item: *)
+sidebarModelValue // beginDefinition;
+
+sidebarModelValue[ model: KeyValuePattern @ { }, key_String ] :=
+    Lookup[ model, key, None ];
+
+sidebarModelValue[ { service_String, name_ }, key_String ] :=
+    sidebarModelValue[ <| "Service" -> service, "Name" -> name |>, key ];
+
+(* A model name without a service is an OpenAI model, as in resolveFullModelSpec: *)
+sidebarModelValue[ name_String, key_String ] :=
+    sidebarModelValue[ { "OpenAI", name }, key ];
+
+(* An unspecified model means $DefaultModel, as in resolveFullModelSpec: *)
+sidebarModelValue[ $$unspecified, key_String ] :=
+    With[ { model = Wolfram`Chatbook`$DefaultModel },
+        sidebarModelValue[ model, key ] /; ! MatchQ[ model, $$unspecified ]
+    ];
+
+(* Anything else matches no menu item (not even one whose "Value" is None): *)
+sidebarModelValue[ _, _String ] :=
+    Missing[ "NotAvailable" ];
+
+sidebarModelValue // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*sidebarModelNameQ*)
+(* Whether a "ModelName" sidebar menu item with the given "Service" and "Value" is checked for a "Model" setting: *)
+sidebarModelNameQ // beginDefinition;
+
+(* Model items don't give a "Service", so only the name is compared: *)
+sidebarModelNameQ[ model_, None, name_ ] :=
+    sidebarModelValue[ model, "Name" ] === name;
+
+(* The "Automatic" item of a service without a model list (makeServiceModelMenu) is checked only for its own service.
+   A model with that service but no "Name" is the service's default model, so it's checked for that too: *)
+sidebarModelNameQ[ model_, service_String, name_ ] :=
+    sidebarModelValue[ model, "Service" ] === service &&
+        Replace[ sidebarModelValue[ model, "Name" ], None -> Automatic ] === name;
+
+sidebarModelNameQ // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)

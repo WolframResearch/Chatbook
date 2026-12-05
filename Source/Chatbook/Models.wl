@@ -860,6 +860,12 @@ resolveFullModelSpec[ model: KeyValuePattern @ { "Service" -> service_String, "N
     throwInternalFailure
 ];
 
+(* An explicit "Model" -> Automatic means $DefaultModel, the same as an unset "Model": *)
+resolveFullModelSpec[ $$unspecified ] :=
+    With[ { model = $DefaultModel },
+        resolveFullModelSpec @ model /; ! MatchQ[ model, $$unspecified ]
+    ];
+
 resolveFullModelSpec[ model_ ] :=
     With[ { spec = standardizeModelData @ model },
         spec /; AssociationQ @ spec

@@ -271,16 +271,13 @@ RelatedDocumentation[
 
 RelatedDocumentation[ prompt_, property: "Index"|"Distance", n_Integer, opts: OptionsPattern[ ] ] :=
     catchMine @ Enclose[
-        Lookup[
-            Take[
-                ConfirmMatch[
-                    RelatedDocumentation[ prompt, "Results", n, opts ],
-                    { KeyValuePattern[ property -> _ ]... },
-                    "Results"
-                ],
-                UpTo @ n
+        Lookup[ property ] /@ Take[
+            ConfirmMatch[
+                RelatedDocumentation[ prompt, "Results", n, opts ],
+                { KeyValuePattern[ property -> _ ]... },
+                "Results"
             ],
-            property
+            UpTo @ n
         ],
         throwInternalFailure
     ];
@@ -1316,6 +1313,14 @@ cleanSnippets[ snippets: _String | { ___String } ] := StringReplace[
                 md,
                 "<image removed>"
             ]
+        ,
+        (* Other image links, e.g. one that is left from a MarkdownImageBox whose start was cut from a long line
+           (`... ["![image](attachment://content-pqjsi)"]\)` in the PlanarGraphQ page): *)
+        md: ("![" ~~ Except[ "[" | "]" | "\n" ]... ~~ "](" ~~ uri: $$attachmentURI ~~ ")") :>
+            If[ validExpressionURIQ @ uri,
+                md,
+                "<image removed>"
+            ]
     }
 ];
 
@@ -1329,7 +1334,7 @@ makeDocSnippets // beginDefinition;
 makeDocSnippets[ results: { ___Association } ] := Enclose[
     Module[ { sorted, snippets },
         sorted   = ConfirmMatch[ addDocSnippets @ results, { ___Association }, "Sorted" ];
-        snippets = ConfirmMatch[ Lookup[ sorted, "Snippet" ], { ___String }, "Snippets" ];
+        snippets = ConfirmMatch[ Lookup[ "Snippet" ] /@ sorted, { ___String }, "Snippets" ];
         ConfirmAssert[ Length @ snippets === Length @ results, "LengthCheck" ];
         DeleteDuplicates @ snippets
     ],

@@ -85,23 +85,31 @@ VerificationTest[
     TestID   -> "ToCustomTools"
 ]
 
-(* A custom tool has no parameter schema, so the tool description needs to say what the input is: *)
+(* A custom tool has no parameter schema, so the tool description needs to say what the input is, including the tool
+   call label on the first line, unless labels are not used (e.g. in headless chats) or the tool doesn't get one
+   (CreateNotebook has a default label instead): *)
 VerificationTest[
-    Block[
-        {
-            Wolfram`Chatbook`Common`$responsesAPIAvailable = True,
-            Wolfram`Chatbook`Tools`Private`$customToolCache = <| |>,
-            LLMTool
-        },
-        Replace[
-            Wolfram`Chatbook`Common`toCustomTools[ $customSettings, { $evaluatorTool } ],
-            { HoldPattern[ LLMTool ][ as_Association, ___ ] } :> {
-                StringStartsQ[ as[ "Description" ], $description ],
-                StringEndsQ[ as[ "Description" ], $evaluatorHelp ]
-            }
-        ]
-    ],
-    { True, True },
+    Block[ { Wolfram`Chatbook`Tools`Private`$customToolCache = <| |> }, Table[
+        Block[
+            {
+                Wolfram`Chatbook`Common`$responsesAPIAvailable = True,
+                Wolfram`Chatbook`Common`$excludedBasePrompts   = excluded,
+                LLMTool
+            },
+            Replace[
+                Wolfram`Chatbook`Common`toCustomTools[ $customSettings, { $evaluatorTool, $notebookTool } ],
+                { HoldPattern[ LLMTool ][ as_Association, ___ ], HoldPattern[ LLMTool ][ nb_Association, ___ ] } :> {
+                    StringStartsQ[ as[ "Description" ], $description ],
+                    StringContainsQ[ as[ "Description" ], "plain text (not JSON): " <> $evaluatorHelp ],
+                    StringContainsQ[ as[ "Description" ], "after a first line `label: `" ],
+                    StringContainsQ[ nb[ "Description" ], "plain text (not JSON): " ],
+                    StringContainsQ[ nb[ "Description" ], "after a first line `label: `" ]
+                }
+            ]
+        ],
+        { excluded, { { }, { "ToolCallLabels" } } }
+    ] ],
+    { { True, True, True, True, False }, { True, True, False, True, False } },
     SameTest -> MatchQ,
     TestID   -> "ToCustomTools-Description"
 ]
@@ -213,6 +221,26 @@ VerificationTest[
     TestID   -> "FromCustomToolRequest"
 ]
 
+(* The tool call label (see Tools/ToolCallLabels.wl) is the first line of the input, "label: ...". Input without that
+   line is the value of the parameter as before: *)
+VerificationTest[
+    withCustomTools @ {
+        Wolfram`Chatbook`Common`fromCustomToolRequest @ customRequest[
+            "wolfram_language_evaluator",
+            "label: Plot a line\nPlot[x, {x, 0, 1}]\n"
+        ],
+        Wolfram`Chatbook`Common`fromCustomToolRequest @ customRequest[ "create_notebook", "label:Write notes\n# Title" ],
+        Wolfram`Chatbook`Common`fromCustomToolRequest @ customRequest[ "wolfram_language_evaluator", "label = 5;\nlabel" ]
+    },
+    {
+        "Request"[ KeyValuePattern[ "ParameterValues" -> { "label" -> "Plot a line", "code" -> "Plot[x, {x, 0, 1}]" } ] ],
+        "Request"[ KeyValuePattern[ "ParameterValues" -> { "label" -> "Write notes", "content" -> "# Title" } ] ],
+        "Request"[ KeyValuePattern[ "ParameterValues" -> { "code" -> "label = 5;\nlabel" } ] ]
+    },
+    SameTest -> MatchQ,
+    TestID   -> "FromCustomToolRequest-Label"
+]
+
 (* Tool calls in the chat history are sent as custom tool calls, along with the requests of their responses: *)
 VerificationTest[
     withCustomTools @ Wolfram`Chatbook`Common`toCustomToolCalls[
@@ -297,6 +325,41 @@ VerificationTest[
     },
     SameTest -> MatchQ,
     TestID   -> "ToCustomToolCallData"
+]
+
+(* A call with a label is sent back with the label on the first line, in the same form whatever the order of the
+   values, so that it reads back to the same values: *)
+VerificationTest[
+    With[ { call = <| "Name" -> "wolfram_language_evaluator", "RequestID" -> "id2222222" |> },
+        Block[ { Wolfram`Chatbook`Common`$responsesAPIAvailable = True },
+            {
+                Wolfram`Chatbook`Common`toCustomToolCallData[
+                    $customSettings,
+                    <| call, "ParameterValues" -> { "label" -> "Add numbers", "code" -> "1 + 1" } |>
+                ][ "ParameterValues" ],
+                Wolfram`Chatbook`Common`toCustomToolCallData[
+                    $customSettings,
+                    <| call, "ParameterValues" -> { "code" -> "1 + 1", "label" -> "Add numbers" } |>
+                ][ "ParameterValues" ],
+                withCustomTools[
+                    Wolfram`Chatbook`Common`fromCustomToolRequest @ customRequest[
+                        "wolfram_language_evaluator",
+                        Wolfram`Chatbook`Common`toCustomToolCallData[
+                            $customSettings,
+                            <| call, "ParameterValues" -> { "label" -> "Add numbers", "code" -> "1 + 1" } |>
+                        ][ "ParameterValues" ]
+                    ]
+                ]
+            }
+        ]
+    ],
+    {
+        "label: Add numbers\n1 + 1",
+        "label: Add numbers\n1 + 1",
+        "Request"[ KeyValuePattern[ "ParameterValues" -> { "label" -> "Add numbers", "code" -> "1 + 1" } ] ]
+    },
+    SameTest -> MatchQ,
+    TestID   -> "ToCustomToolCallData-Label"
 ]
 
 (* A tool call in an earlier message, as it is sent with the next request: as a custom tool call to the responses
@@ -384,6 +447,44 @@ VerificationTest[
     },
     SameTest -> MatchQ,
     TestID   -> "FormatToolCallExample"
+]
+
+(* Examples with a tool call label give it in the form of the tool method, and leave it out when labels are not used: *)
+VerificationTest[
+    With[ { params = <| "label" -> "Plot a line", "code" -> "Plot[x, {x, 0, 1}]" |> },
+        Block[
+            {
+                Wolfram`Chatbook`Common`$responsesAPIAvailable = True,
+                Wolfram`Chatbook`Common`$excludedBasePrompts   = { }
+            },
+            {
+                Block[ { $ChatHandlerData = <| "ChatNotebookSettings" -> $customSettings |> },
+                    Wolfram`Chatbook`Common`formatToolCallExample[ "WolframLanguageEvaluator", params ]
+                ],
+                Block[ { $ChatHandlerData = <| "ChatNotebookSettings" -> $chatSettings |> },
+                    Wolfram`Chatbook`Common`formatToolCallExample[ "WolframLanguageEvaluator", params ]
+                ],
+                Block[ { $ChatHandlerData = <| "ChatNotebookSettings" -> <| "ToolMethod" -> "Simple" |> |> },
+                    Wolfram`Chatbook`Common`formatToolCallExample[ "WolframLanguageEvaluator", params ]
+                ],
+                Block[
+                    {
+                        $ChatHandlerData = <| "ChatNotebookSettings" -> $customSettings |>,
+                        Wolfram`Chatbook`Common`$excludedBasePrompts = { "ToolCallLabels" }
+                    },
+                    Wolfram`Chatbook`Common`formatToolCallExample[ "WolframLanguageEvaluator", params ]
+                ]
+            }
+        ]
+    ],
+    {
+        "TOOLCALL: wolfram_language_evaluator\nlabel: Plot a line\nPlot[x, {x, 0, 1}]",
+        _String? (StringMatchQ[ "TOOLCALL: wolfram_language_evaluator\n{" ~~ Whitespace ~~ "\"label\":\"Plot a line\"," ~~ Whitespace ~~ "\"code\":" ~~ ___ ~~ "}" ]),
+        "/wl\nlabel: Plot a line\nPlot[x, {x, 0, 1}]\n/exec",
+        "TOOLCALL: wolfram_language_evaluator\nPlot[x, {x, 0, 1}]"
+    },
+    SameTest -> MatchQ,
+    TestID   -> "FormatToolCallExample-Label"
 ]
 
 (* ::**************************************************************************************************************:: *)

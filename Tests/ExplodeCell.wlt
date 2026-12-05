@@ -63,4 +63,88 @@ VerificationTest[
     TestID   -> "ExplodeCell-Text"
 ]
 
+(* ::**************************************************************************************************************:: *)
+(* ::Section::Closed:: *)
+(*List Items*)
+
+(* An item keeps all of its content, with or without inline formatting: *)
+VerificationTest[
+    ExplodeCell @ FormatChatOutput[
+        "* An **important** item\n* plain\n  * A *nested* one with `code`",
+        <| "Status" -> "Finished" |>
+    ],
+    {
+        Cell[ TextData @ { "An ", StyleBox[ "important", FontWeight -> Bold ], " item" }, "Item" ],
+        Cell[ TextData @ { "plain" }, "Item" ],
+        Cell[ TextData @ { "A ", StyleBox[ "nested", FontSlant -> Italic ], " one with ", _ }, "Subitem" ]
+    },
+    SameTest -> MatchQ,
+    TestID   -> "ExplodeCell-ItemsWithInlineFormatting"
+]
+
+(* ::**************************************************************************************************************:: *)
+(* ::Section::Closed:: *)
+(*Line Breaks Next to Inline Formatting*)
+
+(* The formatter has no numbered lists, so these items are text. The line break after the inline code still starts a
+   new cell: *)
+VerificationTest[
+    ExplodeCell @ FormatChatOutput[ "1. step one with `Plot[x, {x, 0, 1}]`\n2. step *two*", <| "Status" -> "Finished" |> ],
+    {
+        Cell[ TextData @ { "1. step one with ", Cell[ _, "InlineWL", ___ ] }, "Text" ],
+        Cell[ TextData @ { "2. step ", StyleBox[ "two", FontSlant -> Italic ] }, "Text" ]
+    },
+    SameTest -> MatchQ,
+    TestID   -> "ExplodeCell-NumberedListWithInlineCode-GH#1927"
+]
+
+VerificationTest[
+    ExplodeCell @ FormatChatOutput[ "**Note**\nSome text", <| "Status" -> "Finished" |> ],
+    {
+        Cell[ TextData @ { StyleBox[ "Note", FontWeight -> Bold ] }, "Text" ],
+        Cell[ TextData @ { "Some text" }, "Text" ]
+    },
+    SameTest -> MatchQ,
+    TestID   -> "ExplodeCell-LineBreakAfterBold-GH#1927"
+]
+
+VerificationTest[
+    ExplodeCell @ FormatChatOutput[ "See [the docs](https://example.com)\n\nNext paragraph", <| "Status" -> "Finished" |> ],
+    {
+        Cell[ TextData @ { "See ", _ButtonBox }, "Text" ],
+        Cell[ TextData @ { "Next paragraph" }, "Text" ]
+    },
+    SameTest -> MatchQ,
+    TestID   -> "ExplodeCell-ParagraphBreakAfterLink-GH#1927"
+]
+
+VerificationTest[
+    ExplodeCell @ FormatChatOutput[ "Some text\n`f[x]` more", <| "Status" -> "Finished" |> ],
+    {
+        Cell[ TextData @ { "Some text" | "Some text " }, "Text" ],
+        Cell[ TextData @ { Cell[ _, "InlineWL"|"InlineCode", ___ ], " more" }, "Text" ]
+    },
+    SameTest -> MatchQ,
+    TestID   -> "ExplodeCell-LineBreakBeforeInlineCode-GH#1927"
+]
+
+(* A line that only holds whitespace doesn't become a blank cell: *)
+VerificationTest[
+    ExplodeCell @ FormatChatOutput[ "1. Step `a`\n   \n2. Step `b`", <| "Status" -> "Finished" |> ],
+    {
+        Cell[ TextData @ { "1. Step ", _ }, "Text" ],
+        Cell[ TextData @ { "2. Step ", _ }, "Text" ]
+    },
+    SameTest -> MatchQ,
+    TestID   -> "ExplodeCell-WhitespaceLineAfterInlineCode-GH#1927"
+]
+
+(* Whitespace-only output still explodes to a cell, which the explode actions require: *)
+VerificationTest[
+    ExplodeCell @ FormatChatOutput[ " ", <| "Status" -> "Finished" |> ],
+    { __Cell },
+    SameTest -> MatchQ,
+    TestID   -> "ExplodeCell-WhitespaceOnly-GH#1927"
+]
+
 (* :!CodeAnalysis::EndBlock:: *)

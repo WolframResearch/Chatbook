@@ -141,7 +141,7 @@ VerificationTest[
     withReasoningData[
         FirstCase[
             FormatChatOutput[ "<think type='summary' id='abc123'>\nSome **summary** text\n</think>\n\nThe answer is 391." ],
-            TemplateBox[ { text_, _, meta_Association }, "ThoughtsOpener" ] :> { thoughtsText @ text, meta },
+            TemplateBox[ { text_, _, meta_Association, preview_ }, "ThoughtsOpener" ] :> { thoughtsText @ text, meta, preview },
             $Failed,
             Infinity
         ],
@@ -157,7 +157,9 @@ VerificationTest[
             "Service"   -> "OpenAI",
             "Model"     -> "gpt-5.4",
             "Duration"  -> 3.2
-        |>
+        |>,
+        (* The preview shown while the thoughts are collapsed is their first line, without bold markers: *)
+        "\"Some summary text\""
     },
     SameTest -> MatchQ,
     TestID   -> "Format-Summary"
@@ -214,26 +216,52 @@ VerificationTest[
     TestID   -> "Empty-Summary-Cell-Message-Restores-Signature"
 ]
 
+(* While streaming, a summary in progress only shows a preview of its first line. When the response is finished without
+   closing it (e.g. the chat was stopped), it's shown like a closed summary: *)
 VerificationTest[
-    withReasoningData @ FirstCase[
-        FormatChatOutput[ "<think type='summary' id='abc123'>\nStill thinking" ],
-        TemplateBox[ { text_, _, meta_Association }, "ThinkingOpener" ] :> { thoughtsText @ text, meta },
-        $Failed,
-        Infinity
-    ],
-    { "Still thinking", <| "Type" -> "Summary", "ID" -> "abc123" |> },
+    withReasoningData @ {
+        FirstCase[
+            FormatChatOutput[ "<think type='summary' id='abc123'>\nStill thinking", <| "Status" -> "Streaming" |> ],
+            TemplateBox[ { preview_ }, "StreamingThoughts" ] :> preview,
+            $Failed,
+            Infinity
+        ],
+        FirstCase[
+            FormatChatOutput[ "<think type='summary' id='abc123'>\nStill thinking", <| "Status" -> "Finished" |> ],
+            TemplateBox[ { text_, _, meta_Association, preview_ }, "ThoughtsOpener" ] :> { thoughtsText @ text, meta, preview },
+            $Failed,
+            Infinity
+        ]
+    },
+    {
+        "\"Still thinking\"",
+        { "Still thinking", <| "Type" -> "Summary", "ID" -> "abc123" |>, "\"Still thinking\"" }
+    },
     SameTest -> MatchQ,
     TestID   -> "Format-Summary-In-Progress"
 ]
 
+(* Before there is any text, the streaming preview is the "Thinking" label. When finished, there is no summary to
+   show, so only the label is shown: *)
 VerificationTest[
-    withReasoningData @ FirstCase[
-        FormatChatOutput[ "<think type='summary' id='abc123'>\n" ],
-        TemplateBox[ { text_, _, KeyValuePattern[ "Type" -> "Summary" ] }, "ThinkingOpener" ] :> text,
-        $Failed,
-        Infinity
-    ],
-    "",
+    withReasoningData @ {
+        FirstCase[
+            FormatChatOutput[ "<think type='summary' id='abc123'>\n", <| "Status" -> "Streaming" |> ],
+            TemplateBox[ { preview_ }, "StreamingThoughts" ] :> preview,
+            $Failed,
+            Infinity
+        ],
+        FirstCase[
+            FormatChatOutput[ "<think type='summary' id='abc123'>\n", <| "Status" -> "Finished" |> ],
+            TemplateBox[ { text_, _, KeyValuePattern[ "Type" -> "Summary" ] }, name_String ] :> { name, text },
+            $Failed,
+            Infinity
+        ]
+    },
+    {
+        DynamicBox[ ToBoxes[ FEPrivate`FrontEndResource[ "ChatbookStrings", "FormattingThinkingActive" ], ___ ], ___ ],
+        { "EmptyThoughts", "" }
+    },
     SameTest -> MatchQ,
     TestID   -> "Format-Summary-Just-Started"
 ]
@@ -241,23 +269,31 @@ VerificationTest[
 VerificationTest[
     FirstCase[
         FormatChatOutput[ "<think>\nLiteral thoughts\n</think>\nThe answer is 391." ],
-        TemplateBox[ { text_, _, meta_Association }, "ThoughtsOpener" ] :> { thoughtsText @ text, meta },
+        TemplateBox[ { text_, _, meta_Association, preview_ }, "ThoughtsOpener" ] :> { thoughtsText @ text, meta, preview },
         $Failed,
         Infinity
     ],
-    { "Literal thoughts", <| "Type" -> "Literal" |> },
+    { "Literal thoughts", <| "Type" -> "Literal" |>, "\"Literal thoughts\"" },
     SameTest -> MatchQ,
     TestID   -> "Format-Literal"
 ]
 
 VerificationTest[
-    FirstCase[
-        FormatChatOutput[ "<think>\nLiteral thoughts" ],
-        TemplateBox[ { text_, _, meta_Association }, "ThinkingOpener" ] :> { thoughtsText @ text, meta },
-        $Failed,
-        Infinity
-    ],
-    { "Literal thoughts", <| "Type" -> "Literal" |> },
+    {
+        FirstCase[
+            FormatChatOutput[ "<think>\nLiteral thoughts", <| "Status" -> "Streaming" |> ],
+            TemplateBox[ { preview_ }, "StreamingThoughts" ] :> preview,
+            $Failed,
+            Infinity
+        ],
+        FirstCase[
+            FormatChatOutput[ "<think>\nLiteral thoughts", <| "Status" -> "Finished" |> ],
+            TemplateBox[ { text_, _, meta_Association, preview_ }, "ThoughtsOpener" ] :> { thoughtsText @ text, meta, preview },
+            $Failed,
+            Infinity
+        ]
+    },
+    { "\"Literal thoughts\"", { "Literal thoughts", <| "Type" -> "Literal" |>, "\"Literal thoughts\"" } },
     SameTest -> MatchQ,
     TestID   -> "Format-Literal-In-Progress"
 ]
@@ -271,12 +307,13 @@ VerificationTest[
                 "<think type='summary' id='def456'>\nSecond\n</think>\n",
                 "The answer is 391."
             ],
-            TemplateBox[ { text_, _, KeyValuePattern[ "ID" -> id_ ] }, "ThoughtsOpener" ] :> { thoughtsText @ text, id },
+            TemplateBox[ { text_, _, KeyValuePattern[ "ID" -> id_ ], preview_ }, "ThoughtsOpener" ] :>
+                { thoughtsText @ text, id, preview },
             Infinity
         ],
         $storedReasoning
     ],
-    { { "First", "abc123" }, { "Second", "def456" } },
+    { { "First", "abc123", "\"First\"" }, { "Second", "def456", "\"Second\"" } },
     SameTest -> MatchQ,
     TestID   -> "Format-Multiple-Summaries"
 ]
@@ -291,7 +328,7 @@ VerificationTest[
                 "<think type='summary' id='ghi'>\nThird\n</think>\n",
                 "Done"
             ],
-            TemplateBox[ { _, label_, _ }, "ThoughtsOpener" ] :> label,
+            TemplateBox[ { _, label_, _, _String }, "ThoughtsOpener" ] :> label,
             Infinity
         ],
         <| "abc" -> <| "Duration" -> 7.4 |>, "def" -> <| "Duration" -> 0.3 |> |>
@@ -311,17 +348,19 @@ VerificationTest[
     withReasoningData[
         FirstCase[
             FormatChatOutput[ "<think type='summary' id='abc123'>\n**Planning**\n\nUse `Prime[n]` here.\n</think>\nDone." ],
-            TemplateBox[ { text_TextData, _, _ }, "ThoughtsOpener" ] :> {
+            TemplateBox[ { text_TextData, _, _, preview_ }, "ThoughtsOpener" ] :> {
                 ! FreeQ[ text, StyleBox[ "Planning", ___, FontWeight -> Bold, ___ ] ],
                 ! FreeQ[ text, Cell[ _, "InlineWL", ___ ] ],
-                FreeQ[ text, s_String /; StringContainsQ[ s, "**" | "`" ] ]
+                FreeQ[ text, s_String /; StringContainsQ[ s, "**" | "`" ] ],
+                preview
             },
             $Failed,
             Infinity
         ],
         $storedReasoning
     ],
-    { True, True, True },
+    (* The preview is the heading as plain text: *)
+    { True, True, True, "\"Planning\"" },
     SameTest -> MatchQ,
     TestID   -> "Format-Summary-Markdown"
 ]
@@ -330,11 +369,17 @@ VerificationTest[
 VerificationTest[
     withReasoningData @ FirstCase[
         FormatChatOutput[ "<think type='summary' id='abc123'>\nI should use the wolfram_language_evaluator tool.\n</think>\nDone." ],
-        TemplateBox[ { text_TextData, _, _ }, "ThoughtsOpener" ] :> { FreeQ[ text, _StyleBox ], thoughtsText @ text },
+        TemplateBox[ { text_TextData, _, _, preview_ }, "ThoughtsOpener" ] :>
+            { FreeQ[ text, _StyleBox ], thoughtsText @ text, preview },
         $Failed,
         Infinity
     ],
-    { True, "I should use the wolfram_language_evaluator tool." },
+    {
+        True,
+        "I should use the wolfram_language_evaluator tool.",
+        (* The preview is cut to 35 characters: *)
+        "\"I should use the wolfram_language_e\[Ellipsis]\""
+    },
     SameTest -> MatchQ,
     TestID   -> "Format-Summary-Tool-Name"
 ]
@@ -349,9 +394,9 @@ VerificationTest[
             "<thinking>nested</thinking>\n",
             "</think>\nDone."
         ],
-        TemplateBox[ { text_TextData, _, _ }, "ThoughtsOpener" ] :> {
+        TemplateBox[ { text_TextData, _, _, _String }, "ThoughtsOpener" ] :> {
             FreeQ[ text, Cell[ _, "InlineToolCall", ___ ] ],
-            FreeQ[ text, TemplateBox[ _, "ThinkingOpener"|"ThoughtsOpener", ___ ] ]
+            FreeQ[ text, TemplateBox[ _, "StreamingThoughts"|"ThinkingOpener"|"ThoughtsOpener", ___ ] ]
         },
         $Failed,
         Infinity

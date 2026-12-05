@@ -43,6 +43,7 @@ $defaultChatTools0[ "WolframAlpha" ] = <|
     "FormattingFunction" -> wolframAlphaResultFormatter,
     "Function"           -> wolframAlphaToolEvaluate,
     "Origin"             -> "BuiltIn",
+    "LabelFunction"      -> Automatic,
     "Parameters"         -> {
         "query" -> <|
             "Interpreter" -> "String",

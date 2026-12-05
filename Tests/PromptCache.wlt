@@ -50,6 +50,9 @@ constructWithData[ settings_, messages_ ] :=
 (* The parts of messages that are sent: *)
 sentMessages[ messages_ ] := KeyTake[ messages, { "Role", "Content" } ];
 
+(* The text of a message: *)
+contentString[ message_ ] := StringJoin @ Flatten @ { message[ "Content" ] };
+
 (* Constructs the request that follows a tool call, as toolEvaluation in SendChat.wl does: the messages of the first
    request come back in the settings' "Data" (toolLoopBaseMessages), and are followed by the tool request and the tool
    response (simplified here): *)
@@ -264,6 +267,130 @@ VerificationTest[
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
+(*Text-Based Tool Calls*)
+
+(* The raw text of a tool call when it is evaluated: written by the model, where the stop token ended it ("ENDTOOLCALL"
+   leaves the line break before it, and "\n/exec" the last argument line), or written by Chatbook for a call that the
+   model made through the service API in hybrid mode (toolRequestToString in LLMUtilities.wl): *)
+textToolCall[ "Simple", "Model" , code_ ] := "/wl\n" <> code;
+textToolCall[ "Simple", "Hybrid", code_ ] := "\n/wl\n" <> code;
+textToolCall[ _, "Model" , code_ ] := "TOOLCALL: wolfram_language_evaluator\n{\"code\":\"" <> code <> "\"}\nENDARGUMENTS\n";
+textToolCall[ _, "Hybrid", code_ ] := "\nTOOLCALL: wolfram_language_evaluator\n{\"code\":\"" <> code <> "\"}\nENDARGUMENTS";
+
+(* The requests after each of two tool calls in a turn, and the first request of the next turn. The requests after a
+   tool call are built as toolEvaluation in SendChat.wl builds them, from the raw text of the response so far, and the
+   tool results are appended to it with appendToolResult. The next turn's history comes from the formatted output cell: *)
+textToolTurnRequests[ method_, style_ ] := withCacheSettings[
+    <| "ToolMethod" -> method |>,
+    Module[ { first, data, settings, response, toolCallRequest, requests, text, output },
+        { first, data } = constructWithData[ $settings, { Cell[ "Hello", "ChatInput" ] } ];
+        settings = <| $settings, "Data" -> data |>;
+        response = <| "FullContent" -> "", "DynamicContent" -> "" |>;
+        toolCallRequest[ before_, code_, result_, id_ ] := Module[ { request },
+            response[ "FullContent" ] = response[ "FullContent" ] <> before <> textToolCall[ method, style, code ];
+            request = Wolfram`Chatbook`SendChat`Private`prepareMessagesForLLM[
+                settings,
+                Wolfram`Chatbook`Common`constructToolResponseMessages[
+                    settings,
+                    Flatten @ {
+                        Wolfram`Chatbook`SendChat`Private`toolLoopBaseMessages @ settings,
+                        <|
+                            "Role"        -> "Assistant",
+                            "Content"     -> Wolfram`Chatbook`SendChat`Private`appendToolCallEndToken[
+                                settings,
+                                StringTrim @ response[ "FullContent" ]
+                            ],
+                            "ToolRequest" -> True
+                        |>,
+                        Wolfram`Chatbook`SendChat`Private`makeToolResponseMessage[ settings, result, None ]
+                    }
+                ]
+            ];
+            Wolfram`Chatbook`SendChat`Private`appendToolResult[ response, settings, result, id ];
+            request
+        ];
+        requests = {
+            toolCallRequest[ "Let me compute that.\n\n", "1+1", "2", "aaaaaaaaa" ],
+            toolCallRequest[ "Now the next step.\n", "2+2", "4", "bbbbbbbbb" ]
+        };
+        text = response[ "FullContent" ] <> "The answer is 4.";
+        output = Block[ { $ChatHandlerData = <| "ToolShortNames" -> <| "wl" -> $DefaultTools[ "WolframLanguageEvaluator" ] |> |> },
+            Replace[ FormatChatOutput[ text, <| "Status" -> "Finished" |> ], RawBoxes @ Cell[ t_TextData, ___ ] :> t ]
+        ];
+        Append[
+            requests,
+            Wolfram`Chatbook`SendChat`Private`prepareMessagesForLLM[
+                $settings,
+                First @ constructWithData[
+                    $settings,
+                    {
+                        Cell[ "Hello", "ChatInput" ],
+                        Cell[ output, "ChatOutput", TaggingRules -> <| "PromptCacheID" -> data[ "PromptCacheID" ] |> ],
+                        Cell[ "Thanks", "ChatInput" ]
+                    }
+                ]
+            ]
+        ]
+    ]
+];
+
+(* Whether a request sent after a tool call is cached in the next request: the messages before its assistant message
+   are the same, and the assistant message is a prefix of the next one. The tool response at the end of a request is
+   in the assistant message of the next one instead, so the cache ends there: *)
+cachedInNextQ[ request_, next_ ] := Module[ { a, b, n },
+    a = sentMessages @ Most @ request;
+    b = sentMessages @ next;
+    n = Length @ a;
+    Length @ b >= n && Take[ b, n - 1 ] === Most @ a && StringStartsQ[ contentString @ b[[ n ]], contentString @ Last @ a ]
+];
+
+(* The text that is sent during a turn has the same whitespace around tool calls as the text rebuilt from the output
+   cell in later requests, so each request is cached in the next one: *)
+VerificationTest[
+    Table[
+        With[ { requests = textToolTurnRequests[ method, style ] },
+            MapThread[ cachedInNextQ, { Most @ requests, Rest @ requests } ]
+        ],
+        { method, { "Textual", "JSON", "Simple" } },
+        { style, { "Model", "Hybrid" } }
+    ],
+    ConstantArray[ True, { 3, 2, 2 } ],
+    SameTest -> MatchQ,
+    TestID   -> "TextToolCalls-CachedInNextRequest-GH#1976"
+]
+
+(* Only the whitespace around tool calls in assistant messages is changed. Text that looks like a tool call elsewhere is
+   left alone, and so is the indentation of the line after a tool result: *)
+VerificationTest[
+    Wolfram`Chatbook`SendChat`Private`prepareMessagesForLLM0[
+        <| "ToolMethod" -> "Simple" |>,
+        {
+            <| "Role" -> "System", "Content" -> "Write this before a tool call:\n\n/command\narg" |>,
+            <|
+                "Role"    -> "Assistant",
+                "Content" -> StringJoin[
+                    "See /usr/bin, here:\n\n/usr/bin/python\nUse the syntax TOOLCALL: name.  \n\n/wl  \n1+1\n/exec\n",
+                    "RESULT\n2\nENDRESULT(abcdefghi)\n\n    indented\n"
+                ]
+            |>
+        }
+    ],
+    {
+        <| "Role" -> "System", "Content" -> "Write this before a tool call:\n\n/command\narg" |>,
+        <|
+            "Role"    -> "Assistant",
+            "Content" -> StringJoin[
+                "See /usr/bin, here:\n\n/usr/bin/python\nUse the syntax TOOLCALL: name.\n/wl  \n1+1\n/exec\n",
+                "RESULT\n2\nENDRESULT\n    indented"
+            ]
+        |>
+    },
+    SameTest -> SameQ,
+    TestID   -> "TextToolCalls-Normalization-GH#1976"
+]
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
 (*Token Budget*)
 
 (* Each request of a chat starts with a new chat state: *)
@@ -329,7 +456,6 @@ $cellLabelsText = "NEVER include \"In[...]:=\"";
 $audioText      = "![label](audio://content-id) represents an interactive audio player";
 $firstCells     = { Cell[ "Hello", "ChatInput" ] };
 
-contentString[ message_ ] := StringJoin @ Flatten @ { message[ "Content" ] };
 systemContent[ messages_ ] := contentString @ First @ messages;
 hintCount[ messages_ ] := Total[ StringCount[ contentString @ #, "<system-hint>" ] & /@ messages ];
 
@@ -379,6 +505,26 @@ VerificationTest[
     { True, True },
     SameTest -> MatchQ,
     TestID   -> "BasePromptHints-SameSystemPrompt"
+]
+
+(* The notebook tools are part of the settings, so a chat that has them is told how to read their cell syntax in its
+   system prompt, and not in a hint: *)
+VerificationTest[
+    Table[
+        withCacheSettings[
+            <| "LLMEvaluator" -> "CodeAssistant" |>,
+            Block[ { Wolfram`Chatbook`Common`$selectedTools = KeyTake[ Wolfram`Chatbook`$DefaultTools, tools ] },
+                With[ { messages = First @ constructWithData[ $settings, $firstCells ] },
+                    StringContainsQ[ #, "Notebook cells are shown as <cell id='c3' style='Input'>" ] & /@
+                        { systemContent @ messages, StringJoin[ contentString /@ Rest @ messages ] }
+                ]
+            ]
+        ],
+        { tools, { { "ReadCells" }, { "NotebookReader" } } }
+    ],
+    { { True, False }, { False, False } },
+    SameTest -> MatchQ,
+    TestID   -> "BasePromptHints-CellSyntaxInSystemPrompt"
 ]
 
 (* A hint is sent once per conversation: *)
@@ -544,6 +690,43 @@ VerificationTest[
     { False, 2 },
     SameTest -> MatchQ,
     TestID   -> "ToolCallRetry-Legacy"
+]
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*Retry Markers*)
+
+(* The model isn't asked to write /retry, which would leave the failed tool call out of later requests. Without prompt
+   cache optimization, the service and text-based tool methods ask for it: *)
+VerificationTest[
+    withCacheSettings[
+        <| "ToolMethod" -> #1, "PromptCacheOptimization" -> #2 |>,
+        StringContainsQ[ systemContent @ First @ constructWithData[ $settings, $firstCells ], "/retry" ]
+    ] & @@@ { { "Service", True }, { "Textual", True }, { "Service", False }, { "Textual", False } },
+    { False, False, True, True },
+    SameTest -> MatchQ,
+    TestID   -> "RetryMarkers-SystemPrompt"
+]
+
+(* The evaluator's Retry hint for code that printed a message is left out in a chat with prompt cache optimization. The
+   running chat's settings are in $ChatHandlerData during a tool call: *)
+VerificationTest[
+    Block[
+        {
+            Wolfram`Chatbook`$ChatHandlerData = <| "ChatNotebookSettings" -> <| "PromptCacheOptimization" -> # |> |>,
+            Wolfram`Chatbook`Common`$toolOptions = <|
+                "WolframLanguageEvaluator" -> <|
+                    Wolfram`Chatbook`$DefaultToolOptions[ "WolframLanguageEvaluator" ],
+                    "Method" -> "Session"
+                |>
+            |>
+        },
+        StringContainsQ[ Wolfram`Chatbook`Common`sandboxEvaluate[ "1/0" ][ "String" ], "/retry" ]
+    ] & /@ { True, False },
+    { False, True },
+    { Power::infy, Power::infy },
+    SameTest -> MatchQ,
+    TestID   -> "RetryMarkers-EvaluatorHint"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -940,6 +1123,89 @@ VerificationTest[
     { _, "[2 Cells Excised]", "Next", "Generated prompt 1" },
     SameTest -> MatchQ,
     TestID   -> "NotebookContext-OrphanImages"
+]
+
+(* ::**************************************************************************************************************:: *)
+(* ::Section::Closed:: *)
+(*Notebook Context Without the Cache*)
+
+(* Constructs the first request of a workspace chat without prompt cache optimization and the request after a tool call,
+   with the extra settings, tools as the selected tools, and context[n] as the n-th notebook context that is made. Each
+   context has an image: *)
+cacheOffToolLoop[ extra_, tools_, context_ ] := withCacheSettings[
+    <| "PromptCacheOptimization" -> False, "AllowSelectionContext" -> True, extra |>,
+    Block[
+        {
+            $contexts                                  = 0,
+            Wolfram`Chatbook`$WorkspaceChat            = True,
+            Wolfram`Chatbook`Common`$selectedTools     = tools,
+            Wolfram`Chatbook`Common`getWorkspacePrompt = Function[
+                Wolfram`Chatbook`Common`$contextImages = { { "attachment://image", ConstantImage[ Red, { 8, 8 } ] } };
+                context[ ++$contexts ]
+            ]
+        },
+        Module[ { first, data, second },
+            { first, data } = constructWithData[ $settings, $firstMessages ];
+            second = toolLoopMessages[ $settings, data ];
+            <| "Contexts" -> $contexts, "First" -> first, "Second" -> second |>
+        ]
+    ]
+];
+
+numberedContext[ n_ ] := "<notebook>NOTEBOOK-CONTEXT-" <> ToString @ n <> "</notebook>";
+turnContextNoteQ[ messages_ ] := StringContainsQ[ systemContent @ messages, Wolfram`Chatbook`ChatMessages`Private`$turnContextNote ];
+userMessage[ messages_ ] := SelectFirst[ messages, ! FreeQ[ #, "Hello" ] & ];
+
+(* What the request after a tool call has of the notebook context: the number of contexts that were made, which context
+   it shows, whether it has the note, whether the user's message is the same as in the first request, and the images in
+   the user's message and in all messages: *)
+toolLoopContext[ tools_ ] :=
+    With[ { result = cacheOffToolLoop[ <| |>, tools, numberedContext ] },
+        {
+            result[ "Contexts" ],
+            StringCount[ systemContent @ result[ "Second" ], "NOTEBOOK-CONTEXT-" <> # ] & /@ { "1", "2" },
+            turnContextNoteQ @ result[ "Second" ],
+            userMessage @ result[ "Second" ] === userMessage @ result[ "First" ],
+            Count[ userMessage @ result[ "Second" ], _Image, Infinity ],
+            Count[ result[ "Second" ], _Image, Infinity ]
+        }
+    ];
+
+(* The notebook tools edit a hidden snapshot, so the request after a tool call keeps the turn's first notebook context
+   and its image, with a note, instead of making it again from the user's notebook: *)
+VerificationTest[
+    toolLoopContext @ <| "EditInCell" -> True |>,
+    { 1, { 1, 0 }, True, True, 1, 1 },
+    SameTest -> MatchQ,
+    TestID   -> "ToolLoop-KeepsNotebookContext-GH#1916"
+]
+
+(* A chat without the notebook tools makes the context again, as before: *)
+VerificationTest[
+    toolLoopContext @ <| "WolframLanguageEvaluator" -> True |>,
+    { 2, { 0, 1 }, False, True, 1, 1 },
+    SameTest -> MatchQ,
+    TestID   -> "ToolLoop-RemakesNotebookContextWithoutNotebookTools-GH#1916"
+]
+
+(* Without a notebook context, the other added prompts are kept without the note: *)
+VerificationTest[
+    With[
+        {
+            result = cacheOffToolLoop[
+                <| "UserInstructions" -> "Always answer in French." |>,
+                <| "EditInCell" -> True |>,
+                None &
+            ]
+        },
+        {
+            StringContainsQ[ systemContent @ result[ "First" ], "Always answer in French." ],
+            systemContent @ result[ "Second" ] === systemContent @ result[ "First" ]
+        }
+    ],
+    { True, True },
+    SameTest -> MatchQ,
+    TestID   -> "ToolLoop-NoNoteWithoutNotebookContext-GH#1916"
 ]
 
 (* :!CodeAnalysis::EndBlock:: *)

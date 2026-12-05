@@ -321,9 +321,14 @@ makeSidebarChatScrollingCell // endDefinition
 (*removeSidebarScrollingCellContent*)
 removeSidebarScrollingCellContent // beginDefinition;
 
+(* Replace the whole scrolling cell with an empty one instead of deleting its inline cells one by one: the 16.0 front end
+   on Windows crashes on the next click in the sidebar after the inline cells of a chat with a code block were deleted
+   that way. *)
 removeSidebarScrollingCellContent[ nbo_NotebookObject, sidebarCell_CellObject ] := Module[ { scrollablePaneCell },
     scrollablePaneCell = First[ Cells[ sidebarCell, CellTags -> "SidebarScrollingContentCell" ], Missing @ "NoScrollingSidebarCell" ];
-    If[ ! MissingQ @ scrollablePaneCell, NotebookDelete /@ Cells[ scrollablePaneCell ] ]
+    If[ ! MissingQ @ scrollablePaneCell && Cells @ scrollablePaneCell =!= { },
+        NotebookWrite[ scrollablePaneCell, makeSidebarChatScrollingCell[ nbo, sidebarCell, { } ] ]
+    ]
 ];
 
 removeSidebarScrollingCellContent // endDefinition;
@@ -921,10 +926,7 @@ Button[
                 BoxData @ ToBoxes @ chatbarOptionsDisplay @ nbo,
                 "NotebookAssistant`Chatbar`Menu",
                 Evaluator     -> CurrentValue[ chatbarCell, Evaluator ], (* menu evaluator matches the chatbar's evaluator *)
-                Magnification -> Dynamic[
-                    AbsoluteCurrentValue[ nbo, Magnification ]*
-                    AbsoluteCurrentValue[ $FrontEndSession, { PrivateFrontEndOptions, "InterfaceSettings", "NotebookAssistant", "Chatbar", "Magnification" } ]
-                ]
+                Magnification -> chatbarMenuMagnification @ nbo
             ],
             Sequence @@ $chatbarOptionsAttachment[ ],
             RemovalConditions -> { "MouseClickOutside" }
@@ -949,6 +951,26 @@ $chatbarOptionsAttachment[ ] :=
     ]
 
 chatbarOptionsButton // endDefinition;
+
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*chatbarMenuMagnification*)
+
+(* The menu scales with the notebook, but it is attached to the notebook's right edge, so it must not get wider than
+   the window (#1795). The margin covers the attachment offset, a scroll bar and a small gap on the left. *)
+chatbarMenuMagnification // beginDefinition;
+
+chatbarMenuMagnification[ nbo_NotebookObject ] :=
+    With[ { width = $coWidth, margin = 40 },
+        Dynamic @ Min[
+            AbsoluteCurrentValue[ nbo, Magnification ] *
+                AbsoluteCurrentValue[ $FrontEndSession, { PrivateFrontEndOptions, "InterfaceSettings", "NotebookAssistant", "Chatbar", "Magnification" } ],
+            (First @ AbsoluteCurrentValue[ nbo, WindowSize ] - margin) / width
+        ]
+    ];
+
+chatbarMenuMagnification // endDefinition;
 
 
 (* ::**************************************************************************************************************:: *)
@@ -2989,6 +3011,8 @@ initializeWorkspaceChat[ ] := LogChatTiming[
         settings = initializationStep[ initializeWorkspaceChatSettings[ ], "InitializeSettings" ];
         initializationStep[ initializeChatSubmit @ settings, "InitializeChatSubmit" ];
         initializationStep[ initializeRelatedDocumentation @ settings, "InitializeRelatedDocumentation" ];
+        initializationStep[ initializeToolCallLabels[ ], "InitializeToolCallLabels" ];
+        initializationStep[ initializeCellSyntax[ ], "InitializeCellSyntax" ];
         $workspaceChatInitialized = True
     ],
     "InitializeWorkspaceChat"
@@ -3007,6 +3031,22 @@ initializationStep[ eval_, tag_String ] :=
     LogChatTiming[ Quiet @ catchAlways @ eval, tag ];
 
 initializationStep // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*initializeCellSyntax*)
+initializeCellSyntax // beginDefinition;
+
+(* A chat with the notebook tools gets the notebook context in the cell syntax (docs/cell-syntax.md), which reads code
+   with CodeParser (joinedQ in CellSyntax/ExactBodies.wl). Its package and its library take about 0.4 s to load in a
+   kernel that does not have them, so one cell is read here, before the first chat. Whether the tools are supported is
+   known by now: resolving the settings has asked for it, which probes the front end once per session. *)
+initializeCellSyntax[ ] :=
+    If[ Wolfram`Chatbook`Tools`NotebookTools`notebookToolsSupportedQ[ ],
+        CellToString[ Cell[ BoxData @ RowBox @ { "a", "b" }, "Input" ], "IncludeXML" -> True, "PreserveBoxes" -> True ]
+    ];
+
+initializeCellSyntax // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)

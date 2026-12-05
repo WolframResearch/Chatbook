@@ -1,9 +1,9 @@
 ---
 name: drive-frontend
 description: >-
-  Drive a real Wolfram front end (WolframNB) to test Chatbook's actual UI, on Linux or Windows: launch a fresh front
-  end (on Linux on a private Xvfb display; optionally with the development Chatbook loaded) or attach to one that is
-  already running, evaluate
+  Drive a real Wolfram front end (WolframNB) to test Chatbook's actual UI, on Linux, Windows or macOS: launch a fresh
+  front end (on Linux on a private Xvfb display; optionally with the development Chatbook loaded) or attach to one that
+  is already running, evaluate
   code in its kernel, list notebooks and cells, take screenshots, click, type, or press buttons by BoxID,
   text, or screenshot coordinates, and log the MathLink traffic between front end and kernel to a readable file
   (LinkSnooper). Use this whenever a task involves seeing or interacting with Chatbook UI -
@@ -58,6 +58,30 @@ overrides). While the Windows session is locked, screenshots and input fail with
 synthetic input; `click`/`type`/`key` then fail naming the window in front instead of pretending it worked (see
 Troubleshooting).
 
+**On macOS** it is the same: no private display, the front end opens on the user's desktop, and the same commands take
+over the real pointer and focus (so the same care applies; `screenshot NB --no-raise` works there too). The app that
+runs `fe.py` (the terminal or agent app) needs the **Screen Recording** and **Accessibility** permissions (System
+Settings > Privacy & Security); without them, screenshots and input fail with an error that names the missing
+permission and the app. Ask the user to grant them and restart that app; `eval`, `press`, `cells` and `screenshot --fe`
+work meanwhile. Screenshots are at Retina resolution (2 pixels per point; `click --image` takes image pixels).
+Shortcuts that are Ctrl elsewhere are Command: `key cmd+a`.
+
+**Which front end.** `launch` starts the newest installed one: `WOLFRAMNB`, `WolframNB` on the `PATH`, then on Windows
+the newest installation in the registry and on macOS `Wolfram.app`/`Mathematica.app` in `/Applications` or
+`~/Applications` (`$fe info` shows its `FrontEndVersion`). `--front-end PATH` picks another.
+A **front end built from source** also needs the installation whose `SystemFiles` and kernel it should use:
+
+```bash
+$fe launch --chatbook --front-end C:/path/to/FrontEnd/build.NAME/bin/Mathematica.exe \
+  --top-directory "C:/Program Files/Wolfram Research/Wolfram/16.0"
+```
+
+`--top-directory DIR` passes `--topDirectory DIR` to the front end (release builds ignore the
+`WOLFRAM_FRONTEND_9999_TOPDIRECTORY` variable); the `WOLFRAMNB` and `WOLFRAMNB_TOPDIRECTORY` environment variables
+can stand in for both options. A source build reports a version like `99.99`. Front end packets that only it knows
+(``MathLink`CallFrontEnd[FrontEnd`NewPacket[...]]``) return `Null` in an installed front end and pop up the Messages
+window with `Could not process unknown packet "NewPacket".`
+
 **Memory:** each front end (with its kernels) uses about 1 GB. Run as few as possible at once and stop them promptly;
 running a machine out of memory gets unrelated processes killed, which can take down the user's desktop session.
 `launch` refuses to start when less than 2 GB is available. Don't launch front ends from parallel subagents.
@@ -111,6 +135,11 @@ Notes:
   `` Wolfram`ChatbookFrontEndServer`FrontEndServerNotebook["title or id"] `` (and `FrontEndServerCell["id"]`),
   or use `SelectedNotebook[]` / `eval --cell`. `eval` code runs in `` Global` `` of the front end's kernel.
 - Use fully qualified names for Chatbook symbols (``Wolfram`Chatbook`...``); Chatbook is not on `$ContextPath`.
+- **Never send `` FrontEnd`UpdateDynamicObjectsSynchronous[] `` or `` FrontEnd`UpdateDynamicObjects[] `` with no
+  argument** (e.g. through `FrontEndExecute` or `MathLink`CallFrontEnd`): the front end doesn't expect the missing
+  argument and crashes. To make Dynamics update before reading state, call the documented System functions
+  `UpdateDynamicObjects[]` / `UpdateDynamicObjectsSynchronous[]`, which fill in the argument, or just wait
+  (`sleep 0.5`-`1`) between separate requests.
 - `locate`, and therefore `click --box/--text/--cell`, **moves the notebook's selection** to the target (and scrolls
   it into view). Keep that in mind when testing selection-dependent features (e.g. `AllowSelectionContext`).
   `--text` is case-sensitive; text the front end can't search (inside chat messages, buttons, docked/attached cells)
@@ -119,8 +148,9 @@ Notes:
   tokens), full scale to read small text. `click --image U,V` maps a point of the *last* screenshot back to the screen.
 - After a click or keystroke that changes the UI, `sleep 0.5`-`1` before the next screenshot.
 - Key names are the X11 keysym names (`Return`, `BackSpace`, `Escape`, `Prior`, `F5`, `KP_Enter`, `comma`, `ctrl+a`,
-  `shift+Return`); on Windows the common ones are supported. `alt` and `meta` are Alt, `win`/`super` the Windows key.
-  On Windows, `type` sends the text as Unicode characters.
+  `shift+Return`); on Windows and macOS the common ones are supported. `alt` and `meta` are Alt (Option on macOS),
+  `win`/`super` the Windows key (Command on macOS, also `cmd`). On Windows and macOS, `type` sends the text as Unicode
+  characters. On macOS, use `cmd+a` etc. where Linux and Windows use `ctrl+a`.
 - Negative coordinates (a monitor left of or above the primary one on Windows) need `--`/`=`: `click -- -100,200`,
   `screenshot --region=-100,0,400,300`.
 - Keyboard input goes to the focused window: `click` into the target, `focus --cell ID`, or `select NB` first.
@@ -235,6 +265,9 @@ LLM call). Don't click the feedback Send button (it posts to Wolfram), sign-in b
   If the named window is a dialog, ask the user to dismiss it (you cannot, since clicks are dropped too). Otherwise
   keep testing with the commands that need no synthetic input - `eval`, `press` (activates a control by BoxID with no
   mouse), `--preemptive` reads, and `screenshot NB --no-raise` - until real input at the machine clears it.
+- macOS: *"macOS has not given this process the Screen Recording/Accessibility permission"*: the app named in the error
+  needs that permission (System Settings > Privacy & Security), and must be restarted after it is granted. Only the user
+  can grant it; meanwhile use `eval`, `press` and `screenshot --fe`.
 - `snoop` fails or a notebook with a LinkSnooper evaluator never starts evaluating: Java or the kernel did not start;
   look at the end of the LinkSnooper log (`linklog --path`) and of the front end's output
   (`<temp>/ChatbookFrontEndServer-<user>/frontend-<port>.log`; on Windows, Java's own errors may not appear anywhere).

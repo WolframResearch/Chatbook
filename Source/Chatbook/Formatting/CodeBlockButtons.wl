@@ -10,35 +10,212 @@ Needs[ "Wolfram`Chatbook`CodeCheck`" ];
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
+(*codeBlockButtonBoxes*)
+(*
+    The buttons below code blocks in the display functions of the "ChatCodeBlockTemplate" styles, which are built with
+    the stylesheets (Developer/Resources/Styles.wl and WorkspaceStyles.wl). The front end draws them without the main
+    kernel, which is busy until the chat finishes: the front end checks the code block's language (#2) itself, and the
+    buttons only call the kernel when they're clicked (codeBlockButtonAction). The sidebar's style is made from the
+    "Workspace" one. Cloud notebooks use floatingButtonGrid instead (see codeBlockTemplate).
+*)
+codeBlockButtonBoxes // beginDefinition;
+
+(* :!CodeAnalysis::BeginBlock:: *)
+(* :!CodeAnalysis::Disable::UnscopedObjectError:: *)
+codeBlockButtonBoxes[ type: "Chatbook"|"Workspace" ] := ReplaceAll[
+    (* A tooltip's TagBox has a function for its annotation, whose slots would also be filled in a display function: *)
+    ReplaceAll[
+        ToBoxes @ PaneSelector[
+            {
+                True  -> buttonRow @ codeBlockButtonRow[ type, "Text" ],
+                False -> buttonRow @ codeBlockButtonRow[ type, "Code" ]
+            },
+            feDynamic @ feLanguageQ[ "Text" ],
+            ImageSize -> Automatic
+        ],
+        TagBox[ boxes_, _Function ] :> boxes
+    ],
+    $codeBlockLanguage -> #2
+];
+
+(* Cloud notebooks don't have the front end resources, so their buttons are made in the kernel: *)
+codeBlockButtonBoxes[ "Cloud" ] := DynamicBox[ ToBoxes @ Wolfram`Chatbook`Common`floatingButtonGrid[ #1, #2 ] ];
+(* :!CodeAnalysis::EndBlock:: *)
+
+codeBlockButtonBoxes // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*codeBlockButtonRow*)
+codeBlockButtonRow // beginDefinition;
+
+codeBlockButtonRow[ "Chatbook", "Text" ] := {
+    feButton[ $insertInputButtonLabel, "Insert" ],
+    feButton[ $copyToClipboardButtonLabel, "Copy" ]
+};
+
+(* For external languages, the evaluate button is the language's icon. Other languages have no evaluate button: *)
+codeBlockButtonRow[ "Chatbook", "Code" ] := {
+    PaneSelector[
+        {
+            "Wolfram"  -> feButton[ $insertEvaluateButtonLabel, "Evaluate" ],
+            "External" -> feButton[ iconEvaluateLabel @ $feLanguageIcon, "Evaluate" ]
+        },
+        feDynamic @ FEPrivate`Switch[ $feLanguage, "Wolfram", "Wolfram", None, None, _, "External" ],
+        BaselinePosition -> Baseline,
+        ImageSize        -> Automatic
+    ],
+    feButton[ $insertInputButtonLabel, "Insert" ],
+    feButton[ $copyToClipboardButtonLabel, "Copy" ]
+};
+
+codeBlockButtonRow[ "Workspace", "Text" ] := {
+    feButton[ $copyToClipboardButtonLabelWorkspaceChat, "Copy" ]
+};
+
+codeBlockButtonRow[ "Workspace", "Code" ] := {
+    feButton[ $copyToClipboardButtonLabelWorkspaceChat, "Copy" ],
+    PaneSelector[
+        { True -> feButton[ workspaceEvaluateLabel @ $feLanguageIcon, "Evaluate" ] },
+        feDynamic @ FEPrivate`If[ FEPrivate`SameQ[ $feLanguage, None ], False, True ],
+        BaselinePosition -> Baseline,
+        ImageSize        -> Automatic
+    ]
+};
+
+codeBlockButtonRow // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*Front end language tests*)
+(*
+    These are evaluated by the front end, where $codeBlockLanguage is the code block's language (#2). They match
+    language names and aliases case-insensitively, like the kernel (wolframLanguageQ, externalLanguageQ).
+*)
+feLanguageQ // beginDefinition;
+feLanguageQ[ "Text" ] := FEPrivate`MemberQ[ { "text", "plaintext" }, FEPrivate`ToLowerCase @ $codeBlockLanguage ];
+feLanguageQ // endDefinition;
+
+(* The code block's language: "Wolfram", one of $externalLanguages, or None for languages that can't be evaluated: *)
+$feLanguage := FEPrivate`Switch[
+    FEPrivate`ToLowerCase @ $codeBlockLanguage,
+    Sequence @@ Flatten @ {
+        { ToLowerCase @ #, "Wolfram" } & /@ List @@ First @ $wlCodeString,
+        Cases[
+            $externalLanguageRules,
+            HoldPattern[ StringExpression[ StartOfString, alias_String, EndOfString ] -> lang_String ] :>
+                { ToLowerCase @ alias, lang }
+        ]
+    },
+    _,
+    None
+];
+
+(* The evaluate icon for the language. A front end resource whose name is computed fails in content that's updated
+   asynchronously, where it's shown as an unknown FEPrivateFrontEndResource box, so each icon is a fixed resource: *)
+$feLanguageIcon := PaneSelector[
+    Prepend[
+        # -> feIcon[ "ExternalLanguageIcon" <> StringDelete[ #, "-" ] ] & /@ $externalLanguages,
+        "Wolfram" -> feIcon[ "WorkspaceCodeBlockInsertAndEvaluate" ]
+    ],
+    feDynamic @ $feLanguage,
+    BaselinePosition -> Baseline,
+    ImageSize        -> Automatic
+];
+
+feDynamic // Attributes = { HoldFirst };
+feDynamic[ expr_ ] := With[ { e = expr }, Dynamic[ e, Evaluator -> None ] ];
+
+feIcon[ name_String ] := Dynamic[ RawBoxes @ FEPrivate`FrontEndResource[ "ChatbookExpressions", name ], Evaluator -> None ];
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*feButton*)
+feButton // beginDefinition;
+
+feButton[ label_, action_String ] := button[
+    label,
+    Quiet @ Needs[ "Wolfram`Chatbook`" -> None ];
+    Symbol[ "Wolfram`Chatbook`ChatbookAction" ][ "CodeBlockButton", action, EvaluationCell[ ] ]
+];
+
+feButton // endDefinition;
+
+buttonRow[ buttons_List ] := Grid[ { buttons }, Alignment -> Top, Spacings -> 0.2 ];
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*iconEvaluateLabel*)
+(* The "Insert and evaluate" button of an external language in chat notebooks: the language's icon and the label that
+   the Wolfram Language button has. *)
+iconEvaluateLabel[ icon_ ] := With[ { labeled = labeledIcon[ icon, "FormattingInsertContentAndEvaluateLabel" ] },
+    fancyTooltip[
+        MouseAppearance[
+            buttonMouseover[
+                buttonFrameDefault @ labeled,
+                buttonFrameHover   @ labeled,
+                buttonFramePressed @ labeled
+            ],
+            "LinkHand"
+        ],
+        tr[ "FormattingInsertContentAndEvaluateTooltip" ]
+    ]
+];
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*workspaceEvaluateLabel*)
+workspaceEvaluateLabel[ icon_ ] := With[ { labeled = labeledIcon[ icon, "FormattingInsertContentAndEvaluateLabel" ] },
+    fancyTooltip[
+        MouseAppearance[
+            buttonMouseover[
+                buttonFrameDefault[ labeled, True ],
+                buttonFrameHover[   labeled, True ],
+                buttonFramePressed[ labeled, True ]
+            ],
+            "LinkHand"
+        ],
+        (* In the assistant window, finding the target notebook can scan all open notebooks (the sidebar uses its own
+           notebook), so wait until the tooltip is shown. Only front end values are tracked: the lookup reads Chatbook
+           symbols that change on every catchTop call, which would otherwise rescan the notebooks while the tooltip is
+           open, e.g. twice a second while a response streams. *)
+        Dynamic[
+            Quiet @ Needs[ "Wolfram`Chatbook`" -> None ];
+            Symbol[ "Wolfram`Chatbook`ChatbookAction" ][ "CodeBlockTargetLabel", EvaluationNotebook[ ] ],
+            TrackedSymbols :> { }
+        ]
+    ]
+];
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*codeBlockButtonAction*)
+codeBlockButtonAction // beginDefinition;
+
+codeBlockButtonAction[ "Copy"  , cell_CellObject ] := copyCodeBlock @ cell;
+codeBlockButtonAction[ "Insert", cell_CellObject ] := insertCodeBelow[ cell, False ];
+
+(* The sidebar has the assistant window's buttons, but inserts code in its own notebook: *)
+codeBlockButtonAction[ "Evaluate", cell_CellObject ] := insertCodeBelow[
+    cell,
+    If[ TrueQ @ currentChatContainerSetting[ topParentCell @ cell, "SidebarChat" ], "Sidebar", True ]
+];
+
+codeBlockButtonAction // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
 (*floatingButtonGrid*)
+(* The buttons for cloud notebooks, which are made in the kernel ("ChatCodeBlockTemplateCloud"): *)
 floatingButtonGrid // beginDefinition;
 
-floatingButtonGrid[ cell_Cell, lang_ ] /; $cloudNotebooks :=
+floatingButtonGrid[ cell_Cell, lang_ ] :=
     Grid[
         {
             codeBlockButtons[ lang, EvaluationCell[ ], False ]
         },
         Alignment -> Top,
         Spacings  -> 0.2
-    ];
-
-floatingButtonGrid[ cell_Cell, lang_ ] :=
-    Module[ { cellObj },
-        cellObj = topParentCell @ EvaluationCell[ ];
-        Grid[
-            {
-                Which[
-                    TrueQ @ currentChatContainerSetting[ cellObj, "WorkspaceChat" ],
-                        codeBlockWorkspaceButtons[ lang, EvaluationCell[ ], True ],
-                    TrueQ @ currentChatContainerSetting[ cellObj, "SidebarChat" ],
-                        codeBlockWorkspaceButtons[ lang, EvaluationCell[ ], "Sidebar" ],
-                    True, (* Chatbook *)
-                        codeBlockButtons[ lang, EvaluationCell[ ], False ]
-                ]
-            },
-            Alignment -> Top,
-            Spacings  -> 0.2
-        ]
     ];
 
 (* this is a placeholder during active stream-of-thought *)
@@ -76,19 +253,6 @@ codeBlockButtons[ lang_, target_, workspaceQ_ ] := {
 
 codeBlockButtons // endDefinition;
 
-codeBlockWorkspaceButtons // beginDefinition;
-
-codeBlockWorkspaceButtons[ lang_, target_, _ ] /; plaintextLanguageQ @ lang := {
-    button[ $copyToClipboardButtonLabelWorkspaceChat, copyCodeBlock @ target ]
-};
-
-codeBlockWorkspaceButtons[ lang_, target_, evaluate_ ] := {
-    button[ $copyToClipboardButtonLabelWorkspaceChat, copyCodeBlock @ target ],
-    button[ evaluateLanguageLabel[ lang, True ], insertCodeBelow[ target, evaluate ] ]
-};
-
-codeBlockWorkspaceButtons // endDefinition;
-
 plaintextLanguageQ // beginDefinition;
 plaintextLanguageQ[ language_String ] := MemberQ[ { "text", "plaintext" }, ToLowerCase @ language ];
 plaintextLanguageQ[ ___ ] := False;
@@ -99,42 +263,7 @@ plaintextLanguageQ // endDefinition;
 (*evaluateLanguageLabel*)
 evaluateLanguageLabel[ name_String, False ] :=
     With[ { icon = $languageIcons @ name },
-        fancyTooltip[
-            MouseAppearance[
-                buttonMouseover[
-                    buttonFrameDefault[ buttonPane @ icon, False ],
-                    buttonFrameHover[   buttonPane @ icon, False ],
-                    buttonFramePressed[ buttonPane @ icon, False ]
-                ],
-                "LinkHand"
-            ],
-            tr[ "FormattingInsertContentAndEvaluateTooltip" ]
-        ] /; MatchQ[ icon, _Graphics | _Image | _Dynamic ]
-    ];
-
-evaluateLanguageLabel[ name_String, True ] :=
-    Catch @ Module[ { wl, icon, labeled },
-
-        wl = wolframLanguageQ @ name;
-        icon = If[ wl, chatbookExpression[ "WorkspaceCodeBlockInsertAndEvaluate" ], $languageIcons @ name ];
-        If[ ! MatchQ[ icon, _Graphics | _Dynamic | _Image | _RawBoxes ], Throw @ $insertEvaluateButtonLabel ];
-        labeled = labeledIcon[ icon, "FormattingInsertContentAndEvaluateLabel" ];
-
-        fancyTooltip[
-            MouseAppearance[
-                buttonMouseover[
-                    buttonFrameDefault[ labeled, True ],
-                    buttonFrameHover[   labeled, True ],
-                    buttonFramePressed[ labeled, True ]
-                ],
-                "LinkHand"
-            ],
-            (* In the assistant window, finding the target notebook can scan all open notebooks (the sidebar uses its
-               own notebook), so wait until the tooltip is shown. Only front end values are tracked: the lookup reads
-               Chatbook symbols that change on every catchTop call, which would otherwise rescan the notebooks while
-               the tooltip is open, e.g. twice a second while a response streams. *)
-            With[ { nbo = EvaluationNotebook[ ] }, Dynamic[ targetNotebookLabel @ nbo, TrackedSymbols :> { } ] ]
-        ]
+        iconEvaluateLabel @ icon /; MatchQ[ icon, _Graphics | _Image | _Dynamic ]
     ];
 
 evaluateLanguageLabel[ ___ ] := $insertEvaluateButtonLabel;
@@ -142,6 +271,7 @@ evaluateLanguageLabel[ ___ ] := $insertEvaluateButtonLabel;
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
 (*targetNotebookLabel*)
+(* The tooltip of the evaluate button in the assistant window and sidebar, shown when the tooltip is: *)
 targetNotebookLabel // beginDefinition;
 
 targetNotebookLabel[ nbo_NotebookObject ] :=

@@ -174,6 +174,67 @@ VerificationTest[
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
+(*Nothing to Search*)
+
+(* A turn whose user message has no content gives no queries and no results, without asking the LLM: *)
+VerificationTest[
+    RelatedWolframAlphaResults[
+        {
+            <| "Role" -> "System", "Content" -> "You are a helpful assistant." |>,
+            <| "Role" -> "User"  , "Content" -> " \n"                          |>
+        },
+        "Prompt",
+        $defaultTestOptions
+    ],
+    "",
+    SameTest -> MatchQ,
+    TestID   -> "RelatedWolframAlphaResults-EmptyUserMessage-Prompt-GH#1851"
+]
+
+VerificationTest[
+    RelatedWolframAlphaResults[
+        {
+            <| "Role" -> "System", "Content" -> "You are a helpful assistant." |>,
+            <| "Role" -> "User"  , "Content" -> ""                             |>
+        },
+        "FullData",
+        $defaultTestOptions
+    ],
+    KeyValuePattern @ { "Content" -> { }, "SampleQueries" -> { } },
+    SameTest -> MatchQ,
+    TestID   -> "RelatedWolframAlphaResults-EmptyUserMessage-FullData-GH#1851"
+]
+
+(* AgentOne uses this prompt generator, so this chat would stop with an internal failure: *)
+VerificationTest[
+    AugmentChatMessages[ { <| "Role" -> "User", "Content" -> " \n" |> }, "AgentOne" ],
+    { __Association },
+    SameTest -> MatchQ,
+    TestID   -> "RelatedWolframAlphaResults-WhitespaceMessage-AgentOne-GH#1851"
+]
+
+(* :!CodeAnalysis::BeginBlock:: *)
+(* :!CodeAnalysis::Disable::PrivateContextSymbol:: *)
+
+(* A WolframAlphaQueries database that is skipped (e.g. because its download was declined) gives no queries: *)
+VerificationTest[
+    Block[
+        {
+            Wolfram`Chatbook`PromptGenerators`VectorDatabases`Private`$vectorDBDirectory   = Missing[ "DownloadDeclined" ],
+            Wolfram`Chatbook`PromptGenerators`VectorDatabases`Private`$loadedVectorDBs     = <| |>,
+            Wolfram`Chatbook`PromptGenerators`VectorDatabases`Private`$vectorDBSearchCache = <| |>
+        },
+        RelatedWolframAlphaResults[ "What is the population of France?", "Prompt", $defaultTestOptions ]
+    ],
+    "",
+    SameTest -> MatchQ,
+    TestID   -> "RelatedWolframAlphaResults-SkippedVectorDB-GH#1851"
+]
+
+(* :!CodeAnalysis::EndBlock:: *)
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
 (*Error Handling*)
 
 (* Specify an invalid model name to ensure LLMServices failures are returned to top-level: *)

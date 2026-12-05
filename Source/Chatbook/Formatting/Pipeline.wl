@@ -23,20 +23,35 @@ reformatTextData0 // beginDefinition;
 
 (* Markdown escapes (e.g. \* or \$) are replaced with placeholders before HTML entities are decoded and the text is
    split, so the escaped characters are not seen as markdown, and an entity such as &#92; never acts as an escape. The
-   placeholders are removed again for each part in makeResultCell1: *)
+   placeholders are removed again for each part in makeResultCell1. Only the top level gets work groups (see
+   Formatting/WorkGroups.wl): *)
 reformatTextData0[ string_String ] :=
-    Block[ { $markdownEscapes = StringContainsQ[ string, $$mdEscapedCharacter ] },
-        joinAdjacentStrings @ Flatten[
-            makeResultCell /@ discardBadToolCalls @ DeleteCases[
-                Quiet[
-                    StringSplit[
-                        importHTMLEntities @ If[ $markdownEscapes, StringReplace[ string, $mdEscapeRules ], string ],
-                        $textDataFormatRules,
-                        IgnoreCase -> True
-                    ],
-                    RegularExpression::maxrec
+    With[ { trim = $trimTextDataEnds, groups = workGroupMode[ ] },
+        Block[
+            {
+                $markdownEscapes  = StringContainsQ[ string, $$mdEscapedCharacter ],
+                $trimTextDataEnds = True,
+                $workGroups       = False,
+                $workGroupMode    = Automatic
+            },
+            joinTextDataParts[
+                Flatten[
+                    makeResultCell /@ groupWorkTokens[
+                        discardBadToolCalls @ DeleteCases[
+                            Quiet[
+                                StringSplit[
+                                    importHTMLEntities @ If[ $markdownEscapes, StringReplace[ string, $mdEscapeRules ], string ],
+                                    $textDataFormatRules,
+                                    IgnoreCase -> True
+                                ],
+                                RegularExpression::maxrec
+                            ],
+                            ""
+                        ],
+                        groups
+                    ]
                 ],
-                ""
+                trim
             ]
         ]
     ];
@@ -45,6 +60,23 @@ reformatTextData0 // endDefinition;
 
 (* Whether the text that is being formatted contains markdown escapes (set by reformatTextData0): *)
 $markdownEscapes = False;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*joinTextDataParts*)
+
+(* A part of a response that's written while the response streams (see writeStaticChunkInPlace in SendChat.wl) is
+   between other parts, so the whitespace is only trimmed at the ends of the whole response: Left for the first part,
+   False for the parts in between, and Right for the last one. This only applies to the top level, so nested text (e.g.
+   tool results or list items) is formatted as usual: *)
+joinTextDataParts // beginDefinition;
+joinTextDataParts[ parts_List, True ] := joinAdjacentStrings @ parts;
+joinTextDataParts[ parts_List, False ] := Flatten[ joinAdjacentStrings0 /@ SplitBy[ parts, StringQ ] ];
+joinTextDataParts[ { "\n"|StyleBox[ "\n", ___ ], parts___ }, Left ] := joinTextDataParts[ { parts }, Left ];
+joinTextDataParts[ parts_List, Left ] := trimWhitespaceL @ joinTextDataParts[ parts, False ];
+joinTextDataParts[ { parts___, "\n"|StyleBox[ "\n", ___ ] }, Right ] := joinTextDataParts[ { parts }, Right ];
+joinTextDataParts[ parts_List, Right ] := trimWhitespaceR @ joinTextDataParts[ parts, False ];
+joinTextDataParts // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
@@ -193,6 +225,10 @@ discardBadToolCalls // endDefinition;
 (*makeResultCell*)
 makeResultCell // beginDefinition;
 
+(* A tool call whose arguments are streaming has an open state, and changes with every chunk (see streamingToolCallView): *)
+makeResultCell[ expr_inlineToolCallCell ] /; $dynamicText && MatchQ[ $streamingToolCallOpen, Hold[ _Symbol ] ] :=
+    makeResultCell1 @ expr;
+
 makeResultCell[ expr_ ] /; $dynamicText :=
     Lookup[ $resultCellCache,
             HoldComplete @ expr,
@@ -211,6 +247,8 @@ makeResultCell1 // beginDefinition;
    characters (inline code and math replace their own placeholders first, see $codeUnescapeRules and
    $texUnescapeRules). This is done for each part, since some of them are compressed until they're viewed: *)
 makeResultCell1[ expr: $$rawTextToken[ ___ ] ] /; $markdownEscapes := makeResultCell0 @ restoreRawText @ expr;
+(* A group's blocks are each made with makeResultCell (see formatWorkGroup): *)
+makeResultCell1[ expr_workGroup ] := makeResultCell0 @ expr;
 makeResultCell1[ expr_ ] /; $markdownEscapes := unescapeMarkdownStrings @ makeResultCell0 @ expr;
 makeResultCell1[ expr_ ] := makeResultCell0 @ expr;
 
@@ -219,27 +257,29 @@ makeResultCell1 // endDefinition;
 
 makeResultCell0 // beginDefinition;
 
-(* The third template box argument holds metadata that determines how the box is serialized, e.g.
-   <| "Type" -> "Literal" |> for literal <think> tags, or <| "Type" -> "Summary", "ID" -> ..., "Signature" -> ... |>
-   for reasoning summaries (see Reasoning.wl) *)
-makeResultCell0[ thinkingOpener[ thoughts_String ] ] :=
-    makeResultCell0 @ thinkingOpener[ thoughts, <| "Type" -> "Literal" |> ];
-
-makeResultCell0[ thinkingOpener[ thoughts_String, attributes_String ] ] :=
-    makeResultCell0 @ thinkingOpener[ thoughts, reasoningMetadata @ attributes ];
-
-makeResultCell0[ thinkingOpener[ thoughts_String, meta_Association ] ] := (
+(* Thoughts that are still streaming (an open think tag) only show a preview, so they aren't formatted until they're
+   finished (see the "Thoughts" styles in Styles.wl). This box is only in the streaming display, so it has a name of its
+   own: earlier versions saved "ThinkingOpener" boxes with other arguments. *)
+makeResultCell0[ thinkingOpener[ thoughts_String, ___ ] ] /; TrueQ @ $dynamicText := (
     If[ $thinkingStart === None, $thinkingStart = AbsoluteTime[ ] ];
     Cell[
         BoxData @ templateBox[
-            { formatThoughts @ thoughts, ToBoxes @ tr @ "FormattingThinkingActive", meta },
-            "ThinkingOpener"
+            { ToBoxes @ Replace[ streamingThoughtsPreview @ thoughts, "" :> tr @ "FormattingThinkingActive" ] },
+            "StreamingThoughts"
         ],
-        "ThinkingOpener",
+        "StreamingThoughts",
         Background -> None
     ]
 );
 
+(* Otherwise the response is finished, so a think tag that was never closed (e.g. the chat was stopped) is shown like a
+   closed one: *)
+makeResultCell0[ thinkingOpener[ args___ ] ] :=
+    makeResultCell0 @ thoughtsOpener @ args;
+
+(* The third template box argument holds metadata that determines how the box is serialized, e.g.
+   <| "Type" -> "Literal" |> for literal <think> tags, or <| "Type" -> "Summary", "ID" -> ..., "Signature" -> ... |>
+   for reasoning summaries (see Reasoning.wl) *)
 makeResultCell0[ thoughtsOpener[ thoughts_String ] ] :=
     makeResultCell0 @ thoughtsOpener[ thoughts, <| "Type" -> "Literal" |> ];
 
@@ -251,7 +291,11 @@ makeResultCell0[ thoughtsOpener[ thoughts_String, meta_Association ] ] :=
         label = ToBoxes @ thoughtsLabel @ meta;
         box = If[ StringTrim @ thoughts === "",
                   templateBox[ { "", label, meta }, "EmptyThoughts" ], (* no summary available, so only show label *)
-                  templateBox[ { formatThoughts @ thoughts, label, meta }, "ThoughtsOpener" ]
+                  templateBox[
+                      (* The label takes the place of a preview that has no text (e.g. a first line of only "**"): *)
+                      { formatThoughts @ thoughts, label, meta, Replace[ thoughtsPreview @ thoughts, { "" -> label, p_ :> ToBoxes @ p } ] },
+                      "ThoughtsOpener"
+                  ]
               ];
         {
             Cell[ BoxData @ box, "ThoughtsOpener", Background -> None ],
@@ -264,6 +308,9 @@ makeResultCell0[ speechCell[ speech_String ] ] :=
 
 makeResultCell0[ discardedMaterial[ stuff___ ] ] :=
     makeDiscardedMaterialCell @ stuff;
+
+makeResultCell0[ workGroup[ seconds_, tokens___ ] ] :=
+    formatWorkGroup[ seconds, tokens ];
 
 makeResultCell0[ str_String ] := formatTextString @ str;
 

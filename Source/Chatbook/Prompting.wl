@@ -38,6 +38,7 @@ $basePromptOrder = {
     "CheckboxesIndeterminate",
     "ConversionFormatting",
     "ExternalLanguageCells",
+    "CellSyntax",
     "MessageStackTrace",
     "SpecialURI",
     "SpecialURIImporting",
@@ -61,9 +62,11 @@ $basePromptOrder = {
     "WolframLanguageEvaluatorTool",
     "WolframLanguageEvaluatorToolInteractive",
     "WolframLanguageEvaluatorToolCode",
+    "WolframLanguageEvaluatorToolVerify",
     "ExampleDataFiles",
     "EndTurnToken",
     "ToolCallPreamble",
+    "ToolCallLabels",
     "ServiceToolCallRetry",
     "ToolCallRetry",
     "EndTurnToolCall",
@@ -109,6 +112,7 @@ $basePromptDependencies = Append[ "GeneralInstructionsHeader" ] /@ <|
     "VideoBoxImporting"                    -> { "MarkdownImageBoxImporting" },
     "ConversionFormatting"                 -> { "MessageConversionHeader" },
     "ExternalLanguageCells"                -> { "MessageConversionHeader" },
+    "CellSyntax"                           -> { },
     "MessageStackTrace"                    -> { "MessageConversionHeader", "WolframLanguage" },
     "SpecialURI"                           -> { },
     "SpecialURIImporting"                  -> { "SpecialURI" },
@@ -132,10 +136,12 @@ $basePromptDependencies = Append[ "GeneralInstructionsHeader" ] /@ <|
     "WolframLanguageEvaluatorTool"         -> {
         "WolframLanguageStyle",
         "WolframLanguageEvaluatorToolInteractive",
-        "WolframLanguageEvaluatorToolCode"
+        "WolframLanguageEvaluatorToolCode",
+        "WolframLanguageEvaluatorToolVerify"
     },
     "EndTurnToken"                         -> { },
     "ToolCallPreamble"                     -> { },
+    "ToolCallLabels"                       -> { },
     "ServiceToolCallRetry"                 -> { },
     "ToolCallRetry"                        -> { },
     "EndTurnToolCall"                      -> { "EndTurnToken" },
@@ -195,13 +201,13 @@ $basePromptComponents[ "NotebooksPreamble" ] :=
 Which[
 TrueQ @ $SidebarChat,
 "You are interacting with a user through a special Wolfram Chat interface within a normal notebook. \
-You will often receive context from the user's notebooks, but you will see it formatted as markdown. \
+You will often receive context from the user's notebooks, but you will see it " <> $notebookContextFormat <> ". \
 Similarly, your responses are automatically converted from plain text before being displayed to the user. \
 For this to work correctly, you must adhere to the following guidelines:
 ",
 TrueQ @ $WorkspaceChat,
 "You are interacting with a user through a special Wolfram Chat interface alongside normal notebooks. \
-You will often receive context from the user's notebooks, but you will see it formatted as markdown. \
+You will often receive context from the user's notebooks, but you will see it " <> $notebookContextFormat <> ". \
 Similarly, your responses are automatically converted from plain text before being displayed to the user. \
 For this to work correctly, you must adhere to the following guidelines:
 ",
@@ -213,6 +219,9 @@ The messages you receive from the user have been converted to plain text from no
 Similarly, your messages are automatically converted from plain text before being displayed to the user. \
 For this to work correctly, you must adhere to the following guidelines:
 " ];
+
+(* A chat with the notebook tools gets the user's notebooks in the cell syntax, which "CellSyntax" describes: *)
+$notebookContextFormat := If[ TrueQ @ notebookToolsSelectedQ[ ], "as cells in tags (see below)", "formatted as markdown" ];
 
 $basePromptComponents[ "AutoAssistant" ] = "\
 * ALWAYS begin your response with one of the following tags to indicate the type of response: [INFO], [WARNING], or [ERROR]
@@ -314,6 +323,24 @@ becomes ``*Styled* message``.";
 $basePromptComponents[ "ExternalLanguageCells" ] = "\
 	* When you see code blocks denoted with languages other than Wolfram Language, they are external language cells, \
 which is a cell type that evaluates other languages through ExternalEvaluate returning a WL output.";
+
+(* How to read cells in the cell syntax (docs/cell-syntax.md), in which a chat with the notebook tools gets the
+   notebook context, NotebookReader results and the tools' results (see needsSettingsBasePrompts). Every request of
+   such a chat carries this text, so it is short. It is empty for other chats, so that it does not count against
+   their token budget ($fullBasePrompt). *)
+$basePromptComponents[ "CellSyntax" ] := If[ TrueQ @ notebookToolsSelectedQ[ ], $cellSyntaxPrompt, "" ];
+
+$cellSyntaxPrompt = "\
+* Notebook cells are shown as <cell id='c3' style='Input'>, the content, </cell>. \
+The id names the cell in the notebook tools. \
+Text cells hold Markdown, and code cells Wolfram Language as typed.
+\t* <RawBoxes>...</RawBoxes> is typeset content with no Markdown form: copy it unchanged, with its tags.
+\t* ![..](attachment://..) and ![..](expression://..) links stand for graphics and large content: copy them as they are.
+\t* Output cells are shortened and are not edited as text. A cell with truncated='true' is not shown whole.
+\t* This is only how you see notebooks: NEVER write these tags in replies to the user.
+\t* Make a change to a notebook that the user asks for with the notebook tools, without asking first: when your turn \
+ends, the user sees your edits as a diff and accepts or rejects them there. Do not put the new content in your reply \
+instead.";
 
 $basePromptComponents[ "MessageStackTrace" ] = "\
 * When a stack trace is available for an error message, it will be displayed as a <message_stack_trace> element. \
@@ -421,6 +448,13 @@ When you use the wolfram_language_evaluator tool to make something for the user 
 so they can use it in their notebook. \
 Give the code as you evaluated it, apart from replacing things that only work in the tool (e.g. expression URIs).";
 
+(* Models sometimes give code with functions or options that don't exist. The exception keeps well-known code and code
+   the documentation confirms from costing a tool call. A softer wording ("If you're unsure whether code will work...")
+   made Claude Sonnet 5.5 skip tests it otherwise ran: *)
+$basePromptComponents[ "WolframLanguageEvaluatorToolVerify" ] = "\
+* Use the wolfram_language_evaluator tool to verify code works as expected before giving it to the user unless it's \
+well-known core language or you've seen it in the documentation and have high confidence that it works.";
+
 $basePromptComponents[ "ExampleDataFiles" ] = "\
 * When writing example code that imports files and the user has not specified a particular file, \
 use real ExampleData files instead of placeholder paths like \"path/to/file.ext\".";
@@ -434,6 +468,14 @@ $basePromptComponents[ "EndTurnToken" ] :=
 $basePromptComponents[ "ToolCallPreamble" ] = "\
 * **Before** you call a tool, briefly explain why you are calling it.
 * If a tool call fails to give you the information you need, explain why before calling it again.";
+
+(* See Tools/ToolCallLabels.wl: *)
+$basePromptComponents[ "ToolCallLabels" ] = "\
+* Some tools take a label for each call (a `label` parameter or a `label: ` line): a short title that tells the user \
+what the call does. It is shown in the chat while the call runs and after it finishes. Write an imperative phrase of at \
+most 8 words, such as \"Plot the time series data\" or \"Search the web for recent eclipse dates\". Write it in the \
+user's language as plain text (no Markdown, backticks, emoji or final period) and don't mention the tool's name. Don't \
+give a label to a tool that doesn't take one.";
 
 $basePromptComponents[ "ServiceToolCallRetry" ] = "\
 * If retrying a tool call because the previous one failed, write /retry in your response before calling it again. \

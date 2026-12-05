@@ -1140,6 +1140,33 @@ VerificationTest[
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
+(*Expression Links*)
+
+(* Links to expression URIs become TextExpressionLink templates. A URI from another kernel session (e.g. one in a
+   documentation page) has no expression to link to, so only its label is shown. It used to give a failure that went to
+   the enclosing catchTop, which ended the chat: *)
+VerificationTest[
+    {
+        formatted[ "See " <> StringDelete[ MakeExpressionURI[ "data", Range[ 3 ] ], StartOfString ~~ "!" ] <> " now" ],
+        NormalizeTextData @ Wolfram`Chatbook`Common`catchTop @ FormatMarkdown[
+            "See [plot](attachment://content-zzzzz) now",
+            "Finished"
+        ]
+    },
+    {
+        {
+            "See ",
+            Cell[ BoxData @ TemplateBox[ { "\"data\"", _String }, "TextExpressionLink" ], Background -> None ],
+            " now"
+        },
+        { "See plot now" }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "Inline-Hyperlink-Expression-URI"
+]
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
 (*Links With Code Labels*)
 
 (* A label that is entirely in backticks has the backticks removed before the link is formatted, so it renders as an

@@ -18,6 +18,7 @@ $defaultChatTools0[ "WebImageSearcher" ] = <|
     "Function"           -> webImageSearch,
     "FormattingFunction" -> toolAutoFormatter,
     "Origin"             -> "BuiltIn",
+    "LabelFunction"      -> Automatic,
     "Parameters"         -> {
         "query" -> <|
             "Interpreter" -> "String",

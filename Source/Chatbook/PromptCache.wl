@@ -23,7 +23,13 @@ Needs[ "Wolfram`Chatbook`Common`" ];
    withStaticBasePrompts in Prompting.wl). Components that become relevant because of the content of the conversation
    (e.g. "MarkdownImageBox" for a notebook that contains images, or "SpecialURIAudio" after a tool returns audio) are
    sent as hints in the turn messages instead, once per conversation. Instructions that should no longer be followed
-   can't be removed from earlier messages either, so they are disabled with a hint. *)
+   can't be removed from earlier messages either, so they are disabled with a hint.
+
+   The model isn't asked to write /retry before it retries a failed tool call. A /retry moves the failed tool call into
+   a discarded material section (see discardBadToolCalls in Formatting/Pipeline.wl), which is left out of the history
+   of later requests ($$ignoredCellStyle in Serialization.wl), so it would change messages that were already sent. The
+   instructions are left out in needsSettingsBasePrompts (ChatMessages.wl), getToolPostPrompt (Tools/Common.wl) and
+   $appendRetryNotice (Sandbox.wl). *)
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
@@ -34,6 +40,9 @@ $promptCacheRecords    = <| |>;
 (* Set by constructToolResponseMessages to the ID of the current turn's record while building the messages for a tool
    response: *)
 $promptCacheTurnID = None;
+
+(* True while constructToolResponseMessages builds the messages for a tool response: *)
+$toolResponseRequest = False;
 
 $basePromptHintTemplate = StringTemplate[ "\
 <system-hint>
@@ -273,7 +282,9 @@ userInputMessageQ // endDefinition;
 constructToolResponseMessages // beginDefinition;
 
 constructToolResponseMessages[ settings_Association, messages_List ] :=
-    Block[ { $promptCacheTurnID = promptCacheID @ settings }, constructMessages[ settings, messages ] ];
+    Block[ { $promptCacheTurnID = promptCacheID @ settings, $toolResponseRequest = True },
+        constructMessages[ settings, messages ]
+    ];
 
 constructToolResponseMessages // endDefinition;
 

@@ -23,6 +23,7 @@ $defaultChatTools0[ "WebFetcher" ] = <|
     "Function"           -> webFetch,
     "FormattingFunction" -> toolAutoFormatter,
     "Origin"             -> "BuiltIn",
+    "LabelFunction"      -> Automatic,
     "Parameters"  -> {
         "url" -> <|
             "Interpreter" -> "URL",

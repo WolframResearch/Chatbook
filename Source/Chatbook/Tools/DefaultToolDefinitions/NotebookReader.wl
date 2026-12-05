@@ -41,6 +41,8 @@ $defaultChatTools0[ "NotebookReader" ] = <|
     "FormattingFunction" -> toolAutoFormatter,
     "Hidden"             -> True,
     "Origin"             -> "BuiltIn",
+    (* "Reading <title>" for the user's notebook (see Tools/NotebookTools.wl): *)
+    "LabelFunction"      -> notebookToolCallLabels[ "NotebookReader" ],
     "Parameters"         -> {
         "scope" -> <|
             "Interpreter" -> { "selection", "all" },

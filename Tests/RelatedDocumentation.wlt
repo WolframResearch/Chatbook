@@ -194,6 +194,28 @@ VerificationTest[
     TestID   -> "RelatedDocumentation-Regression-EmptyUserMessage-GH#1582"
 ]
 
+(* An empty search gives empty results in every mode: *)
+VerificationTest[
+    RelatedDocumentation[ "", "Snippets" ],
+    { },
+    SameTest -> MatchQ,
+    TestID   -> "RelatedDocumentation-Regression-EmptySearch-Snippets-GH#1853"
+]
+
+VerificationTest[
+    RelatedDocumentation[ "", "Index" ],
+    { },
+    SameTest -> MatchQ,
+    TestID   -> "RelatedDocumentation-Regression-EmptySearch-Index-GH#1853"
+]
+
+VerificationTest[
+    RelatedDocumentation[ "", "Distance" ],
+    { },
+    SameTest -> MatchQ,
+    TestID   -> "RelatedDocumentation-Regression-EmptySearch-Distance-GH#1853"
+]
+
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
 (*Vector Database Tests*)
@@ -547,6 +569,20 @@ VerificationTest[
     { _Column? (! FreeQ[ #, "CalculateInput" ] &), { }, _RawBoxes, { "\"domestic cat\"" } },
     SameTest -> MatchQ,
     TestID   -> "DocumentationLookup-Formatter-FreeformPrompt"
+]
+
+(* Image links to expressions from another kernel session are removed, also one that is left from a MarkdownImageBox
+   whose start was cut from a long line (as in the PlanarGraphQ page). Image links of this session are kept: *)
+VerificationTest[
+    $imageLink = MakeExpressionURI[ "image", Graphics @ Disk[ ] ];
+    Wolfram`Chatbook`Common`cleanSnippets @ StringJoin[
+        "| --- ... [\"![image](attachment://content-pqjsi)\"]\\) | ",
+        "\\!\\(\\*MarkdownImageBox[\"![image](attachment://content-9zkta)\"]\\) |\n",
+        $imageLink
+    ],
+    "| --- ... [\"<image removed>\"]\\) | <image removed> |\n" <> $imageLink,
+    SameTest -> MatchQ,
+    TestID   -> "DocumentationLookup-CleanSnippets-Cut-MarkdownImageBox"
 ]
 
 (* :!CodeAnalysis::EndBlock:: *)

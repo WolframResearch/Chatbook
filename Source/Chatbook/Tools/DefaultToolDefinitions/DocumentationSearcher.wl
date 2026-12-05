@@ -37,6 +37,7 @@ $defaultChatTools0[ "DocumentationSearcher" ] = <|
     "Function"           -> documentationSearch,
     "FormattingFunction" -> documentationSearchFormatter,
     "Origin"             -> "BuiltIn",
+    "LabelFunction"      -> Automatic,
     "Parameters"         -> {
         "query" -> <|
             "Interpreter" -> "String",

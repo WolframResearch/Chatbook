@@ -28,6 +28,10 @@ HoldComplete[
 $$llmTool  = HoldPattern[ _LLMTool ];
 $$llmToolH = HoldPattern[ LLMTool ];
 
+(* Parameter interpreters whose JSON schema (as LLMFunctions declares it to the service) is an array or an object.
+   The Simple tool method passes their values as JSON text: *)
+$$jsonInterpreter = _RepeatingElement | _CompoundElement | _AnySubset;
+
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
 (*Tool Lists*)
@@ -108,6 +112,13 @@ $defaultToolOrder = {
     "WolframLanguageEvaluator"
 };
 
+(* The notebook editing tools (Tools/NotebookTools.wl): *)
+$notebookTools := Keys @ Wolfram`Chatbook`Tools`NotebookTools`$notebookToolSpecs;
+
+(* One notebook edit takes several tool calls (read, edit, fix), so a chat that has the notebook
+   tools allows at least this many tool responses per turn (the AI Assistant allows 5): *)
+$notebookToolResponses = 20;
+
 $toolNameAliases = <|
     "DocumentationSearch" -> "DocumentationSearcher",
     "ReadFile"            -> "FileReader",
@@ -115,6 +126,10 @@ $toolNameAliases = <|
     "WebImageSearch"      -> "WebImageSearcher",
     "WebSearch"           -> "WebSearcher"
 |>;
+
+(* Removed tools that settings saved by older versions can still name (chat notebooks popped out from the history of
+   the Notebook Assistant got the window's "Tools"): *)
+$removedToolNames = { "NotebookEditor", "ShowChanges" };
 
 $installedToolExtraKeys = {
     "Description",
@@ -165,13 +180,39 @@ reevaluateToolExpressions // endDefinition;
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
 (*Installed Tools*)
-$installedTools := Association @ Cases[
-    GetInstalledResourceData[ "LLMTool" ],
+(* Building the tools takes about 0.3 s (mostly addExtraToolData), and they're looked up for every tool call (e.g. by
+   the tool request parsers), so they're cached for the installed resource data they were made from. That data is
+   cached by GetInstalledResourceData and replaced when tools are installed or uninstalled (see invalidateCache in
+   ResourceInstaller.wl), which also gives new tools here. Only one entry is kept: *)
+$installedTools := installedTools @ GetInstalledResourceData[ "LLMTool" ];
+
+installedTools // beginDefinition;
+
+installedTools[ data_ ] /; data === First @ $installedToolsCache :=
+    Last @ $installedToolsCache;
+
+installedTools[ data_ ] :=
+    With[ { tools = makeInstalledTools @ data },
+        $installedToolsCache = { data, tools };
+        tools
+    ];
+
+installedTools // endDefinition;
+
+$installedToolsCache = { None, <| |> };
+
+
+makeInstalledTools // beginDefinition;
+
+makeInstalledTools[ data_ ] := Association @ Cases[
+    data,
     as: KeyValuePattern[ "Tool" -> tool0_ ] :>
         With[ { tool = Quiet @ tool0 },
             (toolName @ tool -> addExtraToolData[ tool, as ]) /; MatchQ[ tool, _LLMTool ]
         ]
 ];
+
+makeInstalledTools // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
@@ -351,13 +392,19 @@ toDisplayToolName // endDefinition;
 (*formatToolCallExample*)
 formatToolCallExample // beginDefinition;
 
+(* The examples give a tool call label (see Tools/ToolCallLabels.wl), which is left out when labels are not used: *)
 formatToolCallExample[ name_String, params_Association ] :=
-    formatToolCallExample[ name, params, $ChatHandlerData[ "ChatNotebookSettings", "ToolMethod" ] ];
+    formatToolCallExample[
+        name,
+        If[ toolCallLabelsQ[ ] && labelledToolQ @ getToolByName @ name, params, KeyDrop[ params, "label" ] ],
+        $ChatHandlerData[ "ChatNotebookSettings", "ToolMethod" ]
+    ];
 
 formatToolCallExample[ name_String, params_Association, "Simple" ] := Enclose[
-    Module[ { command, values },
+    Module[ { command, label, values },
         command = ConfirmBy[ toolShortName @ name, StringQ, "Command" ];
-        values = ConfirmMatch[ Values @ params, { ___String }, "Values" ];
+        { label, values } = { Lookup[ params, "label" ], Values @ KeyDrop[ params, "label" ] };
+        values = ConfirmMatch[ If[ StringQ @ label, Prepend[ values, "label: " <> label ], values ], { ___String }, "Values" ];
         TemplateApply[ "/`1`\n`2`\n/exec", { command, StringRiffle[ values, "\n" ] } ]
     ],
     throwInternalFailure
@@ -366,7 +413,7 @@ formatToolCallExample[ name_String, params_Association, "Simple" ] := Enclose[
 (* Custom tools take plain text instead of JSON: *)
 formatToolCallExample[ name_String, params_Association, "Service" ] /;
     customToolsQ @ $ChatHandlerData[ "ChatNotebookSettings" ] && StringQ @ params @ customToolParameter @ name :=
-        TemplateApply[ "TOOLCALL: `1`\n`2`", { toMachineToolName @ name, params @ customToolParameter @ name } ];
+        TemplateApply[ "TOOLCALL: `1`\n`2`", { toMachineToolName @ name, customToolInput[ name, params ] } ];
 
 formatToolCallExample[ name_String, params_Association, "Service" ] :=
     TemplateApply[
@@ -394,6 +441,15 @@ toolSelectedQ[ name_String ] := KeyExistsQ[ $selectedTools, name ];
 toolSelectedQ[ tools_List ] := AllTrue[ tools, toolSelectedQ ];
 toolSelectedQ[ tool_ ] := KeyExistsQ[ $selectedTools, toolName @ tool ];
 toolSelectedQ // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*notebookToolsSelectedQ*)
+(* True if the chat has any of the notebook editing tools. Its notebook context and its NotebookReader results are then
+   in the cell syntax, with the cell ids of those tools (see withContextCellSyntax in ChatModes/Context.wl): *)
+notebookToolsSelectedQ // beginDefinition;
+notebookToolsSelectedQ[ ] := IntersectingQ[ Keys @ $selectedTools, $notebookTools ];
+notebookToolsSelectedQ // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
@@ -442,9 +498,12 @@ selectTools[ as_Association ] := Enclose[
 
         selectTools0 /@ selectedNames;
 
+        (* Don't offer the tools that read the user's notebooks when the user turned notebook content off (e.g.
+           "Ignore notebook content"). Dropped before the "Enabled" checks, which can call the front end: *)
+        If[ ! TrueQ @ as[ "AllowSelectionContext" ],
+            KeyDropFrom[ $selectedTools, Prepend[ $notebookTools, "NotebookReader" ] ]
+        ];
         $selectedTools = Select[ $selectedTools, toolEnabledQ ];
-        (* Don't offer NotebookReader when the user turned notebook content off (e.g. "Ignore notebook content"): *)
-        If[ ! TrueQ @ as[ "AllowSelectionContext" ], KeyDropFrom[ $selectedTools, "NotebookReader" ] ];
         selectSkillTool @ as;
         short = <| (toolShortName[ # ] -> # &) /@ Values[ $selectedTools ] |>;
 
@@ -486,8 +545,8 @@ selectTools0[ name_String, tool: HoldPattern[ _LLMTool ] ] := $selectedTools[ na
 
 (* Tool not found: *)
 selectTools0[ name_String, Missing[ "KeyAbsent", name_ ] ] :=
-    If[ TrueQ @ KeyExistsQ[ $defaultChatTools0, name ],
-        (* A default tool that was filtered for compatibility *)
+    If[ TrueQ @ KeyExistsQ[ $defaultChatTools0, name ] || MemberQ[ $removedToolNames, name ],
+        (* A default tool that was filtered for compatibility, or a removed tool *)
         Null,
         (* An unknown tool name *)
         messagePrint[ "ToolNotFound", name ]
@@ -672,12 +731,26 @@ resolveTools[ settings: KeyValuePattern[ "ToolsEnabled" -> True ] ] := (
     $lastSelectedTools = $selectedTools;
     $lastToolOptions = $toolOptions;
     If[ KeyExistsQ[ $selectedTools, "WolframLanguageEvaluator" ], needsBasePrompt[ "WolframLanguageEvaluatorTool" ] ];
-    Append[ settings, "Tools" -> Values @ $selectedTools ]
+    notebookToolResponses @ Append[ settings, "Tools" -> Values @ $selectedTools ]
 );
 
 resolveTools[ settings_Association ] := settings;
 
 resolveTools // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*notebookToolResponses*)
+(* Raises "MaxToolResponses" to $notebookToolResponses when notebook tools are selected (a larger value is kept): *)
+notebookToolResponses // beginDefinition;
+
+notebookToolResponses[ settings: KeyValuePattern[ "MaxToolResponses" -> n_Integer ] ] /;
+    n < $notebookToolResponses && notebookToolsSelectedQ[ ] :=
+        <| settings, "MaxToolResponses" -> $notebookToolResponses |>;
+
+notebookToolResponses[ settings_Association ] := settings;
+
+notebookToolResponses // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
@@ -840,6 +913,7 @@ simpleToolRequestParser[ string_String ] := Enclose[
 
         paramNames = Keys @ ConfirmMatch[ tool[ "Parameters" ], KeyValuePattern @ { }, "ParameterNames" ];
         params = ConfirmBy[ parseSimpleToolCallParameterStrings[ paramNames, argString ], AssociationQ, "Parameters" ];
+        params = ConfirmBy[ readJSONParameters[ tool[ "Parameters" ], params ], AssociationQ, "JSONParameters" ];
 
         { callPos, LLMToolRequest[ name, params, callString ] }
     ],
@@ -850,10 +924,46 @@ simpleToolRequestParser // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
+(*readJSONParameters*)
+(* The values of parameters that take structured data (e.g. a list of objects) are written as JSON, which is read
+   here. Values that aren't JSON arrays or objects stay strings, so the interpreter reports them as before: *)
+readJSONParameters // beginDefinition;
+
+readJSONParameters[ parameters_, params_Association ] :=
+    Association @ KeyValueMap[ #1 -> readJSONParameter[ Lookup[ parameters, #1 ], #2 ] &, params ];
+
+readJSONParameters // endDefinition;
+
+
+readJSONParameter // beginDefinition;
+
+readJSONParameter[ KeyValuePattern[ "Interpreter" -> $$jsonInterpreter ], value_String ] :=
+    Replace[ Quiet @ Developer`ReadRawJSONString @ value, Except[ _List | _Association ] :> value ];
+
+readJSONParameter[ _, value_ ] := value;
+
+readJSONParameter // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
 (*parseSimpleToolCallParameterStrings*)
 $$argNameDelimiter = (":"|"="|"-") ~~ " "...;
 
 parseSimpleToolCallParameterStrings // beginDefinition;
+
+(* A tool call label (see Tools/ToolCallLabels.wl) is written on the first line as "label: ...", unless the tool has a
+   parameter of that name: *)
+parseSimpleToolCallParameterStrings[ paramNames: { ___String }, argString_String ] /;
+    ! MemberQ[ paramNames, "label" ] && StringStartsQ[ argString, WhitespaceCharacter... ~~ "label:" ] :=
+        With[ { lines = StringSplit[ StringDelete[ argString, StartOfString ~~ WhitespaceCharacter... ], "\n", 2 ] },
+            Prepend[
+                parseSimpleToolCallParameterStrings[ paramNames, If[ Length @ lines === 2, Last @ lines, "" ] ],
+                "label" -> StringTrim @ StringDelete[ First @ lines, StartOfString ~~ "label:" ]
+            ]
+        ];
+
+(* A tool without parameters, e.g. "/nb_list": *)
+parseSimpleToolCallParameterStrings[ { }, _String ] := <| |>;
 
 parseSimpleToolCallParameterStrings[ { param_String }, argString_String ] :=
     <| param -> StringDelete[ argString, StartOfString ~~ WhitespaceCharacter... ~~ param ~~ $$argNameDelimiter ] |>;
@@ -958,7 +1068,7 @@ makeToolPrompt // endDefinition;
 getToolPrePrompt // beginDefinition;
 getToolPrePrompt[ as_Association ] := getToolPrePrompt[ as, as[ "ToolMethod" ], as[ "ToolPrePrompt" ] ];
 getToolPrePrompt[ as_, "Service", $$unspecified ] := Nothing;
-getToolPrePrompt[ as_, "Simple", $$unspecified ] := $simpleToolPre;
+getToolPrePrompt[ as_, "Simple", $$unspecified ] := { $simpleToolPre, simpleToolLabelPrompt[ ] };
 getToolPrePrompt[ as_, method_, $$unspecified ] := $toolPre;
 getToolPrePrompt[ as_, method_, prompt: $$template ] := prompt;
 getToolPrePrompt[ as_, method_, None ] := Nothing;
@@ -983,7 +1093,9 @@ getToolPostPrompt // beginDefinition;
 getToolPostPrompt[ as_Association ] := getToolPostPrompt[ as, as[ "ToolMethod" ], as[ "ToolPostPrompt" ] ];
 getToolPostPrompt[ as_, "Service", $$unspecified ] := Nothing;
 getToolPostPrompt[ as_, "Simple", $$unspecified ] := $simpleToolPost;
-getToolPostPrompt[ as_, method_, $$unspecified ] := $toolPost;
+(* With prompt cache optimization, the model isn't asked for /retry (see PromptCache.wl): *)
+getToolPostPrompt[ as_, method_, $$unspecified ] :=
+    { $toolPost, If[ promptCacheOptimizationQ @ as, Nothing, $toolPostRetry ] };
 getToolPostPrompt[ as_, method_, prompt: $$template ] := prompt;
 getToolPostPrompt[ as_, method_, None ] := Nothing;
 getToolPostPrompt // endDefinition;
@@ -1052,8 +1164,10 @@ You did not create these tools, so you do not know what they can and cannot do.
 
 You should try to avoid mentioning tools by name in your response and instead speak generally about their function. \
 For example, if there were a number_adder tool, you would instead talk about \"adding numbers\". If you must mention \
-a tool by name, you should use the DisplayName property instead of the tool name.
+a tool by name, you should use the DisplayName property instead of the tool name.";
 
+
+$toolPostRetry = "\
 IMPORTANT! If a tool call fails to give the desired result for any reason, \
 you MUST write /retry before making the next tool call:
 
@@ -1089,7 +1203,7 @@ $toolListing = {
         TemplateExpression @ Map[
             Association[
                 #[ "Data" ],
-                "Schema" -> ExportString[ #[ "JSONSchema" ], "JSON" ],
+                "Schema" -> ExportString[ labelledTool[ # ][ "JSONSchema" ], "JSON" ],
                 "DisplayName" -> getToolDisplayName @ #
             ] &,
             TemplateSlot[ "Tools" ]
@@ -1153,7 +1267,7 @@ simpleToolSchema[ as_Association ] := Enclose[
         command     = ConfirmBy[ toolShortName @ data, StringQ, "ShortName" ];
         description = ConfirmBy[ data[ "Description" ], StringQ, "Description" ];
         args        = ConfirmMatch[ as[ "Parameters" ], KeyValuePattern @ { }, "Arguments" ];
-        argStrings  = ConfirmMatch[ simpleArgStrings @ args, { __String }, "ArgStrings" ];
+        argStrings  = ConfirmMatch[ simpleArgStrings @ args, { ___String }, "ArgStrings" ];
 
         StringReplace[
             TemplateApply[
@@ -1162,7 +1276,8 @@ simpleToolSchema[ as_Association ] := Enclose[
                     "DisplayName" -> name,
                     "ShortName"   -> command,
                     "Description" -> description,
-                    "Arguments"   -> StringRiffle[ argStrings, "\n" ]
+                    (* a tool without parameters, e.g. ListNotebooks: *)
+                    "Arguments"   -> If[ argStrings === { }, "\tnone", StringRiffle[ argStrings, "\n" ] ]
                 |>
             ],
         "\n\n" -> "\n"
@@ -1212,6 +1327,9 @@ simpleArgString[ name_String, type_String, _Missing, required_ ] :=
 
 simpleArgString[ name_String, type_String, help_String, required_ ] :=
     StringRiffle @ { name, "-", help, If[ required === False, "(" <> type <> ", optional)", "("<>type<>")" ] };
+
+simpleArgString[ name_String, $$jsonInterpreter, help_, required_ ] :=
+    simpleArgString[ name, "JSON", help, required ];
 
 simpleArgString[ name_String, type: Except[ _String ], help_, required_ ] :=
     simpleArgString[ name, "String", help, required ];
@@ -1448,13 +1566,14 @@ toCustomTools // endDefinition;
 toCustomTool // beginDefinition;
 
 (* Creating an LLMTool takes a few milliseconds and this runs for every request, so the last result for each tool name
-   is kept (one entry for each name in $customToolParameters): *)
+   is kept (one entry for each name in $customToolParameters). Its description depends on whether tool call labels are
+   used: *)
 toCustomTool[ tool: $$llmToolH[ KeyValuePattern[ "Name" -> name_String ], ___ ] ] /;
     StringQ @ customToolParameter @ name :=
-        With[ { cached = Lookup[ $customToolCache, name ] },
-            If[ MatchQ[ cached, { _, _ } ] && First @ cached === tool,
+        With[ { key = { tool, toolCallLabelsQ[ ] }, cached = Lookup[ $customToolCache, name ] },
+            If[ MatchQ[ cached, { _, _ } ] && First @ cached === key,
                 Last @ cached,
-                Last[ $customToolCache[ name ] = { tool, makeCustomTool @ tool } ]
+                Last[ $customToolCache[ name ] = { key, makeCustomTool @ tool } ]
             ]
         ];
 
@@ -1475,7 +1594,11 @@ makeCustomTool[ $$llmToolH[
     opts___
 ] ] /; customToolParameter @ name === param :=
     LLMTool[
-        <| as, "Description" -> customToolDescription[ as[ "Description" ], info ], "Parameters" -> None |>,
+        <|
+            as,
+            "Description" -> customToolDescription[ as[ "Description" ], info, toolCallLabelsQ[ ] && labelledToolQ @ as ],
+            "Parameters"  -> None
+        |>,
         opts
     ];
 
@@ -1488,10 +1611,16 @@ makeCustomTool // endDefinition;
 (*customToolDescription*)
 customToolDescription // beginDefinition;
 
-customToolDescription[ description_String, KeyValuePattern[ "Help" -> help_String ] ] :=
-    StringTrim @ description <> "\n\nThe input of this tool is plain text (not JSON): " <> help;
+customToolDescription[ description_String, KeyValuePattern[ "Help" -> help_String ], label_ ] :=
+    StringJoin[
+        StringTrim @ description,
+        "\n\nThe input of this tool is plain text (not JSON): ",
+        help,
+        (* The tool call label is the first line (see customToolInput): *)
+        If[ TrueQ @ label, ", after a first line `label: ` followed by the label.", "" ]
+    ];
 
-customToolDescription[ description_, _ ] := description;
+customToolDescription[ description_, _, _ ] := description;
 
 customToolDescription // endDefinition;
 
@@ -1507,7 +1636,13 @@ fromCustomToolRequest[ HoldPattern @ LLMToolRequest[
     With[ { param = customToolParameter @ name },
         (* The input usually ends with a newline, which would show up as an empty line in the formatted tool call: *)
         LLMToolRequest[
-            <| as, "ParameterValues" -> { param -> StringDelete[ input, WhitespaceCharacter.. ~~ EndOfString ] } |>,
+            <|
+                as,
+                "ParameterValues" -> customToolParameterValues[
+                    param,
+                    StringDelete[ input, WhitespaceCharacter.. ~~ EndOfString ]
+                ]
+            |>,
             opts
         ] /; StringQ @ param
     ];
@@ -1576,6 +1711,9 @@ toCustomToolCallData[ as: KeyValuePattern[ "Name" -> name_String ] ] :=
         {
             { param_String -> input_String } /; customToolParameter @ name === param :>
                 <| as, "ParameterValues" -> input |>,
+            params: { OrderlessPatternSequence[ "label" -> _String, param_String -> _String ] } /;
+                customToolParameter @ name === param :>
+                    <| as, "ParameterValues" -> customToolInput[ name, Association @ params ] |>,
             _ :> as
         }
     ];
@@ -1583,6 +1721,35 @@ toCustomToolCallData[ as: KeyValuePattern[ "Name" -> name_String ] ] :=
 toCustomToolCallData[ as_Association ] := as;
 
 toCustomToolCallData // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*customToolInput*)
+(* The text input of a custom tool: the value of its parameter, after the tool call label (see Tools/ToolCallLabels.wl)
+   on a first line "label: ...". customToolParameterValues reads it back. *)
+customToolInput // beginDefinition;
+
+customToolInput[ name_String, params_Association ] :=
+    With[ { input = params @ customToolParameter @ name, label = Lookup[ params, "label" ] },
+        If[ StringQ @ label && StringFreeQ[ label, "\n" ], "label: " <> label <> "\n" <> input, input ]
+    ];
+
+customToolInput // endDefinition;
+
+
+customToolParameterValues // beginDefinition;
+
+customToolParameterValues[ param_String, input_String ] /; StringStartsQ[ input, "label:" ] :=
+    With[ { lines = StringSplit[ input, "\n", 2 ] },
+        {
+            "label" -> StringTrim @ StringDelete[ First @ lines, StartOfString ~~ "label:" ],
+            param   -> If[ Length @ lines === 2, Last @ lines, "" ]
+        }
+    ];
+
+customToolParameterValues[ param_String, input_String ] := { param -> input };
+
+customToolParameterValues // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)

@@ -22,6 +22,8 @@ Also includes the `"Formatting"` base prompt component in the system prompt, whi
 
 When `False`, output is displayed as plain text.
 
+Runs of tool calls, thoughts and discarded material at the top level of a formatted output are folded into one "Worked for 7m 23s" opener (a `"ChatWorkGroup"` cell, see `Formatting/WorkGroups.wl`), which starts closed. The text of the answer stays outside, and an output can have several groups. Cloud notebooks don't get groups. The time each group took is kept in the output cell's `"WorkDurations"` tagging rule (and in saved chats), so a restored chat shows it.
+
 Works in conjunction with `"DynamicAutoFormat"` to control whether formatting is applied during streaming.
 
 ### Integration Points
@@ -85,7 +87,9 @@ The setting is evaluated by the `dynamicSplitQ` function (`Settings.wl`), which 
 
 ### Behavior
 
-When dynamic splitting is enabled (`$dynamicSplit` is `True`), the `splitDynamicContent` function (`SendChat.wl`) is called on each `"BodyChunkReceived"` event: it splits the accumulated dynamic content string using `$dynamicSplitRules` (`Formatting/Rules.wl`) — a set of string patterns defining safe split points (e.g., after complete code blocks, headings, paragraphs) — then writes the completed static portions as final formatted notebook cells and keeps only the remaining dynamic portion updating live. This reduces the amount of content being dynamically re-rendered, improving performance for long responses.
+When dynamic splitting is enabled (`$dynamicSplit` is `True`), the `streamingSplit` function (`Formatting/StreamSplit.wl`) is called on each `"BodyChunkReceived"` event. A line-based lexer reads each new line once and proposes split points after finished code blocks, think blocks, images and tool call results, and before tool calls; the formatter rules (`$textDataFormatRules`) confirm each proposal, so a split never cuts a formatted part. The finished part is then written as final formatted notebook content, and only the remaining dynamic portion keeps updating live. This reduces the amount of content being dynamically re-rendered, improving performance for long responses.
+
+With dynamic splitting, a run of tool calls and thoughts is folded into its work group as soon as it starts, and the group's header shows "Working", the time since it started, and the current block (see "Work Groups" in `SendChat.wl`).
 
 When disabled, all streaming content remains in a single dynamic cell until the response completes.
 
@@ -260,25 +264,23 @@ Not exposed in the preferences UI.
 
 ## `"TrackScrollingWhenPlaced"`
 
-Whether to auto-scroll the notebook to follow new output as it is placed during and after LLM response streaming.
+Whether the sidebar scrolls to follow new output while the LLM response streams. Chat notebooks and the Notebook Assistant window never auto-scroll during streaming, whatever this setting is, so the user can read at their own pace.
 
 ### Accepted Values
 
-- **`True`** — the output cell includes `PrivateCellOptions -> {"TrackScrollingWhenPlaced" -> True}`, enabling auto-scroll during streaming; after the final reformatted cell is written, `scrollOutput` calls `SelectionMove` with `AutoScroll -> True` to scroll to the completed output
-- **`False`** — auto-scrolling is disabled entirely
+- **`True`** — the sidebar scrolls to its end each time the streaming display updates, by setting the `"ScrollPositionSymbol"` of its scrolling content cell (see `activeAIAssistantDynamicModule` in `SendChat.wl`)
+- **`False`** — the sidebar doesn't scroll
 - **`Automatic`** (default) — resolves to `True` (see Resolution)
 
 ### Resolution
 
-Resolved via `scrollOutputQ` (`SendChat.wl`), which resolves an unspecified value to `True`, so auto-scrolling is enabled by default.
-
-Note: `scrollOutputQ` has a two-argument form `scrollOutputQ[settings, cell]` that always returns `False` — this is used when computing the `"ScrollOutput"` key for the `reformatCell` path, meaning the post-write `SelectionMove`-based scrolling does not occur for reformatted cells (the `PrivateCellOptions`-based scrolling during streaming is sufficient).
+Resolved via `scrollOutputQ` (`SendChat.wl`), which resolves an unspecified value to `True`.
 
 ### Integration Points
 
 - **Dependencies**: None in `$autoSettingKeyDependencies`.
 - **Model-specific overrides**: None in `$modelAutoSettings`.
-- **LLM passthrough**: Not in `$llmConfigPassedKeys` (used internally by Chatbook for notebook scroll behavior).
+- **LLM passthrough**: Not in `$llmConfigPassedKeys` (used internally by Chatbook for sidebar scroll behavior).
 - **Persona inheritance**: Not listed in `$nonInheritedPersonaValues`, so it is inherited from persona configurations.
 
 ### Preferences UI

@@ -668,6 +668,7 @@ makeSkillTool[ skills: { $$llmSkill.. } ] := Enclose[
                 "Function"           -> activateSkillFunction @ lookup,
                 "FormattingFunction" -> toolAutoFormatter,
                 "Origin"             -> "BuiltIn",
+                "LabelFunction"      -> skillToolCallLabels,
                 "Parameters"         -> {
                     "name" -> <|
                         "Interpreter" -> names,
@@ -696,6 +697,26 @@ makeSkillTool // endDefinition;
 activateSkillFunction // beginDefinition;
 activateSkillFunction[ lookup_Association ] := Function[ params, activateSkill[ lookup, params ] ];
 activateSkillFunction // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*skillToolCallLabels*)
+(* The tool call's labels (see Tools/ToolCallLabels.wl): "Using skill <name>" and "Used skill <name>", or "Reading skill
+   file <name>:<file name>" and "Read skill file <name>:<file name>" for one of its other files: *)
+skillToolCallLabels // beginDefinition;
+
+skillToolCallLabels[ KeyValuePattern[ "Parameters" -> params_Association ] ] :=
+    skillToolCallLabels[ Lookup[ params, "name" ], Last[ StringSplit[ toSkillPath @ Lookup[ params, "path" ], "/" | "\\" ], "" ] ];
+
+skillToolCallLabels[ name_String, file_String ] /; StringTrim @ name =!= "" :=
+    If[ file === "" || skillFileNameQ @ file,
+        templatedToolCallLabels[ "Skill", StringTrim @ name ],
+        templatedToolCallLabels[ "SkillFile", StringTrim @ name <> ":" <> file ]
+    ];
+
+skillToolCallLabels[ ___ ] := None;
+
+skillToolCallLabels // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)

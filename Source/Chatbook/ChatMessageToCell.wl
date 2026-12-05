@@ -54,6 +54,22 @@ chatMessageToCell // beginDefinition;
 chatMessageToCell[ _? toolMessageQ     , _ ] := Nothing;
 chatMessageToCell[ _? temporaryMessageQ, _ ] := Nothing;
 
+(* A saved assistant message has the time of each work group in its output (see addWorkDurations in ChatMessages.wl),
+   which the restored cell keeps in its tagging rules, so that the chat keeps it when it's saved again. A ChatObject
+   moves it into the message's "Metadata", which is how chats are saved: *)
+chatMessageToCell[
+    message: KeyValuePattern[ "WorkDurations" -> durations: { __ } ] |
+        KeyValuePattern[ "Metadata" -> KeyValuePattern[ "WorkDurations" -> durations: { __ } ] ],
+    format_
+] :=
+    Block[ { $workGroupDurations = durations },
+        Replace[
+            chatMessageToCell[ message[ "Role" ], message[ "Content" ], format ],
+            Cell[ a__, opts: OptionsPattern[ ] ] /; FreeQ[ { opts }, TaggingRules ] :>
+                Cell[ a, opts, TaggingRules -> <| "WorkDurations" -> durations |> ]
+        ]
+    ];
+
 chatMessageToCell[ message_Association, format_ ] :=
     chatMessageToCell[ message[ "Role" ], message[ "Content" ], format ];
 

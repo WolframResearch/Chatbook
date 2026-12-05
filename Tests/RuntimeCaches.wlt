@@ -46,8 +46,8 @@ VerificationTest[
 (* These values are cached on first use unless $mxFlag is True. The definitions are checked without evaluating them,
    since evaluating an uncached definition would still give the right value. *)
 VerificationTest[
-    Wolfram`Chatbook`Common`Private`$templateBoxDisplayFunctions;
-    OwnValues @ Wolfram`Chatbook`Common`Private`$templateBoxDisplayFunctions,
+    Wolfram`Chatbook`Common`$templateBoxDisplayFunctions;
+    OwnValues @ Wolfram`Chatbook`Common`$templateBoxDisplayFunctions,
     { _ :> _Association? AssociationQ },
     SameTest -> MatchQ,
     TestID   -> "TemplateBoxDisplayFunctions-Cached-GH#1697"

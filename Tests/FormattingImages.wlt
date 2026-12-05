@@ -69,16 +69,14 @@ VerificationTest[
     |>;
 
     (* Formats markdown with known attachments. The streaming result cell cache is reset so that each test is
-       independent. $CloudBase is set because missing images currently issue URLParse::invuri when it is Automatic
-       (see cloudURLQ): *)
+       independent: *)
     imgFormat[ md_String ] := imgFormat[ md, "Finished" ];
     imgFormat[ md_String, status_String ] := imgFormat[ md, status, $imgAttachments ];
     imgFormat[ md_String, status_String, attachments_Association ] :=
         Block[
             {
                 Wolfram`Chatbook`Common`$attachments     = attachments,
-                Wolfram`Chatbook`Common`$resultCellCache = <| |>,
-                $CloudBase                               = "https://www.wolframcloud.com/"
+                Wolfram`Chatbook`Common`$resultCellCache = <| |>
             },
             FormatMarkdown[ md, status ]
         ];
@@ -88,8 +86,7 @@ VerificationTest[
         Block[
             {
                 Wolfram`Chatbook`Common`$attachments     = $imgAttachments,
-                Wolfram`Chatbook`Common`$resultCellCache = <| |>,
-                $CloudBase                               = "https://www.wolframcloud.com/"
+                Wolfram`Chatbook`Common`$resultCellCache = <| |>
             },
             MarkdownRoundTrip[ md, status ]
         ];
@@ -870,6 +867,37 @@ VerificationTest[
     TestID   -> "Images-Missing-File-Empty-Alt"
 ]
 
+(* $CloudBase is Automatic until something sets up the cloud, for example in a standalone kernel. A missing image is
+   then not looked up as a cloud object, and no message is issued. The file name is new, since imported images are
+   cached by path: *)
+VerificationTest[
+    Block[ { $CloudBase = Automatic },
+        imgFormat[ "![alt](" <> FileNameJoin @ { $imgDir, "missing-automatic-cloud-base.png" } <> ")" ]
+    ],
+    { imgCell[ _? imgNotFoundQ, "alt", _String ] },
+    SameTest -> MatchQ,
+    TestID   -> "Images-Missing-File-Automatic-CloudBase-GH#2030"
+]
+
+(* Images that fail to import are looked up as cloud objects if they are in the cloud of $CloudBase: *)
+VerificationTest[
+    {
+        Block[ { $CloudBase = "https://www.wolframcloud.com/" },
+            Wolfram`Chatbook`Formatting`Private`cloudURLQ /@ {
+                "https://www.wolframcloud.com/obj/user/image.png",
+                "https://example.com/image.png",
+                "image.png"
+            }
+        ],
+        Block[ { $CloudBase = Automatic },
+            Wolfram`Chatbook`Formatting`Private`cloudURLQ[ "https://www.wolframcloud.com/obj/user/image.png" ]
+        ]
+    },
+    { { True, False, False }, False },
+    SameTest -> MatchQ,
+    TestID   -> "Images-CloudURLQ-GH#2030"
+]
+
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
 (*Resizing*)
@@ -1052,7 +1080,7 @@ VerificationTest[
 
 (* The key can have at most five characters after "content-" (the length of keys made by MakeExpressionURI), otherwise
    the text is left as is. Shorter keys are matched too, but keys made by MakeExpressionURI are never shorter, so they
-   are unknown and hit the missing key failure reported as a quirk: *)
+   are unknown and show the "image not found" placeholder (see Images-Inline-URI-Missing-Key-GH#2009): *)
 VerificationTest[
     NormalizeTextData /@ {
         imgFormat[ "See <!attachment://content-abc123!> here" ],
@@ -1064,6 +1092,33 @@ VerificationTest[
     },
     SameTest -> MatchQ,
     TestID   -> "Images-Inline-URI-Key-Length"
+]
+
+(* An inline URI whose key is unknown (e.g. from chat history after a kernel restart, or a key the model made up) shows
+   the "image not found" placeholder in prose, list items, headings and table cells, instead of an internal failure.
+   This only checks that the placeholder is there: attachment:// and expression:// placeholders are currently wrapped in
+   a code block frame (see Images-Attachment-Missing-Key), and the boxes serialize as the bare URI instead of the text
+   the model wrote (both reported as quirks): *)
+VerificationTest[
+    Table[
+        FirstCase[ imgFormat[ md, status ], imgTagged[ _? imgNotFoundQ, _String ], $Failed, Infinity ],
+        {
+            md,
+            {
+                "See <!attachment://content-zzzzz!> here",
+                "<!expression://content-zzzzz!>",
+                "See <!dynamic://content-zzzzz!> here",
+                "See <!attachment://content-abc!> here",
+                "- item <!attachment://content-zzzzz!>",
+                "# Heading <!attachment://content-zzzzz!>",
+                "| a | b |\n|---|---|\n| <!attachment://content-zzzzz!> | x |"
+            }
+        },
+        { status, { "Finished", "Streaming" } }
+    ],
+    { { _TagBox, _TagBox } .. },
+    SameTest -> MatchQ,
+    TestID   -> "Images-Inline-URI-Missing-Key-GH#2009"
 ]
 
 (* Inline URIs inside list items and headings: *)

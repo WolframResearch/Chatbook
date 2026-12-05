@@ -198,6 +198,23 @@ VerificationTest[
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
+(*Evaluator Tool Verify*)
+
+(* Models sometimes give code with functions or options that don't exist, so a chat that has the evaluator tool is asked
+   to verify code before giving it to the user. A chat without the evaluator tool is not: *)
+VerificationTest[
+    StringContainsQ[ styleGuidelines @ #, "to verify code works as expected before giving it to the user" ] & /@ {
+        <| |>,
+        <| "ToolSelectionType" -> <| "WolframLanguageEvaluator" -> None |> |>,
+        <| "ToolsEnabled" -> False |>
+    },
+    { True, False, False },
+    SameTest -> MatchQ,
+    TestID   -> "BasePrompt-EvaluatorToolVerify"
+]
+
+(* ::**************************************************************************************************************:: *)
+(* ::Section::Closed:: *)
 (*Reasonable Assumptions*)
 
 (* Asked for something that leaves a detail open ("Compute the weight of a dinosaur"), gpt-6.1-sol only asks which one is
@@ -245,6 +262,58 @@ VerificationTest[
     { { True, True }, { True, True }, { True, False }, { False, False } },
     SameTest -> MatchQ,
     TestID   -> "BasePrompt-FunctionRepositoryPreference"
+]
+
+(* ::**************************************************************************************************************:: *)
+(* ::Section::Closed:: *)
+(*Cell Syntax*)
+
+(* A chat that has the notebook tools gets notebooks in the cell syntax (docs/cell-syntax.md). It is told what it needs
+   to read cells and to name them, that it gets the user's notebooks this way, and that a change that the user asks for
+   is made with the tools without asking first, and shown when the turn ends. Every request of such a chat carries the text, so it stays short
+   (853 characters when this test was written). *)
+VerificationTest[
+    Block[
+        {
+            Wolfram`Chatbook`$WorkspaceChat        = True,
+            Wolfram`Chatbook`Common`$selectedTools = KeyTake[ Wolfram`Chatbook`$DefaultTools, { "ReadCells" } ]
+        },
+        With[ { text = Wolfram`Chatbook`Common`$basePromptComponents[ "CellSyntax" ] },
+            {
+                StringContainsQ[ text, # ] & /@ {
+                    "<cell id='c3' style='Input'>", "The id names the cell in the notebook tools", "Markdown",
+                    "Wolfram Language", "<RawBoxes>...</RawBoxes>", "copy it unchanged, with its tags", "attachment://",
+                    "expression://", "Output cells", "truncated='true'", "NEVER write these tags in replies to the user",
+                    "without asking first: when your turn ends, the user sees your edits as a diff"
+                },
+                StringLength @ text <= 860,
+                StringContainsQ[ BasePrompt[ "CellSyntax" ], text ],
+                StringCases[ BasePrompt[ "NotebooksPreamble" ], "you will see it " ~~ format: Except[ "." ].. ~~ "." :> format ]
+            }
+        ]
+    ],
+    { { True.. }, True, True, { "as cells in tags (see below)" } },
+    SameTest -> MatchQ,
+    TestID   -> "BasePrompt-CellSyntax"
+]
+
+(* Other chats get neither: their base prompt is what it was, and the text does not count against their token budget *)
+VerificationTest[
+    Block[
+        {
+            Wolfram`Chatbook`$WorkspaceChat        = True,
+            Wolfram`Chatbook`Common`$selectedTools = KeyTake[ Wolfram`Chatbook`$DefaultTools, { "NotebookReader" } ]
+        },
+        {
+            Wolfram`Chatbook`Common`$basePromptComponents[ "CellSyntax" ],
+            StringFreeQ[ BasePrompt[ { "Notebooks", "CellSyntax" } ], "<cell" | "RawBoxes" ],
+            StringCases[ BasePrompt[ "NotebooksPreamble" ], "you will see it " ~~ format: Except[ "." ].. ~~ "." :> format ],
+            StringFreeQ[ Wolfram`Chatbook`Common`$fullBasePrompt, "<cell" | "RawBoxes" ]
+        }
+    ],
+    { "", True, { "formatted as markdown" }, True },
+    SameTest -> MatchQ,
+    TestID   -> "BasePrompt-CellSyntax-OtherChats"
 ]
 
 (* :!CodeAnalysis::EndBlock:: *)

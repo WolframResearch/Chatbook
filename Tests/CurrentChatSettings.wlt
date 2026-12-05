@@ -150,6 +150,48 @@ VerificationTest[
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
+(*#1838*)
+(* An explicit "Model" -> Automatic resolves the same as an unset "Model" ($DefaultModel). The LLM Kit info is stubbed
+   as if not signed in, so the test doesn't send an LLM Kit request, which tries to sign in without credentials
+   (GH#1967): *)
+VerificationTest[
+    Block[ { Wolfram`Chatbook`Common`getLLMKitInfo = None & },
+        {
+            Wolfram`Chatbook`Common`resolveAutoSettings[
+                <| Wolfram`Chatbook`Common`$defaultChatSettings, "Model" -> Automatic |>
+            ][ "Model" ],
+            Wolfram`Chatbook`Common`resolveAutoSettings[ Wolfram`Chatbook`Common`$defaultChatSettings ][ "Model" ]
+        }
+    ],
+    { model_Association, model_ },
+    SameTest -> MatchQ,
+    TestID   -> "ResolveAutoSettings-AutomaticModel-GH#1838"
+]
+
+VerificationTest[
+    Block[ { Wolfram`Chatbook`$DefaultModel = "gpt-4o" },
+        Wolfram`Chatbook`Common`resolveAutoSettings[
+            <| Wolfram`Chatbook`Common`$defaultChatSettings, "Model" -> Automatic |>
+        ][ "Model" ]
+    ],
+    KeyValuePattern @ { "Service" -> "OpenAI", "Name" -> "gpt-4o", "ResolvedModel" -> True },
+    SameTest -> MatchQ,
+    TestID   -> "ResolveAutoSettings-AutomaticModel-StringDefault-GH#1838"
+]
+
+VerificationTest[
+    Block[ { Wolfram`Chatbook`$DefaultModel = { "OpenAI", "gpt-4o" } },
+        Wolfram`Chatbook`Common`resolveAutoSettings[
+            <| Wolfram`Chatbook`Common`$defaultChatSettings, "Model" -> Automatic |>
+        ][ "Model" ]
+    ],
+    KeyValuePattern @ { "Service" -> "OpenAI", "Name" -> "gpt-4o", "ResolvedModel" -> True },
+    SameTest -> MatchQ,
+    TestID   -> "ResolveAutoSettings-AutomaticModel-ListDefault-GH#1838"
+]
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
 (*#1750*)
 (* :!CodeAnalysis::BeginBlock:: *)
 (* :!CodeAnalysis::Disable::PrivateContextSymbol:: *)

@@ -1398,6 +1398,9 @@ servicesSettingsPanel0 // beginDefinition;
 
 Attributes[ servicesSettingsPanel0 ] = { HoldAll };
 
+(* Deinitialization closes LLMKit's listener, for which LLMFunctions has no public function: *)
+(* :!CodeAnalysis::BeginBlock:: *)
+(* :!CodeAnalysis::Disable::PrivateContextSymbol:: *)
 servicesSettingsPanel0[ dmPrefCache_, default_, service_, model_, state_, serviceSelector_, modelNameSelector_ ] := Enclose[
     Module[ { llmIcon, llmHelp, llmLabel, llmPanel, serviceCollapsibleSection, serviceGrid, settingsLabel, settings },
 
@@ -1503,6 +1506,7 @@ servicesSettingsPanel0[ dmPrefCache_, default_, service_, model_, state_, servic
     ],
     throwInternalFailure
 ];
+(* :!CodeAnalysis::EndBlock:: *)
 
 servicesSettingsPanel0 // endDefinition;
 

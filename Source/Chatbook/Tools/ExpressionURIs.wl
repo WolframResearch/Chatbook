@@ -21,6 +21,9 @@ $attachments = <| |>;
 
 $$attachmentURI := $$expressionScheme ~~ "://" ~~ $$expressionURIKey;
 
+(* The address of an image link that GetExpressionURI can resolve: a scheme and the key, or the key alone *)
+$$expressionURIAddress := Repeated[ LetterCharacter.. ~~ "://", { 0, 1 } ] ~~ $$expressionURIKey;
+
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
 (*FormatToolResponse*)
@@ -182,11 +185,14 @@ GetExpressionURIs // Options = { Tooltip -> Automatic };
 GetExpressionURIs[ str_, opts: OptionsPattern[ ] ] :=
     GetExpressionURIs[ str, ## &, opts ];
 
+(* Neither a link's label ($$linkLabel) nor its address ($$expressionURIAddress) can run into another link, so a stray
+   "![", such as a link to a web address, doesn't take the text up to the next link with it. The condition leaves a link
+   with an empty label as text: *)
 GetExpressionURIs[ str_String, wrapper_, opts: OptionsPattern[ ] ] :=
     catchMine @ Block[ { $uriTooltip = OptionValue @ Tooltip },
         StringSplit[
             str,
-            link: Shortest[ "![" ~~ __ ~~ "](" ~~ __ ~~ ")" ] /; expressionURIQ @ link :>
+            link: Shortest[ "![" ~~ $$linkLabel ~~ "](" ~~ $$expressionURIAddress ~~ ")" ] /; expressionURIQ @ link :>
                 catchAlways @ GetExpressionURI[ link, wrapper ]
         ]
     ];
@@ -275,7 +281,7 @@ getExpressionURI0[ str_String ] :=
     Module[ { split },
 
         split = First[
-            StringSplit[ str, "![" ~~ alt__ ~~ "](" ~~ url__ ~~ ")" :> { alt, StringReplace[ url, "\\/" -> "/" ] } ],
+            StringSplit[ str, "![" ~~ alt___ ~~ "](" ~~ url__ ~~ ")" :> { alt, StringReplace[ url, "\\/" -> "/" ] } ],
             $Failed
         ];
 

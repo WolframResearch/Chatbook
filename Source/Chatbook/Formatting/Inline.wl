@@ -34,6 +34,10 @@ styleBox // endDefinition;
 (*hyperlink*)
 hyperlink // beginDefinition;
 
+(* An expression URI from another kernel session (e.g. one in a documentation page) has nothing to link to: *)
+hyperlink[ label_String, uri_String? expressionURIQ ] /; ! validExpressionURIQ @ uri :=
+    label;
+
 hyperlink[ label_String, uri_String? expressionURIQ ] :=
     If[ TrueQ @ $dynamicText,
         StyleBox[ label, "Hyperlink" ],

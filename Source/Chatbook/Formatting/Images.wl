@@ -207,7 +207,8 @@ importImage0 // endDefinition;
 (* ::Subsubsubsection::Closed:: *)
 (*cloudURLQ*)
 cloudURLQ // beginDefinition;
-cloudURLQ[ url_String ] := URLParse[ url, "Domain" ] === URLParse[ $CloudBase, "Domain" ];
+(* $CloudBase is Automatic until something sets up the cloud, for example in a standalone kernel: *)
+cloudURLQ[ url_String ] := StringQ @ $CloudBase && URLParse[ url, "Domain" ] === URLParse[ $CloudBase, "Domain" ];
 cloudURLQ // endDefinition;
 
 (* ::**************************************************************************************************************:: *)

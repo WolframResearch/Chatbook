@@ -337,11 +337,29 @@ codeBlockFrame // beginDefinition;
 codeBlockFrame[ cell_, string_ ] := codeBlockFrame[ cell, string, "Wolfram" ];
 
 codeBlockFrame[ cell_, string_, lang_ ] := Cell[
-    BoxData @ templateBox[ { cell, lang }, If[ $SidebarChat, "NotebookAssistant`Sidebar`ChatCodeBlockTemplate", "ChatCodeBlockTemplate" ] ],
+    BoxData @ codeBlockTemplate[ cell, lang ],
     "ChatCodeBlock"
 ];
 
 codeBlockFrame // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*codeBlockTemplate*)
+codeBlockTemplate // beginDefinition;
+
+(* The stylesheets draw the buttons in the front end (see codeBlockButtonBoxes), which needs front end resources that
+   cloud notebooks don't have, so they keep the buttons made in the kernel: *)
+codeBlockTemplate[ cell_, lang_ ] /; $cloudNotebooks := TemplateBox[
+    { cell, lang },
+    "ChatCodeBlockTemplate",
+    DisplayFunction -> $templateBoxDisplayFunctions[ "ChatCodeBlockTemplateCloud" ]
+];
+
+codeBlockTemplate[ cell_, lang_ ] :=
+    templateBox[ { cell, lang }, If[ $SidebarChat, "NotebookAssistant`Sidebar`ChatCodeBlockTemplate", "ChatCodeBlockTemplate" ] ];
+
+codeBlockTemplate // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)

@@ -13,6 +13,7 @@ System`HoldCompleteForm;
 `$mxFlag;
 `$closedChatCellOptions;
 `$cloudNotebooks;
+`$playerFrontEnd;
 `$debug;
 `$maxChatCells;
 `$thisPaclet;
@@ -54,6 +55,7 @@ System`HoldCompleteForm;
 `$$chatMessage;
 `$$chatMessages;
 `$$thinkTagAttributes;
+`$$linkLabel;
 `wordsPattern;
 
 `tr;
@@ -84,6 +86,7 @@ System`HoldCompleteForm;
 `throwTop;
 
 `templateBox;
+`$templateBoxDisplayFunctions;
 `chatbookExpression;
 `chatbookIcon;
 `fancyTooltip;
@@ -95,6 +98,7 @@ System`HoldCompleteForm;
 `allowInternetQ;
 `llmRequestsAllowedQ;
 `llmRequestsBlockedFailure;
+`addToCache;
 `addToMXInitialization;
 `mxInitialize;
 
@@ -114,6 +118,13 @@ Needs[ "Wolfram`Chatbook`" ];
 (* ::Section::Closed:: *)
 (*Config*)
 $cloudNotebooks := TrueQ @ CloudSystem`$CloudNotebooks;
+
+(* Wolfram Player (but not Player Pro) does not allow chat. The front end does not change, so the answer is cached once
+   there is one (delayed, so building the MX file does not save it). *)
+$playerFrontEnd := If[ TrueQ @ $Notebooks && ! $cloudNotebooks,
+    $playerFrontEnd = MathLink`CallFrontEnd @ FrontEnd`Value @ FEPrivate`Runtime`CurrentEnvironment[ ][ "Name" ] === "Player",
+    False
+];
 
 $chatIndicatorSymbol  = "\|01f4ac";
 $defaultAppName       = "Default";
@@ -218,6 +229,15 @@ $$thinkTagAttributes = WhitespaceCharacter ~~ Except[ ">" | "<" ]...;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
+(*Image Links*)
+
+(* The label of an image link: the shortest text without "![", which can have any brackets. Without "![", a stray "!["
+   in the text can't take the text up to the next link, and the search for a label from a "![" that isn't a link stops
+   at the next "![": *)
+$$linkLabel = RegularExpression[ "(?:(?!!\\[)[\\s\\S])*?" ];
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
 (*Misc*)
 wordsPattern[ words_ ] := _String? (containsWordsQ @ words);
 
@@ -269,6 +289,7 @@ KeyValueMap[ Function[ MessageName[ Chatbook, #1 ] = #2 ], <|
     "ResponsesAPIUnavailable"         -> "The \"Responses\" request method requires newer versions of the Wolfram/LLMFunctions and LLMConnections paclets.",
     "ServerMessageHeader"             -> "The server responded with the following message: \n\n",
     "ServerResponseEmpty"             -> "No content was received from server.",
+    "ShowEditsFailed"                 -> "The changes to \"`1`\" could not be shown: `2`",
     "ToolNotFound"                    -> "Tool `1` not found.",
     "UnknownResponse"                 -> "Unexpected response from server",
     "UnknownStatusCode"               -> "Unexpected response from server with status code `StatusCode`",
@@ -1118,7 +1139,7 @@ $settings := Quiet @ Module[ { settings, styleInfo, assoc },
         <| |>
     ];
 
-    styleInfo = styleSheetInfo @ { "WorkspaceChatStylesheetInformation", "ChatStyleSheetInformation" };
+    styleInfo = styleSheetInfo @ { "WorkspaceChatStyleSheetInformation", "ChatStyleSheetInformation" };
 
     assoc = Association @ Select[ Association /@ { settings, styleInfo }, AssociationQ ];
     If[ AssociationQ @ assoc, KeyDrop[ assoc, "OpenAIKey" ], settings ]
@@ -1377,8 +1398,12 @@ chatbookString // endDefinition;
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsubsection::Closed:: *)
 (*pacletDataRebuild*)
+(* Gives True if it rebuilt the paclet data. PacletDataRebuild only keeps the startup data of installed paclets that are
+   the newest copy, so it's skipped while a directory is loaded with PacletDirectoryLoad (e.g. in tests): it would remove
+   the startup data of installed copies with a newer or equal copy in that directory, and new kernels would no longer
+   load them (#2025). *)
 pacletDataRebuild // beginDefinition;
-pacletDataRebuild[ ] := pacletDataRebuild[ ] = PacletDataRebuild[ ];
+pacletDataRebuild[ ] := pacletDataRebuild[ ] = If[ PacletDirectoryLoad[ ] === { }, PacletDataRebuild[ ]; True, False ];
 pacletDataRebuild // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
@@ -1658,6 +1683,27 @@ llmRequestsBlockedFailure[ tag_String, name_String ] :=
     ];
 
 llmRequestsBlockedFailure // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Section::Closed:: *)
+(*Session Caches*)
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*addToCache*)
+addToCache // beginDefinition;
+addToCache // Attributes = { HoldFirst };
+
+(* Stores value for key in the association held by cache and gives value. Caches that live for the whole session must be
+   bounded, so when a cache has size entries, its oldest half is discarded first (as for $tokenCountCache in
+   ChatMessages.wl). Callers look the key up first, as in Lookup[ cache, key, addToCache[ cache, size, key, value ] ],
+   so that the value is only computed when it is missing: *)
+addToCache[ cache_Symbol, size_Integer, key_, value_ ] := (
+    If[ Length @ cache >= size, cache = Take[ cache, -Floor[ size / 2 ] ] ];
+    cache[ key ] = value
+);
+
+addToCache // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
