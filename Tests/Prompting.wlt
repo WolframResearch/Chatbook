@@ -270,8 +270,8 @@ VerificationTest[
 
 (* A chat that has the notebook tools gets notebooks in the cell syntax (docs/cell-syntax.md). It is told what it needs
    to read cells and to name them, that it gets the user's notebooks this way, and that a change that the user asks for
-   is made with the tools without asking first, and shown when the turn ends. Every request of such a chat carries the text, so it stays short
-   (853 characters when this test was written). *)
+   is made with the tools without asking first, and shown after each call. Every request of such a chat carries the text, so
+   it stays short (858 characters when this test was last changed). *)
 VerificationTest[
     Block[
         {

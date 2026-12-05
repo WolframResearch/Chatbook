@@ -2386,9 +2386,39 @@ VerificationTest[
     TestID   -> "NotebookTools-ShowEdits-FileGone-GH#1911"
 ]
 
+(* If the changed cells of a file alone do not do (CellDiff then asks for the whole snapshot, which NotebookGet does not
+   give right), the file is compared against a Notebook expression that the tools make: the cells of the snapshot in
+   their order, each with its ExpressionUUID *)
+VerificationTest[
+    nbtWithFE @ Module[ { file },
+        file = FileNameJoin @ { $TemporaryDirectory, "nbt-" <> CreateUUID[ ] <> ".nb" };
+        WithCleanup[
+            Put[ Notebook[ { } ], file ];
+            $nbtSources[ ExpandFileName @ file ] = $nbtSourceCells;
+            nbtEditCell[ "c1", "Mechanics" -> "Dynamics", "notebook" -> file ];
+            Block[ { $nbtDiffResult = Failure[ "InvalidSnapshot", <| |> ] }, { nbtShow[ ], Length @ $nbtShown, Last @ Last @ $nbtShown } ],
+            DeleteFile @ file
+        ]
+    ],
+    {
+        { },
+        2,
+        Notebook @ {
+            Cell[ "Hamiltonian Dynamics", "Title", ExpressionUUID -> "u1" ],
+            Cell[ TextData @ { "The ", $nbtBold, " pendulum, see ", $nbtLink, "." }, "Text", CellTags -> "intro", ExpressionUUID -> "u2" ],
+            Cell[ BoxData @ $nbtCode, "Input", CellLabel -> "In[1]:=", ExpressionUUID -> "u3" ],
+            Cell[ BoxData @ "42", "Output", CellLabel -> "Out[1]=", ExpressionUUID -> "u4" ],
+            Cell[ "Equations of motion", "Section", ExpressionUUID -> "u5" ],
+            Cell[ BoxData @ RowBox @ { "f", "[", "x", "]" }, "Input", ExpressionUUID -> "u6" ]
+        }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "NotebookTools-ShowEdits-WholeFile"
+]
+
 (* A file that is still there when the turn ends is compared as before: its edits are shown, with no message, and the
-   snapshot is closed. No other test shows the edits of a file, so this one fails if the check above takes a file that
-   exists for gone. *)
+   snapshot is closed. This one (and -ShowEdits-WholeFile) fails if the check of -ShowEdits-FileGone-GH#1911 takes a
+   file that exists for gone. *)
 VerificationTest[
     nbtWithFE @ Module[ { file },
         file = FileNameJoin @ { $TemporaryDirectory, "nbt-" <> CreateUUID[ ] <> ".nb" };
@@ -2627,6 +2657,95 @@ Equations of rest
     },
     SameTest -> MatchQ,
     TestID   -> "NotebookTools-ShownChanges"
+]
+
+(* What the user did with a cell that showed a change, from the cell in its place: the model's cell is an accept, the
+   original a reject, anything else an edit. The front end's own controls leave an empty cell when the user rejects an
+   insertion or accepts a deletion, and a gone cell counts the same. *)
+VerificationTest[
+    nbtWithFE @ Module[ { resolution, changed, inserted, deleted },
+        resolution = Wolfram`Chatbook`Tools`NotebookTools`Private`resolution;
+        changed    = <| "Kind" -> "Changed", "Cell" -> Cell[ "new", "Text", CellTags -> { "NotebookDiff" }, CellDiff -> FE`CellDiffData[ 1, Cell[ "old", "Text" ] ] ] |>;
+        inserted   = <| "Kind" -> "Inserted", "Cell" -> Cell[ "new", "Text", CellTags -> { "NotebookDiff", "NotebookDiffInserted" } ] |>;
+        deleted    = <| "Kind" -> "Deleted", "Cell" -> Cell[ TextData[ "" ], "Text", CellTags -> { "NotebookDiff", "NotebookDiffDeleted" }, CellDiff -> FE`CellDiffData[ 1, Cell[ "old", "Text" ] ] ] |>;
+        {
+            resolution[ changed, Cell[ "new", "Text" ] ],
+            resolution[ changed, Cell[ "old", "Text" ] ],
+            resolution[ changed, Cell[ "other", "Text" ] ],
+            resolution[ changed, None ],
+            resolution[ inserted, Cell[ "new", "Text" ] ],
+            resolution[ inserted, Cell[ "", "Text" ] ],
+            resolution[ inserted, None ],
+            resolution[ deleted, Cell[ "old", "Text" ] ],
+            resolution[ deleted, Cell[ TextData[ "" ], "Text" ] ],
+            resolution[ deleted, None ]
+        }
+    ],
+    { "Accepted", "Rejected", "Edited", "Deleted", "Accepted", "Rejected", "Rejected", "Rejected", "Accepted", "Accepted" },
+    TestID -> "NotebookTools-ShownChanges-Resolution"
+]
+
+(* A cell that the user resolved some of the changes of (with the controls of each change) still shows a change, under
+   another ExpressionUUID (u5x): it keeps its id, and it is followed, so that when the user rejects the rest (u5y), the
+   next result says so. It is told as a change, since the cell keeps what the user accepted of it. *)
+VerificationTest[
+    nbtWithFE @ Module[ { host, key },
+        nbt[ "GetOutline" ];
+        host = Cell[ "Equations of rest", "Section", CellTags -> { "NotebookDiff" }, CellDiff -> FE`CellDiffData[ 1, Cell[ "Equations of motion", "Section" ] ] ];
+        key  = { None, $nbtSource };
+        $nbtSources[ $nbtSource ] = ReplacePart[ $nbtSourceCells, 5 -> { "u5x", host } ];
+        Wolfram`Chatbook`Tools`NotebookTools`Private`$shownDiffs = <|
+            key -> <| "Order" -> $nbtSourceCells[[ All, 1 ]], "Cells" -> <| "u5" -> <| "Kind" -> "Changed", "Cell" -> host, "Of" -> "u5" |> |> |>
+        |>;
+        {
+            nbt[ "ReadCells", <| "cells" -> "c5" |> ],
+            Keys @ Wolfram`Chatbook`Tools`NotebookTools`Private`$shownDiffs[ key, "Cells" ],
+            $nbtSources[ $nbtSource ] = ReplacePart[ $nbtSourceCells, 5 -> { "u5y", Cell[ "Equations of motion", "Section" ] } ];
+            nbt[ "ReadCells", <| "cells" -> "c5" |> ],
+            Wolfram`Chatbook`Tools`NotebookTools`Private`$shownDiffs[ key, "Cells" ]
+        }
+    ],
+    {
+        "<cell id='c5' style='Section'>
+Equations of rest
+</cell>",
+        { "u5x" },
+        "Notebook abcdef11: The user changed cells that showed your changes: c5. Read them again before you change them.
+
+<cell id='c5' style='Section'>
+Equations of motion
+</cell>",
+        <| |>
+    },
+    TestID -> "NotebookTools-ShownChanges-Followed"
+]
+
+(* What the user did after the last result is taken in when the turn ends: the cell that they accepted (u5z) keeps its
+   id in the next turn. The model is not told, since its turn has ended. *)
+VerificationTest[
+    nbtWithFE @ Module[ { host },
+        nbt[ "GetOutline" ];
+        host = Cell[ "Equations of rest", "Section", CellTags -> { "NotebookDiff" }, CellDiff -> FE`CellDiffData[ 1, Cell[ "Equations of motion", "Section" ] ] ];
+        $nbtSources[ $nbtSource ] = ReplacePart[ $nbtSourceCells, 5 -> { "u5z", Cell[ "Equations of rest", "Section" ] } ];
+        Wolfram`Chatbook`Tools`NotebookTools`Private`$shownDiffs = <|
+            { None, $nbtSource } -> <| "Order" -> $nbtSourceCells[[ All, 1 ]], "Cells" -> <| "u5" -> <| "Kind" -> "Changed", "Cell" -> host, "Of" -> "u5" |> |> |>
+        |>;
+        {
+            nbtShow[ ],
+            $nbtFinished,
+            Wolfram`Chatbook`Tools`NotebookTools`Private`$shownDiffs,
+            nbt[ "ReadCells", <| "cells" -> "c5" |> ]
+        }
+    ],
+    {
+        { },
+        { { $nbtSource, None } },
+        <| |>,
+        "<cell id='c5' style='Section'>
+Equations of rest
+</cell>"
+    },
+    TestID -> "NotebookTools-ShownChanges-EndOfTurn"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -2924,10 +3043,75 @@ c2 (Text) Some text" ]),
     TestID   -> "NotebookTools-FrontEnd-PerCall"
 ]
 
-(* A move and an edit on a real notebook with cell groups. NotebookGet of a hidden notebook leaves out the cells after
-   a cell that was written inside a cell group, so CellDiff is kept from reading the snapshot that way, and gets the
-   cells from the tools. The comparison marks the moved cell as deleted at the old place and inserted at the new one,
-   and the changed cell: nothing else. *)
+(* A notebook that shows the changes of an earlier turn with CellDiff's toolbar: the toolbar goes when the next turn
+   shows a change, since a click on Accept All or Reject All would wait for the chat and then also resolve the new
+   change, and a new one comes when the turn ends, which restores the notebook's own options as the first one did (its
+   two buttons have one list of options each, not the earlier toolbar's in them). If the user resolves every change
+   during a turn like that, the notebook gets its own options back when it ends, without the earlier toolbar. *)
+VerificationTest[
+    Module[ { source, copies = { }, id, show, toolbars, restore, levels },
+        nbtRealFE[ copies,
+            WithCleanup[
+                source = NotebookPut @ Notebook @ { Cell[ "A title", "Title" ], Cell[ "Some text", "Text" ], Cell[ "Last", "Text" ] };
+                If[ ! nbtShowsDiffQ @ source,
+                    Missing[ "TestSkipped" ],
+                    id       = ToLowerCase @ StringTake[ source[[ 2 ]], 8 ];
+                    show     = Wolfram`Chatbook`Common`showToolCallEdits;
+                    toolbars = Length @ Cells[ source, AttachedCell -> True, CellTags -> "NotebookDiffToolbar" ] &;
+                    restore  = Wolfram`Chatbook`Tools`NotebookTools`Private`toolbarOptions @
+                        Options[ source, { StyleDefinitions, NotebookDynamicExpression } ] &;
+                    levels   = Count[
+                        Options[ source, NotebookDynamicExpression ],
+                        HoldPattern @ SetOptions[ _, { StyleDefinitions -> _, NotebookDynamicExpression -> _ } ],
+                        Infinity
+                    ] &;
+                    {
+                        Options[ source, StyleDefinitions ],
+                        nbtEditCell[ "c2", "Some" -> "More", "notebook" -> id ]; show[ ]; nbtShow[ ]; toolbars[ ],
+                        { restore[ ], levels[ ] },
+                        nbtEditCell[ "c3", "Last" -> "First", "notebook" -> id ]; show[ ]; toolbars[ ],
+                        Length @ Cells[ source, CellTags -> "NotebookDiff" ],
+                        nbtShow[ ]; toolbars[ ],
+                        { restore[ ], levels[ ] },
+                        nbtEditCell[ "c1", "A title" -> "The title", "notebook" -> id ]; show[ ]; toolbars[ ],
+                        (* the user accepts every change with the cells' own controls: *)
+                        Scan[
+                            NotebookWrite[
+                                #,
+                                Append[
+                                    Wolfram`Chatbook`Tools`NotebookTools`Private`cellDiff[ "$acceptedCell" ][ NotebookRead @ # ],
+                                    ExpressionUUID -> CreateUUID[ ]
+                                ]
+                            ] &,
+                            Cells[ source, CellTags -> "NotebookDiff" ]
+                        ];
+                        nbtShow[ ];
+                        { toolbars[ ], FreeQ[ Options[ source, NotebookDynamicExpression ], "NotebookDiffToolbar" ], Options[ source, StyleDefinitions ] }
+                    }
+                ],
+                NotebookClose /@ Append[ copies, source ]
+            ]
+        ]
+    ],
+    Missing[ "TestSkipped" ] | {
+        { StyleDefinitions -> sheet_ },
+        1,
+        { { StyleDefinitions -> sheet_, NotebookDynamicExpression -> _ }, 2 },
+        0,
+        2,
+        1,
+        { { StyleDefinitions -> sheet_, NotebookDynamicExpression -> _ }, 2 },
+        0,
+        { 0, True, { StyleDefinitions -> sheet_ } }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "NotebookTools-FrontEnd-EarlierToolbar"
+]
+
+(* A move and an edit on a real notebook with cell groups, shown in the notebook (NotebookGet of a hidden notebook would
+   leave out the cells after a cell that was written inside a cell group; the tools read the snapshot by its cells, and
+   NotebookGet is left as it is). The moved cell shows as deleted at the old place and inserted at the new one, and the
+   changed cell as changed: nothing else. *)
 VerificationTest[
     Module[ { source, copies = { }, id },
         nbtRealFE[ copies,

@@ -80,11 +80,12 @@ $writeAttributes = { "after", "before", "delete" };
                      "Originals" -> what reading recorded for each id ($cellOriginals), "Seen" -> the ids of the cells
                      whose whole body the model was given (seeCells) |>; the one used last is the last one, and at
                      most $maxCellTables are kept
-     $shownDiffs     { chat, notebook } -> what the chat's turn has shown in an open notebook so far (recordShownDiff):
-                     <| "Options" -> the notebook's own stylesheet and dynamic expression, or None, "Order" -> the
+     $shownDiffs     { chat, notebook } -> what the chat's turn has shown in an open notebook so far (showInPlace):
+                     <| "Options" -> the notebook's own stylesheet and dynamic expression, "Order" -> the
                      ExpressionUUIDs of its cells after the last show, "Cells" -> ExpressionUUID -> <| "Kind" ->
                      "Changed" | "Inserted" | "Deleted", "Cell" -> the cell as it was shown, "Of" -> the ExpressionUUID
-                     of the cell that the model changed |> for the cells that show a change, "Note" -> what the model
+                     of the cell that the model changed, and "Partly" -> True for a cell that the user resolved some of
+                     the changes of |> for the cells that show a change, "Note" -> what the model
                      is told next about what the user did with them (userChanges) |>. Dropped when the turn ends
                      (showChatEdits); at most $maxCellTables are kept.
    Known edge case: the snapshots are hidden notebooks in the front end, which outlive a kernel restart (this state
@@ -733,7 +734,9 @@ shownDiff // endDefinition;
    - The first show of the chat's turn gives the notebook CellDiff's colors (its stylesheet with CellDiff's styles),
      and records the options to restore. The toolbar with Accept All and Reject All only comes when the turn ends
      (finishShownDiff): its buttons are queued kernel evaluations, which would wait for the chat and then act on what
-     is shown by then. The FE's own controls of each cell and each change work while the chat goes on.
+     is shown by then. For the same reason, the toolbar of an earlier comparison goes at the first show of the turn,
+     and the options that it restores are the ones recorded (toolbarOptions). The FE's own controls of each cell and
+     each change work while the chat goes on.
    shown is what the chat's turn has shown in the notebook so far (see $shownDiffs), which this gives updated, or a
    Failure if a cell has no ExpressionUUID.
    Known edge cases: a cell that the user accepts or rejects while the call runs, and that the call changed too, keeps
@@ -756,13 +759,15 @@ showDiffInPlace[ nb_NotebookObject, snapshot_NotebookObject, edited_List, start_
     options = Lookup[ shown, "Options", Missing[ ] ];
     packets = Join[
         (* the first cell that shows a change in the turn brings CellDiff's colors, unless the notebook shows an earlier
-           comparison with its toolbar, whose options it keeps: *)
+           comparison, which has them: its toolbar goes until the turn ends, since a click on Accept All or Reject All
+           would also resolve the changes of this turn, and the options that it restores are the notebook's own: *)
         If[ MissingQ @ options && plan[ "Shown" ] =!= <| |>,
             options = Options[ nb, { StyleDefinitions, NotebookDynamicExpression } ];
             If[ FreeQ[ options, "NotebookDiffToolbar" ],
                 { FrontEnd`SetOptions[ nb, StyleDefinitions -> cellDiff[ "CellDiffStyleDefinitions" ][
                     Lookup[ cellDiff[ "restoreOptions" ][ options ], StyleDefinitions ] ] ] },
-                options = None; { }
+                options = toolbarOptions @ options;
+                FrontEnd`NotebookDelete[ #, AutoScroll -> False ] & /@ Cells[ nb, AttachedCell -> True, CellTags -> "NotebookDiffToolbar" ]
             ],
             { }
         ],
@@ -787,6 +792,20 @@ showDiffInPlace[ nb_NotebookObject, snapshot_NotebookObject, edited_List, start_
 ];
 
 showDiffInPlace // endDefinition;
+
+
+(* The notebook's own stylesheet and dynamic expression, from the options of a notebook that shows a comparison with
+   CellDiff's toolbar: what the toolbar's buttons restore (its dynamic expression has the toolbar) *)
+toolbarOptions // beginDefinition;
+
+toolbarOptions[ options_List ] := FirstCase[
+    options,
+    HoldPattern @ SetOptions[ _, restore: { StyleDefinitions -> _, NotebookDynamicExpression -> _ } ] :> restore,
+    cellDiff[ "restoreOptions" ][ options ],
+    Infinity
+];
+
+toolbarOptions // endDefinition;
 
 
 (* The Cell expressions of the cells of some ExpressionUUIDs, read in one call *)
@@ -871,7 +890,7 @@ inPlaceSets // endDefinition;
 inPlaceWrites // beginDefinition;
 
 inPlaceWrites[ current_List, sets_Association, nCells_Association, sCells_Association ] := Module[
-    { paired, inserted, deleted, replace, delete, insert, shown, written, before, after, self },
+    { paired, inserted, deleted, replace, delete, insert, of, shown, written, before, after, self },
     { paired, inserted, deleted } = cellDiff /@ { "pairedCells", "insertedCell", "deletedCell" };
     replace = <| |>;
     delete  = { };
@@ -903,12 +922,14 @@ inPlaceWrites[ current_List, sets_Association, nCells_Association, sCells_Associ
     { before, after } = Association @ Cases[ insert, { anchor_String, #, cells_ } :> anchor -> cellUUID /@ cells ] & /@ { "Before", "After" };
     self    = Join[ AssociationThread[ current -> List /@ current ], Map[ cellUUID, replace, { 2 } ], AssociationMap[ { } &, delete ] ];
     written = Join[ Keys @ replace, delete ];
+    (* a cell written in the place of another shows the change of that one; a new cell its own: *)
+    of      = Association @ KeyValueMap[ Thread[ cellUUID /@ #2 -> #1 ] &, replace ];
     shown   = Association @ Cases[
         Join[ Flatten @ Values @ replace, Flatten @ insert[[ All, 3 ]] ],
         cell: Cell[ ___, CellTags -> tags_, ___ ] /; MemberQ[ Flatten @ { tags }, $diffTag ] :> cellUUID @ cell -> <|
             "Kind" -> Which[ MemberQ[ Flatten @ { tags }, $insertedTag ], "Inserted", MemberQ[ Flatten @ { tags }, $deletedTag ], "Deleted", True, "Changed" ],
             "Cell" -> cell,
-            "Of"   -> First[ Select[ Keys @ replace, MemberQ[ cellUUID /@ replace @ #, cellUUID @ cell ] & ], cellUUID @ cell ]
+            "Of"   -> Lookup[ of, cellUUID @ cell, cellUUID @ cell ]
         |>
     ];
     <|
@@ -980,15 +1001,15 @@ cellDiff // endDefinition;
 (* When the turn ends: a notebook that the turn showed changes in gets CellDiff's toolbar if it still shows some, whose
    Accept All and Reject All give it its own options back, and which its dynamic expression attaches again when the
    notebook is opened again (as CellDiff's show does). If the user resolved them all already, it gets its own
-   stylesheet back now. options are the notebook's own options, or None if it showed an earlier comparison with its
-   toolbar, which it keeps. *)
+   options back now, as Accept All gives them (also the dynamic expression, which may still have the toolbar of an
+   earlier comparison). options are the notebook's own options, or None if the turn showed no change in it. *)
 finishShownDiff // beginDefinition;
 
 finishShownDiff[ _NotebookObject, None ] := Null;
 
 finishShownDiff[ nb_NotebookObject, options_List ] := With[ { restore = cellDiff[ "restoreOptions" ][ options ] },
     If[ Cells[ nb, CellTags -> $diffTag ] === { },
-        SetOptions[ nb, StyleDefinitions -> Lookup[ restore, StyleDefinitions ] ],
+        SetOptions[ nb, restore ],
         With[ { toolbar = cellDiff[ "diffToolbar" ][ restore, False ] },
             SetOptions[ nb, Select[ cellDiff[ "diffOptions" ][ restore, toolbar ], MatchQ[ NotebookDynamicExpression -> _ ] ] ];
             cellDiff[ "$attachToolbar" ][ nb, toolbar ]
@@ -1001,8 +1022,10 @@ finishShownDiff // endDefinition;
 
 (* The files in Assets/CellDiff (CellDiffNotebookDiff.wl, which loads CellDiffControlStyles.wl from its own directory)
    are copied from the FE repository's docs/CellDiff (as of its commit cb4e2cdb163) until the front end ships
-   the comparison; keep them in sync. They are loaded once per session, when edits are first shown, with their contexts
-   kept off $ContextPath; the function is kept only once it is defined. *)
+   the comparison; keep them in sync. The edits of an open notebook are written with private functions of
+   CellDiffNotebookDiff.wl, by their names (cellDiff), which a new copy must still have. They are loaded once per
+   session, when edits are first shown, with their contexts kept off $ContextPath; the function is kept only once it
+   is defined. *)
 notebookDiffFunction // beginDefinition;
 
 notebookDiffFunction[ ] := Module[ { file },
@@ -1247,8 +1270,8 @@ inlineText // endDefinition;
      "Notebook"  the NotebookObject that is read and written: the snapshot, or the open notebook itself
      "Source", "SourceID", "Title"  what it was made of (openSource)
      "Table"     the notebook whose table has the ids of its cells
-     "Edits"     None, or once a snapshot is edited the ExpressionUUIDs of the cells that a call changed (the other
-                 cells of the source are compared as the source has them, see comparedNotebook)
+     "Edits"     None, or once a snapshot is edited the ExpressionUUIDs of the cells that a call changed (what they are
+                 used for to show the edits: see showNotebookDiff and inPlaceSets)
      "Deleted"   the ids of the cells that WriteCells calls deleted from a snapshot
      "Chat"      the ConversationUUID of the chat that made it, or None
      "Start"     only for a snapshot of an open notebook: the ExpressionUUIDs of its cells when it was made (newSnapshot),
@@ -3115,12 +3138,14 @@ showInPlace // endDefinition;
    ExpressionUUIDs of the notebook's cells with those after the last show (replacedCells), and compared with what was
    shown (resolution). It gets the model's id of the cell, so that the ids that the model knows stay good
    (remapCellIDs). What the model should know (all but accepted changes) is kept for the next result of a tool for the
-   notebook (reportUserChanges), and the model reads those cells again before it replaces their content.
+   notebook (reportUserChanges), and the model reads those cells again before it replaces their content. A cell in
+   the place of one that showed a change that still shows a change (the user resolved some of its changes, with the
+   controls of each change) is followed under its ExpressionUUID, as what it shows now.
    Known edge case: a cell whose place can't be told (the user also added or deleted cells right next to it) is taken
    for deleted. *)
 userChanges // beginDefinition;
 
-userChanges[ key: { _, nb_NotebookObject } ] := Module[ { shown, objects, gone, places, now, changes },
+userChanges[ key: { _, nb_NotebookObject } ] := Module[ { shown, objects, gone, places, now, changes, still },
     shown = Lookup[ $shownDiffs, Key @ key, <| |> ];
     If[ Lookup[ shown, "Cells", <| |> ] === <| |>, Return[ Null, Module ] ];
     objects = Association @ cellsByUUID @ notebookFrontEnd[ "Cells", nb ];
@@ -3136,10 +3161,14 @@ userChanges[ key: { _, nb_NotebookObject } ] := Module[ { shown, objects, gone, 
             <| entry, "UUID" -> uuid, "New" -> new, "Resolution" -> resolution[ entry, Lookup[ now, new, None ] ] |>
         ]
     ] /@ gone;
+    still = Select[ changes, StringQ @ #[ "New" ] && MemberQ[ cellTags @ now @ #[ "New" ], $diffTag ] & ];
     remapCellIDs[ key, changes ];
     $shownDiffs[ key ] = <|
         shown,
-        "Cells" -> KeyDrop[ shown[ "Cells" ], gone ],
+        "Cells" -> Join[
+            KeyDrop[ shown[ "Cells" ], gone ],
+            Association[ #[ "New" ] -> <| KeyTake[ #, { "Kind", "Of" } ], "Cell" -> now @ #[ "New" ], "Partly" -> True |> & /@ still ]
+        ],
         "Order" -> Keys @ objects,
         "Note"  -> StringRiffle[ DeleteCases[ { Lookup[ shown, "Note", "" ], userChangesText[ key, changes ] }, "" ], "\n\n" ]
     |>;
@@ -3152,10 +3181,7 @@ userChanges // endDefinition;
    (SequenceAlignment) gives runs of the same length that differ *)
 replacedCells // beginDefinition;
 
-replacedCells[ { }, _List ] := <| |>;
-replacedCells[ _List, { } ] := <| |>;
-
-replacedCells[ old_List, new_List ] := Association @ Cases[
+replacedCells[ old_List, new_List ] :=Association @ Cases[
     SequenceAlignment[ old, new ],
     { a_List, b_List } /; Length @ a === Length @ b :> Thread[ a -> b ]
 ];
@@ -3166,7 +3192,9 @@ replacedCells // endDefinition;
 (* What the user did with a cell that showed a change ("Kind"), from the cell now in its place (None for none):
    "Accepted", "Rejected", "Edited" or "Deleted" (a changed cell that is gone). The front end's own controls of a cell
    that shows an insertion or a deletion leave an empty cell when the user rejects the insertion or accepts the
-   deletion (CellDiff's Reject All and Accept All delete such cells); a gone cell is taken for the same. *)
+   deletion (CellDiff's Reject All and Accept All delete such cells); a gone cell is taken for the same. A cell that the
+   user resolved some of the changes of before ("Partly", see userChanges) keeps those when they reject the rest, so
+   that counts as an edit. *)
 resolution // beginDefinition;
 
 resolution[ entry_Association, None ] :=
@@ -3176,7 +3204,7 @@ resolution[ entry_Association, now_Cell ] := Which[
     emptyCellQ @ now && entry[ "Kind" ] === "Inserted", "Rejected",
     emptyCellQ @ now && entry[ "Kind" ] === "Deleted", "Accepted",
     sameCellQ[ now, liveCell @ entry[ "Cell" ] ], "Accepted",
-    sameCellQ[ now, cellDiff[ "$rejectedCell" ][ entry[ "Cell" ] ] ], "Rejected",
+    sameCellQ[ now, cellDiff[ "$rejectedCell" ][ entry[ "Cell" ] ] ], If[ TrueQ @ entry[ "Partly" ], "Edited", "Rejected" ],
     True, "Edited"
 ];
 
@@ -3300,8 +3328,9 @@ reportUserChanges // endDefinition;
 (*finishShownDiffs*)
 
 (* At the end of the turn, the notebooks that the chat's turn showed changes in get CellDiff's toolbar (finishShownDiff),
-   and what was shown is forgotten. The model is not told what the user does with the changes after that, since its
-   turn has ended. *)
+   and what was shown is forgotten, once what the user did with it since the last show is taken in (userChanges), so
+   that the ids of those cells stay good in the next turn. The model is not told what the user did after the last
+   result, or does after the turn, since its turn has ended. *)
 finishShownDiffs // beginDefinition;
 
 finishShownDiffs[ ] := With[ { chat = currentChat[ ] },
@@ -3309,7 +3338,10 @@ finishShownDiffs[ ] := With[ { chat = currentChat[ ] },
         Function[ { key, shown },
             If[ First @ key === chat,
                 If[ TrueQ @ notebookFrontEnd[ "Open", Last @ key ],
-                    catchAlways @ notebookFrontEnd[ "FinishDiff", Last @ key, Lookup[ shown, "Options", None ] ]
+                    catchAlways[
+                        userChanges @ key;
+                        notebookFrontEnd[ "FinishDiff", Last @ key, Lookup[ shown, "Options", None ] ]
+                    ]
                 ];
                 KeyDropFrom[ $shownDiffs, { key } ]
             ]
