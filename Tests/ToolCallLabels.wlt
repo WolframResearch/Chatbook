@@ -331,12 +331,16 @@ VerificationTest[
     TestID   -> "BasePrompt-ToolCallLabels-Examples-GH#2064"
 ]
 
-(* The Notebook Assistant doesn't have web search, so its system prompt has no example label for it. Every labelled
-   built-in tool has an example: *)
+(* The Notebook Assistant doesn't have web search, so its system prompt has no example label for it. PlainChat's has,
+   which is checked with the whole example, since its tool listing describes the web searcher as "Search the web."
+   anyway. Every labelled built-in tool has an example: *)
 VerificationTest[
     {
         StringContainsQ[ systemPrompt @ <| "LLMEvaluator" -> "NotebookAssistant" |>, "Search the web" ],
-        StringContainsQ[ systemPrompt @ <| "LLMEvaluator" -> "PlainChat" |>, "Search the web" ],
+        StringContainsQ[
+            systemPrompt @ <| "LLMEvaluator" -> "PlainChat" |>,
+            "such as \"Search the web for recent eclipse dates\""
+        ],
         Sort @ Keys @ Wolfram`Chatbook`Prompting`Private`$toolCallLabelExamples ===
             Sort @ Keys @ Select[ $DefaultTools, Wolfram`Chatbook`Common`labelledToolQ ]
     },
