@@ -482,12 +482,13 @@ Whether the model writes the [labels](#tool-call-labels) shown in the headers of
 
 ### Accepted Values
 
-- **`True`** (default): the tools with `"LabelFunction" -> Automatic` get a label from the model, unless the response isn't formatted in a notebook (headless chats and `"AutoFormat" -> False`).
+- **`Automatic`** (default): the model's default in `$modelAutoSettings` (`Settings.wl`), or `True` if it has none.
+- **`True`**: the tools with `"LabelFunction" -> Automatic` get a label from the model, unless the response isn't formatted in a notebook (headless chats and `"AutoFormat" -> False`).
 - **`False`**: the model isn't asked for labels: the tool schemas have no `"label"` parameter, custom tools and the `"Simple"` method have no `label: ` line, the `"ToolCallLabels"` base prompt is left out, and the examples have no labels. Tool calls show their default labels instead (e.g. "Searched the web", or "Using <tool>" for tools without one), also when the model writes a label anyway (e.g. copied from earlier calls in the chat). Tools with a label function (e.g. `"FileReader"`) keep their labels, which don't come from the model.
 
 ### Resolution
 
-`resolveAutoSettings` (`Settings.wl`) adds `"ToolCallLabels"` to `$excludedBasePrompts` when the setting isn't `True`, the same as `"ExcludedBasePrompts" -> {"ToolCallLabels"}`. The code that writes the prompts and tool schemas checks it with `toolCallLabelsQ`. The handlers of a chat's requests keep its `$excludedBasePrompts` (`chatHandlers` in `SendChat.wl`), since the async tool loop of auto assist and `WidgetSend` requests tool responses from them, outside the chat state.
+`resolveAutoSetting0` (`Settings.wl`) resolves `Automatic` to the model's `"ToolCallLabels"` entry in `$modelAutoSettings`, or to `True`. `resolveAutoSettings` then adds `"ToolCallLabels"` to `$excludedBasePrompts` when the setting isn't `True`, the same as `"ExcludedBasePrompts" -> {"ToolCallLabels"}`. The code that writes the prompts and tool schemas checks it with `toolCallLabelsQ`. The handlers of a chat's requests keep its `$excludedBasePrompts` (`chatHandlers` in `SendChat.wl`), since the async tool loop of auto assist and `WidgetSend` requests tool responses from them, outside the chat state.
 
 ### Integration Points
 

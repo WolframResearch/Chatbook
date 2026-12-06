@@ -242,6 +242,36 @@ VerificationTest[
     TestID   -> "LabelledTool-Requests-Off-GH#2040"
 ]
 
+(* The setting's default, Automatic, resolves to True, unless the model or its service has its own default: *)
+VerificationTest[
+    resolvedLabels[ ] := Wolfram`Chatbook`Common`withChatState @ With[
+        {
+            resolved = Wolfram`Chatbook`Common`resolveAutoSettings @ Wolfram`Chatbook`Common`mergeChatSettings @ {
+                Wolfram`Chatbook`Common`$defaultChatSettings,
+                <| "LLMEvaluator" -> "CodeAssistant", "Model" -> <| "Service" -> "OpenAI", "Name" -> "gpt-4o" |> |>
+            }
+        },
+        { resolved[ "ToolCallLabels" ], Wolfram`Chatbook`Common`toolCallLabelsQ[ ] }
+    ];
+    {
+        Wolfram`Chatbook`Common`$defaultChatSettings[ "ToolCallLabels" ],
+        resolvedLabels[ ],
+        Internal`InheritedBlock[
+            { Wolfram`Chatbook`Settings`Private`$modelAutoSettings, Wolfram`Chatbook`Common`autoModelSetting },
+            (* Clear any cached "ToolCallLabels" values: *)
+            DownValues[ Wolfram`Chatbook`Common`autoModelSetting ] = Select[
+                DownValues @ Wolfram`Chatbook`Common`autoModelSetting,
+                FreeQ[ First @ #, "ToolCallLabels" ] &
+            ];
+            Wolfram`Chatbook`Settings`Private`$modelAutoSettings[ "OpenAI", Automatic, "ToolCallLabels" ] = False;
+            resolvedLabels[ ]
+        ]
+    },
+    { Automatic, { True, True }, { False, False } },
+    SameTest -> MatchQ,
+    TestID   -> "ToolCallLabels-Automatic-GH#2066"
+]
+
 (* An auto-assist chat requests its tool responses from its handlers, which run outside of its chat state, so they keep
    whether it uses labels: *)
 VerificationTest[

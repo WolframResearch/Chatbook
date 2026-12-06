@@ -87,6 +87,7 @@ Settings that model configurations commonly override, organized by category. See
 | `"ToolCallExamplePromptStyle"` | `"Basic"` / `Automatic` | Style of tool usage examples in system prompt |
 | `"ToolExamplePrompt"` | `Automatic` / `None` | Whether to include tool usage examples |
 | `"ToolCallRetryMessage"` | Boolean | Append retry guidance after tool responses (in the system prompt with `"PromptCacheOptimization"`) |
+| `"ToolCallLabels"` | Boolean | Whether the model writes the labels shown in the headers of its tool calls (see [`"ToolCallLabels"`](settings/setting-groups/tools.md#toolcalllabels)) |
 | `"SplitToolResponseMessages"` | Boolean | Split mixed content+tool-request messages |
 | `"MaxToolResponses"` | Integer | Maximum tool calls per turn |
 | `"DiscourageExtraToolCalls"` | Boolean | Add prompt text discouraging excessive tool calls |
