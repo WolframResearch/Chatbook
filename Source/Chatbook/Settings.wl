@@ -92,7 +92,7 @@ $defaultChatSettings = <|
     "Tokenizer"                      -> Automatic,
     "ToolCallExamplePromptStyle"     -> Automatic,
     "ToolCallFrequency"              -> Automatic,
-    "ToolCallLabels"                 -> True,
+    "ToolCallLabels"                 -> Automatic,
     "ToolCallRetryMessage"           -> Automatic,
     "ToolExamplePrompt"              -> Automatic,
     "ToolMethod"                     -> Automatic,
@@ -1092,6 +1092,7 @@ resolveAutoSetting0[ as_, "Tokenizer"                      ] := getTokenizer @ a
 resolveAutoSetting0[ as_, "TokenizerName"                  ] := getTokenizerName @ as;
 resolveAutoSetting0[ as_, "ToolCallExamplePromptStyle"     ] := chooseToolExamplePromptStyle @ as;
 resolveAutoSetting0[ as_, "ToolCallFrequency"              ] := Automatic;
+resolveAutoSetting0[ as_, "ToolCallLabels"                 ] := True;
 resolveAutoSetting0[ as_, "ToolCallRetryMessage"           ] := toolCallRetryMessageQ @ as;
 resolveAutoSetting0[ as_, "ToolExamplePrompt"              ] := chooseToolExamplePromptSpec @ as;
 resolveAutoSetting0[ as_, "ToolResponseRole"               ] := chooseToolResponseRole @ as;
