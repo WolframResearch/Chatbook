@@ -270,8 +270,8 @@ VerificationTest[
 
 (* A chat that has the notebook tools gets notebooks in the cell syntax (docs/cell-syntax.md). It is told what it needs
    to read cells and to name them, that it gets the user's notebooks this way, and that a change that the user asks for
-   is made with the tools without asking first, and shown when the turn ends. Every request of such a chat carries the text, so it stays short
-   (853 characters when this test was written). *)
+   is made with the tools without asking first, and shown after each call. Every request of such a chat carries the text, so
+   it stays short (858 characters when this test was last changed). *)
 VerificationTest[
     Block[
         {
@@ -284,7 +284,7 @@ VerificationTest[
                     "<cell id='c3' style='Input'>", "The id names the cell in the notebook tools", "Markdown",
                     "Wolfram Language", "<RawBoxes>...</RawBoxes>", "copy it unchanged, with its tags", "attachment://",
                     "expression://", "Output cells", "truncated='true'", "NEVER write these tags in replies to the user",
-                    "without asking first: when your turn ends, the user sees your edits as a diff"
+                    "without asking first: after each call, the user sees its edits as a diff in the notebook"
                 },
                 StringLength @ text <= 860,
                 StringContainsQ[ BasePrompt[ "CellSyntax" ], text ],

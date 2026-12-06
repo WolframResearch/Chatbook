@@ -440,10 +440,11 @@ addPrompts // endDefinition;
 (* ::Subsubsection::Closed:: *)
 (*keepTurnContextQ*)
 (* Without prompt cache optimization, addPrompts makes the notebook context again for each request. The notebook tools
-   write to a hidden snapshot, and the user's notebook only changes when the turn ends, so a context made again after a
-   tool call would show the notebook without the turn's edits as the current notebook (#1916). The request after a tool
-   call keeps the added prompts of the turn's first request instead (the custom prompt, which is the same within a turn,
-   and the notebook context), with a note (noteTurnContext). Chats without the tools still make the context again: *)
+   write to a hidden snapshot, and the user's notebook only shows the edits after the call (a file only when the turn
+   ends), with cells that show deletions among them, so a context made again after a tool call would not show the
+   notebook as the model's edits left it (#1916). The request after a tool call keeps the added prompts of the turn's
+   first request instead (the custom prompt, which is the same within a turn, and the notebook context), with a note
+   (noteTurnContext). Chats without the tools still make the context again: *)
 keepTurnContextQ // beginDefinition;
 
 keepTurnContextQ[ settings_ ] :=

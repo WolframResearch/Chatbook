@@ -1409,7 +1409,8 @@ VerificationTest[
 ]
 
 (* A cell is edited with the id and the text that the context has for it, without reading it first. The edit is in the
-   snapshot, and the user's notebook is as it was. *)
+   snapshot, whose handle is the notebook's id, and the user's notebook is as it was (its edits are shown after the
+   tool call, see NotebookTools.wlt). *)
 VerificationTest[
     cellSyntaxNotebook[
         $cellSyntaxCells,
@@ -1424,7 +1425,7 @@ VerificationTest[
                 id,
                 StringStartsQ[
                     cellSyntaxTool[ "EditInCell", <| "cell" -> id, "edits" -> { <| "oldText" -> body, "newText" -> StringReplace[ body, "x = " -> "y = 3 " ] |> } |> ],
-                    "Opened s1 "
+                    "Edited " <> id <> " of " <> Wolfram`Chatbook`Tools`NotebookTools`Private`notebookID @ $cellSyntaxNotebook <> "."
                 ],
                 First @ NotebookRead[ Cells[ First @ $cellSyntaxSnapshots ][[ 3 ]] ],
                 First @ NotebookRead[ Cells[ $cellSyntaxNotebook ][[ 3 ]] ]
@@ -1601,7 +1602,7 @@ VerificationTest[
                     StringCases[ some, "<cell id='" ~~ id: WordCharacter.. :> id ],
                     Last @ StringSplit[ some, "\n" ],
                     StringStartsQ[ write[ "c9" ], "c9 has not been shown whole in this chat" ],
-                    StringContainsQ[ write[ "c4" ], "Wrote to s1: changed c4." ],
+                    StringContainsQ[ write[ "c4" ], "Wrote to " <> Wolfram`Chatbook`Tools`NotebookTools`Private`notebookID @ $cellSyntaxNotebook <> ": changed c4." ],
                     cellSyntaxTool[ "ReadCells", <| "cells" -> "c10-c11" |> ],
                     NotebookDelete @ Cells[ $cellSyntaxNotebook ][[ 10 ]];
                     StringCount[ context[ ], "<cell id='" | "[Not shown" ],

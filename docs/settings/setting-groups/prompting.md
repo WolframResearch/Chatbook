@@ -221,7 +221,7 @@ When `True`, messages that are added to a chat turn without being part of its ce
 
 The messages in turn records are still marked as `"Temporary"`, so they are not displayed, saved with conversations, or used for chat titles and search context. The chat data written to an output cell (`"ChatData"`) only includes the turn messages of its own turn, since earlier turns' are in their records.
 
-When `False`, prompt generator results are inserted at `"PromptGeneratorMessagePosition"` for each request and regenerated for each turn, the system prompt includes every base prompt component that is needed for the current request, and the notebook context of sidebar and workspace chats is added to the system prompt for every request. In a chat with the notebook tools, the requests that follow tool calls keep the turn's first notebook context instead, with a note, since the tools' edits only reach the notebook when the turn ends (`keepTurnContextQ` in `ChatMessages.wl`).
+When `False`, prompt generator results are inserted at `"PromptGeneratorMessagePosition"` for each request and regenerated for each turn, the system prompt includes every base prompt component that is needed for the current request, and the notebook context of sidebar and workspace chats is added to the system prompt for every request. In a chat with the notebook tools, the requests that follow tool calls keep the turn's first notebook context instead, with a note, since the notebook shows the tools' edits after each call with cells that show deletions among them, and a file's only when the turn ends (`keepTurnContextQ` in `ChatMessages.wl`).
 
 ### Integration Points
 
