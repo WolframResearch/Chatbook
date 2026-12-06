@@ -218,7 +218,7 @@ parameter // endDefinition;
 $notebookParameter = parameter[
     "notebook",
     "String",
-    "A notebook id or snapshot handle, e.g. s1 (default: the open snapshot, else the user's notebook)"
+    "A notebook id or snapshot handle, e.g. s1 (default: the snapshot or edited notebook, else the user's)"
 ];
 
 $snapshotParameter = parameter[ "notebook", "String", "A snapshot handle, e.g. s1 (default: the open snapshot)" ];
@@ -745,14 +745,15 @@ shownDiff // endDefinition;
 showDiffInPlace // beginDefinition;
 
 showDiffInPlace[ nb_NotebookObject, snapshot_NotebookObject, edited_List, start_List, shown_Association ] := Module[
-    { cells, objects, sObjects, current, sets, nCells, sCells, plan, options, packets },
+    { cells, objects, sObjects, current, sets, nCells, sCells, plan, options, packets, written },
     cells = { Cells @ nb, Cells @ snapshot };
     { objects, sObjects } = Association @* cellsByUUID /@ cells;
     If[ Length /@ { objects, sObjects } =!= Length /@ cells,
         Return[ Failure[ "NoUUIDs", <| "MessageTemplate" -> "a cell has no ExpressionUUID, or two have the same." |> ], Module ]
     ];
     current = Keys @ objects;
-    sets    = inPlaceSets[ current, start, Keys @ sObjects, edited ];
+    (* the cells that only show a deletion are left alone (the model can't move them, see pendingDeletions): *)
+    sets    = inPlaceSets[ current, start, Keys @ sObjects, edited, Keys @ Select[ Lookup[ shown, "Cells", <| |> ], #[ "Kind" ] === "Deleted" & ] ];
     nCells  = readByUUID[ objects, Join[ sets[ "Changed" ], sets[ "Deleted" ], sets[ "Moved" ] ] ];
     sCells  = readByUUID[ sObjects, Join[ sets[ "Changed" ], sets[ "Moved" ], sets[ "New" ] ] ];
     plan    = inPlaceWrites[ current, sets, nCells, sCells ];
@@ -783,11 +784,20 @@ showDiffInPlace[ nb_NotebookObject, snapshot_NotebookObject, edited_List, start_
         FrontEnd`NotebookDelete[ objects @ #, AutoScroll -> False ] & /@ plan[ "Delete" ]
     ];
     If[ packets =!= { }, FrontEndExecute @ packets ];
+    (* what a cell shows is recorded as the front end has it, which userChanges compares the cell with later (the
+       front end can write a cell's content in another form, e.g. TextData[ "" ] as "") *)
+    written = If[ plan[ "Shown" ] === <| |>,
+        <| |>,
+        With[ { after = Association @ cellsByUUID @ Cells @ nb }, readByUUID[ after, Intersection[ Keys @ plan[ "Shown" ], Keys @ after ] ] ]
+    ];
     <|
         shown,
         If[ MissingQ @ options, <| |>, <| "Options" -> options |> ],
         "Order" -> plan[ "Order" ],
-        "Cells" -> Join[ KeyDrop[ Lookup[ shown, "Cells", <| |> ], plan[ "Written" ] ], plan[ "Shown" ] ]
+        "Cells" -> Join[
+            KeyDrop[ Lookup[ shown, "Cells", <| |> ], plan[ "Written" ] ],
+            Association @ KeyValueMap[ #1 -> If[ KeyExistsQ[ written, #1 ], <| #2, "Cell" -> written @ #1 |>, #2 ] &, plan[ "Shown" ] ]
+        ]
     |>
 ];
 
@@ -827,8 +837,14 @@ readByUUID // endDefinition;
                 anchor is the cell before the run that stays in its place (else the one after it), or None if no cell
                 stays and the notebook is empty
    A cell of start and final that is no longer in the notebook (the user accepted or rejected it while the call ran) is
-   left out. *)
+   left out. The cells of hidden (those that only show a deletion) are left alone, like cells that the user added: they
+   are no cells of the model, but a tie of runs could otherwise take one for moved. *)
 inPlaceSets // beginDefinition;
+
+inPlaceSets[ current_List, start_List, final_List, edited_List, hidden_List ] :=
+    With[ { hiddenQ = AssociationThread[ hidden -> True ] },
+        inPlaceSets[ current, Select[ start, ! KeyExistsQ[ hiddenQ, # ] & ], Select[ final, ! KeyExistsQ[ hiddenQ, # ] & ], edited ]
+    ];
 
 inPlaceSets[ current_List, start_List, final_List, edited_List ] := Module[
     { inNotebook, inStart, inFinal, index, common, kept, keptQ, moved, new, runs, last, run },
@@ -1351,30 +1367,41 @@ currentChat // endDefinition;
 
 (* What a tool works on: the handle of one of the chat's snapshots, or (if any is True) the source of a notebook that
    the chat has no snapshot of, as openSource gives it. Without the notebook argument it is the chat's only snapshot,
-   and in a chat without snapshots the notebook the user is working in. A handle that is not open in a chat without
-   snapshots is taken the same way: models guess s1. Anything else that is not a handle is a notebook as OpenNotebook
-   takes it. The argument is cleaned once (cleanName), so that it is one name for handles, ids, titles and files: a
-   listed notebook that is named by its file in quotes is that notebook, and not the file on the disk. *)
+   else the open notebook that the chat's turn edited (editedNotebooks: a snapshot of an open notebook only lasts for
+   one call), and else the notebook the user is working in. Several of the first two are an error. A handle that is
+   not open in a chat without snapshots is taken the same way: models guess s1. Anything else that is not a handle is a
+   notebook as OpenNotebook takes it. The argument is cleaned once (cleanName), so that it is one name for handles,
+   ids, titles and files: a listed notebook that is named by its file in quotes is that notebook, and not the file on
+   the disk. *)
 resolveNotebook // beginDefinition;
 
-resolveNotebook[ argument_, any: True | False ] := Module[ { spec, snapshots, name, user, source },
+resolveNotebook[ argument_, any: True | False ] := Module[ { spec, snapshots, name, default, edited, user, source },
     requireFrontEnd[ ];
     spec      = Replace[ argument, s_String :> cleanName @ s ];
     snapshots = chatSnapshots[ ];
     name      = If[ StringQ @ spec, ToLowerCase @ spec, None ];
+    default   = name === None || (snapshots === <| |> && StringMatchQ[ name, "s" ~~ DigitCharacter.. ]);
+    edited    = If[ any && default, editedNotebooks[ ], { } ];
     Which[
         KeyExistsQ[ snapshots, name ],
             name,
-        name === None && Length @ snapshots > 1,
+        default && Length @ snapshots > 1,
             toolError[ "Several snapshots are open: `1`. Give one of them as notebook.", snapshotLabels @ snapshots ],
-        name === None && Length @ snapshots === 1,
+        default && Length @ snapshots + Length @ edited > 1,
+            toolError[
+                "Several notebooks could be meant: `1`. Give one of them as notebook.",
+                StringRiffle[ Join[ notebookLabel /@ Values @ snapshots, #[ "SourceID" ] <> " (" <> quoted @ inlineText @ #[ "Title" ] <> ")" & /@ edited ], ", " ]
+            ],
+        default && Length @ snapshots === 1,
             First @ Keys @ snapshots,
         ! any && snapshots === <| |>,
             toolError[ "No snapshot is open." ],
         ! any,
             toolError[ "`1`.", notOpenText[ spec, snapshots ] ],
+        edited =!= { },
+            First @ edited,
         True,
-            source = If[ name === None || (snapshots === <| |> && StringMatchQ[ name, "s" ~~ DigitCharacter.. ]),
+            source = If[ default,
                 user = userNotebook[ ];
                 Replace[
                     SelectFirst[ listedNotebooks[ ], #[ "NotebookObject" ] === user &, None ],
@@ -1393,6 +1420,18 @@ resolveNotebook[ argument_, any: True | False ] := Module[ { spec, snapshots, na
 ];
 
 resolveNotebook // endDefinition;
+
+
+(* The open notebooks that the chat's turn showed edits in ($shownDiffs) and that are still listed, as sources
+   (entrySource). The snapshot of an open notebook is closed after its call, so without this a later call of the turn
+   that leaves out notebook would go to the user's notebook, with the cell ids of the other one. *)
+editedNotebooks // beginDefinition;
+
+editedNotebooks[ ] := With[ { notebooks = Cases[ Keys @ $shownDiffs, { currentChat[ ], nbo_ } :> nbo ] },
+    If[ notebooks === { }, { }, entrySource /@ Select[ listedNotebooks[ ], MemberQ[ notebooks, #[ "NotebookObject" ] ] & ] ]
+];
+
+editedNotebooks // endDefinition;
 
 
 notOpenText // beginDefinition;
@@ -3042,12 +3081,14 @@ showToolCallEdits // endDefinition;
      opened again, or reverted, is not shown the edits either: it has another window.)
    - So is a source file that is no longer found (deleted, moved or renamed), and a message says so. Known edge case:
      a file on a share that can't be reached at the end of the turn is taken for gone, and its edits are discarded.
-   - If the edits can't be shown otherwise, a message says so, and the snapshot stays open. Known edge case: later
-     calls of the chat then read and edit it (calls without notebook go to it if it is the chat's only snapshot), and
-     try to show it again, which repeats the message. *)
+   - If the edits can't be shown otherwise, a message says so. The snapshot of an open notebook is closed all the same,
+     which discards them: it stands for the notebook under the notebook's id, and its show would fail again after each
+     later call (known gap: the model is not told). The snapshot of a file or a new notebook stays open. Known edge
+     case: later calls of the chat then read and edit it (calls without notebook go to it if it is the chat's only
+     snapshot), and the end of each turn tries to show it again, which repeats the message. *)
 showEdits // beginDefinition;
 
-showEdits[ handle_String ] := Module[ { record, source, result },
+showEdits[ handle_String ] := Module[ { record, source, open, result },
     record = $snapshots @ handle;
     source = record[ "Source" ];
     If[ Replace[
@@ -3064,10 +3105,12 @@ showEdits[ handle_String ] := Module[ { record, source, result },
         messagePrint[ "ShowEditsFailed", inlineText @ record[ "Title" ], "the file " <> source <> " was not found, so they were discarded." ];
         Return[ closeSnapshot @ handle, Module ]
     ];
+    open   = MatchQ[ source, _NotebookObject ];
     result = Catch[
         Which[
-            MatchQ[ source, _NotebookObject ],
-                showInPlace @ record,
+            open,
+                (* also if the show fails with an internal error or is aborted: *)
+                WithCleanup[ showInPlace @ record, closeSnapshot @ handle ],
             source === None,
                 notebookFrontEnd[ "ShowDiff", None, withRecord[ record, comparedNotebook ] ],
             True,
@@ -3081,8 +3124,12 @@ showEdits[ handle_String ] := Module[ { record, source, result },
         Failure[ "NotebookToolError", <| "MessageTemplate" -> #1 |> ] &
     ];
     If[ FailureQ @ result,
-        messagePrint[ "ShowEditsFailed", inlineText @ record[ "Title" ], Replace[ failureMessage @ result, "" -> "the comparison failed." ] ],
-        closeSnapshot @ handle
+        messagePrint[
+            "ShowEditsFailed",
+            inlineText @ record[ "Title" ],
+            Replace[ failureMessage @ result, "" -> "the comparison failed." ] <> If[ open, " They were discarded.", "" ]
+        ],
+        If[ ! open, closeSnapshot @ handle ]
     ]
 ];
 
@@ -3141,33 +3188,44 @@ showInPlace // endDefinition;
    notebook (reportUserChanges), and the model reads those cells again before it replaces their content. A cell in
    the place of one that showed a change that still shows a change (the user resolved some of its changes, with the
    controls of each change) is followed under its ExpressionUUID, as what it shows now.
+   A cell that the user types into keeps its ExpressionUUID and still shows the change: it is an edit if its live side
+   no longer reads as what was shown (shown cells are read for that each time), and it is followed as what it shows now.
+   Generated cells (outputs) are not read for that: the tools don't replace their content, and dynamic content (an
+   Animate, a Dynamic) changes without the user.
    Known edge case: a cell whose place can't be told (the user also added or deleted cells right next to it) is taken
    for deleted. *)
 userChanges // beginDefinition;
 
-userChanges[ key: { _, nb_NotebookObject } ] := Module[ { shown, objects, gone, places, now, changes, still },
+userChanges[ key: { _, nb_NotebookObject } ] := Module[ { shown, objects, gone, kept, places, read, now, typed, changes, still },
     shown = Lookup[ $shownDiffs, Key @ key, <| |> ];
     If[ Lookup[ shown, "Cells", <| |> ] === <| |>, Return[ Null, Module ] ];
     objects = Association @ cellsByUUID @ notebookFrontEnd[ "Cells", nb ];
     gone    = Select[ Keys @ shown[ "Cells" ], ! KeyExistsQ[ objects, # ] & ];
-    If[ gone === { }, Return[ $shownDiffs[[ Key @ key, "Order" ]] = Keys @ objects; Null, Module ] ];
-    places  = KeyTake[ replacedCells[ shown[ "Order" ], Keys @ objects ], gone ];
-    now     = If[ places === <| |>,
-        <| |>,
-        AssociationThread[ Values @ places -> notebookFrontEnd[ "Read", nb, Lookup[ objects, Values @ places ] ] ]
+    kept    = Select[
+        Keys @ shown[ "Cells" ],
+        KeyExistsQ[ objects, # ] && shown[ "Cells", #, "Kind" ] =!= "Deleted" && ! generatedCellQ @ shown[ "Cells", #, "Cell" ] &
     ];
-    changes = Function[ uuid,
-        With[ { entry = shown[ "Cells", uuid ], new = Lookup[ places, uuid, None ] },
-            <| entry, "UUID" -> uuid, "New" -> new, "Resolution" -> resolution[ entry, Lookup[ now, new, None ] ] |>
-        ]
-    ] /@ gone;
-    still = Select[ changes, StringQ @ #[ "New" ] && MemberQ[ cellTags @ now @ #[ "New" ], $diffTag ] & ];
+    places  = If[ gone === { }, <| |>, KeyTake[ replacedCells[ shown[ "Order" ], Keys @ objects ], gone ] ];
+    read    = Join[ Values @ places, kept ];
+    now     = If[ read === { }, <| |>, AssociationThread[ read -> notebookFrontEnd[ "Read", nb, Lookup[ objects, read ] ] ] ];
+    typed   = Select[ kept, ! sameCellQ[ now @ #, shown[ "Cells", #, "Cell" ] ] & ];
+    If[ gone === { } && typed === { }, Return[ $shownDiffs[[ Key @ key, "Order" ]] = Keys @ objects; Null, Module ] ];
+    changes = Join[
+        Function[ uuid,
+            With[ { entry = shown[ "Cells", uuid ], new = Lookup[ places, uuid, None ] },
+                <| entry, "UUID" -> uuid, "New" -> new, "Resolution" -> resolution[ entry, Lookup[ now, new, None ] ] |>
+            ]
+        ] /@ gone,
+        <| shown[ "Cells", # ], "UUID" -> #, "New" -> #, "Resolution" -> "Edited" |> & /@ typed
+    ];
+    still = Select[ changes, StringQ @ #[ "New" ] && #[ "New" ] =!= #[ "UUID" ] && MemberQ[ cellTags @ now @ #[ "New" ], $diffTag ] & ];
     remapCellIDs[ key, changes ];
     $shownDiffs[ key ] = <|
         shown,
         "Cells" -> Join[
             KeyDrop[ shown[ "Cells" ], gone ],
-            Association[ #[ "New" ] -> <| KeyTake[ #, { "Kind", "Of" } ], "Cell" -> now @ #[ "New" ], "Partly" -> True |> & /@ still ]
+            Association[ #[ "New" ] -> <| KeyTake[ #, { "Kind", "Of" } ], "Cell" -> now @ #[ "New" ], "Partly" -> True |> & /@ still ],
+            Association[ # -> <| shown[ "Cells", # ], "Cell" -> now @ # |> & /@ typed ]
         ],
         "Order" -> Keys @ objects,
         "Note"  -> StringRiffle[ DeleteCases[ { Lookup[ shown, "Note", "" ], userChangesText[ key, changes ] }, "" ], "\n\n" ]

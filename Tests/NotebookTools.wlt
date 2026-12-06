@@ -550,6 +550,32 @@ VerificationTest[
     TestID   -> "NotebookTools-NotebookArgument"
 ]
 
+(* The snapshot of an open notebook only lasts for its call, so without notebook (or with a guessed handle, s1) a later
+   call of the turn goes to the open notebook that the turn edited, not to the user's notebook with the other one's
+   cell ids. After edits of two notebooks it says which they are, as for two snapshots. *)
+VerificationTest[
+    nbtWithFE @ {
+        nbtWriteCells[ $nbtNew, "notebook" -> "12345678" ],
+        Wolfram`Chatbook`Common`showToolCallEdits[ ]; Keys @ Wolfram`Chatbook`Tools`NotebookTools`Private`$snapshots,
+        nbtWriteCells @ $nbtNew,
+        Wolfram`Chatbook`Common`showToolCallEdits[ ]; nbtWriteCells[ $nbtNew, "notebook" -> "s1" ],
+        Wolfram`Chatbook`Common`showToolCallEdits[ ]; nbtWriteCells[ $nbtNew, "notebook" -> "abcdef11" ],
+        Wolfram`Chatbook`Common`showToolCallEdits[ ]; nbtWriteCells @ $nbtNew,
+        nbtShow[ ]; nbtWriteCells @ $nbtNew
+    },
+    {
+        "Wrote to 12345678: new c2 (Text) at the end.",
+        { },
+        "Wrote to 12345678: new c3 (Text) at the end.",
+        "Wrote to 12345678: new c4 (Text) at the end.",
+        "Wrote to abcdef11: new c7 (Text) at the end.",
+        "Several notebooks could be meant: abcdef11 (\"Hamiltonian Mechanics\"), 12345678 (\"Other\"). Give one of them as notebook.",
+        "Wrote to abcdef11: new c8 (Text) at the end."
+    },
+    SameTest -> MatchQ,
+    TestID   -> "NotebookTools-NotebookArgument-Edited"
+]
+
 (* The labels of the tools' calls name the notebook that they work on (see Tools/ToolCallLabels.wl): the notebook the
    user is working in, a notebook named by its id or its title, or the source of a snapshot. OpenNotebook without a
    notebook (a new one) and a name that is nothing have the default labels. The notebook is only looked for while the
@@ -2268,30 +2294,31 @@ If[ $nbtLocalEvaluator,
 (*Showing the Edits*)
 
 (* The user is shown the edits of a snapshot of an open notebook in the notebook, given the ExpressionUUIDs of the
-   edited cells, and the snapshot is closed. If they can't be shown, a message says so and the snapshot stays open.
-   (The tools here are called outside of a chat's tool calls, so the edits are shown when nbtShow ends the turn.) *)
+   edited cells, and the snapshot is closed. If they can't be shown, a message says so, and the snapshot is closed all
+   the same, which discards them: it would stand for the notebook under its id, and its show would fail again after
+   every later call. (The tools here are called outside of a chat's tool calls, so the edits are shown when nbtShow
+   ends the turn.) *)
 VerificationTest[
     nbtWithFE[
-        nbtEditCell[ "c1", "Mechanics" -> "Dynamics" ];
-        nbtWriteCells @ $nbtNew;
         {
+            nbtEditCell[ "c1", "Mechanics" -> "Dynamics" ];
             Block[ { $nbtDiffResult = Failure[ "NoUUIDs", <| "MessageTemplate" -> "a cell has no ExpressionUUID, or two have the same." |> ] },
                 nbtShow[ ]
             ],
             $nbtClosed,
+            nbtEditCell[ "c1", "Mechanics" -> "Dynamics" ];
+            nbtWriteCells @ $nbtNew;
             nbtShow[ ],
             $nbtShown,
-            $nbtClosed,
-            nbtShow[ ]
+            $nbtClosed
         }
     ],
     {
-        { "abcdef11" },
         { },
-        { },
-        { { $nbtSource, NotebookObject[ "snapshot-1" ], { "u1" } }, { $nbtSource, NotebookObject[ "snapshot-1" ], { "u1" } } },
         { NotebookObject[ "snapshot-1" ] },
-        { }
+        { },
+        { { $nbtSource, NotebookObject[ "snapshot-1" ], { "u1" } }, { $nbtSource, NotebookObject[ "snapshot-2" ], { "u1" } } },
+        { NotebookObject[ "snapshot-1" ], NotebookObject[ "snapshot-2" ] }
     },
     { Chatbook::ShowEditsFailed },
     SameTest -> MatchQ,
@@ -2531,6 +2558,21 @@ VerificationTest[
     TestID -> "NotebookTools-InPlaceSets-Moved"
 ]
 
+(* A cell that only shows a deletion (d) is no cell of the model, which can't move it, so it is left alone. Here the
+   model moved x and y after a, and a run of two ties with x, y: the tie would otherwise take a and d for moved, which
+   shows the deletion again and an empty inserted cell for d. *)
+VerificationTest[
+    {
+        Wolfram`Chatbook`Tools`NotebookTools`Private`inPlaceSets[ { "x", "y", "a", "d", "e" }, { "x", "y", "a", "d", "e" }, { "a", "d", "x", "y", "e" }, { }, { "d" } ],
+        Wolfram`Chatbook`Tools`NotebookTools`Private`inPlaceSets[ { "x", "y", "a", "d", "e" }, { "x", "y", "a", "d", "e" }, { "a", "d", "x", "y", "e" }, { } ][ "Moved" ]
+    },
+    {
+        <| "Changed" -> { }, "Deleted" -> { }, "Moved" -> { "a" }, "New" -> { }, "Runs" -> { { "x", "Before", { "a" } } } |>,
+        { "a", "d" }
+    },
+    TestID -> "NotebookTools-InPlaceSets-Hidden"
+]
+
 (* The writes that show those sets with CellDiff's cells: a changed cell shows its change against the cell as it was,
    or against the original of a cell that shows a change already (and is written without a change if it reads as its
    original again); a deleted cell shows its deletion under its own ExpressionUUID; a moved cell is a deletion with a
@@ -2596,6 +2638,32 @@ VerificationTest[
     ],
     { { "added more" }, { "u2" }, { "u1" }, <| "u1" -> "Inserted" |> },
     TestID -> "NotebookTools-InPlaceWrites-Inserted"
+]
+
+(* The edits of an open notebook are written with private functions of CellDiff (cellDiff), which a new copy of
+   Assets/CellDiff must still define. The tests that use the toolbar's functions need a front end that makes
+   snapshots, so this one checks them all where CI runs. host is an inert head, which pairedCells, insertedCell and
+   deletedCell give and shownCell replaces. *)
+VerificationTest[
+    Wolfram`Chatbook`Tools`NotebookTools`Private`notebookDiffFunction[ ];
+    {
+        Select[
+            Append[
+                "CellDiffNotebookDiff`Private`" <> # & /@ {
+                    "pairedCells", "insertedCell", "deletedCell", "hostCell", "taggedCell", "stableCell", "withoutTags",
+                    "$acceptedCell", "$rejectedCell", "restoreOptions", "diffToolbar", "diffOptions", "$attachToolbar"
+                },
+                "CellDiffControlStyles`CellDiffStyleDefinitions"
+            ],
+            ToExpression[ #, InputForm, Function[ symbol, OwnValues @ symbol === { } && DownValues @ symbol === { }, HoldFirst ] ] &
+        ],
+        Select[
+            { "pairedCells", "insertedCell", "deletedCell" },
+            FreeQ[ ToExpression[ "CellDiffNotebookDiff`Private`" <> #, InputForm, DownValues ], Symbol[ "CellDiffNotebookDiff`Private`host" ] ] &
+        ]
+    },
+    { { }, { } },
+    TestID -> "NotebookTools-CellDiffFunctions"
 ]
 
 (* A new notebook has no source to compare with: it is shown as it is, as a Notebook expression of its cells *)
@@ -2718,6 +2786,47 @@ Equations of motion
         <| |>
     },
     TestID -> "NotebookTools-ShownChanges-Followed"
+]
+
+(* Text that the user types into a cell that shows a change leaves the cell its ExpressionUUID: it is told as a change
+   of the cell once, and the model reads the cell again before WriteCells replaces its content, so the text is not
+   lost. A cell that shows a change as it was shown (c1) is not told, nor a generated cell (c4) whose content changed
+   by itself (dynamic content), whose content the tools don't replace. *)
+VerificationTest[
+    nbtWithFE @ Module[ { original, title, shown, typed, output },
+        nbt[ "ReadCells", <| "cells" -> "c1-c6" |> ];
+        original = Cell[ "Equations of motion", "Section" ];
+        title    = Cell[ "Hamiltonian Dynamics", "Title", CellTags -> { "NotebookDiff" }, CellDiff -> FE`CellDiffData[ 1, Cell[ "Hamiltonian Mechanics", "Title" ] ] ];
+        shown    = Cell[ "Equations of rest", "Section", CellTags -> { "NotebookDiff" }, CellDiff -> FE`CellDiffData[ 1, original ] ];
+        typed    = Cell[ "Equations of rest, typed", "Section", CellTags -> { "NotebookDiff" }, CellDiff -> FE`CellDiffData[ 1, original ] ];
+        output   = Cell[ BoxData @ #, "Output", CellTags -> { "NotebookDiff", "NotebookDiffInserted" } ] &;
+        $nbtSources[ $nbtSource ] = ReplacePart[ $nbtSourceCells, { 1 -> { "u1", title }, 4 -> { "u4", output[ "43" ] }, 5 -> { "u5", typed } } ];
+        Wolfram`Chatbook`Tools`NotebookTools`Private`$shownDiffs = <|
+            { None, $nbtSource } -> <|
+                "Order" -> $nbtSourceCells[[ All, 1 ]],
+                "Cells" -> <|
+                    "u1" -> <| "Kind" -> "Changed", "Cell" -> title, "Of" -> "u1" |>,
+                    "u4" -> <| "Kind" -> "Inserted", "Cell" -> output[ "42" ], "Of" -> "u4" |>,
+                    "u5" -> <| "Kind" -> "Changed", "Cell" -> shown, "Of" -> "u5" |>
+                |>
+            |>
+        |>;
+        {
+            nbtWriteCells[ "<cell id='c5'>\nEquations of rest\n</cell>" ],
+            nbt[ "ReadCells", <| "cells" -> "c5" |> ],
+            nbtWriteCells[ "<cell id='c5'>\nEquations of rest, typed and kept\n</cell>" ]
+        }
+    ],
+    {
+        "Notebook abcdef11: The user changed cells that showed your changes: c5. Read them again before you change them.
+
+c5 has not been shown whole in this chat (only cut, or as a line of an outline or a search), so its content is not replaced: read it with ReadCells first (full: true shows a long cell whole), or change a part of it with EditInCell. Nothing was written.",
+        "<cell id='c5' style='Section'>
+Equations of rest, typed
+</cell>",
+        "Wrote to abcdef11: changed c5."
+    },
+    TestID -> "NotebookTools-ShownChanges-Typed"
 ]
 
 (* What the user did after the last result is taken in when the turn ends: the cell that they accepted (u5z) keeps its
