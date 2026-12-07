@@ -755,11 +755,14 @@ VerificationTest[
                 GenerateLLMToolResponse = Function[ $labelState = "after"; response ]
             },
             Do[
-                Wolfram`Chatbook`SendChat`Private`toolEvaluation[
-                    <| "Data" -> <| "Messages" -> { <| "Role" -> "User", "Content" -> "Hello" |> } |> |>,
-                    Unevaluated @ container,
-                    CellObject[ "TestOutputCell" ],
-                    <| |>
+                (* Each call is the first one of its chat input, as with identical calls in different chats: *)
+                Block[ { Wolfram`Chatbook`Common`$toolCallCount = 0 },
+                    Wolfram`Chatbook`SendChat`Private`toolEvaluation[
+                        <| "Data" -> <| "Messages" -> { <| "Role" -> "User", "Content" -> "Hello" |> } |> |>,
+                        Unevaluated @ container,
+                        CellObject[ "TestOutputCell" ],
+                        <| |>
+                    ]
                 ],
                 2
             ];

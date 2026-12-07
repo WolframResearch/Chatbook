@@ -4220,7 +4220,7 @@ toolEvaluation[ settings_, container_Symbol, cell_, as_Association ] := Enclose[
         (* A new ID for every call, since identical calls (the same arguments and result) must not share one, also across
            chats and sessions (GH#2072). The tool request has no ID of its own: every tool method parses it from text.
            MistralAI only accepts 9 characters: *)
-        toolID = tinyHash[ CreateUUID[ ], 9 ];
+        toolID = IntegerString[ Hash @ createUUID[ ], 36, 9 ];
         keepToolCallLabels[ toolID, labels ];
         toolCall = insertToolID[ toolCall, toolID ];
         toolResponse = insertToolID[ toolResponse, toolID, toolCall ];
