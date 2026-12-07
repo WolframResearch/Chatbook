@@ -4217,7 +4217,10 @@ toolEvaluation[ settings_, container_Symbol, cell_, as_Association ] := Enclose[
         (* Stopped while the tool was evaluating. StopChat has already written the output cell: *)
         throwIfChatStopped[ ];
 
-        toolID = tinyHash[ toolResponse, 9 ];
+        (* A new ID for every call, since identical calls (the same arguments and result) must not share one, also across
+           chats and sessions (GH#2072). The tool request has no ID of its own: every tool method parses it from text.
+           MistralAI only accepts 9 characters: *)
+        toolID = IntegerString[ Hash @ createUUID[ ], 36, 9 ];
         keepToolCallLabels[ toolID, labels ];
         toolCall = insertToolID[ toolCall, toolID ];
         toolResponse = insertToolID[ toolResponse, toolID, toolCall ];
