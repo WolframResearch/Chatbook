@@ -154,8 +154,10 @@ snapshotPacketProbe // endDefinition;
 
 (* Every request of a chat that has the tools carries these texts and the help of the parameters, so they are short.
    How to read the cell syntax is a base prompt component ("CellSyntax" in Prompting.wl), and how to write it is in
-   WriteCells' description. NotebookReader's description is also sent to chats without these tools, so what tells the
-   two readers apart is said in ReadCells' description. *)
+   WriteCells' description. A chat that has ReadCells does not get NotebookReader (selectTools): ReadCells reads the
+   user's selection for it (cells "selection"), so its description has what NotebookReader's says about that read: only
+   when it is needed. That is said of the selection read alone, since cells are read before an edit as often as
+   needed. *)
 $listNotebooksDescription = "\
 Lists the user's open notebooks, front to back, and this chat's snapshots, as JSON {notebooks: [{id, title, file, \
 modified, cells, current, snapshot}], snapshots: [{notebook, title, source, edited}]}. current marks the notebook the \
@@ -172,8 +174,10 @@ parts (offset, limit).";
 
 $readCellsDescription = "\
 Reads cells of a notebook in the cell syntax: the given ones, or all. A long cell is cut (truncated='true') unless \
-full is true. Cells that the notebook context or NotebookReader showed have the same ids and text here and need not \
-be read again. NotebookReader shows where the user's selection is now; ReadCells reads given cells, in any notebook.";
+full is true. Cells that the notebook context showed have the same ids and text here and need not be read again. \
+cells \"selection\" gives the cells around the user's selection in their notebook as they are now, with the selection \
+marked: the user can edit the notebook and move the selection at any time. Use \"selection\" only when you need to \
+know where the user is now, not just because you were told that the notebook or the selection changed.";
 
 $searchNotebookDescription = "\
 Finds text in the cells of a notebook: a literal string, or with regex true a regular expression (PCRE), in each \
@@ -182,12 +186,12 @@ cell's content as ReadCells shows it. Gives one line per match: id (style) line:
 $editInCellDescription = "\
 Edits the content of one cell by exact text replacement: each edit replaces oldText, which must occur exactly count \
 times (default 1) in the cell's content, with newText. The cell's id and text can be taken directly from the \
-notebook context, NotebookReader or ReadCells. The edits apply in order, all or none, in a hidden snapshot (shown \
-to the user as a diff right after the call). Gives the cell as it now reads.";
+notebook context or ReadCells. The edits apply in order, all or none, in a hidden snapshot (shown to the user as a \
+diff right after the call). Gives the cell as it now reads.";
 
 $writeCellsDescription = "\
 Writes cells of a notebook, in a hidden snapshot (shown to the user as a diff right after the call). cells is cell \
-tags in the cell syntax and nothing else, with the cell ids of the notebook context, NotebookReader and ReadCells. \
+tags in the cell syntax and nothing else, with the cell ids of the notebook context and ReadCells. \
 <cell id='c3'>new content</cell> replaces the content of c3: keep its <RawBoxes> and links as they are, and read a \
 cell that you have not seen whole first. <cell id='c3' CellTags=''/> changes attributes only: those you leave out \
 keep their values, and an empty one is removed. <cell style='Text' after='c5'>...</cell> is a new cell after c5 (or \
@@ -278,9 +282,15 @@ $notebookToolSpecs = <|
         "DisplayName" -> "Read Cells",
         "Description" -> $readCellsDescription,
         "Function"    -> toolFunction[ "ReadCells", readCells ],
+        (* cells is first, so that a value without a name is cells with the Simple tool method ("/nb_cells" and then
+           "selection" or "c3-c5"). Only here does cells take "selection" (selectionReadQ): *)
         "Parameters"  -> {
+            parameter[
+                "cells",
+                "String",
+                "Cell ids and ranges, e.g. \"c3, c10-c20\", or \"selection\" (default: all cells)"
+            ],
             $notebookParameter,
-            $cellsParameter,
             parameter[ "full", "Boolean", "Show long cells whole (default false)" ]
         }
     |>,
@@ -2148,6 +2158,22 @@ preview // endDefinition;
 (*ReadCells*)
 readCells // beginDefinition;
 
+(* cells "selection" gives what NotebookReader gives by default, for a chat that has this tool instead of it
+   (selectTools): the notebook context as it is now, with the selection marked (readUserNotebook in
+   ChatModes/Context.wl). That is the notebook the user is working in, with the limits of the context: notebook and
+   full have no effect, and the result names the notebook. It is read instead of withNotebook and never inside it:
+   both evaluate with the notebook's cell table (withCellTable), and the outer one would write its originals over the
+   ones that the inner one recorded, so that a later WriteCells rewrites exact content. So a selection read has no
+   note about what the user did with shown changes, and shows the cells that show a deletion of the turn
+   (docs/notebook-tools.md, Known Gaps). *)
+readCells[ args_Association ] /; selectionReadQ @ args[ "cells" ] := Replace[
+    $ChatHandlerData[ "ChatNotebookSettings" ],
+    {
+        settings_Association :> readUserNotebook[ settings, "selection", 1 ],
+        _ :> toolError[ "cells \"selection\" needs a chat: there is no user notebook to read here." ]
+    }
+];
+
 readCells[ args_Association ] := withNotebook[ args[ "notebook" ], Function[ record,
     With[ { cells = cellsArgument[ record, notebookCells @ record, args[ "cells" ] ] },
         If[ cells === { },
@@ -2160,6 +2186,15 @@ readCells[ args_Association ] := withNotebook[ args[ "notebook" ], Function[ rec
 ] ];
 
 readCells // endDefinition;
+
+
+(* Whether a value of ReadCells' cells means the cells around the user's selection: "selection" in any letter case,
+   with white space or quotes around it. A Common symbol: the label of such a call (notebookToolCallLabels) and what
+   Chatbook does with its result (checkToolMarkdownOutput in SendChat.wl) are NotebookReader's. *)
+selectionReadQ // beginDefinition;
+selectionReadQ[ cells_String ] := cleanID @ cells === "selection";
+selectionReadQ[ _ ] := False;
+selectionReadQ // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
@@ -3427,9 +3462,10 @@ closeNotebook // endDefinition;
 (*Tool Call Labels*)
 
 (* The labels of the tools' calls (see Tools/ToolCallLabels.wl), with the title of the notebook that the call works on:
-   "Opening <title>" for OpenNotebook, "Closing <title>" for CloseNotebook, "Reading <title>" for GetOutline and
-   NotebookReader, and "Reading cells in <title>" for ReadCells. Without a title, they're the tools' default labels
-   (e.g. for OpenNotebook without a notebook, which opens a new one). Known edge case: a long title isn't shortened.
+   "Opening <title>" for OpenNotebook, "Closing <title>" for CloseNotebook, "Reading <title>" for GetOutline,
+   NotebookReader and a ReadCells call for the selection, and "Reading cells in <title>" for other ReadCells calls.
+   Without a title, they're the tools' default labels (e.g. for OpenNotebook without a notebook, which opens a new
+   one). Known edge case: a long title isn't shortened.
 
    The title is found in what's open now, which is only the notebook that the call works on while the call is in
    progress: a finished call (with a "Result") keeps the labels that were made when its tool was evaluated
@@ -3441,6 +3477,12 @@ notebookToolCallLabels[ name_String ] := Function[ info, notebookToolCallLabels[
 
 notebookToolCallLabels[ _String, KeyValuePattern[ "Result" -> _ ] ] :=
     None;
+
+(* A ReadCells call for the selection reads the user's notebook, as NotebookReader does: *)
+notebookToolCallLabels[
+    "ReadCells",
+    info: KeyValuePattern[ "Parameters" -> KeyValuePattern[ "cells" -> _? selectionReadQ ] ]
+] := notebookToolCallLabels[ "NotebookReader", info ];
 
 notebookToolCallLabels[ name_String, info_Association ] :=
     Replace[

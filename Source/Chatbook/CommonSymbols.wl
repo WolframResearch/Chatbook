@@ -435,6 +435,7 @@ BeginPackage[ "Wolfram`Chatbook`Common`" ];
 `scrollOutputQ;
 `selectByCurrentValue;
 `selectionEvaluateCreateCell;
+`selectionReadQ;
 `selectSkillTool;
 `sendChat;
 `sendFeedback;

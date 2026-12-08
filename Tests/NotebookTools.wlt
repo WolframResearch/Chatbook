@@ -297,14 +297,15 @@ VerificationTest[
 ]
 
 (* The parameters in order, and the required ones, which come first: the Simple tool method reads values without
-   names in this order. No tool needs the notebook parameter. *)
+   names in this order. No tool needs the notebook parameter. ReadCells has cells first, so that "/nb_cells" and then
+   "selection" or "c3-c5" is a value of cells (NotebookTools-SimpleToolCalls-ReadCells). *)
 VerificationTest[
     Map[ { Keys @ #[ "properties" ], #[ "required" ] } &, #[ "JSONSchema" ] & /@ $nbtTools ],
     <|
         "ListNotebooks"  -> { { }, { } },
         "OpenNotebook"   -> { { "notebook" }, { } },
         "GetOutline"     -> { { "notebook", "offset", "limit" }, { } },
-        "ReadCells"      -> { { "notebook", "cells", "full" }, { } },
+        "ReadCells"      -> { { "cells", "notebook", "full" }, { } },
         "SearchNotebook" -> { { "query", "notebook", "regex", "cells", "styles", "limit" }, { "query" } },
         "EditInCell"     -> { { "cell", "edits", "notebook", "evaluate" }, { "cell", "edits" } },
         "WriteCells"     -> { { "cells", "notebook", "evaluate" }, { "cells" } },
@@ -315,13 +316,13 @@ VerificationTest[
 ]
 
 (* Every request of a sidebar or Notebook Assistant chat carries the tools' descriptions and parameter help (see the
-   performance rules in AGENTS.md): their size stays bounded (4571 characters when this test was written) *)
+   performance rules in AGENTS.md): their size stays bounded. It is 4794 characters. *)
 VerificationTest[
     Total @ StringLength @ Flatten @ {
         #[ "Description" ] & /@ Values @ $nbtTools,
         Cases[ #[ "Data" ][ "Parameters" ] & /@ Values @ $nbtTools, KeyValuePattern[ "Help" -> help_String ] :> help, Infinity ]
     },
-    _Integer? (LessEqualThan[ 4600 ]),
+    _Integer? (LessEqualThan[ 4800 ]),
     SameTest -> MatchQ,
     TestID   -> "NotebookTools-PromptSize"
 ]
@@ -344,7 +345,7 @@ VerificationTest[
                         ],
                         Names[ "Wolfram`Chatbook`Tools`NotebookTools`Private`" <> # ] === { } &
                     ],
-                    { "notebookToolCallLabels", "notebookToolsSupportedQ", "showChatEdits", "showToolCallEdits", "withNotebookCellSyntax" }
+                    { "notebookToolCallLabels", "notebookToolsSupportedQ", "selectionReadQ", "showChatEdits", "showToolCallEdits", "withNotebookCellSyntax" }
                 ]
             },
             NotebookClose @ nb
@@ -668,6 +669,39 @@ VerificationTest[
     { "Reading Reader Notes", "Read Reader Notes" },
     SameTest -> MatchQ,
     TestID   -> "NotebookTools-ToolCallLabels-NotebookReader"
+]
+
+(* A ReadCells call for the user's selection (cells "selection") reads that notebook as well, whatever its notebook
+   parameter says, and has the same labels. A finished call has the default ones: *)
+VerificationTest[
+    UsingFrontEnd @ Module[ { nb = CreateDocument[ { }, WindowTitle -> "Reader Notes", Visible -> False ], label },
+        label[ info_Association ] := Wolfram`Chatbook`Common`toolCallLabels[
+            Wolfram`Chatbook`$DefaultTools[ "ReadCells" ],
+            Missing[ ],
+            "Complete",
+            info
+        ];
+        WithCleanup[
+            Block[
+                {
+                    Wolfram`Chatbook`Tools`NotebookTools`Private`userNotebook = nb &
+                },
+                {
+                    label @ <| "Parameters" -> <| "cells" -> " Selection ", "notebook" -> "", "full" -> "" |> |>,
+                    label @ <| "Parameters" -> <| "cells" -> "selection", "notebook" -> "no such notebook" |> |>,
+                    label @ <| "Parameters" -> <| "cells" -> "selection" |>, "Result" -> "<cell id='c1' style='Text'>\nx\n</cell>" |>
+                }
+            ],
+            NotebookClose @ nb
+        ]
+    ],
+    {
+        { "Reading Reader Notes", "Read Reader Notes" },
+        { "Reading Reader Notes", "Read Reader Notes" },
+        { _, Dynamic[ _[ "ChatbookStrings", "FormattingToolLabelDoneReadCells" ] ] }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "NotebookTools-ToolCallLabels-SelectionRead"
 ]
 
 (* Save As gives the notebook a new NotebookObject: the first element changes, and the second, its window, stays, as
@@ -2882,6 +2916,28 @@ VerificationTest[
     },
     SameTest -> MatchQ,
     TestID   -> "NotebookTools-SimpleToolCalls"
+]
+
+(* ReadCells calls written with the Simple tool method: a value without a name is cells, the first parameter, which is
+   where a model writes the cells it wants or "selection". The selection is read from the chat's notebook settings,
+   which this made-up chat doesn't have (Tests/Context.wlt has the read itself: CellSyntax-SameAsTools). *)
+VerificationTest[
+    nbtWithFE @ Internal`InheritedBlock[ { Wolfram`Chatbook`Tools`Private`$toolBox },
+        Block[ { Wolfram`Chatbook`Common`$selectedTools = $nbtTools },
+            {
+                Lookup[ Association @ Last[ Wolfram`Chatbook`Common`simpleToolRequestParser @ "/nb_cells\nc5" ][ "ParameterValues" ], "cells" ],
+                nbtRespond[ "/nb_cells\nc5" ],
+                nbtRespond[ "I'll look.\n/nb_cells\nselection" ]
+            }
+        ]
+    ],
+    {
+        "c5",
+        "<cell id='c5' style='Section'>\nEquations of motion\n</cell>",
+        "cells \"selection\" needs a chat: there is no user notebook to read here."
+    },
+    SameTest -> MatchQ,
+    TestID   -> "NotebookTools-SimpleToolCalls-ReadCells"
 ]
 
 (* A native WriteCells call written as a Simple tool call (the hybrid tool method) is read back as the same call. A

@@ -36,9 +36,10 @@ A built-in tool can be version-gated through its `"Enabled"` and `"Hidden"` keys
 - With the default `"scope" -> "selection"`, gives the same view as the automatic notebook context (`getContextFromSelection` in `ChatModes/Context.wl`): the cells around the user's selection, marked with `<selection>`. Relative times like "(3 minutes ago)" are left out of the metadata, because tool results stay in the conversation.
 - With `"scope" -> "all"`, gives the notebook from the beginning, up to 50 cells at a time. A page that does not fit in the token budget ends early, so it never skips cells. The optional `"offset"` parameter is the 1-based index of the first cell, and each result says which cells it shows and the offset of the next page.
 - Is not selected when `"AllowSelectionContext"` is not `True` (the user turned notebook content off, e.g. with the sidebar's "Ignore notebook content"). `selectTools` in `Tools/Common.wl` drops it in that case. If it is called anyway, it gives an explanation instead of notebook content, as it does when there is no notebook.
+- Is not selected in a chat that has the [notebook tools](#notebook-tools) either: `selectTools` drops it when ReadCells is selected, since ReadCells with `cells` `selection` gives what its default scope gives. So a chat has one tool that shows the user's selection, and the tool is NotebookReader where the notebook tools are not supported (Wolfram 15.0, the cloud, a front end without snapshots).
 - Leaves out the "user does not see the output of this tool call" notice that other tool results with images get (`checkMarkdownOutput` in `SendChat.wl`), since the content comes from the user's own notebook.
 - Does not change the chat's own notebook context state (`$contextPrompt`, `$selectionPrompt`, `$contextImages`, and so on).
-- In a chat that has the [notebook tools](#notebook-tools), gives the cells in the cell syntax with the cell ids of those tools, as the automatic notebook context does (see [The Context and the Prompt](../../notebook-tools.md#the-context-and-the-prompt)).
+- In a chat that has some of the [notebook tools](#notebook-tools) but not ReadCells (its own `"Tools"` setting names them), gives the cells in the cell syntax with the cell ids of those tools, as the automatic notebook context does (see [The Context and the Prompt](../../notebook-tools.md#the-context-and-the-prompt)).
 
 #### Notebook Tools
 
@@ -47,8 +48,9 @@ The notebook tools (ListNotebooks, OpenNotebook, GetOutline, ReadCells, SearchNo
 - Are enabled only in sidebar and Notebook Assistant window chats, and only where `notebookToolsSupportedQ[]` is `True`: Wolfram 16.0 or later, not in the cloud, with a front end that makes snapshots (probed once per session).
 - Are hidden from the tool manager UI, since they are enabled only in those chats.
 - Are dropped with NotebookReader when `"AllowSelectionContext"` is not `True`, since they read the user's notebooks. So the sidebar only offers them when "Ignore notebook content" is unchecked.
+- Take NotebookReader's place: a chat in which ReadCells is selected does not get NotebookReader, though the settings name both. ReadCells with `cells` `selection` gives the cells around the user's selection (the notebook context as it is now), its result leaves out the "user does not see the output" notice like NotebookReader's, and its label is NotebookReader's ("Reading <title>").
 - Raise `"MaxToolResponses"` to at least 20 when any of them is selected, since one edit takes several calls (read, edit, fix). A larger value is kept.
-- Put the notebook context and NotebookReader results of the chat into the cell syntax when any of them is selected (`notebookToolsSelectedQ`), and add the `"CellSyntax"` base prompt component, which tells the model how to read it (`needsSettingsBasePrompts` in `ChatMessages.wl`).
+- Put the notebook context of the chat into the cell syntax when any of them is selected (`notebookToolsSelectedQ`), and with it what ReadCells gives for `selection` and the results of NotebookReader in a chat that still has it, and add the `"CellSyntax"` base prompt component, which tells the model how to read it (`needsSettingsBasePrompts` in `ChatMessages.wl`).
 
 The `getToolNames` function (`Tools/Common.wl`) determines the initial tool name list through a two-level dispatch:
 
