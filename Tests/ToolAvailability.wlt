@@ -219,14 +219,16 @@ VerificationTest[
     TestID   -> "NotebookReader-Hidden"
 ]
 
-(* The tool is selected for the Notebook Assistant window and the sidebar, but not for chat notebooks, and not when
-   notebook content is turned off (e.g. with the sidebar's "Ignore notebook content"): *)
+(* Where the front end doesn't support the notebook tools, the tool is selected for the Notebook Assistant window and
+   the sidebar, but not for chat notebooks, and not when notebook content is turned off (e.g. with the sidebar's
+   "Ignore notebook content"). Where it supports them, ReadCells is selected instead (NotebookTools-OneReader). *)
 VerificationTest[
     Map[
         Function[
             settings,
             Block[
                 {
+                    Wolfram`Chatbook`Tools`NotebookTools`notebookToolsSupportedQ = False &,
                     Wolfram`Chatbook`$ChatHandlerData       = Wolfram`Chatbook`$ChatHandlerData,
                     Wolfram`Chatbook`Common`$lastCellObject = Wolfram`Chatbook`Common`$lastCellObject,
                     Wolfram`Chatbook`Common`$lastTask       = Wolfram`Chatbook`Common`$lastTask,
@@ -325,6 +327,53 @@ VerificationTest[
     { 8, 30 },
     SameTest -> SameQ,
     TestID   -> "NotebookTools-MaxToolResponses-Larger"
+]
+
+(* One reader per chat: the "Tools" setting of the Notebook Assistant window and the sidebar names NotebookReader and
+   ReadCells. Where the front end supports the notebook tools, the chat gets ReadCells, which also reads the user's
+   selection, and not NotebookReader. Where it doesn't, the chat gets NotebookReader as before. NotebookReader also
+   stays in a chat whose own "Tools" setting leaves ReadCells out. *)
+VerificationTest[
+    Function[ { settings, supported },
+        Block[
+            {
+                Wolfram`Chatbook`Tools`NotebookTools`notebookToolsSupportedQ = supported &,
+                Wolfram`Chatbook`$ChatHandlerData       = Wolfram`Chatbook`$ChatHandlerData,
+                Wolfram`Chatbook`Common`$lastCellObject = Wolfram`Chatbook`Common`$lastCellObject,
+                Wolfram`Chatbook`Common`$lastTask       = Wolfram`Chatbook`Common`$lastTask,
+                Wolfram`Chatbook`Common`$tokenBudgetLog = Wolfram`Chatbook`Common`$tokenBudgetLog
+            },
+            {
+                Intersection[ settings[ "Tools" ], { "NotebookReader", "ReadCells" } ],
+                Intersection[
+                    #[ "Data" ][ "CanonicalName" ] & /@ Wolfram`Chatbook`Common`withChatState[
+                        Wolfram`Chatbook`Common`resolveAutoSettings[
+                            <| Wolfram`Chatbook`Common`$defaultChatSettings, settings |>
+                        ][ "Tools" ]
+                    ],
+                    { "NotebookReader", "ReadCells" }
+                ]
+            }
+        ]
+    ] @@@ {
+        { Wolfram`Chatbook`ChatModes`Common`$notebookAssistanceWorkspaceSettings, True },
+        { Wolfram`Chatbook`ChatModes`Common`$notebookAssistanceWorkspaceSettings, False },
+        { Wolfram`Chatbook`NotebookAssistanceSidebarSettings[ ], True },
+        { Wolfram`Chatbook`NotebookAssistanceSidebarSettings[ ], False },
+        {
+            <| Wolfram`Chatbook`ChatModes`Common`$notebookAssistanceWorkspaceSettings, "Tools" -> { "NotebookReader", "EditInCell" } |>,
+            True
+        }
+    },
+    {
+        { { "NotebookReader", "ReadCells" }, { "ReadCells" } },
+        { { "NotebookReader", "ReadCells" }, { "NotebookReader" } },
+        { { "NotebookReader", "ReadCells" }, { "ReadCells" } },
+        { { "NotebookReader", "ReadCells" }, { "NotebookReader" } },
+        { { "NotebookReader" }, { "NotebookReader" } }
+    },
+    SameTest -> SameQ,
+    TestID   -> "NotebookTools-OneReader"
 ]
 
 (* A chat that has any of the tools gets its notebook context in the cell syntax (notebookToolsSelectedQ): the

@@ -1027,27 +1027,37 @@ VerificationTest[
     TestID   -> "PromptCache-NotebookContextSearchPrompt"
 ]
 
-(* When the NotebookReader tool is available, the notice says how to read the notebook, with the tool's name as the
-   model knows it: *)
+(* The notice says how to read the notebook, with the tool's name as the model knows it. A chat with the notebook tools
+   has ReadCells and not NotebookReader (see selectTools): the notice names it, with the argument that gives the cells
+   around the selection. A chat with neither has no tool to name. A chat with NotebookReader (one without the notebook
+   tools) gets the words that it always got: *)
 VerificationTest[
     Table[
         Block[
             {
-                Wolfram`Chatbook`Common`$selectedTools    = KeyTake[ Wolfram`Chatbook`$DefaultTools, { "NotebookReader" } ],
+                Wolfram`Chatbook`Common`$selectedTools    = KeyTake[ Wolfram`Chatbook`$DefaultTools, tools ],
                 Wolfram`Chatbook`Common`$simpleToolMethod = simple
             },
-            StringCases[
-                Wolfram`Chatbook`ChatModes`Context`Private`notebookChangeHint[
-                    { "Selection" },
-                    <| "Info" -> <| "WindowTitle" -> "Test" |> |>,
-                    <| |>
-                ][ "Content" ],
-                "use the " ~~ name: Except[ WhitespaceCharacter ].. ~~ " tool" :> name
+            Replace[
+                Wolfram`Chatbook`ChatModes`Context`Private`selectionReaderTool[ ],
+                _String :> StringCases[
+                    Wolfram`Chatbook`ChatModes`Context`Private`notebookChangeHint[
+                        { "Selection" },
+                        <| "Info" -> <| "WindowTitle" -> "Test" |> |>,
+                        <| |>
+                    ][ "Content" ],
+                    "use the " ~~ Shortest[ tool__ ] ~~ " to see its current state before you respond" :> tool
+                ]
             ]
         ],
+        { tools, { { "ReadCells", "EditInCell" }, { "EditInCell" }, { "NotebookReader" } } },
         { simple, { False, True } }
     ],
-    { { "notebook_reader" }, { "/nb_read" } },
+    {
+        { { "read_cells tool with cells \"selection\"" }, { "/nb_cells tool with cells \"selection\"" } },
+        { None, None },
+        { { "notebook_reader tool" }, { "/nb_read tool" } }
+    },
     SameTest -> MatchQ,
     TestID   -> "PromptCache-NotebookContextReaderNotice"
 ]
@@ -1316,7 +1326,8 @@ cellSyntaxNotebook[ cells_List, eval_ ] := Block[
     ]
 ];
 
-$cellSyntaxTools = { "NotebookReader", "ReadCells", "EditInCell" };
+(* A chat with the notebook tools has ReadCells and not NotebookReader (see selectTools) *)
+$cellSyntaxTools = { "ReadCells", "EditInCell" };
 
 $cellSyntaxCells = {
     Cell[ "A title", "Title" ],
@@ -1386,9 +1397,11 @@ VerificationTest[
     TestID   -> "CellSyntax-WithoutTools"
 ]
 
-(* The context, the NotebookReader tool and the notebook tools give the same cells: the same ids and the same text,
-   also for a cell that has code blocks in its text, which the markdown context would merge. None of them makes a
-   snapshot. *)
+(* The context and the notebook tools give the same cells: the same ids and the same text, also for a cell that has
+   code blocks in its text, which the markdown context would merge. ReadCells with cells "selection" gives the context
+   itself, as it is now, however the value is written, and whatever notebook and full say (they have no effect on it).
+   That is also what the model gets for the call as it writes it with the Simple tool method. So do both scopes of
+   what the NotebookReader tool reads. None of them makes a snapshot. *)
 VerificationTest[
     cellSyntaxNotebook[
         Append[ $cellSyntaxCells, Cell[ "```wl\na = 1\n```\n\n```wl\nb = 2\n```", "Program" ] ],
@@ -1396,6 +1409,15 @@ VerificationTest[
         With[ { context = cellSyntaxContext[ ], read = cellSyntaxTool[ "ReadCells", <| |> ] },
             {
                 StringDelete[ cellSyntaxContent @ context, "<selection>\n\n" | "\n\n</selection>" ] === read,
+                StringContainsQ[ context, "<selection>\n\n<cell id='c3' style='Input' CellLabel='In[1]:='>" ],
+                cellSyntaxTool[ "ReadCells", <| "cells" -> # |> ] === context & /@ { "selection", " Selection ", "\"SELECTION\"" },
+                cellSyntaxTool[ "ReadCells", <| "cells" -> "selection", "notebook" -> "s1", "full" -> True |> ] === context,
+                Internal`InheritedBlock[ { Wolfram`Chatbook`Tools`Private`$toolBox },
+                    Wolfram`Chatbook`SendChat`Private`toolResponseString @ GenerateLLMToolResponse[
+                        LLMConfiguration @ <| "Tools" -> Values @ Wolfram`Chatbook`Common`$selectedTools |>,
+                        Last @ Wolfram`Chatbook`Common`simpleToolRequestParser @ "I'll look.\n/nb_cells\nselection"
+                    ]
+                ] === context,
                 Wolfram`Chatbook`Common`readUserNotebook[ $cellSyntaxSettings, "selection", 1 ] === context,
                 cellSyntaxContent @ Wolfram`Chatbook`Common`readUserNotebook[ $cellSyntaxSettings, "all", 1 ] === read,
                 StringCount[ read, "<cell id='c" ],
@@ -1403,9 +1425,42 @@ VerificationTest[
             }
         ]
     ],
-    { True, True, True, 6, { } },
+    { True, True, { True, True, True }, True, True, True, True, 6, { } },
     SameTest -> MatchQ,
     TestID   -> "CellSyntax-SameAsTools"
+]
+
+(* A selection read records what the tools need to write a cell back, as every other read does: after only that read,
+   a WriteCells call that changes one word of a cell with an inline formula is accepted (the cell counts as seen) and
+   writes the cell as it was but for the word. (Read inside the tools' own reading of the notebook, withNotebook, the
+   originals of the exact content were lost, and the formula was written as another expression.) *)
+VerificationTest[
+    cellSyntaxNotebook[
+        {
+            Cell[ "A title", "Title" ],
+            Cell[ TextData @ { "The formula ", Cell[ BoxData @ FormBox[ SuperscriptBox[ "x", "2" ], TraditionalForm ] ], " is here" }, "Text" ]
+        },
+        SelectionMove[ Cells[ $cellSyntaxNotebook ][[ 1 ]], All, Cell ];
+        Module[ { before, selection, body },
+            before    = First @ NotebookRead[ Cells[ $cellSyntaxNotebook ][[ 2 ]] ];
+            selection = cellSyntaxTool[ "ReadCells", <| "cells" -> "selection" |> ];
+            body      = First @ StringCases[ selection, "<cell id='c2' style='Text'>\n" ~~ Shortest[ b__ ] ~~ "\n</cell>" :> b, 1 ];
+            {
+                body,
+                cellSyntaxTool[ "WriteCells", <| "cells" -> "<cell id='c2'>\n" <> StringReplace[ body, "here" -> "there" ] <> "\n</cell>" |> ],
+                First @ NotebookRead[ Cells[ First @ $cellSyntaxSnapshots ][[ 2 ]] ] === (before /. " is here" -> " is there"),
+                before
+            }
+        ]
+    ],
+    {
+        "The formula $$x^2$$ is here",
+        _String? (StringEndsQ[ ": changed c2." ]),
+        True,
+        TextData @ { "The formula ", Cell[ BoxData @ FormBox[ SuperscriptBox[ "x", "2" ], TraditionalForm ] ], " is here" }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "CellSyntax-SelectionRead-Originals"
 ]
 
 (* A cell is edited with the id and the text that the context has for it, without reading it first. The edit is in the
@@ -1741,9 +1796,66 @@ VerificationTest[
     TestID   -> "CellSyntax-BasePrompt"
 ]
 
-(* With prompt cache optimization the context is sent once. When it has to be sent again (here there is no
-   NotebookReader tool to read the change with), the cells have the ids that they had: a cell that is new gets the next
-   id, wherever it is in the notebook. *)
+(* With prompt cache optimization the context is sent once. After a change, a chat with the notebook tools only gets
+   the notice, which names ReadCells with cells "selection": NotebookReader is not one of its tools. What that call
+   gives (here made before the second request) has the cells under the ids that they had: a cell that is new gets
+   the next id, wherever it is in the notebook. *)
+VerificationTest[
+    Block[
+        {
+            Wolfram`Chatbook`Tools`NotebookTools`Private`$cellTables = <| |>,
+            Wolfram`Chatbook`Common`$attachments                     = <| |>,
+            Wolfram`Chatbook`Common`$notebookAttachments             = <| |>
+        },
+        Module[ { first, second, read, ids },
+            { first, second } = twoWorkspaceInputs[
+                $codenameCells,
+                (* the same chat for both requests (the test's requests only get handler data on the way) *)
+                <| "Tools" -> { "ReadCells", "EditInCell" }, "ConversationUUID" -> None |>,
+                Function[ nb,
+                    SelectionMove[ First @ Cells @ nb, Before, Cell ];
+                    NotebookWrite[ nb, Cell[ "A new first cell", "Text" ] ];
+                    read = Block[
+                        {
+                            Wolfram`Chatbook`$ChatHandlerData = <|
+                                "ChatNotebookSettings" -> <|
+                                    (* resolving the settings selects tools, which the chat's tools are kept from *)
+                                    Block[ { Wolfram`Chatbook`Common`$selectedTools = <| |> }, AbsoluteCurrentChatSettings @ nb ],
+                                    "AllowSelectionContext" -> True,
+                                    "ConversationUUID"      -> None,
+                                    "FocusedNotebook"       -> nb
+                                |>
+                            |>
+                        },
+                        Wolfram`Chatbook`$DefaultTools[ "ReadCells" ][ <| "cells" -> "selection" |> ]
+                    ];
+                ]
+            ];
+            ids = StringCases[ #, "<cell id='" ~~ id: WordCharacter.. ~~ "'" ~~ Except[ "\n" ]... ~~ "\n" ~~ line: Except[ "\n" ].. :> id -> line ] &;
+            {
+                ids @ contentString @ first[[ 3 ]],
+                Take[ KeyTake[ second, { "Role", "Content" } ], Length @ first ] === KeyTake[ first, { "Role", "Content" } ],
+                Lookup[ Drop[ second, Length @ first ], "Role" ],
+                StringCases[ contentString @ Last @ second, "use the " ~~ Shortest[ tool__ ] ~~ " to see its current state" :> tool ],
+                StringCount[ StringJoin[ contentString /@ second ], $contextMarker ],
+                ids @ read
+            }
+        ]
+    ],
+    {
+        { "c1" -> "Project codename: SILVERFISH", "c2" -> "1 + 1" },
+        True,
+        { "Assistant", "User", "System" },
+        { "read_cells tool with cells \"selection\"" | "/nb_cells tool with cells \"selection\"" },
+        1,
+        { "c3" -> "A new first cell", "c1" -> "Project codename: SILVERFISH", "c2" -> "1 + 1" }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "CellSyntax-PromptCacheReaderNotice"
+]
+
+(* When the context has to be sent again (here the chat has no tool that shows the selection: its settings name
+   EditInCell alone), the cells have the ids that they had as well. *)
 VerificationTest[
     Block[
         {
@@ -1755,7 +1867,7 @@ VerificationTest[
             { first, second } = twoWorkspaceInputs[
                 $codenameCells,
                 (* the same chat for both requests (the test's requests only get handler data on the way) *)
-                <| "Tools" -> { "ReadCells", "EditInCell" }, "ConversationUUID" -> None |>,
+                <| "Tools" -> { "EditInCell" }, "ConversationUUID" -> None |>,
                 (SelectionMove[ First @ Cells @ #, Before, Cell ]; NotebookWrite[ #, Cell[ "A new first cell", "Text" ] ]) &
             ];
             ids = StringCases[ contentString @ #, "<cell id='" ~~ id: WordCharacter.. ~~ "'" ~~ Except[ "\n" ]... ~~ "\n" ~~ line: Except[ "\n" ].. :> id -> line ] &;

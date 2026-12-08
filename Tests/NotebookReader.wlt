@@ -353,6 +353,37 @@ VerificationTest[
     TestID   -> "ToolResponse-NoMarkdownImageNotice"
 ]
 
+(* A chat with the notebook tools reads the user's selection with ReadCells (cells "selection") instead, whose results
+   don't get the notice either, for a text call and a native one. Other ReadCells calls can read any notebook, so they
+   still get it: *)
+VerificationTest[
+    Block[
+        {
+            Wolfram`Chatbook`Common`$openToolCallBoxes = Automatic,
+            Wolfram`Chatbook`Common`$selectedTools     = KeyTake[
+                Wolfram`Chatbook`$DefaultTools,
+                { "ReadCells", "WolframLanguageEvaluator" }
+            ]
+        },
+        Wolfram`Chatbook`SendChat`Private`checkToolMarkdownOutput[ #, "![Image](attachment://content-abc12)" ] & /@ {
+            Last @ Wolfram`Chatbook`Common`simpleToolRequestParser[ "/nb_cells\nselection" ],
+            LLMToolRequest[ "read_cells", <| "cells" -> " Selection ", "full" -> True |>, "call" ],
+            Last @ Wolfram`Chatbook`Common`simpleToolRequestParser[ "/nb_cells\nc1-c3" ],
+            Last @ Wolfram`Chatbook`Common`simpleToolRequestParser[ "/nb_cells" ],
+            LLMToolRequest[ "read_cells", <| "notebook" -> "selection" |>, "call" ]
+        }
+    ],
+    {
+        "![Image](attachment://content-abc12)",
+        "![Image](attachment://content-abc12)",
+        _String? (StringContainsQ[ "The user does not see the output" ]),
+        _String? (StringContainsQ[ "The user does not see the output" ]),
+        _String? (StringContainsQ[ "The user does not see the output" ])
+    },
+    SameTest -> MatchQ,
+    TestID   -> "ToolResponse-NoMarkdownImageNotice-ReadCells"
+]
+
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
 (*Unavailable Notebooks*)
@@ -391,33 +422,45 @@ VerificationTest[
 (* ::Section::Closed:: *)
 (*Cell Syntax*)
 
-(* Evaluates eval for calls of the tool function (readerResult) as workspaceNotebookReader makes them, in a chat that
-   has the tools $readerTools. The tools are selected after the settings are resolved, which selects tools itself. The
-   selected tools, the table of cell ids and the stores that reading writes to are Blocked, so that nothing is left
-   for other tests. *)
+(* Evaluates eval for calls of the NotebookReader tool function (readerResult), as workspaceNotebookReader makes them,
+   and of the ReadCells tool (cellsResult), in a chat that has the tools $readerTools. A chat with the notebook tools
+   has ReadCells and not NotebookReader (see selectTools). NotebookReader stays in a chat whose own "Tools" setting
+   names it with other notebook tools but not ReadCells ($readerToolsWithReader): there it gives the cell syntax too.
+   The tools are selected after the settings are resolved, which selects tools itself. The selected tools, the tools'
+   state and the stores that reading writes to are Blocked, so that nothing is left for other tests. *)
 VerificationTest[
     toolsNotebookReader // ClearAll;
     toolsNotebookReader // Attributes = { HoldRest };
     toolsNotebookReader[ nb_NotebookObject, eval_ ] := Block[
         {
             Wolfram`Chatbook`Tools`NotebookTools`Private`$cellTables = <| |>,
+            Wolfram`Chatbook`Tools`NotebookTools`Private`$snapshots  = <| |>,
+            Wolfram`Chatbook`Tools`NotebookTools`Private`$shownDiffs = <| |>,
             Wolfram`Chatbook`Common`$attachments                     = <| |>,
             Wolfram`Chatbook`Common`$notebookAttachments             = <| |>,
             Wolfram`Chatbook`Common`$selectedTools                   = <| |>,
             Wolfram`Chatbook`$WorkspaceChat                          = True,
             Wolfram`Chatbook`$SidebarChat                            = False,
             $readerSettings,
-            $readerTools                                             = { "NotebookReader", "ReadCells" }
+            $readerTools                                             = { "ReadCells" }
         },
         $readerSettings = <| AbsoluteCurrentChatSettings @ nb, "AllowSelectionContext" -> True, "FocusedNotebook" -> nb |>;
         eval
     ];
-    readerResult[ params_Association ] := Block[
+    $readerToolsWithReader = { "NotebookReader", "EditInCell" };
+    readerChat // ClearAll;
+    readerChat // Attributes = { HoldFirst };
+    readerChat[ eval_ ] := Block[
         {
             Wolfram`Chatbook`Common`$selectedTools = KeyTake[ Wolfram`Chatbook`$DefaultTools, $readerTools ],
             Wolfram`Chatbook`$ChatHandlerData      = <| "ChatNotebookSettings" -> $readerSettings |>
         },
-        Wolfram`Chatbook`Tools`Private`notebookReader @ params
+        eval
+    ];
+    readerResult[ params_Association ] := readerChat[ Wolfram`Chatbook`Tools`Private`notebookReader @ params ];
+    cellsResult[ params_Association ] := readerChat @ Replace[
+        Wolfram`Chatbook`$DefaultTools[ "ReadCells" ][ params ],
+        KeyValuePattern[ "String" -> text_String ] :> text
     ];
     readerCellIDs[ result_String ] := StringCases[ result, "<cell id='" ~~ id: WordCharacter.. ~~ "'" :> id ],
     Null,
@@ -425,11 +468,13 @@ VerificationTest[
     TestID   -> "CellSyntax-Definitions"
 ]
 
-(* In a chat that has the notebook tools, the reader gives the cells in the cell syntax (docs/cell-syntax.md) with the
-   cell ids of those tools, in both scopes. A cell that is excluded from chats has an id and is not shown, and the
-   pages count the cells that are shown. Without the tools the reader gives markdown as before. *)
+(* In a chat that has the notebook tools, ReadCells with cells "selection" gives the cells around the selection in the
+   cell syntax (docs/cell-syntax.md), with the cell ids of those tools: the ids that ReadCells has for the same cells.
+   A cell that is excluded from chats has an id and is not shown. It is what NotebookReader gives by default in a chat
+   that has it with other notebook tools, whose pages of scope "all" are in the cell syntax too and count the cells
+   that are shown. Without the tools NotebookReader gives markdown as before. *)
 VerificationTest[
-    UsingFrontEnd @ Module[ { nb, selection, page1, page2 },
+    UsingFrontEnd @ Module[ { nb, selection, all, reader, page1, page2 },
         WithCleanup[
             nb = CreateDocument @ {
                 Cell[ "CELL-1", "Text" ],
@@ -442,16 +487,22 @@ VerificationTest[
             toolsNotebookReader[
                 nb,
                 Block[ { Wolfram`Chatbook`ChatModes`Context`Private`$notebookReaderPageSize = 2 },
-                    selection = readerResult @ <| |>;
-                    page1     = readerResult @ <| "scope" -> "all" |>;
-                    page2     = readerResult @ <| "scope" -> "all", "offset" -> 3 |>;
+                    selection = cellsResult @ <| "cells" -> "selection" |>;
+                    all       = cellsResult @ <| |>;
+                    Block[ { $readerTools = $readerToolsWithReader },
+                        reader = readerResult @ <| |>;
+                        page1  = readerResult @ <| "scope" -> "all" |>;
+                        page2  = readerResult @ <| "scope" -> "all", "offset" -> 3 |>
+                    ];
                     {
                         readerCellIDs @ selection,
                         StringContainsQ[ selection, "<selection>\n\n<cell id='c2' style='Text'>\nCELL-2\n</cell>\n\n</selection>" ],
+                        { readerCellIDs @ all, StringEndsQ[ all, "[1 cell that the user excluded from AI chats is left out.]" ] },
+                        reader === selection,
                         { readerCellIDs @ page1, StringContainsQ[ page1, "cells 1 to 2 of 4" ], StringContainsQ[ page1, "offset 3" ] },
                         { readerCellIDs @ page2, StringContainsQ[ page2, "cells 3 to 4 of 4" ] },
                         StringContainsQ[ page2, "<cell id='c4' style='Input'>\nx = <RawBoxes>FractionBox[\"1\", \"2\"]</RawBoxes>\n</cell>" ],
-                        StringFreeQ[ selection <> page1 <> page2, "EXCLUDED-CELL" | "```" ],
+                        StringFreeQ[ selection <> all <> page1 <> page2, "EXCLUDED-CELL" | "```" ],
                         Block[ { $readerTools = { "NotebookReader" } },
                             With[ { markdown = readerResult @ <| |> },
                                 { readerCellIDs @ markdown, StringContainsQ[ markdown, "```wl\nx = (1/2)\n```" ] }
@@ -466,6 +517,8 @@ VerificationTest[
     {
         { "c1", "c2", "c4", "c5" },
         True,
+        { { "c1", "c2", "c4", "c5" }, True },
+        True,
         { { "c1", "c2" }, True, True },
         { { "c4", "c5" }, True },
         True,
@@ -476,8 +529,8 @@ VerificationTest[
     TestID   -> "CellSyntax-SharedCellIDs"
 ]
 
-(* A page in the cell syntax that does not fit in the token budget ends early as well, and the next page starts with
-   the cell after it: *)
+(* A page of NotebookReader in the cell syntax that does not fit in the token budget ends early as well, and the next
+   page starts with the cell after it: *)
 VerificationTest[
     UsingFrontEnd @ Module[ { nb, page, last, next },
         WithCleanup[
@@ -487,7 +540,7 @@ VerificationTest[
             ];
             toolsNotebookReader[
                 nb,
-                Block[ { $readerSettings = <| $readerSettings, "MaxContextTokens" -> 8000 |> },
+                Block[ { $readerSettings = <| $readerSettings, "MaxContextTokens" -> 8000 |>, $readerTools = $readerToolsWithReader },
                     page = readerResult @ <| "scope" -> "all" |>;
                     last = First[ StringCases[ page, "cells 1 to " ~~ n: DigitCharacter.. ~~ " of 12" :> FromDigits @ n ], 0 ];
                     next = readerResult @ <| "scope" -> "all", "offset" -> last + 1 |>;

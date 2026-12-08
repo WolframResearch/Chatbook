@@ -504,6 +504,10 @@ selectTools[ as_Association ] := Enclose[
             KeyDropFrom[ $selectedTools, Prepend[ $notebookTools, "NotebookReader" ] ]
         ];
         $selectedTools = Select[ $selectedTools, toolEnabledQ ];
+        (* One reader per chat: ReadCells also shows where the user's selection is (cells "selection"), so a chat that
+           has it doesn't get NotebookReader. Chats without the notebook tools keep NotebookReader, which is why this
+           comes after the "Enabled" checks: before them ReadCells is selected wherever the settings name it. *)
+        If[ KeyExistsQ[ $selectedTools, "ReadCells" ], KeyDropFrom[ $selectedTools, "NotebookReader" ] ];
         selectSkillTool @ as;
         short = <| (toolShortName[ # ] -> # &) /@ Values[ $selectedTools ] |>;
 

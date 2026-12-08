@@ -4630,6 +4630,13 @@ checkToolMarkdownOutput[ request_LLMToolRequest, output_ ] /;
     toolName[ request[ "Name" ], "Canonical" ] === "NotebookReader" :=
         output;
 
+(* The same for a ReadCells call that reads the user's selection (cells "selection"), which is what a chat with the
+   notebook tools has instead of NotebookReader. Other ReadCells calls can read any notebook, so they get the notice: *)
+checkToolMarkdownOutput[ request_LLMToolRequest, output_ ] /;
+    toolName[ request[ "Name" ], "Canonical" ] === "ReadCells" &&
+    selectionReadQ @ Lookup[ Association @ request[ "ParameterValues" ], "cells", None ] :=
+        output;
+
 checkToolMarkdownOutput[ _, output_ ] :=
     checkMarkdownOutput @ output;
 

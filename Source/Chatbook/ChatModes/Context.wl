@@ -1237,8 +1237,9 @@ fullSelection // endDefinition;
 (* With prompt cache optimization, the notebook context of sidebar and workspace chats is not added to the system prompt
    of every request. Instead, it is sent once per conversation with the turn messages of the first input (see
    addTurnMessages in PromptCache.wl). Later inputs only get a short notice when the user's selection moved or the
-   notebook changed since then, and the AI can read the current content with the NotebookReader tool if it needs to.
-   Without the tool, the full context is sent again instead.
+   notebook changed since then, and the AI can read the current content with the NotebookReader tool if it needs to
+   (in a chat with the notebook tools, with ReadCells and cells "selection"; see selectionReaderTool). Without such a
+   tool, the full context is sent again instead.
 
    The context message and the notices record the state of the notebook they describe ("NotebookContextState"), so the
    state the AI last heard about is the one in the latest of these messages in the history. If the history has no
@@ -1267,10 +1268,11 @@ $notebookChangeDescriptions = <|
     "Content"   -> "the notebook has changed"
 |>;
 
-(* Users often refer to their selection without saying so (e.g. "And this one?"), so that case is spelled out: *)
+(* Users often refer to their selection without saying so (e.g. "And this one?"), so that case is spelled out. The slot
+   is the tool that shows the selection in this chat (selectionReaderTool): *)
 $notebookReaderHint = StringTemplate[ "\
 If the user's message refers to the notebook or to something they selected (for example \"this\", \"this cell\" or \
-\"here\"), use the `1` tool to see its current state before you respond. Otherwise, ignore this notice and don't \
+\"here\"), use the `1` to see its current state before you respond. Otherwise, ignore this notice and don't \
 read the notebook." ];
 
 (* ::**************************************************************************************************************:: *)
@@ -1311,8 +1313,8 @@ notebookContextTurnMessages0[ settings_Association, messages_List ] := Enclose[
             Throw @ { }
         ];
 
-        (* Without the NotebookReader tool, the AI can't see the changes otherwise: *)
-        If[ ! toolSelectedQ[ "NotebookReader" ], Throw @ fullNotebookContextMessages[ settings, data ] ];
+        (* Without a tool that shows the selection, the AI can't see the changes otherwise: *)
+        If[ selectionReaderTool[ ] === None, Throw @ fullNotebookContextMessages[ settings, data ] ];
 
         (* Update the prompts for searches with a smaller context around the current selection. It is not sent, so the
            base prompt components it needs are not kept: *)
@@ -1518,7 +1520,7 @@ notebookChangeHint[ changes_List, data_Association, state_Association ] := <|
                 ],
                 " and "
             ],
-            TemplateApply[ $notebookReaderHint, { catalogToolName[ "NotebookReader" ] } ]
+            TemplateApply[ $notebookReaderHint, { selectionReaderTool[ ] } ]
         }
     ],
     "Temporary"            -> True,
@@ -1527,6 +1529,20 @@ notebookChangeHint[ changes_List, data_Association, state_Association ] := <|
 |>;
 
 notebookChangeHint // endDefinition;
+
+
+(* The tool that shows where the user's selection is now, as the notice names it for the model, or None if the chat has
+   none: NotebookReader, or ReadCells in a chat with the notebook tools, which doesn't get NotebookReader (see
+   selectTools in Tools/Common.wl): *)
+selectionReaderTool // beginDefinition;
+
+selectionReaderTool[ ] := Which[
+    toolSelectedQ[ "NotebookReader" ], catalogToolName[ "NotebookReader" ] <> " tool",
+    toolSelectedQ[ "ReadCells" ], catalogToolName[ "ReadCells" ] <> " tool with cells \"selection\"",
+    True, None
+];
+
+selectionReaderTool // endDefinition;
 
 
 notebookTitle // beginDefinition;
@@ -1572,7 +1588,8 @@ Below is the content of the user's notebook, cells %%First%% to %%Last%% of %%To
 (* ::Subsection::Closed:: *)
 (*readUserNotebook*)
 (* Gives the current content of the user's notebook for the NotebookReader tool, from the same notebook and in the same
-   format as the automatic notebook context (see withContextCellSyntax): *)
+   format as the automatic notebook context (see withContextCellSyntax). The ReadCells tool gives the "selection" scope
+   for its cells "selection" (readCells in Tools/NotebookTools.wl): *)
 readUserNotebook // beginDefinition;
 
 readUserNotebook[ settings_Association, scope: "selection"|"all", offset_Integer? Positive ] :=
