@@ -376,6 +376,46 @@ VerificationTest[
     TestID   -> "NotebookTools-OneReader"
 ]
 
+(* A saved chat can have NotebookReader calls of the Simple tool method ("/nb_read"). The formatter recognizes them by
+   the short names of the session's last chat ("ToolShortNames"), so a chat with the notebook tools keeps
+   NotebookReader's short name, though it doesn't get the tool: after it, such a call is still shown as NotebookReader's
+   and not as a failed tool call. *)
+VerificationTest[
+    Block[
+        {
+            Wolfram`Chatbook`Tools`NotebookTools`notebookToolsSupportedQ = True &,
+            Wolfram`Chatbook`$ChatHandlerData       = Wolfram`Chatbook`$ChatHandlerData,
+            Wolfram`Chatbook`Common`$lastCellObject = Wolfram`Chatbook`Common`$lastCellObject,
+            Wolfram`Chatbook`Common`$lastTask       = Wolfram`Chatbook`Common`$lastTask,
+            Wolfram`Chatbook`Common`$tokenBudgetLog = Wolfram`Chatbook`Common`$tokenBudgetLog
+        },
+        {
+            MemberQ[
+                #[ "Data" ][ "CanonicalName" ] & /@ Wolfram`Chatbook`Common`withChatState[
+                    Wolfram`Chatbook`Common`resolveAutoSettings[
+                        <|
+                            Wolfram`Chatbook`Common`$defaultChatSettings,
+                            Wolfram`Chatbook`NotebookAssistanceSidebarSettings[ ]
+                        |>
+                    ][ "Tools" ]
+                ],
+                "NotebookReader"
+            ],
+            Block[ { Wolfram`Chatbook`Common`$simpleToolMethod = True },
+                Replace[
+                    Wolfram`Chatbook`Formatting`Private`parseToolCallString[
+                        "/nb_read\n/exec\nRESULT\nThe user's notebook is empty.\nENDRESULT(nbr0001)"
+                    ],
+                    as_Association :> KeyTake[ as, { "Name", "Result" } ]
+                ]
+            ]
+        }
+    ],
+    { False, <| "Name" -> "NotebookReader", "Result" -> "The user's notebook is empty." |> },
+    SameTest -> MatchQ,
+    TestID   -> "NotebookTools-OneReader-SavedReaderCalls"
+]
+
 (* A chat that has any of the tools gets its notebook context in the cell syntax (notebookToolsSelectedQ): the
    Notebook Assistant where the front end supports the tools, also with only some of them, and no other chat *)
 VerificationTest[

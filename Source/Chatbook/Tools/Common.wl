@@ -465,7 +465,7 @@ withToolBox // endDefinition;
 selectTools // beginDefinition;
 
 selectTools[ as_Association ] := Enclose[
-    Module[ { llmEvaluatorName, toolNames, selections, selectionTypes, add, remove, selectedNames, short },
+    Module[ { llmEvaluatorName, toolNames, selections, selectionTypes, add, remove, selectedNames, dropped, short },
 
         llmEvaluatorName = ConfirmBy[ getLLMEvaluatorName @ as, StringQ, "LLMEvaluatorName" ];
         toolNames        = ConfirmMatch[ getToolNames @ as, { ___String }, "Names" ];
@@ -507,9 +507,12 @@ selectTools[ as_Association ] := Enclose[
         (* One reader per chat: ReadCells also shows where the user's selection is (cells "selection"), so a chat that
            has it doesn't get NotebookReader. Chats without the notebook tools keep NotebookReader, which is why this
            comes after the "Enabled" checks: before them ReadCells is selected wherever the settings name it. *)
-        If[ KeyExistsQ[ $selectedTools, "ReadCells" ], KeyDropFrom[ $selectedTools, "NotebookReader" ] ];
+        dropped = KeyTake[ $selectedTools, If[ KeyExistsQ[ $selectedTools, "ReadCells" ], { "NotebookReader" }, { } ] ];
+        KeyDropFrom[ $selectedTools, Keys @ dropped ];
         selectSkillTool @ as;
-        short = <| (toolShortName[ # ] -> # &) /@ Values[ $selectedTools ] |>;
+        (* The formatter recognizes Simple tool calls ("/nb_read") by the short names of the session's last chat, also
+           in saved chats that are shown again, so NotebookReader's is kept for the calls of earlier chats: *)
+        short = <| (toolShortName[ # ] -> # &) /@ Values @ Join[ dropped, $selectedTools ] |>;
 
         addHandlerArguments[ "ToolShortNames" -> short ];
 
