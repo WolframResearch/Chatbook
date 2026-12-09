@@ -25,16 +25,18 @@ Needs[ "Wolfram`Chatbook`ACP`Common`" ];
      claimed the connection, before "initialize" is sent). A token is valid while its window's "Connection" is still that
      connection and the window still offers the server, so every way a connection ends (failConnection, onAgentExited,
      acpDisconnect, acpForgetWindow), and turning the setting off, revokes it, and housekeeping forgets revoked ones.
-     Tokens are secrets: they are kept in $mcpTokens and in the parameters of the session requests only, never in the
-     window record, the TaggingRules, the queue, the debug log, a Failure or a message.
+     Tokens are secrets: they are kept in $mcpTokens, in the parameters of the session requests, and in AgentTools'
+     response and Reject functions of the queued calls ($mcpResponders, see queueCall) only, never in the window record,
+     the TaggingRules, the queue, the debug log, a Failure or a message.
    * The server's handler runs inside SocketListen, a preemptive evaluation (R2): the authentication function
      (acpMCPAuthorizedQ) is a lookup, and the evaluation function (acpMCPEnqueue) only queues the call and schedules
      acpMCPKick. Neither makes front end calls or waits.
    * In a notebook front end's kernel, tool calls run on the kernel's main link: acpMCPKick (in the pump) fires the
      Method -> "Queued" button of a hidden notebook (the technique of Developer/FrontEndServer), whose ButtonFunction,
-     acpMCPDrain, runs the queued calls one after the other as a main link evaluation. Meanwhile the front end's Dynamics
-     and the pump keep running, calls wait behind the user's own evaluations, and Alt+. aborts the running call
-     (AgentTools' run[] answers it "aborted"). The front end merges the triggers of a button and drops its pending run
+     acpMCPDrain, runs the queued calls one after the other as a main link evaluation: it evaluates each call's
+     "EvaluationExpression" and gives the value to AgentTools' "ResponseFunction", which writes the answer. Meanwhile the
+     front end's Dynamics and the pump keep running, calls wait behind the user's own evaluations, and Alt+. aborts the
+     running call (answered "aborted"). The front end merges the triggers of a button and drops its pending run
      when the evaluation ahead of it is aborted, so the button drains the whole queue, and housekeeping triggers it again
      when calls wait with no drain running.
    * Without a notebook front end (tests; also under UsingFrontEnd, whose pump tasks see $FrontEnd === Null), and when the
@@ -85,8 +87,11 @@ waits while the user's own evaluation runs in the front end.";
    kept. In the MX build they start out empty.
      $mcpServer          None, or <| "Object" -> the MCPSocketServerObject, "URL", "Port", "StartedAt" |>
      $mcpTokens          token -> <| "Window" -> nbo, "Connection" -> conn, "IssuedAt" -> time |>
-     $mcpQueue           the queued calls, oldest first: <| "ID", "Run" -> run, "Info" -> info without its "Token",
-                         "Caller" -> <| "Window", "Connection" |> of the token (or None), "QueuedAt" -> time |>
+     $mcpQueue           the queued calls, oldest first: <| "ID", "Info" -> info without its "Token" (and stand-ins for its
+                         "ResponseFunction" and "Reject", see queueCall), "Caller" -> <| "Window", "Connection" |> of the
+                         token (or None), "QueuedAt" -> time |>
+     $mcpResponders      ID -> <| "ResponseFunction", "Reject" |> of a queued call, as AgentTools gave them (they hold its
+                         bearer token)
      $mcpJobs            the other main link jobs (acpMainLinkRun), oldest first: <| "ID", "Eval" -> HoldComplete[ eval ],
                          "Label", "QueuedAt" -> time |>
      $mcpEvaluator       None, or the Evaluator of the ACP windows (this kernel), read when a token is issued in a
@@ -96,6 +101,7 @@ waits while the user's own evaluation runs in the front end.";
 If[ ! MatchQ[ $mcpServer, _Association | None ], $mcpServer = None ];
 If[ ! AssociationQ @ $mcpTokens, $mcpTokens = <| |> ];
 If[ ! ListQ @ $mcpQueue, $mcpQueue = { } ];
+If[ ! AssociationQ @ $mcpResponders, $mcpResponders = <| |> ];
 If[ ! ListQ @ $mcpJobs, $mcpJobs = { } ];
 If[ ! IntegerQ @ $mcpJobCount, $mcpJobCount = 0 ];
 If[ ! BooleanQ @ $mcpDraining, $mcpDraining = False ];
@@ -393,7 +399,7 @@ acpMCPStopServer[ ] := Module[ { server },
     server = PreemptProtect @ With[ { s = $mcpServer }, $mcpServer = None; $mcpIdleSince = None; s ];
     If[ AssociationQ @ server,
         Quiet @ DeleteObject @ server[ "Object" ];
-        PreemptProtect[ $mcpQueue = { } ]
+        PreemptProtect[ $mcpQueue = { }; $mcpResponders = <| |> ]
     ];
     Null
 ];
@@ -607,13 +613,13 @@ httpCapableQ // endDefinition;
 (* ::Subsection::Closed:: *)
 (*acpMCPEnqueue*)
 
-(* The server's "EvaluationFunction". AgentTools calls it with a deferred tools/call (or prompts/get) as run and info:
-   in the SocketListen handler, or, for a request pipelined behind an earlier one, in the evaluation that answered the
+(* The server's "EvaluationFunction". AgentTools calls it with the info of a deferred tools/call (or prompts/get): in
+   the SocketListen handler, or, for a request pipelined behind an earlier one, in the evaluation that answered the
    earlier one (e.g. a drain). It only queues the call and schedules acpMCPKick: no front end calls, no waiting. *)
 acpMCPEnqueue // beginDefinition;
 
-acpMCPEnqueue[ run_, info_Association ] := (
-    PreemptProtect @ AppendTo[ $mcpQueue, queueEntry[ run, info ] ];
+acpMCPEnqueue[ info_Association ] := (
+    queueCall @ info;
     acpSchedule @ acpMCPKick[ ];
     Null
 );
@@ -621,20 +627,38 @@ acpMCPEnqueue[ run_, info_Association ] := (
 acpMCPEnqueue // endDefinition;
 
 
-(* The queue never holds the bearer token: the evaluation stack of a drain would show it, and so would the "Stack" of
-   an internal failure that the debug log records. The call keeps the window and connection of its token ("Caller"),
-   which the drain checks with tokenValidQ. *)
-queueEntry // beginDefinition;
+(* Appends the call to the queue and gives its ID. The queue never holds the bearer token: the evaluation stack of a
+   drain would show it, and so would the "Stack" of an internal failure that the debug log records. The call keeps the
+   window and connection of its token ("Caller"), which the drain checks with tokenValidQ. AgentTools' response and
+   Reject functions hold the token as well (to redact it from AgentTools' own failure data), so they are kept in
+   $mcpResponders, and the queued info has stand-ins that call them by the call's ID (callResponder). *)
+queueCall // beginDefinition;
 
-queueEntry[ run_, info_Association ] := <|
-    "ID"       -> ++$mcpJobCount,
-    "Run"      -> run,
-    "Info"     -> KeyDrop[ info, "Token" ],
-    "Caller"   -> tokenCaller @ Lookup[ info, "Token", None ],
-    "QueuedAt" -> AbsoluteTime[ ]
-|>;
+queueCall[ info_Association ] := PreemptProtect @ With[ { id = ++$mcpJobCount },
+    $mcpResponders[ id ] = KeyTake[ info, { "ResponseFunction", "Reject" } ];
+    AppendTo[ $mcpQueue, <|
+        "ID"       -> id,
+        "Info"     -> <|
+            KeyDrop[ info, "Token" ],
+            "ResponseFunction" -> Function[ callResponder[ id, "ResponseFunction", ## ] ],
+            "Reject"           -> Function[ callResponder[ id, "Reject", ## ] ]
+        |>,
+        "Caller"   -> tokenCaller @ Lookup[ info, "Token", None ],
+        "QueuedAt" -> AbsoluteTime[ ]
+    |> ];
+    id
+];
 
-queueEntry // endDefinition;
+queueCall // endDefinition;
+
+
+(* Calls the response or Reject function of the queued call id. Once the call has left the queue (or the server was
+   stopped) it does nothing and gives Null, like AgentTools' own functions for a call that was answered already.
+   Quietly: the message of an internal error of AgentTools' while it answers has failure data whose "Stack" shows these
+   functions with the token, and must not reach the debug log (the response function's Failure says that it failed). *)
+callResponder // beginDefinition;
+callResponder[ id_Integer, key_String, args___ ] := Quiet @ Lookup[ Lookup[ $mcpResponders, id, <| |> ], key, Null & ][ args ];
+callResponder // endDefinition;
 
 
 tokenCaller // beginDefinition;
@@ -856,7 +880,7 @@ cleanPumpNotebook // endDefinition;
 
 (* The ButtonFunction of the pump button: drains the queue as a main link evaluation. Isolated like every ACP entry point
    (nothing escapes, messages go to the debug log, chat globals are blocked), but without AbortProtect: Alt+. aborts the
-   running call (AgentTools' run[] answers it "aborted"), and an abort between two calls ends the drain (housekeeping
+   running call (answered "aborted", see evaluateCall), and an abort between two calls ends the drain (housekeeping
    triggers it again for the calls that are left). *)
 acpMCPDrain // beginDefinition;
 acpMCPDrain[ ] := acpIsolatedAbortable @ drainQueue[ "MainLink" ];
@@ -865,8 +889,9 @@ acpMCPDrain // endDefinition;
 
 (* Runs the queued calls in order until the queue is empty, then the other main link jobs (acpMainLinkRun). One drain
    runs at a time; calls and jobs queued meanwhile are taken by the running one. A call leaves the queue only once it
-   has been dealt with, so a call whose drain was aborted before it started stays queued (and run[] does nothing for a
-   call that was answered already). mode: "MainLink" (the pump button) or "Pump". *)
+   has been dealt with, so a call whose drain was aborted before it started stays queued, and one whose drain was
+   aborted after it started has been answered (runJob), so the next drain skips it. mode: "MainLink" (the pump button)
+   or "Pump". *)
 drainQueue // beginDefinition;
 
 drainQueue[ mode_String ] := Module[ { job, claimed = False },
@@ -903,7 +928,10 @@ runQueuedJob[ job_Association, mode_String ] := (
     If[ FailureQ @ acpIsolatedAbortable @ runJob[ job, mode ],
         acpCatchAll @ Quiet @ job[ "Info" ][ "Reject" ][ $mcpFailedText ]
     ];
-    PreemptProtect[ $mcpQueue = DeleteCases[ $mcpQueue, KeyValuePattern[ "ID" -> job[ "ID" ] ] ] ];
+    PreemptProtect[
+        $mcpQueue = DeleteCases[ $mcpQueue, KeyValuePattern[ "ID" -> job[ "ID" ] ] ];
+        KeyDropFrom[ $mcpResponders, job[ "ID" ] ]
+    ];
     Null
 );
 
@@ -932,9 +960,13 @@ runMainLinkJob // endDefinition;
 
 (* A call is skipped if it is no longer active (answered, cancelled, its client gone, its server stopped), rejected if
    the connection that made it has ended or no longer offers the server (tokenValidQ of its "Caller"), and run
-   otherwise. run[] gives a Failure for an internal error in AgentTools while it claimed or answered the call, which it
-   then answers itself; a call that is still active after that is answered here, so the agent never waits for nothing.
-   The log names the tool, never its arguments. *)
+   otherwise: its evaluation expression is evaluated here (evaluateCall), and AgentTools' response function makes the
+   tool result from the value and writes the answer. The response function gives a Failure for an internal error in
+   AgentTools while it claimed or answered the call, which it then answers itself. A call that is still active
+   afterwards is rejected in WithCleanup's cleanup, which an abort can't skip: also after a Throw, and after an abort
+   that came after the tool ran but before the response function claimed the call, which the next drain would
+   otherwise run again. So the agent never waits for nothing, and a tool never runs twice. The log names the tool,
+   never its arguments. *)
 runJob // beginDefinition;
 
 runJob[ job_Association, mode_String ] := Module[ { info, name, start, response },
@@ -947,9 +979,11 @@ runJob[ job_Association, mode_String ] := Module[ { info, name, start, response 
             info[ "Reject" ][ $mcpEndedText ];
             acpLog[ "MCPToolRejected", <| "Tool" -> name |> ],
         True,
-            start    = AbsoluteTime[ ];
-            response = job[ "Run" ][ ];
-            If[ FailureQ @ response && TrueQ @ Quiet @ info[ "ActiveQ" ][ ], info[ "Reject" ][ $mcpFailedText ] ];
+            start = AbsoluteTime[ ];
+            WithCleanup[
+                response = info[ "ResponseFunction" ][ evaluateCall @ info[ "EvaluationExpression" ] ],
+                If[ TrueQ @ Quiet @ info[ "ActiveQ" ][ ], info[ "Reject" ][ $mcpFailedText ] ]
+            ];
             acpLog[ "MCPToolCall", <|
                 "Tool"    -> name,
                 "Mode"    -> mode,
@@ -964,12 +998,20 @@ runJob[ job_Association, mode_String ] := Module[ { info, name, start, response 
 runJob // endDefinition;
 
 
+(* The value of a call's evaluation expression (HoldCompleteForm[ tool[ arguments ] ] for a tools/call). An abort
+   (Alt+.) gives $Aborted, which the response function answers "The tool call was aborted by the user." *)
+evaluateCall // beginDefinition;
+evaluateCall[ HoldCompleteForm[ eval_ ] ] := CheckAbort[ eval, $Aborted ];
+evaluateCall // endDefinition;
+
+
 responseStatus // beginDefinition;
 responseStatus[ KeyValuePattern[ "result" -> KeyValuePattern[ "isError" -> True ] ] ] := "Error";
 responseStatus[ KeyValuePattern[ "error" -> _ ] ] := "Error";
 responseStatus[ _Association ] := "OK";
 responseStatus[ _Failure ] := "Error"; (* an internal error in AgentTools: the call was answered with an error *)
-responseStatus[ _ ] := "NotRun"; (* run[] does nothing for a call that was answered or cancelled meanwhile *)
+(* the response function does nothing for a call that was answered or cancelled (or whose client left) meanwhile *)
+responseStatus[ _ ] := "NotSent";
 responseStatus // endDefinition;
 
 (* ::**************************************************************************************************************:: *)

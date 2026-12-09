@@ -44,7 +44,7 @@ VerificationTest[
 VerificationTest[
     (* CI runs every test file in one kernel and one context: these helpers are only defined here *)
     ClearAll[
-        fakeInfo, fakeRun, ifMCP, ifMCPAgent, mcpBodyResult, mcpConnect, mcpDebugLog, mcpEvents, mcpHTTP, mcpJob,
+        fakeInfo, ifMCP, ifMCPAgent, mcpAfterLastLog, mcpBodyResult, mcpConnect, mcpDebugLog, mcpEvents, mcpHTTP,
         mcpLastLog, mcpLogSince, mcpNewLog, mcpRecords, mcpRequestsIn, mcpResponses, mcpServersOf, mcpStartTurn,
         mcpTokenOf, mcpTokensOf, mcpWait, mcpWindow, mcpWriteScenario, withMCPState
     ];
@@ -84,12 +84,12 @@ VerificationTest[
        Block encloses the tests' waits, so the pump's tasks see it. *)
     ifMCP // Attributes = { HoldFirst };
     ifMCP[ eval_ ] := If[ TrueQ @ $mcpTestsQ,
-        Block[ { Wolfram`Chatbook`ACP`MCP`Private`notebookFrontEndQ = False & }, eval ],
+        Block[ { Wolfram`Chatbook`ACP`MCP`Private`notebookFrontEndQ = False & }, mcpAfterLastLog[ ]; eval ],
         Missing[ "TestSkipped" ]
     ];
     ifMCPAgent // Attributes = { HoldFirst };
     ifMCPAgent[ eval_ ] := If[ TrueQ @ $mcpAgentTestsQ,
-        Block[ { Wolfram`Chatbook`ACP`MCP`Private`notebookFrontEndQ = False & }, eval ],
+        Block[ { Wolfram`Chatbook`ACP`MCP`Private`notebookFrontEndQ = False & }, mcpAfterLastLog[ ]; eval ],
         Missing[ "TestSkipped" ]
     ];
 
@@ -121,7 +121,9 @@ VerificationTest[
     (* The tests of parameters, tokens and the queue use a made-up server record, their own windows, tokens and queue,
        and the pump drains the queue (no pump notebook). The server's housekeeping state is theirs too, so that the
        pump's housekeeping, which sees the Blocked values while a test waits, neither stops the made-up server nor
-       counts file descriptors meanwhile. *)
+       counts file descriptors meanwhile. A test (also one of ifMCP and ifMCPAgent) starts once the clock has moved
+       past the last debug log entry: the clock ticks every few milliseconds on Windows, so an entry of the test before
+       could otherwise have the time of the test's own start, and show up in its mcpLogSince. *)
     $mcpFakeServer = <| "Object" -> None, "URL" -> "http://127.0.0.1:1234/mcp", "Port" -> 1234, "StartedAt" -> 0 |>;
     withMCPState // Attributes = { HoldFirst };
     withMCPState[ eval_ ] := Block[
@@ -130,6 +132,7 @@ VerificationTest[
             Wolfram`Chatbook`ACP`MCP`Private`$mcpServer         = $mcpFakeServer,
             Wolfram`Chatbook`ACP`MCP`Private`$mcpTokens         = <| |>,
             Wolfram`Chatbook`ACP`MCP`Private`$mcpQueue          = { },
+            Wolfram`Chatbook`ACP`MCP`Private`$mcpResponders     = <| |>,
             Wolfram`Chatbook`ACP`MCP`Private`$mcpJobs           = { },
             Wolfram`Chatbook`ACP`MCP`Private`$mcpDraining       = False,
             Wolfram`Chatbook`ACP`MCP`Private`$mcpLastKick       = 0,
@@ -139,27 +142,39 @@ VerificationTest[
             Wolfram`Chatbook`ACP`MCP`Private`$mcpFdLimitReached = False,
             Wolfram`Chatbook`ACP`MCP`Private`notebookFrontEndQ = False &
         },
+        mcpAfterLastLog[ ];
         eval
     ];
+    mcpAfterLastLog[ ] := With[ { last = Max[ 0, Lookup[ mcpDebugLog[ ], "Time" ] ] },
+        While[ AbsoluteTime[ ] <= last, Pause[ 0.001 ] ]
+    ];
 
-    (* Made-up deferred calls, as AgentTools hands them to the evaluation function *)
+    (* Made-up deferred calls, as AgentTools hands them to the evaluation function: the evaluation records the tool's
+       name in $mcpRuns and gives the name, and the response function records { name, value } in $mcpResults and gives
+       the response. Like AgentTools' own, the response and Reject functions hold the bearer token, a call is no longer
+       active once it was answered (unless the response function failed) or rejected, and then the functions do
+       nothing. *)
     $mcpRuns    = { };
+    $mcpResults = { };
     $mcpRejects = { };
-    fakeRun[ name_String ] := fakeRun[ name, <| "jsonrpc" -> "2.0", "id" -> 1, "result" -> <| "content" -> { }, "isError" -> False |> |> ];
-    fakeRun[ name_String, response_ ] := Function[ AppendTo[ $mcpRuns, name ]; response ];
-    fakeInfo[ name_String, token_ ] := fakeInfo[ name, token, True ];
-    fakeInfo[ name_String, token_, active_ ] := <|
-        "Method"     -> "tools/call",
-        "Name"       -> name,
-        "Arguments"  -> <| |>,
-        "RequestID"  -> 1,
-        "Token"      -> token,
-        "ReceivedAt" -> AbsoluteTime[ ],
-        "Reject"     -> Function[ AppendTo[ $mcpRejects, { name, # } ]; Null ],
-        "ActiveQ"    -> Function[ active ]
-    |>;
-    (* A queued call as acpMCPEnqueue queues it (without the token, with the window and connection of the token) *)
-    mcpJob[ run_, info_Association ] := Wolfram`Chatbook`ACP`MCP`Private`queueEntry[ run, info ];
+    $mcpOKResponse = <| "jsonrpc" -> "2.0", "id" -> 1, "result" -> <| "content" -> { }, "isError" -> False |> |>;
+    fakeInfo[ name_String, token_ ] := fakeInfo[ name, token, $mcpOKResponse, True ];
+    fakeInfo[ name_String, token_, response_ ] := fakeInfo[ name, token, response, True ];
+    fakeInfo[ name_String, token_, response_, active_ ] := Module[ { open = active }, With[ { secrets = { token } }, <|
+        "EvaluationExpression" -> HoldCompleteForm[ AppendTo[ $mcpRuns, name ]; name ],
+        "ResponseFunction"     -> Function[
+            secrets;
+            If[ open, AppendTo[ $mcpResults, { name, # } ]; If[ ! FailureQ @ response, open = False ]; response, Null ]
+        ],
+        "Method"               -> "tools/call",
+        "Name"                 -> name,
+        "Arguments"            -> <| |>,
+        "RequestID"            -> 1,
+        "Token"                -> token,
+        "ReceivedAt"           -> AbsoluteTime[ ],
+        "Reject"               -> Function[ secrets; If[ open, AppendTo[ $mcpRejects, { name, # } ]; open = False ]; Null ],
+        "ActiveQ"              -> Function[ open ]
+    |> ] ];
 
     (* Debug log entries since a time *)
     mcpLogSince[ t0_, where_String ] := Cases[
@@ -266,7 +281,7 @@ VerificationTest[
     Null,
     Null,
     SameTest -> MatchQ,
-    TestID   -> "ACPMCP-Definitions@@Tests/ACPMCP.wlt:44,1-270,2"
+    TestID   -> "ACPMCP-Definitions@@Tests/ACPMCP.wlt:44,1-285,2"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -314,7 +329,7 @@ VerificationTest[
         { True, False }
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPMCP-EnabledQ@@Tests/ACPMCP.wlt:279,1-318,2"
+    TestID   -> "ACPMCP-EnabledQ@@Tests/ACPMCP.wlt:294,1-333,2"
 ]
 
 (* OpenCode asks before the tools that change open notebooks: its permission names are <server>_<tool>, with characters
@@ -339,14 +354,14 @@ VerificationTest[
         |>
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPMCP-ToolPermissions@@Tests/ACPMCP.wlt:322,1-343,2"
+    TestID   -> "ACPMCP-ToolPermissions@@Tests/ACPMCP.wlt:337,1-358,2"
 ]
 
 VerificationTest[
     Keys @ acpMCPToolPermissions[ ] === ("WolframNotebooks_" <> # & /@ $acpNotebookEditTools),
     True,
     SameTest -> MatchQ,
-    TestID   -> "ACPMCP-ToolPermissions-EditTools@@Tests/ACPMCP.wlt:345,1-350,2"
+    TestID   -> "ACPMCP-ToolPermissions-EditTools@@Tests/ACPMCP.wlt:360,1-365,2"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -386,7 +401,7 @@ VerificationTest[
         True
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPMCP-ServersParam-Entry@@Tests/ACPMCP.wlt:358,1-390,2"
+    TestID   -> "ACPMCP-ServersParam-Entry@@Tests/ACPMCP.wlt:373,1-405,2"
 ]
 
 (* No entry: the agent does not support HTTP MCP servers (or did not say), a remote window (its agent can't reach this
@@ -422,7 +437,7 @@ VerificationTest[
     ],
     { { { }, { }, { }, { }, { } }, { }, { }, { }, { 1, { } }, { }, { } },
     SameTest -> MatchQ,
-    TestID   -> "ACPMCP-ServersParam-None@@Tests/ACPMCP.wlt:394,1-426,2"
+    TestID   -> "ACPMCP-ServersParam-None@@Tests/ACPMCP.wlt:409,1-441,2"
 ]
 
 (* A command line that runs another program than the agent's (here env, which could drop OPENCODE_CONFIG_CONTENT and
@@ -447,7 +462,7 @@ VerificationTest[
     ],
     { None, { }, True, { $mcpEntryPattern } },
     SameTest -> MatchQ,
-    TestID   -> "ACPMCP-ServersParam-CommandLine@@Tests/ACPMCP.wlt:431,1-451,2"
+    TestID   -> "ACPMCP-ServersParam-CommandLine@@Tests/ACPMCP.wlt:446,1-466,2"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -476,7 +491,7 @@ VerificationTest[
     ],
     { True, { None, None, None }, True, 1, 20 },
     SameTest -> MatchQ,
-    TestID   -> "ACPMCP-Token-Issue@@Tests/ACPMCP.wlt:458,1-480,2"
+    TestID   -> "ACPMCP-Token-Issue@@Tests/ACPMCP.wlt:473,1-495,2"
 ]
 
 (* Only a valid token's connection is authorized; the handler also calls the function with None (no header) *)
@@ -484,7 +499,7 @@ VerificationTest[
     withMCPState[ acpMCPAuthorizedQ /@ { None, "", "abc", 42, Missing[ ] } ],
     { False, False, False, False, False },
     SameTest -> MatchQ,
-    TestID   -> "ACPMCP-Token-Unknown@@Tests/ACPMCP.wlt:483,1-488,2"
+    TestID   -> "ACPMCP-Token-Unknown@@Tests/ACPMCP.wlt:498,1-503,2"
 ]
 
 (* Every way a connection ends revokes its token: another connection, a failed connection (connectionFailedRecord),
@@ -510,7 +525,7 @@ VerificationTest[
     ],
     { { True, True, True, True, True }, { False, False, False, False, True }, True, None },
     SameTest -> MatchQ,
-    TestID   -> "ACPMCP-Token-Revoked@@Tests/ACPMCP.wlt:493,1-514,2"
+    TestID   -> "ACPMCP-Token-Revoked@@Tests/ACPMCP.wlt:508,1-529,2"
 ]
 
 (* Turning "ACPMCPServer" off revokes the connection's token at once (the window only reconnects after a running turn):
@@ -525,7 +540,7 @@ VerificationTest[
         t2 = Wolfram`Chatbook`ACP`MCP`Private`issueToken[ w2, "off-2" ];
         before = acpMCPAuthorizedQ /@ { t1, t2 };
         PreemptProtect[
-            acpMCPEnqueue[ fakeRun[ "Queued" ], fakeInfo[ "Queued", t1 ] ];
+            acpMCPEnqueue @ fakeInfo[ "Queued", t1 ];
             acpWindowUpdate[ w1, <| #, "Settings" -> <| "ACPMCPServer" -> False |> |> & ];
             acpWindowUpdate[ w2, <| #, "Settings" -> <| "ACPAgentCommandLine" -> { "/usr/bin/env", "opencode", "acp" } |> |> & ]
         ];
@@ -551,7 +566,7 @@ VerificationTest[
         "off-1"
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPMCP-Token-SettingOffRevokes@@Tests/ACPMCP.wlt:519,1-555,2"
+    TestID   -> "ACPMCP-Token-SettingOffRevokes@@Tests/ACPMCP.wlt:534,1-570,2"
 ]
 
 (* The token is a secret: it is in no window record (nor the parameter's result anywhere but the request) *)
@@ -568,24 +583,27 @@ VerificationTest[
     ],
     { True, True, True },
     SameTest -> MatchQ,
-    TestID   -> "ACPMCP-Token-NotInRecord@@Tests/ACPMCP.wlt:558,1-572,2"
+    TestID   -> "ACPMCP-Token-NotInRecord@@Tests/ACPMCP.wlt:573,1-587,2"
 ]
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
 (*Queue*)
 
-(* The handler only queues the call; the pump drains the queue (no notebook front end) and runs the call *)
+(* The handler only queues the call; the pump drains the queue (no notebook front end): it evaluates the call and gives
+   the value to the call's response function. The responders are forgotten once the call has left the queue. *)
 VerificationTest[
     withMCPState @ Module[ { w, token, t0 = AbsoluteTime[ ] },
-        $mcpRuns = { }; $mcpRejects = { };
+        $mcpRuns = { }; $mcpResults = { }; $mcpRejects = { };
         w     = mcpWindow[ <| |>, "Connection" -> "conn-q1" ];
         token = Wolfram`Chatbook`ACP`MCP`Private`issueToken[ w, "conn-q1" ];
         {
-            acpMCPEnqueue[ fakeRun[ "ListNotebooks" ], fakeInfo[ "ListNotebooks", token ] ],
+            acpMCPEnqueue @ fakeInfo[ "ListNotebooks", token ],
             mcpWait[ $mcpRuns =!= { } && Wolfram`Chatbook`ACP`MCP`Private`$mcpQueue === { } && ! Wolfram`Chatbook`ACP`MCP`Private`$mcpDraining ],
             $mcpRuns,
+            $mcpResults,
             $mcpRejects,
+            Wolfram`Chatbook`ACP`MCP`Private`$mcpResponders,
             mcpLogSince[ t0, "MCPToolCall" ]
         }
     ],
@@ -593,31 +611,34 @@ VerificationTest[
         Null,
         True,
         { "ListNotebooks" },
+        { { "ListNotebooks", "ListNotebooks" } },
         { },
+        <| |>,
         { <| "Tool" -> "ListNotebooks", "Mode" -> "Pump", "Status" -> "OK", "Waited" -> _? NumberQ, "Seconds" -> _? NumberQ |> }
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPMCP-Queue-Drain@@Tests/ACPMCP.wlt:579,1-601,2"
+    TestID   -> "ACPMCP-Queue-Drain@@Tests/ACPMCP.wlt:595,1-621,2"
 ]
 
-(* Calls run in the order they were queued, one after the other, and the status says what run[] gave *)
+(* Calls run in the order they were queued, one after the other, and the status says what the response function gave
+   (Null: the call was answered or cancelled while the tool ran) *)
 VerificationTest[
     withMCPState @ Module[ { w, token, t0 = AbsoluteTime[ ] },
         $mcpRuns = { };
         w     = mcpWindow[ <| |>, "Connection" -> "conn-q2" ];
         token = Wolfram`Chatbook`ACP`MCP`Private`issueToken[ w, "conn-q2" ];
         PreemptProtect[
-            acpMCPEnqueue[ fakeRun[ "A" ], fakeInfo[ "A", token ] ];
-            acpMCPEnqueue[ fakeRun[ "B", <| "id" -> 2, "result" -> <| "isError" -> True |> |> ], fakeInfo[ "B", token ] ];
-            acpMCPEnqueue[ fakeRun[ "C", <| "id" -> 3, "error" -> <| "code" -> -32603 |> |> ], fakeInfo[ "C", token ] ];
-            acpMCPEnqueue[ fakeRun[ "D", Null ], fakeInfo[ "D", token ] ]
+            acpMCPEnqueue @ fakeInfo[ "A", token ];
+            acpMCPEnqueue @ fakeInfo[ "B", token, <| "id" -> 2, "result" -> <| "isError" -> True |> |> ];
+            acpMCPEnqueue @ fakeInfo[ "C", token, <| "id" -> 3, "error" -> <| "code" -> -32603 |> |> ];
+            acpMCPEnqueue @ fakeInfo[ "D", token, Null ]
         ];
         mcpWait[ Length @ $mcpRuns === 4 && Wolfram`Chatbook`ACP`MCP`Private`$mcpQueue === { } ];
         { $mcpRuns, Lookup[ mcpLogSince[ t0, "MCPToolCall" ], { "Tool", "Status" } ] }
     ],
-    { { "A", "B", "C", "D" }, { { "A", "OK" }, { "B", "Error" }, { "C", "Error" }, { "D", "NotRun" } } },
+    { { "A", "B", "C", "D" }, { { "A", "OK" }, { "B", "Error" }, { "C", "Error" }, { "D", "NotSent" } } },
     SameTest -> MatchQ,
-    TestID   -> "ACPMCP-Queue-Order@@Tests/ACPMCP.wlt:604,1-621,2"
+    TestID   -> "ACPMCP-Queue-Order@@Tests/ACPMCP.wlt:625,1-642,2"
 ]
 
 (* Other main link jobs (acpMainLinkRun: the preparation of a message's attachments) are run by the same drain, after the
@@ -629,7 +650,7 @@ VerificationTest[
         token = Wolfram`Chatbook`ACP`MCP`Private`issueToken[ w, "conn-q9" ];
         PreemptProtect[
             acpMainLinkRun[ w, AppendTo[ jobs, { "J1", $mcpRuns, Length @ Wolfram`Chatbook`ACP`MCP`Private`$mcpJobs } ], "TestJob" ];
-            acpMCPEnqueue[ fakeRun[ "A" ], fakeInfo[ "A", token ] ];
+            acpMCPEnqueue @ fakeInfo[ "A", token ];
             acpMainLinkRun[ w, AppendTo[ jobs, { "J2", $mcpRuns, Length @ Wolfram`Chatbook`ACP`MCP`Private`$mcpJobs } ] ];
             waiting = Wolfram`Chatbook`ACP`MCP`Private`waitingQ[ ]
         ];
@@ -643,7 +664,7 @@ VerificationTest[
     ],
     { True, True, { { "J1", { "A" }, 1 }, { "J2", { "A" }, 0 } }, { { "TestJob", "Pump" }, { "Job", "Pump" } }, False },
     SameTest -> MatchQ,
-    TestID   -> "ACPMCP-Queue-MainLinkJobs@@Tests/ACPMCP.wlt:625,1-647,2"
+    TestID   -> "ACPMCP-Queue-MainLinkJobs@@Tests/ACPMCP.wlt:646,1-668,2"
 ]
 
 (* A call whose connection has ended is rejected without running it; one that is no longer active (answered,
@@ -655,9 +676,9 @@ VerificationTest[
         token = Wolfram`Chatbook`ACP`MCP`Private`issueToken[ w, "conn-q3" ];
         acpWindowSet[ w, "Connection", None ];
         PreemptProtect[
-            acpMCPEnqueue[ fakeRun[ "Ended" ], fakeInfo[ "Ended", token ] ];
-            acpMCPEnqueue[ fakeRun[ "Unknown" ], fakeInfo[ "Unknown", "not-a-token" ] ];
-            acpMCPEnqueue[ fakeRun[ "Inactive" ], fakeInfo[ "Inactive", token, False ] ]
+            acpMCPEnqueue @ fakeInfo[ "Ended", token ];
+            acpMCPEnqueue @ fakeInfo[ "Unknown", "not-a-token" ];
+            acpMCPEnqueue @ fakeInfo[ "Inactive", token, $mcpOKResponse, False ]
         ];
         mcpWait[ Wolfram`Chatbook`ACP`MCP`Private`$mcpQueue === { } && ! Wolfram`Chatbook`ACP`MCP`Private`$mcpDraining ];
         { $mcpRuns, $mcpRejects, mcpLogSince[ t0, "MCPToolRejected" ], mcpLogSince[ t0, "MCPToolSkipped" ] }
@@ -672,7 +693,7 @@ VerificationTest[
         { <| "Tool" -> "Inactive" |> }
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPMCP-Queue-RejectAndSkip@@Tests/ACPMCP.wlt:651,1-676,2"
+    TestID   -> "ACPMCP-Queue-RejectAndSkip@@Tests/ACPMCP.wlt:672,1-697,2"
 ]
 
 (* An internal error never leaves the agent waiting: the call is answered with an error, and the drain goes on *)
@@ -682,8 +703,8 @@ VerificationTest[
         w     = mcpWindow[ <| |>, "Connection" -> "conn-q4" ];
         token = Wolfram`Chatbook`ACP`MCP`Private`issueToken[ w, "conn-q4" ];
         PreemptProtect[
-            acpMCPEnqueue[ Function[ Throw @ $mcpTestThrow ], fakeInfo[ "Throws", token ] ];
-            acpMCPEnqueue[ fakeRun[ "After" ], fakeInfo[ "After", token ] ]
+            acpMCPEnqueue @ <| fakeInfo[ "Throws", token ], "EvaluationExpression" -> HoldCompleteForm[ Throw @ $mcpTestThrow ] |>;
+            acpMCPEnqueue @ fakeInfo[ "After", token ]
         ];
         mcpWait[ Wolfram`Chatbook`ACP`MCP`Private`$mcpQueue === { } && ! Wolfram`Chatbook`ACP`MCP`Private`$mcpDraining ];
         {
@@ -694,22 +715,22 @@ VerificationTest[
     ],
     { { "After" }, { { "Throws", "The tool call failed because of an internal error in Chatbook." } }, 1 },
     SameTest -> MatchQ,
-    TestID   -> "ACPMCP-Queue-InternalError@@Tests/ACPMCP.wlt:679,1-698,2"
+    TestID   -> "ACPMCP-Queue-InternalError@@Tests/ACPMCP.wlt:700,1-719,2"
 ]
 
-(* run[] gives a Failure for an internal error in AgentTools while it claimed or answered the call: a call that is still
-   active afterwards is answered with an error, one that AgentTools answered is not *)
+(* The response function gives a Failure for an internal error in AgentTools while it claimed or answered the call: a
+   call that is still active afterwards is answered with an error, one that AgentTools answered is not *)
 VerificationTest[
     withMCPState @ Module[ { w, token, t0 = AbsoluteTime[ ] },
         $mcpRuns = { }; $mcpRejects = { };
         w     = mcpWindow[ <| |>, "Connection" -> "conn-q6" ];
         token = Wolfram`Chatbook`ACP`MCP`Private`issueToken[ w, "conn-q6" ];
         PreemptProtect[
-            acpMCPEnqueue[ fakeRun[ "Active", Failure[ "Internal", <| |> ] ], fakeInfo[ "Active", token ] ];
-            acpMCPEnqueue[
-                fakeRun[ "Answered", Failure[ "Internal", <| |> ] ],
-                <| fakeInfo[ "Answered", token ], "ActiveQ" -> Function[ ! MemberQ[ $mcpRuns, "Answered" ] ] |>
-            ]
+            acpMCPEnqueue @ fakeInfo[ "Active", token, Failure[ "Internal", <| |> ] ];
+            acpMCPEnqueue @ <|
+                fakeInfo[ "Answered", token, Failure[ "Internal", <| |> ] ],
+                "ActiveQ" -> Function[ ! MemberQ[ $mcpRuns, "Answered" ] ]
+            |>
         ];
         mcpWait[ Wolfram`Chatbook`ACP`MCP`Private`$mcpQueue === { } && ! Wolfram`Chatbook`ACP`MCP`Private`$mcpDraining ];
         { $mcpRuns, $mcpRejects, Lookup[ mcpLogSince[ t0, "MCPToolCall" ], { "Tool", "Status" } ] }
@@ -720,25 +741,86 @@ VerificationTest[
         { { "Active", "Error" }, { "Answered", "Error" } }
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPMCP-Queue-RunFailure@@Tests/ACPMCP.wlt:702,1-724,2"
+    TestID   -> "ACPMCP-Queue-RunFailure@@Tests/ACPMCP.wlt:723,1-745,2"
 ]
 
-(* The queue never holds the bearer token: a tool's internal failure during a drain is logged (as "NotebookToolFailed",
-   and its message as "Message") with the evaluation stack ("Stack" :> $stack, in the failure's data), which must not
-   show it (the stack has the drain's frames, such as runJob), nor may anything else in the log *)
+(* An abort (Alt+.) of a running call gives $Aborted to its response function (AgentTools answers it "The tool call was
+   aborted by the user."), and the drain goes on with the next call *)
 VerificationTest[
-    withMCPState @ Module[ { w, token, t0 = AbsoluteTime[ ], log, stacks },
-        w     = mcpWindow[ <| |>, "Connection" -> "conn-q7" ];
-        token = Wolfram`Chatbook`ACP`MCP`Private`issueToken[ w, "conn-q7" ];
-        acpMCPEnqueue[
-            Function[
-                Wolfram`Chatbook`ACP`NotebookTools`Private`toolResult[
+    withMCPState @ Module[ { w, token },
+        $mcpRuns = { }; $mcpResults = { }; $mcpRejects = { };
+        w     = mcpWindow[ <| |>, "Connection" -> "conn-q8" ];
+        token = Wolfram`Chatbook`ACP`MCP`Private`issueToken[ w, "conn-q8" ];
+        PreemptProtect[
+            acpMCPEnqueue @ <| fakeInfo[ "Aborted", token ], "EvaluationExpression" -> HoldCompleteForm[ Abort[ ] ] |>;
+            acpMCPEnqueue @ fakeInfo[ "After", token ]
+        ];
+        mcpWait[ Wolfram`Chatbook`ACP`MCP`Private`$mcpQueue === { } && ! Wolfram`Chatbook`ACP`MCP`Private`$mcpDraining ];
+        { $mcpRuns, $mcpResults, $mcpRejects }
+    ],
+    { { "After" }, { { "Aborted", $Aborted }, { "After", "After" } }, { } },
+    SameTest -> MatchQ,
+    TestID   -> "ACPMCP-Queue-Abort@@Tests/ACPMCP.wlt:749,1-764,2"
+]
+
+(* An abort that comes after the tool ran but before the response function claimed the call (here: the response
+   function aborts) ends the drain with the call still queued; the call is rejected, so the next drain skips it rather
+   than running the tool again. The drains run here, in a main link evaluation without AbortProtect, like the pump
+   button's (the pump's own drain runs in AbortProtect). *)
+VerificationTest[
+    withMCPState @ Module[ { w, token, first },
+        $mcpRuns = { }; $mcpRejects = { };
+        w     = mcpWindow[ <| |>, "Connection" -> "conn-q9" ];
+        token = Wolfram`Chatbook`ACP`MCP`Private`issueToken[ w, "conn-q9" ];
+        PreemptProtect[
+            Wolfram`Chatbook`ACP`MCP`Private`queueCall @ <| fakeInfo[ "InsertCells", token ], "ResponseFunction" -> Function[ Abort[ ] ] |>;
+            first = CheckAbort[ Wolfram`Chatbook`ACP`MCP`Private`drainQueue[ "MainLinkTest" ], "Aborted" ];
+            {
+                first,
+                Length @ Wolfram`Chatbook`ACP`MCP`Private`$mcpQueue,
+                Wolfram`Chatbook`ACP`MCP`Private`drainQueue[ "MainLinkTest" ],
+                $mcpRuns,
+                $mcpRejects,
+                Wolfram`Chatbook`ACP`MCP`Private`$mcpQueue,
+                Wolfram`Chatbook`ACP`MCP`Private`$mcpResponders
+            }
+        ]
+    ],
+    {
+        "Aborted",
+        1,
+        Null,
+        { "InsertCells" },
+        { { "InsertCells", "The tool call failed because of an internal error in Chatbook." } },
+        { },
+        <| |>
+    },
+    SameTest -> MatchQ,
+    TestID   -> "ACPMCP-Queue-AbortBeforeAnswer@@Tests/ACPMCP.wlt:770,1-800,2"
+]
+
+(* The queue never holds the bearer token, although the call's response and Reject functions do (as AgentTools' own): a
+   tool's internal failure during a drain is logged (as "NotebookToolFailed", and its message as "Message") with the
+   evaluation stack ("Stack" :> $stack, in the failure's data), which must not show it (the stack has the drain's
+   frames, such as runJob), nor may anything else in the log, such as a message from inside the response function
+   (the message of an internal error of AgentTools' while it answers keeps a stack that shows the function) *)
+VerificationTest[
+    withMCPState @ Module[ { w, token, t0 = AbsoluteTime[ ], queued, log, stacks },
+        w      = mcpWindow[ <| |>, "Connection" -> "conn-q7" ];
+        token  = Wolfram`Chatbook`ACP`MCP`Private`issueToken[ w, "conn-q7" ];
+        queued = PreemptProtect[
+            acpMCPEnqueue @ <|
+                fakeInfo[ "ReadNotebook", token, <| "jsonrpc" -> "2.0", "id" -> 1, "result" -> <| "content" -> { }, "isError" -> True |> |> ],
+                "EvaluationExpression" -> HoldCompleteForm @ Wolfram`Chatbook`ACP`NotebookTools`Private`toolResult[
                     "ReadNotebook",
                     Wolfram`Chatbook`Common`throwInternalFailure @ mcpFailingCall[ 1 ]
-                ];
-                <| "jsonrpc" -> "2.0", "id" -> 1, "result" -> <| "content" -> { }, "isError" -> True |> |>
-            ],
-            fakeInfo[ "ReadNotebook", token ]
+                ]
+            |>;
+            acpMCPEnqueue @ <|
+                fakeInfo[ "Responds", token ],
+                "ResponseFunction" -> With[ { t = token }, Function[ Message[ General::mcpTestToken, t ]; Failure[ "Internal", <| |> ] ] ]
+            |>;
+            { FreeQ[ Wolfram`Chatbook`ACP`MCP`Private`$mcpQueue, token ], ! FreeQ[ Wolfram`Chatbook`ACP`MCP`Private`$mcpResponders, token ] }
         ];
         mcpWait[ Wolfram`Chatbook`ACP`MCP`Private`$mcpQueue === { } && ! Wolfram`Chatbook`ACP`MCP`Private`$mcpDraining ];
         log    = Select[ mcpDebugLog[ ], #[ "Time" ] >= t0 & ];
@@ -752,12 +834,12 @@ VerificationTest[
             MatchQ[ stacks, { { __ }.. } ] && AnyTrue[ stacks, StringContainsQ[ ToString[ #, InputForm ], "runJob" ] & ],
             StringFreeQ[ ToString[ log, InputForm ], token ],
             StringFreeQ[ ToString[ stacks, InputForm ], token ],
-            FreeQ[ Wolfram`Chatbook`ACP`MCP`Private`$mcpQueue, token ]
+            queued
         }
     ],
-    { { "ReadNotebook" }, True, True, True, True },
+    { { "ReadNotebook" }, True, True, True, { True, True } },
     SameTest -> MatchQ,
-    TestID   -> "ACPMCP-Queue-TokenNotInStack@@Tests/ACPMCP.wlt:729,1-761,2"
+    TestID   -> "ACPMCP-Queue-TokenNotInStack@@Tests/ACPMCP.wlt:807,1-843,2"
 ]
 
 (* The pump keeps running while calls wait (only they decide it here: no dirty symbols, background runs, windows or
@@ -769,7 +851,7 @@ VerificationTest[
             Wolfram`Chatbook`ACP`Common`acpBackgroundRunsQ = False &,
             Wolfram`Chatbook`ACP`MCP`Private`$mcpServer    = None
         },
-        Wolfram`Chatbook`ACP`MCP`Private`$mcpQueue    = { mcpJob[ fakeRun[ "Waiting" ], fakeInfo[ "Waiting", "x" ] ] };
+        Wolfram`Chatbook`ACP`MCP`Private`queueCall @ fakeInfo[ "Waiting", "x" ];
         Wolfram`Chatbook`ACP`MCP`Private`$mcpDraining = True;
         $mcpRuns = { };
         {
@@ -787,7 +869,7 @@ VerificationTest[
     ],
     { True, True, Null, Null, 1, { }, False, True },
     SameTest -> MatchQ,
-    TestID   -> "ACPMCP-Queue-PumpAlive@@Tests/ACPMCP.wlt:765,1-791,2"
+    TestID   -> "ACPMCP-Queue-PumpAlive@@Tests/ACPMCP.wlt:847,1-873,2"
 ]
 
 (* An abort (Alt+.) at any point of a drain never leaves it claimed, which would stop every later drain: the claim is
@@ -810,20 +892,19 @@ VerificationTest[
     ],
     { 0, { } },
     SameTest -> MatchQ,
-    TestID   -> "ACPMCP-Queue-DrainAbortReleases@@Tests/ACPMCP.wlt:796,1-814,2"
+    TestID   -> "ACPMCP-Queue-DrainAbortReleases@@Tests/ACPMCP.wlt:878,1-896,2"
 ]
 
 (* The watchdog: calls that wait with no drain running are drained again once the last trigger is older than
    $mcpRetriggerDelay (the front end merges triggers and drops a pending run when the evaluation ahead of it is
    aborted) *)
 VerificationTest[
-    withMCPState @ Module[ { w, token, job },
+    withMCPState @ Module[ { w, token },
         $mcpRuns = { };
         w     = mcpWindow[ <| |>, "Connection" -> "conn-q5" ];
         token = Wolfram`Chatbook`ACP`MCP`Private`issueToken[ w, "conn-q5" ];
-        job   = mcpJob[ fakeRun[ "Stranded" ], fakeInfo[ "Stranded", token ] ];
         Wolfram`Chatbook`ACP`MCP`Private`$mcpLastKick = AbsoluteTime[ ];
-        Wolfram`Chatbook`ACP`MCP`Private`$mcpQueue    = { job };
+        Wolfram`Chatbook`ACP`MCP`Private`queueCall @ fakeInfo[ "Stranded", token ]; (* queued without a kick *)
         Wolfram`Chatbook`ACP`MCP`Private`mcpHousekeeping[ ];
         {
             $mcpRuns,
@@ -835,7 +916,7 @@ VerificationTest[
     ],
     { { }, { "Stranded" } },
     SameTest -> MatchQ,
-    TestID   -> "ACPMCP-Queue-Watchdog@@Tests/ACPMCP.wlt:819,1-839,2"
+    TestID   -> "ACPMCP-Queue-Watchdog@@Tests/ACPMCP.wlt:901,1-920,2"
 ]
 
 (* Only a notebook front end's kernel fires the pump button: a plain kernel has no front end, and UsingFrontEnd's
@@ -851,7 +932,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { False, Missing[ "NoFrontEnd" ] } | { False, { True, True, False } },
     SameTest -> MatchQ,
-    TestID   -> "ACPMCP-NotebookFrontEndQ@@Tests/ACPMCP.wlt:843,1-855,2"
+    TestID   -> "ACPMCP-NotebookFrontEndQ@@Tests/ACPMCP.wlt:924,1-936,2"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -883,7 +964,7 @@ VerificationTest[
         TaggingRules -> <| "ACPMCPPump" -> <| "KernelSessionID" -> $SessionID |>, "ChatNotebookSettings" -> <| "ExcludeFromChat" -> True |> |>
     ],
     SameTest -> MatchQ,
-    TestID   -> "ACPMCP-PumpNotebook-Expression@@Tests/ACPMCP.wlt:863,1-887,2"
+    TestID   -> "ACPMCP-PumpNotebook-Expression@@Tests/ACPMCP.wlt:944,1-968,2"
 ]
 
 (* In a front end (the button is never fired here): the notebook is made with its button's BoxObject; it is invisible,
@@ -931,7 +1012,7 @@ VerificationTest[
         False
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPMCP-PumpNotebook-FrontEnd@@Tests/ACPMCP.wlt:892,1-935,2"
+    TestID   -> "ACPMCP-PumpNotebook-FrontEnd@@Tests/ACPMCP.wlt:973,1-1016,2"
 ]
 
 (* The pump button's kernel is never guessed: in a notebook front end's kernel, the first window that gets a token
@@ -957,12 +1038,12 @@ VerificationTest[
                 (* the window's Evaluator could not be read: still unknown *)
                 evaluator = $Failed;
                 t1 = Wolfram`Chatbook`ACP`MCP`Private`issueToken[ w1, "ev-1" ];
-                acpMCPEnqueue[ fakeRun[ "A" ], fakeInfo[ "A", t1 ] ];
+                acpMCPEnqueue @ fakeInfo[ "A", t1 ];
                 mcpWait[ $mcpRuns === { "A" } && ! Wolfram`Chatbook`ACP`MCP`Private`$mcpDraining ];
                 first = { Wolfram`Chatbook`ACP`MCP`Private`$mcpEvaluator, pumps };
                 evaluator = "Local 2";
                 t2 = Wolfram`Chatbook`ACP`MCP`Private`issueToken[ w2, "ev-2" ];
-                acpMCPEnqueue[ fakeRun[ "B" ], fakeInfo[ "B", t2 ] ];
+                acpMCPEnqueue @ fakeInfo[ "B", t2 ];
                 mcpWait[ $mcpRuns === { "A", "B" } && ! Wolfram`Chatbook`ACP`MCP`Private`$mcpDraining ]
             ]
         ];
@@ -986,7 +1067,7 @@ VerificationTest[
         { "Pump", "Pump" }
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPMCP-PumpNotebook-Evaluator@@Tests/ACPMCP.wlt:941,1-990,2"
+    TestID   -> "ACPMCP-PumpNotebook-Evaluator@@Tests/ACPMCP.wlt:1022,1-1071,2"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -1028,7 +1109,7 @@ VerificationTest[
         { <| "Reason" -> "Idle" |> }
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPMCP-Server-IdleStop@@Tests/ACPMCP.wlt:999,1-1032,2"
+    TestID   -> "ACPMCP-Server-IdleStop@@Tests/ACPMCP.wlt:1080,1-1113,2"
 ]
 
 (* The file descriptor guard: the limit is the soft limit of open files, at most select()'s FD_SETSIZE (1024). Above 75%
@@ -1077,7 +1158,7 @@ VerificationTest[
         { <| "FileDescriptors" -> 800, "Limit" -> 1024 |>, <| "FileDescriptors" -> 800, "Limit" -> 1024 |> }
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPMCP-Server-FdGuard@@Tests/ACPMCP.wlt:1037,1-1081,2"
+    TestID   -> "ACPMCP-Server-FdGuard@@Tests/ACPMCP.wlt:1118,1-1162,2"
 ]
 
 (* The kernel's file descriptors are counted where /proc/self/fd exists (Linux), and nowhere else *)
@@ -1091,7 +1172,7 @@ VerificationTest[
         { None, 1024 }
     ],
     SameTest -> MatchQ,
-    TestID   -> "ACPMCP-Server-FdCount@@Tests/ACPMCP.wlt:1084,1-1095,2"
+    TestID   -> "ACPMCP-Server-FdCount@@Tests/ACPMCP.wlt:1165,1-1176,2"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -1108,7 +1189,7 @@ VerificationTest[
     },
     Missing[ "TestSkipped" ] | { True, True, True, True },
     SameTest -> MatchQ,
-    TestID   -> "ACPMCP-AgentTools@@Tests/ACPMCP.wlt:1102,1-1112,2"
+    TestID   -> "ACPMCP-AgentTools@@Tests/ACPMCP.wlt:1183,1-1193,2"
 ]
 
 (* A loaded AgentTools that is too old (e.g. the installed one, which a front end's kernel loads at startup) is replaced
@@ -1165,7 +1246,7 @@ VerificationTest[
         { <| "Version" -> None |> }
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPMCP-AgentTools-Reload@@Tests/ACPMCP.wlt:1117,1-1169,2"
+    TestID   -> "ACPMCP-AgentTools-Reload@@Tests/ACPMCP.wlt:1198,1-1250,2"
 ]
 
 (* One server per kernel: started once, then reused; its start logs only the port *)
@@ -1190,7 +1271,7 @@ VerificationTest[
         { <| "Port" -> _Integer |> }
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPMCP-Server-Start@@Tests/ACPMCP.wlt:1172,1-1194,2"
+    TestID   -> "ACPMCP-Server-Start@@Tests/ACPMCP.wlt:1253,1-1275,2"
 ]
 
 (* A server that stopped running (e.g. deleted by hand) is replaced at the next connect *)
@@ -1202,7 +1283,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { False, True, True },
     SameTest -> MatchQ,
-    TestID   -> "ACPMCP-Server-Restart@@Tests/ACPMCP.wlt:1197,1-1206,2"
+    TestID   -> "ACPMCP-Server-Restart@@Tests/ACPMCP.wlt:1278,1-1287,2"
 ]
 
 (* Over HTTP: initialize (instructions, Chatbook's version), the six tools, a tool call through the queue, and 401s for
@@ -1254,7 +1335,7 @@ VerificationTest[
         { 401, 401, 401, 401 }
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPMCP-Server-HTTP@@Tests/ACPMCP.wlt:1210,1-1258,2"
+    TestID   -> "ACPMCP-Server-HTTP@@Tests/ACPMCP.wlt:1291,1-1339,2"
 ]
 
 (* An idle server is stopped (its listener closes) and the next connect starts a new one *)
@@ -1268,7 +1349,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { False, None, True, True },
     SameTest -> MatchQ,
-    TestID   -> "ACPMCP-Server-IdleStopRestart@@Tests/ACPMCP.wlt:1261,1-1272,2"
+    TestID   -> "ACPMCP-Server-IdleStopRestart@@Tests/ACPMCP.wlt:1342,1-1353,2"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -1312,7 +1393,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { "Ready", 1, { $mcpEntryPattern }, True, True, True, True },
     SameTest -> MatchQ,
-    TestID   -> "ACPMCP-Agent-SessionNew@@Tests/ACPMCP.wlt:1281,1-1316,2"
+    TestID   -> "ACPMCP-Agent-SessionNew@@Tests/ACPMCP.wlt:1362,1-1397,2"
 ]
 
 (* The agent calls the server like OpenCode: initialize (then notifications/initialized), tools/list, a tool call
@@ -1355,7 +1436,7 @@ VerificationTest[
         { }
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPMCP-Agent-Tools@@Tests/ACPMCP.wlt:1320,1-1359,2"
+    TestID   -> "ACPMCP-Agent-Tools@@Tests/ACPMCP.wlt:1401,1-1440,2"
 ]
 
 (* A reconnect resumes the session with the new connection's token; the old one is revoked *)
@@ -1377,7 +1458,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { { $mcpEntryPattern }, True, { False, True }, True, 401 },
     SameTest -> MatchQ,
-    TestID   -> "ACPMCP-Agent-Resume@@Tests/ACPMCP.wlt:1362,1-1381,2"
+    TestID   -> "ACPMCP-Agent-Resume@@Tests/ACPMCP.wlt:1443,1-1462,2"
 ]
 
 (* The agent exits: its connection's token is revoked *)
@@ -1392,7 +1473,7 @@ VerificationTest[
     ),
     Missing[ "TestSkipped" ] | { True, False },
     SameTest -> MatchQ,
-    TestID   -> "ACPMCP-Agent-ExitRevokes@@Tests/ACPMCP.wlt:1384,1-1396,2"
+    TestID   -> "ACPMCP-Agent-ExitRevokes@@Tests/ACPMCP.wlt:1465,1-1477,2"
 ]
 
 (* No server: the setting is off (no token either), or the agent does not support HTTP MCP servers *)
@@ -1425,7 +1506,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { "Ready", { { } }, { }, "Ready", { { } } },
     SameTest -> MatchQ,
-    TestID   -> "ACPMCP-Agent-NoServer@@Tests/ACPMCP.wlt:1399,1-1429,2"
+    TestID   -> "ACPMCP-Agent-NoServer@@Tests/ACPMCP.wlt:1480,1-1510,2"
 ]
 
 (* A command line that runs another program than the agent's (here env, starting the mock agent) gets no server and no
@@ -1461,7 +1542,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | Missing[ "NoEnv" ] | { "Ready", { { } }, { }, "Ready", { { $mcpEntryPattern } }, 1 },
     SameTest -> MatchQ,
-    TestID   -> "ACPMCP-Agent-CommandLine@@Tests/ACPMCP.wlt:1434,1-1465,2"
+    TestID   -> "ACPMCP-Agent-CommandLine@@Tests/ACPMCP.wlt:1515,1-1546,2"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -1491,7 +1572,7 @@ VerificationTest[
     },
     { None, <| |>, { }, True },
     SameTest -> MatchQ,
-    TestID   -> "ACPMCP-Cleanup@@Tests/ACPMCP.wlt:1470,1-1495,2"
+    TestID   -> "ACPMCP-Cleanup@@Tests/ACPMCP.wlt:1551,1-1576,2"
 ]
 
 (* Isolated code swallows messages and failures into the debug log: nothing unexpected may have been logged (the
@@ -1509,7 +1590,7 @@ VerificationTest[
     ],
     { },
     SameTest -> MatchQ,
-    TestID   -> "ACPMCP-DebugLog@@Tests/ACPMCP.wlt:1500,1-1513,2"
+    TestID   -> "ACPMCP-DebugLog@@Tests/ACPMCP.wlt:1581,1-1594,2"
 ]
 
 (* :!CodeAnalysis::EndBlock:: *)
