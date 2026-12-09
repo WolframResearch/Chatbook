@@ -23,13 +23,21 @@ Pre-cached tokenizer functions exist for:
 | Tokenizer | Notes |
 | --------- | ----- |
 | `"chat-bison"` | UTF-8 byte encoding via `ToCharacterCode` |
-| `"gpt-4-vision"` / `"gpt-4o"` | Special image token counting for `Graphics` content |
-| `"claude-3"` | Claude-specific image token counting |
-| `"generic"` | GPT-2 fallback |
+| `"gpt-4-vision"` / `"gpt-4o"` | Estimated count for text, special image token counting for `Graphics` content |
+| `"claude-3"` | Estimated count for text, Claude-specific image token counting |
+| `"generic"` | Estimated count for text; the fallback for models without a tokenizer of their own |
 
-Additional tokenizers are loaded on demand from `.wxf` files in the `Assets/Tokenizers/` directory, or discovered via `` Wolfram`LLMFunctions`Utilities`Tokenization`FindTokenizer` ``; if no model-specific tokenizer is found, the generic GPT-2 tokenizer is used as a fallback.
+These four are what most current models resolve to (GPT, Gemini and most other models resolve to `"gpt-4o"` or `"generic"`, Claude 3 models to `"claude-3"`), and they don't tokenize text: they estimate its token count from character statistics (`estimateTokenCount` in `ChatMessages.wl`). An exact count needs a `NetEncoder` whose first use takes about a second in each session, and the tokenizers in `Assets/Tokenizers/` are not the ones of current models anyway. Newer Claude models (e.g. `"claude-sonnet-4-5"`) have `"claude"` but not `"claude-3"` in their names, so they resolve to the exact `"claude"` tokenizer.
+
+The estimate is fitted to rarely fall below the larger of the gpt-4o and claude tokenizer counts. Compared to the gpt-4o count, it is about 1.1-1.3 times as high for English text and code, 1.4-1.8 times for German, French, Spanish, Chinese, Japanese and Korean, and 4.5-6 times for Greek, Cyrillic and Arabic text (for which the claude tokenizer gives three to five times as many tokens as gpt-4o). Short strings are overcounted more. A single English text or piece of code of a few thousand characters is rarely below the gpt-4o count (by at most about 12% in the texts it was checked on). Long runs of lowercase letters that aren't words, such as DNA sequences, are an exception: they can be counted two to three times too low. Since counts are only used to keep requests within `"MaxContextTokens"`, overcounting only means that long conversations are trimmed earlier.
+
+Exact counts are still available by naming a tokenizer that is not in the table, e.g. `"Tokenizer" -> "gpt-4o-text"` (text only), or by giving a tokenizer function. (A `"TokenizerName"` setting doesn't do this: it is always resolved from `"Model"` or `"Tokenizer"`.) The internal flag `$estimateTokenCounts` (default `True`) switches the four tokenizers above back to exact counting.
+
+Other tokenizers are loaded on demand from `.wxf` files in the `Assets/Tokenizers/` directory, or discovered via `` Wolfram`LLMFunctions`Utilities`Tokenization`FindTokenizer` ``; if no model-specific tokenizer is found, the `"generic"` tokenizer is used as a fallback.
 
 The resolved tokenizer is applied via `applyTokenizer` in `tokenCount` (`ChatMessages.wl`), which tokenizes message content and returns the token list length.
+
+Counts for text content are memoized for the session in `$tokenCountCache`, keyed by `{tokenizerName, $estimateTokenCounts, Hash[content]}`. A count is only memoized when `"TokenizerName"` names a registered tokenizer in `$cachedTokenizers` that is the same as the tokenizer being applied, so custom tokenizer functions and image content are always counted directly. When the cache reaches `$maxTokenCountCacheSize` (5000) entries, the oldest half is discarded.
 
 ### Serialization
 
@@ -72,6 +80,8 @@ The default value `$DefaultChatHandlerFunctions` (`Settings.wl`) defines 9 event
 | `"AppendCitationsEnd"` | `Citations.wl`, after citation generation | `"CitationString"` |
 
 The `"ChatAbort"`, `"ChatPost"`, and `"ChatPre"` entries use `RuleDelayed` (`:>`) pointing to global variables `$ChatAbort`, `$ChatPost`, and `$ChatPre` (all initially `None`), allowing runtime reassignment without modifying the association.
+
+For a chat evaluated from a chat input (in a chat notebook, the sidebar, or the Notebook Assistant window), a chat that's stopped with a stop button ends like one that completed: `"ChatPost"` is called (`"ChatAbort"` is only called after an abort), with `"ChatObject" -> None` if no response text was received, for example when the chat was stopped before its request was submitted. A chat stopped before `"ChatPre"` doesn't call it, and a chat stopped after `"ChatPre"` doesn't submit its request.
 
 ### Resolution
 
@@ -176,7 +186,7 @@ The default `$DefaultChatProcessingFunctions` (`Settings.wl`) is defined using `
 | `"ChatSubmit"` | `Automatic` | Submits prepared messages to the LLM service. When `Automatic`, resolves to `` LLMServices`ChatSubmit `` or `URLSubmit` depending on the code path. |
 | `"FormatChatOutput"` | `FormatChatOutput` | Formats LLM response text for notebook display. Dispatches on a `"Status"` key (`"Streaming"`, `"Finished"`, `"Waiting"`) and converts Markdown to formatted notebook expressions via `reformatTextData`. |
 | `"FormatToolCall"` | `FormatToolCall` | Formats tool call data for display in the notebook. Takes a raw tool call string and parsed data association. |
-| `"WriteChatOutputCell"` | `WriteChatOutputCell` | Writes the formatted output cell to the notebook. For inline chat, delegates to `writeInlineChatOutputCell`; for regular chat, uses `NotebookWrite`. |
+| `"WriteChatOutputCell"` | `WriteChatOutputCell` | Writes the formatted output cell to the notebook using `NotebookWrite`. |
 
 ### Resolution
 

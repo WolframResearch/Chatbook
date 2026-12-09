@@ -44,6 +44,7 @@ $defaultChatTools0[ "WolframLanguageEvaluator" ] = <|
     "FormattingFunction" -> sandboxFormatter,
     "Function"           -> sandboxEvaluate,
     "Origin"             -> "BuiltIn",
+    "LabelFunction"      -> Automatic,
     "Parameters"         -> {
         "code" -> <|
             "Interpreter" -> "String",

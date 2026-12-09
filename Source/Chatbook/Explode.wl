@@ -81,7 +81,7 @@ explodeCell[ textData_List ] := Enclose[
     Module[ { processed, grouped, post },
         processed = ConfirmMatch[ preprocessExplodedCells @ textData, $$textDataList, "Preprocessing" ];
         grouped = ConfirmMatch[ regroupCells @ processed, $$textDataList, "RegroupCells" ];
-        post = ConfirmMatch[ Flatten[ postProcessExplodedCells /@ grouped ], { __Cell }, "PostProcessing" ];
+        post = ConfirmMatch[ Flatten[ postProcessExplodedCells /@ grouped ], { ___Cell }, "PostProcessing" ];
         SequenceReplace[
             post,
             { Cell[ caption_? captionQ, "Text", a___ ], input: Cell[ __, "Input"|"Code", ___ ] } :>
@@ -162,7 +162,7 @@ postProcessExplodedCells // endDefinition;
 (* ::Subsection::Closed:: *)
 (*$preprocessingRules*)
 $preprocessingRules := $preprocessingRules = Dispatch @ {
-    (* Workspace/Inline chat template boxes: *)
+    (* Workspace chat template boxes: *)
     Cell[ BoxData @ TemplateBox[ { Cell[ text_, ___ ] }, "AssistantMessageBox" ], ___ ] :> text,
     TemplateBox[ { Cell[ text_, ___ ] }, "AssistantMessageBox", ___ ] :> text,
 
@@ -217,14 +217,18 @@ $preprocessingRules := $preprocessingRules = Dispatch @ {
     (* Remove "ChatCodeBlockTemplate" template boxes: *)
     TemplateBox[ { cell_Cell, ___ }, "ChatCodeBlockTemplate" | "NotebookAssistant`Sidebar`ChatCodeBlockTemplate", ___ ] :> cell,
 
+    (* Remove the shebang line header of scripts: *)
+    Cell[ BoxData[ GridBox[ { _, { cell_Cell } }, ___ ], ___ ], ___, TaggingRules -> KeyValuePattern[ "ShebangLine" -> _ ], ___ ] :>
+        cell,
+
     (* Remove nested cells: *)
     Cell @ BoxData[ cell_Cell, ___ ] :> cell,
 
     Cell[ TextData @ { StyleBox[ "\[Bullet]", ___ ], " ", content___ }, "InlineItem", ___ ] :>
-        Cell[ TextData @ content, "Item" ],
+        Cell[ TextData @ { content }, "Item" ],
 
     Cell[ TextData @ { _String, StyleBox[ "\[Bullet]", ___ ], " ", content___ }, "InlineSubitem", ___ ] :>
-        Cell[ TextData @ content, "Subitem" ],
+        Cell[ TextData @ { content }, "Subitem" ],
 
     (* Format text tables: *)
     Cell[ content__, "TextTableForm", opts: OptionsPattern[ ] ] :>
@@ -233,6 +237,14 @@ $preprocessingRules := $preprocessingRules = Dispatch @ {
     (* Remove extra style overrides from external language cells: *)
     Cell[ content_, "ExternalLanguage", OrderlessPatternSequence[ System`CellEvaluationLanguage -> lang_, __ ] ] :>
         Cell[ content, "ExternalLanguage", System`CellEvaluationLanguage -> lang ],
+
+    (* Folded runs of tool calls and thoughts (see Formatting/WorkGroups.wl) give their blocks: *)
+    Cell[ boxes_, "ChatWorkGroup", ___ ] :>
+        RuleCondition[
+            Sequence @@ Flatten @ {
+                FirstCase[ boxes, Cell[ TextData[ items_, ___ ], "ChatWorkGroupContent", ___ ] :> items, { }, Infinity ]
+            }
+        ],
 
     (* Inline tool calls: *)
     Cell[ _, "InlineToolCall", ___, TaggingRules -> tags: KeyValuePattern[ { } ], ___ ] :>
@@ -293,7 +305,7 @@ explodeToolCall // endDefinition;
 extractText // beginDefinition;
 extractText[ text_String ] := If[ StringMatchQ[ text, "\"" ~~ ___ ~~ "\"" ], ToExpression @ text, text ];
 extractText[ (Cell|StyleBox)[ text_, ___ ] ] := extractText @ text;
-extractText[ text_ ] := extractText[ text ] = CellToString @ text;
+extractText[ text_ ] := CellToString @ text;
 extractText // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
@@ -320,22 +332,23 @@ regroupCells[ { grouped___ }, { grouping___ }, { cell: (Cell|StyleBox)[ _, $$new
 regroupCells[ { grouped___ }, { grouping___ }, { string_String, rest___ } ] /; StringFreeQ[ string, "\n" ] :=
     regroupCells[ { grouped }, { grouping, string }, { rest } ];
 
+(* A line break at either end of the string also ends the current cell, e.g. the one in "\n2. step " that follows
+   inline code (GH#1927). With All, the split always has a first and a last part, which are empty when the string
+   starts or ends with a line break. Lines in between that only hold whitespace are dropped: *)
 regroupCells[ { grouped___ }, { grouping___ }, { string_String, rest___ } ] :=
     Replace[
-        StringSplit[ StringTrim[ string, Longest[ "\n".. ] ], Longest[ "\n".. ] ],
+        StringSplit[ string, Longest[ "\n".. ], All ],
         {
             { a_String, b___String, c_String } :>
                 regroupCells[
-                    Flatten @ { grouped, Cell[ TextData @ { grouping, a }, "Text" ], Cell[ #, "Text" ] & /@ { b } },
-                    { c },
+                    Flatten @ {
+                        grouped,
+                        Cell[ TextData @ { grouping, Replace[ a, "" -> Nothing ] }, "Text" ],
+                        Cell[ #, "Text" ] & /@ DeleteCases[ { b }, $$ws ]
+                    },
+                    { Replace[ c, "" -> Nothing ] },
                     { rest }
                 ]
-            ,
-            { a_String } :>
-                regroupCells[ { grouped }, { grouping, a }, { rest } ]
-            ,
-            { } :>
-                regroupCells[ { grouped }, { grouping }, { rest } ]
             ,
             ___ :>
                 throwInternalFailure @ regroupCells[ { grouped }, { grouping }, { string, rest } ]

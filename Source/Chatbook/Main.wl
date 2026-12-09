@@ -29,7 +29,6 @@ BeginPackage[ "Wolfram`Chatbook`" ];
 `$DefaultToolOptions;
 `$DefaultTools;
 `$IncludedCellWidget;
-`$InlineChat;
 `$InstalledTools;
 `$LastChatbookFailure;
 `$LastChatbookFailureText;
@@ -143,8 +142,11 @@ Chatbook is a symbol for miscellaneous chat notebook messages.\
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
 (*Load Files*)
+(* ColorData comes first: values that call the color function when a file loads (e.g. $cellFrameColor) are only
+   resolved if color is already defined. *)
 $ChatbookContexts = {
     "Wolfram`Chatbook`",
+    "Wolfram`Chatbook`ColorData`",
     "Wolfram`Chatbook`ACP`",
     "Wolfram`Chatbook`Actions`",
     "Wolfram`Chatbook`ChatbookFiles`",
@@ -158,7 +160,6 @@ $ChatbookContexts = {
     "Wolfram`Chatbook`Citations`",
     "Wolfram`Chatbook`CloudToolbar`",
     "Wolfram`Chatbook`CodeCheck`",
-    "Wolfram`Chatbook`ColorData`",
     "Wolfram`Chatbook`Common`",
     "Wolfram`Chatbook`ConvertChatNotebook`",
     "Wolfram`Chatbook`CreateChatNotebook`",
@@ -180,6 +181,7 @@ $ChatbookContexts = {
     "Wolfram`Chatbook`Personas`",
     "Wolfram`Chatbook`PreferencesContent`",
     "Wolfram`Chatbook`PreferencesUtils`",
+    "Wolfram`Chatbook`PromptCache`",
     "Wolfram`Chatbook`PromptGenerators`",
     "Wolfram`Chatbook`Prompting`",
     "Wolfram`Chatbook`Reasoning`",
@@ -227,7 +229,6 @@ $ChatbookProtectedNames = "Wolfram`Chatbook`" <> # & /@ {
     "$DefaultSkills",
     "$DefaultToolOptions",
     "$DefaultTools",
-    "$InlineChat",
     "$InstalledTools",
     "$LastChatbookFailure",
     "$LastChatbookFailureText",

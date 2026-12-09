@@ -10,11 +10,13 @@ Needs[ "Wolfram`Chatbook`Common`" ];
 (* ::Section::Closed:: *)
 (*Configuration*)
 $maxTitleLength         = 30;
-$hardMaxTitleLength     = 50; (* Use 40 for gpt-4o-mini *)
+$hardMaxTitleLength     = 50;
 $maxContextLength       = 100000; (* characters *)
 $multimodalTitleContext = False;
-$tokenLengthMultiplier  = 3.0;
-$defaultEvaluator       = <| "Model" -> <| "Service" -> Automatic, "Name" -> "gpt-4.1-nano" |> |>;
+
+(* Titles use the same small model as the other LLM subtasks ($defaultLLMSynthesizeEvaluator in LLMUtilities.wl), so
+   that a retired model only needs to be replaced in one place: *)
+$defaultEvaluator = <| |>;
 
 $titlePrompt := "\
 Please come up with a meaningful window title for the current chat conversation using no more than \
@@ -113,6 +115,24 @@ GenerateChatTitleAsynchronous // endExportedDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
+(*generateChatTitleInBackground*)
+(* Like GenerateChatTitleAsynchronous, but for titles that are generated in the background (e.g. for auto-saved chats).
+   Handlers of asynchronous tasks can run in the middle of other evaluations (such as the next chat), so failures in
+   handling the response are passed to the callback instead of being thrown, no messages are issued, and the state of
+   the current chat (e.g. $lastTask and $lastCellObject) is left alone. A request that can't be submitted still throws
+   to the caller's catchTop. *)
+generateChatTitleInBackground // beginDefinition;
+
+generateChatTitleInBackground[
+    messages: $$chatMessages,
+    callback_,
+    opts: OptionsPattern[ GenerateChatTitleAsynchronous ]
+] := Block[ { $backgroundHandlers = True }, GenerateChatTitleAsynchronous[ messages, callback, opts ] ];
+
+generateChatTitleInBackground // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
 (*generateChatTitleAsync*)
 generateChatTitleAsync // beginDefinition;
 
@@ -174,11 +194,17 @@ generateChatTitleAsync // endDefinition;
 (*postProcessChatTitle*)
 postProcessChatTitle // beginDefinition;
 
+postProcessChatTitle[ maxLength_ ] /; TrueQ @ $backgroundHandlers :=
+    Quiet @ catchAlways @ Block[
+        { $lastTask = None, $lastCellObject = None },
+        postProcessChatTitle[ maxLength, ## ]
+    ] &;
+
 postProcessChatTitle[ maxLength_ ] :=
     postProcessChatTitle[ maxLength, ## ] &;
 
 postProcessChatTitle[ maxLength_Integer? Positive, title0_String, KeyValuePattern[ "StatusCode" -> 200 ] ] := Enclose[
-    Module[ { title, clean, length },
+    Module[ { title, clean },
 
         title = ConfirmBy[
             StringReplace[
@@ -196,8 +222,6 @@ postProcessChatTitle[ maxLength_Integer? Positive, title0_String, KeyValuePatter
 
         If[ StringLength @ clean < maxLength / 2, clean = title ];
 
-        length = ConfirmBy[ titleLength @ clean, NumberQ, "Length" ];
-
         Which[
             (* This test is meant to catch outputs where the LLM attempted to directly answer the user's query in the
                transcript instead of writing a title. This might not be necessary anymore since the prompting has been
@@ -210,8 +234,9 @@ postProcessChatTitle[ maxLength_Integer? Positive, title0_String, KeyValuePatter
 
             (* This test is meant to catch outputs where the LLM didn't understand the instructions and returned
                something like "Sure, here's a title for you: ...". This might not be necessary anymore since the
-               prompting has been improved. *)
-            length > maxLength,
+               prompting has been improved. Titles are measured in characters, which is what matters for the space
+               they take in the history list. *)
+            StringLength @ clean > maxLength,
             Failure[
                 "TitleLength",
                 <| "MessageTemplate" -> "Generated title exceeds the maximum length.", "Title" -> clean |>
@@ -250,24 +275,6 @@ removeRedundantSubstrings // endDefinition;
 
 $$connector = "in"|"with"|"using";
 $$wolframLanguage = Longest[ "Mathematica"|"Wolfram Language"|"Wolfram Lang"|"Wolfram"|"WL" ];
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsubsection::Closed:: *)
-(*titleLength*)
-(* Measure title length using both character and token counts.
-   LLMs can estimate character counts for many words, but not reliably for all,
-   so token counts better handle unusually wide or single-token words.
-   Combining both reduces errors (e.g., " Histogram" is one token). *)
-titleLength // beginDefinition;
-titleLength[ title_String ] := (StringLength @ title + tokenLength @ title) / 2.0;
-titleLength // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsubsection::Closed:: *)
-(*tokenLength*)
-tokenLength // beginDefinition;
-tokenLength[ title_String ] := Length @ cachedTokenizer[ "gpt-4o" ][ title ] * $tokenLengthMultiplier;
-tokenLength // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)

@@ -18,10 +18,9 @@ Needs[ "Wolfram`Chatbook`Common`" ];
         </think>
 
     The id refers to an entry in `$reasoningData`, which holds the signature and some metadata. This data is also kept in
-    the third argument of the "ThinkingOpener"/"ThoughtsOpener"/"EmptyThoughts"/"ShortThoughts" template boxes (which are
-    serialized when constructing chat messages from cells) and in the attachments of saved chats, so it can be restored
-    in a new kernel session. A summary that is a single short line (often just a bold title) is shown as that line with
-    "ShortThoughts" instead of an opener (shortThoughtsText in Formatting.wl).
+    the third argument of the "ThoughtsOpener"/"EmptyThoughts" template boxes (which are serialized when constructing
+    chat messages from cells) and in the attachments of saved chats, so it can be restored in a new kernel
+    session.
 *)
 
 (* ::**************************************************************************************************************:: *)
@@ -70,6 +69,20 @@ requestMethod[ settings_, invalid_ ] := (
 );
 
 requestMethod // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*responsesRequestQ*)
+
+(* Whether requests with these settings go to the responses endpoint. Unlike requestMethod, this doesn't fail for
+   settings that ask for the endpoint when the installed paclets don't support it, so it can be used by code that also
+   runs when no request is sent (that failure is left to the request itself): *)
+responsesRequestQ // beginDefinition;
+responsesRequestQ[ settings_Association ] :=
+    settings[ "RequestMethod" ] === "Responses" && TrueQ @ $responsesAPIAvailable;
+
+responsesRequestQ[ _ ] := False;
+responsesRequestQ // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
@@ -208,8 +221,7 @@ restoreReasoningData // endDefinition;
 (*reasoningMetadata*)
 reasoningMetadata // beginDefinition;
 
-(* Converts think tag attributes into the metadata stored in "ThinkingOpener"/"ThoughtsOpener"/"EmptyThoughts"/
-   "ShortThoughts" template boxes: *)
+(* Converts think tag attributes into the metadata stored in "ThoughtsOpener"/"EmptyThoughts" template boxes: *)
 reasoningMetadata[ attributes_String ] :=
     reasoningMetadata @ thinkTagAttributes @ attributes;
 
@@ -249,13 +261,14 @@ resetReasoningStream // endDefinition;
 
 (* Returns the number of seconds spent on the current summary and restarts the timer for the next one. The timer starts
    when the first chunk of a response is received, and restarts after any other output, since reasoning that follows
-   other output can't have started before it: *)
+   other output can't have started before it. AbsoluteTime gives arbitrary-precision numbers, so the duration is a
+   machine number (otherwise two equal times give 0``7.45, whose sign can't be determined): *)
 reasoningDuration // beginDefinition;
 
 reasoningDuration[ ] :=
     Module[ { now, duration },
         now = AbsoluteTime[ ];
-        duration = If[ NumberQ @ $reasoningStart, now - $reasoningStart, Missing[ "NotAvailable" ] ];
+        duration = If[ NumberQ @ $reasoningStart, N[ now - $reasoningStart ], Missing[ "NotAvailable" ] ];
         $reasoningStart = now;
         duration
     ];

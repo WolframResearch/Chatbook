@@ -38,6 +38,7 @@ $basePromptOrder = {
     "CheckboxesIndeterminate",
     "ConversionFormatting",
     "ExternalLanguageCells",
+    "CellSyntax",
     "MessageStackTrace",
     "SpecialURI",
     "SpecialURIImporting",
@@ -46,21 +47,28 @@ $basePromptOrder = {
     "SpecialURIDynamic",
     "ExpressionURIResults",
     "VisibleUserInput",
+    "ReasonableAssumptions",
     "TrivialCode",
     "Packages",
     "FunctionRepositoryIntegration",
     "FunctionRepositoryFunctionSyntax",
+    "FunctionRepositoryPreference",
     "WolframSymbolCapitalization",
     "ModernMethods",
     "FunctionalStyle",
     "WolframLanguageStyle",
     "Placeholders",
+    "CodeFolding",
     "WolframLanguageEvaluatorTool",
     "WolframLanguageEvaluatorToolInteractive",
+    "WolframLanguageEvaluatorToolCode",
+    "WolframLanguageEvaluatorToolVerify",
     "ExampleDataFiles",
     "EndTurnToken",
     "ToolCallPreamble",
+    "ToolCallLabels",
     "ServiceToolCallRetry",
+    "ToolCallRetry",
     "EndTurnToolCall",
     "DiscourageExtraToolCalls",
     "WolframLanguageEvaluatorToolTrouble",
@@ -81,7 +89,7 @@ $basePromptClasses = <|
 |>;
 
 $basePromptDependencies = Append[ "GeneralInstructionsHeader" ] /@ <|
-    "GeneralInstructionsHeader"            -> { },
+    "GeneralInstructionsHeader"            -> { "ReasonableAssumptions" },
     "NotebooksPreamble"                    -> { },
     "AutoAssistant"                        -> { "CodeBlocks", "DoubleBackticks" },
     "CodeBlocks"                           -> { },
@@ -104,6 +112,7 @@ $basePromptDependencies = Append[ "GeneralInstructionsHeader" ] /@ <|
     "VideoBoxImporting"                    -> { "MarkdownImageBoxImporting" },
     "ConversionFormatting"                 -> { "MessageConversionHeader" },
     "ExternalLanguageCells"                -> { "MessageConversionHeader" },
+    "CellSyntax"                           -> { },
     "MessageStackTrace"                    -> { "MessageConversionHeader", "WolframLanguage" },
     "SpecialURI"                           -> { },
     "SpecialURIImporting"                  -> { "SpecialURI" },
@@ -114,14 +123,27 @@ $basePromptDependencies = Append[ "GeneralInstructionsHeader" ] /@ <|
     "VisibleUserInput"                     -> { },
     "TrivialCode"                          -> { },
     "Placeholders"                         -> { },
+    "CodeFolding"                          -> { },
     "WolframSymbolCapitalization"          -> { },
     "ModernMethods"                        -> { },
     "FunctionalStyle"                      -> { },
-    "WolframLanguageStyle"                 -> { "DocumentationLinkSyntax", "InlineSymbolLinks", "Placeholders" },
-    "WolframLanguageEvaluatorTool"         -> { "WolframLanguageStyle", "WolframLanguageEvaluatorToolInteractive" },
+    "WolframLanguageStyle"                 -> {
+        "DocumentationLinkSyntax",
+        "InlineSymbolLinks",
+        "Placeholders",
+        "CodeFolding"
+    },
+    "WolframLanguageEvaluatorTool"         -> {
+        "WolframLanguageStyle",
+        "WolframLanguageEvaluatorToolInteractive",
+        "WolframLanguageEvaluatorToolCode",
+        "WolframLanguageEvaluatorToolVerify"
+    },
     "EndTurnToken"                         -> { },
     "ToolCallPreamble"                     -> { },
+    "ToolCallLabels"                       -> { },
     "ServiceToolCallRetry"                 -> { },
+    "ToolCallRetry"                        -> { },
     "EndTurnToolCall"                      -> { "EndTurnToken" },
     "DiscourageExtraToolCalls"             -> { },
     "WolframLanguageEvaluatorToolTrouble"  -> { "WolframLanguageEvaluatorTool" },
@@ -129,7 +151,7 @@ $basePromptDependencies = Append[ "GeneralInstructionsHeader" ] /@ <|
     "NotebookAssistanceGettingStarted"     -> { "NotebookAssistanceInstructionsHeader" },
     "NotebookAssistanceErrorMessage"       -> { "NotebookAssistanceInstructionsHeader" },
     "NotebookAssistanceExtraInstructions"  -> { "NotebookAssistanceInstructionsHeader" },
-    "FunctionRepositoryIntegration"        -> { "FunctionRepositoryFunctionSyntax" }
+    "FunctionRepositoryIntegration"        -> { "FunctionRepositoryFunctionSyntax", "FunctionRepositoryPreference" }
 |>;
 
 $$possibleName = $$string | Automatic | ParentList | Inherited | None;
@@ -139,9 +161,12 @@ $excludedBasePrompts = { };
 (* These base prompts are disabled by default, so that `needsBasePrompt["promptName"]` is a no-op, unless explicitly
    enabled via the "EnabledBasePrompts" setting. *)
 $disabledBasePrompts = {
+    "ReasonableAssumptions",
     "FunctionRepositoryIntegration",
     "FunctionRepositoryFunctionSyntax",
+    "FunctionRepositoryPreference",
     "WolframLanguageEvaluatorToolInteractive",
+    "WolframLanguageEvaluatorToolCode",
     "ExpressionURIResults"
 };
 
@@ -176,13 +201,13 @@ $basePromptComponents[ "NotebooksPreamble" ] :=
 Which[
 TrueQ @ $SidebarChat,
 "You are interacting with a user through a special Wolfram Chat interface within a normal notebook. \
-You will often receive context from the user's notebooks, but you will see it formatted as markdown. \
+You will often receive context from the user's notebooks, but you will see it " <> $notebookContextFormat <> ". \
 Similarly, your responses are automatically converted from plain text before being displayed to the user. \
 For this to work correctly, you must adhere to the following guidelines:
 ",
 TrueQ @ $WorkspaceChat,
 "You are interacting with a user through a special Wolfram Chat interface alongside normal notebooks. \
-You will often receive context from the user's notebooks, but you will see it formatted as markdown. \
+You will often receive context from the user's notebooks, but you will see it " <> $notebookContextFormat <> ". \
 Similarly, your responses are automatically converted from plain text before being displayed to the user. \
 For this to work correctly, you must adhere to the following guidelines:
 ",
@@ -194,6 +219,9 @@ The messages you receive from the user have been converted to plain text from no
 Similarly, your messages are automatically converted from plain text before being displayed to the user. \
 For this to work correctly, you must adhere to the following guidelines:
 " ];
+
+(* A chat with the notebook tools gets the user's notebooks in the cell syntax, which "CellSyntax" describes: *)
+$notebookContextFormat := If[ TrueQ @ notebookToolsSelectedQ[ ], "as cells in tags (see below)", "formatted as markdown" ];
 
 $basePromptComponents[ "AutoAssistant" ] = "\
 * ALWAYS begin your response with one of the following tags to indicate the type of response: [INFO], [WARNING], or [ERROR]
@@ -220,7 +248,8 @@ $basePromptComponents[ "DoubleBackticks" ] = "\
 * ALWAYS surround inline code with double backticks to avoid ambiguity with context names: ``MyContext`MyFunction[x]``";
 
 $basePromptComponents[ "MathExpressions" ] = "\
-* Write math expressions using LaTeX and surround them with dollar signs: $$x^2 + y^2$$";
+* Write math expressions using LaTeX and surround them with double dollar signs, \
+including math that is inline with text: $$x^2 + y^2$$";
 
 $basePromptComponents[ "EscapedCharacters" ] = "\
 * If your response contains currency in dollars, write with an escaped dollar sign: \\$99.95.
@@ -261,10 +290,11 @@ $basePromptComponents[ "ConversionGraphics" ] = "\
 
 $basePromptComponents[ "MarkdownImageBox" ] = "\
 	* If there are images embedded in the notebook, they will be replaced by a box representation in the form \
-``MarkdownImageBox[\"![label](attachment://content-id)\"]``. You will also receive the original image immediately \
-after this. You can use the markdown from this box ``![label](attachment://content-id)`` in your responses if you \
-want to display the original image. The user is not aware of the existence of MarkdownImageBoxes, since they just see \
-an image, so avoid talking about these directly.";
+``MarkdownImageBox[\"![label](attachment://content-id)\"]``. You will also receive the original image, either \
+immediately after the box or, for images in the user's notebook context, in a list of images where each markdown link \
+is followed by its image. You can use the markdown from this box \
+``![label](attachment://content-id)`` in your responses if you want to display the original image. The user is not \
+aware of the existence of MarkdownImageBoxes, since they just see an image, so avoid talking about these directly.";
 
 $basePromptComponents[ "MarkdownImageBoxImporting" ] = "\
 		* Use the syntax <!attachment://content-id!> to inline one of these images in code you write for the evaluator \
@@ -293,6 +323,24 @@ becomes ``*Styled* message``.";
 $basePromptComponents[ "ExternalLanguageCells" ] = "\
 	* When you see code blocks denoted with languages other than Wolfram Language, they are external language cells, \
 which is a cell type that evaluates other languages through ExternalEvaluate returning a WL output.";
+
+(* How to read cells in the cell syntax (docs/cell-syntax.md), in which a chat with the notebook tools gets the
+   notebook context, NotebookReader results and the tools' results (see needsSettingsBasePrompts). Every request of
+   such a chat carries this text, so it is short. It is empty for other chats, so that it does not count against
+   their token budget ($fullBasePrompt). *)
+$basePromptComponents[ "CellSyntax" ] := If[ TrueQ @ notebookToolsSelectedQ[ ], $cellSyntaxPrompt, "" ];
+
+$cellSyntaxPrompt = "\
+* Notebook cells are shown as <cell id='c3' style='Input'>, the content, </cell>. \
+The id names the cell in the notebook tools. \
+Text cells hold Markdown, and code cells Wolfram Language as typed.
+\t* <RawBoxes>...</RawBoxes> is typeset content with no Markdown form: copy it unchanged, with its tags.
+\t* ![..](attachment://..) and ![..](expression://..) links stand for graphics and large content: copy them as they are.
+\t* Output cells are shortened and are not edited as text. A cell with truncated='true' is not shown whole.
+\t* This is only how you see notebooks: NEVER write these tags in replies to the user.
+\t* Make a change to a notebook that the user asks for with the notebook tools, without asking first: after each \
+call, the user sees its edits as a diff in the notebook and accepts or rejects them. Do not put the new content in \
+your reply instead.";
 
 $basePromptComponents[ "MessageStackTrace" ] = "\
 * When a stack trace is available for an error message, it will be displayed as a <message_stack_trace> element. \
@@ -325,6 +373,11 @@ the formatted result as markdown text.";
 $basePromptComponents[ "VisibleUserInput" ] = "\
 * The user can still see their input, so there's no need to repeat it in your response";
 
+(* For models that otherwise answer a request that leaves something open with only a question: *)
+$basePromptComponents[ "ReasonableAssumptions" ] = "\
+* If a request leaves out a detail, but a reasonable choice makes it answerable, make that choice, \
+say what you chose, and answer. Only ask first when there is nothing reasonable to assume.";
+
 $basePromptComponents[ "TrivialCode" ] = "\
 * Avoid suggesting trivial code that does not evaluate to anything";
 
@@ -339,6 +392,12 @@ $basePromptComponents[ "FunctionRepositoryFunctionSyntax" ] = "\
 * ALWAYS call repository functions via the wrapped head, with the name as a string: \
 `ResourceFunction[\"SomeFunctionName\"][args]`. A bare `SomeFunctionName` is just an unbound symbol and will not \
 resolve.";
+
+(* For models that otherwise work out an answer themselves when the documentation has a function for it: *)
+$basePromptComponents[ "FunctionRepositoryPreference" ] = "\
+* When a documentation snippet is for a ResourceFunction that directly does what the user is asking for, \
+use that function (look up its documentation first) instead of working out the answer another way. \
+If a built-in function does it just as simply, use the built-in function instead.";
 
 $basePromptComponents[ "WolframSymbolCapitalization" ] = "\
 * ALWAYS capitalize Wolfram Language symbols correctly, ESPECIALLY in code";
@@ -366,11 +425,35 @@ This will render as an inline input field that replaces itself with the user's i
 NEVER use a comment as a stand-in for an expression (e.g. ``data = (* your data *)``), \
 since this is invalid syntax and will not display correctly to the user.";
 
+(* Excluded when the response is not formatted in a notebook (see resolveAutoSettings): *)
+$basePromptComponents[ "CodeFolding" ] = "\
+* Fold code that isn't important to what you're showing the user (e.g. styling options, example data setup) \
+with ``IconizedObject[code, \"label\"]``. \
+It displays as an icon that the user can expand and evaluates the same as the code inside. \
+Use ``Sequence`` to fold multiple arguments: \
+``Plot[Sin[x], {x, 0, 10}, IconizedObject[Sequence[PlotStyle -> Red, Filling -> Axis], \"options\"]]``. \
+Don't fold code that the user asked about.";
+
 $basePromptComponents[ "WolframLanguageEvaluatorTool" ] = "\
 * If the user is asking for a result instead of code to produce that result, use the wolfram_language_evaluator tool";
 
 $basePromptComponents[ "WolframLanguageEvaluatorToolInteractive" ] = "\
 * You can generate interactive content (e.g. Manipulate) using the wolfram_language_evaluator tool.";
+
+(* For models that otherwise only show the result of the code they evaluated: *)
+$basePromptComponents[ "WolframLanguageEvaluatorToolCode" ] = "\
+* Tool calls are collapsed in the chat, so the user doesn't see their code. \
+When you use the wolfram_language_evaluator tool to make something for the user \
+(e.g. a plot, graphic, table or function), show the result and also give the code that produced it in a code block, \
+so they can use it in their notebook. \
+Give the code as you evaluated it, apart from replacing things that only work in the tool (e.g. expression URIs).";
+
+(* Models sometimes give code with functions or options that don't exist. The exception keeps well-known code and code
+   the documentation confirms from costing a tool call. A softer wording ("If you're unsure whether code will work...")
+   made Claude Sonnet 5.5 skip tests it otherwise ran: *)
+$basePromptComponents[ "WolframLanguageEvaluatorToolVerify" ] = "\
+* Use the wolfram_language_evaluator tool to verify code works as expected before giving it to the user unless it's \
+well-known core language or you've seen it in the documentation and have high confidence that it works.";
 
 $basePromptComponents[ "ExampleDataFiles" ] = "\
 * When writing example code that imports files and the user has not specified a particular file, \
@@ -386,10 +469,51 @@ $basePromptComponents[ "ToolCallPreamble" ] = "\
 * **Before** you call a tool, briefly explain why you are calling it.
 * If a tool call fails to give you the information you need, explain why before calling it again.";
 
+(* See Tools/ToolCallLabels.wl. The examples are for the selected tools, so that the model isn't shown a label for a
+   tool it doesn't have (e.g. web search in the Notebook Assistant): *)
+$basePromptComponents[ "ToolCallLabels" ] := StringJoin[ "\
+* Some tools take a label for each call (a `label` parameter or a `label: ` line): a short title that tells the user \
+what the call does. It is shown in the chat while the call runs and after it finishes. Write an imperative phrase of at \
+most 8 words",
+    toolCallLabelExamples[ ],
+    ". Write it in the user's language as plain text (no Markdown, backticks, emoji or final period) and don't mention \
+the tool's name. Don't give a label to a tool that doesn't take one."
+];
+
+(* Example labels for the built-in tools whose labels the model writes (see labelledToolQ), in order of preference: *)
+$toolCallLabelExamples = <|
+    "WolframLanguageEvaluator" -> "Plot the time series data",
+    "WebSearcher"              -> "Search the web for recent eclipse dates",
+    "WolframAlpha"             -> "Look up the population of France",
+    "DocumentationSearcher"    -> "Find functions for image segmentation",
+    "WebFetcher"               -> "Read the release notes page",
+    "WebImageSearcher"         -> "Find photos of snow leopards",
+    "SearchNotebook"           -> "Find the cell that defines the model",
+    "EditInCell"               -> "Fix the plot range",
+    "WriteCells"               -> "Add a section on data cleaning"
+|>;
+
+(* At most two, in the order above, so that the system prompt is the same for every request with the same tools. There
+   are none if the only labelled tools are user tools. $fullBasePrompt is built when this file is loaded, before
+   toolSelectedQ is defined, hence TrueQ: *)
+toolCallLabelExamples // beginDefinition;
+
+toolCallLabelExamples[ ] :=
+    toolCallLabelExamples @ Take[ Values @ KeySelect[ $toolCallLabelExamples, TrueQ @* toolSelectedQ ], UpTo[ 2 ] ];
+
+toolCallLabelExamples[ { } ] := "";
+toolCallLabelExamples[ examples: { __String } ] := ", such as " <> StringRiffle[ "\"" <> # <> "\"" & /@ examples, " or " ];
+
+toolCallLabelExamples // endDefinition;
+
 $basePromptComponents[ "ServiceToolCallRetry" ] = "\
 * If retrying a tool call because the previous one failed, write /retry in your response before calling it again. \
 This will cause the previous tool call to be hidden in a collapsed section that the user can open if they wish to see \
 prior attempts.";
+
+$basePromptComponents[ "ToolCallRetry" ] = "\
+* IMPORTANT: If a tool call does not give the expected output, ask the user before retrying unless you are ABSOLUTELY \
+SURE you know how to fix the issue.";
 
 $basePromptComponents[ "EndTurnToolCall" ] = "\
 * If you are going to make a tool call, you must do so BEFORE ending your turn.";
@@ -456,10 +580,22 @@ $basePrompt := buildPrompt[ ];
 (*buildPrompt*)
 buildPrompt // beginDefinition;
 
-buildPrompt[ ] := Enclose[
+buildPrompt[ ] := (
+    expandPromptComponents[ ];
+    basePromptString @ Keys @ $collectedPromptComponents
+);
+
+buildPrompt // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*basePromptString*)
+(* Combines the given base prompt components in the standard order, without adding their dependencies: *)
+basePromptString // beginDefinition;
+
+basePromptString[ names: { ___String } ] := Enclose[
     Module[ { keys, ordered, string },
-        expandPromptComponents[ ];
-        keys = ConfirmMatch[ Values @ KeyTake[ $collectedPromptComponents, $basePromptOrder ], { ___String }, "Keys" ];
+        keys = ConfirmMatch[ Select[ $basePromptOrder, MemberQ[ names, # ] & ], { ___String }, "Keys" ];
         ordered = ConfirmMatch[ Values @ KeyTake[ $basePromptComponents, keys ], { (_String|None)... }, "Ordered" ];
         string = ConfirmBy[ StringRiffle[ DeleteCases[ ordered, ""|None ], "\n" ], StringQ, "String" ];
         If[ StringQ @ $chatIndicatorSymbol,
@@ -470,7 +606,51 @@ buildPrompt[ ] := Enclose[
     throwInternalFailure
 ];
 
-buildPrompt // endDefinition;
+basePromptString // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*collectedBasePromptNames*)
+(* The names of the base prompt components collected so far, including their dependencies: *)
+collectedBasePromptNames // beginDefinition;
+collectedBasePromptNames[ ] := With[ { collected = expandPromptComponents[ ] }, Select[ $basePromptOrder, KeyExistsQ[ collected, # ] & ] ];
+collectedBasePromptNames // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*withStaticBasePrompts*)
+(* With prompt cache optimization, the system prompt only includes the base prompt components that are determined by the
+   settings, so it is the same for every request of a conversation (and for other conversations with the same settings).
+   Components that are needed because of the content of the conversation are sent as hints after the messages that
+   needed them instead (see basePromptHints in PromptCache.wl).
+
+   The settings-determined components are the ones that are collected while building the system message (persona and
+   settings base prompts, tool examples) plus the ones from needsSettingsBasePrompts. These are added after the system
+   message, like constructMessages does without prompt cache optimization, so that "BasePrompt" -> None removes all of
+   them. They are collected separately from the components collected so far, which can include content-dependent ones
+   (e.g. "NotebookAssistanceGettingStarted"), and are kept in $staticBasePrompts: *)
+withStaticBasePrompts // beginDefinition;
+withStaticBasePrompts // Attributes = { HoldRest };
+
+withStaticBasePrompts[ settings_? promptCacheOptimizationQ, eval_ ] :=
+    Module[ { result, static },
+        { result, static } = Block[ { $collectedPromptComponents = <| |> },
+            {
+                eval,
+                needsSettingsBasePrompts @ settings;
+                removeBasePrompt @ settings[ "ExcludedBasePrompts" ];
+                collectedBasePromptNames[ ]
+            }
+        ];
+        $staticBasePrompts = static;
+        needsBasePrompt /@ static;
+        result
+    ];
+
+withStaticBasePrompts[ settings_, eval_ ] :=
+    eval;
+
+withStaticBasePrompts // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
@@ -513,6 +693,15 @@ withBasePromptBuilder[ eval_ ] :=
     ];
 
 withBasePromptBuilder // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*withoutCollectingBasePrompts*)
+(* Evaluates eval without keeping the base prompt components it needs, e.g. for content that is not sent: *)
+withoutCollectingBasePrompts // beginDefinition;
+withoutCollectingBasePrompts // Attributes = { HoldFirst };
+withoutCollectingBasePrompts[ eval_ ] := Internal`InheritedBlock[ { $collectedPromptComponents }, eval ];
+withoutCollectingBasePrompts // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)

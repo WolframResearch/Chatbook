@@ -11,6 +11,7 @@ Get[ "Wolfram`Chatbook`Tools`DefaultTools`"   ];
 Get[ "Wolfram`Chatbook`Tools`Examples`"       ];
 Get[ "Wolfram`Chatbook`Tools`ExpressionURIs`" ];
 Get[ "Wolfram`Chatbook`Tools`ToolOptions`"    ];
+Get[ "Wolfram`Chatbook`Tools`ToolCallLabels`" ];
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)

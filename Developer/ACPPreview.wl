@@ -82,7 +82,7 @@ $tickInterval     = Quantity[ 100, "Milliseconds" ];
 If[ ! AssociationQ @ $runs, $runs = <| |> ];
 
 $stylesheet := If[
-    FileExistsQ @ FileNameJoin @ { PacletObject[ "Wolfram/Chatbook" ][ "Location" ], "DarkModeSupport", "StyleSheets", "Wolfram", "ACPChat.nb" },
+    FileExistsQ @ FileNameJoin @ { PacletObject[ "Wolfram/Chatbook" ][ "Location" ], "FrontEnd", "StyleSheets", "Wolfram", "ACPChat.nb" },
     FrontEnd`FileName[ { "Wolfram" }, "ACPChat.nb", CharacterEncoding -> "UTF-8" ],
     FrontEnd`FileName[ { "Wolfram" }, "WorkspaceChat.nb", CharacterEncoding -> "UTF-8" ]
 ];

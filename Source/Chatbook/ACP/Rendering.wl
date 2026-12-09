@@ -62,17 +62,17 @@ $workContentFontSize  = 14;
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
 (*Colors*)
-$labelColor        := color @ "ThinkingOpenerFont";
-$labelHoverColor   := color @ "ThinkingOpenerFontHover";
-$toolLabelColor    := color @ "NA_ChatOutputToolCallLabelFont";
-$cardBackground    := color @ "NA_ChatOutputToolCallOpenerBackground";
-$cardFrame         := color @ "NA_ChatOutputToolCallOpenerFrame";
-$amberBackground   := color @ "ErrorMessageNonFatalBackground";
-$amberFrame        := color @ "ErrorMessageNonFatalFrame";
-$amberFont         := color @ "ErrorMessageNonFatalFont";
-$errorBackground   := color @ "ErrorMessageFatalBackground";
-$errorFrame        := color @ "ErrorMessageFatalFrame";
-$errorFont         := color @ "ErrorMessageFatalFont";
+$labelColor        := color @ "Gray47_78";
+$labelHoverColor   := color @ "Gray39_83";
+$toolLabelColor    := color @ "Blue_3383AC_58BBEA";
+$cardBackground    := LightDarkSwitched[ RGBColor[ 0.8980392, 0.9686274, 1. ], RGBColor[ 0.1215686, 0.1490196, 0.1803921 ] ];
+$cardFrame         := LightDarkSwitched[ RGBColor[ 0.6117647, 0.7960784, 0.890196 ], RGBColor[ 0.172549, 0.2392156, 0.3137254 ] ];
+$amberBackground   := LightDarkSwitched[ RGBColor[ 1, 0.9803921, 0.9490196 ], RGBColor[ 0.2705882, 0.1921568, 0.0705882 ] ];
+$amberFrame        := LightDarkSwitched[ RGBColor[ 1, 0.8470588, 0.6705882 ], RGBColor[ 0.5490196, 0.3803921, 0.1098039 ] ];
+$amberFont         := color @ "Gray20_94";
+$errorBackground   := LightDarkSwitched[ RGBColor[ 1, 0.9529411, 0.945098 ], RGBColor[ 0.2784313, 0.1215686, 0.0941176 ] ];
+$errorFrame        := LightDarkSwitched[ RGBColor[ 1, 0.7686274, 0.7294117 ], RGBColor[ 0.517647, 0.2117647, 0.1607843 ] ];
+$errorFont         := color @ "Gray20_94";
 $sectionLabelColor := LightDarkSwitched[ GrayLevel[ 0.45 ], GrayLevel[ 0.7 ] ];
 $mutedColor        := LightDarkSwitched[ GrayLevel[ 0.45 ], GrayLevel[ 0.68 ] ];
 $amberText         := LightDarkSwitched[ RGBColor[ 0.70, 0.42, 0.0 ], RGBColor[ 0.96, 0.72, 0.32 ] ];
@@ -3752,7 +3752,7 @@ workOpenerContent[ inner_Cell ] := PaneBox[
             {
                 {
                     PaneBox[
-                        Cell[ TextData @ { inner }, "Text", FontColor -> color @ "ThinkingContentFont", FontSize -> 12, Background -> None, Editable -> True ],
+                        Cell[ TextData @ { inner }, "Text", FontColor -> color @ "Gray35_86", FontSize -> 12, Background -> None, Editable -> True ],
                         Alignment    -> Left,
                         ImageMargins -> { { 5, 5 }, { 5, 5 } },
                         ImageSize    -> { Scaled[ 1 ], Automatic }
@@ -3760,10 +3760,10 @@ workOpenerContent[ inner_Cell ] := PaneBox[
                 }
             },
             AutoDelete        -> False,
-            GridBoxBackground -> { "Columns" -> { { color @ "ThinkingContentBackground" } } },
+            GridBoxBackground -> { "Columns" -> { { color @ "Gray100_26" } } },
             GridBoxItemSize   -> { "Columns" -> { { Automatic } }, "Rows" -> { { Automatic } } },
             GridBoxDividers   -> {
-                "ColumnsIndexed" -> { 1 -> Directive[ color @ "ThinkingContentDivider", AbsoluteThickness[ 2 ] ] },
+                "ColumnsIndexed" -> { 1 -> Directive[ color @ "Gray82_46", AbsoluteThickness[ 2 ] ] },
                 "Rows"           -> { { False } }
             }
         ],

@@ -2,35 +2,29 @@ BeginPackage[ "Wolfram`Chatbook`ChatModes`Common`" ];
 
 HoldComplete[
     `$defaultUserImage,
-    `$inlineChatScrollPosition,
     `$inputFieldFrameOptions,
     `$inputFieldGridMagnification,
-    `$inputFieldOptions,
     `$inputFieldOuterBackground,
     `$inputFieldPaneMargins,
+    `$notebookAssistanceWorkspaceSettings,
     `attachToLeft,
     `attachedWindowWidth,
-    `clearOverlayMenus,
     `createWorkspaceChat,
-    `evaluateAttachedInlineChat,
     `findCurrentWorkspaceChat,
     `focusedNotebookDisplay,
     `getContextFromSelection,
     `getNotebookAssistanceInput,
     `getSelectionInfo,
+    `includedNotebookQ,
     `moveChatInputToBottom,
     `moveChatInputToTop,
-    `moveToInlineChatInputField,
     `notebookDisplayRange,
-    `restoreVerticalScrollbar,
-    `scrollInlineChat,
+    `resolveFocusedNotebook,
+    `saveWorkspaceChatInput,
     `sidebarCellObject,
-    `sidebarScrollingCell,
     `toggleOverlayMenu,
-    `userNotebookQ,
     `validInputStringQ,
-    `withLoadingOverlay,
-    `workspaceAppName
+    `workspaceChatInput
 ];
 
 EndPackage[ ];

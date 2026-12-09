@@ -396,7 +396,7 @@ usingDocumentationQ[ _ ] /; $docsProvided := True;
 usingDocumentationQ[ generators_List ] := AnyTrue[ generators, usingDocumentationQ ];
 usingDocumentationQ[ HoldPattern @ LLMPromptGenerator[ as_, ___ ] ] := usingDocumentationQ @ as;
 usingDocumentationQ[ KeyValuePattern[ "Name" -> name_String ] ] := usingDocumentationQ @ name;
-usingDocumentationQ[ "RelatedDocumentation" ] := True;
+usingDocumentationQ[ "RelatedDocumentation"|"RelatedDocumentationList" ] := True;
 usingDocumentationQ[ _ ] := False;
 usingDocumentationQ // endDefinition;
 
@@ -509,7 +509,7 @@ Here are some additional valid Wolfram|Alpha queries to demonstrate what kinds o
 generateSuggestedQueries // beginDefinition;
 
 generateSuggestedQueries[ prompt_, count_Integer, relatedCount_Integer, randomCount_Integer ] := Enclose[
-    Module[
+    Catch @ Module[
         {
             relevant, all, combined, examples, systemPrompt, systemMessage, messages, transcript, config,
             response, content, confusionScores, confusionScore, queries
@@ -517,9 +517,12 @@ generateSuggestedQueries[ prompt_, count_Integer, relatedCount_Integer, randomCo
 
         relevant = ConfirmMatch[
             Take[ vectorDBSearch[ "WolframAlphaQueries", prompt, "Values" ], UpTo[ relatedCount ] ],
-            { __String },
+            { ___String },
             "RelevantQueries"
         ];
+
+        (* There was nothing to search, or the WolframAlphaQueries database was skipped: *)
+        If[ relevant === { }, $sampleQueries = { }; Throw @ { } ];
 
         all = ConfirmMatch[ $allQueries, { __String }, "AllQueries" ];
 
@@ -753,30 +756,7 @@ makeWolframAlphaURL // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
-(*Wolfram Alpha Private Functions*)
-normalizeWhitespace := normalizeWhitespace = Symbol[ "WolframAlphaClient`Private`customNormalizeWhitespace" ];
-expandData          := expandData          = Symbol[ "WolframAlphaClient`Private`expandData" ];
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsection::Closed:: *)
-(*loadWolframAlphaClient*)
-loadWolframAlphaClient // beginDefinition;
-loadWolframAlphaClient[ ] := loadWolframAlphaClient[ ] = Quiet @ WolframAlpha[ ];
-loadWolframAlphaClient // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Section::Closed:: *)
 (*Direct API Method*)
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsection::Closed:: *)
-(*relatedWolframAlphaResultsContent*)
-relatedWolframAlphaResultsContent // beginDefinition;
-
-relatedWolframAlphaResultsContent[ messages: $$chatMessages, count_, relatedCount_, randomCount_ ] :=
-    relatedWolframAlphaResultsFullData[ messages, count, relatedCount, randomCount ][ "Content" ];
-
-relatedWolframAlphaResultsContent // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
@@ -899,7 +879,8 @@ getWolframAlphaAPIContent0[ queries: { ___String } ] := Enclose[
             waResultID
         ];
 
-        If[ TrueQ @ $cacheResults,
+        (* If the chat was stopped, the wait ended early, so the results might be incomplete: *)
+        If[ TrueQ @ $cacheResults && ! chatStopRequestedQ[ ],
             getWolframAlphaAPIContent0[ queries ] = cleaned,
             cleaned
         ]

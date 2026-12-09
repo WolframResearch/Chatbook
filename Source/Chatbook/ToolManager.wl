@@ -20,9 +20,9 @@ $toolsWidth             = 240;
 $personasWidth          = 30;
 $rightColWidth         := Switch[ $Language, "Japanese", 130, "French", 117, _, 107 ];
 $rowHeight              = 30;
-$highlightCol           = color @ "ManagerGridHighlight";
-$dividerCol             = color @ "ManagerGridFrame";
-$activeBlue             = color @ "ManagerGridActiveBlue";
+$highlightCol           = color @ "Gray95_15";
+$dividerCol             = color @ "Gray85_43";
+$activeBlue             = LightDarkSwitched[ RGBColor[ "#187AED" ], RGBColor[ "#83ACF8" ] ];
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
@@ -88,7 +88,7 @@ CreateLLMToolManagerPanel[ tools0_List, personas_List, opts : OptionsPattern[ ] 
         gridOpts = Sequence[
             Spacings -> { 0, 0 },
             ItemSize -> { 0, 0 },
-            Dividers -> { None, { None, { color @ "ManagerGridFrame_2" }, None } }
+            Dividers -> { None, { None, { color @ "Gray90_36" }, None } }
         ];
 
         DynamicModule[
@@ -153,7 +153,7 @@ CreateLLMToolManagerPanel[ tools0_List, personas_List, opts : OptionsPattern[ ] 
                                                     Pane[ #, FrameMargins -> { { 0, 0 }, { 2, 2 } } ],
                                                     { "MouseEntered" :> FEPrivate`Set[ { row, column }, { None, None } ] }
                                                 ],
-                                                Background -> color @ "ManagerGridHeaderBackground"
+                                                Background -> color @ "Gray90_23"
                                             ],
                                             {
                                                 Row @ { Spacer[ 4 ], tr[ "ToolManagerTool" ] },
@@ -204,7 +204,7 @@ CreateLLMToolManagerPanel[ tools0_List, personas_List, opts : OptionsPattern[ ] 
                                         (* Checkbox grid: *)
                                         linkedPane[
                                             Grid[
-                                                (*fitLastColumn @*) Table[
+                                                Table[
                                                     If[ And[
                                                             StringQ @ personaToolLookup @ tools[[ i, "CanonicalName" ]],
                                                             UnsameQ[
@@ -294,7 +294,7 @@ CreateLLMToolManagerPanel[ tools0_List, personas_List, opts : OptionsPattern[ ] 
                                     }
                                 },
                                 Alignment  -> { Left, Top },
-                                Background -> color @ "ManagerGridItemBackground",
+                                Background -> color @ "Gray100_14",
                                 BaseStyle  -> $baseStyle,
                                 ItemSize   -> { 0, 0 },
                                 Spacings   -> { 0, 0 },
@@ -410,20 +410,6 @@ CreateLLMToolManagerPanel // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
-(*fitLastColumn*)
-fitLastColumn // beginDefinition;
-
-fitLastColumn[ grid_? MatrixQ ] :=
-    MapAt[
-        Item[ #, ItemSize -> { Fit, Automatic }, Alignment -> { Left, Automatic } ] &,
-        grid,
-        { All, -1 }
-    ];
-
-fitLastColumn // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsection::Closed:: *)
 (*addPersonaSource*)
 addPersonaSource // beginDefinition;
 
@@ -508,16 +494,16 @@ attachOverlay[ expr_, opts___ ] := AttachCell[
             {
                 Framed[
                     "",
-                    Background -> color @ "ManagerGridHighlightFade",
+                    Background -> LightDarkSwitched[ GrayLevel[ 0.97, 0.85 ], GrayLevel[ 0.1913, 0.85 ] ],
                     FrameStyle -> None,
                     ImageSize  -> { Full, Last @ AbsoluteCurrentValue[ FrontEnd`EvaluationNotebook[ ], WindowSize ] }
                 ],
                 Framed[
                     overlayGrid @ expr,
-                    Background       -> color @ "ManagerGridItemBackground",
+                    Background       -> color @ "Gray100_14",
                     DefaultBaseStyle -> $baseStyle,
                     FrameMargins     -> 20,
-                    FrameStyle       -> color @ "ManagerGridFrame",
+                    FrameStyle       -> color @ "Gray85_43",
                     RoundingRadius   -> 8,
                     opts
                 ]
@@ -576,7 +562,7 @@ toolModelWarning[ None | { } | HoldPattern @ SelectedCells @ None ] := "";
 toolModelWarning[ { cell_CellObject, ___ } ] := toolModelWarning @ cell;
 toolModelWarning[ scope_ ] := toolModelWarning[ scope, currentChatSettings[ scope, "ToolsEnabled" ] ];
 toolModelWarning[ scope_, True ] := "";
-toolModelWarning[ scope_, False ] := $toolsDisabledWarning;
+toolModelWarning[ scope_, False ] := toolWarningRow @ tr[ "ToolManagerToolsDisabled" ];
 toolModelWarning[ scope_, enabled_ ] := toolModelWarning[ scope, enabled, currentChatSettings[ scope, "Model" ] ];
 toolModelWarning[ scope_, enabled_, KeyValuePattern[ "Name" -> Automatic ] ] := "";
 toolModelWarning[ scope_, enabled_, model_? toolsEnabledQ ] := "";
@@ -591,14 +577,7 @@ toolModelWarning0[ scope_, model_String ] := Enclose[
         name     = ConfirmBy[ modelDisplayName @ model, StringQ, "ModelName" ];
         template = ConfirmBy[ Chatbook::ModelToolSupport, StringQ, "Template" ];
         message  = ConfirmBy[ TemplateApply[ template, { name } ], StringQ, "Message" ];
-        Grid[
-            { {
-                Spacer[ 5 ],
-                Style[ "\[WarningSign]", FontWeight -> Bold, FontColor -> Gray, FontSize -> 18 ],
-                Style[ message, FontColor -> Gray, FontSlant -> Italic ]
-            } },
-            Alignment -> { Left, Top }
-        ]
+        toolWarningRow @ message
     ],
     throwInternalFailure[ toolModelWarning0[ scope, model ], ## ] &
 ];
@@ -609,6 +588,22 @@ toolModelWarning0[ scope_, model: Except[ _String ] ] :=
     ];
 
 toolModelWarning0 // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*toolWarningRow*)
+toolWarningRow // beginDefinition;
+
+toolWarningRow[ message_ ] := Grid[
+    { {
+        Spacer[ 5 ],
+        Style[ "\[WarningSign]", FontWeight -> Bold, FontColor -> Gray, FontSize -> 18 ],
+        Style[ message, FontColor -> Gray, FontSlant -> Italic ]
+    } },
+    Alignment -> { Left, Top }
+];
+
+toolWarningRow // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
@@ -686,8 +681,8 @@ configureButton[ tool_Association? configurableToolQ, index_Integer, Dynamic[ { 
             ],
             {
                 { { False, False }, { True, False }  , { True, True }   },
-                { Transparent     , color @ "ManagerGrid_Gray_2", $activeBlue      },
-                { Transparent     , color @ "ManagerGrid_Gray_1", color @ "ManagerGrid_Gray_1" }
+                { Transparent     , color @ "Gray65_63", $activeBlue      },
+                { Transparent     , color @ "Gray80_49", color @ "Gray80_49" }
             }
         ],
         Dynamic @ { FEPrivate`SameQ[ row, index ], FrontEnd`CurrentValue[ "MouseOver" ] },
@@ -724,8 +719,8 @@ configureButton[ tool_Association, index_Integer, Dynamic[ { row_, column_ } ] ]
             ],
             {
                 { { False, False }, { True, False } , { True, True }   },
-                { Transparent     , color @ "ManagerGrid_Gray_1", color @ "ManagerGrid_Gray_1" },
-                { Transparent     , color @ "ManagerGrid_Gray_1", color @ "ManagerGrid_Gray_1" }
+                { Transparent     , color @ "Gray80_49", color @ "Gray80_49" },
+                { Transparent     , color @ "Gray80_49", color @ "Gray80_49" }
             }
         ],
         Dynamic @ { FEPrivate`SameQ[ row, index ], FrontEnd`CurrentValue[ "MouseOver" ] },
@@ -761,7 +756,7 @@ deleteButton[ tool_Association? deletableToolQ, index_Integer, Dynamic[ { row_, 
             ],
             {
                 { { False, False }, { True, False }  , { True, True } },
-                { Transparent     , color @ "ManagerGrid_Gray_2", $activeBlue    },
+                { Transparent     , color @ "Gray65_63", $activeBlue    },
                 { Transparent     , Transparent      , Transparent    }
             }
         ],
@@ -799,7 +794,7 @@ deleteButton[ tool_Association, index_Integer, Dynamic[ { row_, column_ } ] ] :=
             ],
             {
                 { { False, False }, { True, False } , { True, True }   },
-                { Transparent     , color @ "ManagerGrid_Gray_1", color @ "ManagerGrid_Gray_1" },
+                { Transparent     , color @ "Gray80_49", color @ "Gray80_49" },
                 { Transparent     , Transparent     , Transparent      }
             }
         ],
@@ -845,13 +840,13 @@ deleteButton0 // endDefinition;
 nonDeletableTooltip // beginDefinition;
 
 nonDeletableTooltip[ KeyValuePattern @ { "CanonicalName" -> name_String, "Origin" -> "BuiltIn" } ] :=
-    trStringTemplate[ "ToolManagerTooltipNonDeletable1" ][ <| "name" -> name |> ];
+    trTemplate[ "ToolManagerTooltipNonDeletable1", <| "name" -> name |> ];
 
 nonDeletableTooltip[ KeyValuePattern @ {
     "CanonicalName" -> name_String,
     "Origin"        -> "Persona",
     "PersonaName"   -> persona_String
-} ] := trStringTemplate[ "ToolManagerTooltipNonDeletable2" ][ <| "name" -> name, "persona" -> persona |> ];
+} ] := trTemplate[ "ToolManagerTooltipNonDeletable2", <| "name" -> name, "persona" -> persona |> ];
 
 nonDeletableTooltip // endDefinition;
 
@@ -861,7 +856,7 @@ nonDeletableTooltip // endDefinition;
 nonConfigurableTooltip // beginDefinition;
 
 nonConfigurableTooltip[ KeyValuePattern[ "CanonicalName" -> name_String ] ] :=
-    trStringTemplate[ "ToolManagerTooltipNonConfigurable" ][ <| "name" -> name |> ];
+    trTemplate[ "ToolManagerTooltipNonConfigurable", <| "name" -> name |> ];
 
 nonConfigurableTooltip // endDefinition;
 
@@ -874,12 +869,30 @@ deleteTool[ KeyValuePattern @ { "CanonicalName" -> cName_, "ResourceName" -> rNa
     deleteTool[ cName, rName ];
 
 deleteTool[ cName_, rName_String ] := (
-    unsetCV[ $FrontEnd, "ToolSelections"   , cName ];
-    unsetCV[ $FrontEnd, "ToolSelectionType", cName ];
+    unsetToolKey[ $FrontEnd, "ToolSelections"   , cName ];
+    unsetToolKey[ $FrontEnd, "ToolSelectionType", cName ];
     ResourceUninstall[ "LLMTool", rName ]
 );
 
 deleteTool // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*unsetToolKey*)
+(* Unsetting a single key leaves the parent behind as an empty association, so remove it as well: *)
+unsetToolKey // beginDefinition;
+
+unsetToolKey[ cells_List, parent_String, key_ ] :=
+    Scan[ unsetToolKey[ #, parent, key ] &, cells ];
+
+unsetToolKey[ scope_, parent_String, key_ ] := (
+    If[ MatchQ[ cv[ scope, parent ], KeyValuePattern[ key -> _ ] ],
+        unsetCV[ scope, parent, key ]
+    ];
+    If[ MatchQ[ cv[ scope, parent ], <| |> | { } ], unsetCV[ scope, parent ] ];
+);
+
+unsetToolKey // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
@@ -940,7 +953,7 @@ enabledControl[
                         ];
 
                         (* Unset the "All" or "None" setting if it exists, since a checkbox was toggled manually: *)
-                        unsetCV[ scope, "ToolSelectionType", nameOfTool ];
+                        unsetToolKey[ scope, "ToolSelectionType", nameOfTool ];
 
                         (* Cleanup empty tagging rules *)
                         If[ MatchQ[ cv[ scope, "ToolSelections", nameOfTool ], <| |> | { } ],
@@ -1015,7 +1028,10 @@ rightColControl[
                     PopupMenu[
                         Dynamic[
                             acv[ scope, "ToolSelectionType", toolName ],
-                            setCV[ scope, "ToolSelectionType", toolName, # ] &
+                            If[ # === Inherited,
+                                unsetToolKey[ scope, "ToolSelectionType", toolName ],
+                                setCV[ scope, "ToolSelectionType", toolName, # ]
+                            ] &
                         ],
                         {
                             Inherited -> tr[ "ToolManagerEnabledByPersona" ],
@@ -1058,11 +1074,11 @@ rightColControl[
                                         { "", "" }
                                     ],
                                     {
-                                        color @ "ManagerGrid_Gray_2",
+                                        color @ "Gray65_63",
                                         $activeBlue,
-                                        color @ "ManagerGrid_Gray_2",
+                                        color @ "Gray65_63",
                                         $activeBlue,
-                                        color @ "ManagerGrid_Gray_2",
+                                        color @ "Gray65_63",
                                         $activeBlue
                                     }
                                 }
@@ -1119,8 +1135,8 @@ rightColControl[
                                 { val, col },
                                 val -> Button[
                                     iconData[ "Clear", col ],
-                                    unsetCV[ scope, "ToolSelections"   , toolName ];
-                                    unsetCV[ scope, "ToolSelectionType", toolName ];
+                                    unsetToolKey[ scope, "ToolSelections"   , toolName ];
+                                    unsetToolKey[ scope, "ToolSelectionType", toolName ];
                                     ,
                                     Appearance -> "Suppressed",
                                     ImageSize  -> { 20, $rowHeight }
@@ -1128,7 +1144,7 @@ rightColControl[
                             ],
                             {
                                 { { True, False } , { True, True } },
-                                { color @ "ManagerGrid_Gray_3", $activeBlue    }
+                                { color @ "Gray50_75", $activeBlue    }
                             }
                         ],
                         Dynamic @ { FEPrivate`MemberQ[ notInherited, row ], FrontEnd`CurrentValue[ "MouseOver" ] },
@@ -1192,7 +1208,7 @@ personaNameDisplay[ personaNames_, Dynamic[ column_ ] ] :=
             Thread[ allowedIndices -> personaNames ],
             Dynamic @ column,
             "",
-            BaseStyle -> { FontColor -> color @ "ManagerGrid_Gray_3", $baseStyle },
+            BaseStyle -> { FontColor -> color @ "Gray50_75", $baseStyle },
             ImageSize -> Automatic
         ]
     ];
@@ -1381,10 +1397,10 @@ cloudToolGrid[ tools: { __Association } ] := Grid[
         cloudToolGridRow /@ tools
     ],
     Alignment  -> { Left, Center },
-    Background -> { color @ "ManagerGridItemBackground", { color @ "ManagerGridHeaderBackground", color @ "ManagerGridItemBackground" } },
+    Background -> { color @ "Gray100_14", { color @ "Gray90_23", color @ "Gray100_14" } },
     BaseStyle  -> "Text",
     Dividers   -> { True, All },
-    FrameStyle -> color @ "ManagerGridHeaderBackground"
+    FrameStyle -> color @ "Gray90_23"
 ];
 
 cloudToolGrid // endDefinition;
@@ -1455,7 +1471,7 @@ cloudConfigureToolButton // beginDefinition;
 
 cloudConfigureToolButton[ tool_Association ] :=
     Tooltip[
-        iconData[ "Cog", color @ "ManagerGrid_Gray_1" ],
+        iconData[ "Cog", color @ "Gray80_49" ],
         nonConfigurableTooltip @ tool
     ];
 
@@ -1477,14 +1493,14 @@ cloudDeleteToolButton[ tool_Association? deletableToolQ ] :=
 
 cloudDeleteToolButton[ tool_Association ] :=
     Tooltip[
-        iconData[ "Bin", color @ "ManagerGrid_Gray_1" ],
+        iconData[ "Bin", color @ "Gray80_49" ],
         nonDeletableTooltip @ tool
     ];
 
 cloudDeleteToolButton // endDefinition;
 
 $cloudDeleteToolButtonLabel := $cloudDeleteToolButtonLabel = Mouseover[
-    iconData[ "Bin", color @ "ManagerGrid_Gray_2" ],
+    iconData[ "Bin", color @ "Gray65_63" ],
     iconData[ "Bin", $activeBlue ]
 ];
 

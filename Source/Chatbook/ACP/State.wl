@@ -596,7 +596,6 @@ isolatedBlock[ eval_ ] := Block[
         $ChatHandlerData              = <| |>,
         $WorkspaceChat                = True,
         $SidebarChat                  = False,
-        $InlineChat                   = False,
         $AutomaticAssistance          = False,
         $thinkingStart                = None,
         $thinkingEnd                  = None,
@@ -607,7 +606,19 @@ isolatedBlock[ eval_ ] := Block[
         $progressContainer            = None,
         $currentSettingsCache         = None,
         $absoluteCurrentSettingsCache = None,
-        $dynamicText                  = False
+        $dynamicText                  = False,
+        (* The formatter's streaming state, as outside a chat (an ACP render may preempt a Chatbook chat that is
+           streaming). Agent text is never folded into Chatbook's work groups: the window has its own "Working" view. *)
+        $workGroups                   = False,
+        $workGroupMode                = Automatic,
+        $workGroupLabel               = None,
+        $trimTextDataEnds             = True,
+        $pendingToolCall              = False,
+        $useStaticCodeBlockCache      = False,
+        $streamingToolCallOpen        = None,
+        $streamingToolCallShown       = False,
+        $useFastNLInputFormatting     = False,
+        $preserveCellBoxes            = False
     },
     Internal`InheritedBlock[ { $evaluationCell, $evaluationNotebook },
         Internal`HandlerBlock[ { "Message.Veto", vetoMessage }, eval ]

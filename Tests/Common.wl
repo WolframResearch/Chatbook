@@ -7,10 +7,17 @@ BeginPackage[ "Wolfram`ChatbookTests`" ];
 HoldComplete[
     `$TestDefinitionsLoaded,
     `$TestNotebook;
+    `ConstructWorkspaceContextMessages;
     `CreateChatCell;
     `CreateChatCells;
     `CreateTestChatNotebook;
+    `FormatMarkdown;
+    `FormatMarkdownGrouped;
+    `MarkdownRoundTrip;
+    `NormalizeTextData;
+    `UnwrapWorkGroups;
     `WithTestNotebook;
+    `WorkGroupItems;
 ];
 
 Begin[ "`Private`" ];
@@ -55,7 +62,7 @@ endDefinition[ sym_Symbol ] := sym[ args___ ] := abort[ "Invalid arguments in ",
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
 (*Configuration*)
-$sourceDirectory = DirectoryName[ $InputFileName, 2 ];
+$sourceDirectory = FileNameDrop[ $InputFileName, -2 ];
 $buildDirectory  = FileNameJoin @ { $sourceDirectory, "build", "Wolfram__Chatbook" };
 $pacletDirectory = Quiet @ SelectFirst[ { $buildDirectory, $sourceDirectory }, PacletObjectQ @* PacletObject @* File ];
 $mxFile          = FileNameJoin @ { $pacletDirectory, "Source", "Chatbook", "64Bit", "Chatbook.mx" };
@@ -68,7 +75,6 @@ $$rules = (Rule|RuleDelayed)[ _, _ ]..;
 If[ ! DirectoryQ @ $pacletDirectory, abort[ "Paclet directory ", $pacletDirectory, " does not exist!" ] ];
 If[ $pacletDirectory =!= $buildDirectory, cicd`ConsoleWarning[ "Warning: Testing unbuilt paclet" ] ];
 Quiet @ PacletDirectoryUnload @ $sourceDirectory;
-PacletDataRebuild[ ];
 PacletDirectoryLoad @ $pacletDirectory;
 Get[ "Wolfram`Chatbook`" ];
 If[ ! MemberQ[ $LoadedFiles, $mxFile ], cicd`ConsoleWarning[ "Warning: Paclet MX file was not loaded" ] ];
@@ -161,6 +167,142 @@ CreateChatCell[ { arg_, opts___ } ] :=
     ];
 
 CreateChatCell // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Section::Closed:: *)
+(*Formatting Helpers*)
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*FormatMarkdown*)
+(* Gives the list of TextData items that FormatChatOutput creates for a markdown string. Work groups, which fold runs of
+   tool calls and thoughts (see Formatting/WorkGroups.wl), are replaced with their items (see UnwrapWorkGroups), so the
+   tests of the blocks themselves also check that the groups keep them as they are. WorkGroups.wlt tests the groups: *)
+FormatMarkdown // ClearAll;
+FormatMarkdown[ md_String ] := FormatMarkdown[ md, "Finished" ];
+FormatMarkdown[ md_String, status: "Finished"|"Streaming" ] := UnwrapWorkGroups @ FormatMarkdownGrouped[ md, status ];
+FormatMarkdown // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*FormatMarkdownGrouped*)
+(* The list of TextData items that FormatChatOutput creates for a markdown string, with work groups: *)
+FormatMarkdownGrouped // ClearAll;
+FormatMarkdownGrouped[ md_String ] := FormatMarkdownGrouped[ md, "Finished" ];
+FormatMarkdownGrouped[ md_String, status: "Finished"|"Streaming" ] :=
+    Replace[
+        Wolfram`Chatbook`FormatChatOutput[ md, <| "Status" -> status |> ],
+        {
+            RawBoxes @ Cell[ TextData[ items_List ], ___ ] :> items,
+            RawBoxes @ Cell[ TextData[ item_ ], ___ ] :> { item },
+            other_ :> abort[ "Unexpected FormatChatOutput result: ", other ]
+        }
+    ];
+FormatMarkdownGrouped // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*UnwrapWorkGroups*)
+(* Replaces the top-level work groups with the items in their content and joins the strings that are then next to each
+   other, which gives the items that the output has without groups: *)
+UnwrapWorkGroups // ClearAll;
+UnwrapWorkGroups[ items_List ] :=
+    Flatten @ Replace[
+        SplitBy[ Flatten @ Replace[ items, group: Cell[ _, "ChatWorkGroup", ___ ] :> WorkGroupItems @ group, { 1 } ], StringQ ],
+        strings: { __String } :> StringJoin @ strings,
+        { 1 }
+    ];
+UnwrapWorkGroups // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*WorkGroupItems*)
+(* The items in the content of a work group cell: *)
+WorkGroupItems // ClearAll;
+WorkGroupItems[ Cell[ boxes_, "ChatWorkGroup", ___ ] ] :=
+    Replace[
+        Cases[ boxes, Cell[ TextData[ items_, ___ ], "ChatWorkGroupContent", ___ ] :> items, Infinity ],
+        {
+            { items_List } :> items,
+            { item_ } :> { item },
+            other_ :> abort[ "Unexpected work group content: ", other ]
+        }
+    ];
+WorkGroupItems // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*NormalizeTextData*)
+(* Removes differences that are not visible: adjacent strings are joined, empty strings are dropped, and spaces before
+   a line break are removed. Applies to TextData nested at any depth too. *)
+NormalizeTextData // ClearAll;
+NormalizeTextData[ items_List ] := normalizeTextDataList[ normalizeNestedTextData /@ Flatten @ items ];
+NormalizeTextData[ TextData[ items_ ] ] := TextData @ NormalizeTextData @ Flatten @ { items };
+NormalizeTextData[ other_ ] := normalizeNestedTextData @ other;
+
+(* Joins adjacent strings, drops empty strings, and removes spaces before line breaks: *)
+normalizeTextDataList[ items_List ] :=
+    DeleteCases[
+        Flatten @ Replace[
+            SplitBy[ items, StringQ ],
+            { strings__String } :> StringReplace[ StringJoin @ strings, " ".. ~~ "\n" -> "\n" ],
+            { 1 }
+        ],
+        ""
+    ];
+
+(* Normalizes the TextData anywhere inside an item, e.g. in the BoxData of a heading or a thoughts box: *)
+normalizeNestedTextData[ expr_ ] :=
+    ReplaceAll[ expr, TextData[ items_ ] :> TextData @ NormalizeTextData @ Flatten @ { items } ];
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*MarkdownRoundTrip*)
+(* Formats a markdown string and serializes the result back to a string, as is done for chat history: *)
+MarkdownRoundTrip // ClearAll;
+MarkdownRoundTrip[ md_String ] := MarkdownRoundTrip[ md, "Finished" ];
+MarkdownRoundTrip[ md_String, status_String ] :=
+    Wolfram`Chatbook`CellToString @ Cell[ TextData @ FormatMarkdown[ md, status ], "ChatOutput" ];
+MarkdownRoundTrip // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*ConstructWorkspaceContextMessages*)
+ConstructWorkspaceContextMessages // ClearAll;
+
+ConstructWorkspaceContextMessages[ cells: { __Cell }, settings0_Association, messages: { __Association } ] :=
+    Block[
+        {
+            Wolfram`Chatbook`Common`$contextPrompt   = None,
+            Wolfram`Chatbook`Common`$selectionPrompt = None,
+            Wolfram`Chatbook`$ChatHandlerData        = <| |>
+        },
+        UsingFrontEnd @ Module[ { nb, settings },
+            WithCleanup[
+                nb = NotebookPut @ Notebook @ cells;
+                SelectionMove[ Last @ Cells @ nb, All, Cell ];
+                settings = <|
+                    AbsoluteCurrentChatSettings @ nb,
+                    "AllowSelectionContext" -> True,
+                    "FocusedNotebook"       -> nb,
+                    "PromptGenerators"      -> { },
+                    "Tools"                 -> { },
+                    settings0
+                |>;
+                Block[
+                    {
+                        Wolfram`Chatbook`$WorkspaceChat             = True,
+                        Wolfram`Chatbook`Common`$evaluationNotebook = nb,
+                        Wolfram`Chatbook`Common`$multimodalMessages = TrueQ @ settings[ "Multimodal" ]
+                    },
+                    Wolfram`Chatbook`Common`constructMessages[ settings, messages ]
+                ],
+                NotebookClose @ nb
+            ]
+        ]
+    ];
+
+ConstructWorkspaceContextMessages // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)

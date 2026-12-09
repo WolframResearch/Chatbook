@@ -164,34 +164,6 @@ makeSidebarMenuContent // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
-(*backButtonAppearance*)
-backButtonAppearanceBasic // beginDefinition;
-
-backButtonAppearanceBasic[ label_, frameStyle_, frameMargins_, size_ ] :=
-Framed[
-    label,
-    Alignment -> { Center, Center },
-    BaselinePosition -> Baseline,
-    FrameMargins -> frameMargins,
-    FrameStyle -> Directive[ AbsoluteThickness[ 1 ], frameStyle ],
-    ImageSize -> size,
-    RoundingRadius -> 2 ]
-
-backButtonAppearanceBasic // endDefinition;
-
-backButtonAppearance // beginDefinition;
-
-backButtonAppearance[ label_, frameMargins_, size_ ] :=
-NotebookTools`Mousedown[
-    backButtonAppearanceBasic[ label, GrayLevel[ 0.785 ], frameMargins, size ],
-    backButtonAppearanceBasic[ label, Lighter @ GrayLevel[ 0.785 ], frameMargins, size ],
-    backButtonAppearanceBasic[ label, Darker @ GrayLevel[ 0.785 ], frameMargins, size ],
-    BaselinePosition -> Baseline ]
-
-backButtonAppearance // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Section::Closed:: *)
 (*Default Notebook Toolbar*)
 CreateToolbarContent[ ] := DynamicModule[{
 	nbObj,
@@ -272,30 +244,16 @@ mainToolbarMenuContent // endDefinition;
 (*makeToolbarMenuContent*)
 
 makeToolbarMenuContent[ menuCell_, nbObj_NotebookObject ] := Enclose[
-	Module[ { items, item1, item2, new },
+	Module[ { items, item2, new },
 
 		items = ConfirmBy[ makeChatActionMenu[ "Toolbar", nbObj ], ListQ, "Items" ];
-
-		(* 14.2+ we don't need to show that chat features are enabled anymore as they are on by default *)
-		item1 = If[ insufficientVersionQ @ 14.2,
-			<|
-				"Type"    -> "Custom",
-				"Content" ->
-					Pane[
-						makeEnableAIChatFeaturesLabel @ True,
-						ImageMargins -> { { 5, 5 }, { 2.5, 2.5 } }
-					]
-			|>
-			,
-			Nothing
-		];
 
 		item2 = Pane[
 			makeAutomaticResultAnalysisCheckbox @ nbObj,
 			ImageMargins -> { { 5, 5 }, { 2.5, 2.5 } }
 		];
 
-		new = Join[ { item1, <| "Type" -> "Custom", "Content" -> item2 |> }, items ];
+		new = Join[ { <| "Type" -> "Custom", "Content" -> item2 |> }, items ];
 
 		(* The default toolbar's menu frame is 231 points, but has 1 pt of ImageMargins and 4 total FrameMargins, so use ~226 for a good fit *)
 		MakeMenu[ new, ImageSize -> 225, TaggingRules -> <| "IsRoot" -> True |> ]
@@ -344,7 +302,7 @@ tryMakeChatEnabledNotebook[
 					"",
 					tr[ "UITryEnableChatDialogConfirm" ]
 				}, BaseStyle -> {"DialogTextBasic", FontSize -> 15, LineIndent -> 0}, Spacings -> {0, 0}],
-				Background -> color @ "NA_NotebookBackground"
+				Background -> color @ "Gray100_10"
 			],
 			_?BooleanQ
 		]
@@ -374,12 +332,12 @@ makeEnableAIChatFeaturesLabel[ enabled_? BooleanQ ] :=
 			Style[
 				tr @ "UIEnableChatFeatures",
 				FontColor -> (Dynamic[ If[ CurrentValue[ "MouseOver" ], #1, #2 ] ]&[
-					color @ "ChatMenuCheckboxLabelFontHover",
-					color @ "ChatMenuCheckboxLabelFont"
+					color @ "Gray54_71",
+					color @ "Gray0_100"
 				])
 			]
 			,
-			Style[ tr @ "UIEnableChatFeatures", FontColor -> color @ "ChatMenuCheckboxLabelFontDisabled" ]
+			Style[ tr @ "UIEnableChatFeatures", FontColor -> color @ "Gray50_75" ]
 		],
 		! enabled,
 		195
@@ -454,8 +412,8 @@ makeAutomaticResultAnalysisCheckbox[
 				StripOnInput -> True
 			],
 			FontColor -> (Dynamic[ If[ CurrentValue[ "MouseOver" ], #1, #2 ] ]&[
-				color @ "ChatMenuCheckboxLabelFontHover",
-				color @ "ChatMenuCheckboxLabelFont"
+				color @ "Gray54_71",
+				color @ "Gray0_100"
 			])
 		],
 		True,
@@ -483,8 +441,8 @@ DynamicModule[ { value, mouseover = False },
 							Style[
 								FrontEndResource[ "ChatbookStrings", "UIAutomaticAnalysisLabel" ],
 								FontColor -> (Dynamic[ If[ mouseover, #1, #2 ] ]&[
-									LightDarkSwitched[ RGBColor[ "#2FA7DC" ], RGBColor[ "#87D0F9" ] ], (* should these move to ColorData? *)
-									LightDarkSwitched[ GrayLevel[ 0.2 ], GrayLevel[ 0.9613 ] ]
+									color @ "Blue_2FA7DC_87D0F9", (* should these move to ColorData? *)
+									color @ "Gray20_94"
 								])]
 						},
 						BaseStyle -> {
@@ -570,12 +528,12 @@ With[
 				"ChatMenuLabel",
 				If[ MatchQ[ appContainer, _CellObject ],
 					FontColor -> (Dynamic[ If[ CurrentValue[ "MouseOver" ], #1, #2 ] ]&[
-						LightDarkSwitched[ RGBColor[ "#2FA7DC" ], RGBColor[ "#87D0F9" ] ],
-						LightDarkSwitched[ GrayLevel[ 0.2 ], GrayLevel[ 0.9613 ] ]
+						color @ "Blue_2FA7DC_87D0F9",
+						color @ "Gray20_94"
 					]),
 					FontColor -> (Dynamic[ If[ CurrentValue[ "MouseOver" ], #1, #2 ] ]&[
-						color @ "ChatMenuCheckboxLabelFontHover",
-						color @ "ChatMenuCheckboxLabelFont"
+						color @ "Gray54_71",
+						color @ "Gray0_100"
 					])
 				]
 			];
@@ -643,12 +601,12 @@ With[
 				"ChatMenuLabel",
 				If[ MatchQ[ appContainer, _CellObject ],
 					FontColor -> (Dynamic[ If[ CurrentValue[ "MouseOver" ], #1, #2 ] ]&[
-						LightDarkSwitched[ RGBColor[ "#2FA7DC" ], RGBColor[ "#87D0F9" ] ],
-						LightDarkSwitched[ GrayLevel[ 0.2 ], GrayLevel[ 0.9613 ] ]
+						color @ "Blue_2FA7DC_87D0F9",
+						color @ "Gray20_94"
 					]),
 					FontColor -> (Dynamic[ If[ CurrentValue[ "MouseOver" ], #1, #2 ] ]&[
-						color @ "ChatMenuCheckboxLabelFontHover",
-						color @ "ChatMenuCheckboxLabelFont"
+						color @ "Gray54_71",
+						color @ "Gray0_100"
 					])
 				]
 			];
@@ -699,18 +657,6 @@ With[
 		]
 	]
 ]
-
-(*=========================================*)
-(* Common preferences content construction *)
-(*=========================================*)
-
-showSnapshotModelsQ[] :=
-	TrueQ @ CurrentValue[$FrontEnd, {
-		PrivateFrontEndOptions,
-		"InterfaceSettings",
-		"Chatbook",
-		"ShowSnapshotModels"
-	}]
 
 (*
 
@@ -873,24 +819,24 @@ errorMessageFrame // beginDefinition;
 
 errorMessageFrame[ "Fatal", size_, content_ ] :=
 	Framed[
-		Style[ content, FontColor -> color @ "ErrorMessageFatalFont" ],
+		Style[ content, FontColor -> color @ "Gray20_94" ],
 		$commonErrorFrameOptions, ImageSize -> size,
-		Background -> color @ "ErrorMessageFatalBackground",
-		FrameStyle -> Directive[ AbsoluteThickness[ 2 ], color @ "ErrorMessageFatalFrame" ] ];
+		Background -> LightDarkSwitched[ RGBColor[ "#FFF3F1" ], RGBColor[ "#471F18" ] ],
+		FrameStyle -> Directive[ AbsoluteThickness[ 2 ], LightDarkSwitched[ RGBColor[ "#FFC4BA" ], RGBColor[ "#843629" ] ] ] ];
 
 errorMessageFrame[ "NonFatal", size_, content_ ] :=
 	Framed[
-		Style[ content, FontColor -> color @ "ErrorMessageNonFatalFont" ],
+		Style[ content, FontColor -> color @ "Gray20_94" ],
 		$commonErrorFrameOptions, ImageSize -> size,
-		Background -> color @ "ErrorMessageNonFatalBackground",
-		FrameStyle -> Directive[ AbsoluteThickness[ 2 ], color @ "ErrorMessageNonFatalFrame" ] ];
+		Background -> LightDarkSwitched[ RGBColor[ "#FFFAF2" ], RGBColor[ "#453112" ] ],
+		FrameStyle -> Directive[ AbsoluteThickness[ 2 ], LightDarkSwitched[ RGBColor[ "#FFD8AB" ], RGBColor[ "#8C611C" ] ] ] ];
 
 errorMessageFrame[ "Blocked", size_, content_ ] :=
 	Framed[
-		Style[ content, FontColor -> color @ "ErrorMessageBlockedFont" ],
+		Style[ content, FontColor -> color @ "Gray20_94" ],
 		$commonErrorFrameOptions, ImageSize -> size,
-		Background -> color @ "ErrorMessageBlockedBackground",
-		FrameStyle -> Directive[ AbsoluteThickness[ 2 ], color @ "ErrorMessageBlockedFrame" ] ];
+		Background -> LightDarkSwitched[ RGBColor[ "#F3FBFF" ], RGBColor[ "#1E3744" ] ],
+		FrameStyle -> Directive[ AbsoluteThickness[ 2 ], LightDarkSwitched[ RGBColor[ "#AADAF4" ], RGBColor[ "#3F728C" ] ] ] ];
 
 errorMessageFrame // endDefinition;
 
@@ -921,58 +867,58 @@ errorMessageLabeledButtonAppearance // beginDefinition;
 errorMessageLabeledButtonAppearance[ "Fatal", text_ ] :=
 mouseDown[
 	Framed[
-		Style[ text, FontColor -> color @ "ErrorMessageFatalFont" ],
+		Style[ text, FontColor -> color @ "Gray20_94" ],
 		$commonLabeledButtonOptions,
-		Background -> color @ "ErrorMessageFatalLabelButtonBackground",
-		FrameStyle -> color @ "ErrorMessageFatalLabelButtonBackground" ],
+		Background -> color @ "Red_FF8A7A_A74436",
+		FrameStyle -> color @ "Red_FF8A7A_A74436" ],
 	Framed[
-		Style[ text, FontColor -> color @ "ErrorMessageFatalFont" ],
+		Style[ text, FontColor -> color @ "Gray20_94" ],
 		$commonLabeledButtonOptions,
-		Background -> color @ "ErrorMessageFatalLabelButtonBackgroundHover",
-		FrameStyle -> color @ "ErrorMessageFatalLabelButtonFrameHover" ],
+		Background -> color @ "Red_FFCAC2_CF5443",
+		FrameStyle -> color @ "Red_FFA597_CF5443" ],
 	Framed[
-		Style[ text, FontColor -> color @ "ErrorMessageFatalFont" ],
+		Style[ text, FontColor -> color @ "Gray20_94" ],
 		$commonLabeledButtonOptions,
-		Background -> color @ "ErrorMessageFatalLabelButtonBackgroundPressed",
-		FrameStyle -> color @ "ErrorMessageFatalLabelButtonBackgroundPressed" ]
+		Background -> color @ "Red_ED6541_A72F1E",
+		FrameStyle -> color @ "Red_ED6541_A72F1E" ]
 ]
 
 errorMessageLabeledButtonAppearance[ "NonFatal", text_ ] :=
 mouseDown[
 	Framed[
-		Style[ text, FontColor -> color @ "ErrorMessageNonFatalFont" ],
+		Style[ text, FontColor -> color @ "Gray20_94" ],
 		$commonLabeledButtonOptions,
-		Background -> color @ "ErrorMessageNonFatalLabelButtonBackground",
-		FrameStyle -> color @ "ErrorMessageNonFatalLabelButtonBackground" ],
+		Background -> color @ "Orange_FAC14D_CD7E16",
+		FrameStyle -> color @ "Orange_FAC14D_CD7E16" ],
 	Framed[
-		Style[ text, FontColor -> color @ "ErrorMessageNonFatalFont" ],
+		Style[ text, FontColor -> color @ "Gray20_94" ],
 		$commonLabeledButtonOptions,
-		Background -> color @ "ErrorMessageNonFatalLabelButtonBackgroundHover",
-		FrameStyle -> color @ "ErrorMessageNonFatalLabelButtonFrameHover" ],
+		Background -> color @ "Orange_FFE2A7_F09215",
+		FrameStyle -> color @ "Orange_FBC24E_F09215" ],
 	Framed[
-		Style[ text, FontColor -> color @ "ErrorMessageNonFatalFont" ],
+		Style[ text, FontColor -> color @ "Gray20_94" ],
 		$commonLabeledButtonOptions,
-		Background -> color @ "ErrorMessageNonFatalLabelButtonBackgroundPressed",
-		FrameStyle -> color @ "ErrorMessageNonFatalLabelButtonBackgroundPressed" ]
+		Background -> color @ "Orange_F09215_B25B02",
+		FrameStyle -> color @ "Orange_F09215_B25B02" ]
 ]
 
 errorMessageLabeledButtonAppearance[ "Blocked", text_ ] :=
 mouseDown[
 	Framed[
-		Style[ text, FontColor -> color @ "ErrorMessageBlockedFont" ],
+		Style[ text, FontColor -> color @ "Gray20_94" ],
 		$commonLabeledButtonOptions,
-		Background -> color @ "ErrorMessageBlockedLabelButtonBackground",
-		FrameStyle -> color @ "ErrorMessageBlockedLabelButtonBackground" ],
+		Background -> color @ "Blue_7DC7EE_3389B9",
+		FrameStyle -> color @ "Blue_7DC7EE_3389B9" ],
 	Framed[
-		Style[ text, FontColor -> color @ "ErrorMessageBlockedFont" ],
+		Style[ text, FontColor -> color @ "Gray20_94" ],
 		$commonLabeledButtonOptions,
-		Background -> color @ "ErrorMessageBlockedLabelButtonBackgroundHover",
-		FrameStyle -> color @ "ErrorMessageBlockedLabelButtonFrameHover" ],
+		Background -> color @ "Blue_C8E9FB_3E9CD1",
+		FrameStyle -> color @ "Blue_A3D5F0_3E9CD1" ],
 	Framed[
-		Style[ text, FontColor -> color @ "ErrorMessageBlockedFont" ],
+		Style[ text, FontColor -> color @ "Gray20_94" ],
 		$commonLabeledButtonOptions,
-		Background -> color @ "ErrorMessageBlockedLabelButtonBackgroundPressed",
-		FrameStyle -> color @ "ErrorMessageBlockedLabelButtonBackgroundPressed" ]
+		Background -> color @ "Blue_3383AC_145F89",
+		FrameStyle -> color @ "Blue_3383AC_145F89" ]
 ]
 
 errorMessageLabeledButtonAppearance // endDefinition;
@@ -984,6 +930,8 @@ errorMessageCloseButton // beginDefinition;
 
 Options[ errorMessageCloseButton ] = { Appearance -> "NonFatal" };
 
+(* :!CodeAnalysis::BeginBlock:: *)
+(* :!CodeAnalysis::Disable::PrivateContextSymbol:: *)
 errorMessageCloseButton[ OptionsPattern[ ] ] :=
 Button[
 	errorMessageCloseButtonAppearance[ OptionValue[ Appearance ] ],
@@ -997,6 +945,7 @@ Button[
 	BaselinePosition -> Baseline,
 	ImageSize        -> Automatic
 ];
+(* :!CodeAnalysis::EndBlock:: *)
 
 errorMessageCloseButton // endDefinition;
 
@@ -1007,23 +956,23 @@ errorMessageCloseButtonAppearance // beginDefinition;
 
 errorMessageCloseButtonAppearance[ "NonFatal" ] :=
 mouseDown[
-	chatbookIcon[ "Close", False, color @ "ErrorMessageNonFatalCloseButtonFrame",        color @ "ErrorMessageNonFatalCloseButtonBackground",        color @ "ErrorMessageNonFatalFont"],
-	chatbookIcon[ "Close", False, color @ "ErrorMessageNonFatalCloseButtonFrameHover",   color @ "ErrorMessageNonFatalCloseButtonBackgroundHover",   color @ "ErrorMessageNonFatalFont"],
-	chatbookIcon[ "Close", False, color @ "ErrorMessageNonFatalCloseButtonFramePressed", color @ "ErrorMessageNonFatalCloseButtonBackgroundPressed", color @ "ErrorMessageNonFatalFont"]
+	chatbookIcon[ "Close", False, color @ "Orange_FAC14D_CD7E16",        color @ "Orange_FAC14D_CD7E16",        color @ "Gray20_94"],
+	chatbookIcon[ "Close", False, color @ "Orange_FBC24E_F09215",   color @ "Orange_FFE2A7_F09215",   color @ "Gray20_94"],
+	chatbookIcon[ "Close", False, color @ "Orange_F09215_B25B02", color @ "Orange_F09215_B25B02", color @ "Gray20_94"]
 ]
 
 errorMessageCloseButtonAppearance[ "Fatal" ] :=
 mouseDown[
-	chatbookIcon[ "Close", False, color @ "ErrorMessageFatalCloseButtonFrame",        color @ "ErrorMessageFatalCloseButtonBackground",        color @ "ErrorMessageFatalFont"],
-	chatbookIcon[ "Close", False, color @ "ErrorMessageFatalCloseButtonFrameHover",   color @ "ErrorMessageFatalCloseButtonBackgroundHover",   color @ "ErrorMessageFatalFont"],
-	chatbookIcon[ "Close", False, color @ "ErrorMessageFatalCloseButtonFramePressed", color @ "ErrorMessageFatalCloseButtonBackgroundPressed", color @ "ErrorMessageFatalFont"]
+	chatbookIcon[ "Close", False, color @ "Red_FF8A7A_A74436",        color @ "Red_FF8A7A_A74436",        color @ "Gray20_94"],
+	chatbookIcon[ "Close", False, color @ "Red_FFA597_CF5443",   color @ "Red_FFCAC2_CF5443",   color @ "Gray20_94"],
+	chatbookIcon[ "Close", False, color @ "Red_ED6541_A72F1E", color @ "Red_ED6541_A72F1E", color @ "Gray20_94"]
 ]
 
 errorMessageCloseButtonAppearance[ "Blocked" ] :=
 mouseDown[
-	chatbookIcon[ "Close", False, color @ "ErrorMessageBlockedCloseButtonFrame",        color @ "ErrorMessageBlockedCloseButtonBackground",        color @ "ErrorMessageBlockedFont"],
-	chatbookIcon[ "Close", False, color @ "ErrorMessageBlockedCloseButtonFrameHover",   color @ "ErrorMessageBlockedCloseButtonBackgroundHover",   color @ "ErrorMessageBlockedFont"],
-	chatbookIcon[ "Close", False, color @ "ErrorMessageBlockedCloseButtonFramePressed", color @ "ErrorMessageBlockedCloseButtonBackgroundPressed", color @ "ErrorMessageBlockedFont"]
+	chatbookIcon[ "Close", False, color @ "Blue_7DC7EE_3389B9",        color @ "Blue_7DC7EE_3389B9",        color @ "Gray20_94"],
+	chatbookIcon[ "Close", False, color @ "Blue_C8E9FB_3E9CD1",   color @ "Blue_A3D5F0_3E9CD1",   color @ "Gray20_94"],
+	chatbookIcon[ "Close", False, color @ "Blue_3383AC_145F89", color @ "Blue_3383AC_145F89", color @ "Gray20_94"]
 ]
 
 errorMessageCloseButtonAppearance // endDefinition;
@@ -1054,20 +1003,20 @@ errorMessageLinkAppearance // beginDefinition;
 
 errorMessageLinkAppearance[ "Fatal" , text_ ] :=
 Mouseover[
-	Style[ text, FontColor -> color @ "ErrorMessageFatalFont", $commonErrorLinkOptions ],
-	Style[ text, FontColor -> color @ "ErrorMessageFatalLinkFontHover", $commonErrorLinkOptions ],
+	Style[ text, FontColor -> color @ "Gray20_94", $commonErrorLinkOptions ],
+	Style[ text, FontColor -> LightDarkSwitched[ RGBColor[ "#E15438" ], RGBColor[ "#E36958" ] ], $commonErrorLinkOptions ],
 	BaselinePosition -> Baseline ]
 
 errorMessageLinkAppearance[ "NonFatal", text_ ] :=
 Mouseover[
-	Style[ text, FontColor -> color @ "ErrorMessageNonFatalFont", $commonErrorLinkOptions ],
-	Style[ text, FontColor -> color @ "ErrorMessageNonFatalLinkFontHover", $commonErrorLinkOptions ],
+	Style[ text, FontColor -> color @ "Gray20_94", $commonErrorLinkOptions ],
+	Style[ text, FontColor -> LightDarkSwitched[ RGBColor[ "#CF8B00" ], RGBColor[ "#FBAB41" ] ], $commonErrorLinkOptions ],
 	BaselinePosition -> Baseline ]
 
 errorMessageLinkAppearance[ "Blocked", text_ ] :=
 Mouseover[
-	Style[ text, FontColor -> color @ "ErrorMessageBlockedFont", $commonErrorLinkOptions ],
-	Style[ text, FontColor -> color @ "ErrorMessageBlockedLinkFontHover", $commonErrorLinkOptions ],
+	Style[ text, FontColor -> color @ "Gray20_94", $commonErrorLinkOptions ],
+	Style[ text, FontColor -> LightDarkSwitched[ RGBColor[ "#449DCC" ], RGBColor[ "#58B2E5" ] ], $commonErrorLinkOptions ],
 	BaselinePosition -> Baseline ]
 
 errorMessageLinkAppearance // endDefinition;
@@ -1086,6 +1035,9 @@ makeChatInputActiveCellDingbat // beginDefinition;
 	The CellObject may change when we cut+paste the cell.
 	The Initialization runs every time we cut+paste the cell.
 	Recalculate the CellObjects during initialization. *)
+(* The dingbat tracks the "ChatBlock" trigger of Dynamics.wl, which is a private symbol there: *)
+(* :!CodeAnalysis::BeginBlock:: *)
+(* :!CodeAnalysis::Disable::PrivateContextSymbol:: *)
 makeChatInputActiveCellDingbat[ anchor_, offest_, relativeAnchor_ ] :=
 DynamicModule[
 	{
@@ -1161,6 +1113,7 @@ DynamicModule[
 	),
 	UnsavedVariables :> { Typeset`dingbatCell, Typeset`targetCell }
 ]
+(* :!CodeAnalysis::EndBlock:: *)
 
 makeChatInputActiveCellDingbat // endDefinition;
 
@@ -1253,7 +1206,8 @@ Module[ { currentPage, currentPageData, evaluatorName, icon, displayName },
 		,
 		With[ { personaSettings = Lookup[ GetPersonasAssociation[ ], evaluatorName ] },
 			icon = If[ $cloudNotebooks,
-				cloudShrinkToFit[ getPersonaMenuIcon @ persona, { Automatic, 19 } ],
+				(* Cloud uses a client override for the persona icon, but keep in case the override is removed *)
+				cloudShrinkToFit[ getPersonaMenuIcon @ personaSettings, { Automatic, 19 } ],
 				Pane[ getPersonaMenuIcon @ personaSettings, ImageSize -> { Automatic, 19 }, ImageSizeAction -> "ShrinkToFit" ]
 			];
 			displayName = personaDisplayName[ evaluatorName, personaSettings ]
@@ -1269,7 +1223,7 @@ Module[ { currentPage, currentPageData, evaluatorName, icon, displayName },
 				{
 					RawBoxes @ StyleBox[
 						RowBox @ { currentPage, "/", Lookup[ allPageData, "PageCount", 1 ] },
-						FontColor  -> LightDarkSwitched[ RGBColor["#333333"], RGBColor["#F5F5F5"] ],
+						FontColor  -> color @ "Gray20_94",
 						FontFamily -> "Roboto",
 						FontSize   -> 8
 					]
@@ -1327,7 +1281,7 @@ Grid[
 				blueHueButtonAppearance[
 					Graphics[
 						{
-							FaceForm @ LightDarkSwitched[ RGBColor["#333333"], RGBColor["#F5F5F5"] ],
+							FaceForm @ color @ "Gray20_94",
 							Polygon @ { { 0, 0 }, { 0, 1 }, { -0.5, 0.5 } }
 						},
 						ImageSize -> 3 ],
@@ -1344,7 +1298,7 @@ Grid[
 				blueHueButtonAppearance[
 					Graphics[
 						{
-							FaceForm @ LightDarkSwitched[ RGBColor["#333333"], RGBColor["#F5F5F5"] ],
+							FaceForm @ color @ "Gray20_94",
 							Polygon @ { { 0, 0 }, { 0, 1 }, { 0.5, 0.5 } }
 						},
 						ImageSize -> 3 ],
@@ -1402,7 +1356,7 @@ MakeChatInputCellDingbat[ ] :=
 	PaneSelector[
 		{
 			True  -> chatbookIcon[ "ChatIconUser", False ],
-			False -> makeChatInputActiveCellDingbat[ { Left, Center }, 0, { Right, Center } ]
+			False -> playerSelector[ chatbookIcon[ "ChatIconUser", False ], makeChatInputActiveCellDingbat[ { Left, Center }, 0, { Right, Center } ] ]
 		},
 		Dynamic @ TrueQ @ CloudSystem`$CloudNotebooks,
 		ImageSize -> Automatic
@@ -1415,11 +1369,22 @@ MakeChatDelimiterCellDingbat[ ] :=
 	PaneSelector[
 		{
 			True  -> "",
-			False -> makeChatInputActiveCellDingbat[ { Center, Bottom }, 0, { Center, Top } ]
+			False -> playerSelector[ "", makeChatInputActiveCellDingbat[ { Center, Bottom }, 0, { Center, Top } ] ]
 		},
 		Dynamic @ TrueQ @ CloudSystem`$CloudNotebooks,
 		ImageSize -> Automatic
 	];
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*playerSelector*)
+(* Shows `player` in Wolfram Player (but not Player Pro), which does not allow chat. The check is evaluated by the front
+   end alone, so it costs no kernel round trip. It is not used in the cloud, which has no FEPrivate`Runtime. *)
+playerSelector[ player_, other_ ] := PaneSelector[
+	{ True -> player, False -> other },
+	Dynamic @ FEPrivate`SameQ[ FEPrivate`Runtime`CurrentEnvironment[ ][ "Name" ], "Player" ],
+	ImageSize -> Automatic
+];
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
@@ -1432,35 +1397,20 @@ MakeChatOutputCellDingbat[ ] := makeChatOutputActiveCellDingbat[ ];
 filterPersonas // beginDefinition;
 
 filterPersonas[ targetObj_ ] :=
-Module[ { personas },
+Module[ { personas, visible, favorites },
 	personas = GetPersonasAssociation[ "IncludeHidden" -> False ];
 
 	RaiseConfirmMatch[personas, <| (_String -> _Association)... |>];
 
-	(* initialize PrivateFrontEndOptions if they aren't already present or somehow broke *)
-	If[!MatchQ[CurrentChatSettings[$FrontEnd, "VisiblePersonas"], {___String}],
-        CurrentChatSettings[$FrontEnd, "VisiblePersonas"] = DeleteCases[
-			Keys[personas],
-			Alternatives["Birdnardo", "RawModel", "Wolfie"]
-		]
-	];
-	If[!MatchQ[CurrentChatSettings[$FrontEnd, "PersonaFavorites"], {___String}],
-        CurrentChatSettings[$FrontEnd, "PersonaFavorites"] = {"WolframAIAssistant", "PlainChat"}
-	];
+	visible   = Replace[ CurrentChatSettings[ $FrontEnd, "VisiblePersonas"  ], Except[ { ___String } ] :> $corePersonaNames ];
+	favorites = Replace[ CurrentChatSettings[ $FrontEnd, "PersonaFavorites" ], Except[ { ___String } ] :> $corePersonaNames ];
 
 	(* only show visible personas and sort visible personas based on favorites setting *)
-	personas = KeyTake[
-		personas,
-		CurrentChatSettings[$FrontEnd, "VisiblePersonas"]
-	];
-	personas = With[{
-		favorites = CurrentChatSettings[$FrontEnd, "PersonaFavorites"]
-	},
-		Association[
-			(* favorites appear in the exact order provided in the CurrentValue *)
-			KeyTake[personas, favorites],
-			KeySort @ KeyTake[personas, Complement[Keys[personas], favorites]]
-		]
+	personas = KeyTake[ personas, visible ];
+	personas = Association[
+		(* favorites appear in the exact order provided in the CurrentValue *)
+		KeyTake[personas, favorites],
+		KeySort @ KeyTake[personas, Complement[Keys[personas], favorites]]
 	];
 
 	(*
@@ -1561,6 +1511,9 @@ makeChatActionMenu[
 
 createMenuPersonas // beginDefinition;
 
+(* The menu actions update the active dingbat's trigger (see makeChatInputActiveCellDingbat): *)
+(* :!CodeAnalysis::BeginBlock:: *)
+(* :!CodeAnalysis::Disable::PrivateContextSymbol:: *)
 createMenuPersonas[ targetObj_ ] :=
 With[
 	{
@@ -1711,6 +1664,7 @@ With[
 	|>
 ]
 };
+(* :!CodeAnalysis::EndBlock:: *)
 
 createMenuPersonas // endDefinition;
 
@@ -1926,7 +1880,7 @@ serviceIcon[ "Anthropic" ] := chatbookIcon[ "ServiceIconAnthropic", False ];
 serviceIcon[ "PaLM"      ] := chatbookIcon[ "ServiceIconPaLM"     , False ];
 
 (* Otherwise look in registered service info for an icon: *)
-serviceIcon[ service_String ] := Replace[ $availableServices[ service, "Icon" ], $$unspecified -> "" ];
+serviceIcon[ service_String ] := Replace[ getServiceIcon @ service, $$unspecified -> "" ];
 
 serviceIcon // endDefinition;
 
@@ -2003,9 +1957,12 @@ makeServiceModelMenu[ obj_, currentModel_, service_String, Missing[ "NoModelList
 	<|
 		"Type"   -> "Setter",
 		"Label"  -> "Automatic",
+		"Icon"   -> None,
 		(* TODO: this could probably prompt the user with an InputField to enter a name: *)
 		"Action" :> setModel[ obj, <| "Service" -> service, "Name" -> Automatic |> ],
-		"Value"  -> None,
+		"Value"    -> Automatic,
+		(* The sidebar check mark compares the service too, since LLMKit's model name (in $DefaultModel) is also Automatic: *)
+		"Service"  -> service,
 		"Category" -> "ModelName"
 	|>
 }
@@ -2142,24 +2099,15 @@ currentValueOrigin[
 	targetObj : _CellObject,
 	keyPath_List
 ] := Module[{
-	value,
-	inlineValue
+	value
 },
 	value = absoluteCurrentValueOrigin[targetObj, keyPath];
 
-	(* This was causing dynamics to update on every keystroke, so it's disabled for now: *)
-	(* inlineValue = nestedLookup[
-		Options[targetObj],
-		keyPath,
-		None
-	]; *)
-	inlineValue = value;
-
 	Which[
-		inlineValue === None,
+		value === None,
 			{"Inherited", value},
 		True,
-			{"Inline", inlineValue}
+			{"Inline", value}
 	]
 ]
 
@@ -2178,42 +2126,8 @@ currentValueOrigin[
 currentValueOrigin // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
-(* ::Subsubsection::Closed:: *)
-(*getModelsMenuItems*)
-getModelsMenuItems[] := Module[{
-	items
-},
-	items = Select[getModelList[], chatModelQ];
-
-	RaiseAssert[MatchQ[items, {___String}]];
-
-	items = Sort[items];
-
-	If[!TrueQ[showSnapshotModelsQ[]],
-		items = Select[ items, Not @* snapshotModelQ ];
-	];
-
-	items = AssociationMap[standardizeModelData, items];
-
-	RaiseAssert[MatchQ[items, <| (_?StringQ -> _?AssociationQ)... |>]];
-
-	items
-]
-
-
-(* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
 (*Menu construction helpers*)
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsubsection::Closed:: *)
-(*alignedMenuIcon*)
-SetFallthroughError[alignedMenuIcon]
-
-alignedMenuIcon[possible_, current_, icon_] := alignedMenuIcon[styleListItem[possible, current], icon]
-alignedMenuIcon[check_, icon_] := Row[{check, " ", resizeMenuIcon[icon]}]
-(* If menu item does not utilize a checkmark, use an invisible one to ensure it is left-aligned with others *)
-alignedMenuIcon[icon_] := alignedMenuIcon[Style["\[Checkmark]", ShowContents -> False], icon]
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
@@ -2269,6 +2183,11 @@ personaDisplayName // beginDefinition;
 personaDisplayName[ name_String ] :=
 	personaDisplayName[ name, GetCachedPersonaData @ name ];
 
+(* The "LLMEvaluator" setting is not always a persona name, e.g. it can be None or Missing[ "NotAvailable" ]
+   if the chat input dingbat updates while its cell is being removed (such as when closing the notebook): *)
+personaDisplayName[ _ ] :=
+	"";
+
 personaDisplayName[ name_String, data_Association ] :=
 	personaDisplayName[ name, data[ "DisplayName" ] ];
 
@@ -2292,74 +2211,14 @@ getPersonaMenuIcon[ name_String ] := getPersonaMenuIcon @ Lookup[ GetPersonasAss
 getPersonaMenuIcon[ KeyValuePattern[ "Icon"|"PersonaIcon" -> icon_ ] ] := getPersonaMenuIcon @ icon;
 getPersonaMenuIcon[ KeyValuePattern[ "Default" -> icon_ ] ] := getPersonaMenuIcon @ icon;
 getPersonaMenuIcon[ _Missing | _Association | None ] := RawBoxes @ TemplateBox[ { }, "PersonaUnknown" ];
-getPersonaMenuIcon[ icon_ ] := inlineChatbookExpressions @ icon;
+getPersonaMenuIcon[ icon_ ] := icon;
 
-(* If "Full" is specified, resolve TemplateBox icons into their literal
-   icon data, so that they will render correctly in places where the Chatbook.nb
-   stylesheet is not available. *)
-getPersonaMenuIcon[ expr_, "Full" ] /; $VersionNumber < 14.2 := InlineTemplateBoxes @ getPersonaMenuIcon @ expr;
 getPersonaMenuIcon[ expr_, "Full" ] := getPersonaMenuIcon @ expr;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
 (*getPersonaIcon*)
 getPersonaIcon[ expr_ ] := getPersonaMenuIcon[ expr, "Full" ];
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsection::Closed:: *)
-(*Model property lookup helpers*)
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsubsection::Closed:: *)
-(*getModelMenuIcon*)
-SetFallthroughError[getModelMenuIcon]
-
-getModelMenuIcon[settings_?AssociationQ] := Module[{},
-	Replace[Lookup[settings, "Icon", None], {
-		None | _Missing -> Style["", ShowContents -> False],
-		icon_ :> icon
-	}]
-]
-
-(* If "Full" is specified, resolve TemplateBox icons into their literal
-   icon data, so that they will render correctly in places where the Chatbook.nb
-   stylesheet is not available. *)
-getModelMenuIcon[settings_?AssociationQ, "Full"] :=
-	Replace[getModelMenuIcon[settings], {
-		RawBoxes[TemplateBox[{}, iconStyle_?StringQ]] :> (
-			chatbookIcon[iconStyle, False]
-		),
-		icon_ :> icon
-	}]
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsection::Closed:: *)
-(*Generic Utilities*)
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsubsection::Closed:: *)
-(*nestedLookup*)
-SetFallthroughError[nestedLookup]
-Attributes[nestedLookup] = {HoldRest}
-
-nestedLookup[as:KeyValuePattern[{}], {keys___}, default_] :=
-	Replace[
-		GeneralUtilities`ToAssociations[as][keys],
-		{
-			Missing["KeyAbsent", ___] :> default,
-			_[keys] :> default
-		}
-	]
-
-nestedLookup[as_, key:Except[_List], default_] :=
-	With[{keys = key},
-		If[ ListQ[keys],
-			nestedLookup[as, keys, default],
-			nestedLookup[as, {keys}, default]
-		]
-	]
-
-nestedLookup[as_, keys_] := nestedLookup[as, keys, Missing["KeySequenceAbsent", keys]]
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)

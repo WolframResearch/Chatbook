@@ -20,9 +20,19 @@ $defaultLLMSynthesizeEvaluator :=
 
 $defaultConfigPersona = "WolframAIAssistant";
 
+(* True while submitting requests whose handlers can run in the middle of other evaluations (see
+   generateChatTitleInBackground), so that errors in handling their responses don't affect the current chat: *)
+$backgroundHandlers = False;
+
 $defaultConfigSettings = <|
     "LLMEvaluator"        -> $defaultConfigPersona,
-    "ExcludedBasePrompts" -> { "Notebooks", "NotebooksPreamble" },
+    "ExcludedBasePrompts" -> {
+        "Notebooks",
+        "NotebooksPreamble",
+        "CodeFolding",
+        "ToolCallLabels",
+        "WolframLanguageEvaluatorToolCode"
+    },
     "ToolPrePrompt"       -> "",
     "ToolListingPrompt"   -> "",
     "ToolPostPrompt"      -> ""
@@ -74,14 +84,38 @@ llmChat // endDefinition;
 (*llmSynthesize*)
 llmSynthesize // beginDefinition;
 
+(* By default, llmSynthesize waits indefinitely, retries invalid responses up to three times, and writes failures to the
+   chat output. Callers can instead limit the total time spent waiting for a response (measured from when the first
+   request is submitted) and the number of attempts, and use "ReturnFailures" -> True to handle failures themselves. *)
+llmSynthesize // Options = {
+    TimeConstraint   -> Infinity,
+    "MaxAttempts"    -> 4,
+    "ReturnFailures" -> False
+};
+
 llmSynthesize[ prompt: $$llmPrompt ] :=
     llmSynthesize[ prompt, <| |> ];
 
-llmSynthesize[ prompt: $$llmPrompt, evaluator_Association ] := Enclose[
-    ConfirmMatch[
-        llmSynthesize0[ prompt, evaluator, 1 ],
-        If[ MatchQ[ Flatten @ { evaluator[ "StopTokens" ] }, { __String } ], _String, Except[ "", _String ] ],
-        "Result"
+llmSynthesize[ prompt: $$llmPrompt, evaluator_Association, opts: OptionsPattern[ ] ] := Enclose[
+    Module[ { policy, expected },
+
+        policy = <|
+            "TimeConstraint" -> ConfirmMatch[ OptionValue[ TimeConstraint ], $$size, "TimeConstraint" ],
+            "MaxAttempts"    -> ConfirmMatch[ OptionValue[ "MaxAttempts" ], _Integer? Positive, "MaxAttempts" ],
+            "ReturnFailures" -> TrueQ @ OptionValue[ "ReturnFailures" ],
+            "Deadline"       -> None
+        |>;
+
+        expected = If[ MatchQ[ Flatten @ { evaluator[ "StopTokens" ] }, { __String } ],
+                       _String,
+                       Except[ "", _String ]
+                   ];
+
+        ConfirmMatch[
+            Catch[ llmSynthesize0[ prompt, evaluator, 1, policy ], $llmSynthesizeFailureTag ],
+            If[ policy[ "ReturnFailures" ], expected | _Failure, expected ],
+            "Result"
+        ]
     ],
     throwInternalFailure
 ];
@@ -91,19 +125,42 @@ llmSynthesize // endDefinition;
 
 llmSynthesize0 // beginDefinition;
 
-llmSynthesize0[ prompt: $$llmPrompt, evaluator_Association, attempt_ ] := Enclose[
-    Module[ { result, callback, task },
+llmSynthesize0[ prompt: $$llmPrompt, evaluator_Association, attempt_, policy_Association ] := Enclose[
+    Module[ { result, callback, task, deadline, pause },
         result = $Failed;
         callback = Function[ result = # ];
+
+        (* A wait with a time limit ends as soon as the chat is stopped (see taskWaitYield), so don't submit a request
+           that would only be removed again (e.g. the documentation search filter, or a retry): *)
+        If[ policy[ "TimeConstraint" ] < Infinity && chatStopRequestedQ[ ],
+            llmSynthesizeFailure[ policy, makeTimedOutFailure @ policy[ "TimeConstraint" ] ]
+        ];
+
         task = llmSynthesizeSubmit[ prompt, evaluator, callback ];
-        If[ FailureQ @ task, throwFailureToChatOutput @ task ];
-        taskWaitYield @ ConfirmMatch[ task, _TaskObject, "Task" ];
+        If[ FailureQ @ task, llmSynthesizeFailure[ policy, task ] ];
+
+        (* The deadline is set when the first request is submitted and applies to all attempts: *)
+        deadline = Replace[ policy[ "Deadline" ], None :> AbsoluteTime[ ] + policy[ "TimeConstraint" ] ];
+        taskWaitYield[
+            ConfirmMatch[ task, _TaskObject, "Task" ],
+            TimeConstraint -> Max[ deadline - AbsoluteTime[ ], 0 ]
+        ];
+
+        (* If the deadline passed (or the chat was stopped) before the callback was called, taskWaitYield has already
+           removed the task. Don't compare AbsoluteTime[ ] to the deadline here, since the system clock can be set back
+           while waiting: *)
+        If[ result === $Failed && deadline < Infinity,
+            llmSynthesizeFailure[ policy, makeTimedOutFailure @ policy[ "TimeConstraint" ] ]
+        ];
 
         If[ MatchQ[ result, Failure[ "InvalidResponse", _ ] ]
             ,
-            If[ attempt > 3, throwFailureToChatOutput @ result ];
-            Pause[ Exp @ attempt / E ];
-            llmSynthesize0[ prompt, evaluator, attempt + 1 ]
+            pause = Exp @ attempt / E;
+            If[ attempt >= policy[ "MaxAttempts" ] || AbsoluteTime[ ] + pause >= deadline,
+                llmSynthesizeFailure[ policy, result ]
+            ];
+            Pause @ pause;
+            llmSynthesize0[ prompt, evaluator, attempt + 1, <| policy, "Deadline" -> deadline |> ]
             ,
             result
         ]
@@ -114,6 +171,36 @@ llmSynthesize0[ prompt: $$llmPrompt, evaluator_Association, attempt_ ] := Enclos
 llmSynthesize0 // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*llmSynthesizeFailure*)
+llmSynthesizeFailure // beginDefinition;
+
+llmSynthesizeFailure[ KeyValuePattern[ "ReturnFailures" -> True ], failure_Failure ] :=
+    Throw[ failure, $llmSynthesizeFailureTag ];
+
+llmSynthesizeFailure[ _Association, failure_ ] :=
+    throwFailureToChatOutput @ failure;
+
+llmSynthesizeFailure // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*llmSynthesizeCacheKey*)
+(* Identifies the request that llmSynthesize[ prompt, evaluator ] would send, so callers can reuse responses: *)
+llmSynthesizeCacheKey // beginDefinition;
+
+llmSynthesizeCacheKey[ prompt: $$llmPrompt, evaluator0_Association ] := Enclose[
+    Module[ { evaluator, auth },
+        evaluator = ConfirmBy[ resolveLLMConfiguration @ evaluator0, AssociationQ, "Evaluator" ];
+        auth      = Lookup[ evaluator, "Authentication", $llmSynthesizeAuthentication ];
+        Hash @ { prompt, evaluator, auth, If[ auth === "LLMKit", $CloudUserID, None ] }
+    ],
+    throwInternalFailure
+];
+
+llmSynthesizeCacheKey // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
 (*llmSynthesizeSubmit*)
 llmSynthesizeSubmit // beginDefinition;
@@ -122,7 +209,7 @@ llmSynthesizeSubmit[ prompt: $$llmPrompt, callback_ ] :=
     llmSynthesizeSubmit[ prompt, <| |>, callback ];
 
 llmSynthesizeSubmit[ prompt0: $$llmPrompt, evaluator0_Association, callback_ ] := Enclose[
-    Module[ { evaluator, prompt, messages, config, chunks, stop, allowEmpty, handlers, keys, auth },
+    Module[ { evaluator, prompt, messages, config, chunks, stop, allowEmpty, extract, handlers, keys, auth },
 
         evaluator  = ConfirmBy[ resolveLLMConfiguration @ evaluator0, AssociationQ, "Evaluator" ];
         prompt     = ConfirmMatch[ truncatePrompt[ prompt0, evaluator ], $$llmPrompt, "Prompt" ];
@@ -131,6 +218,7 @@ llmSynthesizeSubmit[ prompt0: $$llmPrompt, evaluator0_Association, callback_ ] :
         chunks     = Internal`Bag[ ];
         stop       = Select[ Flatten @ { evaluator[ "StopTokens" ] }, StringQ ];
         allowEmpty = Length @ stop > 0;
+        extract    = If[ TrueQ @ $backgroundHandlers, extractBodyChunksInBackground, extractBodyChunks ];
 
         handlers = <|
             "BodyChunkReceived" -> Function[
@@ -140,7 +228,7 @@ llmSynthesizeSubmit[ prompt0: $$llmPrompt, evaluator0_Association, callback_ ] :
                 Module[ { data, strings },
                     data = Internal`BagPart[ chunks, All ];
                     $lastSynthesizeSubmitLog = data;
-                    strings = extractBodyChunks @ data;
+                    strings = extract @ data;
                     Which[
                         MatchQ[ strings, { __String } ] || (allowEmpty && strings === { }),
                             With[ { s = stopTokenTrim[ strings, stop ] }, callback[ s, #1 ] ],
@@ -236,6 +324,21 @@ makeInvalidResponseFailure[ data_List ] := Failure[
 ];
 
 makeInvalidResponseFailure // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*makeTimedOutFailure*)
+makeTimedOutFailure // beginDefinition;
+
+makeTimedOutFailure[ timeConstraint_ ] := Failure[
+    "TimedOut",
+    <|
+        "MessageTemplate"   -> "The server did not respond within `1` seconds. Please try again later.",
+        "MessageParameters" -> { timeConstraint }
+    |>
+];
+
+makeTimedOutFailure // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
@@ -396,10 +499,22 @@ extractBodyChunks0 // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
+(*extractBodyChunksInBackground*)
+(* The handler might have interrupted another chat, so errors (e.g. API errors) are not written to its output or thrown
+   into it and issue no messages, but are returned as failures and passed to the callback instead: *)
+extractBodyChunksInBackground // beginDefinition;
+
+extractBodyChunksInBackground[ data_ ] :=
+    Quiet @ catchAlways @ Block[ { $lastTask = None, $lastCellObject = None }, extractBodyChunks @ data ];
+
+extractBodyChunksInBackground // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
 (*toolRequestsToStrings*)
 toolRequestsToStrings // beginDefinition;
 toolRequestsToStrings[ requests_List ] := toolRequestsToStrings /@ requests;
-toolRequestsToStrings[ req: HoldPattern[ _LLMToolRequest ] ] := toolRequestToString @ req;
+toolRequestsToStrings[ req: HoldPattern[ _LLMToolRequest ] ] := toolRequestToString @ fromCustomToolRequest @ req;
 toolRequestsToStrings // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
@@ -411,12 +526,26 @@ toolRequestToString // beginDefinition;
 toolRequestToString[ req_ ] /; $receivedToolCall := "";
 
 toolRequestToString[ req: HoldPattern[ _LLMToolRequest ] ] /; $simpleToolMethod := Enclose[
-    Module[ { name, tool, command, params, argString },
+    Module[ { name, tool, command, declared, label, params, argString },
         name = ConfirmBy[ req[ "Name" ], StringQ, "Name" ];
         tool = ConfirmMatch[ getToolByName @ name, _LLMTool, "Tool" ];
         command = ConfirmBy[ toolShortName @ tool, StringQ, "Command" ];
-        params = ToString /@ ConfirmBy[ Association @ req[ "ParameterValues" ], AssociationQ, "ParameterValues" ];
-        argString = ConfirmBy[ simpleParameterString @ params, StringQ, "ArgumentString" ];
+        declared = Keys @ ConfirmMatch[ tool[ "Parameters" ], KeyValuePattern @ { }, "Parameters" ];
+        (* The tool call label, which the tool doesn't declare, is written first (see parseSimpleToolCallParameterStrings): *)
+        label = First @ takeToolCallLabel[ tool, Association @ req[ "ParameterValues" ] ];
+        (* A parameter that the tool does not have is left out: simpleToolRequestParser only knows the tool's own
+           names, so it would read "name: value" as more text of the value before it. A blank value is left out too
+           (the parser gives "" to a parameter without a value): a last line "name:" with nothing after it would make
+           the parser read each line as a value without a name: *)
+        params = DeleteCases[
+            simpleParameterValue /@ KeyTake[
+                ConfirmBy[ Association @ req[ "ParameterValues" ], AssociationQ, "ParameterValues" ],
+                declared
+            ],
+            _String? (StringMatchQ[ WhitespaceCharacter... ])
+        ];
+        argString = ConfirmBy[ simpleParameterString[ params, Length @ declared ], StringQ, "ArgumentString" ];
+        If[ StringQ @ label && StringFreeQ[ label, "\n" ], argString = "label: " <> label <> "\n" <> argString ];
         $receivedToolCall = True;
         StringJoin[ "\n/", command, "\n", argString ]
     ],
@@ -427,7 +556,7 @@ toolRequestToString[ req: HoldPattern[ _LLMToolRequest ] ] := Enclose[
     Module[ { name, params, json },
         name = ConfirmBy[ req[ "Name" ], StringQ, "Name" ];
         params = ConfirmMatch[ req[ "ParameterValues" ], KeyValuePattern @ { }, "ParameterValues" ];
-        json = ConfirmBy[ Developer`ToJSON @ params, StringQ, "JSON" ];
+        json = ConfirmBy[ Developer`ToJSON @ Association @ params, StringQ, "JSON" ];
         $receivedToolCall = True;
         StringJoin[ "\nTOOLCALL: ", name, "\n", json, "\n", "ENDARGUMENTS" ]
     ],
@@ -441,19 +570,29 @@ toolRequestToString // endDefinition;
 (*simpleParameterString*)
 simpleParameterString // beginDefinition;
 
-simpleParameterString[ params_Association ] /; Length @ params === 1 :=
+(* The value of a tool's only parameter is written as is: *)
+simpleParameterString[ params_Association, 1 ] /; Length @ params === 1 :=
     ToString @ First @ params;
 
-simpleParameterString[ params_Association ] /; AllTrue[ params, StringFreeQ[ "\n" ] ] :=
-    StringRiffle[ Values @ params, "\n" ];
-
-simpleParameterString[ params_Association ] :=
+(* Otherwise each value is written with its name: a native call can leave out optional parameters or give them in any
+   order, and simpleToolRequestParser gives values without names to the parameters in the tool's order: *)
+simpleParameterString[ params_Association, _Integer ] :=
     StringRiffle[ KeyValueMap[ simpleParameterString, params ], "\n" ];
 
 simpleParameterString[ name_String, value_ ] :=
     StringJoin[ name, ": ", ToString @ value ];
 
 simpleParameterString // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*simpleParameterValue*)
+(* Lists and associations (e.g. a parameter that takes a list of objects) are written as JSON, which
+   simpleToolRequestParser reads back. Compact JSON has no line breaks, so the value stays on one line: *)
+simpleParameterValue // beginDefinition;
+simpleParameterValue[ value: _List | _Association ] := Developer`WriteRawJSONString[ value, "Compact" -> True ];
+simpleParameterValue[ value_ ] := ToString @ value;
+simpleParameterValue // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
@@ -504,7 +643,11 @@ generateLLMConfiguration[ name_String, as_Association? AssociationQ ] := Enclose
         evaluator = ConfirmBy[ mergeChatSettings @ { persona, as }, AssociationQ, "Evaluator" ];
         settings = ConfirmBy[ <| $defaultConfigSettings, "LLMEvaluator" -> evaluator |>, AssociationQ, "Settings" ];
         ConfirmMatch[
-            ChatEvaluationBlock[ constructLLMConfiguration[ ], settings ],
+            (* The configuration is used for chat completions requests (e.g. by LLMSynthesize), so the default model
+               can't be one that needs the responses endpoint for its tools, and tools keep their parameter schema: *)
+            Block[ { $responsesAPIAvailable = False },
+                ChatEvaluationBlock[ constructLLMConfiguration[ ], settings ]
+            ],
             HoldPattern @ LLMConfiguration[ _Association? AssociationQ, ___ ],
             "Result"
         ]

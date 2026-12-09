@@ -5,21 +5,21 @@ VerificationTest[
     Needs[ "Wolfram`ChatbookTests`", FileNameJoin @ { DirectoryName[ $TestFileName ], "Common.wl" } ],
     Null,
     SameTest -> MatchQ,
-    TestID   -> "GetDefinitions@@Tests/RelatedWolframAlphaResults.wlt:4,1-9,2"
+    TestID   -> "GetDefinitions"
 ]
 
 VerificationTest[
     Needs[ "Wolfram`Chatbook`" ],
     Null,
     SameTest -> MatchQ,
-    TestID   -> "LoadContext@@Tests/RelatedWolframAlphaResults.wlt:11,1-16,2"
+    TestID   -> "LoadContext"
 ]
 
 VerificationTest[
     Context @ RelatedWolframAlphaResults,
     "Wolfram`Chatbook`",
     SameTest -> MatchQ,
-    TestID   -> "RelatedWolframAlphaResultsContext@@Tests/RelatedWolframAlphaResults.wlt:18,1-23,2"
+    TestID   -> "RelatedWolframAlphaResultsContext"
 ]
 
 $defaultTestOptions = Sequence @@ {
@@ -38,28 +38,28 @@ VerificationTest[
     RelatedWolframAlphaResults[ "What's the 123456789th prime?", $defaultTestOptions ],
     _String? (StringContainsQ @ ToString @ Prime[ 123456789 ]),
     SameTest -> MatchQ,
-    TestID   -> "RelatedWolframAlphaResults@@Tests/RelatedWolframAlphaResults.wlt:37,1-42,2"
+    TestID   -> "RelatedWolframAlphaResults"
 ]
 
 VerificationTest[
     RelatedWolframAlphaResults[ "What's the 123456789th prime?", "Prompt", $defaultTestOptions ],
     _String? (StringContainsQ @ ToString @ Prime[ 123456789 ]),
     SameTest -> MatchQ,
-    TestID   -> "RelatedWolframAlphaResults-Prompt@@Tests/RelatedWolframAlphaResults.wlt:44,1-49,2"
+    TestID   -> "RelatedWolframAlphaResults-Prompt"
 ]
 
 VerificationTest[
     RelatedWolframAlphaResults[ "What's the 123456789th prime?", "Content", $defaultTestOptions ],
     { __Association },
     SameTest -> MatchQ,
-    TestID   -> "RelatedWolframAlphaResults-Content@@Tests/RelatedWolframAlphaResults.wlt:51,1-56,2"
+    TestID   -> "RelatedWolframAlphaResults-Content"
 ]
 
 VerificationTest[
     RelatedWolframAlphaResults[ "What's the 123456789th prime?", "FullData", $defaultTestOptions ],
     KeyValuePattern @ { "Content" -> { __Association }, "SampleQueries" -> { ___, "is 73 prime?", ___ } },
     SameTest -> MatchQ,
-    TestID   -> "RelatedWolframAlphaResults-FullData@@Tests/RelatedWolframAlphaResults.wlt:58,1-63,2"
+    TestID   -> "RelatedWolframAlphaResults-FullData"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -73,7 +73,7 @@ VerificationTest[
     ],
     _String? (StringContainsQ[ "is 73 prime?" ]),
     SameTest -> MatchQ,
-    TestID   -> "RelatedWolframAlphaResults-SampleQueryCount-All@@Tests/RelatedWolframAlphaResults.wlt:68,1-77,2"
+    TestID   -> "RelatedWolframAlphaResults-SampleQueryCount-All"
 ]
 
 VerificationTest[
@@ -84,7 +84,7 @@ VerificationTest[
     ],
     _String? (StringFreeQ[ "is 73 prime?" ]),
     SameTest -> MatchQ,
-    TestID   -> "RelatedWolframAlphaResults-SampleQueryCount-None@@Tests/RelatedWolframAlphaResults.wlt:79,1-88,2"
+    TestID   -> "RelatedWolframAlphaResults-SampleQueryCount-None"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -94,7 +94,7 @@ VerificationTest[
     Lookup[ Options @ RelatedWolframAlphaResults, "DocumentationProvided" ],
     False,
     SameTest -> MatchQ,
-    TestID   -> "RelatedWolframAlphaResults-DocumentationProvided-Default@@Tests/RelatedWolframAlphaResults.wlt:93,1-98,2"
+    TestID   -> "RelatedWolframAlphaResults-DocumentationProvided-Default"
 ]
 
 (* Prompts better answered by documentation should not generate any Wolfram Alpha queries: *)
@@ -106,7 +106,7 @@ VerificationTest[
     ],
     "",
     SameTest -> MatchQ,
-    TestID   -> "RelatedWolframAlphaResults-DocumentationProvided-DefersToDocs@@Tests/RelatedWolframAlphaResults.wlt:101,1-110,2"
+    TestID   -> "RelatedWolframAlphaResults-DocumentationProvided-DefersToDocs"
 ]
 
 (* Computational prompts still give results, which now include equivalent Wolfram Language code: *)
@@ -118,7 +118,7 @@ VerificationTest[
     ],
     _String? (StringContainsQ[ #, ToString @ Prime[ 1000 ] ] && StringContainsQ[ #, "```wl" ] &),
     SameTest -> MatchQ,
-    TestID   -> "RelatedWolframAlphaResults-DocumentationProvided-IncludesWLResults@@Tests/RelatedWolframAlphaResults.wlt:113,1-122,2"
+    TestID   -> "RelatedWolframAlphaResults-DocumentationProvided-IncludesWLResults"
 ]
 
 (* :!CodeAnalysis::BeginBlock:: *)
@@ -131,14 +131,26 @@ VerificationTest[
     ],
     True,
     SameTest -> MatchQ,
-    TestID   -> "RelatedWolframAlphaResults-DocumentationProvided-UsingDocumentationQ@@Tests/RelatedWolframAlphaResults.wlt:128,1-135,2"
+    TestID   -> "RelatedWolframAlphaResults-DocumentationProvided-UsingDocumentationQ"
 ]
 
 VerificationTest[
     Wolfram`Chatbook`PromptGenerators`RelatedWolframAlphaResults`Private`usingDocumentationQ[ ],
     False,
     SameTest -> MatchQ,
-    TestID   -> "RelatedWolframAlphaResults-DocumentationProvided-UsingDocumentationQ-Default@@Tests/RelatedWolframAlphaResults.wlt:137,1-142,2"
+    TestID   -> "RelatedWolframAlphaResults-DocumentationProvided-UsingDocumentationQ-Default"
+]
+
+(* Both documentation prompt generators provide documentation: *)
+VerificationTest[
+    Wolfram`Chatbook`PromptGenerators`RelatedWolframAlphaResults`Private`usingDocumentationQ /@ {
+        { Wolfram`Chatbook`Common`$defaultPromptGenerators[ "RelatedDocumentation" ] },
+        { Wolfram`Chatbook`Common`$defaultPromptGenerators[ "RelatedDocumentationList" ] },
+        { Wolfram`Chatbook`Common`$defaultPromptGenerators[ "WebSearch" ] }
+    },
+    { True, True, False },
+    SameTest -> MatchQ,
+    TestID   -> "RelatedWolframAlphaResults-UsingDocumentationQ-Generators"
 ]
 
 (* :!CodeAnalysis::EndBlock:: *)
@@ -157,8 +169,69 @@ VerificationTest[
         "SampleQueries" -> { ___String }
     },
     SameTest -> MatchQ,
-    TestID   -> "RelatedWolframAlphaResults-HandlerData@@Tests/RelatedWolframAlphaResults.wlt:149,1-161,2"
+    TestID   -> "RelatedWolframAlphaResults-HandlerData"
 ]
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*Nothing to Search*)
+
+(* A turn whose user message has no content gives no queries and no results, without asking the LLM: *)
+VerificationTest[
+    RelatedWolframAlphaResults[
+        {
+            <| "Role" -> "System", "Content" -> "You are a helpful assistant." |>,
+            <| "Role" -> "User"  , "Content" -> " \n"                          |>
+        },
+        "Prompt",
+        $defaultTestOptions
+    ],
+    "",
+    SameTest -> MatchQ,
+    TestID   -> "RelatedWolframAlphaResults-EmptyUserMessage-Prompt-GH#1851"
+]
+
+VerificationTest[
+    RelatedWolframAlphaResults[
+        {
+            <| "Role" -> "System", "Content" -> "You are a helpful assistant." |>,
+            <| "Role" -> "User"  , "Content" -> ""                             |>
+        },
+        "FullData",
+        $defaultTestOptions
+    ],
+    KeyValuePattern @ { "Content" -> { }, "SampleQueries" -> { } },
+    SameTest -> MatchQ,
+    TestID   -> "RelatedWolframAlphaResults-EmptyUserMessage-FullData-GH#1851"
+]
+
+(* AgentOne uses this prompt generator, so this chat would stop with an internal failure: *)
+VerificationTest[
+    AugmentChatMessages[ { <| "Role" -> "User", "Content" -> " \n" |> }, "AgentOne" ],
+    { __Association },
+    SameTest -> MatchQ,
+    TestID   -> "RelatedWolframAlphaResults-WhitespaceMessage-AgentOne-GH#1851"
+]
+
+(* :!CodeAnalysis::BeginBlock:: *)
+(* :!CodeAnalysis::Disable::PrivateContextSymbol:: *)
+
+(* A WolframAlphaQueries database that is skipped (e.g. because its download was declined) gives no queries: *)
+VerificationTest[
+    Block[
+        {
+            Wolfram`Chatbook`PromptGenerators`VectorDatabases`Private`$vectorDBDirectory   = Missing[ "DownloadDeclined" ],
+            Wolfram`Chatbook`PromptGenerators`VectorDatabases`Private`$loadedVectorDBs     = <| |>,
+            Wolfram`Chatbook`PromptGenerators`VectorDatabases`Private`$vectorDBSearchCache = <| |>
+        },
+        RelatedWolframAlphaResults[ "What is the population of France?", "Prompt", $defaultTestOptions ]
+    ],
+    "",
+    SameTest -> MatchQ,
+    TestID   -> "RelatedWolframAlphaResults-SkippedVectorDB-GH#1851"
+]
+
+(* :!CodeAnalysis::EndBlock:: *)
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
@@ -174,7 +247,7 @@ VerificationTest[
         LLMEvaluator   -> <| "Model" -> { "OpenAI", "invalid-model-name" }, Authentication -> Verbatim[ Automatic ] |>
     ],
     _Failure,
-    If[ $VersionNumber >= 14.3, { }, { ServiceExecute::apierr } ],
+    { },
     SameTest -> MatchQ,
-    TestID   -> "RelatedWolframAlphaResults-ErrorHandling-LLMServices@@Tests/RelatedWolframAlphaResults.wlt:168,1-180,2"
+    TestID   -> "RelatedWolframAlphaResults-ErrorHandling-LLMServices"
 ]

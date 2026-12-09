@@ -47,24 +47,12 @@ $styleDataFile              = FileNameJoin @ { $assetLocation, "Styles.wl" };
 $workspaceStyleDataFile     = FileNameJoin @ { $assetLocation, "WorkspaceStyles.wl" };
 $acpStyleDataFile           = FileNameJoin @ { $assetLocation, "ACPStyles.wl" };
 $sidebarDataFile            = FileNameJoin @ { $assetLocation, "SidebarStyles.wl" };
-$pacletDirectory            = DirectoryName[ $inputFileName, 2 ];
-$iconManifestFile           = FileNameJoin @ { $pacletDirectory, "Assets", "Icons.wxf" };
+$pacletDirectory            = FileNameDrop[ $inputFileName, -2 ];
 $displayFunctionsFile       = FileNameJoin @ { $pacletDirectory, "Assets", "DisplayFunctions.wxf" };
 $coreExtensionsTarget       = FileNameJoin @ { $pacletDirectory, "FrontEnd", "Assets", "Extensions", "CoreExtensions.nb" };
 $styleSheetTarget           = FileNameJoin @ { $pacletDirectory, "FrontEnd", "StyleSheets", "Chatbook.nb" };
 $floatStyleSheetTarget      = FileNameJoin @ { $pacletDirectory, "FrontEnd", "StyleSheets", "Wolfram", "WorkspaceChat.nb" };
-
-$darkStyleSheetTarget       = FileNameJoin @ { $pacletDirectory, "DarkModeSupport", "StyleSheets", "Chatbook.nb" };
-$darkFloatStyleSheetTarget  = FileNameJoin @ { $pacletDirectory, "DarkModeSupport", "StyleSheets", "Wolfram", "WorkspaceChat.nb" };
-$darkACPStyleSheetTarget    = FileNameJoin @ { $pacletDirectory, "DarkModeSupport", "StyleSheets", "Wolfram", "ACPChat.nb" };
-$darkDisplayFunctionsFile   = FileNameJoin @ { $pacletDirectory, "Assets", "DisplayFunctionsDark.wxf" };
-
-
-(* ::Subsection::Closed:: *)
-(* Flag to build stylesheets with dark mode supported *)
-
-
-$BuildWithDarkModeSupportQ = False; (* Block[ ] any expressions that can build with dark mode switch *)
+$acpStyleSheetTarget        = FileNameJoin @ { $pacletDirectory, "FrontEnd", "StyleSheets", "Wolfram", "ACPChat.nb" };
 
 
 (* ::Subsection::Closed:: *)
@@ -88,7 +76,6 @@ color = Wolfram`Chatbook`Common`color;
 
 
 tr[ name_?StringQ ] := Dynamic[ FEPrivate`FrontEndResource[ "ChatbookStrings", name ] ]
-trBox[ name_?StringQ ] := DynamicBox[ FEPrivate`FrontEndResource[ "ChatbookStrings", name ] ]
 
 
 (* ::Subsection::Closed:: *)
@@ -231,8 +218,6 @@ $suppressButtonAppearance = Dynamic @ FEPrivate`FrontEndResource[
 
 $iconFiles = FileNames[ "*.wl", $iconDirectory ];
 $iconNames = FileBaseName /@ $iconFiles;
-
-Developer`WriteWXFFile[ $iconManifestFile, AssociationMap[ RawBoxes @ TemplateBox[ { }, #1 ] &, $iconNames ] ];
 
 
 
@@ -418,7 +403,7 @@ makeMenu[ items_List, frameColor_, width_ ] := Pane[
         {
             ToBoxes @ Column[ menuItem /@ items, ItemSize -> { Full, 0 }, Spacings -> 0, Alignment -> Left ],
             FrameMargins   -> 3,
-            Background     -> color @ "ChatMenuItemBackground",
+            Background     -> color @ "Gray98_19",
             RoundingRadius -> 3,
             FrameStyle     -> Directive[ AbsoluteThickness[ 1 ], frameColor ],
             ImageMargins   -> 0
@@ -487,121 +472,9 @@ $chatOutputMenu := $chatOutputMenu = ToBoxes @ makeMenu[
         { "TypesettingIcon"  , tr[ "StylesheetToggleFormatting" ]     , "ToggleFormatting"   },
         { "InPlaceIcon"      , tr[ "StylesheetCopyChatObject" ]       , "CopyChatObject"     }
     },
-    color @ "ChatMenuFrame",
+    color @ "Gray85_41",
     250
 ];
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsection::Closed:: *)
-(*Cell Insertion Point Cell*)
-
-
-(*
-The cell structures used by the cell insertion point cell in the 14.2 FE are
-significantly different than in 14.1 and earlier FEs. Also note that 14.2 FEs
-already have chat-related styles in its insertion menu, so this menu re-ordering
-and additions won't be necessary starting in 14.2.
-
-Because of that, when the code below is run in 14.2 or later FEs,
-$cellInsertionPointCell will be set to Inherited. And the 14.1-specific code can
-be very particular about what the boxes actually look like.
-*)
-
-
-$cellInsertionPointCell := $cellInsertionPointCell =
-If[BoxForm`sufficientVersionQ[14.2], Inherited,
-	ReplaceAll[
-		reorderAndAddMenuItems[ FrontEndResource[ "FEExpressions", "CellInsertionMenu" ] ],
-		{
-			PaneSelectorBox[
-				args: {
-					True -> StyleBox[
-						DynamicBox[ FEPrivate`FrontEndResource[ "CellInsertionMenu", "TextStyle2Mac" ], ___ ],
-						___
-					],
-					___
-				},
-				True|False,
-				opts___
-			] :> PaneSelectorBox[ args, Dynamic[ $OperatingSystem === "MacOSX" ], opts ]
-	    }
-	]
-]
-
-
-reorderAndAddMenuItems[boxexpr_] :=
-ReplaceAll[ boxexpr, ActionMenuBox[label_, items_, rest___] :>
-	ActionMenuBox[
-		label,
-		Replace[items,
-			{
-				input:    (_ :> FrontEndTokenExecute[EvaluationNotebook[], "Style", "Input"]),
-				Delimiter,
-				washort:  (_ :> FrontEndTokenExecute[EvaluationNotebook[], "Style", "WolframAlphaShort"]),
-				walong:   (_ :> FrontEndTokenExecute[EvaluationNotebook[], "Style", "WolframAlphaLong"]),
-				ext:      (_ :> FrontEndTokenExecute[EvaluationNotebook[], "Style", "ExternalLanguage"]),
-				Delimiter,
-				text:     (_ :> FrontEndTokenExecute[EvaluationNotebook[], "Style", "Text"]),
-				other:    (_ :> FrontEndTokenExecute[EvaluationNotebook[], "StyleOther"])
-			}  :>
-			{
-				input,
-				text,
-				other,
-				Delimiter,
-				insertionPointMenuItem[ TemplateBox[ { }, "ChatInputIcon" ], trBox[ "StylesheetInsertionMenuChatInput" ], "'", "ChatInput" ],
-				insertionPointMenuItem[ TemplateBox[ { }, "SideChatIcon" ], trBox[ "StylesheetInsertionMenuChatBreak" ], "~", "ChatDelimiter" ],
-				Delimiter,
-				washort,
-				walong,
-				ext
-			}
-		],
-		rest
-	]
-]
-
-
-insertionPointMenuItem // Attributes = { HoldRest };
-insertionPointMenuItem[ icon_, label_, shortcut_, style_ ] :=
-    GridBox[
-        {
-            {
-                PaneBox[ icon, BaselinePosition -> Center -> Scaled[ 0.55 ] ],
-                StyleBox[ label, "CellInsertionMenu" ],
-                StyleBox[ StyleBox[ shortcut, "CellInsertionMenuShortcut" ], "CellInsertionMenuShortcut" ]
-            }
-        },
-        GridBoxAlignment -> { "Columns" -> { Center, Left, Right }, "Rows" -> { { Automatic } } },
-        AutoDelete -> False,
-        GridBoxItemSize -> {
-            "Columns" -> {
-                2,
-                FEPrivate`First @ FEPrivate`StringWidth[
-                    {
-                        FEPrivate`FrontEndResource[ "CellInsertionMenu", "MathematicaInput"      ],
-                        FEPrivate`FrontEndResource[ "CellInsertionMenu", "FreeformInput"         ],
-                        FEPrivate`FrontEndResource[ "CellInsertionMenu", "WAQuery"               ],
-                        FEPrivate`FrontEndResource[ "CellInsertionMenu", "ExternalLanguageInput" ],
-                        FEPrivate`FrontEndResource[ "CellInsertionMenu", "TextStyle"             ],
-                        FEPrivate`FrontEndResource[ "CellInsertionMenu", "OtherStyle"            ]
-                    },
-                    "CellInsertionMenu"
-                ],
-                FEPrivate`First @ FEPrivate`StringWidth[
-                    FEPrivate`FrontEndResource[ "CellInsertionMenu", "ShortcutColumnMaxStringLen" ],
-                    "CellInsertionMenuDefaultLabel"
-                ]
-            },
-            "Rows" -> { { Automatic } }
-        },
-        GridBoxSpacings -> {
-            "Columns"        -> { { 0 } },
-            "ColumnsIndexed" -> { 2 -> 0.3, 3 -> 0.5 },
-            "Rows"           -> { { 0 } }
-        }
-    ] :> FrontEndTokenExecute[ EvaluationNotebook[ ], "Style", style ];
-
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
@@ -625,10 +498,10 @@ discardedMaterialLabelBox[ Dynamic[ hover_ ], Dynamic[ open_ ] ] := TagBox[
                 ],
                 "Grid"
             ],
-            Background -> (Dynamic[ FEPrivate`If[ hover, #1, #2 ] ]&[ color @ "DiscardedMaterialBackgroundHover", color @ "DiscardedMaterialBackground" ]),
+            Background -> (Dynamic[ FEPrivate`If[ hover, #1, #2 ] ]&[ color @ "Gray100_26", color @ "Blue_F2F7FC_2D3646" ]),
             BaseStyle -> { "Text", "IconizedDefaultName", ShowStringCharacters -> False },
             FrameMargins -> 2,
-            FrameStyle -> color @ "DiscardedMaterialFrame",
+            FrameStyle -> color @ "Blue_E8EEF3_4A545F",
             RoundingRadius -> 5,
             StripOnInput -> False
         ],
@@ -645,7 +518,7 @@ discardedMaterialLabelBox[ Dynamic[ hover_ ], Dynamic[ open_ ] ] := TagBox[
 ];
 
 discardedMaterialLabelIcon[ Dynamic[ hover_ ], Dynamic[ open_ ] ] :=
-    With[ { hoverColor = color @ "DiscardedMaterialIconHover", defaultColor = color @ "DiscardedMaterialIcon" },
+    With[ { hoverColor = LightDarkSwitched[ RGBColor[ "#58B8FA" ], RGBColor[ "#57A0D8" ] ], defaultColor = color @ "Gray75_54" },
         PaneSelectorBox[
             {
                 { True , False } -> TemplateBox[ { hoverColor   }, "DiscardedMaterialOpenerIcon" ],
@@ -668,9 +541,9 @@ $discardedMaterialLabel = discardedMaterialLabelBox[ Dynamic @ Typeset`hover$$, 
 $workspaceChatDockedCells = {
     With[
         {
-            background  = LightDarkSwitched[ RGBColor["#128ED1"], RGBColor["#7FC7FB"] ],
+            background  = color @ "Blue_128ED1_7FC7FB",
             colorCenter = LightDarkSwitched[ RGBColor["#E0F2FC"], RGBColor["#F5F5F5"] ],
-            colorEdges  = LightDarkSwitched[ RGBColor["#128ED1"], RGBColor["#7FC7FB"] ]
+            colorEdges  = color @ "Blue_128ED1_7FC7FB"
         },
         Cell[ BoxData @
             ToBoxes @ PaneSelector[
@@ -764,9 +637,9 @@ userMessageBoxFrame = Function[ x, Evaluate @
                 FrameBox[
                     x,
                     BaseStyle      -> { "Text", Editable -> False, Selectable -> False },
-                    Background     -> color @ "UserMessageBoxBackground",
+                    Background     -> color @ "Gray100_10",
                     FrameMargins   -> { { 14, 8 }, { 8, 8 } },
-                    FrameStyle     -> Directive[ AbsoluteThickness[ 2 ], color @ "UserMessageBoxFrame" ],
+                    FrameStyle     -> Directive[ AbsoluteThickness[ 2 ], color @ "Blue_D4F0FF_344858" ],
                     ImageMargins   -> { { 8, 0 }, { 0, 0 } },
                     RoundingRadius -> 8,
                     StripOnInput   -> False
@@ -791,9 +664,9 @@ assistantMessageBoxFrameChatbook = Function[ x, Evaluate @
     FrameBox[
         x,
         BaseStyle      -> { "Text", Editable -> False, Selectable -> False },
-        Background     -> color @ "AssistantMessageBoxBackground",
+        Background     -> LightDarkSwitched[ RGBColor[ "#FCFDFF" ], GrayLevel[ 0.2461 ] ],
         FrameMargins   -> { { 15, 8 }, { 8, 8 } },
-        FrameStyle     -> color @ "AssistantMessageBoxFrame",
+        FrameStyle     -> LightDarkSwitched[ RGBColor[ "#C9CCD0" ], RGBColor[ "#777B81" ] ],
         ImageSize      -> { Scaled[ 1 ], Automatic },
         RoundingRadius -> 10,
         StripOnInput   -> False
@@ -807,9 +680,9 @@ assistantMessageBoxFrame = Function[ x, Evaluate @
                 FrameBox[
                     x,
                     BaseStyle      -> { "Text", Editable -> False, Selectable -> False },
-                    Background     -> color @ "NA_AssistantMessageBoxBackground",
+                    Background     -> color @ "Blue_F9FDFF_1D1F21",
                     FrameMargins   -> { { 14, 8 }, { 8, 8 } },
-                    FrameStyle     -> Directive[ AbsoluteThickness[ 2 ], color @ "NA_AssistantMessageBoxFrame" ],
+                    FrameStyle     -> Directive[ AbsoluteThickness[ 2 ], color @ "Blue_EBF3F7_37424A" ],
                     ImageMargins   -> { { 8, 0 }, { 0, 0 } },
                     ImageSize      -> { Scaled[ 1 ], Automatic },
                     RoundingRadius -> 8,
@@ -850,9 +723,9 @@ EventHandlerTag @ {
 chatCodeBlockTemplateButtonFrame = Function[ x, Evaluate @
     FrameBox[
         x,
-        Background   -> color @ "NA_ChatCodeBlockTemplateBackgroundBottom",
+        Background   -> color @ "Blue_F9FDFF_1D1F21",
         FrameMargins -> { { 7, 2 }, { 2, 2 } },
-        FrameStyle   -> Directive[ AbsoluteThickness[ 2 ], color @ "NA_ChatCodeBlockTemplateFrame" ],
+        FrameStyle   -> Directive[ AbsoluteThickness[ 2 ], color @ "Blue_EBF3F7_37424A" ],
         ImageMargins -> { { 0, 0 }, { 8, -2 } }, (* negative margin to barely overlap the frame above *)
         ImageSize    -> { Full, Automatic }
     ]
@@ -966,7 +839,9 @@ BuildStylesheets[ other___ ] := Failure[
 ];
 
 
-$validStylesheetNames = { "ACPChat", "Chatbook", "CoreExtensions", "WorkspaceChat" };
+(* CoreExtensions reads the sidebar styles from the built WorkspaceChat.nb (Resources/SidebarStyles.wl), so it has
+   to be built after it. ACPChat.nb inherits WorkspaceChat.nb by name, so it can be built in any order: *)
+$validStylesheetNames = { "Chatbook", "WorkspaceChat", "ACPChat", "CoreExtensions" };
 
 (* ::Section::Closed:: *)
 (*BuildChatbookStylesheet*)
@@ -983,13 +858,7 @@ fixContexts[ expr_ ] := ResourceFunction[ "ReplaceContext" ][
 ];
 
 
-BuildChatbookStylesheet[ ] := {
-    If[ BoxForm`sufficientVersionQ[ 14.3 ],
-        BuildChatbookStylesheet @ $darkStyleSheetTarget
-        ,
-        BuildChatbookStylesheet @ $styleSheetTarget
-    ]
-}
+BuildChatbookStylesheet[ ] := BuildChatbookStylesheet @ $styleSheetTarget;
 
 BuildChatbookStylesheet[ target_ ] :=
     Block[ { $Context = "Global`", $ContextPath = { "System`", "Global`" } },
@@ -1018,13 +887,7 @@ BuildChatbookStylesheet[ target_ ] :=
 (*BuildWorkspaceStylesheet*)
 
 
-BuildWorkspaceStylesheet[ ] := {
-    If[ BoxForm`sufficientVersionQ[ 14.3 ],
-        BuildWorkspaceStylesheet @ $darkFloatStyleSheetTarget
-        ,
-        BuildWorkspaceStylesheet @ $floatStyleSheetTarget
-    ]
-}
+BuildWorkspaceStylesheet[ ] := BuildWorkspaceStylesheet @ $floatStyleSheetTarget;
 
 BuildWorkspaceStylesheet[ target_ ] :=
     Block[ { $Context = "Global`", $ContextPath = { "System`", "Global`" } },
@@ -1052,8 +915,7 @@ BuildWorkspaceStylesheet[ target_ ] :=
 (*BuildACPStylesheet*)
 
 
-(* Only built for the DarkModeSupport (15.0+) front end resources, since agent windows require 15.0+ *)
-BuildACPStylesheet[ ] := { BuildACPStylesheet @ $darkACPStyleSheetTarget };
+BuildACPStylesheet[ ] := BuildACPStylesheet @ $acpStyleSheetTarget;
 
 BuildACPStylesheet[ target_ ] :=
     Block[ { $Context = "Global`", $ContextPath = { "System`", "Global`" } },
@@ -1077,11 +939,7 @@ BuildACPStylesheet[ target_ ] :=
     ];
 
 
-(* CoreExtensions.nb is a 14.2 feature. It is ignored entirely by 14.1. 14.2 understands dark mode but may not support all features. *)
-BuildCoreExtensionsStylesheet[ ] :=
-    If[ BoxForm`sufficientVersionQ[ 14.3 ],
-        BuildCoreExtensionsStylesheet @ $coreExtensionsTarget
-    ]
+BuildCoreExtensionsStylesheet[ ] := BuildCoreExtensionsStylesheet @ $coreExtensionsTarget;
 
 revisedCoreExtensions[ ] :=
 Module[ { excludedCoreExtensions },
@@ -1141,11 +999,7 @@ BuildCoreExtensionsStylesheet[ target_ ] :=
 (*CompileTemplateData*)
 
 
-CompileTemplateData[ ] := If[ BoxForm`sufficientVersionQ[ 14.3 ],
-    Developer`WriteWXFFile[ $darkDisplayFunctionsFile, fixContexts @ $templateBoxDisplayFunctions ]
-    ,
-    Developer`WriteWXFFile[ $displayFunctionsFile, fixContexts @ $templateBoxDisplayFunctions ]
-];
+CompileTemplateData[ ] := Developer`WriteWXFFile[ $displayFunctionsFile, fixContexts @ $templateBoxDisplayFunctions ];
 
 
 (* ::Section::Closed:: *)

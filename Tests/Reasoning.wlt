@@ -5,14 +5,14 @@ VerificationTest[
     Needs[ "Wolfram`ChatbookTests`", FileNameJoin @ { DirectoryName @ $TestFileName, "Common.wl" } ],
     Null,
     SameTest -> MatchQ,
-    TestID   -> "GetDefinitions@@Tests/Reasoning.wlt:4,1-9,2"
+    TestID   -> "GetDefinitions"
 ]
 
 VerificationTest[
     Needs[ "Wolfram`Chatbook`" ],
     Null,
     SameTest -> MatchQ,
-    TestID   -> "LoadContext@@Tests/Reasoning.wlt:11,1-16,2"
+    TestID   -> "LoadContext"
 ]
 
 (* :!CodeAnalysis::BeginBlock:: *)
@@ -98,13 +98,10 @@ VerificationTest[
     (* The contents of think boxes are formatted, so this converts them back to text: *)
     thoughtsText[ thoughts_String ] := thoughts;
     thoughtsText[ thoughts_TextData ] := CellToString @ Cell[ thoughts, "Text" ];
-
-    (* The thoughts templates in formatted output, to check which one a serialization test covers: *)
-    thoughtsTemplateNames[ expr_ ] := Cases[ expr, TemplateBox[ _, name_String ] /; StringContainsQ[ name, "Thought" ] :> name, Infinity ];
     ,
     Null,
     SameTest -> MatchQ,
-    TestID   -> "Definitions@@Tests/Reasoning.wlt:25,1-108,2"
+    TestID   -> "Definitions"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -122,7 +119,7 @@ VerificationTest[
         <| |>
     },
     SameTest -> MatchQ,
-    TestID   -> "ThinkTagAttributes@@Tests/Reasoning.wlt:113,1-126,2"
+    TestID   -> "ThinkTagAttributes"
 ]
 
 VerificationTest[
@@ -134,20 +131,17 @@ VerificationTest[
     ],
     { "abc", "def" },
     SameTest -> MatchQ,
-    TestID   -> "ReasoningIDs@@Tests/Reasoning.wlt:128,1-138,2"
+    TestID   -> "ReasoningIDs"
 ]
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
 (*Formatting*)
-
-(* A summary of a single short line is shown as that line, without an opener ("ShortThoughts", which takes the same
-   arguments as "ThoughtsOpener"): *)
 VerificationTest[
     withReasoningData[
         FirstCase[
             FormatChatOutput[ "<think type='summary' id='abc123'>\nSome **summary** text\n</think>\n\nThe answer is 391." ],
-            TemplateBox[ { text_, _, meta_Association }, "ShortThoughts" ] :> { thoughtsText @ text, meta },
+            TemplateBox[ { text_, _, meta_Association, preview_ }, "ThoughtsOpener" ] :> { thoughtsText @ text, meta, preview },
             $Failed,
             Infinity
         ],
@@ -163,71 +157,12 @@ VerificationTest[
             "Service"   -> "OpenAI",
             "Model"     -> "gpt-5.4",
             "Duration"  -> 3.2
-        |>
+        |>,
+        (* The preview shown while the thoughts are collapsed is their first line, without bold markers: *)
+        "\"Some summary text\""
     },
     SameTest -> MatchQ,
-    TestID   -> "Format-Summary@@Tests/Reasoning.wlt:146,1-170,2"
-]
-
-VerificationTest[
-    withReasoningData[
-        FirstCase[
-            FormatChatOutput[ "<think type='summary' id='abc123'>\n**Multiplying**\n\nI need to multiply 17 by 23.\n</think>\n\nThe answer is 391." ],
-            TemplateBox[ { text_, _, meta_Association }, "ThoughtsOpener" ] :> { thoughtsText @ text, meta },
-            $Failed,
-            Infinity
-        ],
-        $storedReasoning
-    ],
-    {
-        "**Multiplying**\n\nI need to multiply 17 by 23.",
-        KeyValuePattern @ { "Type" -> "Summary", "ID" -> "abc123", "Signature" -> $signature, "Duration" -> 3.2 }
-    },
-    SameTest -> MatchQ,
-    TestID   -> "Format-Summary-Opener@@Tests/Reasoning.wlt:172,1-188,2"
-]
-
-(* Bold that covers the whole line is removed (the template has its own font); the label (the duration) and the
-   metadata with the signature are kept in the template's arguments: *)
-VerificationTest[
-    withReasoningData[
-        FirstCase[
-            FormatChatOutput[ "<think type='summary' id='abc123'>\n**Planning TOML import/export wrappers**\n</think>\n\nDone." ],
-            TemplateBox[ { text_, label_, meta_ }, name_String ] /; StringContainsQ[ name, "Thought" ] :>
-                { name, thoughtsText @ text, FreeQ[ text, _StyleBox ], label, meta },
-            $Failed,
-            Infinity
-        ],
-        $storedReasoning
-    ],
-    {
-        "ShortThoughts",
-        "Planning TOML import/export wrappers",
-        True,
-        s_String /; StringContainsQ[ s, " 3 " ],
-        KeyValuePattern @ { "Type" -> "Summary", "ID" -> "abc123", "Signature" -> $signature, "CallID" -> "rs_123" }
-    },
-    SameTest -> MatchQ,
-    TestID   -> "Format-Short-Summary-Title@@Tests/Reasoning.wlt:192,1-212,2"
-]
-
-(* A single line that is too long for one line of the window still gets an opener: *)
-VerificationTest[
-    withReasoningData[
-        Cases[
-            FormatChatOutput @ StringJoin[
-                "<think type='summary' id='abc123'>\n", StringRepeat[ "word ", 15 ], "\n</think>\n",
-                "<think type='summary' id='def456'>\n", StringRepeat[ "word ", 16 ], "\n</think>\n",
-                "Done."
-            ],
-            TemplateBox[ _, name: "ShortThoughts" | "ThoughtsOpener" ] :> name,
-            Infinity
-        ],
-        $storedReasoning
-    ],
-    { "ShortThoughts", "ThoughtsOpener" },
-    SameTest -> MatchQ,
-    TestID   -> "Format-Long-Line-Summary@@Tests/Reasoning.wlt:215,1-231,2"
+    TestID   -> "Format-Summary"
 ]
 
 (* Without a summary, only the label is shown (no opener): *)
@@ -245,11 +180,11 @@ VerificationTest[
     {
         "EmptyThoughts",
         "",
-        s_String /; StringContainsQ[ s, " 3 " ],
+        DynamicBox[ ToBoxes[ _Function[ "FormattingThinkingComplete", { "time" -> "3" }, _ ], ___ ], ___, Evaluator -> "System", ___ ],
         KeyValuePattern @ { "Type" -> "Summary", "ID" -> "abc123", "Signature" -> $signature }
     },
     SameTest -> MatchQ,
-    TestID   -> "Format-Empty-Summary@@Tests/Reasoning.wlt:234,1-253,2"
+    TestID   -> "Format-Empty-Summary"
 ]
 
 (* The signature of a reasoning item without a summary still gets sent when the chat output is from a previous kernel
@@ -278,55 +213,89 @@ VerificationTest[
         }
     },
     SameTest -> MatchQ,
-    TestID   -> "Empty-Summary-Cell-Message-Restores-Signature@@Tests/Reasoning.wlt:257,1-282,2"
+    TestID   -> "Empty-Summary-Cell-Message-Restores-Signature"
 ]
 
+(* While streaming, a summary in progress only shows a preview of its first line. When the response is finished without
+   closing it (e.g. the chat was stopped), it's shown like a closed summary: *)
 VerificationTest[
-    withReasoningData @ FirstCase[
-        FormatChatOutput[ "<think type='summary' id='abc123'>\nStill thinking" ],
-        TemplateBox[ { text_, _, meta_Association }, "ThinkingOpener" ] :> { thoughtsText @ text, meta },
-        $Failed,
-        Infinity
-    ],
-    { "Still thinking", <| "Type" -> "Summary", "ID" -> "abc123" |> },
+    withReasoningData @ {
+        FirstCase[
+            FormatChatOutput[ "<think type='summary' id='abc123'>\nStill thinking", <| "Status" -> "Streaming" |> ],
+            TemplateBox[ { preview_ }, "StreamingThoughts" ] :> preview,
+            $Failed,
+            Infinity
+        ],
+        FirstCase[
+            FormatChatOutput[ "<think type='summary' id='abc123'>\nStill thinking", <| "Status" -> "Finished" |> ],
+            TemplateBox[ { text_, _, meta_Association, preview_ }, "ThoughtsOpener" ] :> { thoughtsText @ text, meta, preview },
+            $Failed,
+            Infinity
+        ]
+    },
+    {
+        "\"Still thinking\"",
+        { "Still thinking", <| "Type" -> "Summary", "ID" -> "abc123" |>, "\"Still thinking\"" }
+    },
     SameTest -> MatchQ,
-    TestID   -> "Format-Summary-In-Progress@@Tests/Reasoning.wlt:284,1-294,2"
+    TestID   -> "Format-Summary-In-Progress"
 ]
 
+(* Before there is any text, the streaming preview is the "Thinking" label. When finished, there is no summary to
+   show, so only the label is shown: *)
 VerificationTest[
-    withReasoningData @ FirstCase[
-        FormatChatOutput[ "<think type='summary' id='abc123'>\n" ],
-        TemplateBox[ { text_, _, KeyValuePattern[ "Type" -> "Summary" ] }, "ThinkingOpener" ] :> text,
-        $Failed,
-        Infinity
-    ],
-    "",
+    withReasoningData @ {
+        FirstCase[
+            FormatChatOutput[ "<think type='summary' id='abc123'>\n", <| "Status" -> "Streaming" |> ],
+            TemplateBox[ { preview_ }, "StreamingThoughts" ] :> preview,
+            $Failed,
+            Infinity
+        ],
+        FirstCase[
+            FormatChatOutput[ "<think type='summary' id='abc123'>\n", <| "Status" -> "Finished" |> ],
+            TemplateBox[ { text_, _, KeyValuePattern[ "Type" -> "Summary" ] }, name_String ] :> { name, text },
+            $Failed,
+            Infinity
+        ]
+    },
+    {
+        DynamicBox[ ToBoxes[ FEPrivate`FrontEndResource[ "ChatbookStrings", "FormattingThinkingActive" ], ___ ], ___ ],
+        { "EmptyThoughts", "" }
+    },
     SameTest -> MatchQ,
-    TestID   -> "Format-Summary-Just-Started@@Tests/Reasoning.wlt:296,1-306,2"
+    TestID   -> "Format-Summary-Just-Started"
 ]
 
 VerificationTest[
     FirstCase[
         FormatChatOutput[ "<think>\nLiteral thoughts\n</think>\nThe answer is 391." ],
-        TemplateBox[ { text_, _, meta_Association }, "ShortThoughts" ] :> { thoughtsText @ text, meta },
+        TemplateBox[ { text_, _, meta_Association, preview_ }, "ThoughtsOpener" ] :> { thoughtsText @ text, meta, preview },
         $Failed,
         Infinity
     ],
-    { "Literal thoughts", <| "Type" -> "Literal" |> },
+    { "Literal thoughts", <| "Type" -> "Literal" |>, "\"Literal thoughts\"" },
     SameTest -> MatchQ,
-    TestID   -> "Format-Literal@@Tests/Reasoning.wlt:308,1-318,2"
+    TestID   -> "Format-Literal"
 ]
 
 VerificationTest[
-    FirstCase[
-        FormatChatOutput[ "<think>\nLiteral thoughts" ],
-        TemplateBox[ { text_, _, meta_Association }, "ThinkingOpener" ] :> { thoughtsText @ text, meta },
-        $Failed,
-        Infinity
-    ],
-    { "Literal thoughts", <| "Type" -> "Literal" |> },
+    {
+        FirstCase[
+            FormatChatOutput[ "<think>\nLiteral thoughts", <| "Status" -> "Streaming" |> ],
+            TemplateBox[ { preview_ }, "StreamingThoughts" ] :> preview,
+            $Failed,
+            Infinity
+        ],
+        FirstCase[
+            FormatChatOutput[ "<think>\nLiteral thoughts", <| "Status" -> "Finished" |> ],
+            TemplateBox[ { text_, _, meta_Association, preview_ }, "ThoughtsOpener" ] :> { thoughtsText @ text, meta, preview },
+            $Failed,
+            Infinity
+        ]
+    },
+    { "\"Literal thoughts\"", { "Literal thoughts", <| "Type" -> "Literal" |>, "\"Literal thoughts\"" } },
     SameTest -> MatchQ,
-    TestID   -> "Format-Literal-In-Progress@@Tests/Reasoning.wlt:320,1-330,2"
+    TestID   -> "Format-Literal-In-Progress"
 ]
 
 VerificationTest[
@@ -338,39 +307,40 @@ VerificationTest[
                 "<think type='summary' id='def456'>\nSecond\n</think>\n",
                 "The answer is 391."
             ],
-            TemplateBox[ { text_, _, KeyValuePattern[ "ID" -> id_ ] }, "ShortThoughts" ] :> { thoughtsText @ text, id },
+            TemplateBox[ { text_, _, KeyValuePattern[ "ID" -> id_ ], preview_ }, "ThoughtsOpener" ] :>
+                { thoughtsText @ text, id, preview },
             Infinity
         ],
         $storedReasoning
     ],
-    { { "First", "abc123" }, { "Second", "def456" } },
+    { { "First", "abc123", "\"First\"" }, { "Second", "def456", "\"Second\"" } },
     SameTest -> MatchQ,
-    TestID   -> "Format-Multiple-Summaries@@Tests/Reasoning.wlt:332,1-349,2"
+    TestID   -> "Format-Multiple-Summaries"
 ]
 
-(* Each summary shows its own duration (in the label of its opener, so these summaries are not a single short line): *)
+(* Each summary shows its own duration: *)
 VerificationTest[
     withReasoningData[
         Cases[
             FormatChatOutput @ StringJoin[
-                "<think type='summary' id='abc'>\n**First**\n\nThoughts\n</think>\n",
-                "<think type='summary' id='def'>\n**Second**\n\nThoughts\n</think>\n",
-                "<think type='summary' id='ghi'>\n**Third**\n\nThoughts\n</think>\n",
+                "<think type='summary' id='abc'>\nFirst\n</think>\n",
+                "<think type='summary' id='def'>\nSecond\n</think>\n",
+                "<think type='summary' id='ghi'>\nThird\n</think>\n",
                 "Done"
             ],
-            TemplateBox[ { _, label_, _ }, "ThoughtsOpener" ] :> label,
+            TemplateBox[ { _, label_, _, _String }, "ThoughtsOpener" ] :> label,
             Infinity
         ],
         <| "abc" -> <| "Duration" -> 7.4 |>, "def" -> <| "Duration" -> 0.3 |> |>
     ],
     {
-        s1_String /; StringContainsQ[ s1, " 7 " ],
+        DynamicBox[ ToBoxes[ _Function[ "FormattingThinkingComplete", { "time" -> "7" }, _ ], ___ ], ___, Evaluator -> "System", ___ ],
         DynamicBox[ ToBoxes[ FEPrivate`FrontEndResource[ "ChatbookStrings", "FormattingThinkingCompleteSingular" ], ___ ], ___ ],
         (* No duration is available: *)
         DynamicBox[ ToBoxes[ FEPrivate`FrontEndResource[ "ChatbookStrings", "FormattingThinkingCompleteFallback" ], ___ ], ___ ]
     },
     SameTest -> MatchQ,
-    TestID   -> "Format-Summary-Duration-Labels@@Tests/Reasoning.wlt:352,1-374,2"
+    TestID   -> "Format-Summary-Duration-Labels"
 ]
 
 (* Markdown in reasoning summaries is formatted: *)
@@ -378,32 +348,40 @@ VerificationTest[
     withReasoningData[
         FirstCase[
             FormatChatOutput[ "<think type='summary' id='abc123'>\n**Planning**\n\nUse `Prime[n]` here.\n</think>\nDone." ],
-            TemplateBox[ { text_TextData, _, _ }, "ThoughtsOpener" ] :> {
+            TemplateBox[ { text_TextData, _, _, preview_ }, "ThoughtsOpener" ] :> {
                 ! FreeQ[ text, StyleBox[ "Planning", ___, FontWeight -> Bold, ___ ] ],
                 ! FreeQ[ text, Cell[ _, "InlineWL", ___ ] ],
-                FreeQ[ text, s_String /; StringContainsQ[ s, "**" | "`" ] ]
+                FreeQ[ text, s_String /; StringContainsQ[ s, "**" | "`" ] ],
+                preview
             },
             $Failed,
             Infinity
         ],
         $storedReasoning
     ],
-    { True, True, True },
+    (* The preview is the heading as plain text: *)
+    { True, True, True, "\"Planning\"" },
     SameTest -> MatchQ,
-    TestID   -> "Format-Summary-Markdown@@Tests/Reasoning.wlt:377,1-394,2"
+    TestID   -> "Format-Summary-Markdown"
 ]
 
 (* Tool names are common in reasoning summaries, so their underscores should not be formatted as emphasis: *)
 VerificationTest[
     withReasoningData @ FirstCase[
         FormatChatOutput[ "<think type='summary' id='abc123'>\nI should use the wolfram_language_evaluator tool.\n</think>\nDone." ],
-        TemplateBox[ { text_TextData, _, _ }, "ShortThoughts" ] :> { FreeQ[ text, _StyleBox ], thoughtsText @ text },
+        TemplateBox[ { text_TextData, _, _, preview_ }, "ThoughtsOpener" ] :>
+            { FreeQ[ text, _StyleBox ], thoughtsText @ text, preview },
         $Failed,
         Infinity
     ],
-    { True, "I should use the wolfram_language_evaluator tool." },
+    {
+        True,
+        "I should use the wolfram_language_evaluator tool.",
+        (* The preview is cut to 35 characters: *)
+        "\"I should use the wolfram_language_e\[Ellipsis]\""
+    },
     SameTest -> MatchQ,
-    TestID   -> "Format-Summary-Tool-Name@@Tests/Reasoning.wlt:397,1-407,2"
+    TestID   -> "Format-Summary-Tool-Name"
 ]
 
 (* Text in reasoning that looks like tool calls or think tags is not formatted as such: *)
@@ -416,70 +394,44 @@ VerificationTest[
             "<thinking>nested</thinking>\n",
             "</think>\nDone."
         ],
-        TemplateBox[ { text_TextData, _, _ }, "ThoughtsOpener" ] :> {
+        TemplateBox[ { text_TextData, _, _, _String }, "ThoughtsOpener" ] :> {
             FreeQ[ text, Cell[ _, "InlineToolCall", ___ ] ],
-            FreeQ[ text, TemplateBox[ _, "ThinkingOpener"|"ThoughtsOpener", ___ ] ]
+            FreeQ[ text, TemplateBox[ _, "StreamingThoughts"|"ThinkingOpener"|"ThoughtsOpener", ___ ] ]
         },
         $Failed,
         Infinity
     ],
     { True, True },
     SameTest -> MatchQ,
-    TestID   -> "Format-Summary-No-Tool-Calls@@Tests/Reasoning.wlt:410,1-429,2"
+    TestID   -> "Format-Summary-No-Tool-Calls"
 ]
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
 (*Serialization*)
-
-(* These summaries have more than one line, so they are shown with "ThoughtsOpener" (see
-   Short-Summary-Cell-Message-Restores-Signature and Serialize-Literal-Short for "ShortThoughts"): *)
 VerificationTest[
     withReasoningData[
-        Module[ { cell },
-            cell = Cell[
-                FormatChatOutput[ "<think type='summary' id='abc123'>\n**Multiplying**\n\nI need to multiply 17 by 23.\n</think>\n\nThe answer is 391." ][[ 1, 1 ]],
-                "ChatOutput"
-            ];
-            { thoughtsTemplateNames @ cell, CellToString @ cell }
+        CellToString @ Cell[
+            FormatChatOutput[ "<think type='summary' id='abc123'>\nSome summary\n</think>\n\nThe answer is 391." ][[ 1, 1 ]],
+            "ChatOutput"
         ],
         $storedReasoning
     ],
-    {
-        { "ThoughtsOpener" },
-        s_String /; StringMatchQ[
-            s,
-            "<think type='summary' id='abc123'>\n**Multiplying**\n\nI need to multiply 17 by 23.\n</think>" ~~ WhitespaceCharacter... ~~ "The answer is 391."
-        ]
-    },
+    s_String /; StringMatchQ[
+        s,
+        "<think type='summary' id='abc123'>\nSome summary\n</think>" ~~ WhitespaceCharacter... ~~ "The answer is 391."
+    ],
     SameTest -> MatchQ,
-    TestID   -> "Serialize-Summary@@Tests/Reasoning.wlt:437,1-457,2"
+    TestID   -> "Serialize-Summary"
 ]
 
 VerificationTest[
-    withReasoningData @ Module[ { cell },
-        cell = Cell[ FormatChatOutput[ "<think>\nLiteral thoughts\n\nMore thoughts\n</think>\nThe answer is 391." ][[ 1, 1 ]], "ChatOutput" ];
-        { thoughtsTemplateNames @ cell, CellToString @ cell }
+    withReasoningData[
+        CellToString @ Cell[ FormatChatOutput[ "<think>\nLiteral thoughts\n</think>\nThe answer is 391." ][[ 1, 1 ]], "ChatOutput" ]
     ],
-    {
-        { "ThoughtsOpener" },
-        s_String /; StringMatchQ[ s, "<think>\nLiteral thoughts\n\nMore thoughts\n</think>" ~~ WhitespaceCharacter... ~~ "The answer is 391." ]
-    },
+    s_String /; StringMatchQ[ s, "<think>\nLiteral thoughts\n</think>" ~~ WhitespaceCharacter... ~~ "The answer is 391." ],
     SameTest -> MatchQ,
-    TestID   -> "Serialize-Literal@@Tests/Reasoning.wlt:459,1-470,2"
-]
-
-VerificationTest[
-    withReasoningData @ Module[ { cell },
-        cell = Cell[ FormatChatOutput[ "<think>\nLiteral thoughts\n</think>\nThe answer is 391." ][[ 1, 1 ]], "ChatOutput" ];
-        { thoughtsTemplateNames @ cell, CellToString @ cell }
-    ],
-    {
-        { "ShortThoughts" },
-        s_String /; StringMatchQ[ s, "<think>\nLiteral thoughts\n</think>" ~~ WhitespaceCharacter... ~~ "The answer is 391." ]
-    },
-    SameTest -> MatchQ,
-    TestID   -> "Serialize-Literal-Short@@Tests/Reasoning.wlt:472,1-483,2"
+    TestID   -> "Serialize-Literal"
 ]
 
 VerificationTest[
@@ -492,30 +444,27 @@ VerificationTest[
     ],
     s_String /; StringMatchQ[ s, "<think>\nOld thoughts\n</think>" ~~ WhitespaceCharacter... ~~ "The answer is 391." ],
     SameTest -> MatchQ,
-    TestID   -> "Serialize-Legacy-Two-Argument-Box@@Tests/Reasoning.wlt:485,1-496,2"
+    TestID   -> "Serialize-Legacy-Two-Argument-Box"
 ]
 
 (* Signatures stored in template boxes are restored when the boxes are serialized: *)
 VerificationTest[
     Module[ { cell },
         cell = withReasoningData[
-            Cell[
-                FormatChatOutput[ "<think type='summary' id='abc123'>\n**Multiplying**\n\nI need to multiply 17 by 23.\n</think>\nAnswer" ][[ 1, 1 ]],
-                "ChatOutput"
-            ],
+            Cell[ FormatChatOutput[ "<think type='summary' id='abc123'>\nSome summary\n</think>\nAnswer" ][[ 1, 1 ]], "ChatOutput" ],
             $storedReasoning
         ];
-        withReasoningData @ { thoughtsTemplateNames @ cell, CellToString @ cell; Wolfram`Chatbook`Common`$reasoningData }
+        withReasoningData[ CellToString @ cell; Wolfram`Chatbook`Common`$reasoningData ]
     ],
-    { { "ThoughtsOpener" }, $storedReasoning },
+    $storedReasoning,
     SameTest -> MatchQ,
-    TestID   -> "Serialize-Restores-Signature@@Tests/Reasoning.wlt:499,1-513,2"
+    TestID   -> "Serialize-Restores-Signature"
 ]
 
 (* A chat output cell from a previous kernel session still produces a message with the signature: *)
 VerificationTest[
     Module[ { string, cell },
-        string = "<think type='summary' id='abc123'>\n**Multiplying**\n\nI need to multiply 17 by 23.\n</think>\nThe answer is 391.";
+        string = "<think type='summary' id='abc123'>\nSome summary\n</think>\nThe answer is 391.";
         cell = withReasoningData[
             Cell[
                 FormatChatOutput[ string ][[ 1, 1 ]],
@@ -524,68 +473,22 @@ VerificationTest[
             ],
             $storedReasoning
         ];
-        {
-            thoughtsTemplateNames @ cell,
-            withReasoningData @ Wolfram`Chatbook`Common`convertReasoningMessages[
-                $openAISettings,
-                { CellToChatMessage @ cell }
-            ]
-        }
+        withReasoningData @ Wolfram`Chatbook`Common`convertReasoningMessages[
+            $openAISettings,
+            { CellToChatMessage @ cell }
+        ]
     ],
     {
-        { "ThoughtsOpener" },
-        {
-            <|
-                "Role"    -> "Assistant",
-                "Content" -> {
-                    <| "Type" -> "Reasoning", "Signature" -> $signature, "CallID" -> "rs_123" |>,
-                    <| "Type" -> "Text", "Data" -> "The answer is 391." |>
-                }
-            |>
-        }
+        <|
+            "Role"    -> "Assistant",
+            "Content" -> {
+                <| "Type" -> "Reasoning", "Signature" -> $signature, "CallID" -> "rs_123" |>,
+                <| "Type" -> "Text", "Data" -> "The answer is 391." |>
+            }
+        |>
     },
     SameTest -> MatchQ,
-    TestID   -> "ChatOutput-Cell-Message-Restores-Signature@@Tests/Reasoning.wlt:516,1-549,2"
-]
-
-(* A short summary ("ShortThoughts") is serialized like the other thoughts boxes, so its signature is sent when the chat
-   output is from a previous kernel session, and the string gives the same box again: *)
-VerificationTest[
-    Module[ { cell, string },
-        cell = withReasoningData[
-            Cell[
-                FormatChatOutput[ "<think type='summary' id='abc123'>\n**Multiplying**\n</think>\nThe answer is 391." ][[ 1, 1 ]],
-                "ChatOutput"
-            ],
-            $storedReasoning
-        ];
-        withReasoningData @ {
-            thoughtsTemplateNames @ cell,
-            string = CellToString @ cell,
-            Wolfram`Chatbook`Common`convertReasoningMessages[ $openAISettings, { CellToChatMessage @ cell } ],
-            Cases[
-                FormatChatOutput @ string,
-                TemplateBox[ { text_, _, meta_ }, "ShortThoughts" ] :> { thoughtsText @ text, meta[ "Signature" ] },
-                Infinity
-            ]
-        }
-    ],
-    {
-        { "ShortThoughts" },
-        s_String /; StringMatchQ[ s, "<think type='summary' id='abc123'>\nMultiplying\n</think>" ~~ WhitespaceCharacter... ~~ "The answer is 391." ],
-        {
-            <|
-                "Role"    -> "Assistant",
-                "Content" -> {
-                    <| "Type" -> "Reasoning", "Signature" -> $signature, "CallID" -> "rs_123" |>,
-                    <| "Type" -> "Text", "Data" -> "The answer is 391." |>
-                }
-            |>
-        },
-        { { "Multiplying", $signature } }
-    },
-    SameTest -> MatchQ,
-    TestID   -> "Short-Summary-Cell-Message-Restores-Signature@@Tests/Reasoning.wlt:553,1-589,2"
+    TestID   -> "ChatOutput-Cell-Message-Restores-Signature"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -620,7 +523,7 @@ VerificationTest[
         None
     },
     SameTest -> MatchQ,
-    TestID   -> "Stream-Summary@@Tests/Reasoning.wlt:594,1-624,2"
+    TestID   -> "Stream-Summary"
 ]
 
 VerificationTest[
@@ -630,7 +533,7 @@ VerificationTest[
     ],
     True,
     SameTest -> MatchQ,
-    TestID   -> "Stream-Summary-Batched@@Tests/Reasoning.wlt:626,1-634,2"
+    TestID   -> "Stream-Summary-Batched"
 ]
 
 VerificationTest[
@@ -640,7 +543,7 @@ VerificationTest[
     ],
     { "LLMKit" },
     SameTest -> MatchQ,
-    TestID   -> "Stream-Summary-LLMKit-Service@@Tests/Reasoning.wlt:636,1-644,2"
+    TestID   -> "Stream-Summary-LLMKit-Service"
 ]
 
 (* A separator chunk can start a summary (e.g. for later reasoning items in a response): *)
@@ -659,7 +562,7 @@ VerificationTest[
     ],
     True,
     SameTest -> MatchQ,
-    TestID   -> "Stream-Summary-Leading-Separator@@Tests/Reasoning.wlt:647,1-663,2"
+    TestID   -> "Stream-Summary-Leading-Separator"
 ]
 
 (* The signature can arrive without any streamed summary text: *)
@@ -679,7 +582,7 @@ VerificationTest[
     ],
     { True, { KeyValuePattern @ { "Signature" -> $signature, "CallID" -> "rs_123" } } },
     SameTest -> MatchQ,
-    TestID   -> "Stream-Empty-Summary@@Tests/Reasoning.wlt:666,1-683,2"
+    TestID   -> "Stream-Empty-Summary"
 ]
 
 (* If the stream moves on before the reasoning item is complete, the summary is closed without a signature (so it is
@@ -701,7 +604,18 @@ VerificationTest[
     ],
     { True, { KeyValuePattern[ "Duration" -> _Real? NonNegative ]? (FreeQ[ #, "Signature" ] &) }, None },
     SameTest -> MatchQ,
-    TestID   -> "Stream-Interrupted-Summary@@Tests/Reasoning.wlt:687,1-705,2"
+    TestID   -> "Stream-Interrupted-Summary"
+]
+
+(* Durations are machine numbers. AbsoluteTime gives arbitrary-precision numbers, and the difference of two equal times
+   (a reasoning item that ends right after it starts) is 0``7.45, whose sign can't be determined: *)
+VerificationTest[
+    Block[ { Wolfram`Chatbook`Reasoning`Private`$reasoningStart = AbsoluteTime[ ] },
+        With[ { d = Wolfram`Chatbook`Reasoning`Private`reasoningDuration[ ] }, { MachineNumberQ @ d, NonNegative @ d } ]
+    ],
+    { True, True },
+    SameTest -> MatchQ,
+    TestID   -> "Reasoning-Duration-Machine-Number"
 ]
 
 VerificationTest[
@@ -717,7 +631,7 @@ VerificationTest[
     ],
     True,
     SameTest -> MatchQ,
-    TestID   -> "Stream-Incomplete-Response@@Tests/Reasoning.wlt:707,1-721,2"
+    TestID   -> "Stream-Incomplete-Response"
 ]
 
 (* Reasoning items without a signature or summary produce no output: *)
@@ -731,7 +645,7 @@ VerificationTest[
     },
     { "", <| |> },
     SameTest -> MatchQ,
-    TestID   -> "Stream-Empty-Reasoning-Item@@Tests/Reasoning.wlt:724,1-735,2"
+    TestID   -> "Stream-Empty-Reasoning-Item"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -764,7 +678,7 @@ VerificationTest[
     ],
     { 2, True, True },
     SameTest -> MatchQ,
-    TestID   -> "Stream-Reasoning-Durations@@Tests/Reasoning.wlt:743,1-768,2"
+    TestID   -> "Stream-Reasoning-Durations"
 ]
 
 (* The timer restarts for each request, e.g. when tool results are sent: *)
@@ -784,7 +698,7 @@ VerificationTest[
     ],
     _Real? (0.1 < # < 0.5 &),
     SameTest -> MatchQ,
-    TestID   -> "Stream-Reasoning-Duration-Reset@@Tests/Reasoning.wlt:771,1-788,2"
+    TestID   -> "Stream-Reasoning-Duration-Reset"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -847,7 +761,7 @@ VerificationTest[
         }
     },
     SameTest -> MatchQ,
-    TestID   -> "Stream-Consecutive-Reasoning-Items@@Tests/Reasoning.wlt:795,1-851,2"
+    TestID   -> "Stream-Consecutive-Reasoning-Items"
 ]
 
 (* Consecutive reasoning items without any summaries are also combined: *)
@@ -873,7 +787,7 @@ VerificationTest[
         { ByteArray /@ { { 1 }, { 2 } } }
     },
     SameTest -> MatchQ,
-    TestID   -> "Stream-Consecutive-Reasoning-Items-No-Summaries@@Tests/Reasoning.wlt:854,1-877,2"
+    TestID   -> "Stream-Consecutive-Reasoning-Items-No-Summaries"
 ]
 
 VerificationTest[
@@ -900,7 +814,7 @@ VerificationTest[
         { <| "Signature" -> ByteArray /@ { { 1 }, { 2 }, { 3 } }, "CallID" -> { "rs_1", "rs_2", "rs_3" } |> }
     },
     SameTest -> MatchQ,
-    TestID   -> "Synchronous-Response-Consecutive-Reasoning-Items@@Tests/Reasoning.wlt:879,1-904,2"
+    TestID   -> "Synchronous-Response-Consecutive-Reasoning-Items"
 ]
 
 (* Call IDs are only included when there's one for every signature: *)
@@ -923,7 +837,7 @@ VerificationTest[
         |>
     },
     SameTest -> MatchQ,
-    TestID   -> "Messages-Multiple-Signatures-Without-Call-IDs@@Tests/Reasoning.wlt:907,1-927,2"
+    TestID   -> "Messages-Multiple-Signatures-Without-Call-IDs"
 ]
 
 VerificationTest[
@@ -945,7 +859,7 @@ VerificationTest[
     ],
     { True, 1 },
     SameTest -> MatchQ,
-    TestID   -> "Synchronous-Response-Content@@Tests/Reasoning.wlt:929,1-949,2"
+    TestID   -> "Synchronous-Response-Content"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -960,7 +874,7 @@ VerificationTest[
     },
     { __Association },
     SameTest -> MatchQ,
-    TestID   -> "Messages-Definition@@Tests/Reasoning.wlt:954,1-964,2"
+    TestID   -> "Messages-Definition"
 ]
 
 VerificationTest[
@@ -978,7 +892,7 @@ VerificationTest[
         $messages[[ 4 ]]
     },
     SameTest -> MatchQ,
-    TestID   -> "Messages-Responses-Sends-Signature@@Tests/Reasoning.wlt:966,1-982,2"
+    TestID   -> "Messages-Responses-Sends-Signature"
 ]
 
 VerificationTest[
@@ -991,7 +905,7 @@ VerificationTest[
     ],
     True,
     SameTest -> MatchQ,
-    TestID   -> "Messages-Responses-No-Summary-Text@@Tests/Reasoning.wlt:984,1-995,2"
+    TestID   -> "Messages-Responses-No-Summary-Text"
 ]
 
 VerificationTest[
@@ -1004,7 +918,7 @@ VerificationTest[
     ],
     <| "Role" -> "Assistant", "Content" -> "391" |>,
     SameTest -> MatchQ,
-    TestID   -> "Messages-ChatCompletions-Removes-Summary@@Tests/Reasoning.wlt:997,1-1008,2"
+    TestID   -> "Messages-ChatCompletions-Removes-Summary"
 ]
 
 (* Signatures can only be used with the service that created them: *)
@@ -1015,14 +929,14 @@ VerificationTest[
     ],
     <| "Role" -> "Assistant", "Content" -> "391" |>,
     SameTest -> MatchQ,
-    TestID   -> "Messages-Responses-Different-Service@@Tests/Reasoning.wlt:1011,1-1019,2"
+    TestID   -> "Messages-Responses-Different-Service"
 ]
 
 VerificationTest[
     withReasoningData[ Wolfram`Chatbook`Common`convertReasoningMessages[ $openAISettings, $messages ][[ 3 ]] ],
     <| "Role" -> "Assistant", "Content" -> "391" |>,
     SameTest -> MatchQ,
-    TestID   -> "Messages-Responses-Unknown-ID@@Tests/Reasoning.wlt:1021,1-1026,2"
+    TestID   -> "Messages-Responses-Unknown-ID"
 ]
 
 VerificationTest[
@@ -1041,7 +955,7 @@ VerificationTest[
         <| "Role" -> "Assistant", "Content" -> "<think>\nLiteral thoughts\n</think>\nAnswer" |>
     },
     SameTest -> MatchQ,
-    TestID   -> "Messages-Other-Content-Unchanged@@Tests/Reasoning.wlt:1028,1-1045,2"
+    TestID   -> "Messages-Other-Content-Unchanged"
 ]
 
 VerificationTest[
@@ -1075,7 +989,7 @@ VerificationTest[
         |>
     },
     SameTest -> MatchQ,
-    TestID   -> "Messages-Multiple-Summaries@@Tests/Reasoning.wlt:1047,1-1079,2"
+    TestID   -> "Messages-Multiple-Summaries"
 ]
 
 VerificationTest[
@@ -1100,7 +1014,7 @@ VerificationTest[
         |>
     },
     SameTest -> MatchQ,
-    TestID   -> "Messages-Tool-Request@@Tests/Reasoning.wlt:1081,1-1104,2"
+    TestID   -> "Messages-Tool-Request"
 ]
 
 VerificationTest[
@@ -1126,7 +1040,7 @@ VerificationTest[
         |>
     },
     SameTest -> MatchQ,
-    TestID   -> "Messages-List-Content@@Tests/Reasoning.wlt:1106,1-1130,2"
+    TestID   -> "Messages-List-Content"
 ]
 
 (* Submitted messages are used for estimating token usage: *)
@@ -1137,7 +1051,7 @@ VerificationTest[
     ],
     { "The", "answer", "is", "391." },
     SameTest -> MatchQ,
-    TestID   -> "Tokenizer-Ignores-Reasoning@@Tests/Reasoning.wlt:1133,1-1141,2"
+    TestID   -> "Tokenizer-Ignores-Reasoning"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -1152,7 +1066,7 @@ VerificationTest[
     },
     { "Responses", "ChatCompletions", "ChatCompletions", "ChatCompletions" },
     SameTest -> MatchQ,
-    TestID   -> "RequestMethod@@Tests/Reasoning.wlt:1146,1-1156,2"
+    TestID   -> "RequestMethod"
 ]
 
 VerificationTest[
@@ -1160,7 +1074,7 @@ VerificationTest[
     "ChatCompletions",
     { Chatbook::InvalidRequestMethod },
     SameTest -> MatchQ,
-    TestID   -> "RequestMethod-Invalid@@Tests/Reasoning.wlt:1158,1-1164,2"
+    TestID   -> "RequestMethod-Invalid"
 ]
 
 VerificationTest[
@@ -1170,7 +1084,7 @@ VerificationTest[
     Failure[ "Chatbook::ResponsesAPIUnavailable", _ ],
     { Chatbook::ResponsesAPIUnavailable },
     SameTest -> MatchQ,
-    TestID   -> "RequestMethod-Unavailable@@Tests/Reasoning.wlt:1166,1-1174,2"
+    TestID   -> "RequestMethod-Unavailable"
 ]
 
 VerificationTest[
@@ -1189,7 +1103,7 @@ VerificationTest[
         <| "RequestMethod" -> "ChatCompletions", "Reasoning" -> "High" |>
     },
     SameTest -> MatchQ,
-    TestID   -> "RequestReasoningSummaries@@Tests/Reasoning.wlt:1176,1-1193,2"
+    TestID   -> "RequestReasoningSummaries"
 ]
 
 VerificationTest[
@@ -1214,7 +1128,7 @@ VerificationTest[
     ],
     { "Responses", "Responses", "Responses", Sequence @@ ConstantArray[ "ChatCompletions", 6 ] },
     SameTest -> MatchQ,
-    TestID   -> "ResolveAutoSetting-RequestMethod@@Tests/Reasoning.wlt:1195,1-1218,2"
+    TestID   -> "ResolveAutoSetting-RequestMethod"
 ]
 
 VerificationTest[
@@ -1226,14 +1140,133 @@ VerificationTest[
     ],
     "ChatCompletions",
     SameTest -> MatchQ,
-    TestID   -> "ResolveAutoSetting-RequestMethod-Unavailable@@Tests/Reasoning.wlt:1220,1-1230,2"
+    TestID   -> "ResolveAutoSetting-RequestMethod-Unavailable"
+]
+
+(* The models of the "GPT6Plus" family can't use their tools without the responses endpoint, so they also use it with
+   LLMKit: *)
+VerificationTest[
+    With[
+        {
+            settings = {
+                <| "Model" -> <| "Service" -> "LLMKit", "Name" -> "gpt-6.1-sol" |> |>,
+                <| "Model" -> <| "Service" -> "LLMKit", "Name" -> "gpt-6.1-sol-2026-11-01" |> |>,
+                <| "Model" -> <| "Service" -> "LLMKit", "Name" -> "gpt-6.2-sol" |> |>,
+                (* Other models of the same generation can turn reasoning off: *)
+                <| "Model" -> <| "Service" -> "LLMKit", "Name" -> "gpt-6.1-terra" |> |>
+            }
+        },
+        {
+            Block[ { Wolfram`Chatbook`Common`$responsesAPIAvailable = True },
+                Wolfram`Chatbook`Settings`Private`resolveAutoSetting0[ #1, "RequestMethod" ] & /@ settings
+            ],
+            Block[ { Wolfram`Chatbook`Common`$responsesAPIAvailable = False },
+                Wolfram`Chatbook`Settings`Private`resolveAutoSetting0[ #1, "RequestMethod" ] & /@ settings
+            ]
+        }
+    ],
+    {
+        { "Responses", "Responses", "Responses", "ChatCompletions" },
+        { "ChatCompletions", "ChatCompletions", "ChatCompletions", "ChatCompletions" }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "ResolveAutoSetting-RequestMethod-LLMKit-ResponsesRequired"
+]
+
+(* gpt-6.1-sol rejects the "None" effort that other GPT models default to, and calls its tools natively: *)
+VerificationTest[
+    Function[ name,
+        Wolfram`Chatbook`Settings`Private`resolveAutoSetting0[
+            <| "Model" -> <| "Service" -> "OpenAI", "Name" -> name |> |>,
+            #1
+        ] & /@ { "Reasoning", "ToolMethod", "HybridToolMethod" }
+    ] /@ { "gpt-6.1-sol", "gpt-6.1-sol-2026-11-01", "gpt-6.1-terra", "gpt-5.4" },
+    {
+        { "Medium", "Service", False },
+        { "Medium", "Service", False },
+        { "None", Automatic, True },
+        { "None", Automatic, True }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "ResolveAutoSetting-GPT61Sol"
+]
+
+(* Every gpt-6 model accepts the settings of gpt-6.1-sol, so they are the settings of the "GPT6Plus" family, which also
+   covers models that are released later (gpt-6.2-sol failed with the settings of gpt-5.4 when it was released). The
+   three that can turn reasoning off keep the settings of gpt-5.4, which work without the responses endpoint: *)
+VerificationTest[
+    Function[ name,
+        Join[
+            Wolfram`Chatbook`Settings`Private`resolveAutoSetting0[
+                <| "Model" -> <| "Service" -> "OpenAI", "Name" -> name |> |>,
+                #1
+            ] & /@ { "Reasoning", "ToolMethod", "HybridToolMethod" },
+            Wolfram`Chatbook`Common`autoModelSetting[
+                <| "Service" -> "OpenAI", "Name" -> name |>,
+                #1
+            ] & /@ { "EnableCustomTools", "ResponsesRequired", "EnabledBasePrompts", "MaxContextTokens" }
+        ]
+    ] /@ {
+        "gpt-6.1-sol", "gpt-6.2-sol", "gpt-6.2-sol-2026-11-17", "gpt-6-astra", "gpt-6.2-astra", "gpt-6.3-sol",
+        "gpt-6-sol", "gpt-6-luna", "gpt-6.1-terra"
+    },
+    {
+        family: {
+            "Medium",
+            "Service",
+            False,
+            True,
+            True,
+            {
+                "FunctionRepositoryIntegration",
+                "WolframLanguageEvaluatorToolInteractive",
+                "FunctionRepositoryPreference",
+                "ReasonableAssumptions",
+                "WolframLanguageEvaluatorToolCode"
+            },
+            1050000
+        },
+        family_,
+        family_,
+        family_,
+        family_,
+        family_,
+        gpt54: {
+            "None",
+            Automatic,
+            True,
+            _Missing,
+            _Missing,
+            { "FunctionRepositoryIntegration", "WolframLanguageEvaluatorToolInteractive" },
+            1050000
+        },
+        gpt54_,
+        gpt54_
+    },
+    SameTest -> MatchQ,
+    TestID   -> "ResolveAutoSetting-GPT6Plus"
 ]
 
 VerificationTest[
     Wolfram`Chatbook`Settings`Private`autoStopTokens @ <| "RequestMethod" -> "Responses", "ToolMethod" -> "Simple" |>,
     Missing[ "NotSupported" ],
     SameTest -> MatchQ,
-    TestID   -> "AutoStopTokens-Responses@@Tests/Reasoning.wlt:1232,1-1237,2"
+    TestID   -> "AutoStopTokens-Responses"
+]
+
+(* The responses endpoint only accepts images in user messages, so the image links in assistant messages (e.g. the plot
+   of an earlier response) and system messages are not replaced by images: *)
+VerificationTest[
+    Block[ { Wolfram`Chatbook`Common`$responsesAPIAvailable = True },
+        Wolfram`Chatbook`Common`allowedMultimodalRoles /@ {
+            <| "Model" -> <| "Service" -> "OpenAI", "Name" -> "gpt-5.4" |>, "RequestMethod" -> "Responses" |>,
+            <| "Model" -> <| "Service" -> "OpenAI", "Name" -> "gpt-5.4" |>, "RequestMethod" -> "ChatCompletions" |>,
+            <| "Model" -> <| "Service" -> "OpenAI", "Name" -> "gpt-4o" |>, "RequestMethod" -> "ChatCompletions" |>
+        }
+    ],
+    { { "User" }, All, { "User" } },
+    SameTest -> MatchQ,
+    TestID   -> "AllowedMultimodalRoles-Responses"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -1246,21 +1279,21 @@ VerificationTest[
     ],
     $storedReasoning,
     SameTest -> MatchQ,
-    TestID   -> "GetAttachments-Reasoning@@Tests/Reasoning.wlt:1242,1-1250,2"
+    TestID   -> "GetAttachments-Reasoning"
 ]
 
 VerificationTest[
     withReasoningData[ KeyTake[ GetAttachments[ $messages ], "Reasoning" ], $storedReasoning ],
     <| "Reasoning" -> $storedReasoning |>,
     SameTest -> MatchQ,
-    TestID   -> "GetAttachments-All-Includes-Reasoning@@Tests/Reasoning.wlt:1252,1-1257,2"
+    TestID   -> "GetAttachments-All-Includes-Reasoning"
 ]
 
 VerificationTest[
     withReasoningData[ LoadAttachments[ "Reasoning", $storedReasoning ]; Wolfram`Chatbook`Common`$reasoningData ],
     $storedReasoning,
     SameTest -> MatchQ,
-    TestID   -> "LoadAttachments-Reasoning@@Tests/Reasoning.wlt:1259,1-1264,2"
+    TestID   -> "LoadAttachments-Reasoning"
 ]
 
 VerificationTest[
@@ -1285,7 +1318,7 @@ VerificationTest[
     ],
     { _Success, $storedReasoning, $storedReasoning },
     SameTest -> MatchQ,
-    TestID   -> "SaveChat-LoadChat-Reasoning@@Tests/Reasoning.wlt:1266,1-1289,2"
+    TestID   -> "SaveChat-LoadChat-Reasoning"
 ]
 
 (* :!CodeAnalysis::EndBlock:: *)

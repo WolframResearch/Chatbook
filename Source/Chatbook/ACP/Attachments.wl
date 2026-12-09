@@ -337,7 +337,7 @@ acpAttachButton // beginDefinition;
 acpAttachButton[ nbo_NotebookObject ] := Tooltip[
     acpActionButton[
         blueHueButtonAppearance[
-            chatbookIcon[ "WorkspaceToolbarIconSources", False, color @ "NA_BlueHueButtonIcon" ],
+            chatbookIcon[ "WorkspaceToolbarIconSources", False, color @ "Blue_128ED1_7FC7FB" ],
             { 24.5, 24.5 }
         ],
         { "AttachMenu", nbo },
@@ -541,8 +541,8 @@ menuNote // endDefinition;
 $menuWidth      = 280;
 $menuBackground := LightDarkSwitched[ GrayLevel[ 1 ], GrayLevel[ 0.16 ] ];
 $menuFrame      := LightDarkSwitched[ GrayLevel[ 0.8 ], GrayLevel[ 0.35 ] ];
-$menuHover      := color @ "NA_OverlayMenuItemBackgroundHover";
-$menuFont       := color @ "NA_OverlayMenuFont";
+$menuHover      := LightDarkSwitched[ RGBColor[ 0.9294117, 0.9686274, 0.9882352 ], RGBColor[ 0.1411764, 0.262745, 0.3411764 ] ];
+$menuFont       := color @ "Gray20_94";
 $menuMuted      := acpColor[ "Muted" ];
 
 (* ::**************************************************************************************************************:: *)
@@ -734,7 +734,7 @@ iconPane // endDefinition;
 
 (* The front end's notebook icon (as the Notebook Assistant's Sources show it; the colors are put into the front end's
    Dynamic as values) and a page for "File..." *)
-$notebookIcon := With[ { gray = color @ "NA_OverlayMenuNotebookIcon_Gray", red = color @ "NA_OverlayMenuNotebookIcon_Red" },
+$notebookIcon := With[ { gray = color @ "Gray65_63", red = LightDarkSwitched[ RGBColor[ 0.86667, 0.066667, 0. ], RGBColor[ 1, 0.4537951, 0.3912115 ] ] },
     RawBoxes @ DynamicBox[ FEPrivate`FrontEndResource[ "FEBitmaps", "NotebookIcon" ][ gray, red ] ]
 ];
 
@@ -742,7 +742,7 @@ $fileIcon := RawBoxes @ acpFileIcon @ { "ExtFile" };
 
 $plainText = PrivateFontOptions -> { "OperatorSubstitution" -> False };
 
-$chipFont := color @ "NA_OverlayMenuFont";
+$chipFont := color @ "Gray20_94";
 
 $chipFrameOptions := Sequence[
     Background     -> LightDarkSwitched[ GrayLevel[ 0.95 ], GrayLevel[ 0.22 ] ],

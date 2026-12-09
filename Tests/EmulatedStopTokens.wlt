@@ -5,14 +5,14 @@ VerificationTest[
     Needs[ "Wolfram`ChatbookTests`", FileNameJoin @ { DirectoryName[ $TestFileName ], "Common.wl" } ],
     Null,
     SameTest -> MatchQ,
-    TestID   -> "GetDefinitions@@Tests/EmulatedStopTokens.wlt:4,1-9,2"
+    TestID   -> "GetDefinitions"
 ]
 
 VerificationTest[
     Needs[ "Wolfram`Chatbook`" ],
     Null,
     SameTest -> MatchQ,
-    TestID   -> "LoadContext@@Tests/EmulatedStopTokens.wlt:11,1-16,2"
+    TestID   -> "LoadContext"
 ]
 
 (* :!CodeAnalysis::BeginBlock:: *)
@@ -64,7 +64,7 @@ VerificationTest[
         2
     ],
     SameTest -> MatchQ,
-    TestID   -> "EmulatedStopTokens-ToolMethods@@Tests/EmulatedStopTokens.wlt:28,1-68,2"
+    TestID   -> "EmulatedStopTokens-ToolMethods"
 ]
 
 VerificationTest[
@@ -88,7 +88,7 @@ VerificationTest[
     ],
     { None, None, None, None },
     SameTest -> MatchQ,
-    TestID   -> "EmulatedStopTokens-NotApplicable@@Tests/EmulatedStopTokens.wlt:70,1-92,2"
+    TestID   -> "EmulatedStopTokens-NotApplicable"
 ]
 
 VerificationTest[
@@ -106,7 +106,7 @@ VerificationTest[
     ],
     { { "[INFO]" }, { "\n/exec", "[INFO]" } },
     SameTest -> MatchQ,
-    TestID   -> "EmulatedStopTokens-AutomaticAssistance@@Tests/EmulatedStopTokens.wlt:94,1-110,2"
+    TestID   -> "EmulatedStopTokens-AutomaticAssistance"
 ]
 
 (* The emulated stop tokens for resolved settings should match what the model would get if it supported them: *)
@@ -125,7 +125,7 @@ VerificationTest[
     ],
     { { "\n/exec" }, { "ENDTOOLCALL" }, { "ENDTOOLCALL" }, None, None },
     SameTest -> MatchQ,
-    TestID   -> "EmulatedStopTokens-ResolvedSettings@@Tests/EmulatedStopTokens.wlt:113,1-129,2"
+    TestID   -> "EmulatedStopTokens-ResolvedSettings"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -141,7 +141,7 @@ VerificationTest[
     },
     { True, False, False, False, True },
     SameTest -> MatchQ,
-    TestID   -> "StopTokensSupportedQ@@Tests/EmulatedStopTokens.wlt:134,1-145,2"
+    TestID   -> "StopTokensSupportedQ"
 ]
 
 (* Explicitly given stop tokens should not be replaced by automatic ones: *)
@@ -159,7 +159,7 @@ VerificationTest[
     ],
     { { "STOP" }, None, { "STOP" }, { "\n/exec", "/end" } },
     SameTest -> MatchQ,
-    TestID   -> "ExplicitStopTokens-Resolved@@Tests/EmulatedStopTokens.wlt:148,1-163,2"
+    TestID   -> "ExplicitStopTokens-Resolved"
 ]
 
 (* Explicitly given stop tokens are sent when supported, and emulated otherwise: *)
@@ -184,7 +184,7 @@ VerificationTest[
     ],
     { { { "STOP" }, None }, { _Missing, { "STOP" } }, { _Missing, { "STOP" } }, { _Missing, None } },
     SameTest -> MatchQ,
-    TestID   -> "ExplicitStopTokens-SentOrEmulated@@Tests/EmulatedStopTokens.wlt:166,1-188,2"
+    TestID   -> "ExplicitStopTokens-SentOrEmulated"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -237,7 +237,7 @@ VerificationTest[
     ],
     { "Some text\n\n/wl\nPrime[123]", "Some text\n\n/wl\nPrime[123]", True },
     SameTest -> MatchQ,
-    TestID   -> "EmulatedStop-CleanStop@@Tests/EmulatedStopTokens.wlt:197,1-241,2"
+    TestID   -> "EmulatedStop-CleanStop"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -286,7 +286,7 @@ VerificationTest[
     ],
     { "/wl\nPrime[123]", "/wl\nPrime[123]", True },
     SameTest -> MatchQ,
-    TestID   -> "EmulatedStop-DiscardsHallucinatedContinuation@@Tests/EmulatedStopTokens.wlt:246,1-290,2"
+    TestID   -> "EmulatedStop-DiscardsHallucinatedContinuation"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -335,7 +335,7 @@ VerificationTest[
     ],
     { "/wl\nRandomReal[]", "/wl\nRandomReal[]", True },
     SameTest -> MatchQ,
-    TestID   -> "EmulatedStop-SplitStopToken@@Tests/EmulatedStopTokens.wlt:295,1-339,2"
+    TestID   -> "EmulatedStop-SplitStopToken"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -384,7 +384,7 @@ VerificationTest[
     ],
     { "Just a normal response with no tools.", "Just a normal response with no tools.", False },
     SameTest -> MatchQ,
-    TestID   -> "EmulatedStop-NoToolCall@@Tests/EmulatedStopTokens.wlt:344,1-388,2"
+    TestID   -> "EmulatedStop-NoToolCall"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -442,7 +442,7 @@ VerificationTest[
     ],
     { True, True, True, "NextPrime[2543568463]" },
     SameTest -> MatchQ,
-    TestID   -> "EmulatedStop-MultiRound@@Tests/EmulatedStopTokens.wlt:396,1-446,2"
+    TestID   -> "EmulatedStop-MultiRound"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -507,7 +507,7 @@ VerificationTest[
         "plot a function"
     },
     SameTest -> MatchQ,
-    TestID   -> "EmulatedStop-TextualSplitStopToken@@Tests/EmulatedStopTokens.wlt:454,1-511,2"
+    TestID   -> "EmulatedStop-TextualSplitStopToken"
 ]
 
 (* When several stop tokens are emulated, the response is cut at whichever appears first: *)
@@ -531,7 +531,7 @@ VerificationTest[
     ],
     { "/wl\nPrime[5]", True },
     SameTest -> MatchQ,
-    TestID   -> "EmulatedStop-FirstOfSeveralStopTokens@@Tests/EmulatedStopTokens.wlt:514,1-535,2"
+    TestID   -> "EmulatedStop-FirstOfSeveralStopTokens"
 ]
 
 (* The end turn token is emulated for the "Service" tool method: *)
@@ -555,7 +555,7 @@ VerificationTest[
     ],
     { "The answer is 42.\n", True },
     SameTest -> MatchQ,
-    TestID   -> "EmulatedStop-ServiceEndToken@@Tests/EmulatedStopTokens.wlt:538,1-559,2"
+    TestID   -> "EmulatedStop-ServiceEndToken"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -578,7 +578,7 @@ VerificationTest[
     ],
     { "a ENDTOOLCALL", "b ENDTOOLCALL" },
     SameTest -> MatchQ,
-    TestID   -> "DropReasoningPositions@@Tests/EmulatedStopTokens.wlt:566,1-582,2"
+    TestID   -> "DropReasoningPositions"
 ]
 
 (* A reasoning summary (as streamed from the responses endpoint) mentions the end token before the actual tool call,
@@ -636,7 +636,7 @@ VerificationTest[
         { False, False, True }
     },
     SameTest -> MatchQ,
-    TestID   -> "EmulatedStop-IgnoresReasoningSummary@@Tests/EmulatedStopTokens.wlt:586,1-640,2"
+    TestID   -> "EmulatedStop-IgnoresReasoningSummary"
 ]
 
 (* Reasoning that's still streaming hasn't been closed yet: *)
@@ -660,7 +660,201 @@ VerificationTest[
     ],
     { "<think type='summary' id='abc123'>\nThe call should end with ENDTOOLCALL", False },
     SameTest -> MatchQ,
-    TestID   -> "EmulatedStop-IgnoresUnclosedReasoning@@Tests/EmulatedStopTokens.wlt:643,1-664,2"
+    TestID   -> "EmulatedStop-IgnoresUnclosedReasoning"
+]
+
+(* ::**************************************************************************************************************:: *)
+(* ::Section::Closed:: *)
+(*newStopTokenPositions*)
+
+(* Only stop tokens that end within the new text (the last n characters of the buffer) are found: *)
+VerificationTest[
+    Block[ { Wolfram`Chatbook`SendChat`Private`$emulatedStopTriggered = False },
+        Wolfram`Chatbook`SendChat`Private`newStopTokenPositions[ "xx\n/exec yy\n/exec", #, { "\n/exec" } ] & /@ {
+            0,
+            3,
+            7,
+            8,
+            17
+        }
+    ],
+    { { }, { { 12, 17 } }, { { 12, 17 } }, { { 12, 17 } }, { { 3, 8 }, { 12, 17 } } },
+    SameTest -> MatchQ,
+    TestID   -> "NewStopTokenPositions"
+]
+
+(* After a stop has been triggered, the entire buffer is searched: *)
+VerificationTest[
+    Block[ { Wolfram`Chatbook`SendChat`Private`$emulatedStopTriggered = True },
+        Wolfram`Chatbook`SendChat`Private`newStopTokenPositions[ "xx\n/exec yy\n/exec", 3, { "\n/exec" } ]
+    ],
+    { { 3, 8 }, { 12, 17 } },
+    SameTest -> MatchQ,
+    TestID   -> "NewStopTokenPositions-Triggered"
+]
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*Comparison with the original implementation*)
+VerificationTest[
+    (* The original implementation of emulatedStopTokenTrim, which searches the entire buffer for every chunk. It keeps
+       its state in `state` instead of global symbols: *)
+    referenceStopTokenTrim // Attributes = { HoldAll };
+    referenceStopTokenTrim[ state_, container_, text_String, stop: { __String } ] :=
+        Module[ { previous, buffer, positions, start },
+            previous  = state[ "Buffer" ];
+            buffer    = state[ "Buffer" ] = previous <> text;
+            positions = Wolfram`Chatbook`SendChat`Private`dropReasoningPositions[
+                buffer,
+                StringPosition[ buffer, stop ]
+            ];
+            If[ positions === { },
+                text,
+                state[ "Triggered" ] = True;
+                start = Min @ positions[[ All, 1 ]];
+                state[ "Discarded" ] = StringDrop[ buffer, start - 1 ];
+                If[ start > StringLength @ previous,
+                    StringTake[ text, start - StringLength[ previous ] - 1 ],
+                    Wolfram`Chatbook`SendChat`Private`trimPartialStopToken[
+                        container,
+                        StringTake[ buffer, { start, StringLength @ previous } ]
+                    ];
+                    ""
+                ]
+            ]
+        ];
+
+    (* Streams chunks through emulatedStopTokenTrim and the reference implementation, appending the returned text to
+       separate containers, and gives the results for each chunk from both. If `continue` is True, chunks are still
+       processed after a stop is triggered: *)
+    compareStopTokenTrim[ chunks_List, stop_List, continue_ ] :=
+        Module[ { container, results, refState, refContainer, expected },
+            container = refContainer = <| "DynamicContent" -> "", "FullContent" -> "" |>;
+            refState  = <| "Buffer" -> "", "Triggered" -> False, "Discarded" -> None |>;
+            results   = Block[
+                {
+                    Wolfram`Chatbook`SendChat`Private`$emulatedStopBuffer        = "",
+                    Wolfram`Chatbook`SendChat`Private`$emulatedStopTriggered     = False,
+                    Wolfram`Chatbook`SendChat`Private`$lastEmulatedStopDiscarded = None
+                },
+                Function[ chunk,
+                    If[ continue || ! TrueQ @ Wolfram`Chatbook`SendChat`Private`$emulatedStopTriggered,
+                        With[
+                            {
+                                text = Wolfram`Chatbook`SendChat`Private`emulatedStopTokenTrim[ container, chunk, stop ]
+                            },
+                            container[ "DynamicContent" ] = container[ "DynamicContent" ] <> text;
+                            container[ "FullContent"    ] = container[ "FullContent"    ] <> text;
+                            {
+                                text,
+                                container,
+                                Wolfram`Chatbook`SendChat`Private`$emulatedStopTriggered,
+                                Wolfram`Chatbook`SendChat`Private`$lastEmulatedStopDiscarded
+                            }
+                        ],
+                        Nothing
+                    ]
+                ] /@ chunks
+            ];
+            expected = Function[ chunk,
+                If[ continue || ! refState[ "Triggered" ],
+                    With[ { text = referenceStopTokenTrim[ refState, refContainer, chunk, stop ] },
+                        refContainer[ "DynamicContent" ] = refContainer[ "DynamicContent" ] <> text;
+                        refContainer[ "FullContent"    ] = refContainer[ "FullContent"    ] <> text;
+                        { text, refContainer, refState[ "Triggered" ], refState[ "Discarded" ] }
+                    ],
+                    Nothing
+                ]
+            ] /@ chunks;
+            { results, expected }
+        ];
+
+    (* Splits a string into chunks of random lengths: *)
+    randomChunks[ text_String, seed_Integer, max_Integer ] := BlockRandom[
+        SeedRandom @ seed;
+        Module[ { sizes = { }, total = 0, k },
+            While[ total < StringLength @ text,
+                k = Min[ RandomInteger[ { 1, max } ], StringLength @ text - total ];
+                AppendTo[ sizes, k ];
+                total += k
+            ];
+            StringTake[ text, Transpose @ { Accumulate @ sizes - sizes + 1, Accumulate @ sizes } ]
+        ]
+    ];
+
+    (* Random text made from pieces of stop tokens, think tags, and other text, sometimes starting with reasoning: *)
+    randomStopTokenText[ seed_Integer ] := BlockRandom[
+        SeedRandom @ seed;
+        StringJoin[
+            If[ OddQ @ seed, "<think type='summary' id='abc123'>\n", "" ],
+            RandomChoice[
+                {
+                    20, 6, 4, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1
+                } -> {
+                    "Some text. ", "\n", "f(x) ", "<think>", "</think>", "<thinking>", "</thinking>",
+                    "<think type='summary' id='x'>", "<think ", "<thi", "nk>", "<", ">", "</", "\n/exec", "\n/ex",
+                    "ec", "/exec", "ENDTOOLCALL", "ENDTOOL", "CALL", "/end", "[INFO]", "[IN", "FO]"
+                },
+                60
+            ]
+        ]
+    ];
+
+    $stopTokenLists = {
+        { "\n/exec" },
+        { "ENDTOOLCALL", "\n/exec" },
+        { "/end", "[INFO]" },
+        { "ENDTOOLCALL", "TOOL", "/exec", "\n/exec" }
+    };
+    ,
+    Null,
+    SameTest -> MatchQ,
+    TestID   -> "EmulatedStop-ReferenceDefinitions"
+]
+
+(* Random chunkings of random text give the same results as the reference after every chunk. Some of these trigger a
+   stop and some don't: *)
+VerificationTest[
+    Module[ { cases, results },
+        cases = Flatten[
+            Table[
+                { randomChunks[ randomStopTokenText @ seed, seed, max ], stop, continue },
+                { seed, 8 },
+                { stop, $stopTokenLists },
+                { max, { 3, 10 } },
+                { continue, { False, True } }
+            ],
+            3
+        ];
+        results = compareStopTokenTrim @@@ cases;
+        {
+            Pick[ cases, UnsameQ @@@ results ],
+            Count[ results, { { ___, { _, _, True, _ } }, _ } ] > 0,
+            Count[ results, { { ___, { _, _, False, _ } }, _ } ] > 0
+        }
+    ],
+    { { }, True, True },
+    SameTest -> MatchQ,
+    TestID   -> "EmulatedStop-RandomChunks"
+]
+
+(* A long response with reasoning that mentions the stop token before the actual tool call: *)
+VerificationTest[
+    Module[ { prose, text },
+        prose = StringRiffle[ Table[ "Sentence " <> ToString @ i <> " of the answer (with details).", { i, 300 } ], " " ];
+        text  = StringJoin[
+            "<think type='summary' id='abc123'>\nI'll write the code, then\n/exec to run it.\n</think>\n",
+            prose,
+            "\n/wl\nPrime[5]\n/exec\nRESULT\n11\nENDRESULT\n\nMore text."
+        ];
+        Apply[
+            SameQ,
+            compareStopTokenTrim[ randomChunks[ text, #, 12 ], { "ENDTOOLCALL", "\n/exec" }, False ]
+        ] & /@ Range[ 3 ]
+    ],
+    { True, True, True },
+    SameTest -> MatchQ,
+    TestID   -> "EmulatedStop-LongResponse"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -697,7 +891,7 @@ VerificationTest[
         False
     },
     SameTest -> MatchQ,
-    TestID   -> "ApplyEmulatedStopTokens-PassThrough@@Tests/EmulatedStopTokens.wlt:671,1-701,2"
+    TestID   -> "ApplyEmulatedStopTokens-PassThrough"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -711,7 +905,7 @@ VerificationTest[
     Wolfram`Chatbook`LLMUtilities`Private`stopTokenTrim[ "text with [WL] inside", { } ],
     "text with [WL] inside",
     SameTest -> MatchQ,
-    TestID   -> "StopTokenTrim-NoStopTokens@@Tests/EmulatedStopTokens.wlt:710,1-715,2"
+    TestID   -> "StopTokenTrim-NoStopTokens"
 ]
 
 VerificationTest[
@@ -721,28 +915,28 @@ VerificationTest[
     ],
     "query one\nquery two\n",
     SameTest -> MatchQ,
-    TestID   -> "StopTokenTrim-TrimsToEnd@@Tests/EmulatedStopTokens.wlt:717,1-725,2"
+    TestID   -> "StopTokenTrim-TrimsToEnd"
 ]
 
 VerificationTest[
     Wolfram`Chatbook`LLMUtilities`Private`stopTokenTrim[ "a[WL]b[WL]c", { "[NONE]", "[WL]" } ],
     "a",
     SameTest -> MatchQ,
-    TestID   -> "StopTokenTrim-FirstOccurrence@@Tests/EmulatedStopTokens.wlt:727,1-732,2"
+    TestID   -> "StopTokenTrim-FirstOccurrence"
 ]
 
 VerificationTest[
     Wolfram`Chatbook`LLMUtilities`Private`stopTokenTrim[ "[WL] use documentation instead", { "[NONE]", "[WL]" } ],
     "",
     SameTest -> MatchQ,
-    TestID   -> "StopTokenTrim-EntireResponse@@Tests/EmulatedStopTokens.wlt:734,1-739,2"
+    TestID   -> "StopTokenTrim-EntireResponse"
 ]
 
 VerificationTest[
     Wolfram`Chatbook`LLMUtilities`Private`stopTokenTrim[ "123456789th prime", { "[NONE]", "[WL]" } ],
     "123456789th prime",
     SameTest -> MatchQ,
-    TestID   -> "StopTokenTrim-NoMatch@@Tests/EmulatedStopTokens.wlt:741,1-746,2"
+    TestID   -> "StopTokenTrim-NoMatch"
 ]
 
 (* A stop token may arrive split across several streamed chunks: *)
@@ -750,14 +944,14 @@ VerificationTest[
     Wolfram`Chatbook`LLMUtilities`Private`stopTokenTrim[ { "queries", "\n[NO", "NE] extra" }, { "[NONE]", "[WL]" } ],
     "queries\n",
     SameTest -> MatchQ,
-    TestID   -> "StopTokenTrim-SplitChunks@@Tests/EmulatedStopTokens.wlt:749,1-754,2"
+    TestID   -> "StopTokenTrim-SplitChunks"
 ]
 
 VerificationTest[
     Wolfram`Chatbook`LLMUtilities`Private`stopTokenTrim[ { }, { "[NONE]", "[WL]" } ],
     "",
     SameTest -> MatchQ,
-    TestID   -> "StopTokenTrim-EmptyChunks@@Tests/EmulatedStopTokens.wlt:756,1-761,2"
+    TestID   -> "StopTokenTrim-EmptyChunks"
 ]
 
 (* llmChat responses are associations with a "Content" key; other keys pass through unchanged: *)
@@ -768,7 +962,7 @@ VerificationTest[
     ],
     <| "Content" -> "q1\n", "ToolRequests" -> { } |>,
     SameTest -> MatchQ,
-    TestID   -> "StopTokenTrim-Association@@Tests/EmulatedStopTokens.wlt:764,1-772,2"
+    TestID   -> "StopTokenTrim-Association"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -787,7 +981,7 @@ VerificationTest[
     ],
     <| "Model" -> <| "Service" -> "OpenAI", "Name" -> "gpt-5" |>, "MaxTokens" -> 250 |>,
     SameTest -> MatchQ,
-    TestID   -> "DropModelUnsupportedParameters-Automatic-Unsupported@@Tests/EmulatedStopTokens.wlt:779,1-791,2"
+    TestID   -> "DropModelUnsupportedParameters-Automatic-Unsupported"
 ]
 
 (* gpt-4o supports stop tokens, so the settings are unchanged: *)
@@ -806,7 +1000,7 @@ VerificationTest[
         "MaxTokens"  -> 250
     |>,
     SameTest -> MatchQ,
-    TestID   -> "DropModelUnsupportedParameters-Automatic-Supported@@Tests/EmulatedStopTokens.wlt:794,1-810,2"
+    TestID   -> "DropModelUnsupportedParameters-Automatic-Supported"
 ]
 
 (* Shorthand model specifications are resolved with resolveFullModelSpec: *)
@@ -817,7 +1011,7 @@ VerificationTest[
     ],
     <| "MaxTokens" -> 250 |>,
     SameTest -> MatchQ,
-    TestID   -> "DropModelUnsupportedParameters-ShorthandModelSpec@@Tests/EmulatedStopTokens.wlt:813,1-821,2"
+    TestID   -> "DropModelUnsupportedParameters-ShorthandModelSpec"
 ]
 
 (* Automatic also works when the config specifies its model in shorthand form: *)
@@ -828,14 +1022,15 @@ VerificationTest[
     ],
     <| "Model" -> { "OpenAI", "o4-mini" } |>,
     SameTest -> MatchQ,
-    TestID   -> "DropModelUnsupportedParameters-Automatic-ShorthandModelSpec@@Tests/EmulatedStopTokens.wlt:824,1-832,2"
+    TestID   -> "DropModelUnsupportedParameters-Automatic-ShorthandModelSpec"
 ]
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
 (*gpt-6*)
 
-(* gpt-6 models get the same settings as gpt-5.4 and later, which do not support stop tokens: *)
+(* gpt-6 models have their own family, which starts from the settings of gpt-5.4 and later (no stop tokens). The three
+   that can turn reasoning off stay in the family of gpt-5.4, since they also work without the responses endpoint: *)
 VerificationTest[
     Wolfram`Chatbook`Models`Private`chooseModelFamily /@ {
         "gpt-6",
@@ -843,12 +1038,26 @@ VerificationTest[
         "GPT-6.0",
         "gpt-6.1-mini",
         "gpt-6-2026-09-01",
+        "gpt-6.1-sol",
+        "gpt-6.2-sol-2026-11-17",
+        "gpt-6-astra",
+        "gpt-7",
+        "gpt-6-sol",
+        "gpt-6-luna-2026-09-01",
+        "gpt-6.1-terra",
         "gpt-5.6",
         "gpt-5"
     },
     {
-        "GPT54Plus",
-        "GPT54Plus",
+        "GPT6Plus",
+        "GPT6Plus",
+        "GPT6Plus",
+        "GPT6Plus",
+        "GPT6Plus",
+        "GPT6Plus",
+        "GPT6Plus",
+        "GPT6Plus",
+        "GPT6Plus",
         "GPT54Plus",
         "GPT54Plus",
         "GPT54Plus",
@@ -883,7 +1092,8 @@ VerificationTest[
     TestID   -> "StopTokensSupportedQ-GPT6@@Tests/EmulatedStopTokens.wlt:876,1-884,2"
 ]
 
-(* No "stop" parameter is sent for gpt-6, so the stop tokens are emulated instead: *)
+(* No "stop" parameter is sent for gpt-6, so the stop tokens of prompt-based tool calls are emulated instead. The
+   models of the "GPT6Plus" family call their tools natively by default, which needs no stop tokens: *)
 VerificationTest[
     Block[ { $AutomaticAssistance = False },
         Function[
@@ -894,10 +1104,11 @@ VerificationTest[
             }
         ] @ Wolfram`Chatbook`Common`resolveAutoSettings @ <|
             Wolfram`Chatbook`Common`$defaultChatSettings,
-            "Model" -> <| "Service" -> "OpenAI", "Name" -> "gpt-6.0" |>
-        |>
+            "Model" -> <| "Service" -> "OpenAI", "Name" -> "gpt-6.0" |>,
+            #1
+        |> & /@ { <| "ToolMethod" -> "Simple" |>, <| |> }
     ],
-    { _Missing, { "\n/exec" } },
+    { { _Missing, { "\n/exec" } }, { _Missing, None } },
     SameTest -> MatchQ,
     TestID   -> "StopTokens-GPT6-NotSent@@Tests/EmulatedStopTokens.wlt:887,1-903,2"
 ]

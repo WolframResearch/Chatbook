@@ -6,7 +6,7 @@ on:
     branches: [main, release/paclet]
 
 concurrency:
-  group: ${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 env:
@@ -19,6 +19,15 @@ jobs:
 
   Build:
     name: Build
+    # In a stack of PRs, Actions matches the branches filter above against the stack's base branch,
+    # so this workflow starts for every PR in the stack. Build only the PR that targets main or
+    # release/paclet (in a stack, the lowest unmerged PR) and the top PR of a stack, which contains
+    # all the others. The job is skipped for the PRs in between.
+    if: >-
+      github.event_name != 'pull_request' ||
+      github.event.pull_request.base.ref == 'main' ||
+      github.event.pull_request.base.ref == 'release/paclet' ||
+      (github.event.pull_request.stack && github.event.pull_request.stack.position == github.event.pull_request.stack.size)
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
@@ -38,10 +47,13 @@ jobs:
         apt-get update && apt-get install -y unzip
         mkdir -p Assets/Snippets/Streamable/Documentation
         mkdir -p Assets/Snippets/Streamable/ResourceSystem
+        mkdir -p Assets/Snippets/Streamable/Descriptions
         curl -L -o /tmp/Documentation.zip "https://www.wolframcloud.com/obj/wolframai-content/StreamableSnippets/Documentation/15-0-0-13528852.zip"
         curl -L -o /tmp/ResourceSystem.zip "https://www.wolframcloud.com/obj/wolframai-content/StreamableSnippets/ResourceSystem/1-1-0.zip"
+        curl -L -o /tmp/Descriptions.zip "https://www.wolframcloud.com/obj/wolframai-content/StreamableSnippets/Descriptions/1-0-0.zip"
         unzip -o /tmp/Documentation.zip -d Assets/Snippets/Streamable/Documentation
         unzip -o /tmp/ResourceSystem.zip -d Assets/Snippets/Streamable/ResourceSystem
+        unzip -o /tmp/Descriptions.zip -d Assets/Snippets/Streamable/Descriptions
 
     - name: Build
       run: wolframscript -f Scripts/BuildPaclet.wls --snippets=false

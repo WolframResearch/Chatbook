@@ -370,6 +370,8 @@ fixPattern[target_][code_String, pat : $$TrailingStarCallFalseCommentCloser[so_]
 balancedCommentQ[code_String]:=
 	listCommentCloser[code][[All,2]] // ReplaceRepeated[{a___, "(*", "*)", b___} :> {a, b}] // Replace[{}->True] // TrueQ
 
+(* The Throws below are caught by the Catch in stringScans and listCommentCloser: *)
+(* :!CodeAnalysis::Disable::NoSurroundingCatch:: *)
 scanStrayCommentCloser[code_String]:=
 	With[
 		{
@@ -525,7 +527,19 @@ fixBrackets[target_][code_String, pat : $$FatalGroupMissingCloserORANDFatalUnexp
 	]
 )
 
+(* CodeParser catches the time limit abort and calls Abort[] again (libraryFunctionWrapper), which TimeConstrained
+   does not catch. A plain abort after the time limit is that timeout; an earlier one (e.g. a user abort) is passed on.
+   This is decided after CheckAbort returns, not in its handler: the abort of an outer TimeConstrained keeps going after
+   CheckAbort, but calling Abort[] in the handler would replace it with a plain abort the outer one does not catch. *)
 iterateBracketFixes[code_, pattern_, extraiter_ : 1] :=
+	With[{start = AbsoluteTime[]},
+		Replace[
+			CheckAbort[timedBracketFixes[code, pattern, extraiter], $bracketFixAborted],
+			$bracketFixAborted :> If[AbsoluteTime[] - start >= $MaxIterateTimeBracketsFix, Missing["Time limit exceeded"], Abort[]]
+		]
+	]
+
+timedBracketFixes[code_, pattern_, extraiter_] :=
  Catch[
 	TimeConstrained[
 		Block[	{$fixed = <||>}
@@ -635,14 +649,6 @@ generateBracketFixes[ascode : KeyValuePattern[{"Status" -> "ToFix"}], fixes_] :=
 			]
 		]
 	]
-
-countMCUCerrors[patterns_]:=Count[patterns["InspectionObjects"], CodeInspector`InspectionObject["GroupMissingCloser" | "UnexpectedCloser", _, __]]
-
-(* ::Subsection::Closed:: *)
-(*Patterns*)
-
-
-$$AllBracketsPatterns= Alternatives[$$FatalGroupMissingCloserFatalUnexpectedCloser, $$FatalUnexpectedCloser, $$FatalGroupMissingCloser]
 
 (* ::Subsection:: *)
 (*MCUC*)
@@ -1141,7 +1147,7 @@ fixPattern[target_][code_String, pat : $$BadSnakeUsage[so_], patToIgnore_ : {}] 
 			,
 
 			{formatSnake@StringTake[code, #], #} & /@ so // Transpose // StringReplacePart[code, Sequence @@ #] &
-			// If[success=StringQ@#, fixedCode=#]&
+			// (success=StringQ@#; If[success, fixedCode=#])&
 			;
 			{ "Success" -> success
 			, "TotalFixes" -> If[success, Length@so, 0]
@@ -1221,22 +1227,6 @@ checkSnakeInSetDelayed[codeTokenized_, stringPositions_List]:=
 pSnakeUnder=CallNode[LeafNode[Symbol,"Times",<||>],{__,CallNode[LeafNode[Symbol,"Blank",<||>],{},_]},_];
 pSnakeUnderInSetDelayed= CallNode[LeafNode[Symbol,"SetDelayed",<||>],{CallNode[LeafNode[Symbol,_,_],{___,pSnakeUnder,___},_],_},_];
 
-scanSnakeAllButSingle[codeTokenized_, positions_List]:=
-(
-		positions
-		//
-		Select[Not@MatchQ[codeTokenized[[Span @@ #]], pSnakeSingleTokens] &]
-		//
-		Map[{codeTokenized[[First@#, -1, Key@Source, 1]], codeTokenized[[Last@#, -1, Key@Source, -1]]} &]
-		//
-		Replace[	{	{}	->	Nothing
-						,
-						p:{__} :>	CodeInspector`InspectionObject["BadMultiSnakeUsage","Bad Snake Usage", "Fatal",
-										Association@{ConfidenceLevel -> 1, Source->p}]
-					}
-		]
-)
-
 (* all snakes: "a_b", "a_1" "a_b__1_a2___" *)
 pSnakeAll={$lnSymbol,$lnUnders,($lnSymbol|$lnInteger|$lnUnders)..,Repeated[$lnOpensquare,{0,1}]};
 
@@ -1258,7 +1248,7 @@ fixPattern[target_][code_String, pat:$$BadSingleSnakeUsage[so_], patToIgnore_ : 
 			}
 			,
 			{formatSnake@StringTake[code, #], #} & /@ so // Transpose // StringReplacePart[code, Sequence @@ #] &
-			// If[success=StringQ@#, fixedCode=#]&
+			// (success=StringQ@#; If[success, fixedCode=#])&
 			;
 			{ "Success" -> success
 			, "TotalFixes" -> If[success, 1, 0]
@@ -1592,7 +1582,6 @@ Wolfram`Chatbook`CodeCheck`$CodeCheckDebug=False
 (*End Private*)
 
 
-ifn = $InputFileName
 End[ ];
 
 

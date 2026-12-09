@@ -149,7 +149,7 @@ createFeedbackDialogContent[ cell_CellObject, Dynamic[ data_ ], Dynamic[ choices
                 dialogBody[
                     Style[
                         tr[ "FeedbackDialogBodyUsedForTraining" ],
-                        FontColor -> color @ "FeedbackDialogFontSubtle",
+                        FontColor -> color @ "Gray75_54",
                         FontSize  -> 12
                     ],
                     { Automatic, { 15, 3 } }
@@ -162,7 +162,7 @@ createFeedbackDialogContent[ cell_CellObject, Dynamic[ data_ ], Dynamic[ choices
                                 Dynamic @ generatePreviewData[ data, choices ],
                                 BaseStyle  -> {
                                     "Program",
-                                    Background        -> color @ "FeedbackDialogPreviewDataBackground",
+                                    Background        -> color @ "Gray98_19",
                                     FontSize          -> 9,
                                     LineBreakWithin   -> False,
                                     PageWidth         -> 485,
@@ -177,7 +177,7 @@ createFeedbackDialogContent[ cell_CellObject, Dynamic[ data_ ], Dynamic[ choices
                                     chatbookIcon[ "AssistantCopyClipboard", False ],
                                     Developer`ReadRawJSONString @ generatePreviewData[ data, choices ]
                                 ],
-                                Background     -> color @ "FeedbackDialogPreviewDataBackground",
+                                Background     -> color @ "Gray98_19",
                                 ContentPadding -> False,
                                 FrameMargins   -> 0,
                                 FrameStyle     -> None
@@ -219,7 +219,7 @@ createFeedbackDialogContent[ cell_CellObject, Dynamic[ data_ ], Dynamic[ choices
             Alignment -> { Left, Top },
             BaseStyle -> $baseStyle,
             Dividers  -> {{}, {2 -> True, -2 -> True}},
-            FrameStyle -> color @ "FeedbackDialogFrame",
+            FrameStyle -> color @ "Gray85_43",
             ItemSize  -> { Automatic, 0 },
             Spacings  -> { 0, 0 }
         ];
@@ -281,7 +281,7 @@ includedContentGrid[ Dynamic[ data_ ], Dynamic[ choices_ ] ] := Enclose[
                         {
                             True -> Style[
                                 tr[ "FeedbackDialogContentOutputImageLabel" ],
-                                FontColor -> color @ "FeedbackDialogFontSubtle"
+                                FontColor -> color @ "Gray75_54"
                             ],
                             False -> ""
                         },
@@ -304,7 +304,7 @@ includedContentGrid[ Dynamic[ data_ ], Dynamic[ choices_ ] ] := Enclose[
                                     TooltipStyle -> {
                                         Background       -> None,
                                         CellFrame        -> 1,
-                                        CellFrameColor   -> color @ "FeedbackDialogFrame",
+                                        CellFrameColor   -> color @ "Gray85_43",
                                         CellFrameMargins -> 0
                                     }
                                 ],
@@ -486,16 +486,6 @@ checkResponse // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
-(*displayError*)
-displayError // beginDefinition;
-
-displayError[ nbo_NotebookObject ] :=
-    CurrentValue[ nbo, { TaggingRules, "ErrorText" } ];
-
-displayError // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsubsection::Closed:: *)
 (*createImageFile*)
 createImageFile // beginDefinition;
 createImageFile[ data_Association ] := createImageFile @ data[ "Image" ];
@@ -623,8 +613,10 @@ dropSystemMessage // endDefinition;
 (*dropChatHistory*)
 dropChatHistory // beginDefinition;
 
+(* With prompt cache optimization, the current turn's turn messages (see PromptCache.wl) come between the user's message
+   and the response, so they are left out with the rest of the history: *)
 dropChatHistory[ data_Association ] :=
-    dropChatHistory[ data, data[ "ChatData", "Messages" ] ];
+    dropChatHistory[ data, DeleteCases[ data[ "ChatData", "Messages" ], _? promptCacheMessageQ ] ];
 
 dropChatHistory[
     data0_Association,

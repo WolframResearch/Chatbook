@@ -122,6 +122,11 @@ $cellCharacterEncoding = "Unicode";
 $maxOutputCellStringLength        = Automatic;
 $defaultMaxOutputCellStringLength = 500;
 
+(* The TotalWidth of InputForm strings, which is the output cell limit in output cells, for a Tabular or a TabView
+   larger than $minTotalWidthByteCount and other expressions larger than $maxInputFormByteCount (see inputFormString) *)
+$inputFormTotalWidth    = Infinity;
+$minTotalWidthByteCount = 2^15;
+
 (* Set an overall max string length for any type of cell *)
 $maxCellStringLength        = Automatic;
 $defaultMaxCellStringLength = 10000;
@@ -152,6 +157,7 @@ $CellToStringDebug = False;
 (* Can be redefined locally depending on cell style *)
 $showStringCharacters = True;
 $inlineCode           = False;
+$unescapeWhitespace   = False;
 
 (* Replacement rules that are applied to the cell before serialization: *)
 $conversionRules = None;
@@ -217,9 +223,49 @@ $rightSelectionIndicator = "\\["<>"EndSelection"<>"]"; *)
 $leftSelectionIndicator  = "<selection>";
 $rightSelectionIndicator = "</selection>";
 
-(* Determines if serialized cell content should be wrapped in <cell id=xxxx>...</cell> *)
-$includeCellXML    = False;
-$xmlCellAttributes = { "id" };
+(* Determines if each serialized cell is wrapped in <cell ...>...</cell> (see docs/cell-syntax.md) *)
+$includeCellXML = False;
+
+(* Determines if the body of a cell is exact (True), lossy markdown (False), or exact for all but generated cells
+   (Automatic) *)
+$preserveCellBoxes = False;
+
+(* Determines if a graphic in a lossy body is an image link to its boxes, as it is in an exact body. This is set for
+   the bodies of cell tags, so that a graphic has one spelling there whatever the content types are. *)
+$graphicsLinks = False;
+
+(* A function that gives the id of a cell tag for a cell (anything but a string means no id). With None, the cells of
+   one CellToString call are numbered c1, c2, ... *)
+$cellIDFunction = None;
+$cellIDCounter  = 0;
+
+(* When this is an association, it collects the boxes that pieces of exact bodies stand for, for each cell that has an
+   id: <| id -> <| text -> boxes |> |>. Reading a cell again replaces what was recorded for it. *)
+$cellOriginals = None;
+
+(* The id of the cell that is being read, which is its key in $cellOriginals (None for a cell without an id) *)
+$cellOriginalsKey = None;
+
+(* An exact body has no length limit unless "MaxCellStringLength" is given *)
+$exactBodyLimit = Infinity;
+
+(* Set when the string of the current cell is shortened to fit a length limit *)
+$cellTruncated = False;
+
+(* Options longer than this are left out of the options attribute of a cell tag *)
+$maxCellOptionLength = 200;
+
+(* Stands for the body of a cell while its decoration is made (see cellToString) *)
+$exactBodyMarker = "ExactBodyOfTheCell";
+
+(* Options that are not shown in a cell tag *)
+$$hiddenCellOption = ExpressionUUID | CellChangeTimes | CellID | GeneratedCell | CellAutoOverwrite | CellObject;
+
+(* Cells with these styles are made by evaluation, so "PreserveBoxes" -> Automatic leaves their bodies lossy *)
+$$generatedCellStyle = "Output" | "Print" | "Echo" | "EchoTiming" | "EchoBefore" | "EchoAfter" | "Message" | "MSG" | $$chatOutputStyle;
+
+(* The start of a cell tag, which no body holds *)
+$$cellTagStart = "<" ~~ ("/" | "") ~~ "cell";
 
 (* Whether to include a stack trace for message cells *)
 $includeStackTrace = False;
@@ -485,7 +531,7 @@ CellToString // Options = {
     "WindowWidth"               -> $windowWidth,
     "IncludeStackTrace"         :> $includeStackTrace,
     "IncludeXML"                :> $includeCellXML,
-    "XMLCellAttributes"         :> $xmlCellAttributes
+    "PreserveBoxes"             :> $preserveCellBoxes
 };
 
 (* :!CodeAnalysis::BeginBlock:: *)
@@ -498,6 +544,9 @@ CellToString[ cell_, opts: OptionsPattern[ ] ] :=
             $unhandledBoxFunction = OptionValue[ "UnhandledBoxFunction" ],
             $includeCellXML = TrueQ @ OptionValue[ "IncludeXML" ],
             $includeStackTrace = TrueQ @ OptionValue[ "IncludeStackTrace" ],
+            $preserveCellBoxes = OptionValue[ "PreserveBoxes" ],
+            $exactBodyLimit = Ceiling @ toSize[ OptionValue[ "MaxCellStringLength" ], Infinity ],
+            $cellIDCounter = 0,
             $cellPageWidth, $windowWidth, $maxCellStringLength, $maxOutputCellStringLength,
             $contentTypes, $multimodalImages
         },
@@ -598,9 +647,23 @@ cellToString[ Cell @ CellGroupData[ cells_List, _ ] ] := cellsToString @ cells;
 cellToString[ nbo_NotebookObject ] := cellToString @ Cells @ nbo;
 cellToString[ cells: { __CellObject } ] := cellsToString @ notebookRead @ cells;
 
-(* Wrap serialized cell in xml tags for the notebook editor tool: *)
+(* Wrap the serialized cell in a cell tag: *)
 cellToString[ cell_Cell? xmlCellQ ] :=
     cellToXMLString @ cell;
+
+(* Without cell tags, an exact body has the decoration of the default markdown around it (heading mark, bullet, code
+   fence, label): that of the cell with a marker as its content (as code, if the cell is code), with the body in the
+   place of the marker. *)
+cellToString[ cell: Cell[ Except[ _Verbatim ], args___ ] ] /; exactCellQ @ cell :=
+    With[
+        {
+            body   = exactBody @ cell,
+            marker = If[ MatchQ[ cell, Cell[ _BoxData, ___, $$plainStringStyle, ___ ] ], BoxData @ $exactBodyMarker, $exactBodyMarker ]
+        },
+        Block[ { $preserveCellBoxes = False },
+            StringReplace[ cellToString @ Cell[ marker, args ], $exactBodyMarker -> body ]
+        ]
+    ];
 
 (* Drop cell label for some styles *)
 cellToString[ Cell[ a__, style: $$noCellLabelStyle, b___, CellLabel -> _, c___ ] ] :=
@@ -634,6 +697,14 @@ cellToString[ Cell[ a__, $$docSearchStyle, b___ ] ] :=
 cellToString[ Cell[ BoxData[ TemplateBox[ { name_String, content_ }, "FileListing", ___ ], ___ ], ___ ] ] :=
     name <> "\n```\n" <> fasterCellToString @ content <> "\n```";
 
+(* Code blocks that show the shebang line of a script as a header put it back in front of the code: *)
+cellToString[ Cell[
+    BoxData[ GridBox[ { _, { Cell[ BoxData[ boxes_, ___ ], a___ ] } }, ___ ], ___ ],
+    ___,
+    TaggingRules -> KeyValuePattern[ "ShebangLine" -> line_String ],
+    ___
+] ] := cellToString @ Cell[ BoxData @ RowBox @ { line, "\n", boxes }, a ];
+
 (* Delimit code blocks with triple backticks *)
 cellToString[ cell_Cell? codeBlockQ ] /; ! TrueQ @ $delimitedCodeBlock := Enclose[
     Block[ { $delimitedCodeBlock = True },
@@ -655,12 +726,12 @@ cellToString[ cell_Cell? codeBlockQ ] /; ! TrueQ @ $delimitedCodeBlock := Enclos
 cellToString[ Cell[ s_String, "Print", ___ ] ] /; ! TrueQ @ $delimitedCodeBlock :=
     "```\n"<>s<>"\n```";
 
-(* Add a cell label for Echo cells *)
+(* Add a cell label for Echo cells. The style is dropped, so $unescapeWhitespace is set here. *)
 cellToString[ Cell[ a__, "Echo", b___ ] ] :=
-    cellToString @ Cell[ a, b, CellLabel -> ">>" ];
+    Block[ { $unescapeWhitespace = True }, cellToString @ Cell[ a, b, CellLabel -> ">>" ] ];
 
 cellToString[ Cell[ a__, "EchoTiming", b___ ] ] :=
-    cellToString @ Cell[ a, b, CellLabel -> "\:231A" ];
+    Block[ { $unescapeWhitespace = True }, cellToString @ Cell[ a, b, CellLabel -> "\:231A" ] ];
 
 cellToString[ Cell[
     a__,
@@ -672,11 +743,13 @@ cellToString[ Cell[
         ___
     ],
     c___
-] ] := cellToString @ Cell[
-    a, b, c,
-    CellLabel -> StringReplace[
-        fasterCellToString @ dingbat,
-        { "\[RightGuillemet]" -> ">>", "\[LeftGuillemet]" -> "<<" }
+] ] := Block[ { $unescapeWhitespace = True },
+    cellToString @ Cell[
+        a, b, c,
+        CellLabel -> StringReplace[
+            fasterCellToString @ dingbat,
+            { "\[RightGuillemet]" -> ">>", "\[LeftGuillemet]" -> "<<" }
+        ]
     ]
 ];
 
@@ -770,7 +843,13 @@ cellToString[ cell: Cell[ __, $$noTruncateStyle, ___ ] ] /; ! TrueQ @ $truncatin
 
 (* Output styles that should be truncated *)
 cellToString[ cell: Cell[ __, $$outputStyle, ___ ] ] /; ! TrueQ @ $truncatingOutput :=
-    Block[ { $truncatingOutput = True }, truncateString @ cellToString @ cell ];
+    Block[
+        {
+            $truncatingOutput    = True,
+            $inputFormTotalWidth = outputTotalWidth @ $maxOutputCellStringLength
+        },
+        truncateString @ cellToString @ cell
+    ];
 
 (* Don't escape markdown characters for ChatOutput cells, since a plain string means formatting was toggled off *)
 cellToString[ cell: Cell[ _String, "ChatOutput", ___ ] ] := Block[ { $escapeMarkdown = False }, cellToString0 @ cell ];
@@ -787,9 +866,9 @@ cellToString[ cell: Cell[ __, "AnnotatedInput", ___ ] ] :=
         cellsToString @ cells /; MatchQ[ cells, { __Cell } ]
     ];
 
-(* Rasterize entire cell if it contains enough graphics boxes *)
+(* Rasterize entire cell if it contains enough graphics boxes (in a cell tag each of them is an image link) *)
 cellToString[ cell: Cell[ _, Except[ "Input"|"Code"|$$chatInputStyle|$$chatOutputStyle ], ___ ] ] /;
-    rasterWholeCellQ @ cell :=
+    ! TrueQ @ $graphicsLinks && rasterWholeCellQ @ cell :=
         MakeExpressionURI[ "cell image", RawBoxes @ StyleBox[ cell, "GraphicsRawBoxes" ] ];
 
 cellToString[ cell: Cell[ _, "Picture", ___ ] ] /; $multimodalImages :=
@@ -815,6 +894,10 @@ cellToString0[ cell0_ ] :=
 (* ::Subsubsection::Closed:: *)
 (*cellsToString*)
 cellsToString // SetFallthroughError;
+
+(* Cell tags keep the cells apart, and an exact body can hold any text, so nothing is merged or cleaned up: *)
+cellsToString[ cells_List ] /; $includeCellXML :=
+    StringRiffle[ Select[ cellToString /@ cells, StringQ ], "\n\n" ];
 
 cellsToString[ { a___, b: Cell[ _, "UsageInputs", ___ ], c: Cell[ _, "UsageDescription", ___ ], d___ } ] :=
     StringRiffle[
@@ -873,7 +956,8 @@ rasterWholeCellQ // endDefinition;
 (* ::Subsubsection::Closed:: *)
 (*xmlCellQ*)
 xmlCellQ // beginDefinition;
-xmlCellQ[ Cell[ __, $$chatInputStyle|$$chatOutputStyle, ___ ] ] := False;
+(* Selection markers that are inserted between cells (see insertSelectionIndicator) stay lines of their own: *)
+xmlCellQ[ Cell[ _Verbatim, ___ ] ] := False;
 xmlCellQ[ _Cell ] := TrueQ @ $includeCellXML;
 xmlCellQ // endDefinition;
 
@@ -882,16 +966,15 @@ xmlCellQ // endDefinition;
 (*cellToXMLString*)
 cellToXMLString // beginDefinition;
 
+(* The tag and its body are described in docs/cell-syntax.md: *)
 cellToXMLString[ cell_Cell ] := Enclose[
-    Catch @ Module[ { string, attributes, attributeString },
-        string = ConfirmBy[ Block[ { $includeCellXML = False }, cellToString @ cell ], StringQ, "String" ];
-        attributes = ConfirmBy[ cellXMLAttributes @ cell, AssociationQ, "XMLAttributes" ];
-        attributeString = StringTrim @ StringRiffle @ KeyValueMap[ StringJoin[ #1, "='", #2, "'" ] &, attributes ];
-        If[ StringLength @ attributeString > 0, attributeString = " " <> attributeString ];
-        StringJoin[
-            "<cell", attributeString, ">\n",
-            string,
-            "\n</cell>"
+    Block[ { $cellTruncated = False, $cellOriginalsKey },
+        Module[ { id, body },
+            id = If[ $cellIDFunction === None, "c" <> ToString[ ++$cellIDCounter ], $cellIDFunction @ cell ];
+            $cellOriginalsKey = If[ StringQ @ id, id, None ];
+            If[ StringQ @ id && AssociationQ @ $cellOriginals, KeyDropFrom[ $cellOriginals, id ] ];
+            body = ConfirmBy[ cellTagBody @ cell, StringQ, "Body" ];
+            "<cell" <> cellTagAttributes[ cell, id, $cellTruncated ] <> ">\n" <> body <> "\n</cell>"
         ]
     ],
     throwInternalFailure
@@ -901,46 +984,164 @@ cellToXMLString // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
-(*cellXMLAttributes*)
-cellXMLAttributes // beginDefinition;
+(*cellTagAttributes*)
+cellTagAttributes // beginDefinition;
 
-cellXMLAttributes[ cell_Cell ] := DeleteMissing @ AssociationMap[
-    Apply @ Rule,
-    KeyTake[
+cellTagAttributes[ cell_Cell, id_, truncated_ ] :=
+    Module[ { attributes },
+        attributes = <|
+            "id" -> id,
+            cellAttributes @ cell,
+            "truncated" -> If[ TrueQ @ truncated, "true", "" ]
+        |>;
+        (* An attribute without a value is left out: *)
+        StringJoin @ KeyValueMap[
+            { " ", #1, "='", StringReplace[ #2, $xmlAttributeEscapes ], "'" } &,
+            Select[ attributes, StringQ @ # && # =!= "" & ]
+        ]
+    ];
+
+cellTagAttributes // endDefinition;
+
+$xmlAttributeEscapes = { "&" -> "&amp;", "'" -> "&apos;", "<" -> "&lt;", "\n" -> "&#10;" };
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsubsection::Closed:: *)
+(*cellAttributes*)
+cellAttributes // beginDefinition;
+
+(* What the tag of a cell says about its styles and options ("" for nothing). cellsFromString uses it to tell what
+   an attribute of a tag stands for: *)
+cellAttributes[ Cell[ _, args___ ] ] :=
+    With[ { options = withoutDiffOptions @ Cases[ { args }, _Rule | _RuleDelayed ] },
         <|
-            "id"    :> xmlCellID @ cell,
-            "style" :> xmlCellStyle @ cell,
-            "label" :> xmlCellLabel @ cell
-        |>,
-        $xmlCellAttributes
-    ]
+            "style"     -> StringRiffle[ Cases[ { args }, _String ], ", " ],
+            "CellLabel" -> FirstCase[ options, (CellLabel -> label_String) :> label, "" ],
+            "CellTags"  -> StringRiffle[ Flatten @ Cases[ options, (CellTags -> tags: $$joinedTags) :> tags ], "," ],
+            "options"   -> StringRiffle[ cellOptionStrings @ options, ", " ]
+        |>
+    ];
+
+cellAttributes // endDefinition;
+
+(* Tags that can be joined with commas. Other values of CellTags are shown with the options: *)
+$$joinedTag  = _String? (StringMatchQ[ Except[ "," ].. ]);
+$$joinedTags = $$joinedTag | { $$joinedTag.. };
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsubsection::Closed:: *)
+(*withoutDiffOptions*)
+withoutDiffOptions // beginDefinition;
+
+(* A cell of a notebook that shows the changes of a notebook comparison (CellDiff, see "Showing the Edits" in
+   docs/notebook-tools.md) has the comparison's tags, and options whose names start with CellDiff (the symbols need
+   not be System symbols in this kernel). They are not the user's, so the tag of the cell does not show them.
+   Not handled: the CellFrame of a cell that the comparison shows whole behind a colored frame. *)
+withoutDiffOptions[ options_List ] := Replace[
+    DeleteCases[ options, _[ name_Symbol /; StringStartsQ[ SymbolName @ Unevaluated @ name, "CellDiff" ], _ ] ],
+    (CellTags -> tags_) /; ! FreeQ[ tags, $$diffCellTag ] :>
+        Replace[ DeleteCases[ Flatten @ { tags }, $$diffCellTag ], { { } -> Nothing, kept_ :> (CellTags -> kept) } ],
+    { 1 }
 ];
 
-cellXMLAttributes // endDefinition;
+withoutDiffOptions // endDefinition;
+
+$$diffCellTag = "NotebookDiff" | "NotebookDiffDeleted" | "NotebookDiffInserted";
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsubsection::Closed:: *)
-(*xmlCellID*)
-xmlCellID // beginDefinition;
-xmlCellID[ Cell[ __, CellObject -> cell_CellObject, ___ ] ] := cellReference @ cell;
-xmlCellID[ _Cell ] := Missing[ ];
-xmlCellID // endDefinition;
+(*cellOptionStrings*)
+cellOptionStrings // beginDefinition;
+
+(* LeafCount is checked first, since it is a lower bound of the length that needs no string: *)
+cellOptionStrings[ options_List ] := Select[
+    inputFormLine /@ Select[
+        DeleteCases[
+            options,
+            (Rule|RuleDelayed)[ $$hiddenCellOption, _ ] | (CellLabel -> _String) | (CellTags -> $$joinedTags)
+        ],
+        LeafCount @ # <= $maxCellOptionLength &
+    ],
+    StringLength @ # <= $maxCellOptionLength &
+];
+
+cellOptionStrings // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*cellTagBody*)
+cellTagBody // beginDefinition;
+
+cellTagBody[ Cell[ __, $$delimiterStyle, ___ ] ] :=
+    "";
+
+cellTagBody[ cell_Cell ] /; exactCellQ @ cell :=
+    truncateString[ exactBody @ cell, $exactBodyLimit ];
+
+(* A cell tag in the text of a lossy body (e.g. in a chat output) is escaped, so that a body never holds one: *)
+cellTagBody[ cell_Cell ] :=
+    StringReplace[ lossyBody @ cell, tag: $$cellTagStart :> "&lt;" <> StringDrop[ tag, 1 ], IgnoreCase -> True ];
+
+cellTagBody // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsubsection::Closed:: *)
-(*xmlCellStyle*)
-xmlCellStyle // beginDefinition;
-xmlCellStyle[ Cell[ _, style__String, OptionsPattern[ ] ] ] := { style };
-xmlCellStyle[ _Cell ] := Missing[ ];
-xmlCellStyle // endDefinition;
+(*lossyBody*)
+lossyBody // beginDefinition;
+
+(* The markdown of the cell without what the tag says: the code fence, the label, the bullet and the heading marker.
+   Cells inside of the cell keep theirs. *)
+lossyBody[ Cell[ text_String, "Print", ___ ] ] :=
+    text;
+
+lossyBody[ Cell[ code_, "ExternalLanguage", ___, $$cellEvaluationLanguage -> _String, ___ ] ] :=
+    Block[ { $escapeMarkdown = False }, cellToString0 @ code ];
+
+lossyBody[ cell_Cell ] :=
+    Module[ { bare, string },
+        bare = bareCell @ cell;
+        string = Block[
+            {
+                $includeCellXML     = False,
+                $preserveCellBoxes  = False,
+                $graphicsLinks      = True,
+                $chatInputIndicator = False,
+                $delimitedCodeBlock = codeBlockQ @ bare,
+                $unescapeWhitespace = unescapeWhitespaceQ @ cell (* bareCell drops Echo styles *)
+            },
+            Replace[ cellToString @ bare, Except[ _String ] :> "" ]
+        ];
+        If[ MatchQ[ bare, Cell[ __, $$headingStyle, ___ ] ],
+            StringDelete[ string, StartOfString ~~ "#".. ~~ " " ],
+            string
+        ]
+    ];
+
+lossyBody // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsubsection::Closed:: *)
-(*xmlCellLabel*)
-xmlCellLabel // beginDefinition;
-xmlCellLabel[ Cell[ __, CellLabel -> label_String, ___ ] ] := label;
-xmlCellLabel[ _Cell ] := Missing[ ];
-xmlCellLabel // endDefinition;
+(*bareCell*)
+bareCell // beginDefinition;
+
+bareCell[ Cell[ a_, b___, $$itemStyle | $$subItemStyle | $$subSubItemStyle, c___ ] ] :=
+    bareCell @ Cell[ a, b, "Text", c ];
+
+bareCell[ Cell[ a_, b___, "Echo" | "EchoTiming", c___ ] ] :=
+    bareCell @ Cell[ a, b, c ];
+
+bareCell[ cell_Cell ] :=
+    DeleteCases[ cell, CellLabel -> _ ];
+
+bareCell // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsubsection::Closed:: *)
+(*exactCellQ*)
+exactCellQ // beginDefinition;
+exactCellQ[ cell_Cell ] /; $preserveCellBoxes === Automatic := ! MatchQ[ cell, Cell[ __, $$generatedCellStyle, ___ ] ];
+exactCellQ[ _Cell ] := TrueQ @ $preserveCellBoxes;
+exactCellQ // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
@@ -1065,6 +1266,15 @@ $$subsubsectionStyle = "Subsubsection"|"ExampleSubsection";
 $$subsubsubsectionStyle = "Subsubsubsection"|"ExampleSubsubsection";
 $$subsubsubsubsectionStyle = "Subsubsubsubsection"|"ExampleSubsubsubsection";
 
+$$headingStyle = Alternatives[
+    $$titleStyle,
+    $$sectionStyle,
+    $$subsectionStyle,
+    $$subsubsectionStyle,
+    $$subsubsubsectionStyle,
+    $$subsubsubsubsectionStyle
+];
+
 boxToString[ (Cell|StyleBox)[ a_, $$titleStyle              , ___ ] ] := makeSection[ 1, a ];
 boxToString[ (Cell|StyleBox)[ a_, $$sectionStyle            , ___ ] ] := makeSection[ 2, a ];
 boxToString[ (Cell|StyleBox)[ a_, $$subsectionStyle         , ___ ] ] := makeSection[ 3, a ];
@@ -1076,7 +1286,7 @@ boxToString[ Cell[ BoxData @ PaneBox[ StyleBox[ box_, style_String, ___ ], ___ ]
     Block[ { $showStringCharacters = False, $escapeMarkdown = False },
         StringJoin[
             "\n",
-            boxToString @ Cell[ boxToString @ box, style ],
+            boxToString @ StyleBox[ box, style ],
             "\n"
         ]
     ];
@@ -1197,27 +1407,46 @@ boxToString[ char: $$longNameCharacter ] := Lookup[ $longNameCharacters, char, c
 boxToString[ string_String ] /; StringContainsQ[ string, $$longNameCharacter|$$invisibleCharacter ] :=
     boxToString @ StringDelete[ StringReplace[ string, $longNameCharacters ], $$invisibleCharacter ];
 
-(* StandardForm strings *)
+(* StandardForm strings. A string token shown without its quotes loses them before it's split, since the rule for
+   other strings below only removes quotes from both ends of one string. *)
 boxToString[ s_String ] /;
     StringLength @ s < $maxStandardFormStringLength && StringContainsQ[ s, "\!\(" ~~ __ ~~ "\)" ] :=
-        serializeStandardFormString @ s;
+        serializeStandardFormString @ If[ ! TrueQ @ $showStringCharacters && StringMatchQ[ s, "\"" ~~ ___ ~~ "\"" ],
+            StringTake[ s, { 2, -2 } ],
+            s
+        ];
 
 boxToString[ a_String ] /;
     StringLength @ a < $maxStandardFormStringLength && StringMatchQ[ a, "\""~~___~~("\\!"|"\!")~~___~~"\"" ] :=
         With[ { res = ToString @ ToExpression[ a, InputForm ] },
+            (* ToExpression has already turned escapes into characters, so niceWhitespace isn't needed here *)
             If[ TrueQ @ $showStringCharacters,
-                niceWhitespace @ res,
-                niceWhitespace @ StringReplace[ StringTrim[ res, "\"" ], { "\\\"" -> "\"" } ]
+                res,
+                StringReplace[ StringTrim[ res, "\"" ], { "\\\"" -> "\"" } ]
             ] /; FreeQ[ res, s_String /; StringContainsQ[ s, ("\\!"|"\!") ] ]
         ];
 
-(* Other strings *)
+(* A string token shown without its quotes, such as a plain-text entry of a formatted table or a heading, is written
+   as the text it shows. niceWhitespace runs first, so in output cells an escaped backslash before "n" or "t" stays a
+   backslash. Where markdown is escaped (text cells, link labels), the generic rule below keeps the token's "\\", which
+   is also the markdown escape of a backslash. (Text that isn't a token but starts and ends with a quote is read like
+   one too. This hasn't been seen in practice.) *)
+boxToString[ a_String ] /;
+    ! TrueQ @ $showStringCharacters && ! TrueQ @ $escapeMarkdown && StringMatchQ[ a, "\"" ~~ ___ ~~ "\"" ] :=
+    ToString[
+        StringReplace[ StringTake[ niceWhitespace @ a, { 2, -2 } ], { "\\\\" -> "\\", "\\\"" -> "\"" } ],
+        CharacterEncoding -> $cellCharacterEncoding
+    ];
+
+(* Other strings. Where string characters are hidden, a string that starts and ends with a quote is read as a string
+   token: it loses its quotes, and its escaped quotes become quotes. Other text, such as ` "y"` after bold text in a
+   table entry, is kept as it is. *)
 boxToString[ a_String ] :=
     niceWhitespace @ ToString[
         escapeMarkdownCharacters @
-            If[ TrueQ @ $showStringCharacters,
+            If[ TrueQ @ $showStringCharacters || ! StringMatchQ[ a, "\"" ~~ ___ ~~ "\"" ],
                 a,
-                StringReplace[ StringTrim[ a, "\"" ], { "\\\"" -> "\"" } ]
+                StringReplace[ StringTake[ a, { 2, -2 } ], { "\\\"" -> "\"" } ]
             ],
         CharacterEncoding -> $cellCharacterEncoding
     ];
@@ -1228,7 +1457,14 @@ boxToString[ a: { ___String } ] := StringJoin[ boxToString /@ a ];
 (* ::Subsubsubsubsection::Closed:: *)
 (*niceWhitespace*)
 niceWhitespace // beginDefinition;
-niceWhitespace[ s_String ] := StringReplace[ s, { "\\n" -> "\n", "\\t" -> "\t" } ];
+
+(* In output cells, show strings such as "a\nb" on several lines. Elsewhere (text, chat input, code), "\n" and "\t"
+   are kept as written. An escaped backslash is matched first, so "C:\\temp" isn't changed. *)
+niceWhitespace[ s_String ] /; TrueQ @ $unescapeWhitespace :=
+    StringReplace[ s, { "\\\\" -> "\\\\", "\\n" -> "\n", "\\t" -> "\t" } ];
+
+niceWhitespace[ s_String ] := s;
+
 niceWhitespace // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
@@ -1330,6 +1566,16 @@ boxToString[
     Cell[ _, "InlineToolCall", ___, TaggingRules -> KeyValuePattern[ "ToolCall" -> s_String ], ___ ]
 ] := s;
 
+(* A folded run of tool calls and thoughts (see Formatting/WorkGroups.wl) gives the string of its content, which has the
+   blocks and the whitespace between them as they are without the group: *)
+boxToString[ Cell[ boxes_, "ChatWorkGroup", ___ ] ] :=
+    boxToString @ FirstCase[ boxes, c: Cell[ _, "ChatWorkGroupContent", ___ ] :> c, "", Infinity ];
+
+(* A group in progress in a chat notebook (left in the output if the kernel quit while the response streamed) ends with
+   its inner tail, which shows text that isn't in the output: *)
+boxToString[ Cell[ TextData[ { items___, Cell[ BoxData[ FormBox[ _DynamicModuleBox, TextForm ] ], ___ ] } ], "ChatWorkGroupContent", a___ ] ] :=
+    boxToString @ Cell[ TextData @ { items }, "ChatWorkGroupContent", a ];
+
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsubsection::Closed:: *)
 (*Wolfram Alpha Input*)
@@ -1377,6 +1623,11 @@ boxToString[ RowBox @ { "=[", query_String, "]" } ] := "\[FreeformPrompt]["<>que
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsubsection::Closed:: *)
 (*Graphics*)
+
+(* In a cell tag a graphic is an image link to its boxes, which are not interpreted (see $graphicsLinks): *)
+boxToString[ box: $$graphicsBox ] /; TrueQ @ $graphicsLinks :=
+    boxesURI[ box, True ];
+
 boxToString[ box: GraphicsBox[ TagBox[ RasterBox[ _, r___ ], t___ ], g___ ] ] /; ! TrueQ @ $multimodalImages :=
     StringJoin[
         "\\!\\(\\*",
@@ -1495,28 +1746,6 @@ cacheBoxRaster[ boxes_, expr_ ] :=
     Null;
 
 cacheBoxRaster // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsubsubsubsection::Closed:: *)
-(*rasterizeGraphics*)
-rasterizeGraphics // beginDefinition;
-
-rasterizeGraphics[ gfx: $$graphicsBox ] :=
-    If[ TrueQ @ $ChatNotebookEvaluation,
-        rasterizeGraphics[ Verbatim[ gfx ] ] = checkedRasterize @ RawBoxes @ gfx,
-        checkedRasterize @ RawBoxes @ gfx
-    ];
-
-rasterizeGraphics[ cell_Cell ] :=
-    rasterizeGraphics[ cell, 6.25*$cellPageWidth ];
-
-rasterizeGraphics[ cell_Cell, width_Real ] :=
-    If[ TrueQ @ $ChatNotebookEvaluation,
-        rasterizeGraphics[ Verbatim[ cell ], width ] = checkedRasterize @ Append[ cell, PageWidth -> width ],
-        checkedRasterize @ Append[ cell, PageWidth -> width ]
-    ];
-
-rasterizeGraphics // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsubsection::Closed:: *)
@@ -1927,15 +2156,18 @@ boxToString[ TableViewBox[ tabular_System`Tabular, ___ ] ] :=
     inputFormString @ Unevaluated @ tabular;
 
 (* Reasoning Text *)
-boxToString[
-    TemplateBox[ { thoughts_, _, meta_Association }, "ThinkingOpener"|"ThoughtsOpener"|"EmptyThoughts"|"ShortThoughts", ___ ]
-] :=
+(* "ThinkingOpener" boxes are only in chats saved by earlier versions, which had them for unclosed think tags: *)
+boxToString[ TemplateBox[ { thoughts_, _, meta_Association, ___ }, "ThinkingOpener"|"ThoughtsOpener"|"EmptyThoughts", ___ ] ] :=
     With[ { string = thoughtsToString @ thoughts },
         reasoningBoxToString[ string, meta ] /; StringQ @ string
     ];
 
 boxToString[ TemplateBox[ { thoughts_String, _ }, "ThinkingOpener"|"ThoughtsOpener", ___ ] ] :=
     "<think>\n" <> thoughts <> "\n</think>\n";
+
+(* Thoughts that are still streaming only have a preview, and are only shown in the streaming display: *)
+boxToString[ TemplateBox[ { _ }, "StreamingThoughts", ___ ] ] :=
+    "";
 
 (* System Modeler Boxes *)
 boxToString[ TemplateBox[ KeyValuePattern[ "model" -> Hold[ model_ ] ], "IOModel"|"SystemsModel", ___ ] ] :=
@@ -2044,10 +2276,23 @@ boxToString[ FormBox[
     ___
 ] ] := "TeX";
 
+(* Formatted assistant math keeps the TeX it was created from, so serialize that directly instead of exporting the boxes
+   with serializeTraditionalForm (which is slow, especially the first time in a session): *)
+boxToString[ FormBox[
+    box: TemplateBox[ KeyValuePattern[ "input" -> _String ], "TeXAssistantTemplate", ___ ],
+    TraditionalForm,
+    ___
+] ] := boxToString @ box;
+
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsubsection::Closed:: *)
 (*FormBox*)
 boxToString[ FormBox[ box: $$notTraditionalForm, TraditionalForm, ___ ] ] :=
+    boxToString @ box;
+
+(* A formula with a graphic is not LaTeX. serializeTraditionalForm keeps what it gives for a box, which must not be the
+   image link of a cell tag (see $graphicsLinks): *)
+boxToString[ FormBox[ box_, TraditionalForm, ___ ] ] /; TrueQ @ $graphicsLinks && ! FreeQ[ box, $$graphicsBox ] :=
     boxToString @ box;
 
 boxToString[ box: FormBox[ _, TraditionalForm, ___ ] ] :=
@@ -2115,14 +2360,14 @@ boxToString[ SqrtBox[ a_, OptionsPattern[ ] ] ] :=
 
 (* Fraction *)
 boxToString[ FractionBox[ a_, b_, OptionsPattern[ ] ] ] :=
-    (needsBasePrompt[ "Math" ]; "(" <> boxToString @ a <> "/" <> boxToString @ b <> ")");
+    (needsBasePrompt[ "Math" ]; "(" <> operandString @ a <> "/" <> operandString @ b <> ")");
 
 (* RadicalBox *)
 boxToString[ RadicalBox[ a_, b_, ___, SurdForm -> True, ___ ] ] :=
     (needsBasePrompt[ "Math" ]; "Surd[" <> boxToString @ a <> ", " <> boxToString @ b <> "]");
 
 boxToString[ RadicalBox[ a_, b_, OptionsPattern[ ] ] ] :=
-    (needsBasePrompt[ "Math" ]; boxToString @ a <> "^(1/(" <> boxToString @ b <> "))");
+    (needsBasePrompt[ "Math" ]; powerBaseString @ a <> "^(1/(" <> boxToString @ b <> "))");
 
 (* Piecewise *)
 boxToString[ box: TagBox[ _, "Piecewise", ___ ] ] :=
@@ -2152,13 +2397,13 @@ boxToString[ TemplateBox[ { n_ }, "C", ___ ] ] := "C[" <> boxToString @ n <> "]"
 
 (* Typesetting *)
 boxToString[ SubscriptBox[ a_, b_, OptionsPattern[ ] ] ] :=
-    If[ TrueQ @ $inlineCode,
+    If[ concatenateScriptsQ[ a, b ],
         StringJoin[ boxToString @ a, boxToString @ b ],
         "Subscript[" <> boxToString @ a <> ", " <> boxToString @ b <> "]"
     ];
 
 boxToString[ SubsuperscriptBox[ a_, b_, c_, OptionsPattern[ ] ] ] :=
-    If[ TrueQ @ $inlineCode,
+    If[ concatenateScriptsQ[ a, b, c ],
         boxToString @ a <> boxToString @ b <> boxToString @ c,
         StringJoin[
             "Subsuperscript[",
@@ -2193,13 +2438,84 @@ boxToString[ box_RadicalBox ] :=
 (* Other *)
 boxToString[ (box: $boxOperators)[ a_, b_, OptionsPattern[ ] ] ] :=
     Module[ { a$, b$ },
-        a$ = boxToString @ a;
-        b$ = boxToString @ b;
+        a$ = powerBaseString @ a;
+        b$ = operandString @ b;
         If[ StringQ @ a$ && StringQ @ b$,
             a$ <> $boxOp @ box <> b$,
             { a$, b$ }
         ]
     ];
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsubsubsection::Closed:: *)
+(*operandString*)
+
+(* Strings are assumed to be a single token, since typesetting splits anything else into a RowBox: *)
+$$singleTermBox = Alternatives[
+    _String,
+    _FractionBox,
+    _SqrtBox,
+    _SubscriptBox,
+    _SuperscriptBox,
+    RowBox @ { "(", _, ")" },
+    RowBox @ { _, "[", _, "]" }
+];
+
+operandString // beginDefinition;
+
+(* Anything other than a single term might serialize with a lower precedence operator than the one it's used with: *)
+operandString[ box_ ] := operandString[ box, $$singleTermBox ];
+
+operandString[ box_, singleTerm_ ] :=
+    If[ MatchQ[ stripBoxWrappers @ box, singleTerm ],
+        boxToString @ box,
+        "(" <> boxToString @ box <> ")"
+    ];
+
+operandString // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsubsubsection::Closed:: *)
+(*powerBaseString*)
+powerBaseString // beginDefinition;
+
+(* Powers are right associative, so a power is the one single term that can't be the base of another power as-is: *)
+powerBaseString[ box_ ] := operandString[ box, Except[ _SuperscriptBox, $$singleTermBox ] ];
+
+powerBaseString // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsubsubsection::Closed:: *)
+(*concatenateScriptsQ*)
+concatenateScriptsQ // beginDefinition;
+
+(* Inline code writes scripts as plain text (e.g. x1 or f1n), which is only unambiguous if no part has an operator: *)
+concatenateScriptsQ[ boxes__ ] := TrueQ @ $inlineCode && AllTrue[ { boxes }, plainScriptPartQ ];
+
+concatenateScriptsQ // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsubsubsection::Closed:: *)
+(*plainScriptPartQ*)
+plainScriptPartQ // beginDefinition;
+
+plainScriptPartQ[ box_ ] := MatchQ[
+    Replace[ stripBoxWrappers @ box, RowBox[ parts_List ] :> RowBox[ stripBoxWrappers /@ parts ] ],
+    _String | RowBox @ { _String? (StringMatchQ[ WordCharacter.. ]).. }
+];
+
+plainScriptPartQ // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsubsubsection::Closed:: *)
+(*stripBoxWrappers*)
+stripBoxWrappers // beginDefinition;
+
+(* These only change how their contents are displayed, and are common in documentation: *)
+stripBoxWrappers[ (StyleBox|TagBox)[ box_, ___ ] ] := stripBoxWrappers @ box;
+stripBoxWrappers[ box_ ] := box;
+
+stripBoxWrappers // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsubsection::Closed:: *)
@@ -2237,6 +2553,28 @@ outputSizeLimitString // endDefinition;
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsubsection::Closed:: *)
 (*Iconized Expressions*)
+
+(* Code that the AI folded (see formatIconizedObjectBoxes) is given in full, unlike other iconized expressions: *)
+boxToString[ InterpretationBox[
+    DynamicModuleBox[ _, TemplateBox[ { _, label_, ___ }, "IconizedObject", ___ ], ___ ],
+    code_,
+    ___,
+    BaseStyle -> "FoldedCode",
+    ___
+] ] := StringJoin[
+    "IconizedObject[",
+    inputFormString @ Unevaluated @ code,
+    Replace[
+        label,
+        {
+            StyleBox[ name_, "IconizedCustomName", ___ ] :>
+                ", " <> Block[ { $showStringCharacters = True }, boxToString @ name ],
+            _ :> ""
+        }
+    ],
+    "]"
+];
+
 boxToString[
     InterpretationBox[ DynamicModuleBox[ { ___ }, iconized: TemplateBox[ _, "IconizedObject", ___ ] ], expr_, ___ ]
 ] := serializeIconizedObject[ iconized, HoldComplete @ expr ];
@@ -2368,10 +2706,12 @@ riffleTableString[ rows: { ___String } ] := Enclose[
 
         If[ Total @ lengths <= max, Throw @ StringRiffle[ rows, "\n" ] ];
         a = Max[ LengthWhile[ Accumulate @ lengths, # <= Floor[ 2 * (max / 3) ] & ], 3 ];
-        remaining = ConfirmMatch[ max - Total @ lengths[[ 1;;a ]], $$size, "Remaining" ];
+        (* The first three rows are always kept, so they can use up the whole budget on their own: *)
+        remaining = ConfirmMatch[ Max[ 0, max - Total @ lengths[[ 1;;a ]] ], $$size, "Remaining" ];
         b = LengthWhile[ Accumulate @ Reverse @ lengths, # <= remaining & ];
         removed = ConfirmMatch[ count - (a + b), $$size, "Removed" ];
         If[ removed === 0, Throw @ StringRiffle[ rows, "\n" ] ];
+        $cellTruncated = True;
 
         message = ConfirmBy[
             Replace[
@@ -2934,6 +3274,20 @@ boxToString[ DynamicBox[ FEPrivate`FrontEndResource[ "ChatbookExpressions", "Clo
 boxToString[ DynamicBox[ ToBoxes[ FEPrivate`FrontEndResource[ "ChatbookStrings", name_String ], _ ], ___ ] ] :=
     With[ { str = trRaw @ name }, str /; StringQ @ str ];
 
+(* A `trTemplate` label, filled in with the English text: *)
+boxToString[
+    DynamicBox[ ToBoxes[ _Function[ name_String, rules_List, FrontEndResource[ "ChatbookStrings", name_String ] ], _ ], ___ ]
+] := With[ { str = trPaclet @ name },
+    StringJoin @ MapIndexed[
+        If[ EvenQ @ First @ #2, templateSlotString @ Replace[ #1, Append[ rules, _ -> "" ] ], #1 ] &,
+        StringSplit[ str, "`", All ]
+    ] /; StringQ @ str
+];
+
+templateSlotString[ s_String ] := s;
+templateSlotString[ Style[ s_String, ___ ] ] := s;
+templateSlotString[ expr_ ] := boxToString @ ToBoxes @ expr;
+
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsubsection::Closed:: *)
 (*Other FE Resources*)
@@ -3019,7 +3373,8 @@ boxToString[ cell: Cell[ a_, ___ ] ] :=
     Block[
         {
             $showStringCharacters = showStringCharactersQ @ cell,
-            $escapeMarkdown       = escapeMarkdownCharactersQ @ cell
+            $escapeMarkdown       = escapeMarkdownCharactersQ @ cell,
+            $unescapeWhitespace   = unescapeWhitespaceQ @ cell
         },
         boxToString @ a
     ];
@@ -3315,7 +3670,38 @@ inputFormString[ expr: h_[ args___ ], opts: OptionsPattern[ ] ] /;
             "[\[LeftSkeleton]", ToString @ Length @ HoldComplete @ args, "\[RightSkeleton]]"
         ];
 
-inputFormString[ expr_, opts: OptionsPattern[ ] ] := StringReplace[
+(* Output cells are cut to $maxOutputCellStringLength anyway, so in them the string of a Tabular or a TabView larger
+   than $minTotalWidthByteCount, or of any other expression larger than $maxInputFormByteCount (one that the definition
+   above doesn't shorten because it is atomic, e.g. a NumericArray), is built no longer than that: TotalWidth puts <<n>>
+   in place of the parts that don't fit (#2042). At any width shorter than the whole string, TotalWidth drops short
+   middle parts at every level (e.g. the dimensions of a SparseArray, the MessageParameters of a Failure, the keys of a
+   Dataset after the first), so other expressions keep the start and the end of the whole string. A width too small
+   for the head of the expression gives "-toobig-" or "" (Format::toobig), and then the whole string is built: *)
+inputFormString[ expr_, opts: OptionsPattern[ ] ] /;
+    $inputFormTotalWidth < Infinity && ByteCount @ Unevaluated @ expr > If[
+        MatchQ[ Unevaluated @ expr, _Tabular | _TabView ],
+        $minTotalWidthByteCount,
+        $maxInputFormByteCount
+    ] :=
+    Replace[
+        Quiet[
+            Check[
+                toInputFormString[ Unevaluated @ expr, opts, TotalWidth -> $inputFormTotalWidth ],
+                $Failed,
+                Format::toobig
+            ],
+            Format::toobig
+        ],
+        $Failed :> toInputFormString[ Unevaluated @ expr, opts ]
+    ];
+
+inputFormString[ expr_, opts: OptionsPattern[ ] ] :=
+    toInputFormString[ Unevaluated @ expr, opts ];
+
+
+toInputFormString // SetFallthroughError;
+
+toInputFormString[ expr_, opts___ ] := StringReplace[
     ToString[ Unevaluated @ expr,
               InputForm,
               opts,
@@ -3362,21 +3748,58 @@ serializeThemeColor // endDefinition;
 (*makeExpressionString*)
 makeExpressionString // beginDefinition;
 
+(* Keyed by a hash, so that the caches don't keep the boxes, together with the settings that inputFormString uses. The
+   width only changes the strings of large boxes, but it is in every key: checking the size of each box would cost
+   about a microsecond per box on every request, while a box seen at a new width is only built again once: *)
 makeExpressionString[ box_ ] :=
-    makeExpressionString[ box, Quiet @ ToExpression[ box, StandardForm, HoldComplete ] ];
-
-makeExpressionString[ box_, HoldComplete[ e_ ] ] := makeExpressionString[ box ] =
-    inputFormString @ Unevaluated @ e;
-
-makeExpressionString[ box_, $Failed ] :=
-    With[ { expr = Quiet @ MakeExpression @ box },
-        makeExpressionString[ box, expr ] /; ! FailureQ @ expr
+    With[ { key = Hash @ { box, $cellPageWidth, $cellCharacterEncoding, $inputFormTotalWidth } },
+        Lookup[
+            $expressionStringCache,
+            key,
+            Lookup[ $longExpressionStringCache, key, cacheExpressionString[ key, makeExpressionString0 @ box ] ]
+        ]
     ];
 
-makeExpressionString[ box_, _ ] := makeExpressionString[ box ] =
+makeExpressionString // endDefinition;
+
+(* The chat history and the notebook context are serialized again for each request, so the cache has room for many more
+   boxes than a request usually has (one output can have hundreds of Quantity boxes). Most strings are short, but some
+   (a Tabular or a TabView of graphics) can be hundreds of KB, so long strings go to a smaller cache: *)
+$expressionStringCache            = <| |>;
+$maxExpressionStringCacheSize     = 5000;
+$longExpressionStringCache        = <| |>;
+$maxLongExpressionStringCacheSize = 50;
+$maxShortExpressionStringLength   = 2^14;
+
+
+cacheExpressionString // beginDefinition;
+
+cacheExpressionString[ key_, string_String ] /; StringLength @ string > $maxShortExpressionStringLength :=
+    addToCache[ $longExpressionStringCache, $maxLongExpressionStringCacheSize, key, string ];
+
+cacheExpressionString[ key_, value_ ] :=
+    addToCache[ $expressionStringCache, $maxExpressionStringCacheSize, key, value ];
+
+cacheExpressionString // endDefinition;
+
+
+makeExpressionString0 // beginDefinition;
+
+makeExpressionString0[ box_ ] :=
+    makeExpressionString0[ box, Quiet @ ToExpression[ box, StandardForm, HoldComplete ] ];
+
+makeExpressionString0[ _, HoldComplete[ e_ ] ] :=
+    inputFormString @ Unevaluated @ e;
+
+makeExpressionString0[ box_, $Failed ] :=
+    With[ { expr = Quiet @ MakeExpression @ box },
+        makeExpressionString0[ box, expr ] /; ! FailureQ @ expr
+    ];
+
+makeExpressionString0[ _, _ ] :=
     $Failed;
 
-makeExpressionString // endDefinition;
+makeExpressionString0 // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
@@ -3446,15 +3869,34 @@ escapeMarkdownCharactersQ[ ___ ] := True;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
+(*unescapeWhitespaceQ*)
+unescapeWhitespaceQ[ Cell[ __, $$outputStyle | "EchoTiming" | "EchoBefore" | "EchoAfter", ___ ] ] := True;
+unescapeWhitespaceQ[ ___ ] := TrueQ @ $unescapeWhitespace;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
 (*truncateString*)
 truncateString // beginDefinition;
 truncateString[ str_String? truncatedTableStringQ ] := str;
 truncateString[ str_String ] := truncateString[ str, $maxOutputCellStringLength ];
 truncateString[ str_String, Automatic ] := truncateString[ str, $defaultMaxOutputCellStringLength ];
-truncateString[ str_String, max: $$size ] := stringTrimMiddle[ str, max ];
+truncateString[ str_String, max: $$size ] :=
+    With[ { cut = stringTrimMiddle[ str, max ] },
+        If[ cut =!= str, $cellTruncated = True ];
+        cut
+    ];
 truncateString[ other_ ] := other;
 truncateString[ other_, _Integer ] := other;
 truncateString // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*outputTotalWidth*)
+outputTotalWidth // beginDefinition;
+outputTotalWidth[ Automatic ] := $defaultMaxOutputCellStringLength;
+(* TotalWidth has to be a positive integer or Infinity: *)
+outputTotalWidth[ max: $$size ] := Max[ 1, Ceiling @ max ];
+outputTotalWidth // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
@@ -3502,8 +3944,8 @@ escapeMarkdownCharacters[ text_ ] := text;
 $escapeMarkdown = False;
 
 $markdownReplacements = Flatten @ {
-    (* Underscores only mark emphasis at word boundaries (see $stringFormatRules in Formatting.wl), so underscores
-       inside words aren't escaped: *)
+    (* Underscores only mark emphasis at word boundaries (see $stringFormatRules in Formatting/Rules.wl), so
+       underscores inside words aren't escaped: *)
     "\\_" -> "\\_",
     (WordBoundary ~~ u: "_"..) | (u: "_".. ~~ WordBoundary) :> StringReplace[ u, "_" -> "\\_" ],
     { "\\" <> # -> "\\" <> #, # -> "\\" <> # } & /@ DeleteCases[ $escapedMarkdownCharacters, "_" ]
@@ -3622,117 +4064,6 @@ $noDocSearchResultsString = "BEGIN_DOCUMENTATION_SEARCH_RESULTS\n(no results fou
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
-(*Documentation Notebooks*)
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsubsection::Closed:: *)
-(*makeDocumentationString*)
-makeDocumentationString // SetFallthroughError;
-
-makeDocumentationString[ file_? FileExistsQ ] := makeDocumentationString[ file ] =
-    Module[ { nb, string },
-        nb = Import[ file, "NB" ];
-
-        string = TemplateApply[
-            "`Usage`\n\n`Details`\n\n`Examples`\n\n`Metadata`",
-            <|
-                "Usage"    -> getUsageString @ nb,
-                "Details"  -> getDetailsString @ nb,
-                "Examples" -> getExamplesString @ nb,
-                "Metadata" -> getMetadataString @ nb
-            |>
-        ];
-
-        StringDelete[ StringReplace[ StringTrim @ string, "\n\n\n\n" -> "\n\n" ], "```"~~"\n"..~~"```" ]
-    ];
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsubsection::Closed:: *)
-(*getUsageString*)
-getUsageString // SetFallthroughError;
-
-getUsageString[ nb_Notebook ] := makeUsageString @ cellCases[
-    firstMatchingCellGroup[ nb, Cell[ __, "ObjectNameGrid", ___ ], All ],
-    Cell[ __, "ObjectNameGrid"|"Usage", ___ ]
-];
-
-
-makeUsageString // SetFallthroughError;
-
-makeUsageString[ usage_List ] := StringRiffle[ Flatten[ makeUsageString /@ usage ], "\n" ];
-
-makeUsageString[ Cell[ BoxData[ GridBox[ grid_List, ___ ], ___ ], "Usage", ___ ] ] := makeUsageString0 /@ grid;
-
-makeUsageString[ Cell[ BoxData[ GridBox[ { { cell_, _ } }, ___ ], ___ ], "ObjectNameGrid", ___ ] ] :=
-    "# " <> cellToString @ cell <> "\n";
-
-makeUsageString0 // SetFallthroughError;
-makeUsageString0[ list_List ] := StringTrim @ StringReplace[ StringRiffle[ cellToString /@ list ], Whitespace :> " " ];
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsubsection::Closed:: *)
-(*getDetailsString*)
-getDetailsString // SetFallthroughError;
-
-getDetailsString[ nb_Notebook ] :=
-    Module[ { notes },
-        notes = cellToString /@ cellFlatten @ firstMatchingCellGroup[ nb, Cell[ __, "NotesSection", ___ ] ];
-        If[ MatchQ[ notes, { __String } ],
-            "## Notes\n\n" <> StringRiffle[ notes, "\n" ],
-            ""
-        ]
-    ];
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsubsection::Closed:: *)
-(*getExamplesString*)
-getExamplesString // SetFallthroughError;
-
-getExamplesString[ nb_Notebook ] :=
-    Module[ { cells, examples },
-        cells    = cellFlatten @ firstMatchingCellGroup[ nb, Cell[ __, "PrimaryExamplesSection", ___ ] ];
-        examples = Block[ { $maxOutputCellStringLength = 100 }, cellToString /@ cells ];
-        If[ MatchQ[ examples, { __String } ],
-            "## Examples\n\n" <> StringRiffle[ examples, "\n" ],
-            ""
-        ]
-    ];
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsubsection::Closed:: *)
-(*getMetadataString*)
-getMetadataString // SetFallthroughError;
-
-getMetadataString[ Notebook[ ___, TaggingRules -> tags_, ___ ] ] :=
-    getMetadataString @ tags;
-
-getMetadataString[ KeyValuePattern[ "Metadata" -> md: KeyValuePattern @ { } ] ] :=
-    formatMetadata @ KeyTake[ md, { "keywords", "specialkeywords", "summary", "synonyms", "tabletags", "title" } ];
-
-getMetadataString[ ___ ] := "";
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsubsubsection::Closed:: *)
-(*formatMetadata*)
-formatMetadata // SetFallthroughError;
-
-formatMetadata[ as_Association ] :=
-    "## Metadata\n\n" <> StringRiffle[ KeyValueMap[ formatMetadata, as ], "\n\n" ];
-
-formatMetadata[ key_String, values: { __String } ] :=
-    "### " <> key <> "\n\n" <> StringRiffle[ ("* " <> #1 &) /@ values, "\n" ];
-
-formatMetadata[ _, { } ] :=
-    Nothing;
-
-formatMetadata[ key_String, value_String ] :=
-    "### "<>key<>"\n\n"<>value;
-
-formatMetadata[ ___ ] :=
-    Nothing;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsection::Closed:: *)
 (*Cell Utilities*)
 
 (* ::**************************************************************************************************************:: *)
@@ -3760,25 +4091,6 @@ codeBlockLanguage // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
-(*cellMap*)
-cellMap // SetFallthroughError;
-cellMap[ f_, cells_List ] := (cellMap[ f, #1 ] &) /@ cells;
-cellMap[ f_, Cell[ CellGroupData[ cells_, a___ ], b___ ] ] := Cell[ CellGroupData[ cellMap[ f, cells ], a ], b ];
-cellMap[ f_, cell_Cell ] := f @ cell;
-cellMap[ f_, Notebook[ cells_, opts___ ] ] := Notebook[ cellMap[ f, cells ], opts ];
-cellMap[ f_, other_ ] := other;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsubsection::Closed:: *)
-(*cellGroupMap*)
-cellGroupMap // SetFallthroughError;
-cellGroupMap[ f_, Notebook[ cells_, opts___ ] ] := Notebook[ cellGroupMap[ f, cells ], opts ];
-cellGroupMap[ f_, cells_List ] := Map[ cellGroupMap[ f, # ] &, cells ];
-cellGroupMap[ f_, Cell[ group_CellGroupData, a___ ] ] := Cell[ cellGroupMap[ f, f @ group ], a ];
-cellGroupMap[ f_, other_ ] := other;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsubsection::Closed:: *)
 (*cellScan*)
 cellScan // SetFallthroughError;
 cellScan[ f_, Notebook[ cells_, opts___ ] ] := cellScan[ f, cells ];
@@ -3786,21 +4098,6 @@ cellScan[ f_, cells_List ] := Scan[ cellScan[ f, # ] &, cells ];
 cellScan[ f_, Cell[ CellGroupData[ cells_, _ ], ___ ] ] := cellScan[ f, cells ];
 cellScan[ f_, cell_Cell ] := (f @ cell; Null);
 cellScan[ ___ ] := Null;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsubsection::Closed:: *)
-(*cellGroupScan*)
-cellGroupScan // SetFallthroughError;
-cellGroupScan[ f_, (Notebook|CellGroupData)[ cells_, ___ ] ] := cellGroupScan[ f, cells ];
-cellGroupScan[ f_, cells_List ] := Scan[ cellGroupScan[ f, # ] &, cells ];
-cellGroupScan[ f_, Cell[ group_CellGroupData, ___ ] ] := (f @ group; cellGroupScan[ f, group ]);
-cellGroupScan[ ___ ] := Null;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsubsection::Closed:: *)
-(*cellCases*)
-cellCases // SetFallthroughError;
-cellCases[ cells_, patt_ ] := Cases[ cellFlatten @ cells, patt ];
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
@@ -3815,37 +4112,20 @@ cellFlatten[ cells_ ] :=
     ];
 
 (* ::**************************************************************************************************************:: *)
-(* ::Subsubsection::Closed:: *)
-(*firstMatchingCellGroup*)
-firstMatchingCellGroup // SetFallthroughError;
-
-firstMatchingCellGroup[ nb_, patt_ ] := firstMatchingCellGroup[ nb, patt, "Content" ];
-
-firstMatchingCellGroup[ nb_, patt_, All ] := Catch[
-    cellGroupScan[
-        Replace[ CellGroupData[ { header: patt, content___ }, _ ] :> Throw[ { header, content }, $cellGroupTag ] ],
-        nb
-    ];
-    Missing[ "NotFound" ],
-    $cellGroupTag
-];
-
-firstMatchingCellGroup[ nb_, patt_, "Content" ] := Catch[
-    cellGroupScan[
-        Replace[ CellGroupData[ { patt, content___ }, _ ] :> Throw[ { content }, $cellGroupTag ] ],
-        nb
-    ];
-    Missing[ "NotFound" ],
-    $cellGroupTag
-];
-
-(* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
 (*Backwards Compatibility*)
 
 (* The resource function ExportMarkdownString depends on CellToString in the original context: *)
 Wolfram`Chatbook`Serialization`CellToString = CellToString;
 (* https://resources.wolframcloud.com/FunctionRepository/resources/ExportMarkdownString *)
+
+(* ::**************************************************************************************************************:: *)
+(* ::Section::Closed:: *)
+(*Load Files*)
+(* The cell syntax beyond the cell tag (docs/cell-syntax.md): the exact bodies of cells, and cellsFromString, which
+   reads the syntax. The files share this context, and use its patterns while they load: *)
+Get[ "Wolfram`Chatbook`CellSyntax`ExactBodies`"     ];
+Get[ "Wolfram`Chatbook`CellSyntax`CellsFromString`" ];
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)

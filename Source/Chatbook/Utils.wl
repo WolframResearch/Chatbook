@@ -30,8 +30,117 @@ importResourceFunction[ clickToCopy, "ClickToCopy" ];
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
 (*RelativeTimeString*)
-(* https://resources.wolframcloud.com/FunctionRepository/resources/RelativeTimeString *)
-importResourceFunction[ relativeTimeString, "RelativeTimeString" ];
+(* Gives the same results as https://resources.wolframcloud.com/FunctionRepository/resources/RelativeTimeString
+   (version 1.0.0) for DateObject instants, but only uses arithmetic on absolute times. The resource function uses
+   calendar functions (e.g. DayRound) that initialize CalendarData indices on first use, which takes several seconds.
+   Unlike version 1.0.0, which caches its "this morning" interval for the rest of the session, this always uses the
+   current day. *)
+
+$hour = 3600;
+$day  = 86400;
+
+(* Unit sizes as used by Quantity (a year is 365 days): *)
+$relativeTimeUnits = <|
+    "year"   -> 365 * $day,
+    "month"  -> 365 * $day / 12,
+    "day"    -> $day,
+    "hour"   -> $hour,
+    "minute" -> 60,
+    "second" -> 1
+|>;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*relativeTimeString*)
+relativeTimeString // beginDefinition;
+
+relativeTimeString[ date_? DateObjectQ ] :=
+    relativeTimeString[ AbsoluteTime @ date, AbsoluteTime[ ] ];
+
+relativeTimeString[ time_? NumberQ, now_? NumberQ ] :=
+    Replace[ relativeDayString[ time, now ], None :> relativeDurationString[ time - now ] ];
+
+relativeTimeString // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*relativeDayString*)
+(* Names like "yesterday" or "last week", which depend on calendar days in the local time zone: *)
+relativeDayString // beginDefinition;
+
+relativeDayString[ time_, now_ ] /; ! TrueQ[ 8 * $hour <= Abs[ time - now ] <= 14 * $day ] := None;
+
+relativeDayString[ time_, now_ ] := Enclose[
+    Module[ { today, tomorrow, sunday, nextSunday },
+        today    = ConfirmBy[ AbsoluteTime @ Take[ DateList @ now, 3 ], NumberQ, "Today" ];
+        tomorrow = today + $day;
+
+        (* Absolute time zero is on a Monday, so this is the start of the most recent Sunday (today if it's Sunday): *)
+        sunday     = today - Mod[ Quotient[ today, $day ] + 1, 7 ] * $day;
+        nextSunday = If[ sunday == today, today, sunday + 7 * $day ];
+
+        Which[
+            pastIntervalQ[ time, now - 8 * $hour, today - 4 * $hour, today ], "last night",
+            pastIntervalQ[ time, now - 8 * $hour, today - $day, today ], "yesterday",
+            pastIntervalQ[ time, now - 8 * $hour, today + 4 * $hour, today + 12 * $hour ], "this morning",
+            futureIntervalQ[ time, now + 8 * $hour, tomorrow + 4 * $hour, tomorrow + 16 * $hour ], "tomorrow morning",
+            futureIntervalQ[ time, now + 12 * $hour, tomorrow, tomorrow + $day ], "tomorrow",
+            pastIntervalQ[ time, now - 4 * $day, sunday - 7 * $day, sunday ], "last week",
+            futureIntervalQ[ time, now + 4 * $day, nextSunday, nextSunday + 7 * $day ], "next week",
+            True, None
+        ]
+    ],
+    throwInternalFailure
+];
+
+relativeDayString // endDefinition;
+
+(* Whether time is in [ start, end ), where past intervals end at cutoff and future intervals start at cutoff: *)
+pastIntervalQ // beginDefinition;
+pastIntervalQ[ time_, cutoff_, start_, end_ ] := TrueQ[ start <= time < Min[ cutoff, end ] ];
+pastIntervalQ // endDefinition;
+
+futureIntervalQ // beginDefinition;
+futureIntervalQ[ time_, cutoff_, start_, end_ ] := TrueQ[ Max[ cutoff, start ] <= time < end ];
+futureIntervalQ // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*relativeDurationString*)
+relativeDurationString // beginDefinition;
+
+relativeDurationString[ diff_ ] :=
+    relativeDurationString[ Abs @ diff, TrueQ @ Positive @ diff ];
+
+relativeDurationString[ seconds_, future_ ] :=
+    Replace[
+        SelectFirst[ Keys @ $relativeTimeUnits, seconds >= $relativeTimeUnits[ # ] & ],
+        {
+            unit_String :> durationString[ Round[ seconds / $relativeTimeUnits[ unit ] ], unit, future ],
+            (* Less than a second, which counts as a second if it rounds to 1000 milliseconds: *)
+            _ :> Which[
+                Round[ 1000 * seconds ] === 1000, durationString[ 1, "second", future ],
+                future || seconds == 0, "now",
+                True, "just now"
+            ]
+        }
+    ];
+
+relativeDurationString // endDefinition;
+
+
+durationString // beginDefinition;
+durationString[ 60, "second", future_ ] := durationString[ 1, "minute", future ];
+durationString[ 60, "minute", future_ ] := durationString[ 1, "hour"  , future ];
+durationString[ 24, "hour"  , future_ ] := durationString[ 1, "day"   , future ];
+durationString[ 7 , "day"   , future_ ] := durationString[ 1, "week"  , future ];
+durationString[ 12, "month" , future_ ] := durationString[ 1, "year"  , future ];
+durationString[ n_, unit_, True  ] := "in " <> durationString[ n, unit ];
+durationString[ n_, unit_, False ] := durationString[ n, unit ] <> " ago";
+durationString[ 1 , "hour" ] := "an hour";
+durationString[ 1 , unit_  ] := "a " <> unit;
+durationString[ n_, unit_  ] := ToString @ n <> " " <> unit <> "s";
+durationString // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
@@ -209,22 +318,6 @@ replaceSpecialCharacters[ string_String? StringQ ] := StringReplace[
 replaceSpecialCharacters // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
-(* ::Subsubsection::Closed:: *)
-(*unreadableFileFailure*)
-unreadableFileFailure // beginDefinition;
-
-unreadableFileFailure[ file_ ] :=
-    Failure[
-        "FileUnreadable",
-        <|
-            "MessageTemplate" -> "Cannot read content from `1`.",
-            "MessageParameters" -> { file }
-        |>
-    ];
-
-unreadableFileFailure // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
 (*fastFileHash*)
 fastFileHash // beginDefinition;
@@ -235,19 +328,6 @@ fastFileHash // endDefinition;
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
 (*File Format Utilities*)
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsection::Closed:: *)
-(*$fileFormats*)
-$fileFormats := ToLowerCase @ Union[ $ImportFormats, $ExportFormats ];
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsection::Closed:: *)
-(*fileFormatQ*)
-fileFormatQ // beginDefinition;
-fileFormatQ[ fmt_String ] := fileFormatQ[ fmt ] = MemberQ[ $fileFormats, ToLowerCase @ fmt ];
-fileFormatQ[ _ ] := False
-fileFormatQ // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
@@ -576,11 +656,11 @@ basicProgressBarRow[ expr_, p_ ] /; $showProgressBar := {
             {
                 Graphics[
                     {
-                        color @ "ProgressBarActive",
+                        LightDarkSwitched[ RGBColor[ "#449EF7" ], RGBColor[ "#79B1F1" ] ],
                         Rectangle[ ImageScaled @ { 0, 0 }, ImageScaled @ { p, 1 } ]
                     },
                     AspectRatio      -> Full,
-                    Background       -> color @ "ProgressBarBackground",
+                    Background       -> LightDarkSwitched[ GrayLevel[ 0.8196 ], RGBColor[ "#406793" ] ],
                     ImageSize        -> { Full, 3 },
                     PlotRangePadding -> None
                 ],
@@ -687,7 +767,7 @@ $progressCancelButtonLabel := $progressCancelButtonLabel = NotebookTools`Mousedo
                         }
                     ]
                 },
-                FaceForm @ color @ "ProgressClose"
+                FaceForm @ color @ "Blue_469ECB_659FE1"
             ]
         },
         ImageSize -> { 14., 14. },
@@ -724,7 +804,7 @@ $progressCancelButtonLabel := $progressCancelButtonLabel = NotebookTools`Mousedo
                         }
                     ]
                 },
-                FaceForm @ color @ "ProgressCloseBackgroundHover"
+                FaceForm @ LightDarkSwitched[ RGBColor[ "#CEEBFF" ], RGBColor[ "#344150" ] ]
             ],
             Style[
                 {
@@ -764,7 +844,7 @@ $progressCancelButtonLabel := $progressCancelButtonLabel = NotebookTools`Mousedo
                         }
                     ]
                 },
-                FaceForm @ color @ "ProgressClose"
+                FaceForm @ color @ "Blue_469ECB_659FE1"
             ]
         },
         ImageSize -> { 14., 14. },
@@ -801,7 +881,7 @@ $progressCancelButtonLabel := $progressCancelButtonLabel = NotebookTools`Mousedo
                         }
                     ]
                 },
-                FaceForm @ color @ "ProgressCloseBackgroundPressed"
+                FaceForm @ LightDarkSwitched[ RGBColor[ "#469ECB" ], RGBColor[ "#406793" ] ]
             ],
             Style[
                 {
@@ -841,7 +921,7 @@ $progressCancelButtonLabel := $progressCancelButtonLabel = NotebookTools`Mousedo
                         }
                     ]
                 },
-                FaceForm @ color @ "ProgressClosePressed"
+                FaceForm @ LightDarkSwitched[ GrayLevel[ 1 ], RGBColor[ "#79B1F1" ] ]
             ]
         },
         ImageSize -> { 14., 14. },
@@ -858,7 +938,6 @@ evaluateWithProgress // beginDefinition;
 evaluateWithProgress // Attributes = { HoldFirst };
 evaluateWithProgress[ args___ ] /; $WorkspaceChat := evaluateWithWorkspaceProgress @ args;
 evaluateWithProgress[ args___ ] /; $SidebarChat := evaluateWithSidebarProgress @ args;
-evaluateWithProgress[ args___ ] /; $InlineChat := evaluateWithInlineProgress @ args;
 evaluateWithProgress[ args___ ] /; $ContentSuggestions := evaluateWithProgressContainer[ $progressContainer, args ];
 evaluateWithProgress[ args___ ] := Progress`EvaluateWithProgress[ args, "Delay" -> 0 ];
 evaluateWithProgress // endDefinition;
@@ -973,70 +1052,6 @@ evaluateWithSidebarProgress // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
-(*evaluateWithInlineProgress*)
-evaluateWithInlineProgress // beginDefinition;
-evaluateWithInlineProgress // Attributes = { HoldFirst };
-
-evaluateWithInlineProgress[ args___ ] := Enclose[
-    Catch @ Module[ { container, cells, inserted },
-
-        container = ProgressIndicator[ Appearance -> "Percolate" ];
-        cells = $inlineChatState[ "MessageCells" ];
-        inserted = insertInlineProgressIndicator[ Dynamic @ container, cells ];
-        If[ ! MatchQ[ inserted, { ___Cell } ], Throw @ evaluateWithDialogProgress @ args ];
-
-        WithCleanup[
-            Progress`EvaluateWithProgress[
-                args,
-                "Container" :> container,
-                "Delay"     -> 0
-            ],
-            ConfirmMatch[ removeInlineProgressIndicator @ cells, { ___Cell }, "Removed" ];
-            Quiet @ Remove @ container;
-        ]
-    ],
-    throwInternalFailure
-];
-
-evaluateWithInlineProgress // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsubsubsection::Closed:: *)
-(*insertInlineProgressIndicator*)
-insertInlineProgressIndicator // beginDefinition;
-
-insertInlineProgressIndicator[ Dynamic[ container_ ], Dynamic[ cells0_Symbol ] ] := Enclose[
-    Module[ { cells, cell },
-        cells = ConfirmMatch[ cells0, { ___Cell }, "Cells" ];
-        cell = Cell[
-            BoxData @ assistantMessageBox @ ToBoxes @ Dynamic[
-                container,
-                Deinitialization :> Quiet @ Remove @ container
-            ],
-            "ChatOutput",
-            "EvaluateWithProgressContainer",
-            CellFrame          -> 0,
-            PrivateCellOptions -> { "ContentsOpacity" -> 1 }
-        ];
-        cells0 = Append[ cells, cell ]
-    ],
-    throwInternalFailure
-];
-
-insertInlineProgressIndicator // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsubsubsection::Closed:: *)
-(*removeInlineProgressIndicator*)
-removeInlineProgressIndicator // beginDefinition;
-
-removeInlineProgressIndicator[ Dynamic[ cells_Symbol ] ] :=
-    cells = DeleteCases[ cells, Cell[ __, "EvaluateWithProgressContainer", ___ ] ];
-
-removeInlineProgressIndicator // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsubsection::Closed:: *)
 (*evaluateWithDialogProgress*)
 evaluateWithDialogProgress // beginDefinition;
 evaluateWithDialogProgress // Attributes = { HoldFirst };
@@ -1076,28 +1091,41 @@ evaluateWithDialogProgress // endDefinition;
 (*taskWaitYield*)
 (* Effectively equivalent to TaskWait, but allows other asynchronous tasks to run while waiting. *)
 taskWaitYield // beginDefinition;
-taskWaitYield // Attributes = { Listable };
 taskWaitYield // Options = { TimeConstraint -> Infinity };
 
+(* Waits for each task in turn, so if the wait is interrupted, the tasks after the current one also need removing: *)
+taskWaitYield[ tasks_List, opts: OptionsPattern[ ] ] :=
+    WithCleanup[
+        taskWaitYield[ #, opts ] & /@ tasks,
+        Scan[ If[ taskRunningQ @ #, removeTask @ # ] &, Cases[ tasks, _TaskObject, Infinity ] ]
+    ];
+
 taskWaitYield[ task_TaskObject, opts: OptionsPattern[ ] ] := Enclose[
-    Module[ { waitTime, timeConstraint },
+    Module[ { waitTime, timeConstraint, stoppable },
 
         waitTime = ConfirmMatch[ $taskWaitInterval, $$size, "WaitTime" ];
         timeConstraint = ConfirmMatch[ OptionValue[ TimeConstraint ], $$size, "TimeConstraint" ];
 
-        TimeConstrained[
-            While[
-                (* Check if the task hasn't finished yet: *)
-                Quiet @ MatchQ[ task[ "TaskStatus" ], "Running"|"Waiting" ],
+        (* Callers that limit the wait already handle a task that didn't finish, so these waits can also end early if
+           the chat is stopped, e.g. waiting for the documentation search before the chat's request is submitted: *)
+        stoppable = timeConstraint < Infinity;
 
-                (* Yield to other asynchronous tasks to prevent blocking: *)
-                Internal`YieldAsynchronousTask[ ];
+        WithCleanup[
+            TimeConstrained[
+                While[
+                    (* Check if the task hasn't finished yet: *)
+                    taskRunningQ @ task && ! (stoppable && chatStopRequestedQ[ ]),
 
-                (* Wait before checking again: *)
-                Pause[ waitTime ];
+                    (* Yield to other asynchronous tasks to prevent blocking: *)
+                    Internal`YieldAsynchronousTask[ ];
+
+                    (* Wait before checking again: *)
+                    Pause[ waitTime ];
+                ],
+                timeConstraint
             ],
-            timeConstraint,
-            Quiet @ TaskRemove @ task
+            (* Don't leave the task running if the wait ended early (time limit, stopped chat, abort, etc.): *)
+            If[ taskRunningQ @ task, removeTask @ task ]
         ];
 
         (* Return the task object: *)
@@ -1107,6 +1135,13 @@ taskWaitYield[ task_TaskObject, opts: OptionsPattern[ ] ] := Enclose[
 ];
 
 taskWaitYield // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*taskRunningQ*)
+taskRunningQ // beginDefinition;
+taskRunningQ[ task_TaskObject ] := Quiet @ MatchQ[ task[ "TaskStatus" ], "Running"|"Waiting" ];
+taskRunningQ // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
@@ -1247,7 +1282,11 @@ LogChatTiming[ eval_, tag_String ] := (
 
 LogChatTiming // endExportedDefinition;
 
-$timingLog = Internal`Bag[ ];
+$timingLog        = Internal`Bag[ ];
+$nestedChatTiming = False;
+
+(* Top-level entries kept in $timingLog (the oldest half is dropped when this is exceeded): *)
+$maxTimingLogSize = 1000;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
@@ -1270,7 +1309,7 @@ logChatTiming[ eval_, tag_String ] :=
         now    = chatTime[ ];
         absNow = AbsoluteTime[ ];
 
-        Block[ { $timingLog = Internal`Bag[ ] },
+        Block[ { $timingLog = Internal`Bag[ ], $nestedChatTiming = True },
             fullTime = First @ AbsoluteTiming[ result = eval ];
             innerTimings = Internal`BagPart[ $timingLog, All ];
         ];
@@ -1288,10 +1327,20 @@ logChatTiming[ eval_, tag_String ] :=
                 "ChildTimings"       -> innerTimings
             |> ];
 
+        (* Only top-level entries are trimmed, since nested ones are needed for the parent's "UsedTiming": *)
+        If[ ! $nestedChatTiming && Internal`BagLength @ $timingLog > $maxTimingLogSize, trimTimingLog[ ] ];
+
         result
     ];
 
 logChatTiming // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*trimTimingLog*)
+trimTimingLog // beginDefinition;
+trimTimingLog[ ] := $timingLog = Internal`Bag @ Internal`BagPart[ $timingLog, -Floor[ $maxTimingLogSize / 2 ] ;; ];
+trimTimingLog // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
@@ -1306,7 +1355,7 @@ chatTime // endDefinition;
 (* ::Section::Closed:: *)
 (*Package Footer*)
 addToMXInitialization[
-    Scan[ fileFormatQ, $fileFormats ];
+    Null
 ];
 
 End[ ];

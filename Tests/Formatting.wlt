@@ -5,14 +5,23 @@ VerificationTest[
     Needs[ "Wolfram`ChatbookTests`", FileNameJoin @ { DirectoryName[ $TestFileName ], "Common.wl" } ],
     Null,
     SameTest -> MatchQ,
-    TestID   -> "GetDefinitions@@Tests/Formatting.wlt:4,1-9,2"
+    TestID   -> "GetDefinitions"
 ]
 
 VerificationTest[
     Needs[ "Wolfram`Chatbook`" ],
     Null,
     SameTest -> MatchQ,
-    TestID   -> "LoadContext@@Tests/Formatting.wlt:11,1-16,2"
+    TestID   -> "LoadContext"
+]
+
+(* Formatting reads $ChatHandlerData (e.g. for the tool method and the short names of tools). Chats leave it set
+   globally on purpose, so it can be left over from other test files that ran in the same kernel: *)
+VerificationTest[
+    Wolfram`Chatbook`$ChatHandlerData = <| |>,
+    <| |>,
+    SameTest -> MatchQ,
+    TestID   -> "ResetChatHandlerData"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -34,7 +43,7 @@ VerificationTest[
         "state" -> "Boxes"
     },
     SameTest -> MatchQ,
-    TestID   -> "TeX-Escaped-Dollar@@Tests/Formatting.wlt:24,1-38,2"
+    TestID   -> "TeX-Escaped-Dollar"
 ]
 
 (* The same holds for the other characters markdown escapes: *)
@@ -54,7 +63,7 @@ VerificationTest[
         "state" -> "Boxes"
     },
     SameTest -> MatchQ,
-    TestID   -> "TeX-Escaped-Underscore-And-Hash@@Tests/Formatting.wlt:41,1-58,2"
+    TestID   -> "TeX-Escaped-Underscore-And-Hash"
 ]
 
 VerificationTest[
@@ -69,8 +78,136 @@ VerificationTest[
         "state" -> "Boxes"
     },
     SameTest -> MatchQ,
-    TestID   -> "TeX-Whitespace-Delimited-Brackets@@Tests/Formatting.wlt:60,1-73,2"
+    TestID   -> "TeX-Whitespace-Delimited-Brackets"
 ]
+
+(* ::**************************************************************************************************************:: *)
+(* ::Section::Closed:: *)
+(*TeX Serialization*)
+
+(* Formatted assistant math as it is stored in a chat notebook serializes back to the TeX it was created from: *)
+VerificationTest[
+    CellToString @ Cell[
+        TextData @ {
+            "The value of ",
+            Cell @ BoxData @ FormBox[
+                TemplateBox[
+                    <|
+                        "boxes"  -> FormBox[ RowBox @ { "sin", StyleBox[ "x", "TI" ] }, TraditionalForm ],
+                        "errors" -> { },
+                        "input"  -> "\\sin{x}",
+                        "state"  -> "Boxes"
+                    |>,
+                    "TeXAssistantTemplate"
+                ],
+                TraditionalForm
+            ],
+            " is shown."
+        },
+        "ChatOutput"
+    ],
+    "The value of $$\\sin{x}$$ is shown.",
+    SameTest -> MatchQ,
+    TestID   -> "TeX-Serialization-Stored-Boxes"
+]
+
+(* :!CodeAnalysis::BeginBlock:: *)
+(* :!CodeAnalysis::Disable::PrivateContextSymbol:: *)
+
+(* Display and inline math (including math nested in other formatting) use their stored TeX, so serializing them does
+   not need to export the boxes as TeX: *)
+VerificationTest[
+    Module[ { count = 0, strings },
+        strings = Block[
+            { Wolfram`Chatbook`Serialization`Private`serializeTraditionalForm = (count++; "EXPORTED") & },
+            CellToString /@ {
+                Cell[
+                    FormatChatOutput[
+                        "Then $$\\int_0^1 x^2 \\, dx = \\frac{1}{3}$$ and \\(a+b\\) follow, with $\\sin{x}$ too."
+                    ][[ 1, 1 ]],
+                    "ChatOutput"
+                ],
+                Cell[ FormatChatOutput[ "- item with $\\alpha$ math" ][[ 1, 1 ]], "ChatOutput" ]
+            }
+        ];
+        { strings, count }
+    ],
+    {
+        {
+            "Then $$\\int_0^1 x^2 \\, dx = \\frac{1}{3}$$ and $$a+b$$ follow, with $$\\sin{x}$$ too.",
+            "* item with $$\\alpha$$ math"
+        },
+        0
+    },
+    SameTest -> MatchQ,
+    TestID   -> "TeX-Serialization-Skips-TeX-Export"
+]
+
+(* The same holds for math in tables and headings: *)
+VerificationTest[
+    Module[ { count = 0, strings },
+        strings = Block[
+            { Wolfram`Chatbook`Serialization`Private`serializeTraditionalForm = (count++; "EXPORTED") & },
+            CellToString @ Cell[ FormatChatOutput[ # ][[ 1, 1 ]], "ChatOutput" ] & /@ {
+                "| a | b |\n|---|---|\n| $z^2$ | $\\frac{1}{2}$ |",
+                "### Heading with $\\pi r^2$\n\nmore"
+            }
+        ];
+        { strings, count }
+    ],
+    {
+        {
+            _String? (StringContainsQ[ "| $$z^2$$ | $$\\frac{1}{2}$$ |" ]),
+            "### Heading with $$\\pi r^2$$\n\nmore"
+        },
+        0
+    },
+    SameTest -> MatchQ,
+    TestID   -> "TeX-Serialization-Table-And-Heading"
+]
+
+(* TeX boxes that do not have their TeX source still go through TeX export: *)
+VerificationTest[
+    Module[ { count = 0, string },
+        string = Block[
+            { Wolfram`Chatbook`Serialization`Private`serializeTraditionalForm = (count++; "EXPORTED") & },
+            CellToString @ Cell[
+                TextData @ {
+                    "Old ",
+                    Cell @ BoxData @ FormBox[
+                        TemplateBox[
+                            <| "boxes" -> FormBox[ "x", TraditionalForm ], "state" -> "Boxes" |>,
+                            "TeXAssistantTemplate"
+                        ],
+                        TraditionalForm
+                    ],
+                    " box"
+                },
+                "ChatOutput"
+            ]
+        ];
+        { string, count }
+    ],
+    { "Old EXPORTED box", 1 },
+    SameTest -> MatchQ,
+    TestID   -> "TeX-Serialization-Without-Input"
+]
+
+(* The math prompt is requested every time the math is serialized, not only the first time: *)
+VerificationTest[
+    Table[
+        Block[ { Wolfram`Chatbook`Prompting`Private`$collectedPromptComponents = <| |> },
+            CellToString @ Cell[ FormatChatOutput[ "Math $y^3$ here" ][[ 1, 1 ]], "ChatOutput" ];
+            KeyExistsQ[ Wolfram`Chatbook`Prompting`Private`$collectedPromptComponents, "Math" ]
+        ],
+        2
+    ],
+    { True, True },
+    SameTest -> MatchQ,
+    TestID   -> "TeX-Serialization-Math-Prompt"
+]
+
+(* :!CodeAnalysis::EndBlock:: *)
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
@@ -81,7 +218,7 @@ VerificationTest[
     FormatChatOutput[ "Cost: \\$5 and \\$6" ],
     RawBoxes @ Cell @ TextData @ { "Cost: $5 and $6" },
     SameTest -> MatchQ,
-    TestID   -> "Markdown-Escaped-Dollar@@Tests/Formatting.wlt:80,1-85,2"
+    TestID   -> "Markdown-Escaped-Dollar"
 ]
 
 (* Escapes have to be restored before inline code is formatted. Otherwise the escape sentinel is still
@@ -95,7 +232,19 @@ VerificationTest[
         " next"
     },
     SameTest -> MatchQ,
-    TestID   -> "Markdown-Escaped-Dollar-In-Inline-Code@@Tests/Formatting.wlt:90,1-99,2"
+    TestID   -> "Markdown-Escaped-Dollar-In-Inline-Code"
+]
+
+(* Text right before a code block is still formatted as markdown when the response contains an escape: *)
+VerificationTest[
+    Cases[
+        FormatChatOutput[ "## Heading\n\n- Item\n\n---\n\nCost: \\$5\n\n```wl\n1 + 1\n```" ],
+        Cell[ _, style: "InlineSection"|"InlineItem"|"MarkdownDelimiter"|"ChatCodeBlock", ___ ] :> style,
+        Infinity
+    ],
+    { "InlineSection", "InlineItem", "MarkdownDelimiter", "ChatCodeBlock" },
+    SameTest -> MatchQ,
+    TestID   -> "Markdown-Escaped-Blocks-Before-Code-Block"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -107,7 +256,7 @@ VerificationTest[
     FormatChatOutput[ "Use the wolfram_language_evaluator tool with snake__case__name or x___y___z." ],
     RawBoxes @ Cell @ TextData @ { "Use the wolfram_language_evaluator tool with snake__case__name or x___y___z." },
     SameTest -> MatchQ,
-    TestID   -> "Markdown-Intraword-Underscores@@Tests/Formatting.wlt:106,1-111,2"
+    TestID   -> "Markdown-Intraword-Underscores"
 ]
 
 VerificationTest[
@@ -124,7 +273,7 @@ VerificationTest[
         ")."
     },
     SameTest -> MatchQ,
-    TestID   -> "Markdown-Underscore-Emphasis@@Tests/Formatting.wlt:113,1-128,2"
+    TestID   -> "Markdown-Underscore-Emphasis"
 ]
 
 (* Underscores inside words are not escaped when serialized, since they can't mark emphasis: *)
@@ -135,7 +284,7 @@ VerificationTest[
     },
     { "Use the wolfram_language_evaluator tool.", "Rename my__var to \\_private or \\_\\_init\\_\\_" },
     SameTest -> MatchQ,
-    TestID   -> "Markdown-Intraword-Underscores-Serialization@@Tests/Formatting.wlt:131,1-139,2"
+    TestID   -> "Markdown-Intraword-Underscores-Serialization"
 ]
 
 (* Asterisks can still mark emphasis inside words: *)
@@ -143,7 +292,7 @@ VerificationTest[
     FormatChatOutput[ "un*frigging*believable" ],
     RawBoxes @ Cell @ TextData @ { "un", StyleBox[ "frigging", FontSlant -> Italic ], "believable" },
     SameTest -> MatchQ,
-    TestID   -> "Markdown-Intraword-Asterisks@@Tests/Formatting.wlt:142,1-147,2"
+    TestID   -> "Markdown-Intraword-Asterisks"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -160,7 +309,7 @@ VerificationTest[
         " for details"
     },
     SameTest -> MatchQ,
-    TestID   -> "Inline-Code-Ref-Link@@Tests/Formatting.wlt:155,1-164,2"
+    TestID   -> "Inline-Code-Ref-Link"
 ]
 
 (* The same holds when the symbol name inside the link was escaped: *)
@@ -172,7 +321,7 @@ VerificationTest[
         " for details"
     },
     SameTest -> MatchQ,
-    TestID   -> "Inline-Code-Ref-Link-Escaped-Name@@Tests/Formatting.wlt:167,1-176,2"
+    TestID   -> "Inline-Code-Ref-Link-Escaped-Name"
 ]
 
 (* Only a self-referential link is rewritten this way. A label that disagrees with the reference carries
@@ -191,7 +340,7 @@ VerificationTest[
         " for details"
     },
     SameTest -> MatchQ,
-    TestID   -> "Inline-Code-Ref-Link-Mismatched-Name@@Tests/Formatting.wlt:180,1-195,2"
+    TestID   -> "Inline-Code-Ref-Link-Mismatched-Name"
 ]
 
 (* Combination of link around the function head and escaped brackets around the arguments. *)
@@ -203,7 +352,7 @@ VerificationTest[
     ],
     { "[42]." },
     SameTest -> MatchQ,
-    TestID   -> "Markdown-Escaped-Brackets-After-Link@@Tests/Formatting.wlt:198,1-207,2"
+    TestID   -> "Markdown-Escaped-Brackets-After-Link"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -217,7 +366,7 @@ VerificationTest[
     ],
     "/\\_/\\\n( o.o )\n > ^ <",
     SameTest -> MatchQ,
-    TestID   -> "Markdown-ASCII-Art-Backslashes@@Tests/Formatting.wlt:213,1-221,2"
+    TestID   -> "Markdown-ASCII-Art-Backslashes"
 ]
 
 VerificationTest[
@@ -231,7 +380,7 @@ VerificationTest[
     ],
     ToCharacterCode /@ { " /\\_/\\\\\n( o.o )\n > ^ <" },
     SameTest -> MatchQ,
-    TestID   -> "Markdown-TextFence-Unescapes-ASCII-Art@@Tests/Formatting.wlt:223,1-235,2"
+    TestID   -> "Markdown-TextFence-Unescapes-ASCII-Art"
 ]
 
 VerificationTest[
@@ -245,7 +394,7 @@ VerificationTest[
     ],
     { "print('\\\\')" },
     SameTest -> MatchQ,
-    TestID   -> "Markdown-CodeFence-Preserves-Code-Backslashes@@Tests/Formatting.wlt:237,1-249,2"
+    TestID   -> "Markdown-CodeFence-Preserves-Code-Backslashes"
 ]
 
 VerificationTest[
@@ -256,7 +405,7 @@ VerificationTest[
     ],
     { },
     SameTest -> MatchQ,
-    TestID   -> "Markdown-ASCII-Art-Not-ToolCall@@Tests/Formatting.wlt:251,1-260,2"
+    TestID   -> "Markdown-ASCII-Art-Not-ToolCall"
 ]
 
 VerificationTest[
@@ -267,7 +416,7 @@ VerificationTest[
     ],
     { _Cell },
     SameTest -> MatchQ,
-    TestID   -> "Markdown-External-Slash-ToolCall@@Tests/Formatting.wlt:262,1-271,2"
+    TestID   -> "Markdown-External-Slash-ToolCall"
 ]
 
 VerificationTest[
@@ -283,110 +432,19 @@ VerificationTest[
     (* Thoughts are formatted as markdown, so escaped backslashes are displayed the same way as in chat output: *)
     ToCharacterCode @ "/\\_/\\\n( o.o )\n > ^ <",
     SameTest -> MatchQ,
-    TestID   -> "Thinking-Preserves-ASCII-Art@@Tests/Formatting.wlt:273,1-287,2"
+    TestID   -> "Thinking-Preserves-ASCII-Art"
 ]
 
 VerificationTest[
     FirstCase[
         FormatChatOutput[ "<THINKING>fish &amp; chips /\\\\_/\\\\</THINKING>" ],
-        TemplateBox[ { text_, _, ___ }, "ShortThoughts" ] :> CellToString @ Cell[ text, "Text" ],
+        TemplateBox[ { text_, _, ___ }, "ThoughtsOpener" ] :> CellToString @ Cell[ text, "Text" ],
         $Failed,
         Infinity
     ],
     "fish & chips /\\_/\\",
     SameTest -> MatchQ,
-    TestID   -> "Thinking-Escapes-Ignore-Case-And-Import-HTML@@Tests/Formatting.wlt:289,1-299,2"
-]
-
-(* Thoughts of a single short line are shown as that line (ShortThoughts), without bold that covers the whole line. An
-   unterminated bold title (a thought cut off by a stop) keeps the opener, and full-width characters count as 2.5: *)
-VerificationTest[
-    Wolfram`Chatbook`Common`shortThoughtsText /@ {
-        "**Planning TOML import/export wrappers**",
-        "  __Checking the tests__\n",
-        "** Spaced title **",
-        "Some **bold** text",
-        "**First** and **second**",
-        "**Not closed",
-        "__init",
-        "__init__ is the constructor",
-        "**Title**\n\nBody",
-        "line one\nline two",
-        "",
-        " \n ",
-        StringRepeat[ "x", 75 ],
-        StringRepeat[ "x", 76 ],
-        "**" <> StringRepeat[ "x", 75 ] <> "**",
-        "**" <> StringRepeat[ "x", 76 ] <> "**",
-        StringRepeat[ "\:4e2d", 30 ],
-        StringRepeat[ "\:4e2d", 31 ],
-        "Planning " <> StringRepeat[ "\:30c6", 26 ],
-        "Planning " <> StringRepeat[ "\:30c6", 27 ]
-    },
-    {
-        "Planning TOML import/export wrappers",
-        "Checking the tests",
-        "Spaced title",
-        "Some **bold** text",
-        "**First** and **second**",
-        None,
-        None,
-        "__init__ is the constructor",
-        None,
-        None,
-        None,
-        None,
-        StringRepeat[ "x", 75 ],
-        None,
-        StringRepeat[ "x", 75 ],
-        None,
-        StringRepeat[ "\:4e2d", 30 ],
-        None,
-        "Planning " <> StringRepeat[ "\:30c6", 26 ],
-        None
-    },
-    SameTest -> MatchQ,
-    TestID   -> "ShortThoughtsText@@Tests/Formatting.wlt:303,1-350,2"
-]
-
-VerificationTest[
-    Cases[
-        FormatChatOutput[ "<think>\n**Planning the answer**\n</think>\n<think>\nA longer thought.\n\nIt has two paragraphs.\n</think>\nDone." ],
-        TemplateBox[ { text_, _, meta_ }, name: "ShortThoughts" | "ThoughtsOpener" ] :>
-            { name, CellToString @ Cell[ text, "Text" ], FreeQ[ text, FontWeight -> Bold ], meta },
-        Infinity
-    ],
-    {
-        { "ShortThoughts", "Planning the answer", True, <| "Type" -> "Literal" |> },
-        { "ThoughtsOpener", s_String /; StringStartsQ[ s, "A longer thought." ] && StringEndsQ[ s, "It has two paragraphs." ], True, <| "Type" -> "Literal" |> }
-    },
-    SameTest -> MatchQ,
-    TestID   -> "Thinking-Short-Line@@Tests/Formatting.wlt:352,1-365,2"
-]
-
-(* The thoughts templates are in the generated files (Developer/Resources/Styles.wl, built with
-   BuildChatbookStylesheet[] and BuildStylesheets["CoreExtensions"]), so that cells with them render in any notebook and
-   their display functions can be inlined: *)
-VerificationTest[
-    Module[ { names, root, defined },
-        names   = { "ThoughtsOpener", "EmptyThoughts", "ShortThoughts" };
-        root    = DirectoryName[ $TestFileName, 2 ];
-        defined = Function[ file,
-            Cases[
-                ToExpression[ ReadString @ FileNameJoin @ Prepend[ file, root ], InputForm, HoldComplete ],
-                Cell[ StyleData[ name: Alternatives @@ names ], ___, TemplateBoxOptions -> { ___, DisplayFunction -> _Function, ___ }, ___ ] :> name,
-                Infinity
-            ]
-        ];
-        {
-            defined @ { "DarkModeSupport", "StyleSheets", "Chatbook.nb" },
-            defined @ { "FrontEnd", "Assets", "Extensions", "CoreExtensions.nb" },
-            Select[ names, MatchQ[ Wolfram`Chatbook`InlineTemplateBoxes @ TemplateBox[ { "", "", <| |> }, # ], TemplateBox[ _, #, DisplayFunction -> _Function ] ] & ]
-        }
-    ],
-    ConstantArray[ { "ThoughtsOpener", "EmptyThoughts", "ShortThoughts" }, 3 ],
-    SameTest -> MatchQ,
-    TestID   -> "Thoughts-Templates-Built@@Tests/Formatting.wlt:370,1-390,2"
+    TestID   -> "Thinking-Escapes-Ignore-Case-And-Import-HTML"
 ]
 
 VerificationTest[
@@ -402,7 +460,7 @@ VerificationTest[
     ],
     { True },
     SameTest -> MatchQ,
-    TestID   -> "Markdown-TextFence-Block-Separators@@Tests/Formatting.wlt:392,1-406,2"
+    TestID   -> "Markdown-TextFence-Block-Separators"
 ]
 
 VerificationTest[
@@ -413,7 +471,7 @@ VerificationTest[
     ],
     { True },
     SameTest -> MatchQ,
-    TestID   -> "Markdown-TextFence-Text-Before-Code@@Tests/Formatting.wlt:408,1-417,2"
+    TestID   -> "Markdown-TextFence-Text-Before-Code"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -439,7 +497,7 @@ VerificationTest[
     ],
     { True },
     SameTest -> MatchQ,
-    TestID   -> "Markdown-Escaped-ToolCall-Code-Block-Result@@Tests/Formatting.wlt:425,1-443,2"
+    TestID   -> "Markdown-Escaped-ToolCall-Code-Block-Result"
 ]
 
 (* Escapes are only removed from the text around tool calls, not from the tool call itself: *)
@@ -454,7 +512,7 @@ VerificationTest[
     ],
     { True },
     SameTest -> MatchQ,
-    TestID   -> "Markdown-Escaped-ToolCall-Raw-Text@@Tests/Formatting.wlt:446,1-458,2"
+    TestID   -> "Markdown-Escaped-ToolCall-Raw-Text"
 ]
 
 (* Tool calls keep the same line breaks around them as they do in text without escapes: *)
@@ -466,14 +524,14 @@ VerificationTest[
                 "/wl\n2+2\n/exec\nRESULT\nOut[1]= 4\nENDRESULT(def456)\n"
             ]
         },
-        FormatChatOutput[ "Cost " <> # <> "5:\n\n" <> toolCalls <> "Done." ][[ 1, 1, 1 ]] & /@ { "\\$", "$" }
+        UnwrapWorkGroups @ FormatChatOutput[ "Cost " <> # <> "5:\n\n" <> toolCalls <> "Done." ][[ 1, 1, 1 ]] & /@ { "\\$", "$" }
     ],
     {
         { "Cost $5: \n", Cell[ _, "InlineToolCall", ___ ], "\n", Cell[ _, "InlineToolCall", ___ ], "\nDone." },
         { "Cost $5: \n", Cell[ _, "InlineToolCall", ___ ], "\n", Cell[ _, "InlineToolCall", ___ ], "\nDone." }
     },
     SameTest -> MatchQ,
-    TestID   -> "Markdown-Escaped-ToolCall-Line-Breaks@@Tests/Formatting.wlt:461,1-477,2"
+    TestID   -> "Markdown-Escaped-ToolCall-Line-Breaks"
 ]
 
 (* A bad tool call is discarded by /retry, and escapes are still handled in the discarded text: *)
@@ -487,7 +545,7 @@ VerificationTest[
             ]
         },
         {
-            boxes[[ 1, 1, 1 ]],
+            UnwrapWorkGroups @ boxes[[ 1, 1, 1 ]],
             (* The discarded material is compressed until it's viewed: *)
             FirstCase[
                 boxes,
@@ -502,7 +560,7 @@ VerificationTest[
         Column[ { RawBoxes @ Cell[ TextData @ { Cell[ _, "InlineToolCall", ___ ], "\nOops, that cost $5." }, ___ ] }, ___ ]
     },
     SameTest -> MatchQ,
-    TestID   -> "Markdown-Escaped-ToolCall-Retry@@Tests/Formatting.wlt:480,1-506,2"
+    TestID   -> "Markdown-Escaped-ToolCall-Retry"
 ]
 
 (* Consecutive discarded tool calls are grouped into a single opener, with one row per tool call: *)
@@ -536,23 +594,168 @@ VerificationTest[
         ]
     },
     SameTest -> MatchQ,
-    TestID   -> "Discarded-ToolCalls-Grouped@@Tests/Formatting.wlt:509,1-540,2"
+    TestID   -> "Discarded-ToolCalls-Grouped"
 ]
 
-(* Tool call openers use the "ToolIconCall<name>" resource for each button state, falling back to the generic icon: *)
+(* Tool calls give the template the name of their "ToolIconCall<name>" resource, falling back to the generic icon: *)
 VerificationTest[
     Union @ Cases[
         FormatChatOutput @ StringJoin[
             "TOOLCALL: web_fetcher\n{\n\t\"url\":\"https://example.com\"\n}\nENDARGUMENTS\nENDTOOLCALL\nRESULT\nok\nENDRESULT(abcd1234)\n\n",
             "TOOLCALL: made_up_tool\n{\n\t\"x\":\"1\"\n}\nENDARGUMENTS\nENDTOOLCALL\nRESULT\nok\nENDRESULT(efgh5678)\n\nDone."
         ],
-        FEPrivate`FrontEndResource[ "ChatbookExpressions", name_String ][ _ ] :> name,
+        TemplateBox[ { name_String, __ }, "ChatToolCall", ___ ] :> name,
         Infinity
     ],
-    { "ToolIconCallGenericTool", "ToolIconCallWebFetcher" },
+    { "GenericTool", "WebFetcher" },
     SameTest -> MatchQ,
-    TestID   -> "ToolCall-Opener-Icons@@Tests/Formatting.wlt:543,1-555,2"
+    TestID   -> "ToolCall-Opener-Icons"
 ]
+
+(* Front-end-evaluated tool call buttons (in the stylesheet's "ChatToolCall" and "ChatToolCallPending" templates)
+   return Null, otherwise the front end reports 'Could not process unknown packet "True"' each time one is toggled: *)
+VerificationTest[
+    Union @ Cases[
+        Cases[
+            Import[ FileNameJoin @ { ParentDirectory @ DirectoryName @ $TestFileName, "FrontEnd", "StyleSheets", "Chatbook.nb" }, "NB" ],
+            Cell[ StyleData[ "ChatToolCall" | "ChatToolCallPending" ], ___ ],
+            Infinity
+        ],
+        ButtonBox[ ___, ButtonFunction :> f_, ___, Evaluator -> None, ___ ] :> MatchQ[ HoldComplete @ f, HoldComplete[ _; Null ] ],
+        Infinity
+    ],
+    { True },
+    SameTest -> MatchQ,
+    TestID   -> "ToolCall-Opener-Null-ButtonFunction"
+]
+
+(* The tool call templates work while the main kernel is busy (e.g. while the response streams) or has quit: everything
+   they evaluate themselves runs in the front end or its "System" kernel. Only the input and output (#3, #4) may have
+   dynamic content that needs the main kernel (e.g. code block buttons): it's outside of the templates' DynamicModules,
+   whose variables the front end would first send to the main kernel, and it's updated asynchronously. Otherwise opening a
+   tool call waits for the main kernel. *)
+(* :!CodeAnalysis::BeginBlock:: *)
+(* :!CodeAnalysis::Disable::UnscopedObjectError:: *)
+VerificationTest[
+    $toolCallStyles = Cases[
+        Import[ FileNameJoin @ { ParentDirectory @ DirectoryName @ $TestFileName, "FrontEnd", "StyleSheets", "Chatbook.nb" }, "NB" ],
+        Cell[ StyleData[ "ChatToolCall" | "ChatToolCallPending" ], ___ ],
+        Infinity
+    ];
+    {
+        Length @ $toolCallStyles,
+        Union @ Cases[ $toolCallStyles, ( DynamicBox | Dynamic )[ _, opts___ ] :> Lookup[ { opts }, Evaluator, Automatic ], Infinity ],
+        Union @ Cases[ $toolCallStyles, ButtonBox[ ___, Evaluator -> e_, ___ ] :> e, Infinity ],
+        Union @ Cases[ $toolCallStyles, d_DynamicModuleBox :> FreeQ[ d, Slot[ 3 | 4 ] ], Infinity ],
+        Count[ $toolCallStyles, StyleBox[ Slot[ 3 | 4 ], ___, DynamicBoxOptions -> { SynchronousUpdating -> False }, ___ ], Infinity ]
+    },
+    { 2, { "System", None }, { None }, { True }, 3 },
+    SameTest -> MatchQ,
+    TestID   -> "ToolCall-Templates-No-Main-Kernel"
+]
+
+(* A pending tool call can be opened while its tool is evaluated: its open view has the input (#3) and a progress
+   indicator for the output. The progress indicators are only in explicitly selected panes (the front end keeps
+   animating content in a hidden default pane): *)
+VerificationTest[
+    With[ { pending = FirstCase[ $toolCallStyles, Cell[ StyleData[ "ChatToolCallPending" ], ___ ] ] },
+        {
+            Cases[ pending, PaneSelectorBox[ { r__Rule }, ___ ] :> { r }[[ All, 1 ]], Infinity ],
+            Count[ pending, TagBox[ _, "ChatbookActiveToolProgress" ], Infinity ],
+            Cases[ pending, PaneSelectorBox[ panes_List, _, default: Except[ _Rule ], ___ ] :> default, Infinity ],
+            Cases[
+                pending,
+                PaneSelectorBox[ { False -> closed_, True -> open_ }, ___ ] :> {
+                    Count[ closed, TagBox[ _, "ChatbookActiveToolProgress" ], Infinity ],
+                    Count[ open, TagBox[ _, "ChatbookActiveToolProgress" ], Infinity ],
+                    ! FreeQ[ open, Slot[ 3 ] ],
+                    FreeQ[ open, Slot[ 4 ] ]
+                },
+                Infinity
+            ]
+        }
+    ],
+    { { { False, True } }, 2, { }, { { 1, 1, True, True } } },
+    SameTest -> MatchQ,
+    TestID   -> "ToolCall-Pending-Template-Opens"
+]
+(* :!CodeAnalysis::EndBlock:: *)
+
+(* A FEPrivate` expression among the primitives of a graphic isn't evaluated, even if the whole graphic is in a DynamicBox:
+   it's drawn as an invalid directive (the chevrons were black, and the front end reported 'FEPrivate`If[...] is not a
+   Graphics primitive or directive' on mouse-over). Dynamic colors are DynamicBoxes of their own in the primitives: *)
+VerificationTest[
+    {
+        Length @ Cases[ $toolCallStyles, _GraphicsBox, Infinity ],
+        Union @ Cases[
+            $toolCallStyles,
+            GraphicsBox[ g_, ___ ] :> FreeQ[
+                HoldComplete @ g /. _DynamicBox -> Null,
+                s_Symbol /; Context @ Unevaluated @ s === "FEPrivate`"
+            ],
+            Infinity
+        ],
+        Union @ Cases[ $toolCallStyles, GraphicsBox[ { c_, ___ }, ___ ] :> Head @ Unevaluated @ c, Infinity ]
+    },
+    { _Integer? Positive, { True }, { DynamicBox } },
+    SameTest -> MatchQ,
+    TestID   -> "ToolCall-Chevron-Dynamic-Color"
+]
+
+(* The thoughts templates are built from the tool call parts, so the same rules apply: buttons return Null, everything
+   the templates evaluate runs in the front end, the thoughts (#1) are outside of their DynamicModules, and graphics have
+   dynamic colors of their own. Only finished thoughts can be opened, and the progress indicator of streaming thoughts
+   (which dynamicProgressIndicatorQ relies on) isn't in a hidden default pane. "ThinkingOpener" boxes saved by earlier
+   versions have no preview (#4), so they're drawn with their label (#2) and can be opened: *)
+(* :!CodeAnalysis::BeginBlock:: *)
+(* :!CodeAnalysis::Disable::UnscopedObjectError:: *)
+VerificationTest[
+    $thoughtsStyles = KeySort @ Association @ Cases[
+        Import[ FileNameJoin @ { ParentDirectory @ DirectoryName @ $TestFileName, "FrontEnd", "StyleSheets", "Chatbook.nb" }, "NB" ],
+        cell: Cell[ StyleData[ name: "ThoughtsOpener" | "EmptyThoughts" | "StreamingThoughts" | "ThinkingOpener" ], ___ ] :>
+            name -> cell,
+        Infinity
+    ];
+    {
+        Keys @ $thoughtsStyles,
+        Union @ Cases[
+            $thoughtsStyles,
+            ButtonBox[ ___, ButtonFunction :> f_, ___, Evaluator -> None, ___ ] :> MatchQ[ HoldComplete @ f, HoldComplete[ _; Null ] ],
+            Infinity
+        ],
+        Union @ Cases[ $thoughtsStyles, ( DynamicBox | Dynamic )[ _, opts___ ] :> Lookup[ { opts }, Evaluator, Automatic ], Infinity ],
+        Union @ Cases[ $thoughtsStyles, ButtonBox[ ___, Evaluator -> e_, ___ ] :> e, Infinity ],
+        Union @ Cases[ $thoughtsStyles, d_DynamicModuleBox :> FreeQ[ d, Slot[ 1 ] ], Infinity ],
+        Union @ Cases[
+            $thoughtsStyles,
+            GraphicsBox[ g_, ___ ] :> FreeQ[
+                HoldComplete @ g /. _DynamicBox -> Null,
+                s_Symbol /; Context @ Unevaluated @ s === "FEPrivate`"
+            ],
+            Infinity
+        ],
+        ! FreeQ[ #, _ButtonBox ] & /@ $thoughtsStyles,
+        Count[ #, TagBox[ _, "ChatbookActiveToolProgress" ], Infinity ] & /@ $thoughtsStyles,
+        Cases[ $thoughtsStyles, PaneSelectorBox[ panes_List, _, default: Except[ _Rule ], ___ ] :> default, Infinity ],
+        (* A named argument, since a slot pattern in a pure function would be one of its slots: *)
+        Map[ Function[ style, Union @ Cases[ style, Slot[ n_ ] :> n, Infinity ] ], $thoughtsStyles ]
+    },
+    {
+        { "EmptyThoughts", "StreamingThoughts", "ThinkingOpener", "ThoughtsOpener" },
+        { True },
+        { None },
+        { None },
+        { True },
+        { True },
+        <| "EmptyThoughts" -> False, "StreamingThoughts" -> False, "ThinkingOpener" -> True, "ThoughtsOpener" -> True |>,
+        <| "EmptyThoughts" -> 0, "StreamingThoughts" -> 1, "ThinkingOpener" -> 0, "ThoughtsOpener" -> 0 |>,
+        { },
+        <| "EmptyThoughts" -> { 2 }, "StreamingThoughts" -> { 1 }, "ThinkingOpener" -> { 1, 2 }, "ThoughtsOpener" -> { 1, 2, 4 } |>
+    },
+    SameTest -> MatchQ,
+    TestID   -> "Thoughts-Templates-Like-Tool-Calls"
+]
+(* :!CodeAnalysis::EndBlock:: *)
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
@@ -569,7 +772,7 @@ VerificationTest[
     ],
     FrameBox[ "\"your data\"" ],
     SameTest -> MatchQ,
-    TestID   -> "Placeholder-Boxes@@Tests/Formatting.wlt:563,1-573,2"
+    TestID   -> "Placeholder-Boxes"
 ]
 
 (* Placeholder allows arbitrary label expressions, so these are formatted too by wrapping the already-parsed
@@ -583,7 +786,7 @@ VerificationTest[
     ],
     FrameBox @ RowBox @ { "your", " ", "data" },
     SameTest -> MatchQ,
-    TestID   -> "Placeholder-Expression-Label@@Tests/Formatting.wlt:577,1-587,2"
+    TestID   -> "Placeholder-Expression-Label"
 ]
 
 (* String labels can contain escaped quotes: *)
@@ -599,7 +802,7 @@ VerificationTest[
     ],
     FrameBox[ "\"{{\\\"Feb 12 2026\\\", 10}, {\\\"Mar 05 2026\\\", 14}, ...}\"" ],
     SameTest -> MatchQ,
-    TestID   -> "Placeholder-Escaped-Quotes@@Tests/Formatting.wlt:590,1-603,2"
+    TestID   -> "Placeholder-Escaped-Quotes"
 ]
 
 (* Placeholder takes at most one argument, so empty or multiple arguments are not valid labels and are left as-is: *)
@@ -607,7 +810,7 @@ VerificationTest[
     StringToBoxes[ "f[Placeholder[a, b], Placeholder[]]", "WL" ],
     boxes_ /; FreeQ[ boxes, TagBox[ _, "Placeholder", ___ ] ],
     SameTest -> MatchQ,
-    TestID   -> "Placeholder-Invalid-Arguments-Unchanged@@Tests/Formatting.wlt:606,1-611,2"
+    TestID   -> "Placeholder-Invalid-Arguments-Unchanged"
 ]
 
 (* The full formatting path renders the placeholder in finished chat output: *)
@@ -620,7 +823,7 @@ VerificationTest[
     ],
     FrameBox[ "\"your data\"" ],
     SameTest -> MatchQ,
-    TestID   -> "Placeholder-Formatted-Output@@Tests/Formatting.wlt:614,1-624,2"
+    TestID   -> "Placeholder-Formatted-Output"
 ]
 
 (* While streaming, code is rendered from plain strings, so the placeholder appears as embedded linear syntax: *)
@@ -634,7 +837,7 @@ VerificationTest[
     ],
     { __ },
     SameTest -> MatchQ,
-    TestID   -> "Placeholder-Streaming@@Tests/Formatting.wlt:627,1-638,2"
+    TestID   -> "Placeholder-Streaming"
 ]
 
 (* A placeholder that has not finished streaming in yet is still rendered: *)
@@ -645,7 +848,7 @@ VerificationTest[
     ],
     { __ },
     SameTest -> MatchQ,
-    TestID   -> "Placeholder-Streaming-Partial@@Tests/Formatting.wlt:641,1-649,2"
+    TestID   -> "Placeholder-Streaming-Partial"
 ]
 
 (* While streaming, Wolfram Language code is a string in a "ChatCodeActive" cell, which shows the quotes of its strings
@@ -658,7 +861,7 @@ VerificationTest[
     ],
     { { ShowStringCharacters -> True } },
     SameTest -> MatchQ,
-    TestID   -> "Streaming-WL-Code-ShowsStringCharacters@@Tests/Formatting.wlt:653,1-662,2"
+    TestID   -> "Streaming-WL-Code-ShowsStringCharacters"
 ]
 
 (* Serializing the formatted boxes back to text for the LLM recovers the original code instead of losing the
@@ -670,7 +873,7 @@ VerificationTest[
     ],
     "```wl\ndata = Placeholder[\"your data\"];\n```",
     SameTest -> MatchQ,
-    TestID   -> "Placeholder-Serialization-RoundTrip@@Tests/Formatting.wlt:666,1-674,2"
+    TestID   -> "Placeholder-Serialization-RoundTrip"
 ]
 
 (* Expression labels round-trip through serialization as well: *)
@@ -681,7 +884,165 @@ VerificationTest[
     ],
     "```wl\nDateListPlot[Placeholder[your data]]\n```",
     SameTest -> MatchQ,
-    TestID   -> "Placeholder-Serialization-RoundTrip-Expression-Label@@Tests/Formatting.wlt:677,1-685,2"
+    TestID   -> "Placeholder-Serialization-RoundTrip-Expression-Label"
+]
+
+(* ::**************************************************************************************************************:: *)
+(* ::Section::Closed:: *)
+(*Code Folding*)
+VerificationTest[
+    (* The code and the label of each fold in formatted boxes: *)
+    foldedCode[ boxes_ ] := Cases[
+        boxes,
+        InterpretationBox[
+            DynamicModuleBox[ _, TemplateBox[ { _, label_, ___ }, "IconizedObject", ___ ], ___ ],
+            code_,
+            ___,
+            BaseStyle -> "FoldedCode",
+            ___
+        ] :> { HoldComplete @ code, label },
+        Infinity
+    ];
+
+    $optionsLabel = StyleBox[ "\"options\"", "IconizedCustomName", ___ ];
+    ,
+    Null,
+    SameTest -> MatchQ,
+    TestID   -> "CodeFolding-Definitions"
+]
+
+(* Code that's folded with IconizedObject is displayed like an iconized selection in a notebook, with the code as its
+   interpretation: *)
+VerificationTest[
+    foldedCode @ StringToBoxes[
+        "Plot[Sin[x], {x, 0, 10}, IconizedObject[Sequence[PlotStyle -> Red, Filling -> Axis], \"options\"]]",
+        "WL"
+    ],
+    { { HoldComplete @ Sequence[ PlotStyle -> Red, Filling -> Axis ], $optionsLabel } },
+    SameTest -> MatchQ,
+    TestID   -> "CodeFolding-Boxes"
+]
+
+(* The label is optional: *)
+VerificationTest[
+    foldedCode @ StringToBoxes[ "Total[IconizedObject[Range[100]]]", "WL" ],
+    { { HoldComplete @ Range[ 100 ], Except[ _StyleBox ] } },
+    SameTest -> MatchQ,
+    TestID   -> "CodeFolding-No-Label"
+]
+
+(* Several arguments are folded together if they weren't wrapped in Sequence, where a string as the last argument is
+   the label: *)
+VerificationTest[
+    foldedCode @ StringToBoxes[
+        "Plot[Sin[x], {x, 0, 10}, IconizedObject[PlotStyle -> Red, Filling -> Axis, \"options\"], IconizedObject[Frame -> True, Axes -> False]]",
+        "WL"
+    ],
+    {
+        { HoldComplete @ Sequence[ PlotStyle -> Red, Filling -> Axis ], $optionsLabel },
+        { HoldComplete @ Sequence[ Frame -> True, Axes -> False ], Except[ _StyleBox ] }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "CodeFolding-Missing-Sequence"
+]
+
+(* The formatted code evaluates the same as the code that was folded, including folds inside of folds and code that's
+   spread over several lines: *)
+VerificationTest[
+    ToExpression[
+        StringToBoxes[
+            "{\n    1,\n    IconizedObject[\n        Sequence[2, 3],\n        \"more\"\n    ],\n    IconizedObject[4, 5],\n    IconizedObject[{IconizedObject[6, \"inner\"]}, \"outer\"]\n}",
+            "WL"
+        ],
+        StandardForm
+    ],
+    { 1, 2, 3, 4, 5, { 6 } },
+    SameTest -> MatchQ,
+    TestID   -> "CodeFolding-Evaluation"
+]
+
+(* Without anything to fold, the code is left as it is: *)
+VerificationTest[
+    StringToBoxes[ "f[IconizedObject[]]", "WL" ],
+    RowBox @ { "f", "[", RowBox @ { "IconizedObject", "[", "]" }, "]" },
+    SameTest -> MatchQ,
+    TestID   -> "CodeFolding-No-Arguments-Unchanged"
+]
+
+(* Code with embedded boxes is not folded: *)
+VerificationTest[
+    foldedCode @ StringToBoxes[ "{IconizedObject[\\!\\(x\\^2\\), \"math\"], IconizedObject[x^2, \"math\"]}", "WL" ],
+    { { HoldComplete[ _^2 ], _ } },
+    SameTest -> MatchQ,
+    TestID   -> "CodeFolding-Embedded-Boxes-Unchanged"
+]
+
+(* The full formatting path folds code in finished chat output: *)
+VerificationTest[
+    foldedCode @ FormatChatOutput[
+        "```wl\nPlot[Sin[x], {x, 0, 10}, IconizedObject[Sequence[PlotStyle -> Red, Filling -> Axis], \"options\"]]\n```\n"
+    ],
+    { { HoldComplete @ Sequence[ PlotStyle -> Red, Filling -> Axis ], $optionsLabel } },
+    SameTest -> MatchQ,
+    TestID   -> "CodeFolding-Formatted-Output"
+]
+
+(* While streaming, everything from the start of a fold is hidden behind an icon, since finding where the fold ends
+   would need the code to be parsed: *)
+VerificationTest[
+    Table[
+        Cases[
+            FormatChatOutput[ "```wl\nPlot[Sin[x], {x, 0, 10}, " <> rest, <| "Status" -> "Streaming" |> ],
+            s_String /; StringStartsQ[ s, "Plot[Sin[x], {x, 0, 10}, " ] :> {
+                StringContainsQ[ s, "TemplateBox" ~~ __ ~~ "\"IconizedObject\"" ],
+                StringFreeQ[ s, "IconizedObject[" | "PlotStyle" | "more" ]
+            },
+            Infinity
+        ],
+        {
+            rest,
+            {
+                "IconizedObject",
+                "IconizedObject[Sequence[PlotStyle -> Red, Fill",
+                "IconizedObject[Sequence[PlotStyle -> Red, Filling -> Axis], \"options\"]];\nmore"
+            }
+        }
+    ],
+    { { { True, True } }, { { True, True } }, { { True, True } } },
+    SameTest -> MatchQ,
+    TestID   -> "CodeFolding-Streaming"
+]
+
+(* Serializing the formatted boxes back to text for the LLM gives the folded code in full: *)
+VerificationTest[
+    CellToString @ Cell[
+        BoxData @ StringToBoxes[
+            "Plot[Sin[x], {x, 0, 10}, IconizedObject[Sequence[PlotStyle -> Red, Filling -> Axis], \"options\"]]",
+            "WL"
+        ],
+        "Input"
+    ],
+    "```wl\nPlot[Sin[x], {x, 0, 10}, IconizedObject[Sequence[PlotStyle -> Red, Filling -> Axis], \"options\"]]\n```",
+    SameTest -> MatchQ,
+    TestID   -> "CodeFolding-Serialization-RoundTrip"
+]
+
+VerificationTest[
+    CellToString @ Cell[
+        BoxData @ StringToBoxes[ "{IconizedObject[Range[100]], IconizedObject[1, 2]}", "WL" ],
+        "Input"
+    ],
+    "```wl\n{IconizedObject[Range[100]], IconizedObject[Sequence[1, 2]]}\n```",
+    SameTest -> MatchQ,
+    TestID   -> "CodeFolding-Serialization-RoundTrip-No-Label"
+]
+
+(* Other iconized expressions can be large, so they are still only summarized: *)
+VerificationTest[
+    CellToString @ Cell[ BoxData @ ToBoxes @ Iconize[ Range[ 100 ], "data" ], "Input" ],
+    "```wl\nIconizedObject[\[LeftGuillemet]data\[RightGuillemet]]\n```",
+    SameTest -> MatchQ,
+    TestID   -> "CodeFolding-Serialization-Other-Iconized-Objects"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -694,7 +1055,7 @@ VerificationTest[
     StringToBoxes[ "RGBColor[1, 0, 0]", "WL" ],
     TemplateBox[ KeyValuePattern[ "color" -> RGBColor[ 1, 0, 0 ] ], "RGBColorSwatchTemplate", ___ ],
     SameTest -> MatchQ,
-    TestID   -> "ColorSwatch-RGBColor@@Tests/Formatting.wlt:693,1-698,2"
+    TestID   -> "ColorSwatch-RGBColor"
 ]
 
 (* Every supported color model is converted: *)
@@ -717,7 +1078,7 @@ VerificationTest[
         { "XYZColorSwatchTemplate"      , XYZColor[ 0.5, 0.5, 0.5 ] }
     },
     SameTest -> MatchQ,
-    TestID   -> "ColorSwatch-All-Color-Models@@Tests/Formatting.wlt:701,1-721,2"
+    TestID   -> "ColorSwatch-All-Color-Models"
 ]
 
 (* LightDarkSwitched and ThemeColor typeset to their own template boxes rather than a "...ColorSwatchTemplate": *)
@@ -732,7 +1093,7 @@ VerificationTest[
         { "LightDarkSwitched1", KeyValuePattern[ "light" -> RGBColor[ 1, 0, 0 ] ] }
     },
     SameTest -> MatchQ,
-    TestID   -> "ColorSwatch-LightDarkSwitched@@Tests/Formatting.wlt:724,1-736,2"
+    TestID   -> "ColorSwatch-LightDarkSwitched"
 ]
 
 VerificationTest[
@@ -746,7 +1107,7 @@ VerificationTest[
         { "ThemeColorBlended", KeyValuePattern @ { "frac1" -> 0.3, "name1" -> "Foreground", "frac2" -> 0.7, "name2" -> "Background" } }
     },
     SameTest -> MatchQ,
-    TestID   -> "ColorSwatch-ThemeColor@@Tests/Formatting.wlt:738,1-750,2"
+    TestID   -> "ColorSwatch-ThemeColor"
 ]
 
 (* Swatches are substituted in place inside larger expressions: *)
@@ -767,7 +1128,7 @@ VerificationTest[
         "]"
     },
     SameTest -> MatchQ,
-    TestID   -> "ColorSwatch-Nested-In-Expression@@Tests/Formatting.wlt:753,1-771,2"
+    TestID   -> "ColorSwatch-Nested-In-Expression"
 ]
 
 (* Arguments that are not literal numbers (symbols, patterns, unevaluated expressions) do not typeset as swatches in the
@@ -776,7 +1137,7 @@ VerificationTest[
     StringToBoxes[ "{RGBColor[Red, Green, Blue], Hue[N[1/3]], RGBColor[1, 0], Cases[expr, RGBColor[r_, g_, b_]]}", "WL" ],
     boxes_ /; FreeQ[ boxes, _TemplateBox ],
     SameTest -> MatchQ,
-    TestID   -> "ColorSwatch-Non-Numeric-Arguments-Unchanged@@Tests/Formatting.wlt:775,1-780,2"
+    TestID   -> "ColorSwatch-Non-Numeric-Arguments-Unchanged"
 ]
 
 (* When a color is not converted, special boxes inside its arguments are still formatted: *)
@@ -784,7 +1145,7 @@ VerificationTest[
     StringToBoxes[ "RGBColor[Placeholder[\"red\"], 0, 0]", "WL" ],
     RowBox @ { "RGBColor", "[", RowBox @ { TagBox[ FrameBox[ "\"red\"" ], "Placeholder" ], ",", "0", ",", "0" }, "]" },
     SameTest -> MatchQ,
-    TestID   -> "ColorSwatch-Inner-Special-Boxes-Still-Formatted@@Tests/Formatting.wlt:783,1-788,2"
+    TestID   -> "ColorSwatch-Inner-Special-Boxes-Still-Formatted"
 ]
 
 (* The full formatting path renders swatches in finished chat output, both in code and in sandbox output rows: *)
@@ -799,7 +1160,7 @@ VerificationTest[
         { "Output"  , TemplateBox[ KeyValuePattern[ "color" -> RGBColor[ 1, 0, 0 ] ], "RGBColorSwatchTemplate", ___ ] }
     },
     SameTest -> MatchQ,
-    TestID   -> "ColorSwatch-Formatted-Output@@Tests/Formatting.wlt:791,1-803,2"
+    TestID   -> "ColorSwatch-Formatted-Output"
 ]
 
 (* Serializing the formatted boxes back to text for the LLM recovers the original code: *)
@@ -810,7 +1171,7 @@ VerificationTest[
     ],
     "```wl\n{RGBColor[1, 0, 0], Hue[0.3], GrayLevel[0.5]}\n```",
     SameTest -> MatchQ,
-    TestID   -> "ColorSwatch-Serialization-RoundTrip@@Tests/Formatting.wlt:806,1-814,2"
+    TestID   -> "ColorSwatch-Serialization-RoundTrip"
 ]
 
 (* LightDarkSwitched and ThemeColor, including their one-argument and blended variants, round-trip as well: *)
@@ -824,7 +1185,7 @@ VerificationTest[
     ],
     "```wl\n{LightDarkSwitched[RGBColor[1, 0, 0], RGBColor[0, 1, 0]], LightDarkSwitched[RGBColor[1, 0, 0]], ThemeColor[\"Background\"], ThemeColor[{0.3 -> \"Foreground\", 0.7 -> \"Background\"}]}\n```",
     SameTest -> MatchQ,
-    TestID   -> "ColorSwatch-Serialization-RoundTrip-LightDarkSwitched-ThemeColor@@Tests/Formatting.wlt:817,1-828,2"
+    TestID   -> "ColorSwatch-Serialization-RoundTrip-LightDarkSwitched-ThemeColor"
 ]
 
 (* :!CodeAnalysis::BeginBlock:: *)
@@ -846,7 +1207,7 @@ VerificationTest[
         "ThemeColor[{0.3 -> \"Foreground\", 0.7 -> \"Background\"}]"
     },
     SameTest -> MatchQ,
-    TestID   -> "ColorSwatch-Serialization-Precomputed-Rules@@Tests/Formatting.wlt:835,1-850,2"
+    TestID   -> "ColorSwatch-Serialization-Precomputed-Rules"
 ]
 
 (* :!CodeAnalysis::EndBlock:: *)
@@ -866,7 +1227,7 @@ VerificationTest[
     ],
     <| |>,
     SameTest -> MatchQ,
-    TestID   -> "Manipulate-Boxes-Are-Not-Cached@@Tests/Formatting.wlt:860,1-870,2"
+    TestID   -> "Manipulate-Boxes-Are-Not-Cached"
 ]
 
 (* :!CodeAnalysis::BeginBlock:: *)
@@ -879,7 +1240,7 @@ VerificationTest[
     Wolfram`Chatbook`Formatting`Private`activeToolProgressIndicator[ ],
     RawBoxes @ TagBox[ _, "ChatbookActiveToolProgress" ],
     SameTest -> MatchQ,
-    TestID   -> "ActiveToolProgressIndicator-Tagged@@Tests/Formatting.wlt:878,1-883,2"
+    TestID   -> "ActiveToolProgressIndicator-Tagged"
 ]
 
 VerificationTest[
@@ -892,23 +1253,50 @@ VerificationTest[
     ],
     True,
     SameTest -> MatchQ,
-    TestID   -> "DynamicProgressIndicator-OrdinaryText@@Tests/Formatting.wlt:885,1-896,2"
+    TestID   -> "DynamicProgressIndicator-OrdinaryText"
 ]
 
+(* A pending tool call already shows progress: the "ChatToolCallPending" template, or the cloud's opener with a tagged
+   progress indicator: *)
 VerificationTest[
     Block[
         {
             Wolfram`Chatbook`$ChatHandlerData =
                 <| "ChatNotebookSettings" -> <| "ToolMethod" -> "Textual" |> |>
         },
-        Wolfram`Chatbook`SendChat`Private`dynamicProgressIndicatorQ[
-            "Partial tool call",
-            RawBoxes @ TagBox[ "Progress", "ChatbookActiveToolProgress" ]
+        {
+            Wolfram`Chatbook`SendChat`Private`dynamicProgressIndicatorQ[
+                "Partial tool call",
+                RawBoxes @ TagBox[ "Progress", "ChatbookActiveToolProgress" ]
+            ],
+            Wolfram`Chatbook`SendChat`Private`dynamicProgressIndicatorQ[
+                "Partial tool call",
+                RawBoxes @ Cell @ TextData @ { Cell[ BoxData @ TemplateBox[ { "GenericTool", "T", "\"in\"" }, "ChatToolCallPending" ], "InlineToolCall" ] }
+            ]
+        }
+    ],
+    { False, False },
+    SameTest -> MatchQ,
+    TestID   -> "DynamicProgressIndicator-ActiveTool"
+]
+
+(* Streaming thoughts already show progress in their "StreamingThoughts" box, but closed thoughts don't: *)
+VerificationTest[
+    Block[
+        {
+            Wolfram`Chatbook`$ChatHandlerData = <| "ChatNotebookSettings" -> <| "ToolMethod" -> "Textual" |> |>,
+            Wolfram`Chatbook`Common`$thinkingStart   = None,
+            Wolfram`Chatbook`Common`$thinkingEnd     = None,
+            Wolfram`Chatbook`Common`$resultCellCache = <| |>
+        },
+        Map[
+            Wolfram`Chatbook`SendChat`Private`dynamicProgressIndicatorQ[ #, FormatChatOutput[ #, <| "Status" -> "Streaming" |> ] ] &,
+            { "<think>Still going", "<think>Done</think>\nAnswer" }
         ]
     ],
-    False,
+    { False, True },
     SameTest -> MatchQ,
-    TestID   -> "DynamicProgressIndicator-ActiveTool@@Tests/Formatting.wlt:898,1-912,2"
+    TestID   -> "DynamicProgressIndicator-StreamingThoughts"
 ]
 
 VerificationTest[
@@ -921,19 +1309,18 @@ VerificationTest[
     ],
     False,
     SameTest -> MatchQ,
-    TestID   -> "DynamicProgressIndicator-EmptyContent@@Tests/Formatting.wlt:914,1-925,2"
+    TestID   -> "DynamicProgressIndicator-EmptyContent"
 ]
 
+(* Block clears the definitions of the two functions and restores them afterwards. (ClearAll inside of
+   Internal`InheritedBlock does not: the definitions given here stayed for the rest of the session, so that no response
+   was taken to have a tool call with the simple method, and every response with the other methods.) *)
 VerificationTest[
-    Internal`InheritedBlock[
+    Block[
         {
             Wolfram`Chatbook`SendChat`Private`simpleToolFreeQ,
             Wolfram`Chatbook`SendChat`Private`toolFreeQ0
         },
-        ClearAll[
-            Wolfram`Chatbook`SendChat`Private`simpleToolFreeQ,
-            Wolfram`Chatbook`SendChat`Private`toolFreeQ0
-        ];
         Wolfram`Chatbook`SendChat`Private`simpleToolFreeQ[ _String ] := True;
         Wolfram`Chatbook`SendChat`Private`toolFreeQ0[ _String ] := False;
         Block[
@@ -946,7 +1333,137 @@ VerificationTest[
     ],
     True,
     SameTest -> MatchQ,
-    TestID   -> "DynamicProgressIndicator-MethodAware@@Tests/Formatting.wlt:927,1-950,2"
+    TestID   -> "DynamicProgressIndicator-MethodAware"
+]
+
+(* :!CodeAnalysis::EndBlock:: *)
+
+VerificationTest[
+    Cases[
+        FormatChatOutput[
+            "TOOLCALL: WFRSearch\n{\n\t\"query\":\"ASCII art image to text animal function repository\"\n}\nENDARGUMENTS\nENDTOOLCALL\nRESULT\n\nENDRESULT(eqpuy6jhv)\n\nHere are a few:\n\n```text\n /\\_/\\\\\n( o.o )\n > ^ <\n```"
+        ],
+        Cell[ _, "InlineToolCall", ___ ],
+        Infinity
+    ],
+    { _Cell },
+    SameTest -> MatchQ,
+    TestID   -> "Markdown-ToolCall-Before-Escaped-CodeBlock"
+]
+
+(* ::**************************************************************************************************************:: *)
+(* ::Section::Closed:: *)
+(*Line Endings*)
+
+(* "\r\n" and a lone "\r" are line breaks, so a response written with either one formats exactly like the same response
+   written with "\n", when finished, while streaming, and serialized. These are the responses that don't: *)
+VerificationTest[
+    Select[
+        Tuples @ {
+            {
+                "Line one\nLine two\n\nPara two",
+                "## Heading\n\nText\n- item\n- item2\n  - nested\n\n1. one\n2. two",
+                "> a\n> b\n\n---\n\nAfter",
+                "| a | b |\n|---|---|\n| 1 | 2 |\n\nAfter",
+                "Text\n\n```python\na = 1\nb = 2\n```\n\n```wl\na = 1;\nb = 2\n```\n\nAfter",
+                StringJoin[
+                    "A\n\nTOOLCALL: web_fetcher\n{\"url\":\"https://example.com\"}\nENDARGUMENTS\nENDTOOLCALL\n",
+                    "RESULT\nok\nENDRESULT(crlf0001)\n\nB"
+                ],
+                "Before\n<think>\nSome thoughts\n- a\n- b\n</think>\nAfter",
+                "Text\n$$x^2$$\nMore with *it*\nand \\$5"
+            },
+            { "\r\n", "\r" }
+        },
+        Function[
+            With[ { md = #[[ 1 ]], other = StringReplace[ #[[ 1 ]], "\n" -> #[[ 2 ]] ] },
+                Or[
+                    FormatMarkdown @ other =!= FormatMarkdown @ md,
+                    FormatMarkdown[ other, "Streaming" ] =!= FormatMarkdown[ md, "Streaming" ],
+                    MarkdownRoundTrip @ other =!= MarkdownRoundTrip @ md
+                ]
+            ]
+        ]
+    ],
+    { },
+    SameTest -> MatchQ,
+    TestID   -> "Markdown-Line-Endings-Same-As-LF"
+]
+
+(* ::**************************************************************************************************************:: *)
+(* ::Section::Closed:: *)
+(*TeX Conversion Re-entrancy*)
+
+(* :!CodeAnalysis::BeginBlock:: *)
+(* :!CodeAnalysis::Disable::PrivateContextSymbol:: *)
+
+(* Calling makeTeXBoxes from inside the conversion stands in for a preemptive evaluation that interrupts it: *)
+VerificationTest[
+    Module[ { calls = 0, nested, id, reentered },
+        (* The inputs include $ModuleNumber so that they haven't been converted before in the session: *)
+        id = ToString @ $ModuleNumber;
+        reentered = "reentered-" <> id;
+        Block[ { InputAssistant`TeXAssistant },
+            InputAssistant`TeXAssistant[ input_String ] := (
+                calls++;
+                If[ calls === 1, nested = Wolfram`Chatbook`Common`makeTeXBoxes @ reentered ];
+                RawBoxes @ TemplateBox[
+                    <| "boxes" -> "x", "errors" -> { }, "input" -> input, "state" -> "Boxes" |>,
+                    "TeXAssistantTemplate"
+                ]
+            );
+            {
+                Wolfram`Chatbook`Common`makeTeXBoxes[ "outer-" <> id ],
+                calls,
+                nested,
+                Wolfram`Chatbook`Common`makeTeXBoxes @ reentered,
+                calls
+            }
+        ]
+    ],
+    { _RawBoxes, 1, $Failed, _RawBoxes, 2 },
+    SameTest -> MatchQ,
+    TestID   -> "TeX-Reentrant-Conversion-Skipped-Not-Cached-GH#1796"
+]
+
+VerificationTest[
+    Module[ { id, math, cached, nested },
+        id = ToString @ $ModuleNumber;
+        math = "x^{" <> id <> "}";
+        cached = Wolfram`Chatbook`Common`makeTeXBoxes @ math;
+        Block[ { InputAssistant`TeXAssistant },
+            InputAssistant`TeXAssistant[ input_String ] := (
+                nested = Wolfram`Chatbook`Common`makeTeXBoxes @ math;
+                RawBoxes @ TemplateBox[
+                    <| "boxes" -> "x", "errors" -> { }, "input" -> input, "state" -> "Boxes" |>,
+                    "TeXAssistantTemplate"
+                ]
+            );
+            Wolfram`Chatbook`Common`makeTeXBoxes[ "cached-outer-" <> id ];
+            { MatchQ[ cached, _RawBoxes ], nested === cached }
+        ]
+    ],
+    { True, True },
+    SameTest -> MatchQ,
+    TestID   -> "TeX-Reentrant-Conversion-Uses-Cache-GH#1796"
+]
+
+(* The guard is released when a conversion fails or is interrupted: *)
+VerificationTest[
+    With[ { id = ToString @ $ModuleNumber },
+        Block[ { InputAssistant`TeXAssistant },
+            InputAssistant`TeXAssistant[ _String ] := Throw[ "interrupted", "gh1796" ];
+            Catch[ Wolfram`Chatbook`Common`makeTeXBoxes[ "throws-" <> id ], "gh1796" ];
+            InputAssistant`TeXAssistant[ input_String ] := RawBoxes @ TemplateBox[
+                <| "boxes" -> "x", "errors" -> { }, "input" -> input, "state" -> "Boxes" |>,
+                "TeXAssistantTemplate"
+            ];
+            Wolfram`Chatbook`Common`makeTeXBoxes[ "after-throw-" <> id ]
+        ]
+    ],
+    _RawBoxes,
+    SameTest -> MatchQ,
+    TestID   -> "TeX-Conversion-Guard-Released-After-Throw-GH#1796"
 ]
 
 (* :!CodeAnalysis::EndBlock:: *)
@@ -988,7 +1505,7 @@ VerificationTest[
             Global`cbDateProbe
         ],
         Block[ { Global`cbDateProbe = "unset" },
-            Wolfram`Chatbook`Formatting`Private`toolAutoFormatter[
+            Wolfram`Chatbook`Common`toolAutoFormatter[
                 "Fetched page:\n```wl\nDateObject[{2024, 1, 1}, TimeZone -> (Global`cbDateProbe = 1; 0)]\n```\n",
                 "Result"
             ];
@@ -997,7 +1514,7 @@ VerificationTest[
     },
     { "unset", "unset", "unset", "unset" },
     SameTest -> MatchQ,
-    TestID   -> "UntrustedContent-DateObject-Options-Not-Evaluated@@Tests/Formatting.wlt:967,1-1001,2"
+    TestID   -> "UntrustedContent-DateObject-Options-Not-Evaluated"
 ]
 
 (* A DateObject with a literal option (and with positional arguments only) still formats as a date, so the protection
@@ -1009,7 +1526,7 @@ VerificationTest[
     },
     { False, False },
     SameTest -> MatchQ,
-    TestID   -> "UntrustedContent-DateObject-Literal-Option-Still-Formats@@Tests/Formatting.wlt:1005,1-1013,2"
+    TestID   -> "UntrustedContent-DateObject-Literal-Option-Still-Formats"
 ]
 
 (* An entity whose qualifier list holds arbitrary code (e.g. EntityProperty's third argument) must not be evaluated by
@@ -1024,14 +1541,14 @@ VerificationTest[
     },
     { "unset", True },
     SameTest -> MatchQ,
-    TestID   -> "UntrustedContent-Entity-Qualifier-Not-Evaluated@@Tests/Formatting.wlt:1017,1-1028,2"
+    TestID   -> "UntrustedContent-Entity-Qualifier-Not-Evaluated"
 ]
 
 (* HTML entities in the model's text are decoded only when they are real named or numeric entities, with their case
    kept, each on its own (also adjacent ones); anything else (e.g. a bit of code that looks like "&...;") is returned
    unchanged, never lowercased: *)
 VerificationTest[
-    Wolfram`Chatbook`Formatting`Private`importHTMLEntities /@ {
+    Wolfram`Chatbook`Common`importHTMLEntities /@ {
         "result = Map[#^2 &, M];",
         "a && B;",
         "#&/@L;",
@@ -1060,17 +1577,17 @@ VerificationTest[
         "<b>"
     },
     SameTest -> MatchQ,
-    TestID   -> "ImportHTMLEntity-Real-Entities-Only@@Tests/Formatting.wlt:1033,1-1064,2"
+    TestID   -> "ImportHTMLEntity-Real-Entities-Only"
 ]
 
 (* Code keeps its HTML entities as they are written, in code blocks (also one that is not closed yet) and inline code,
    while the same entities in the text around it are decoded: *)
 VerificationTest[
     {
-        Wolfram`Chatbook`Formatting`Private`importHTMLEntities[
+        Wolfram`Chatbook`Common`importHTMLEntities[
             "Use &lt;b&gt;:\n```wl\nStringReplace[html, {\"&lt;\" -> \"<\", \"&amp;\" -> \"&\"}]\n```\nthen `a &amp;&amp; b` and ``x &lt; y`` &amp; more"
         ],
-        Wolfram`Chatbook`Formatting`Private`importHTMLEntities[ "Streaming &amp;\n```python\nhtml.replace('&amp;', '&')" ],
+        Wolfram`Chatbook`Common`importHTMLEntities[ "Streaming &amp;\n```python\nhtml.replace('&amp;', '&')" ],
         Cases[
             FormatChatOutput[ "```python\nhtml.replace('&amp;', '&')\n```", <| "Status" -> "Finished" |> ],
             s_String /; StringContainsQ[ s, "html.replace" ] :> StringContainsQ[ s, "'&amp;'" ],
@@ -1088,7 +1605,7 @@ VerificationTest[
         True
     },
     SameTest -> MatchQ,
-    TestID   -> "ImportHTMLEntity-Code-Kept-Verbatim@@Tests/Formatting.wlt:1068,1-1092,2"
+    TestID   -> "ImportHTMLEntity-Code-Kept-Verbatim"
 ]
 
 (* The untrusted-content switch keeps the formatter from importing markdown images (they become links to their source)
@@ -1131,7 +1648,21 @@ VerificationTest[
     ],
     { True, { }, { }, 1, True, False, True },
     SameTest -> MatchQ,
-    TestID   -> "UntrustedContent-Switch-Disables-Effects@@Tests/Formatting.wlt:1098,1-1135,2"
+    TestID   -> "UntrustedContent-Switch-Disables-Effects"
+]
+
+(* A caller that streams untrusted text gives the formatter a cache of its own (see formatStreaming in ACP/Rendering.wl).
+   The switch uses that cache, so that a streaming update only formats the parts that are new: *)
+VerificationTest[
+    Block[ { Wolfram`Chatbook`Common`$resultCellCache = <| |> },
+        Wolfram`Chatbook`Common`withUntrustedContent @ FormatChatOutput[
+            "Some *text*\n\n```wl\n1 + 1\n```\n\nMore text",
+            <| "Status" -> "Streaming" |>
+        ];
+        Length @ Wolfram`Chatbook`Common`$resultCellCache > 0
+    ],
+    True,
+    TestID   -> "UntrustedContent-Streaming-Keeps-Callers-Cache"
 ]
 
 (* The front end's linear syntax (private-use characters) in the model's text, in a tool result or in the code of a
@@ -1170,7 +1701,7 @@ VerificationTest[
     ],
     { { }, { False, False, False, False, False, False, False }, { True, True, True, True, True, True, True } },
     SameTest -> MatchQ,
-    TestID   -> "UntrustedContent-LinearSyntax-Not-Evaluated@@Tests/Formatting.wlt:1141,1-1174,2"
+    TestID   -> "UntrustedContent-LinearSyntax-Not-Evaluated"
 ]
 
 (* The characters of linear syntax are also replaced when the formatter makes them from the text, after the text itself
@@ -1194,16 +1725,17 @@ VerificationTest[
         {
             linearSyntaxQ /@ results,
             ! FreeQ[ #, s_String /; StringContainsQ[ s, "\:fffd" ] ] & /@ results,
-            Wolfram`Chatbook`Formatting`Private`importHTMLEntity /@ { "&#xF7C1;", "&#63432;", "&#x41;", "&#66;" }
+            (* importHTMLEntities itself gives the characters, since CellSyntax refuses text whose entities make them: *)
+            Wolfram`Chatbook`Common`importHTMLEntities /@ { "&#xF7C1;", "&#63432;", "&#x41;", "&#66;" }
         }
     ],
     {
         { False, False, False, False, False, False, False },
         { True, True, True, True, True, True, True },
-        { "\:fffd", "\:fffd", "A", "B" }
+        { "\:f7c1", "\:f7c8", "A", "B" }
     },
     SameTest -> MatchQ,
-    TestID   -> "UntrustedContent-LinearSyntax-Decoded-Characters@@Tests/Formatting.wlt:1180,1-1207,2"
+    TestID   -> "UntrustedContent-LinearSyntax-Decoded-Characters"
 ]
 
 (* What a tool call shows besides its text: the model's parameters (with the tool's formatter, with clickToCopy, or as
@@ -1245,20 +1777,78 @@ VerificationTest[
         <| "a" -> { "b", 1, None } |>
     },
     SameTest -> MatchQ,
-    TestID   -> "UntrustedContent-LinearSyntax-ToolCall-Views@@Tests/Formatting.wlt:1213,1-1249,2"
+    TestID   -> "UntrustedContent-LinearSyntax-ToolCall-Views"
+]
+
+(* A tool call's labels (made from the model's parameters and the tool's result, shown by the "ChatToolCall" template
+   from the cell's tagging rules and by the work group header), also those of a call in the Simple tool method, and the
+   streaming raw view also have the characters replaced: *)
+VerificationTest[
+    Module[ { linearSyntaxQ, payload, results },
+        linearSyntaxQ[ expr_ ] := ! FreeQ[ expr, s_String /; AnyTrue[ ToCharacterCode @ s, 63424 <= # <= 63437 & ] ];
+        payload = "q \!\(\*RowBox[{\"x\"}]\)";
+        results = {
+            Wolfram`Chatbook`Formatting`Private`addToolCallLabel[
+                <| "Name" -> "WebSearcher" |>,
+                { "Searching " <> payload, "Searched " <> payload }
+            ],
+            Block[
+                {
+                    Wolfram`Chatbook`$ChatHandlerData = <|
+                        "ToolShortNames"       -> <| "read" -> Wolfram`Chatbook`$DefaultTools[ "FileReader" ] |>,
+                        "ChatNotebookSettings" -> <| "ToolMethod" -> "Simple" |>
+                    |>,
+                    Wolfram`Chatbook`Common`$pendingToolCall       = True,
+                    Wolfram`Chatbook`Common`$pendingToolCallLabels = { "Reading " <> payload, "Read " <> payload }
+                },
+                Wolfram`Chatbook`Formatting`Private`parsePartialToolCallString[ "/read\nfoo.txt\n" ][ "Label" ]
+            ],
+            Wolfram`Chatbook`Formatting`Private`streamingToolCallRawView[
+                "TOOLCALL: web_searcher\n{\"query\": \"" <> payload <> "\"}"
+            ]
+        };
+        {
+            linearSyntaxQ /@ results,
+            ! FreeQ[ #, s_String /; StringContainsQ[ s, "\:fffd" ] ] & /@ results
+        }
+    ],
+    { { False, False, False }, { True, True, True } },
+    SameTest -> MatchQ,
+    TestID   -> "UntrustedContent-LinearSyntax-ToolCall-Labels-And-Streaming-Raw"
+]
+
+(* Code blocks in ACP windows (an external agent's code) can be copied, and Wolfram Language code can be inserted, but
+   they have no evaluate button. An evaluate button (e.g. of a style without the ACP buttons) only inserts Wolfram
+   Language code there, without evaluating it, and does nothing for other languages: *)
+VerificationTest[
+    {
+        Function[ type,
+            Sort @ Cases[
+                Wolfram`Chatbook`Common`codeBlockButtonBoxes @ type,
+                _[ "CodeBlockButton", action_String, _ ] :> action,
+                Infinity
+            ]
+        ] /@ { "ACP", "Workspace" },
+        Function[ content,
+            Block[
+                {
+                    Wolfram`Chatbook`Common`acpWindowQ                      = (True &),
+                    Wolfram`Chatbook`Common`insertCodeBelow                 = List,
+                    Wolfram`Chatbook`Formatting`Private`getCodeBlockContent = (content &)
+                },
+                Wolfram`Chatbook`Common`codeBlockButtonAction[ "Evaluate", CellObject[ "code" ] ]
+            ]
+        ] /@ {
+            Cell[ BoxData[ "1 + 1" ], "Input" ],
+            Cell[ "ls", "ExternalLanguage", CellEvaluationLanguage -> "Shell" ]
+        }
+    },
+    {
+        { { "Copy", "Copy", "Insert" }, { "Copy", "Copy", "Evaluate" } },
+        { { CellObject[ "code" ], False }, Null }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "ACP-CodeBlock-Buttons-No-Evaluate"
 ]
 
 (* :!CodeAnalysis::EndBlock:: *)
-
-VerificationTest[
-    Cases[
-        FormatChatOutput[
-            "TOOLCALL: WFRSearch\n{\n\t\"query\":\"ASCII art image to text animal function repository\"\n}\nENDARGUMENTS\nENDTOOLCALL\nRESULT\n\nENDRESULT(eqpuy6jhv)\n\nHere are a few:\n\n```text\n /\\_/\\\\\n( o.o )\n > ^ <\n```"
-        ],
-        Cell[ _, "InlineToolCall", ___ ],
-        Infinity
-    ],
-    { _Cell },
-    SameTest -> MatchQ,
-    TestID   -> "Markdown-ToolCall-Before-Escaped-CodeBlock@@Tests/Formatting.wlt:1253,1-1264,2"
-]

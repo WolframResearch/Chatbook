@@ -68,7 +68,7 @@ When `Automatic`, resolved by `chooseMaxCellStringLength` (`Settings.wl`): if `M
 
 ### Implementation
 
-The resolved value is used as the initial `$cellStringBudget` in `makeChatMessages` (`ChatMessages.wl`), which dynamically decreases the budget as messages are added based on token pressure: `$cellStringBudget = Ceiling[(1 - $tokenPressure) * $initialCellStringBudget]`, dropping to `0` when the remaining token budget falls below `$reservedTokens` (500). Each cell is serialized via `CellToString` with `"MaxCellStringLength" -> $cellStringBudget` (`ChatMessages.wl`), which truncates cell content exceeding this limit.
+The resolved value is used as the initial `$cellStringBudget` in `makeChatMessages` (`ChatMessages.wl`), which dynamically decreases the budget as messages are added based on token pressure: `$cellStringBudget = Ceiling[(1 - $tokenPressure) * $initialCellStringBudget]`, dropping to `0` when the remaining token budget falls below `$reservedTokens` (500). When `"PromptCacheOptimization"` is `True`, the budget stays at its initial value for chat history instead (see [`"PromptCacheOptimization"`](prompting.md#promptcacheoptimization)). Each cell is serialized via `CellToString` with `"MaxCellStringLength" -> $cellStringBudget` (`ChatMessages.wl`), which truncates cell content exceeding this limit.
 
 ### Dependent Settings
 
@@ -92,7 +92,7 @@ Not exposed in the preferences UI. Exposed in the ChatPreferences tool as an int
 
 ## `"MaxOutputCellStringLength"`
 
-Controls how aggressively output cells (styles matching `"Output"`, `"Print"`, `"Echo"`) are truncated when serialized via `CellToString` (`Serialization.wl`).
+Controls how aggressively output cells (styles matching `"Output"` and `"Print"`) are truncated when serialized via `CellToString` (`Serialization.wl`).
 
 ### Resolution
 
@@ -100,9 +100,10 @@ When `Automatic`, resolved by `chooseMaxOutputCellStringLength` (`Settings.wl`):
 
 ### Implementation
 
-The resolved value flows through to `CellToString` as the `"MaxOutputCellStringLength"` option; within `CellToString`, it is assigned to the `$maxOutputCellStringLength` dynamic variable (`Serialization.wl`), which controls two behaviors:
+The resolved value flows through to `CellToString` as the `"MaxOutputCellStringLength"` option; within `CellToString`, it is assigned to the `$maxOutputCellStringLength` dynamic variable (`Serialization.wl`), which controls these behaviors:
 
-1. **Output cell truncation**: cells matching `$$outputStyle` (`"Output"`, `"Print"`, `"Echo"`) are wrapped through `truncateString` after serialization, which calls `stringTrimMiddle[str, $maxOutputCellStringLength]` to trim strings exceeding the limit by replacing the middle with an elision marker.
+1. **Output cell truncation**: cells matching `$$outputStyle` (`"Output"`, `"Print"`; `"Echo"` cells drop their style before this rule, so they are not cut) are wrapped through `truncateString` after serialization, which calls `stringTrimMiddle[str, $maxOutputCellStringLength]` to trim strings exceeding the limit by replacing the middle with an elision marker.
+   - Since the string is cut anyway, `InputForm` strings in these cells (from `inputFormString`) of a `Tabular` or a `TabView` larger than `$minTotalWidthByteCount` (32 KB), or of any other expression larger than `$maxInputFormByteCount` (256 KB), are built with `TotalWidth` set to the limit (`$inputFormTotalWidth`): `<<n>>` takes the place of the parts that don't fit, instead of building a string of hundreds of thousands of characters and throwing nearly all of it away (#2042). Expressions that large that aren't atomic (including a `Tabular` read back from a front end) are already shortened to `Head[«n»]` first, so in practice the second case only applies to atomic ones, such as a `NumericArray`, a `TabularColumn` or a large `QuantityArray`. At any width shorter than the whole string, `TotalWidth` drops short middle parts at every level (e.g. the dimensions of a `SparseArray`, the `MessageParameters` of a `Failure`, the keys of a `Dataset` after the first, the options at the end of a graphic), so other expressions keep the start and the end of the whole string. If the limit is too small for the head of the expression (`Format::toobig`), the whole string is built and cut as before.
 2. **Graphics serialization threshold**: for graphics boxes, `ByteCount @ box < $maxOutputCellStringLength` determines whether a small graphics expression is serialized as an `InputForm` string (below threshold) or replaced with a placeholder like `"[GRAPHIC]"` (above threshold).
 
 Additionally, `truncateString` is used throughout `Serialization.wl` for other content (e.g., `InputForm` strings, compressed data, export packets), always defaulting to `$maxOutputCellStringLength` when no explicit size is given.
@@ -112,7 +113,6 @@ Additionally, `truncateString` is used throughout `Serialization.wl` for other c
 Special local overrides within `Serialization.wl`:
 
 - `GridBox` table rendering temporarily sets `$maxOutputCellStringLength = 2*$cellPageWidth` for table cell content.
-- `getExamplesString` (documentation example extraction) temporarily sets it to `100` for compact example summaries.
 - Cells matching `$$noTruncateStyle` (`"AlphabeticalListing"`) temporarily set it to `Infinity` to disable truncation entirely.
 
 ### Chat Mode Overrides
@@ -199,14 +199,14 @@ When `Automatic`, resolves via `autoModelSetting` to the model-specific default.
 
 ### Model-Specific Overrides
 
-- **`True`**: All Anthropic models (service-level default in `$modelAutoSettings["Anthropic", Automatic]`); GPT-5.2 and later (set on the `GPT52` family and inherited by `GPT53`, `GPT53Chat`, and `GPT54`)
+- **`True`**: All Anthropic models (service-level default in `$modelAutoSettings["Anthropic", Automatic]`); GPT-5.2 and later (set on the `GPT52` family and inherited by `GPT53`, `GPT53Chat`, `GPT54Plus` and `GPT6Plus`)
 - **`False`**: Global default (from `$modelAutoSettings[Automatic, Automatic]`), including GPT-5.1 and earlier
 
 ### Implementation
 
 When `True`, the `replaceUnicodeCharacters` function in `SendChat.wl` performs string replacements on all message content, including strings inside `LLMTool`, `LLMToolRequest`, and `LLMToolResponse` expressions. The replacement is applied in the message preparation pipeline (after role rewriting, before tool response splitting). The check uses `TrueQ`, so only an explicit `True` triggers replacement; `False`, `Automatic`, or any other value leaves messages unchanged.
 
-Each character is replaced with its long name representation, so `\[FreeformPrompt]` (U+F351) is sent to the model as the literal ASCII text `\[FreeformPrompt]`. `autoCorrect` maps that text back to the character when the response is processed (via `$llmAutoCorrectRules`), so the round trip is transparent to the rest of the pipeline.
+Each character is replaced with its long name representation, so `\[FreeformPrompt]` (U+F351) is sent to the model as the literal ASCII text `\[FreeformPrompt]`. `autoCorrect` maps that text back to the character when the response is processed (via `$llmAutoCorrectRulesNoMoonshot`), so the round trip is transparent to the rest of the pipeline.
 
 ### Integration Points
 
@@ -249,4 +249,4 @@ When `True`, LLM responses are processed immediately rather than being queued fo
 
 ### Preferences UI
 
-Exposed in the notebook preferences UI as "Enable automatic assistance".
+Not currently exposed in the preferences UI or the sidebar. It can be set with `CurrentChatSettings` or in the notebook's `TaggingRules`. Sending a cell with the "Send to LLM" widget uses assistance mode for that one send only and does not change this setting.

@@ -22,6 +22,7 @@ cStr  = cicd`ScriptConfirmBy[ #, StringQ     ] &;
 
 Needs[ "DefinitionNotebookClient`" -> None ];
 DefinitionNotebookClient`$DisabledHints = <| "MessageTag" -> #, "Level" -> All, "ID" -> All |> & /@ {
+    "CodeInspectionFileIssue/NotPublisherContext",
     "CodeInspectionFileIssue/TopLevel",
     "HeroImageTooSmall",
     "InternalContextWarning",
@@ -33,7 +34,7 @@ $messageNumber        = 0;
 $messageHistory       = <| |>;
 $stackHistory         = <| |>;
 $inputFileName        = cFile @ Replace[ $InputFileName, "" :> NotebookFileName[ ] ];
-$pacletDir            = cDir @ DirectoryName[ $inputFileName, 2 ];
+$pacletDir            = cDir @ FileNameDrop[ $inputFileName, -2 ];
 $scriptDir            = DirectoryName @ $inputFileName;
 
 Internal`AddHandler[ "Message", messageHandler ];
@@ -458,7 +459,7 @@ Print[ "Definition Notebook: ", $defNB ];
 
 cicd`ScriptConfirmBy[ PacletDirectoryLoad @ $pacletDir, MemberQ @ $pacletDir ];
 cicd`ScriptConfirmAssert[
-    StringStartsQ[ FindFile[ "Wolfram`Chatbook`" ], $pacletDir ],
+    StringStartsQ[ FindFile[ "Wolfram`Chatbook`" ], $pacletDir <> $PathnameSeparator ],
     TemplateApply[
         "Chatbook context points to \"`1`\" which is not contained in the expected paclet directory \"`2`\".",
         { FindFile["Wolfram`Chatbook`"], $pacletDir }

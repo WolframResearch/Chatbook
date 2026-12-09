@@ -9,16 +9,6 @@ Needs[ "Wolfram`Chatbook`ChatModes`Common`" ];
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
-(*Config*)
-$$inlineChatInput   = Cell[ __, "ChatInput" , ___ ];
-$$inlineChatOutput  = Cell[ __, "ChatOutput", ___ ];
-$$inlineMessage     = $$inlineChatInput|$$inlineChatOutput;
-$$inlineMessages    = { $$inlineMessage.. };
-$$inlineMessagesIn  = { $$inlineMessage..., $$inlineChatInput  };
-$$inlineMessagesOut = { $$inlineMessage..., $$inlineChatOutput };
-
-(* ::**************************************************************************************************************:: *)
-(* ::Section::Closed:: *)
 (*Evaluate Alternate Chat Inputs*)
 
 (* ::**************************************************************************************************************:: *)
@@ -27,14 +17,31 @@ $$inlineMessagesOut = { $$inlineMessage..., $$inlineChatOutput };
 evaluateWorkspaceChat // beginDefinition;
 
 evaluateWorkspaceChat[ nbo_NotebookObject, Dynamic[ input: _Symbol|_CurrentValue ] ] := Enclose[
-    Catch @ Module[ { cellObject },
-        cellObject = ConfirmMatch[
-            writeWorkspaceChatInputCell[ nbo, Dynamic @ input ],
-            _CellObject | Missing[ "NoInput" ],
-            "CellObject"
+    Catch @ Module[ { value, cellObject, result },
+
+        value = input;
+
+        (* The input cell no longer exists, e.g. a send that was queued behind a chat runs after "New Chat" replaced the
+           input cell. Its text is in the new input cell, so nothing is sent or cleared (#1719): *)
+        If[ value === $Failed, Throw @ Null ];
+
+        (* $WorkspaceChatInput is a kernel-side copy of the input field text, so it is cleared along with the input: *)
+        If[ ! validInputStringQ @ value, input = $WorkspaceChatInput = ""; Throw @ Null ];
+
+        cellObject = ConfirmMatch[ writeWorkspaceChatInputCell[ nbo, Dynamic @ input ], _CellObject, "CellObject" ];
+        $WorkspaceChatInput = "";
+        result = ConfirmMatch[ ChatCellEvaluate[ cellObject, nbo ], _ChatObject|Null, "ChatCellEvaluate" ];
+
+        If[ unansweredChatInputQ[ cellObject, result ],
+            NotebookDelete @ cellObject;
+            (* The input cell may have been moved to the bottom of the window since the chat was sent: *)
+            restoreWorkspaceChatInput[ workspaceChatInput @ nbo, value ];
+            (* Like "New Chat", an empty window has the input cell at the top. Note: this replaces the input cell, so a
+               send that was queued behind this chat isn't sent, though its text is kept in the new input cell (#1719): *)
+            If[ Cells @ nbo === { }, moveChatInputToTop @ nbo ]
         ];
-        If[ MissingQ @ cellObject, Throw @ Null ];
-        ConfirmMatch[ ChatCellEvaluate[ cellObject, nbo ], _ChatObject|Null, "ChatCellEvaluate" ]
+
+        result
     ],
     throwInternalFailure
 ];
@@ -89,6 +96,16 @@ workspaceChatInputCellExpr[ input_, uuid_String ] := Cell[
 workspaceChatInputCellExpr // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*restoreWorkspaceChatInput*)
+restoreWorkspaceChatInput // beginDefinition;
+
+restoreWorkspaceChatInput[ Dynamic[ input_ ], value_ ] :=
+    If[ ! validInputStringQ @ input, input = $WorkspaceChatInput = value ];
+
+restoreWorkspaceChatInput // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
 (*appendCellToSidebarChat*)
 appendCellToSidebarChat // beginDefinition;
@@ -127,25 +144,43 @@ appendCellToSidebarChat // endDefinition;
 (*evaluateSidebarChat*)
 evaluateSidebarChat // beginDefinition;
 
-evaluateSidebarChat[ nbo_NotebookObject, sidebarCell_CellObject, input_, Dynamic[ cellObject_ ] ] := Enclose[
-    Module[ { text, uuid, cell },
+(* The input field is optional, since the sidebar input cell of a front end session that started with an older version
+   of Chatbook doesn't give it.
+   The sidebar input cell calls this directly, not through ChatbookAction like the workspace chat, so failures in the
+   chat are caught here. Otherwise ChatCellEvaluate catches them and gives them as its result, and the ConfirmMatch
+   below reports a second (internal) failure that hides where the first one happened (#1639): *)
+evaluateSidebarChat[ nbo_NotebookObject, sidebarCell_CellObject, input_, Dynamic[ cellObject_ ], field_: None ] := catchTopAs[ ChatbookAction ] @ Enclose[
+    WithCleanup[
+        Module[ { text, uuid, cell, result },
 
-        text = makeBoxesInputMoreTextLike @ input;
-        uuid = ConfirmBy[ createUUID[ ], StringQ, "UUID" ];
+            text = makeBoxesInputMoreTextLike @ input;
+            uuid = ConfirmBy[ createUUID[ ], StringQ, "UUID" ];
 
-        cell = Cell[
-            BoxData @ TemplateBox[
-                { Cell[ text, Background -> None, Selectable -> True, Editable -> True ] },
-                "NotebookAssistant`Sidebar`UserMessageBox"
-            ],
-            "NotebookAssistant`Sidebar`ChatInput",
-            (* If we were writing this CellObject as a top-level cell then we could use ExpressoinUUID to coerce the front end use a pre-specified UUID.
-                However, the side bar is a more complicated Cell within a Cell and in that case the ExpressoinUUID is dropped. *)
-            CellTags -> uuid
-        ];
+            cell = Cell[
+                BoxData @ TemplateBox[
+                    { Cell[ text, Background -> None, Selectable -> True, Editable -> True ] },
+                    "NotebookAssistant`Sidebar`UserMessageBox"
+                ],
+                "NotebookAssistant`Sidebar`ChatInput",
+                (* If we were writing this CellObject as a top-level cell then we could use ExpressoinUUID to coerce the front end use a pre-specified UUID.
+                    However, the side bar is a more complicated Cell within a Cell and in that case the ExpressoinUUID is dropped. *)
+                CellTags -> uuid
+            ];
 
-        cellObject = appendCellToSidebarChat[ nbo, sidebarCell, cell, uuid ];
-        ConfirmMatch[ ChatCellEvaluate[ cellObject, nbo ], _ChatObject|Null, "ChatCellEvaluate" ]
+            cellObject = appendCellToSidebarChat[ nbo, sidebarCell, cell, uuid ];
+            result = ConfirmMatch[ ChatCellEvaluate[ cellObject, nbo ], _ChatObject|Null, "ChatCellEvaluate" ];
+
+            If[ unansweredChatInputQ[ cellObject, result ],
+                NotebookDelete @ cellObject;
+                restoreSidebarChatInput[ field, input ]
+            ];
+
+            result
+        ],
+        With[ { selections = CurrentValue[ sidebarCell, { TaggingRules, "CurrentSelections" } ] },
+            If[ AssociationQ @ selections, FE`Evaluate @ FEPrivate`ReleaseSelectionObjects @ selections ];
+            setCurrentValue[ sidebarCell, { TaggingRules, "CurrentSelections" }, Inherited ]
+        ]
     ],
     throwInternalFailure
 ];
@@ -153,201 +188,15 @@ evaluateSidebarChat[ nbo_NotebookObject, sidebarCell_CellObject, input_, Dynamic
 evaluateSidebarChat // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
-(* ::Subsection::Closed:: *)
-(*evaluateevaluateChatbarChat*)
-evaluateChatbarChat // beginDefinition;
-
-evaluateChatbarChat[ nbo_NotebookObject, anchor:_CellObject | None, selectionAtTopQ:True|False, input_ ] := Enclose[
-    Module[ { text, uuid, cellExpr, cellObject },
-
-        cellObject = None;
-        text = makeBoxesInputMoreTextLike @ input;
-        uuid = ConfirmBy[ createUUID[ ], StringQ, "UUID" ];
-
-        cellExpr = Cell[ text, "ChatInput", CellTags -> uuid ];
-
-        (* FIXME: could really use selection snapshot... *)
-        If[ anchor === None || MatchQ[ anchor, _CellObject ] && FailureQ @ Developer`CellInformation @ anchor,
-            SelectionMove[ nbo, If[ selectionAtTopQ, Before, After ], Notebook, AutoScroll -> True ];
-            NotebookWrite[ nbo, cellExpr ]
-            ,
-            NotebookWrite[ NotebookLocationSpecifier[ anchor, "After" ], cellExpr ]
-        ];
-        cellObject = First[ Cells[ nbo, CellTags -> uuid, CellStyle -> "ChatInput" ], Missing[ "CellNotAvailable" ] ];
-        ConfirmMatch[ cellObject, _CellObject, "FooterChatInputCellObject" ];
-        setCurrentValue[ cellObject, CellTags, Inherited ];
-
-        ConfirmMatch[ ChatCellEvaluate[ cellObject, nbo ], _ChatObject|Null, "ChatCellEvaluate" ]
-    ],
-    throwInternalFailure
-];
-
-evaluateChatbarChat // endDefinition;
+(* ::Subsubsection::Closed:: *)
+(*restoreSidebarChatInput*)
+restoreSidebarChatInput // beginDefinition;
+restoreSidebarChatInput[ Dynamic[ field_ ], input_ ] := If[ ! validInputStringQ @ field, field = input ];
+restoreSidebarChatInput[ None, _ ] := Null;
+restoreSidebarChatInput // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
-(*evaluateInlineChat*)
-evaluateInlineChat // beginDefinition;
-
-evaluateInlineChat[
-    cell_CellObject,
-    root_CellObject,
-    selectionInfo_,
-    Dynamic[ input_ ],
-    Dynamic[ messageCells_ ]
-] := Enclose[
-    Catch @ Module[ { text, nbo, result },
-
-        If[ ! validInputStringQ @ input, input = ""; Throw @ Null ];
-        text = input;
-        input = "";
-
-        ConfirmMatch[ AppendTo[ messageCells, formatInlineChatInput @ text ], { __Cell }, "MessageCells" ];
-
-        nbo = ConfirmMatch[ parentNotebook @ root, _NotebookObject, "ParentNotebook" ];
-
-        Block[
-            {
-                $InlineChat = True,
-                $inlineChatState = <|
-                    "CurrentInput"   -> text,
-                    "ParentCell"     -> root,
-                    "ParentNotebook" -> nbo,
-                    "InlineChatCell" -> cell,
-                    "SelectionInfo"  -> selectionInfo,
-                    "MessageCells"   -> Dynamic @ messageCells
-                |>
-            },
-            result = ConfirmMatch[
-                Internal`InheritedBlock[ { currentChatSettings },
-                    currentChatSettings[ root ] := currentChatSettings[ cell ];
-                    ChatCellEvaluate[ root, nbo ]
-                ],
-                _ChatObject|Null,
-                "ChatCellEvaluate"
-            ]
-        ];
-
-        SessionSubmit @ moveToInlineChatInputField[ ];
-
-        result
-    ],
-    throwInternalFailure
-];
-
-evaluateInlineChat // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Section::Closed:: *)
-(*Overrides*)
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsection::Closed:: *)
-(*createNewInlineOutput*)
-createNewInlineOutput // beginDefinition;
-createNewInlineOutput[ settings_, target_, cell_ ] := createNewInlineOutput0[ settings, cell, $inlineChatState ];
-createNewInlineOutput // endDefinition;
-
-
-createNewInlineOutput0 // beginDefinition;
-
-createNewInlineOutput0[
-    settings_,
-    cell_Cell,
-    KeyValuePattern @ {
-        "InlineChatCell" -> chatCell_,
-        "MessageCells"   -> Dynamic[ messageCells_ ]
-    }
-] := Enclose[
-    If[ Length @ messageCells > 2, scrollInlineChat[ ] ];
-    ConfirmMatch[ AppendTo[ messageCells, cell ], { __Cell }, "MessageCells" ];
-    chatCell,
-    throwInternalFailure
-];
-
-createNewInlineOutput0 // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsection::Closed:: *)
-(*writeInlineChatOutputCell*)
-writeInlineChatOutputCell // beginDefinition;
-writeInlineChatOutputCell[ cell_, new_Cell, settings_ ] := replaceLastInlineMessage[ settings, new ];
-writeInlineChatOutputCell // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsubsection::Closed:: *)
-(*replaceLastInlineMessage*)
-replaceLastInlineMessage // beginDefinition;
-
-replaceLastInlineMessage[ settings_, new_ ] :=
-    replaceLastInlineMessage[ settings, new, $inlineChatState[ "MessageCells" ] ];
-
-replaceLastInlineMessage[ settings_, cell_, Dynamic[ messageList_ ] ] := Enclose[
-    Module[ { messages, keep, new },
-        messages = ConfirmMatch[ messageList, $$inlineMessagesOut, "CurrentMessages" ];
-        keep = Most @ messages;
-        new = ConfirmMatch[ formatStaticInlineOutput[ settings, cell ], $$inlineChatOutput, "NewCell" ];
-        messageList = ConfirmMatch[ Append[ keep, new ], $$inlineMessagesOut, "MessageList" ];
-        messageList
-    ],
-    throwInternalFailure
-];
-
-replaceLastInlineMessage // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsubsection::Closed:: *)
-(*formatStaticInlineOutput*)
-formatStaticInlineOutput // beginDefinition;
-
-formatStaticInlineOutput[ settings_, Cell[ text_, "ChatOutput", opts___ ] ] :=
-    addInlineChatTaggingRules @ Cell[
-        TextData @ {
-            Cell[
-                BoxData @ assistantMessageBox @ Cell[ inlineTemplateBoxes @ text, Background -> None ],
-                Background -> None
-            ]
-        },
-        "ChatOutput",
-        CellFrame          -> 0,
-        Editable           -> True,
-        Initialization     -> None,
-        PrivateCellOptions -> { "ContentsOpacity" -> 1 },
-        Selectable         -> True,
-        opts
-    ];
-
-formatStaticInlineOutput // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsubsection::Closed:: *)
-(*addInlineChatTaggingRules*)
-addInlineChatTaggingRules // beginDefinition;
-
-addInlineChatTaggingRules[ Cell[ a__, TaggingRules -> tags_, b___ ] ] :=
-    Cell[ a, TaggingRules -> addInlineChatTaggingRules0 @ tags, b ];
-
-addInlineChatTaggingRules[ Cell[ a___ ] ] :=
-    Cell[ a, TaggingRules -> addInlineChatTaggingRules0 @ <| |> ];
-
-addInlineChatTaggingRules // endDefinition;
-
-
-addInlineChatTaggingRules0 // beginDefinition;
-
-addInlineChatTaggingRules0[ tags: KeyValuePattern[ "ChatNotebookSettings" -> as: KeyValuePattern @ { } ] ] :=
-    <| tags, "ChatNotebookSettings" -> <| as, $inlineChatTaggingRules |> |>;
-
-addInlineChatTaggingRules0[ tags: KeyValuePattern @ { } ] :=
-    <| tags, "ChatNotebookSettings" -> $inlineChatTaggingRules |>;
-
-addInlineChatTaggingRules0 // endDefinition;
-
-
-$inlineChatTaggingRules := <| "InlineChat" -> True, "InlineChatRootCell" -> $inlineChatState[ "ParentCell" ] |>;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsubsection::Closed:: *)
 (*makeBoxesInputMoreTextLike*)
 makeBoxesInputMoreTextLike // beginDefinition;
 
@@ -393,25 +242,25 @@ makeBoxesInputMoreTextLike[ boxes_ ] := Enclose[
 makeBoxesInputMoreTextLike // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
-(* ::Subsubsection::Closed:: *)
-(*formatInlineChatInput*)
-formatInlineChatInput // beginDefinition;
-
-formatInlineChatInput[ text_String ] :=
-    Block[ { $InlineChat = True },
-        Cell[
-            BoxData @ userMessageBox @ Cell @ TextData @ text,
-            "ChatInput",
-            CellFrame          -> 0,
-            PrivateCellOptions -> { "ContentsOpacity" -> 1 }
-        ]
-    ];
-
-formatInlineChatInput // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
 (*Misc Utilities*)
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*unansweredChatInputQ*)
+(* A chat that is stopped before its response arrives leaves no cell after its input, since StopChat removes the output
+   cell. Its input would stay in the chat history, and the next message's response would answer it too (#1710). A
+   regular ChatInput cell is left as it is, since it can be evaluated again or deleted. In the assistant window and the
+   sidebar, the input is removed, and its text is put back in the input field (unless something was typed there since
+   the chat was sent), where it can be edited and sent again.
+   A chat that got a response gives a ChatObject, so the front end is only asked for the next cell otherwise. A failed
+   request also gives Null, but it leaves an error cell (which isn't a chat output cell) after the input.
+   Note: appendCellToSidebarChat writes new sidebar chats after the last "SidebarTopCell", which an error cell isn't, so
+   after a failed request, later sidebar inputs are followed by the error cell and are kept even if stopped: *)
+unansweredChatInputQ // beginDefinition;
+unansweredChatInputQ[ _CellObject, _ChatObject ] := False;
+unansweredChatInputQ[ cell_CellObject, Null ] := ! MatchQ[ NextCell @ cell, _CellObject ];
+unansweredChatInputQ // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
