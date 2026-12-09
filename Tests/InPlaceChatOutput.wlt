@@ -1241,8 +1241,10 @@ VerificationTest[
 ]
 
 (* Other runs are finished in place too: two tool calls in a row, a thought followed by a short answer (which isn't
-   written before the response ends, see finishInPlaceWorkGroup), two groups, and a response that ends with a tool call.
-   Each step is streamed text, or "Tool" for a tool evaluation: *)
+   written before the response ends, see finishInPlaceWorkGroup), two groups, a response that ends with a tool call, and
+   tool calls and thoughts as the service tool method and the Responses API write them, whose blocks are one line break
+   apart however the whitespace between them was written (see insertWorkItems, GH#2045). Each step is streamed text, or
+   "Tool" for a tool evaluation: *)
 VerificationTest[
     Function[
         steps,
@@ -1259,9 +1261,24 @@ VerificationTest[
         { $toolCallText, "Tool", "TOOLCALL: wolfram_language_evaluator\n{\"code\": \"3+3\"}\nENDARGUMENTS\n", "Tool", "Done." },
         { "Let me see.\n\n<think>\nx\n</think>\n\nDone." },
         { "<think>\na\n</think>\n\nSome text in the middle.\n\n<think>\nb\n</think>\n\nThe end." },
-        { $toolCallText, "Tool", "" }
+        { $toolCallText, "Tool", "" },
+        {
+            "Let me check.",
+            "\nTOOLCALL: wolfram_language_evaluator\n{\"code\": \"2+2\"}\nENDARGUMENTS",
+            "Tool",
+            "\nTOOLCALL: wolfram_language_evaluator\n{\"code\": \"3+3\"}\nENDARGUMENTS",
+            "Tool",
+            "Done."
+        },
+        {
+            "<think type='summary' id='ip0001'>\nPlan it.\n</think>\n",
+            "\nTOOLCALL: wolfram_language_evaluator\n{\"code\": \"2+2\"}\nENDARGUMENTS",
+            "Tool",
+            "<think type='summary' id='ip0002'>\nCheck it.\n</think>\n",
+            "The answer is 4."
+        }
     },
-    { { None, 1 }, { None, 1 }, { None, 2 }, { None, 1 } },
+    { { None, 1 }, { None, 1 }, { None, 2 }, { None, 1 }, { None, 1 }, { None, 1 } },
     SameTest -> MatchQ,
     TestID   -> "FrontEnd-Work-Group-In-Place-Runs"
 ]
@@ -1353,6 +1370,47 @@ VerificationTest[
     { { None, 1 }, { None, 1 } },
     SameTest -> MatchQ,
     TestID   -> "FrontEnd-Work-Group-Tool-Call-After-Text"
+]
+
+(* The start of a service tool call is followed by body chunks without text until its complete request arrives (see
+   toolCallStartHandler). The tail finds the tool call's label after the start was written, and a body chunk without
+   text shows it in the group's header (see updateWorkGroupLabel), in place and in the assistant window: *)
+VerificationTest[
+    Module[ { start, showsTool, emptyChunk },
+        start      = "Let me check.\n\nTOOLCALL: wolfram_language_evaluator\n{";
+        showsTool  = ! FreeQ[ #, "ToolIconCallWolframLanguageEvaluator" ] &;
+        emptyChunk = <| "ExtractedBodyChunks" -> { } |>;
+        {
+            WithTestNotebook[ Module[ { cell, header, before, writes = 0 },
+                cell   = createStreamingOutput[ ];
+                header = Function[ Cases[ NotebookRead @ cell, TemplateBox[ _, "ChatWorkGroupActiveHeader", ___ ], Infinity ] ];
+                streamText[ cell, start ];
+                before = showsTool @ header[ ];
+                (* As the display does, which finds the label of the current block: *)
+                streamingDisplay[ $container, False ];
+                withChat @ Wolfram`Chatbook`SendChat`Private`writeChunk[ emptyChunk, Dynamic @ $container, cell ];
+                (* The next body chunks without text don't write the unchanged label again: *)
+                Block[ { Wolfram`Chatbook`SendChat`Private`writeWorkGroupHeader = (writes++; Null) & },
+                    withChat @ Wolfram`Chatbook`SendChat`Private`writeChunk[ emptyChunk, Dynamic @ $container, cell ]
+                ];
+                { Length @ header[ ], before, showsTool @ header[ ], writes }
+            ], { } ],
+            WithTestNotebook[ Module[ { cell, container, header, before },
+                withChat @ Block[ { $WorkspaceChat = True },
+                    { cell, container } = createAssistantWindowOutput[ ];
+                    header = Function[ First[ List @@ container[ "WorkGroup", "State" ] ] ];
+                    Wolfram`Chatbook`SendChat`Private`writeChunk0[ Dynamic @ container, cell, #, # ] & /@ StringPartition[ start, UpTo[ 5 ] ];
+                    before = showsTool @ header[ ];
+                    streamingDisplay[ container, False ];
+                    Wolfram`Chatbook`SendChat`Private`writeChunk[ emptyChunk, Dynamic @ container, cell ];
+                    { Length @ container[ "WorkGroupStates" ], before, showsTool @ header[ ] }
+                ]
+            ], { } ]
+        }
+    ],
+    { { 1, False, True, 0 }, { 1, False, True } },
+    SameTest -> MatchQ,
+    TestID   -> "FrontEnd-Work-Group-Tool-Call-Start-Label"
 ]
 
 (* The next response's chunks can be handled while the finished tool call is written (in its front end calls), so the

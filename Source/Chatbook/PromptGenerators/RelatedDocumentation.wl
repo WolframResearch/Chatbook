@@ -1302,20 +1302,18 @@ cleanSnippets // beginDefinition;
 cleanSnippets[ snippets: _String | { ___String } ] := StringReplace[
     snippets,
     {
-        md: Shortest[ "\\!\\(\\*MarkdownImageBox[\"![" ~~ __ ~~ "](" ~~ uri__ ~~ ")\"]\\)" ] :>
+        (* Snippets and documentation pages can be cut inside a box (" ... " in a long line, or DocumentationLookup's
+           truncatePage). Neither the label ($$linkLabel) nor the address (a key) can run into the next box, so a box
+           without an end stays as text instead of taking the text up to the end of the next box with it: *)
+        md: Shortest[ "\\!\\(\\*MarkdownImageBox[\"![" ~~ $$linkLabel ~~ "](" ~~ uri: $$attachmentURI ~~ ")\"]\\)" ] :>
             If[ validExpressionURIQ @ uri,
                 md,
                 "<image removed>"
             ]
         ,
-        md: Shortest[ "![cell image](" ~~ uri__ ~~ ")" ] :>
-            If[ validExpressionURIQ @ uri,
-                md,
-                "<image removed>"
-            ]
-        ,
-        (* Other image links, e.g. one that is left from a MarkdownImageBox whose start was cut from a long line
-           (`... ["![image](attachment://content-pqjsi)"]\)` in the PlanarGraphQ page): *)
+        (* Other image links with a key address, such as "![cell image](...)", or one that is left from a
+           MarkdownImageBox whose start was cut from a long line (`... ["![image](attachment://content-pqjsi)"]\)` in
+           the PlanarGraphQ page): *)
         md: ("![" ~~ Except[ "[" | "]" | "\n" ]... ~~ "](" ~~ uri: $$attachmentURI ~~ ")") :>
             If[ validExpressionURIQ @ uri,
                 md,

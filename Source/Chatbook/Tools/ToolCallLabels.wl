@@ -345,8 +345,7 @@ labelStringQ[ _ ] := False;
    labels for the finished call. Then the call is shown with these labels every time it's formatted again in this
    session: when it's finished, when the response is written again at its end (also after a stop), and when the chat is
    shown again from its messages (finishedToolCallLabels). There's at most one entry for each of the last
-   $maxRunToolCallLabels calls. Known issue: identical calls (the same arguments and result) have the same tool ID, so
-   they share their kept labels (GH#2072): *)
+   $maxRunToolCallLabels calls: *)
 runToolCallLabels // beginDefinition;
 
 runToolCallLabels[ HoldPattern[ req_LLMToolRequest ] ] :=

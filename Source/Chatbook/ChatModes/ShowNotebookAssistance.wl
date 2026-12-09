@@ -24,7 +24,8 @@ $notebookAssistanceBaseSettings = <|
     "MaxToolResponses"          -> 5,
     "Model"                     -> <| "Service" -> "LLMKit", "Name" -> Automatic |>,
     "PromptGenerators"          -> { "RelatedDocumentationList" },
-    (* The notebook tools (Tools/NotebookTools.wl) are enabled only where they are supported (their "Enabled"): *)
+    (* The notebook tools (Tools/NotebookTools.wl) are enabled only where they are supported (their "Enabled"). A chat
+       that has ReadCells doesn't get NotebookReader (selectTools): *)
     "Tools"                     -> {
         "NotebookReader",
         "ListNotebooks", "OpenNotebook", "GetOutline", "ReadCells", "SearchNotebook",

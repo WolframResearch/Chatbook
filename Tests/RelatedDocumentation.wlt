@@ -585,6 +585,38 @@ VerificationTest[
     TestID   -> "DocumentationLookup-CleanSnippets-Cut-MarkdownImageBox"
 ]
 
+(* A MarkdownImageBox that is cut inside its address (a truncated page, or " ... " in a long line) stays as text. It
+   doesn't take the text up to the end of the next box with it: *)
+VerificationTest[
+    $imageBox = "\\!\\(\\*MarkdownImageBox[\"" <> # <> "\"]\\)" &;
+    $cutBox   = "\\!\\(\\*MarkdownImageBox[\"![image](attachment://content-pq ...";
+    {
+        Wolfram`Chatbook`Common`cleanSnippets[ $cutBox <> "\n\nSome text.\n\n" <> $imageBox @ $imageLink <> " after" ],
+        Wolfram`Chatbook`Common`cleanSnippets[
+            $cutBox <> "\n\n[Page truncated]\n\n======\n\n# Title\n\n" <>
+                $imageBox[ "![image](attachment://content-9zkta)" ]
+        ]
+    },
+    {
+        $cutBox <> "\n\nSome text.\n\n" <> $imageBox @ $imageLink <> " after",
+        $cutBox <> "\n\n[Page truncated]\n\n======\n\n# Title\n\n<image removed>"
+    },
+    SameTest -> MatchQ,
+    TestID   -> "DocumentationLookup-CleanSnippets-Cut-MarkdownImageBox-Span-GH#2065"
+]
+
+(* The same for a cell image link that is cut inside its address. A whole one from another kernel session is still
+   removed: *)
+VerificationTest[
+    Wolfram`Chatbook`Common`cleanSnippets[
+        "![cell image](attachment://content-pq ...\n\n# Title (with parentheses)\n\n" <>
+            "![cell image](attachment://content-9zkta)"
+    ],
+    "![cell image](attachment://content-pq ...\n\n# Title (with parentheses)\n\n<image removed>",
+    SameTest -> MatchQ,
+    TestID   -> "DocumentationLookup-CleanSnippets-Cut-CellImage-GH#2065"
+]
+
 (* :!CodeAnalysis::EndBlock:: *)
 
 (* ::**************************************************************************************************************:: *)

@@ -2173,7 +2173,7 @@ writeChunk[ as: KeyValuePattern[ "ExtractedBodyChunks" -> strings_ ], container_
         MatchQ[ strings, { __String } ],
             With[ { chunk = StringJoin @ strings }, writeChunk0[ container, cell, chunk, chunk ] ],
         True,
-            Null
+            updateWorkGroupLabel[ container, cell ]
     ];
 
 (* TODO: this definition is obsolete once LLMServices is widely available: *)
@@ -3385,6 +3385,26 @@ updateWorkGroup // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
+(*updateWorkGroupLabel*)
+
+(* After a body chunk without text, the header shows the label that the tail found since the last chunk. The tail finds
+   it after the chunk that changed the text, so without this, the header would wait for the next text: the start of a
+   service tool call is followed by none until its complete request arrives (see toolCallStartHandler), while the body
+   chunks with its arguments keep arriving. While a tool call waits to be finished, the header shows it (see
+   workToolCallPendingQ): *)
+updateWorkGroupLabel // beginDefinition;
+
+updateWorkGroupLabel[ Dynamic[ container_ ], cell_CellObject ] /;
+    workGroupActiveQ @ container && ! workToolCallPendingQ @ container :=
+        setWorkGroupLabel[ container, cell, container[ "WorkLabel" ] ];
+
+updateWorkGroupLabel[ _, _ ] :=
+    Null;
+
+updateWorkGroupLabel // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
 (*startWorkGroup*)
 
 (* Writes the text before the run that has started as a static part, and the group for the run. The lexer only enters
@@ -3569,8 +3589,9 @@ ensureWorkGroup // endDefinition;
 (*insertWorkItems*)
 
 (* Writes blocks into the group in progress, before its inner tail (in place) or at the end of its symbol's blocks, and
-   keeps them for the in-place comparison. A block starts on a line of its own (the static parts of the sidebar have no
-   whitespace at their ends): *)
+   keeps them for the in-place comparison. The whitespace before them (e.g. from earlier parts, see writeWorkItems)
+   becomes one line break after the group's last block, as in the whole response (see spaceWorkBlocks). The static parts
+   of the sidebar have no whitespace at their ends, and are shown on lines of their own (see workGroupContentBoxes): *)
 insertWorkItems // beginDefinition;
 insertWorkItems // Attributes = { HoldFirst };
 
@@ -3580,7 +3601,7 @@ insertWorkItems[ container_Symbol, cell_, { } ] :=
 insertWorkItems[ container_Symbol, cell_CellObject, items0_List ] :=
     Module[ { group, items },
         group = container[ "WorkGroup" ];
-        items = If[ group[ "Items" ] =!= { } && ! MatchQ[ First @ items0, $$whitespaceOnly ], Prepend[ items0, "\n" ], items0 ];
+        items = If[ group[ "Items" ] === { }, items0, Rest @ spaceWorkBlocks @ Prepend[ items0, Last @ group[ "Items" ] ] ];
         If[ TrueQ @ container[ "InPlace" ],
             With[ { box = findOutputBox[ cell, group[ "IDs", "Tail" ] ] },
                 If[ ! MatchQ[ box, _BoxObject ], throwTop[ removeTask @ $lastTask; Null ] ];
@@ -4204,7 +4225,10 @@ toolEvaluation[ settings_, container_Symbol, cell_, as_Association ] := Enclose[
         (* Stopped while the tool was evaluating. StopChat has already written the output cell: *)
         throwIfChatStopped[ ];
 
-        toolID = tinyHash[ toolResponse, 9 ];
+        (* A new ID for every call, since identical calls (the same arguments and result) must not share one, also across
+           chats and sessions (GH#2072). The tool request has no ID of its own: every tool method parses it from text.
+           MistralAI only accepts 9 characters: *)
+        toolID = IntegerString[ Hash @ createUUID[ ], 36, 9 ];
         keepToolCallLabels[ toolID, labels ];
         toolCall = insertToolID[ toolCall, toolID ];
         toolResponse = insertToolID[ toolResponse, toolID, toolCall ];
@@ -4270,6 +4294,12 @@ toolEvaluation[ settings_, container_Symbol, cell_, as_Association ] := Enclose[
         task = $lastTask = chatSubmit[ container, req, cell, settings ];
 
         writeFinishedToolCall[ container, settings ];
+
+        (* The notebook edits of the call are shown to the user now, so that they can review them while the chat goes on
+           (see "Showing the Edits" in Tools/NotebookTools.wl). This is after the next request is sent, so that it takes
+           place while the model answers. If the chat ends before (stopped, or no request), the end of the turn shows
+           them. *)
+        showToolCallEdits[ ];
 
         throwIfChatStopped @ task;
 
@@ -4620,6 +4650,13 @@ checkToolMarkdownOutput // beginDefinition;
    Tool requests use the machine name of the tool (e.g. "notebook_reader"), so compare canonical names: *)
 checkToolMarkdownOutput[ request_LLMToolRequest, output_ ] /;
     toolName[ request[ "Name" ], "Canonical" ] === "NotebookReader" :=
+        output;
+
+(* The same for a ReadCells call that reads the user's selection (cells "selection"), which is what a chat with the
+   notebook tools has instead of NotebookReader. Other ReadCells calls can read any notebook, so they get the notice: *)
+checkToolMarkdownOutput[ request_LLMToolRequest, output_ ] /;
+    toolName[ request[ "Name" ], "Canonical" ] === "ReadCells" &&
+    selectionReadQ @ Lookup[ Association @ request[ "ParameterValues" ], "cells", None ] :=
         output;
 
 checkToolMarkdownOutput[ _, output_ ] :=

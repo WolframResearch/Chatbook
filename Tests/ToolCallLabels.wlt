@@ -242,6 +242,36 @@ VerificationTest[
     TestID   -> "LabelledTool-Requests-Off-GH#2040"
 ]
 
+(* The setting's default, Automatic, resolves to True, unless the model or its service has its own default: *)
+VerificationTest[
+    resolvedLabels[ ] := Wolfram`Chatbook`Common`withChatState @ With[
+        {
+            resolved = Wolfram`Chatbook`Common`resolveAutoSettings @ Wolfram`Chatbook`Common`mergeChatSettings @ {
+                Wolfram`Chatbook`Common`$defaultChatSettings,
+                <| "LLMEvaluator" -> "CodeAssistant", "Model" -> <| "Service" -> "OpenAI", "Name" -> "gpt-4o" |> |>
+            }
+        },
+        { resolved[ "ToolCallLabels" ], Wolfram`Chatbook`Common`toolCallLabelsQ[ ] }
+    ];
+    {
+        Wolfram`Chatbook`Common`$defaultChatSettings[ "ToolCallLabels" ],
+        resolvedLabels[ ],
+        Internal`InheritedBlock[
+            { Wolfram`Chatbook`Settings`Private`$modelAutoSettings, Wolfram`Chatbook`Common`autoModelSetting },
+            (* Clear any cached "ToolCallLabels" values: *)
+            DownValues[ Wolfram`Chatbook`Common`autoModelSetting ] = Select[
+                DownValues @ Wolfram`Chatbook`Common`autoModelSetting,
+                FreeQ[ First @ #, "ToolCallLabels" ] &
+            ];
+            Wolfram`Chatbook`Settings`Private`$modelAutoSettings[ "OpenAI", Automatic, "ToolCallLabels" ] = False;
+            resolvedLabels[ ]
+        ]
+    },
+    { Automatic, { True, True }, { False, False } },
+    SameTest -> MatchQ,
+    TestID   -> "ToolCallLabels-Automatic-GH#2066"
+]
+
 (* An auto-assist chat requests its tool responses from its handlers, which run outside of its chat state, so they keep
    whether it uses labels: *)
 VerificationTest[
@@ -308,6 +338,45 @@ VerificationTest[
     { True, False, False, False, False },
     SameTest -> MatchQ,
     TestID   -> "BasePrompt-ToolCallLabels"
+]
+
+(* The base prompt's example labels are for the selected tools, at most two, in a fixed order whatever the order of the
+   tools. Without examples (e.g. with only user tools), the sentence goes on without them: *)
+VerificationTest[
+    Table[
+        Block[ { Wolfram`Chatbook`Common`$selectedTools = KeyTake[ Join[ $DefaultTools, <| "user_tool" -> $userTool |> ], tools ] },
+            StringCases[
+                Wolfram`Chatbook`Common`$basePromptComponents[ "ToolCallLabels" ],
+                "at most 8 words" ~~ examples: Shortest[ ___ ] ~~ ". Write it in" :> examples
+            ]
+        ],
+        { tools, { { "WolframAlpha" }, { "WolframAlpha", "WebSearcher", "WolframLanguageEvaluator" }, { "user_tool" } } }
+    ],
+    {
+        { ", such as \"Look up the population of France\"" },
+        { ", such as \"Plot the time series data\" or \"Search the web for recent eclipse dates\"" },
+        { "" }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "BasePrompt-ToolCallLabels-Examples-GH#2064"
+]
+
+(* The Notebook Assistant doesn't have web search, so its system prompt has no example label for it. PlainChat's has,
+   which is checked with the whole example, since its tool listing describes the web searcher as "Search the web."
+   anyway. Every labelled built-in tool has an example: *)
+VerificationTest[
+    {
+        StringContainsQ[ systemPrompt @ <| "LLMEvaluator" -> "NotebookAssistant" |>, "Search the web" ],
+        StringContainsQ[
+            systemPrompt @ <| "LLMEvaluator" -> "PlainChat" |>,
+            "such as \"Search the web for recent eclipse dates\""
+        ],
+        Sort @ Keys @ Wolfram`Chatbook`Prompting`Private`$toolCallLabelExamples ===
+            Sort @ Keys @ Select[ $DefaultTools, Wolfram`Chatbook`Common`labelledToolQ ]
+    },
+    { False, True, True },
+    SameTest -> MatchQ,
+    TestID   -> "BasePrompt-ToolCallLabels-SelectedTools-GH#2064"
 ]
 
 (* The Simple tool method (gpt-4o) describes where the label goes, for the commands that take one, since its tool
@@ -636,9 +705,10 @@ VerificationTest[
 (* toolEvaluation makes the labels of a tool with a label function once, before the pending tool call is written (which
    shows them) and the tool is evaluated, and keeps them for the call's tool ID, so a label from what was open then (here
    $labelState, which the tool changes) is the one that the finished call shows (the label function gives none for a
-   finished call, as the notebook tools do): *)
+   finished call, as the notebook tools do). Two identical calls (the same arguments and result) get their own IDs, so
+   each keeps its own labels (GH#2072): *)
 VerificationTest[
-    Module[ { calls = 0, pending, tool, request, response, container },
+    Module[ { calls = 0, pending = { }, ids = { }, tool, request, response, container },
         tool = Replace[
             $userTool,
             HoldPattern @ LLMTool[ as_, rest___ ] :> LLMTool[
@@ -672,38 +742,47 @@ VerificationTest[
                 Wolfram`Chatbook`SendChat`Private`checkMarkdownOutput     = Identity,
                 Wolfram`Chatbook`SendChat`Private`makeToolResponseMessage = <| "Role" -> "User", "Content" -> #2 |> &,
                 Wolfram`Chatbook`SendChat`Private`prepareMessagesForLLM   = #2 &,
-                Wolfram`Chatbook`SendChat`Private`appendToolResult        = Null &,
+                (* The ID that is written with the result: *)
+                Wolfram`Chatbook`SendChat`Private`appendToolResult        = AppendTo[ ids, #4 ] &,
                 Wolfram`Chatbook`SendChat`Private`sendToolResponseQ       = True &,
                 Wolfram`Chatbook`Common`constructMessages                 = #2 &,
                 Wolfram`Chatbook`SendChat`Private`chatSubmit              = "TestTask" &,
                 Wolfram`Chatbook`Common`setCurrentValue                   = Null &,
                 (* The pending tool call is written with the labels, which are already made: *)
                 Wolfram`Chatbook`SendChat`Private`staticToolCallQ         = True &,
-                Wolfram`Chatbook`SendChat`Private`writePendingToolCallAsStatic = (pending = { calls, Wolfram`Chatbook`Common`$pendingToolCallLabels }) &,
+                Wolfram`Chatbook`SendChat`Private`writePendingToolCallAsStatic = AppendTo[ pending, { calls, Wolfram`Chatbook`Common`$pendingToolCallLabels } ] &,
                 (* The tool changes what its label is made from: *)
                 GenerateLLMToolResponse = Function[ $labelState = "after"; response ]
             },
-            Wolfram`Chatbook`SendChat`Private`toolEvaluation[
-                <| "Data" -> <| "Messages" -> { <| "Role" -> "User", "Content" -> "Hello" |> } |> |>,
-                Unevaluated @ container,
-                CellObject[ "TestOutputCell" ],
-                <| |>
+            Do[
+                (* Each call is the first one of its chat input, as with identical calls in different chats: *)
+                Block[ { Wolfram`Chatbook`Common`$toolCallCount = 0 },
+                    Wolfram`Chatbook`SendChat`Private`toolEvaluation[
+                        <| "Data" -> <| "Messages" -> { <| "Role" -> "User", "Content" -> "Hello" |> } |> |>,
+                        Unevaluated @ container,
+                        CellObject[ "TestOutputCell" ],
+                        <| |>
+                    ]
+                ],
+                2
             ];
             {
                 $labelState,
                 pending,
                 calls,
-                Normal @ Wolfram`Chatbook`Tools`Private`$runToolCallLabels,
-                Wolfram`Chatbook`Common`finishedToolCallLabels[ Wolfram`Chatbook`Common`tinyHash[ response, 9 ], response ]
+                StringMatchQ[ ids, Repeated[ LetterCharacter|DigitCharacter, { 9 } ] ],
+                DuplicateFreeQ @ ids,
+                Wolfram`Chatbook`Common`finishedToolCallLabels[ #, response ] & /@ ids
             }
         ]
     ],
     {
         "after",
-        { 1, { "Using before", "Used before" } },
-        1,
-        { _String -> { "Using before", "Used before" } },
-        { "Using before", "Used before" }
+        { { 1, { "Using before", "Used before" } }, { 2, { "Using after", "Used after" } } },
+        2,
+        { True, True },
+        True,
+        { { "Using before", "Used before" }, { "Using after", "Used after" } }
     },
     SameTest -> MatchQ,
     TestID   -> "RunToolCallLabels-ToolEvaluation"

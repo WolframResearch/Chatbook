@@ -27,6 +27,11 @@ Needs[ "Wolfram`Chatbook`Common`" ];
    $textDataFormatRules (see $streamSplitSpanRules), and the split point must not cut one of the formatted parts. The
    proposal waits until text after it has arrived, since a part that's still open matches up to the end of the text.
 
+   Consecutive blocks are one line break apart however much whitespace is between them (see spaceWorkBlocks), which a
+   part can't tell when the whitespace is split between two parts (e.g. after a tool call and before the next one). The
+   blocks are written into a work group, which spaces them as the whole response does (see insertWorkItems in
+   SendChat.wl).
+
    Known exceptions, which seem unlikely in practice: a part that only matches once text after the split point arrives
    and starts before it (e.g. a multi-line \(...\), ``...`` or image whose closer comes later), and text whose markdown
    escapes or HTML entities change its parts (the split rules see the text before they're replaced). A /retry after a
