@@ -77,6 +77,12 @@ These are binding unless the user says otherwise:
   Chatbook's assistant icon on the agent's messages, and is at the right end of the toolbar's folder row (under the
   menus) rather than in the input field, with the agent's name and version before it (they were the status row's).
   OpenCode's logo only (a static template) for this prototype; later it should follow the window's agent.
+* **Related documentation** (December 2026): a message gets the Notebook Assistant's documentation catalog
+  (`RelatedDocumentation[..., "CatalogPrompt", 50]`) as a second text block for the model only (`audience`
+  `["assistant"]`, in `<system-update>` tags), not as tags in the user's text. Only local windows whose sessions get
+  the MCP server with `documentation_lookup` get it (remote windows get nothing for now). The search is warmed up once
+  per kernel when a window connects (a main link job), and messages sent before that has finished go without a
+  catalog, rather than waiting for it. See docs/acp-window.md, "Documentation context".
 * **Remote (SSH) windows** get no MCP server (`mcpServers -> {}`): their agent can't reach this computer's 127.0.0.1.
 * Real OpenCode sessions in the test project folder (`~/TestProject`) may be used for testing, as long as usage isn't
   extreme.

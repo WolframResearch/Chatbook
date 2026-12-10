@@ -56,6 +56,10 @@ VerificationTest[
     $mcpSavedLLMKit       = $acpLLMKitEnabled;
     $acpAssumeWindowsOpen = True;
     $acpLLMKitEnabled     = False;
+    (* The first connect of a window whose server runs would warm up the documentation catalogs, a main link job of
+       seconds that the agent tests' tool calls would wait for (see the ACPMCP-Documentation tests): not in these tests *)
+    $mcpSavedDocumentationState = Wolfram`Chatbook`ACP`MCP`Private`$documentationState;
+    Wolfram`Chatbook`ACP`MCP`Private`$documentationState = False;
 
     (* The development copies of AgentTools and ACPLink (the environment is restored by ACPMCP-Cleanup) *)
     $mcpSetAgentToolsEnv = False;
@@ -1415,6 +1419,167 @@ VerificationTest[
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
+(*Documentation Context*)
+
+(* The warm-up of the documentation catalogs is one main link job per kernel session: a second connect queues nothing;
+   installed databases and snippet descriptions make the catalogs ready *)
+VerificationTest[
+    withMCPState @ Block[
+        {
+            Wolfram`Chatbook`ACP`MCP`Private`$documentationState = None,
+            Wolfram`Chatbook`Common`initializeRelatedDocumentation = Function[
+                AppendTo[ $mcpRuns, "init" ];
+                <| "VectorDatabases" -> { "SourceSelector", "Documentation" }, "SnippetIndexes" -> <| "Descriptions" -> 3 |> |>
+            ]
+        },
+        Module[ { w = mcpWindow[ <| |> ], t0 = AbsoluteTime[ ], queued },
+            $mcpRuns = { };
+            queued = PreemptProtect[
+                acpDocumentationWarmUp @ w;
+                acpDocumentationWarmUp @ w;
+                { Wolfram`Chatbook`ACP`MCP`Private`$documentationState, Lookup[ Wolfram`Chatbook`ACP`MCP`Private`$mcpJobs, "Label" ] }
+            ];
+            {
+                queued,
+                mcpWait[ Wolfram`Chatbook`ACP`MCP`Private`$documentationState =!= "WarmingUp" ],
+                Wolfram`Chatbook`ACP`MCP`Private`$documentationState,
+                $mcpRuns,
+                mcpLogSince[ t0, "DocumentationWarmUp" ],
+                acpDocumentationWarmUp @ w;
+                Wolfram`Chatbook`ACP`MCP`Private`$mcpJobs
+            }
+        ]
+    ],
+    { { "WarmingUp", { "DocumentationWarmUp" } }, True, True, { "init" }, { <| "Ready" -> True |> }, { } },
+    SameTest -> MatchQ,
+    TestID   -> "ACPMCP-Documentation-WarmUp"
+]
+
+(* Databases or descriptions that are not installed make no catalogs in this kernel session (a search would download
+   them); an aborted warm-up is tried again at the next connect *)
+VerificationTest[
+    Block[ { Wolfram`Chatbook`ACP`MCP`Private`$documentationState = "WarmingUp" },
+        {
+            Block[
+                {
+                    Wolfram`Chatbook`Common`initializeRelatedDocumentation = Function[
+                        <| "VectorDatabases" -> { "SourceSelector", Missing[ "NotInstalled" ] }, "SnippetIndexes" -> <| "Descriptions" -> 3 |> |>
+                    ]
+                },
+                Wolfram`Chatbook`ACP`MCP`Private`documentationWarmUp[ ];
+                Wolfram`Chatbook`ACP`MCP`Private`$documentationState
+            ],
+            Block[
+                {
+                    Wolfram`Chatbook`Common`initializeRelatedDocumentation = Function[
+                        <| "VectorDatabases" -> { "SourceSelector" }, "SnippetIndexes" -> <| "Descriptions" -> Missing[ "NotInstalled" ] |> |>
+                    ]
+                },
+                Wolfram`Chatbook`ACP`MCP`Private`$documentationState = "WarmingUp";
+                Wolfram`Chatbook`ACP`MCP`Private`documentationWarmUp[ ];
+                Wolfram`Chatbook`ACP`MCP`Private`$documentationState
+            ],
+            Block[ { Wolfram`Chatbook`Common`initializeRelatedDocumentation = Function[ Abort[ ] ] },
+                Wolfram`Chatbook`ACP`MCP`Private`$documentationState = "WarmingUp";
+                CheckAbort[ Wolfram`Chatbook`ACP`MCP`Private`documentationWarmUp[ ], Null ];
+                Wolfram`Chatbook`ACP`MCP`Private`$documentationState
+            ]
+        }
+    ],
+    { False, False, None },
+    SameTest -> MatchQ,
+    TestID   -> "ACPMCP-Documentation-NotInstalled"
+]
+
+(* A message gets a catalog only once the warm-up has finished, with typed text that is not a slash command, from a
+   window whose sessions get the server with the documentation_lookup tool *)
+VerificationTest[
+    withMCPState @ Block[
+        {
+            Wolfram`Chatbook`ACP`MCP`Private`$documentationState = True,
+            Wolfram`Chatbook`ACP`MCP`Private`toolState = <| "Tools" -> <| "DocumentationLookup" -> 1 |> |> &
+        },
+        Module[ { local, remote, noHTTP, window },
+            local  = mcpWindow[ <| |>, "Connection" -> "conn-d1", "Capabilities" -> $mcpHTTPCapabilities ];
+            remote = mcpWindow[ $mcpRemoteSettings, "Connection" -> "conn-d2", "Capabilities" -> $mcpHTTPCapabilities ];
+            noHTTP = mcpWindow[ <| |>, "Connection" -> "conn-d3", "Capabilities" -> <| |> ];
+            acpMCPConnectionStarted[ #1, #2 ] & @@@ { { local, "conn-d1" }, { remote, "conn-d2" }, { noHTTP, "conn-d3" } };
+            window = acpWindowGet @ local;
+            {
+                acpDocumentationContextQ[ window, "Plot a sine wave" ],
+                acpDocumentationContextQ[ window, #1 ] & /@ { "", " \n ", "/compact", "  /review this" },
+                acpDocumentationContextQ[ acpWindowGet @ #1, "Plot a sine wave" ] & /@ { remote, noHTTP },
+                Block[ { Wolfram`Chatbook`ACP`MCP`Private`$documentationState = #1 }, acpDocumentationContextQ[ window, "Plot a sine wave" ] ] & /@
+                    { None, "WarmingUp", False },
+                Block[ { Wolfram`Chatbook`ACP`MCP`Private`toolState = <| "Tools" -> <| "DocumentationSearcher" -> 1 |> |> & },
+                    acpDocumentationContextQ[ window, "Plot a sine wave" ]
+                ],
+                acpDocumentationContextQ[ None, "Plot a sine wave" ]
+            }
+        ]
+    ],
+    { True, { False, False, False, False }, { False, False }, { False, False, False }, False, False },
+    SameTest -> MatchQ,
+    TestID   -> "ACPMCP-Documentation-ContextQ"
+]
+
+(* The catalog block: RelatedDocumentation's catalog of the typed text without its header, wrapped in <system-update>
+   tags with a header that names the server's tools (documentation_searcher only if the server offers it); no catalog
+   for no results or a Failure, and no search while the pump interrupted a Chatbook evaluation or the drain *)
+VerificationTest[
+    withMCPState @ Block[
+        {
+            Wolfram`Chatbook`ACP`MCP`Private`$documentationState = True,
+            Wolfram`Chatbook`ACP`MCP`Private`toolState = <| "Tools" -> <| "DocumentationLookup" -> 1, "DocumentationSearcher" -> 1 |> |> &,
+            Wolfram`Chatbook`RelatedDocumentation = Function[ AppendTo[ $mcpRuns, { ## } ]; $mcpCatalog ],
+            $mcpCatalog = "paclet:ref/Sin#1 - Plot sine\npaclet:ref/Plot#2 - Plot a function\n"
+        },
+        Module[ { w, window, block, t0 = AbsoluteTime[ ] },
+            $mcpRuns = { };
+            w = mcpWindow[ <| |>, "Connection" -> "conn-d4", "Capabilities" -> $mcpHTTPCapabilities ];
+            acpMCPConnectionStarted[ w, "conn-d4" ];
+            window = acpWindowGet @ w;
+            block  = acpDocumentationContext[ window, "Plot a sine wave" ];
+            {
+                StringStartsQ[ block, "<system-update>\nHere are Wolfram documentation snippets" ],
+                StringEndsQ[ block, "\n\npaclet:ref/Sin#1 - Plot sine\npaclet:ref/Plot#2 - Plot a function\n</system-update>" ],
+                StringContainsQ[ block, "the documentation_lookup tool of the WolframFrontend MCP server" ],
+                StringContainsQ[ block, "documentation_searcher" ],
+                $mcpRuns,
+                mcpLogSince[ t0, "DocumentationContext" ],
+                Block[ { Wolfram`Chatbook`ACP`MCP`Private`toolState = <| "Tools" -> <| "DocumentationLookup" -> 1 |> |> & },
+                    StringContainsQ[ acpDocumentationContext[ window, "Plot a sine wave" ], "documentation_searcher" ]
+                ],
+                Block[ { $mcpCatalog = "" }, acpDocumentationContext[ window, "thanks" ] ],
+                Block[ { $mcpCatalog = Failure[ "SemanticSearchUnavailable", <| |> ] }, acpDocumentationContext[ window, "thanks" ] ],
+                $mcpRuns = { };
+                {
+                    Block[ { Wolfram`Chatbook`Common`catchTop = # & }, acpDocumentationContext[ window, "Plot a sine wave" ] ],
+                    Block[ { Wolfram`Chatbook`ACP`MCP`Private`$mcpDraining = True }, acpDocumentationContext[ window, "Plot a sine wave" ] ],
+                    acpDocumentationContext[ window, "/compact" ],
+                    $mcpRuns
+                }
+            }
+        ]
+    ],
+    {
+        True,
+        True,
+        True,
+        True,
+        { { "Plot a sine wave", "CatalogPrompt", 50, "PromptHeader" -> False } },
+        { KeyValuePattern @ { "Seconds" -> _? NumberQ, "Lines" -> 2 } },
+        False,
+        None,
+        None,
+        { None, None, None, { } }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "ACPMCP-Documentation-Context"
+]
+
+(* ::**************************************************************************************************************:: *)
+(* ::Section::Closed:: *)
 (*Pump Notebook*)
 
 (* Hidden, never saved, excluded from AI, evaluated by the ACP windows' kernel; the button is queued and calls the drain
@@ -2070,6 +2235,7 @@ VerificationTest[
     If[ TrueQ @ $mcpSetACPLinkEnv, SetEnvironment[ "ACPLINK_DIRECTORY" -> None ] ];
     $acpAssumeWindowsOpen = $mcpSavedAssumeOpen;
     $acpLLMKitEnabled     = $mcpSavedLLMKit;
+    Wolfram`Chatbook`ACP`MCP`Private`$documentationState = $mcpSavedDocumentationState;
     Quiet @ DeleteDirectory[ $mcpScratch, DeleteContents -> True ];
     {
         acpMCPServer[ ],

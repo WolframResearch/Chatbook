@@ -431,6 +431,9 @@ HoldComplete[
     `$acpMCPAskTools,
     `$acpMCPServerName,
     `$acpNotebookEditTools,
+    `acpDocumentationContext,  (* used by UI.wl (acpSendQueuedTurn: the documentation catalog of a message) *)
+    `acpDocumentationContextQ, (* used by UI.wl (acpStartTurn) *)
+    `acpDocumentationWarmUp,   (* used by Connection.wl (acpConnect) *)
     `acpMCPAuthorizedQ,       (* the server's "Authentication" function (SocketListen handler) *)
     `acpMCPAvailableQ,
     `acpMCPConnectionStarted, (* used by Connection.wl (acpConnect) *)

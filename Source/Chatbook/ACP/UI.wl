@@ -3243,7 +3243,9 @@ acpCannotSendNotice // endDefinition;
 (*acpStartTurn*)
 
 (* Writes the user cell (shared with the notebook assistance window), the active output cell with the live view, and
-   creates the turn. The prompt is sent now if the agent is ready, otherwise the turn is queued until it is.
+   creates the turn. The prompt is sent now if the agent is ready, otherwise the turn is queued until it is. A message
+   that gets a documentation catalog (MCP.wl's acpDocumentationContextQ) is queued too, and the pump sends it right away
+   (acpSendQueuedTurn searches the documentation first, which no Send button may wait for).
    With anchor None (Send button) the user cell is written at the selection like in the notebook assistance window;
    otherwise (queued prompts and prepared messages, sent from scheduled tasks while the user may be typing or selecting)
    it is written after anchor (a cell, or Automatic for the last cell) without touching the selection, and shows the
@@ -3258,11 +3260,12 @@ acpStartTurn[ nbo_NotebookObject, inputSpec_Dynamic, prompt_String, status_, anc
     acpStartTurn[ nbo, inputSpec, prompt, status, anchor, { } ];
 
 acpStartTurn[ nbo_NotebookObject, inputSpec_Dynamic, prompt_String, status_, anchor_, attachments_List ] := Enclose[
-    Module[ { window, turnID, userCell, turn, outCell, sendNow },
+    Module[ { window, turnID, userCell, turn, outCell, docs, sendNow },
 
         window  = ConfirmBy[ acpWindowGet @ nbo, AssociationQ, "Window" ];
         turnID  = ConfirmBy[ "acp-turn-" <> createUUID[ ], StringQ, "TurnID" ];
-        sendNow = status === "Ready";
+        docs    = status === "Ready" && acpDocumentationContextQ[ window, prompt ];
+        sendNow = status === "Ready" && ! docs;
 
         (* Clears the input and moves the input field to the bottom: *)
         userCell = ConfirmMatch[ acpWriteUserCell[ nbo, inputSpec, prompt, anchor, attachments ], _CellObject, "UserCell" ];
@@ -3302,9 +3305,10 @@ acpStartTurn[ nbo_NotebookObject, inputSpec_Dynamic, prompt_String, status_, anc
             |> &
         ];
 
-        If[ sendNow,
-            acpSendPrompt[ nbo, turnID ],
-            If[ status =!= "Connecting", acpEnsureConnected @ nbo ]
+        Which[
+            sendNow, acpSendPrompt[ nbo, turnID ],
+            docs   , With[ { id = turnID }, acpSchedule @ acpSendQueuedTurn[ nbo, id ] ],
+            status =!= "Connecting", acpEnsureConnected @ nbo
         ];
 
         (* the status of a prompt notebook whose message this is (PromptNotebook.wl) *)
@@ -3707,10 +3711,11 @@ acpRestoreInput // endDefinition;
 (*Queued Turns*)
 
 (* A turn started while the agent was connecting is sent when the window becomes "Ready", and ends with an error if
-   the connection fails (checked by housekeeping). *)
+   the connection fails (checked by housekeeping). Runs in the pump, so it also searches the documentation catalog of the
+   message (MCP.wl's acpDocumentationContext, None if it gets none), which acpSendPrompt sends with the prompt. *)
 acpSendQueuedTurn // beginDefinition;
 
-acpSendQueuedTurn[ nbo_NotebookObject, turnID_String ] := Module[ { claimed = False, sessionID },
+acpSendQueuedTurn[ nbo_NotebookObject, turnID_String ] := Module[ { claimed = False, window, context },
     acpWindowUpdate[
         nbo,
         Function[ w,
@@ -3721,8 +3726,19 @@ acpSendQueuedTurn[ nbo_NotebookObject, turnID_String ] := Module[ { claimed = Fa
         ]
     ];
     If[ claimed,
-        sessionID = acpWindowGet[ nbo, "SessionID", None ];
-        acpTurnUpdate[ turnID, <| "Turn" -> <| #, "SessionID" -> sessionID |>, "Changed" -> { }, "Layout" -> False |> & ];
+        window  = acpWindowGet @ nbo;
+        context = Replace[
+            acpCatchAll @ acpDocumentationContext[ window, Replace[ acpTurnGet[ turnID, "Prompt" ], Except[ _String ] -> "" ] ],
+            Except[ _String ] -> None
+        ];
+        acpTurnUpdate[
+            turnID,
+            <|
+                "Turn"    -> <| #, "SessionID" -> Lookup[ window, "SessionID", None ], "DocumentationContext" -> context |>,
+                "Changed" -> { },
+                "Layout"  -> False
+            |> &
+        ];
         acpSendPrompt[ nbo, turnID ]
     ];
     claimed

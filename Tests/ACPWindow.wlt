@@ -840,6 +840,48 @@ VerificationTest[
     TestID   -> "EvaluateACPChat-Ready"
 ]
 
+(* A message that gets a documentation catalog is queued and sent by the pump, which searches the documentation first
+   (acpSendQueuedTurn), not by the Send button *)
+VerificationTest[
+    withACPMocks[
+        Block[
+            {
+                Wolfram`Chatbook`ACP`Common`acpDocumentationContextQ = True &,
+                Wolfram`Chatbook`ACP`Common`acpDocumentationContext  = (logCall[ "DocumentationContext", #2 ]; "CATALOG") &
+            },
+            Module[ { turnID, before },
+                turnID = Wolfram`Chatbook`ACP`Common`evaluateACPChat @ $testNB;
+                before = {
+                    Lookup[ Wolfram`Chatbook`ACP`Common`acpWindowGet @ $testNB, { "Status", "QueuedTurn" } ] === { "Ready", turnID },
+                    calledQ[ "SendPrompt" ],
+                    calls[ "Schedule" ]
+                };
+                Wolfram`Chatbook`ACP`UI`Private`acpSendQueuedTurn[ $testNB, turnID ];
+                {
+                    before,
+                    calls[ "DocumentationContext" ],
+                    calls[ "SendPrompt" ] === { { $testNB, turnID } },
+                    Lookup[ Wolfram`Chatbook`ACP`Common`acpWindowGet @ $testNB, { "Status", "QueuedTurn" } ],
+                    Wolfram`Chatbook`ACP`Common`acpTurnGet[ turnID, "DocumentationContext" ]
+                }
+            ]
+        ],
+        <|
+            "Windows" -> <| $testNB -> testWindow @ $testNB |>,
+            "FE"      -> <| { $testNB, "Input" } -> "Fix the bug" |>
+        |>
+    ],
+    {
+        { True, False, { { HoldForm[ _Wolfram`Chatbook`ACP`UI`Private`acpSendQueuedTurn ] } } },
+        { { "Fix the bug" } },
+        True,
+        { "Running", None },
+        "CATALOG"
+    },
+    SameTest -> MatchQ,
+    TestID   -> "EvaluateACPChat-DocumentationContext"
+]
+
 VerificationTest[
     withACPMocks[
         Module[ { turnID, window },

@@ -1310,6 +1310,36 @@ VerificationTest[
     TestID   -> "Prompt-AttachmentBlocks"
 ]
 
+(* A turn's documentation catalog (UI.wl's acpSendQueuedTurn) reaches the agent as a second text block for the model
+   only; the first text block still selects the mock agent's scenario *)
+VerificationTest[
+    ifConnTests @ Module[ { id, prompts },
+        id = "acp-turn-" <> CreateUUID[ ];
+        acpTurnCreate @ acpNewTurn @ <|
+            "ID"                   -> id,
+            "Notebook"             -> $w1,
+            "SessionID"            -> acpWindowGet[ $w1, "SessionID" ],
+            "Prompt"               -> "Look it up",
+            "DocumentationContext" -> "<system-update>\nCATALOG\n</system-update>",
+            "StartTime"            -> AbsoluteTime[ ]
+        |>;
+        acpWindowUpdate[ $w1, <| #, "Status" -> "Running", "CurrentTurn" -> id |> & ];
+        acpSendPrompt[ $w1, id ];
+        waitFinal @ id;
+        prompts = Lookup[ Lookup[ mockRequestsIn[ lastLog[ ], "session/prompt" ], "params" ], "prompt" ];
+        { Last @ prompts, finalTurn[ id ][ "StopReason" ] }
+    ],
+    Missing[ "TestSkipped" ] | {
+        {
+            <| "type" -> "text", "text" -> "Look it up" |>,
+            <| "type" -> "text", "text" -> "<system-update>\nCATALOG\n</system-update>", "annotations" -> <| "audience" -> { "assistant" } |> |>
+        },
+        "end_turn"
+    },
+    SameTest -> MatchQ,
+    TestID   -> "Prompt-DocumentationContext"
+]
+
 (* A queued message with attachments: a second one is merged into it (texts joined, attachments appended), and after the
    turn it is sent with all of them (the cells of the window are not written here) *)
 VerificationTest[

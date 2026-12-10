@@ -939,8 +939,9 @@ promptCapabilityQ // endDefinition;
 (* ::Subsection::Closed:: *)
 (*acpPromptBlocks*)
 
-(* The "prompt" of session/prompt (pure): the text block first (OpenCode's slash commands and the mock agent's scenario
-   selection read it), then the images. A message without attachments gives exactly one text block with the typed text.
+(* The "prompt" of session/prompt (pure): the text block first (the mock agent's scenario selection reads it; OpenCode
+   reads slash commands from all the text blocks that have no audience), then the documentation catalog, if any, then
+   the images. A message without attachments gives exactly one text block with the typed text.
    With attachments the text block is the typed text, then one block per attachment:
      <attachment type="notebook" name="Spec.nb">
      ...markdown...
@@ -952,8 +953,20 @@ promptCapabilityQ // endDefinition;
    and "<attachment" and "</attachment" in the content and in the typed text are made inert (acpInertAttachmentTags),
    so nothing closes a block early or passes for one. Images are image blocks after the text block (their "[image n]" in
    the text) if the agent accepts images (capabilities: the agentCapabilities of the initialize response); otherwise a
-   note says that the placeholders stand for images that were not sent. *)
+   note says that the placeholders stand for images that were not sent.
+   The documentation catalog of the message (MCP.wl's acpDocumentationContext, or None) is a text block of its own for
+   the model only (audience ["assistant"]): OpenCode gives it to the model as a message of its own, and keeps it out of
+   the user's text, slash commands, session titles and the replay of a restored session. *)
 acpPromptBlocks // beginDefinition;
+
+acpPromptBlocks[ text_, attachments_, capabilities_, remote_, None ] :=
+    acpPromptBlocks[ text, attachments, capabilities, remote ];
+
+acpPromptBlocks[ text_, attachments_, capabilities_, remote_, context_String ] := Insert[
+    acpPromptBlocks[ text, attachments, capabilities, remote ],
+    <| "type" -> "text", "text" -> context, "annotations" -> <| "audience" -> { "assistant" } |> |>,
+    2
+];
 
 acpPromptBlocks[ text_String, { }, _, _ ] := { <| "type" -> "text", "text" -> text |> };
 

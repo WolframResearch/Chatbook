@@ -179,6 +179,8 @@ acpConnect[ nbo_NotebookObject, token_String ] := Catch @ Module[
        gives Missing): the connect is tried again shortly, and so it waits until that evaluation is done. *)
     server = If[ ! remote && acpMCPEnabledQ[ agent, settings ], acpMCPEnsureServer[ ], None ];
     If[ MissingQ @ server, retryConnect[ nbo, token ]; Throw @ Null ];
+    (* The documentation catalogs of messages (MCP.wl's "Documentation Context") need a warm-up, once per kernel: *)
+    If[ AssociationQ @ server, acpDocumentationWarmUp @ nbo ];
 
     (* The window may have been closed or reset in the meantime: *)
     If[ ! currentTokenQ[ acpWindowGet @ nbo, token ], Throw @ Null ];
@@ -1815,7 +1817,8 @@ respondedQ // endDefinition;
 
 (* Sends the turn's prompt (session/prompt with a "cb-" string ID); called by UI.wl after it created the turn and set
    the window "Running". The prompt's content blocks are the text and the turn's attachments (Attachments.wl's
-   acpPromptBlocks: one text block without attachments). The response is handled by onPromptResponse. *)
+   acpPromptBlocks: one text block without attachments), and the turn's documentation catalog (UI.wl's
+   acpSendQueuedTurn) for the model only. The response is handled by onPromptResponse. *)
 acpSendPrompt // beginDefinition;
 
 acpSendPrompt[ nbo_NotebookObject, turnID_String ] := Catch @ Module[ { window, turn, conn, sid, id, sent },
@@ -1854,7 +1857,8 @@ acpSendPrompt[ nbo_NotebookObject, turnID_String ] := Catch @ Module[ { window, 
                 Replace[ Lookup[ turn, "Prompt", "" ], Except[ _String ] -> "" ],
                 Lookup[ turn, "Attachments", { } ],
                 Lookup[ window, "Capabilities", None ],
-                acpRemoteQ @ window
+                acpRemoteQ @ window,
+                Replace[ Lookup[ turn, "DocumentationContext", None ], Except[ _String ] -> None ]
             ]
         |>,
         "Prompt",

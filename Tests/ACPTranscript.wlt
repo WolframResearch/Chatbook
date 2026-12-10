@@ -2743,7 +2743,7 @@ VerificationTest[
     TestID   -> "ACPTranscript-PromptBlocks-NoAttachments"
 ]
 
-(* The text block first (OpenCode's slash commands and the mock agent's scenario selection read it), then the images in
+(* The text block first (the mock agent's scenario selection reads it), then the images in
    the order of their numbers, as base64; the path of a file only for a local window *)
 VerificationTest[
     Module[ { local, remote },
@@ -2771,6 +2771,35 @@ VerificationTest[
     },
     SameTest -> MatchQ,
     TestID   -> "ACPTranscript-PromptBlocks-Order"
+]
+
+(* The documentation catalog of a message (MCP.wl's acpDocumentationContext) is a text block of its own for the model
+   only, right after the text block and before the images; None adds nothing *)
+VerificationTest[
+    Module[ { context, plain, attached },
+        context  = <| "type" -> "text", "text" -> "CATALOG", "annotations" -> <| "audience" -> { "assistant" } |> |>;
+        plain    = acpPromptBlocks[ "Fix the bug", { }, None, False, "CATALOG" ];
+        attached = acpPromptBlocks[ "Review these", $promptAttachments, $promptImages, False, "CATALOG" ];
+        {
+            plain,
+            attached[[ All, "type" ]],
+            attached[[ 2 ]] === context,
+            Delete[ attached, 2 ] === acpPromptBlocks[ "Review these", $promptAttachments, $promptImages, False ],
+            acpPromptBlocks[ "Fix the bug", { }, None, False, None ] === acpPromptBlocks[ "Fix the bug", { }, None, False ]
+        }
+    ],
+    {
+        {
+            <| "type" -> "text", "text" -> "Fix the bug" |>,
+            <| "type" -> "text", "text" -> "CATALOG", "annotations" -> <| "audience" -> { "assistant" } |> |>
+        },
+        { "text", "text", "image", "image", "image" },
+        True,
+        True,
+        True
+    },
+    SameTest -> MatchQ,
+    TestID   -> "ACPTranscript-PromptBlocks-DocumentationContext"
 ]
 
 (* An agent that does not accept images (or whose capabilities are not known) gets no image blocks, and a note says what

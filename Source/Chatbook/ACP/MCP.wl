@@ -141,7 +141,10 @@ $mcpWaitInstructions = "\
      $mcpIdleSince       None, or the time since which the server has run without a valid token
      $mcpFdLimitReached  True once the server was stopped because the kernel held too many file descriptors
      $mcpWindowChats     window -> the chats (ConversationUUIDs) that its tool calls ran for and whose edits have not
-                         been shown at the end of a turn yet (acpMCPShowEdits) *)
+                         been shown at the end of a turn yet (acpMCPShowEdits)
+     $documentationState the warm-up of the documentation catalogs (see "Documentation Context"): None (not run yet, or
+                         aborted), "WarmingUp", True (ready), or False (the vector databases or the snippet descriptions
+                         are not installed: no catalogs in this kernel session) *)
 If[ ! MatchQ[ $mcpServer, _Association | None ], $mcpServer = None ];
 If[ ! AssociationQ @ $mcpTokens, $mcpTokens = <| |> ];
 If[ ! ListQ @ $mcpQueue, $mcpQueue = { } ];
@@ -158,6 +161,7 @@ If[ ! NumberQ @ $mcpIdleSince, $mcpIdleSince = None ];
 If[ ! NumberQ @ $mcpLastFdCheck, $mcpLastFdCheck = 0 ];
 If[ ! BooleanQ @ $mcpFdLimitReached, $mcpFdLimitReached = False ];
 If[ ! AssociationQ @ $mcpWindowChats, $mcpWindowChats = <| |> ];
+If[ ! MatchQ[ $documentationState, None | "WarmingUp" | True | False ], $documentationState = None ];
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
@@ -1375,6 +1379,148 @@ responseStatus[ _Failure ] := "Error"; (* an internal error in AgentTools: the c
 (* the response function does nothing for a call that was answered or cancelled (or whose client left) meanwhile *)
 responseStatus[ _ ] := "NotSent";
 responseStatus // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Section::Closed:: *)
+(*Documentation Context*)
+
+(* The related documentation of a message (docs/acp-window.md, "Documentation context"): the catalog of Wolfram
+   documentation snippets that the Notebook Assistant's "RelatedDocumentationList" prompt generator gives for the typed
+   text ("<URI> - <description>" lines), whose snippets the agent retrieves with the server's documentation_lookup tool.
+   It goes to the agent as a text block for the model only (Attachments.wl's acpPromptBlocks), so only to the agent of a
+   window whose sessions get the server with that tool. The search loads a local embedding model and the vector
+   databases the first time in a kernel (8-16 s): acpConnect warms them up once per kernel session, as a main link job
+   (acpDocumentationWarmUp), and until that has finished, messages go without a catalog. Warm, the search takes
+   0.1-0.4 s, in the pump (UI.wl's acpSendQueuedTurn), before session/prompt is sent. *)
+$documentationItems = 50; (* catalog lines at most, as in the Notebook Assistant (DefaultPromptGenerators.wl) *)
+
+(* RelatedDocumentation's own header names the tools as a Notebook Assistant chat does. OpenCode's system prompt tells the
+   model that <system-update> blocks are instructions of the harness, not the user's words. OpenCode sends the block as a
+   message of its own, before the user's message. *)
+$documentationTemplate = StringTemplate[ "\
+<system-update>
+Here are Wolfram documentation snippets that might be relevant to the user's latest message, as `<URI> - <description>` \
+lines. If any of them would help you respond, retrieve them with the documentation_lookup tool of the %%Server%% MCP \
+server before responding, passing all the URIs you need in one call (comma-separated). A URI with a `#` fragment gives \
+just that snippet; without the fragment you get the whole page, which can be long. Don't retrieve snippets that only \
+cover what you already know, or that aren't relevant. Never guess URIs: use the ones listed here%%SearchTool%%.
+
+%%Lines%%
+</system-update>", Delimiters -> "%%" ];
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*acpDocumentationWarmUp*)
+
+(* Called by acpConnect (in the pump) once the server runs for a local window's connection: queues the warm-up, once per
+   kernel session (again after an aborted one). initializeRelatedDocumentation, as in the Notebook Assistant's warm-up,
+   loads the embedding model and opens the vector databases and the snippet indexes, and never downloads them; its
+   result says whether they are installed. It runs on the main link (acpMainLinkRun), behind the user's evaluations, and
+   the tool calls queued after it wait for it (the first time in a kernel, up to about 9 s). *)
+acpDocumentationWarmUp // beginDefinition;
+
+acpDocumentationWarmUp[ nbo_NotebookObject ] := If[ $documentationState === None,
+    $documentationState = "WarmingUp";
+    acpMainLinkRun[ nbo, documentationWarmUp[ ], "DocumentationWarmUp" ]
+];
+
+acpDocumentationWarmUp // endDefinition;
+
+
+documentationWarmUp // beginDefinition;
+
+documentationWarmUp[ ] := WithCleanup[
+    $documentationState = documentationInstalledQ @ initializeRelatedDocumentation @ <| |>;
+    acpLog[ "DocumentationWarmUp", <| "Ready" -> $documentationState |> ],
+    (* aborted (Alt+.) or failed: tried again at the next connect *)
+    If[ $documentationState === "WarmingUp", $documentationState = None ]
+];
+
+documentationWarmUp // endDefinition;
+
+
+(* All the vector databases of the search, and the snippet descriptions of the catalog's lines: a search would download
+   what is missing, without asking *)
+documentationInstalledQ // beginDefinition;
+
+documentationInstalledQ[ KeyValuePattern @ {
+    "VectorDatabases" -> { __String },
+    "SnippetIndexes"  -> KeyValuePattern[ "Descriptions" -> _Integer ]
+} ] := True;
+
+documentationInstalledQ[ _ ] := False;
+
+documentationInstalledQ // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*acpDocumentationContextQ*)
+
+(* Whether a message of the window with this typed text gets a catalog: the warm-up has finished, the text is neither
+   empty nor a slash command (OpenCode adds the block to a command's turn too, and after /compact the model would answer
+   it in a turn of its own), and the window's sessions get the server (acpMCPServersParam) with the documentation_lookup
+   tool. Cheap, and no front end calls (UI.wl's acpStartTurn calls it in the Send button). *)
+acpDocumentationContextQ // beginDefinition;
+
+acpDocumentationContextQ[ window_Association, text_String ] :=
+    TrueQ @ $documentationState &&
+        documentationTextQ @ text &&
+        acpMCPServersParam @ window =!= { } &&
+        KeyExistsQ[ toolState[ ][ "Tools" ], "DocumentationLookup" ];
+
+acpDocumentationContextQ[ _, _ ] := False;
+
+acpDocumentationContextQ // endDefinition;
+
+
+documentationTextQ // beginDefinition;
+documentationTextQ[ text_String ] := With[ { s = StringTrim @ text }, s =!= "" && ! StringStartsQ[ s, "/" ] ];
+documentationTextQ // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*acpDocumentationContext*)
+
+(* The catalog block of a message (see acpDocumentationContextQ), or None. Runs in the pump, but not while it interrupted
+   a Chatbook evaluation (its catchTop and withChatState are Blocked to # & meanwhile, see chatbookEvaluationQ) or the
+   drain (a tool call such as documentation_searcher may be searching the same vector databases). RelatedDocumentation
+   gives "" when nothing is found, and a Failure when semantic search is unavailable. *)
+acpDocumentationContext // beginDefinition;
+
+acpDocumentationContext[ window_, text_ ] := Catch @ Module[ { seconds, lines },
+    If[ ! acpDocumentationContextQ[ window, text ], Throw @ None ];
+    If[ chatbookEvaluationQ[ ] || TrueQ @ $mcpDraining, acpLog[ "DocumentationSkipped", <| |> ]; Throw @ None ];
+    { seconds, lines } = AbsoluteTiming @ RelatedDocumentation[
+        text,
+        "CatalogPrompt",
+        $documentationItems,
+        "PromptHeader" -> False
+    ];
+    acpLog[ "DocumentationContext", <|
+        "Seconds" -> Round[ seconds, 0.001 ],
+        "Lines"   -> If[ StringQ @ lines, Length @ StringSplit[ lines, "\n" ], None ]
+    |> ];
+    If[ StringQ @ lines && StringTrim @ lines =!= "", documentationBlock @ lines, None ]
+];
+
+acpDocumentationContext // endDefinition;
+
+
+documentationBlock // beginDefinition;
+
+documentationBlock[ lines_String ] := TemplateApply[
+    $documentationTemplate,
+    <|
+        "Server"     -> $acpMCPServerName,
+        "SearchTool" -> If[ KeyExistsQ[ toolState[ ][ "Tools" ], "DocumentationSearcher" ],
+                            ", or find others with its documentation_searcher tool",
+                            ""
+                        ],
+        "Lines"      -> StringTrim @ lines
+    |>
+];
+
+documentationBlock // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
