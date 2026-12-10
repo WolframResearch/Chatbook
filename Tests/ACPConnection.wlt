@@ -86,6 +86,8 @@ VerificationTest[
     ];
 
     $scratch = CreateDirectory[ ];
+    (* The agents configuration (AgentConfig.wl) of the tests: none, not the developer's; restored by Cleanup-Restore *)
+    $acpAgentsFile = FileNameJoin @ { $scratch, "Agents.wl" };
     $project1 = CreateDirectory @ FileNameJoin @ { $scratch, "project1" };
     $project2 = CreateDirectory @ FileNameJoin @ { $scratch, "project2" };
 
@@ -852,7 +854,8 @@ VerificationTest[
             { $homeExe, "agent" },
             Inherited,
             { FileNameJoin @ { $pathDir2, "myagent" } },
-            Failure[ "AgentNotFound", KeyValuePattern @ { "Agent" -> "Missing Agent", "Path" -> None } ]
+            (* a definition without an install URL names its program *)
+            Failure[ "AgentNotFound", KeyValuePattern @ { "Agent" -> "Missing Agent", "Path" -> "/no/such/agent" } ]
         },
         Failure[ "UnknownAgent", KeyValuePattern[ "Agent" -> "NoSuchAgent" ] ]
     },
@@ -3081,6 +3084,7 @@ VerificationTest[
     Scan[ acpWindowDrop, $windows ];
     $acpAssumeWindowsOpen = False;
     $acpLLMKitEnabled = True;
+    $acpAgentsFile = Automatic;
     Quiet @ DeleteDirectory[ $scratch, DeleteContents -> True ];
     (* Persisted choices and the environment as they were before the tests (Inherited removes a setting). Only changed
        ones are written: with a front end, writing Inherited to an unset {"LastModel", agent} leaves an empty

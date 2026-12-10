@@ -319,9 +319,9 @@ VerificationTest[
 (* ::Section::Closed:: *)
 (*Settings and Permissions*)
 
-(* "ACPMCPServer": True offers the server and False doesn't; Automatic offers it when Chatbook starts the agent's own
-   program (which gets OPENCODE_CONFIG_CONTENT with its "ask" rules): the registry's command line, a program, or a
-   command line whose program has the name of the agent's *)
+(* "ACPMCPServer": True offers the server and False doesn't; Automatic offers it to every agent but OpenCode, and to
+   OpenCode when Chatbook starts its own program (which gets OPENCODE_CONFIG_CONTENT with its "ask" rules): the
+   registry's command line, a program, or a command line whose program has the name of the agent's *)
 VerificationTest[
     {
         acpMCPEnabledQ[ "OpenCode", # ] & /@ {
@@ -349,7 +349,7 @@ VerificationTest[
             acpMCPEnabledQ[ "OpenCode", <| "ACPAgentCommandLine" -> { "docker", "run", "oc" }, "ACPMCPServer" -> Automatic |> ],
             acpMCPEnabledQ[ "OpenCode", <| "ACPAgentCommandLine" -> { "/usr/local/bin/opencode", "acp" }, "ACPMCPServer" -> False |> ]
         },
-        (* an agent that is not in the registry: only its default command line *)
+        (* other agents (here one that is not in the registry): always *)
         { acpMCPEnabledQ[ "NoSuchAgent", <| |> ], acpMCPEnabledQ[ "NoSuchAgent", <| "ACPAgentCommandLine" -> { "opencode", "acp" } |> ] }
     },
     {
@@ -357,7 +357,7 @@ VerificationTest[
         { True, True, True, True, True },
         { False, False, False, False },
         { True, False, False },
-        { True, False }
+        { True, True }
     },
     SameTest -> MatchQ,
     TestID   -> "ACPMCP-EnabledQ"
@@ -564,12 +564,12 @@ VerificationTest[
 
 (* Turning "ACPMCPServer" off revokes the connection's token at once (the window only reconnects after a running turn):
    the handler answers 401 (acpMCPAuthorizedQ), a call that was queued before is rejected, and housekeeping forgets the
-   token. So does a command line that no longer runs the agent's own program, with Automatic. *)
+   token. So does a command line that no longer runs OpenCode's own program, with Automatic. *)
 VerificationTest[
     withMCPState @ Module[ { w1, w2, t1, t2, before, t0 = AbsoluteTime[ ] },
         $mcpRuns = { }; $mcpRejects = { };
         w1 = mcpWindow[ <| |>, "Connection" -> "off-1" ];
-        w2 = mcpWindow[ <| |>, "Connection" -> "off-2" ];
+        w2 = mcpWindow[ <| |>, "Connection" -> "off-2", "Agent" -> "OpenCode" ];
         t1 = Wolfram`Chatbook`ACP`MCP`Private`issueToken[ w1, "off-1" ];
         t2 = Wolfram`Chatbook`ACP`MCP`Private`issueToken[ w2, "off-2" ];
         before = acpMCPAuthorizedQ /@ { t1, t2 };
@@ -2188,9 +2188,9 @@ VerificationTest[
     TestID   -> "ACPMCP-Agent-NoServer"
 ]
 
-(* A command line that runs another program than the agent's (here env, starting the mock agent) gets no server and no
+(* A command line that runs another program than OpenCode's (here env, starting the mock agent) gets no server and no
    token with the default setting, since the "ask" rules might not reach the agent; with "ACPMCPServer" -> True it
-   does *)
+   does (other agents than OpenCode get it with the default setting whatever their command line) *)
 VerificationTest[
     ifMCPAgent @ With[ { env = SelectFirst[ { "/usr/bin/env", "/bin/env" }, FileExistsQ, None ] },
         If[ env === None,
@@ -2203,7 +2203,7 @@ VerificationTest[
                     }
                 ];
                 autoLog = mcpNewLog[ ];
-                auto    = mcpWindow[ <| "ACPAgentCommandLine" -> commandLine @ autoLog |> ];
+                auto    = mcpWindow[ <| "ACPAgentCommandLine" -> commandLine @ autoLog |>, "Agent" -> "OpenCode" ];
                 mcpConnect @ auto;
                 explicitLog = mcpNewLog[ ];
                 explicit    = mcpWindow[ <| "ACPAgentCommandLine" -> commandLine @ explicitLog, "ACPMCPServer" -> True |> ];

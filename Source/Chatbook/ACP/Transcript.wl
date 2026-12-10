@@ -35,7 +35,7 @@ $maxTitleTooltipLength       = 1000;
 $maxTitleTooltipLines        = 10;
 $maxActionObjectLength       = 60;
 $titleObjectMarker           = "\:e000"; (* where the object goes in a title's template (private use, not linear syntax) *)
-$defaultAgentName            = "OpenCode";
+$defaultAgentName           := acpAgentDisplayName @ $acpDefaultAgent; (* of turns without an "AgentName" *)
 
 (* Error texts reported by OpenCode for tool calls that were interrupted by a client action: *)
 $clientInterruptionText = Alternatives[
@@ -922,7 +922,7 @@ mergeToolFields // beginDefinition;
 mergeToolFields[ entity0_Association, update_Association, time_ ] := Module[
     { entity = entity0, name, kind, title, status, rawInput, rawOutput, content, locations, exit },
 
-    name = Lookup[ update, "name", None ];
+    name = acpToolCallName @ update;
     If[ StringQ @ name && entity[ "Name" ] === None,
         entity[ "RawName" ] = name;
         entity[ "Name"    ] = acpCanonicalToolName @ name
@@ -973,6 +973,28 @@ mergeToolFields[ entity0_Association, update_Association, time_ ] := Module[
 ];
 
 mergeToolFields // endDefinition;
+
+
+(* The tool's name in a tool call (ACP has none): OpenCode's "name", else the name of an MCP tool in Claude's
+   _meta.claudeCode.toolName (mcp__<server>__<tool>; its own tools keep the generic views: their inputs are not
+   OpenCode's); None otherwise. Codex and Antigravity give only a title (Codex's MCP tools: "<server>: <tool>"), so
+   their calls of the window's server's tools show as generic tool calls. *)
+acpToolCallName // beginDefinition;
+
+acpToolCallName[ toolCall_Association ] := Replace[
+    Lookup[ toolCall, "name", None ],
+    Except[ _String ] :> Replace[
+        toolCall,
+        {
+            KeyValuePattern[ "_meta" -> KeyValuePattern[ "claudeCode" -> KeyValuePattern[ "toolName" -> n_String /; StringStartsQ[ n, "mcp__" ] ] ] ] :> n,
+            _ -> None
+        }
+    ]
+];
+
+acpToolCallName[ _ ] := None;
+
+acpToolCallName // endDefinition;
 
 
 nonEmptyQ // beginDefinition;
@@ -1488,7 +1510,7 @@ attachPermission // beginDefinition;
 
 attachPermission[ tool0_Association, perm_Association, toolCall_Association ] := Module[ { tool = tool0, name, input, locations, kind },
     tool[ "Permission" ] = perm;
-    name = Lookup[ toolCall, "name", None ];
+    name = acpToolCallName @ toolCall;
     If[ StringQ @ name && tool[ "Name" ] === None, tool[ "RawName" ] = name; tool[ "Name" ] = acpCanonicalToolName @ name ];
     kind = Lookup[ toolCall, "kind", None ];
     If[ StringQ @ kind && tool[ "Kind" ] === None, tool[ "Kind" ] = kind ];
@@ -2834,15 +2856,17 @@ executeToolCall[ name_String, _ ] := <| "Tool" -> name, "Input" -> None, "Code" 
 executeToolCall // endDefinition;
 
 
-(* "Server.Tool" (code mode) or "Server_Tool" (OpenCode's name of an MCP tool) as it is shown. The tools of the window's
-   own server ($acpMCPServerName, MCP.wl) are Chatbook's default tools: they show their display names, as in Chatbook's
-   own tool calls ("Write Cells", serverToolDisplayName); tools of the Wolfram MCP server (and others with a name in
-   $mcpToolDisplayNames) show only their name. *)
+(* "Server.Tool" (code mode), "Server_Tool" (OpenCode's name of an MCP tool) or "mcp__Server__Tool" (Claude's) as it is
+   shown. The tools of the window's own server ($acpMCPServerName, MCP.wl) are Chatbook's default tools: they show their
+   display names, as in Chatbook's own tool calls ("Write Cells", serverToolDisplayName); tools of the Wolfram MCP
+   server (and others with a name in $mcpToolDisplayNames) show only their name. *)
 acpMCPDisplayName // beginDefinition;
 
-acpMCPDisplayName[ name_String ] := Module[ { serverTool, parts, server, tool },
-    serverTool = acpNotebookToolName @ name;
+acpMCPDisplayName[ name0_String ] := Module[ { serverTool, name, parts, server, tool },
+    serverTool = acpNotebookToolName @ name0;
     If[ StringQ @ serverTool, Return[ serverToolDisplayName @ serverTool, Module ] ];
+    (* Claude's mcp__<server>__<tool> is shown as <server>.<tool> is *)
+    name  = StringReplace[ name0, StartOfString ~~ "mcp__" ~~ s: Shortest[ __ ] ~~ "__" ~~ t__ :> s <> "." <> t ];
     parts = StringSplit[ name, "." | ("_"..), 2 ];
     { server, tool } = If[ Length @ parts === 2 && KeyExistsQ[ $mcpToolDisplayNames, Last @ parts ], parts, { None, name } ];
     Which[
@@ -2870,12 +2894,17 @@ $serverToolDisplayNames := $serverToolDisplayNames = Association @ Cases[
 
 
 (* The name of a tool of the window's own server ($acpMCPServerName, see MCP.wl: Chatbook's tools, by their machine
-   names) without the server, from "WolframFrontend.write_cells" (code mode) or "WolframFrontend_write_cells"
-   (OpenCode's name of the MCP tool, which a direct call has); None for any other name *)
+   names) without the server, from "WolframFrontend.write_cells" (code mode), "WolframFrontend_write_cells" (OpenCode's
+   name of the MCP tool, which a direct call has) or "mcp__WolframFrontend__write_cells" (Claude's, see
+   acpToolCallName); None for any other name *)
 acpNotebookToolName // beginDefinition;
 
 acpNotebookToolName[ name_String ] := First[
-    StringCases[ name, StartOfString ~~ $acpMCPServerName ~~ ("." | "_") ~~ tool: Except[ "." ].. ~~ EndOfString :> tool, 1 ],
+    StringCases[
+        name,
+        StartOfString ~~ (("mcp__" ~~ $acpMCPServerName ~~ "__") | ($acpMCPServerName ~~ ("." | "_"))) ~~ tool: Except[ "." ].. ~~ EndOfString :> tool,
+        1
+    ],
     None
 ];
 
@@ -2892,7 +2921,7 @@ acpPermissionNotebooks // beginDefinition;
 
 acpPermissionNotebooks[ params_Association ] := Module[ { toolCall, name, input, arguments },
     toolCall  = Replace[ Lookup[ params, "toolCall", <| |> ], Except[ _Association ] -> <| |> ];
-    name      = Lookup[ toolCall, "name", None ];
+    name      = acpToolCallName @ toolCall;
     input     = Lookup[ toolCall, "rawInput", None ];
     arguments = Which[
         acpCanonicalToolName @ name === "execute",

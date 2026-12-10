@@ -920,11 +920,11 @@ VerificationTest[
 
 (* Error texts of remote windows: the advice for a refused connection names no particular port; a remote agent's
    sign-in errors keep their message short, and the instruction with the ssh command is their advice ("Hint"), which
-   the toolbar shows in the details with "Copy" (the agent's own words stay the line under the message); a local
-   agent's sign-in errors have no such advice *)
+   the toolbar shows in the details with "Copy" (the agent's own words stay the line under the message), with the
+   agent's sign-in command ("SignIn"); a local agent's sign-in errors have no such advice *)
 VerificationTest[
     Module[ { context, parts },
-        context = <| "Host" -> "u@h", "Command" -> "ssh -l u h", "Agent" -> "OpenCode" |>;
+        context = <| "Host" -> "u@h", "Command" -> "ssh -l u h", "Agent" -> "OpenCode", "SignIn" -> "opencode auth login" |>;
         parts   = KeyTake[ acpErrorParts @ acpErrorInfo[ -32603, "No models are available", None, context ], { "Line", "Details", "MoreQ" } ];
         {
             With[ { hint = acpErrorInfo[ "SSHConnectionRefused", None, None, <| "Host" -> "u@h" |> ][ "Hint" ] },
@@ -945,7 +945,7 @@ VerificationTest[
         |>,
         <|
             "Code"    -> "AuthRequired",
-            "Message" -> "OpenCode on u@h needs you to sign in to the model provider.",
+            "Message" -> "OpenCode on u@h needs you to sign in.",
             "Hint"    -> "The sign-in runs on u@h: connect with ssh -l u h in a terminal, run \"opencode auth login\" there, then reconnect."
         |>,
         <|

@@ -15,6 +15,7 @@ $subcontexts = {
     "Wolfram`Chatbook`ACP`Transcript`",
     "Wolfram`Chatbook`ACP`Rendering`",
     "Wolfram`Chatbook`ACP`Agents`",
+    "Wolfram`Chatbook`ACP`AgentConfig`",
     "Wolfram`Chatbook`ACP`SSH`",
     "Wolfram`Chatbook`ACP`Connection`",
     "Wolfram`Chatbook`ACP`Git`",

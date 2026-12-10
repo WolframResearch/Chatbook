@@ -446,7 +446,7 @@ validateACPWindowSetting // beginDefinition;
 validateACPWindowSetting[ "SSHSettings", value_ ] :=
     Replace[ acpSSHSettings @ value, { f_Failure :> throwFailure[ "InvalidACPSSHSettings", Lookup[ Last @ f, "Detail", "" ] ], _ -> Null } ];
 validateACPWindowSetting[ "ProjectDirectory"   , $$acpPathSetting | None | Automatic   ] := Null;
-validateACPWindowSetting[ "ACPAgent"           , "OpenCode" | Automatic                ] := Null;
+validateACPWindowSetting[ "ACPAgent"           , _String? StringQ | Automatic          ] := Null; (* known: showACPWindow *)
 validateACPWindowSetting[ "ACPAgentCommandLine", $$acpCommandLineSetting | Automatic   ] := Null;
 validateACPWindowSetting[ "ACPModel"           , _String? StringQ | Automatic          ] := Null;
 validateACPWindowSetting[ "ACPMCPServer"       , True | False | Automatic              ] := Null;

@@ -67,8 +67,8 @@ $conflictingWolframMCPTools = { "WolframLanguageEvaluator", "ReadNotebook", "Wri
 (* ::Section::Closed:: *)
 (*Strings*)
 
-(* English text for every user-visible string of Agents.wl and Connection.wl. acpConnectionLabel never makes front end
-   calls, so it is safe in reader handlers. *)
+(* English text for every user-visible string of Agents.wl, AgentConfig.wl and Connection.wl. acpConnectionLabel never
+   makes front end calls, so it is safe in reader handlers. *)
 $acpConnectionStrings = <|
     (* Errors *)
     "ErrorACPLinkMissing"          -> "Agent chats need the ACPLink paclet, which is not installed.",
@@ -87,8 +87,10 @@ $acpConnectionStrings = <|
     "ErrorSendFailed"              -> "The message couldn't be sent to `agent`.",
     "ErrorModelUnavailable"        -> "The model `model` isn't available.",
     "ErrorModelUnavailableGeneric" -> "The selected model isn't available.",
-    "ErrorAuthRequired"            -> "`agent` needs you to sign in to the model provider: run \"opencode auth login\" in a terminal, then reconnect.",
-    "ErrorNoModels"                -> "`agent` has no models available: sign in to a provider with \"opencode auth login\" in a terminal, then reconnect.",
+    "ErrorAuthRequired"            -> "`agent` needs you to sign in: run \"`signin`\" in a terminal, then reconnect.",
+    "ErrorAuthRequiredGeneric"     -> "`agent` needs you to sign in. Sign in as its documentation describes, then reconnect.",
+    "ErrorNoModels"                -> "`agent` has no models available: sign in with \"`signin`\" in a terminal, then reconnect.",
+    "ErrorNoModelsGeneric"         -> "`agent` has no models available: sign in to a model provider, then reconnect.",
     "ErrorProviderError"           -> "The model provider reported an error.",
     "ErrorServerUnavailable"       -> "The `agent` server is not available.",
     "ErrorAgent"                   -> "`agent` reported an error.",
@@ -122,7 +124,8 @@ $acpConnectionStrings = <|
     "ErrorRemoteFolderMissing"        -> "The folder `path` doesn't exist on `host`.",
     "ErrorRemoteFolderAccess"         -> "The folder `path` on `host` can't be opened.",
     "ErrorRemoteAgentNotFound"        -> "`agent` was not found on `host`.",
-    "ErrorRemoteAgentNotFoundDetail"  -> "Install it there (`url`), or give its path on `host` with the \"ACPAgentCommandLine\" setting, for example {\"`example`\", \"acp\"}.",
+    "ErrorRemoteAgentNotFoundDetail"  -> "Install it there (`url`), or give its path on `host` with the \"ACPAgentCommandLine\" setting, for example `example`.",
+    "ErrorRemoteAgentNotFoundDetailNoURL" -> "Check the command line of `agent`: its program must be on `host`.",
     "ErrorRemoteAgentExited"          -> "`agent` on `host` stopped unexpectedly.",
     "ErrorRemoteAgentSignalDetail"    -> "It may have been stopped by the system, for example because `host` ran out of memory.",
     "ErrorRemoteTimeout"              -> "`agent` on `host` didn't respond in time.",
@@ -132,10 +135,12 @@ $acpConnectionStrings = <|
     "ErrorRemoteOperationTimedOut"    -> "The operation on `host` took too long.",
     "ErrorInvalidSSHSettings"         -> "The \"SSHSettings\" of this window are not valid.",
     "ErrorInvalidRemoteCommand"       -> "`agent` can't be started on another computer.",
-    "ErrorAuthRequiredRemote"         -> "`agent` on `host` needs you to sign in to the model provider.",
-    "ErrorAuthRequiredRemoteDetail"   -> "The sign-in runs on `host`: connect with `command` in a terminal, run \"opencode auth login\" there, then reconnect.",
+    "ErrorAuthRequiredRemote"         -> "`agent` on `host` needs you to sign in.",
+    "ErrorAuthRequiredRemoteDetail"   -> "The sign-in runs on `host`: connect with `command` in a terminal, run \"`signin`\" there, then reconnect.",
+    "ErrorAuthRequiredRemoteDetailGeneric" -> "The sign-in runs on `host`: connect with `command` in a terminal, sign in to `agent` there, then reconnect.",
     "ErrorNoModelsRemote"             -> "`agent` on `host` has no models available.",
-    "ErrorNoModelsRemoteDetail"       -> "Sign in to a provider on `host`: connect with `command` in a terminal, run \"opencode auth login\" there, then reconnect.",
+    "ErrorNoModelsRemoteDetail"       -> "Sign in to a provider on `host`: connect with `command` in a terminal, run \"`signin`\" there, then reconnect.",
+    "ErrorNoModelsRemoteDetailGeneric" -> "Sign in to a provider on `host`: connect with `command` in a terminal, sign in to `agent` there, then reconnect.",
 
     (* Notices (shown above the input field) *)
     "NoticeBackgroundPermission"   -> "A background subagent asked for permission after the turn ended; the request was cancelled.",
@@ -143,6 +148,10 @@ $acpConnectionStrings = <|
     "NoticeConfigOptionFailed"     -> "Couldn't change `option`: `message`",
     "NoticeSessionLoadFailed"      -> "Couldn't open the session: `message`",
     "NoticeSessionLoadUnsupported" -> "`agent` can't open saved sessions, so a new session was started.",
+
+    (* The fields of the Agents window's form (AgentConfig.wl) *)
+    "AgentArgumentsQuote"          -> "A double quote is not closed.",
+    "AgentEnvironmentLine"         -> "Line `n` is not NAME=value (a NAME has only letters, digits and _, and doesn't start with a digit).",
 
     (* Sessions window (Sessions.wl) *)
     "SessionsListFailed"           -> "Couldn't list the sessions: `message`",
@@ -188,47 +197,90 @@ acpConnectionLabel // endDefinition;
                       agent is started), which the launch script of a remote window exports (sent over ssh's standard
                       input, never on a command line); a local agent gets them through "Environment". Optional.
      "BillingLabel"-> a function of the model value giving the billing label
+     "InstallURL"  -> where to get the agent (None: errors name the program instead)
+     "SearchDirectories" -> install folders that acpFindProgram searches after PATH, as { base, parts... } with base
+                      "Home" or "LocalAppData" (Windows only). Optional.
+     "Icon"        -> the name of the agent's built-in icon (front end resource "ACPAgentIcon" <> name)
+     "SignInCommand" -> the terminal command that signs in, for the sign-in errors and notices (generic texts without)
+     "Setup"       -> for an ACP adapter that Chatbook installs with npm: <| "Package" -> npm package, "Bin" -> its
+                      program |> (AgentSetup.wl)
+     "AlwaysScopeHint" -> True if the permission panel says what "Always allow" allows (OpenCode's rule)
    The window setting "ACPAgentCommandLine" (see acpCommandLineSetting) replaces the program (the agent's "Arguments"
-   are kept) or the whole command line. *)
+   are kept) or the whole command line. The user's configuration on this computer (a command line or environment of
+   their own, custom agents) is applied by AgentConfig.wl's acpAgentDefinition. Claude and Codex run the ACP adapters
+   of the Agent Client Protocol project (each with its own copy of the agent), installed by Chatbook (a configured
+   command line) or by the user (the adapter on PATH; on a remote host only that). *)
 If[ ! AssociationQ @ $acpAgents, $acpAgents = <| |> ];
 
 $acpAgents[ "OpenCode" ] = <|
-    "Name"         -> "OpenCode",
-    "Executable"   -> "opencode",
-    "Arguments"    -> { "acp" },
-    "Environment"  :> acpOpenCodeEnvironment[ ],
-    "Variables"    :> acpOpenCodeVariables @ acpLLMKitAPIKey[ ],
-    "BillingLabel" -> acpBillingLabel,
-    "InstallURL"   -> $openCodeInstallURL
+    "Name"            -> "OpenCode",
+    "Executable"      -> "opencode",
+    "Arguments"       -> { "acp" },
+    "Environment"     :> acpOpenCodeEnvironment[ ],
+    "Variables"       :> acpOpenCodeVariables @ acpLLMKitAPIKey[ ],
+    "BillingLabel"    -> acpBillingLabel,
+    "InstallURL"      -> $openCodeInstallURL,
+    "Icon"            -> "OpenCode",
+    "SignInCommand"   -> "opencode auth login",
+    "AlwaysScopeHint" -> True
+|>;
+
+$acpAgents[ "Antigravity" ] = <|
+    "Name"              -> "Antigravity",
+    "Executable"        -> "agy",
+    "Arguments"         -> { "acp" },
+    "Environment"       -> Inherited,
+    "InstallURL"        -> "https://antigravity.google/docs/cli",
+    "SearchDirectories" -> { { "LocalAppData", "agy", "bin" } }, (* the Windows installer's; ~/.local/bin is searched anyway *)
+    "Icon"              -> "Antigravity",
+    "SignInCommand"     -> "agy --login"
+|>;
+
+$acpAgents[ "Claude" ] = <|
+    "Name"          -> "Claude",
+    "Executable"    -> "claude-agent-acp",
+    "Arguments"     -> { },
+    "Environment"   -> Inherited,
+    "InstallURL"    -> "https://www.npmjs.com/package/@agentclientprotocol/claude-agent-acp",
+    "Icon"          -> "Claude",
+    "SignInCommand" -> "claude",
+    "Setup"         -> <| "Package" -> "@agentclientprotocol/claude-agent-acp", "Bin" -> "claude-agent-acp" |>
+|>;
+
+$acpAgents[ "Codex" ] = <|
+    "Name"          -> "Codex",
+    "Executable"    -> "codex-acp",
+    "Arguments"     -> { },
+    "Environment"   -> Inherited,
+    "InstallURL"    -> "https://www.npmjs.com/package/@agentclientprotocol/codex-acp",
+    "Icon"          -> "Codex",
+    "SignInCommand" -> "codex login",
+    "Setup"         -> <| "Package" -> "@agentclientprotocol/codex-acp", "Bin" -> "codex-acp" |>
 |>;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
 (*acpAgentSpec*)
 
-(* acpAgentSpec[name, settings] gives <| "Name", "Command" -> {program, args...}, "Environment" :> env, "Directory",
+(* acpAgentSpec[id, settings] gives <| "Name", "Command" -> {program, args...}, "Environment" :> env, "Directory",
    "Remote" |> or a Failure ("UnknownAgent", "AgentNotFound"; for remote windows also "InvalidSSHSettings",
-   "SSHNotFound", "InvalidRemoteCommand"). The program is an absolute path (acpFindProgram). The environment is left
-   unevaluated (RuleDelayed): it may contain secrets and is only evaluated by the code that starts the agent.
-   "Directory" -> Automatic (the project folder) and "Remote" -> None for local agents; with "SSHSettings" see
-   remoteAgentSpec. acpAgentSpec[name, settings, env] looks programs up in env (see acpFindProgram; used by tests). *)
+   "SSHNotFound", "InvalidRemoteCommand"). The agent is AgentConfig.wl's acpAgentDefinition (with the configuration of
+   this computer), for a remote window a built-in agent's own definition. The program is an absolute path
+   (acpFindProgram). The environment is left unevaluated (RuleDelayed): it may contain secrets and is only evaluated by
+   the code that starts the agent. "Directory" -> Automatic (the project folder) and "Remote" -> None for local agents;
+   with "SSHSettings" see remoteAgentSpec. acpAgentSpec[id, settings, env] looks programs up in env (see
+   acpFindProgram; used by tests). *)
 acpAgentSpec // beginDefinition;
 
 acpAgentSpec[ name_String ] := acpAgentSpec[ name, <| |> ];
 
 acpAgentSpec[ name_String, settings_Association ] := acpAgentSpec[ name, settings, acpProgramEnvironment[ ] ];
 
-acpAgentSpec[ name_String, settings_Association, env_Association ] := Catch @ Module[ { agent, display, ssh, command },
-    agent = Lookup[ $acpAgents, name, Missing[ "UnknownAgent" ] ];
-    If[ ! AssociationQ @ agent,
-        Throw @ Failure[ "UnknownAgent", <|
-            "MessageTemplate"   -> acpConnectionLabel[ "ErrorUnknownAgent", <| "agent" -> name |> ],
-            "MessageParameters" -> { },
-            "Agent"             -> name
-        |> ]
-    ];
+acpAgentSpec[ name_String, settings_Association, env_Association ] := Catch @ Module[ { ssh, agent, display, command },
+    ssh   = acpSettingsSSH @ settings;
+    agent = If[ ssh =!= None && KeyExistsQ[ $acpAgents, name ], $acpAgents[ name ], acpAgentDefinition @ name ];
+    If[ FailureQ @ agent, Throw @ agent ];
     display = Replace[ Lookup[ agent, "Name", name ], Except[ _String ] -> name ];
-    ssh     = acpSettingsSSH @ settings;
     If[ ssh =!= None, Throw @ remoteAgentSpec[ agent, display, ssh, settings, env ] ];
     command = Replace[
         acpCommandLineSetting @ settings,
@@ -261,8 +313,10 @@ acpAgentSpec // endDefinition;
    local ssh (acpSSHCommand) running the read bootstrap $acpSSHLaunchCommand in the local home folder, with ssh's
    environment (acpSSHEnvironment); the launch script (Connection.wl, from "Remote" and "Variables") is sent over ssh's
    standard input. "Remote" holds no secrets: the host, its key, the canonical settings, the agent's command line on the
-   remote machine (no local lookup: the launch script finds the program there) and its install URL. "Variables" (the
-   LLMKit key) stays unevaluated until the agent is started. *)
+   remote machine (no local lookup: the launch script finds the program there), its own command line (without the
+   window's "ACPAgentCommandLine": for the example of the errors), its install URL and the names of the variables that
+   the launch script exports (SSH.wl's error texts leave out lines that name them). "Variables" (the LLMKit key) stays
+   unevaluated until the agent is started. *)
 remoteAgentSpec // beginDefinition;
 
 remoteAgentSpec[ agent_Association, display_String, ssh_Failure, _, _ ] := Failure[ "InvalidSSHSettings", <|
@@ -285,11 +339,13 @@ remoteAgentSpec[ agent_Association, display_String, ssh_Association, settings_As
                 "Environment" :> acpSSHEnvironment[ ],
                 "Directory"   -> $HomeDirectory,
                 "Remote"      -> <|
-                    "Host"         -> acpSSHHostLabel @ ssh,
-                    "HostKey"      -> acpSSHHostKey @ ssh,
-                    "SSH"          -> ssh,
-                    "AgentCommand" -> command,
-                    "InstallURL"   -> url
+                    "Host"          -> acpSSHHostLabel @ ssh,
+                    "HostKey"       -> acpSSHHostKey @ ssh,
+                    "SSH"           -> ssh,
+                    "AgentCommand"  -> command,
+                    "OwnCommand"    -> remoteAgentCommand[ agent, display, <| |> ],
+                    "InstallURL"    -> url,
+                    "VariableNames" -> variableNames @ agent
                 |>,
                 "Variables"   :> Replace[ Lookup[ a, "Variables", <| |> ], Except[ _Association ] -> <| |> ]
             |>
@@ -297,6 +353,13 @@ remoteAgentSpec[ agent_Association, display_String, ssh_Association, settings_As
     ];
 
 remoteAgentSpec // endDefinition;
+
+
+(* The names of an agent's "Variables" given as an association (a custom agent's); delayed ones (OpenCode's, which
+   would look up the LLMKit key) are not evaluated: SSH.wl knows OpenCode's names *)
+variableNames // beginDefinition;
+variableNames[ agent_Association ] := Flatten @ Cases[ Normal @ agent, HoldPattern[ "Variables" -> vars_Association ] :> Keys @ vars ];
+variableNames // endDefinition;
 
 
 (* The agent's command line on the remote machine, from the "ACPAgentCommandLine" setting or the registry, without any
@@ -374,25 +437,61 @@ agentCommand // endDefinition;
 
 
 (* { absolute path of the program }, or a Failure["AgentNotFound", ...]. A program given explicitly (by
-   "ACPAgentCommandLine") is named in the error; the registry's default program is not (the error then suggests
-   installing the agent). *)
+   "ACPAgentCommandLine" or the user's configuration) is named in the error; the registry's default program is not
+   (the error then suggests installing the agent). *)
 programCommand // beginDefinition;
 
 programCommand[ File[ program_String ], rest___ ] := programCommand[ program, rest ];
 
 programCommand[ program_String, agent_Association, display_, env_Association ] := Replace[
-    acpFindProgram[ program, env ],
+    acpFindProgram[ program, agentProgramEnvironment[ agent, env ] ],
     {
         path_String :> { path },
         None        :> agentNotFound[
             display,
-            If[ program === Lookup[ agent, "Executable", None ], None, program ],
+            If[ program === defaultProgram @ agent, None, program ],
             Lookup[ agent, "InstallURL", None ]
         ]
     }
 ];
 
 programCommand // endDefinition;
+
+
+(* The program of a definition that is the agent's own default: a built-in agent's program. A definition without an
+   install URL (a custom agent's, or one with a configured command line, see AgentConfig.wl) has none: its errors name
+   the program. *)
+defaultProgram // beginDefinition;
+defaultProgram[ agent_Association ] := If[ StringQ @ Lookup[ agent, "InstallURL", None ], Lookup[ agent, "Executable", None ], None ];
+defaultProgram // endDefinition;
+
+
+(* The lookup environment of an agent's program: env with the agent's "SearchDirectories" *)
+agentProgramEnvironment // beginDefinition;
+
+agentProgramEnvironment[ agent_Association, env_Association ] :=
+    <| env, "SearchDirectories" -> Replace[ Lookup[ agent, "SearchDirectories", { } ], Except[ _List ] -> { } ] |>;
+
+agentProgramEnvironment // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*acpAgentProgram*)
+
+(* The absolute path of the program that a definition starts on this computer, or None (AgentConfig.wl's
+   acpAgentStatus): only file checks *)
+acpAgentProgram // beginDefinition;
+
+acpAgentProgram[ agent_Association ] := Replace[
+    Lookup[ agent, "Executable", None ],
+    {
+        program: _String | File[ _String ] | { _String, ___ } :>
+            acpFindProgram[ Replace[ program, { File[ p_ ] :> p, { p_, ___ } :> p } ], agentProgramEnvironment[ agent, acpProgramEnvironment[ ] ] ],
+        _ -> None
+    }
+];
+
+acpAgentProgram // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
@@ -471,13 +570,14 @@ agentProgramQ // endDefinition;
 (* acpFindProgram[program, env] gives the absolute path of a program, or None:
      * a path (with a directory part, or starting with ~): that file, if it exists (relative paths are relative to the
        kernel's current directory);
-     * a command name: the first match in the directories of env["PATH"], then in the usual install directories in the
-       home directory (the OpenCode installer's ~/.opencode/bin, then ~/.local/bin, ~/.bun/bin, ~/.npm-global/bin), then
-       in the usual system directories (Homebrew, /usr/local/bin: a front end started from the macOS Dock gives the
-       kernel a minimal PATH without them). On Windows a name without an extension also matches name.exe and name.cmd.
-   env: <| "PATH", "HomeDirectory", "OperatingSystem", "SystemDirectories" |>, acpProgramEnvironment[ ] for the kernel's
-   (tests pass their own; "SystemDirectories" defaults to none there). No RunProcess (RunProcess can hang while an ACP
-   reader is active). *)
+     * a command name: the first match in the directories of env["PATH"], then in the agent's install folders
+       (env["SearchDirectories"], see searchDirectories), then in the usual install directories in the home directory
+       (the OpenCode installer's ~/.opencode/bin, then ~/.local/bin, ~/.bun/bin, ~/.npm-global/bin), then in the usual
+       system directories (Homebrew, /usr/local/bin: a front end started from the macOS Dock gives the kernel a minimal
+       PATH without them). On Windows a name without an extension also matches name.exe and name.cmd.
+   env: <| "PATH", "HomeDirectory", "LocalAppData", "OperatingSystem", "SystemDirectories", "SearchDirectories" |>,
+   acpProgramEnvironment[ ] for the kernel's (tests pass their own; "SystemDirectories" defaults to none there). No
+   RunProcess (RunProcess can hang while an ACP reader is active). *)
 acpFindProgram // beginDefinition;
 
 acpFindProgram[ program_String ] := acpFindProgram[ program, acpProgramEnvironment[ ] ];
@@ -488,7 +588,7 @@ acpFindProgram[ program_String, env_Association ] := Module[ { windowsQ, names, 
         Return[ With[ { path = Quiet @ ExpandFileName @ program }, If[ acpExecutableFileQ @ path, path, None ] ], Module ]
     ];
     names = If[ windowsQ && FileExtension @ program === "", { program <> ".exe", program <> ".cmd", program }, { program } ];
-    dirs  = acpPathDirectories[ Lookup[ env, "PATH", None ], windowsQ ];
+    dirs  = Join[ acpPathDirectories[ Lookup[ env, "PATH", None ], windowsQ ], searchDirectories[ env, windowsQ ] ];
     home  = Lookup[ env, "HomeDirectory", None ];
     If[ StringQ @ home,
         dirs = Join[ dirs, FileNameJoin @ Prepend[ #, home ] & /@ If[ windowsQ, { { ".opencode", "bin" } }, $acpProgramHomeDirectories ] ]
@@ -500,6 +600,27 @@ acpFindProgram[ program_String, env_Association ] := Module[ { windowsQ, names, 
 acpFindProgram[ _, _ ] := None;
 
 acpFindProgram // endDefinition;
+
+
+(* An agent's install folders ({ base, parts... }, from its "SearchDirectories") as paths: base "Home" is the home
+   directory, "LocalAppData" Windows' %LOCALAPPDATA% (on Windows only) *)
+searchDirectories // beginDefinition;
+
+searchDirectories[ env_Association, windowsQ_ ] := Cases[
+    Replace[ Lookup[ env, "SearchDirectories", { } ], Except[ _List ] -> { } ],
+    { base_String, parts___String } :> With[
+        {
+            root = Switch[ base,
+                "Home"        , Lookup[ env, "HomeDirectory", None ],
+                "LocalAppData", If[ TrueQ @ windowsQ, Lookup[ env, "LocalAppData", None ], None ],
+                _             , None
+            ]
+        },
+        FileNameJoin @ { root, parts } /; StringQ @ root
+    ]
+];
+
+searchDirectories // endDefinition;
 
 
 (* Whether a program is given as a path rather than as a command name to look up *)
@@ -514,6 +635,7 @@ acpProgramEnvironment // beginDefinition;
 acpProgramEnvironment[ ] := <|
     "PATH"              -> Environment[ "PATH" ],
     "HomeDirectory"     -> $HomeDirectory,
+    "LocalAppData"      -> Environment[ "LOCALAPPDATA" ],
     "OperatingSystem"   -> $OperatingSystem,
     "SystemDirectories" -> $acpProgramSystemDirectories
 |>;
@@ -611,6 +733,23 @@ acpInstructionFiles // beginDefinition;
 acpInstructionFiles[ ] := Select[ { $thisPaclet[ "AssetLocation", "ACPInstructions" ] }, StringQ @ # && FileExistsQ @ # & ];
 
 acpInstructionFiles // endDefinition;
+
+
+(* The same instructions as text, for the other agents, which take them as the session's system prompt (Connection.wl's
+   sessionParameters, also for remote windows); None if the file can't be read. Read once per session. *)
+If[ ! MatchQ[ $instructionsText, _String | None | Missing[ "NotRead" ] ], $instructionsText = Missing[ "NotRead" ] ];
+
+acpInstructionsText // beginDefinition;
+
+acpInstructionsText[ ] := Replace[
+    $instructionsText,
+    Missing[ "NotRead" ] :> ($instructionsText = Replace[
+        Quiet @ ByteArrayToString[ ReadByteArray @ First[ acpInstructionFiles[ ], None ], "UTF-8" ],
+        { text_String /; StringTrim @ text =!= "" :> StringTrim @ text, _ -> None }
+    ])
+];
+
+acpInstructionsText // endDefinition;
 
 
 (* "deny" rules for $conflictingWolframMCPTools while $acpMCPServerOffered: OpenCode leaves a denied tool out of the

@@ -27,7 +27,6 @@ Needs[ "Wolfram`Chatbook`ACP`Common`"       ];
    shown from a notebook (the width and zoom are reset then, as in the Notebook Assistant). *)
 $acpWindowWidth      := $acpWindowWidth = Switch[ $OperatingSystem, "MacOSX", 600, _, 480 ];
 $acpStyleSheet        = FrontEnd`FileName[ { "Wolfram" }, "ACPChat.nb", CharacterEncoding -> "UTF-8" ];
-$acpDefaultAgent      = "OpenCode";
 $acpFinalizeDebounce  = 0.2;  (* seconds to wait after the end of a turn for trailing updates *)
 (* Finalization waits for the front end to show the frozen live view (acpFrozenViewPendingQ): *)
 $acpFreezeSettle      = 0.15; (* seconds after the frozen view was rendered *)
@@ -180,18 +179,24 @@ $acpUIStrings = <|
     "NoticeDirectoryWhileRunning"    -> "The project folder can't be changed while the agent is working.",
     "NoticeDirectoryWhileRestoring"  -> "The project folder can't be changed while a session is loading.",
     "NoticeChooseModel"              -> "Choose another model from the model menu above.",
-    "NoticeSignIn"                   -> "Run \"opencode auth login\" in a terminal to sign in, then reconnect.",
-    "NoticeSignInRemote"             -> "The sign-in runs on `host`: connect with this command in a terminal, run \"opencode auth login\" there, then reconnect.",
+    "NoticeSignIn"                   -> "Run this command in a terminal to sign in to `agent`, then reconnect.",
+    "NoticeSignInGeneric"            -> "Sign in to `agent` as its documentation describes, then reconnect.",
+    "NoticeSignInRemote"             -> "The sign-in runs on `host`: connect with this command in a terminal, run \"`signin`\" there, then reconnect.",
+    "NoticeSignInRemoteGeneric"      -> "The sign-in runs on `host`: connect with this command in a terminal, sign in to `agent` there, then reconnect.",
     "NoticeCopyCommand"              -> "Copy command",
     "NoticeCopyCommandTooltip"       -> "Copy the command to run in a terminal",
-    "NoticeLocateAgent"              -> "Install OpenCode (https://opencode.ai) or give its command line with the \"ACPAgentCommandLine\" setting, then reconnect.",
+    "NoticeLocateAgent"              -> "Install `agent` (`url`) or give its command line with the \"ACPAgentCommandLine\" setting, then reconnect.",
+    "NoticeLocateAgentNoURL"         -> "The program of `agent` was not found: check its command line, then reconnect.",
+    "NoticeAgentWhileRunning"        -> "The agent can't be changed while it is working.",
+    "NoticeAgentWhileRestoring"      -> "The agent can't be changed while a session is loading.",
     "NoticeAgentExecutableMissing"   -> "The file `path` does not exist.",
     "NoticeReconnectAfterTurn"       -> "The new agent settings are applied when the agent is done.",
     "NoticeHostWhileRunning"         -> "The SSH settings can't be changed while the agent is working.",
     "NoticeHostWhileRestoring"       -> "The SSH settings can't be changed while a session is loading.",
     "NoticeInvalidRemoteDirectory"   -> "`path` is not a folder path on `host`: it must start with / or ~/.",
     "NoticeDirectoryMissing"         -> "The folder `path` doesn't exist.",
-    "NoticeLocateAgentRemote"        -> "Install OpenCode on `host` (https://opencode.ai), or give its command line on `host` with the \"ACPAgentCommandLine\" setting, then reconnect.",
+    "NoticeLocateAgentRemote"        -> "Install `agent` on `host` (`url`), or give its command line on `host` with the \"ACPAgentCommandLine\" setting, then reconnect.",
+    "NoticeLocateAgentRemoteNoURL"   -> "The program of `agent` was not found on `host`: check its command line, then reconnect.",
     "NoticeCommandLineReset"         -> "The \"ACPAgentCommandLine\" setting was for another computer, so it is no longer used.",
     "InterruptedKernelRestart"       -> "Interrupted \[LongDash] the kernel was restarted.",
     "FinalCellUnavailable"           -> "This response could not be displayed.",
@@ -298,6 +303,7 @@ acpAction0[ "InitializeWindow"   , nbo_NotebookObject                  ] := acpI
 acpAction0[ "DismissNotice"      , nbo_NotebookObject                  ] := acpSetNotice[ nbo, None ];
 acpAction0[ "CancelQueuedPrompt" , nbo_NotebookObject                  ] := acpCancelQueuedPrompt @ nbo;
 acpAction0[ "SetAgentExecutable" , nbo_NotebookObject, path_           ] := acpSetAgentExecutableAction[ nbo, path ];
+acpAction0[ "SwitchAgent"        , nbo_NotebookObject, id_String       ] := acpSwitchAgent[ nbo, id ];
 acpAction0[ "ReviewChanges"      , nbo_NotebookObject                  ] := acpReviewChanges @ nbo;
 acpAction0[ "ReviewRefresh"      , review_NotebookObject               ] := acpReviewRefresh @ review;
 acpAction0[ "ReviewOpenFile"     , path_String                         ] := acpReviewOpenFile @ path;
@@ -375,6 +381,7 @@ $acpActionNames = {
     "ShowAttachment",
     "SignIn",
     "Stop",
+    "SwitchAgent",
     "ToggleErrorDetail",
     "ToggleOpen",
     "ToggleSessions",
@@ -419,11 +426,17 @@ acpActionMenuItem // endDefinition;
 (* ::Subsection::Closed:: *)
 (*showACPWindow*)
 
-(* Called from ShowNotebookAssistance[source, "ACPWindow", opts] (settings are validated there). *)
+(* Called from ShowNotebookAssistance[source, "ACPWindow", opts] (settings are validated there; the agent is checked
+   here, since custom agents are this computer's configuration: an unknown one, e.g. removed, is an invalid setting). *)
 showACPWindow // beginDefinition;
 
 showACPWindow[ source: _NotebookObject|None, input_, evaluate_, new_, settings_Association ] := Enclose[
     Module[ { current, nbo },
+
+        Replace[
+            Lookup[ settings, "ACPAgent", Automatic ],
+            agent_String /; FailureQ @ acpAgentDefinition @ agent :> throwFailure[ "InvalidACPWindowSettings", "ACPAgent", agent ]
+        ];
 
         current = ConfirmMatch[ findCurrentWorkspaceChat[ "ACP" ], _NotebookObject | _Missing, "Existing" ];
 
@@ -454,10 +467,12 @@ showACPWindow // endDefinition;
 (*acpCreateWindow*)
 acpCreateWindow // beginDefinition;
 
-acpCreateWindow[ source_, settings_Association ] := Enclose[
-    Module[ { dir, agent, nbo },
-        dir   = acpDefaultProjectDirectory[ source, settings ];
-        agent = acpSettingsAgent @ settings;
+acpCreateWindow[ source_, settings0_Association ] := Enclose[
+    Module[ { agent, settings, dir, nbo },
+        agent    = acpSettingsAgent @ settings0;
+        settings = agentHostSettings[ settings0, agent ];
+        dir      = acpDefaultProjectDirectory[ source, settings ];
+        acpSetPersistedSetting[ "LastAgent", agent ];
 
         (* The window is created invisible, so that its state (and the change symbols its views track) exists before
            the toolbar is built. Symbols created while the front end evaluates the toolbar's DestroyAfterEvaluation
@@ -514,6 +529,7 @@ acpNotebookOptions[ dir_, agent_String, settings_Association ] := Sequence[
         |>,
         "ACP" -> <|
             "Agent"            -> agent,
+            "AgentIcon"        -> acpAgentIconBoxes @ agent, (* shown by the stylesheet's assistant cells *)
             "Busy"             -> False,
             "Input"            -> "",
             "KernelSessionID"  -> $SessionID,
@@ -522,7 +538,7 @@ acpNotebookOptions[ dir_, agent_String, settings_Association ] := Sequence[
         |>,
         "ConversationTitle" -> ""
     |>,
-    WindowTitle -> acpWindowTitleString[ dir, agent, False, acpSettingsSSH @ settings ]
+    WindowTitle -> acpWindowTitleString[ dir, acpAgentDisplayName @ agent, False, acpSettingsSSH @ settings ]
 ];
 
 acpNotebookOptions // endDefinition;
@@ -544,9 +560,34 @@ acpCurrentEvaluator // endDefinition;
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
 (*acpSettingsAgent*)
+
+(* The agent of a new window: "ACPAgent", else the agent that a window was last opened or switched to (if it is still
+   known: a custom agent may have been removed), else $acpDefaultAgent *)
 acpSettingsAgent // beginDefinition;
-acpSettingsAgent[ settings_Association ] := Replace[ Lookup[ settings, "ACPAgent", Automatic ], Except[ _String ] -> $acpDefaultAgent ];
+
+acpSettingsAgent[ settings_Association ] := Replace[
+    Lookup[ settings, "ACPAgent", Automatic ],
+    Except[ _String ] :> Replace[
+        acpPersistedSetting[ "LastAgent", None ],
+        Except[ id_String /; ! FailureQ @ acpAgentDefinition @ id ] -> $acpDefaultAgent
+    ]
+];
+
 acpSettingsAgent // endDefinition;
+
+
+(* A custom agent runs on the computer that it was registered for (AgentConfig.wl): its window gets that host's
+   "SSHSettings" (None for this computer) unless the settings give some, which then run its command on that host.
+   The built-in agents run on whatever host the window has. *)
+agentHostSettings // beginDefinition;
+
+agentHostSettings[ settings_Association, agent_String ] :=
+    If[ KeyExistsQ[ $acpAgents, agent ] || KeyExistsQ[ settings, "SSHSettings" ],
+        settings,
+        <| settings, "SSHSettings" -> acpAgentRemoteSSH @ agent |>
+    ];
+
+agentHostSettings // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
@@ -780,41 +821,11 @@ $acpDerivedViewNames = { "Attachments", "ConfigMenus", "DirectoryRow", "Footer",
 acpReuseWindow // beginDefinition;
 
 acpReuseWindow[ source_, nbo_NotebookObject, settings_Association ] := Enclose[
-    Module[ { window, plan, dir, notices, dirChanged, changed, result, queued },
+    Module[ { window, plan, applied },
         acpCheckSession @ nbo;
         window  = ConfirmBy[ acpEnsureWindowRecord @ nbo, AssociationQ, "Window" ];
         plan    = ConfirmBy[ acpReusePlan[ source, window, settings ], AssociationQ, "Plan" ];
-        dir     = plan[ "Directory" ];
-        notices = plan[ "Notices" ];
-
-        (* Explicit agent settings (executable, model, host) are stored first, so a reconnect below (or the one done by a
-           directory change) uses them: *)
-        changed = acpMergeWindowSettings[ nbo, plan[ "Settings" ] ];
-
-        (* Another host is a new chat in the new host's folder (or without a folder); an explicit project directory for
-           an existing window is applied (unless the agent is busy) *)
-        dirChanged = False;
-        Which[
-            TrueQ @ plan[ "Switch" ],
-                queued = acpQueuedPromptOf @ acpWindowGet[ nbo, "QueuedPrompt", None ];
-                acpResetProjectDirectory[ nbo, dir ];
-                acpReturnPendingMessages[ nbo, queued ];
-                acpDirectoryChanged @ nbo;
-                (* a remote host without a folder: its folder picker opens (FolderPicker.wl) *)
-                acpFolderPickerAutoOpen @ nbo;
-                dirChanged = True,
-            StringQ @ dir && dir =!= Lookup[ window, "ProjectDirectory" ],
-                Which[
-                    acpRestoringQ @ window,
-                        AppendTo[ notices, acpLabel[ "NoticeDirectoryWhileRestoring" ] ],
-                    acpRunningQ @ window,
-                        AppendTo[ notices, acpLabel[ "NoticeDirectoryWhileRunning" ] ],
-                    True,
-                        result     = acpChangeProjectDirectory[ nbo, dir ];
-                        dirChanged = StringQ @ result
-                ]
-        ];
-        If[ notices =!= { }, acpSetNotice[ nbo, StringRiffle[ notices, " " ] ] ];
+        applied = ConfirmBy[ applyWindowPlan[ nbo, window, plan ], AssociationQ, "Applied" ];
 
         If[ MatchQ[ source, _NotebookObject ],
             ConfirmMatch[ attachToLeft[ source, nbo, $acpWindowWidth ], _NotebookObject, "Attached" ],
@@ -822,7 +833,7 @@ acpReuseWindow[ source_, nbo_NotebookObject, settings_Association ] := Enclose[
             moveToChatInputField[ nbo, True ]
         ];
 
-        acpApplyWindowSettings[ nbo, changed, dirChanged ];
+        acpApplyWindowSettings[ nbo, applied[ "Changed" ], applied[ "DirectoryChanged" ] ];
         nbo
     ],
     throwInternalFailure
@@ -832,11 +843,94 @@ acpReuseWindow // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
+(*applyWindowPlan*)
+
+(* Applies a plan of acpReusePlan (ShowNotebookAssistance with an open window, acpSwitchAgent). Explicit agent
+   settings (agent, executable, model, host) are stored first, so a reconnect (or the one done by a directory change)
+   uses them. Another host or another agent is a new chat (acpNewChatIn); an explicit project directory for an existing
+   window is applied (unless the agent is busy). Gives <| "Changed" -> the settings that changed, "DirectoryChanged" ->
+   whether the window reconnects for a new folder or chat |>, for acpApplyWindowSettings. *)
+applyWindowPlan // beginDefinition;
+
+applyWindowPlan[ nbo_NotebookObject, window_Association, plan_Association ] := Module[
+    { dir, notices, changed, dirChanged, result },
+    dir        = plan[ "Directory" ];
+    notices    = plan[ "Notices" ];
+    changed    = acpMergeWindowSettings[ nbo, plan[ "Settings" ] ];
+    dirChanged = False;
+    Which[
+        TrueQ @ plan[ "Switch" ] || TrueQ @ plan[ "NewChat" ],
+            acpNewChatIn[ nbo, dir ];
+            dirChanged = True,
+        StringQ @ dir && dir =!= Lookup[ window, "ProjectDirectory" ],
+            Which[
+                acpRestoringQ @ window,
+                    AppendTo[ notices, acpLabel[ "NoticeDirectoryWhileRestoring" ] ],
+                acpRunningQ @ window,
+                    AppendTo[ notices, acpLabel[ "NoticeDirectoryWhileRunning" ] ],
+                True,
+                    result     = acpChangeProjectDirectory[ nbo, dir ];
+                    dirChanged = StringQ @ result
+            ]
+    ];
+    If[ notices =!= { }, acpSetNotice[ nbo, StringRiffle[ notices, " " ] ] ];
+    (* the input field's hint names the agent; it is built when the field is attached *)
+    If[ MemberQ[ changed, "ACPAgent" ], acpReattachInputField @ nbo ];
+    <| "Changed" -> changed, "DirectoryChanged" -> dirChanged |>
+];
+
+applyWindowPlan // endDefinition;
+
+
+(* A new chat in dir after a switch of host or agent: the reset (Connection.wl) drops the queued message (taken before
+   it), which goes back to the input field; a remote host without a folder opens its folder picker (FolderPicker.wl).
+   Does not connect (acpApplyWindowSettings does). *)
+acpNewChatIn // beginDefinition;
+
+acpNewChatIn[ nbo_NotebookObject, dir_ ] := Module[ { queued },
+    queued = acpQueuedPromptOf @ acpWindowGet[ nbo, "QueuedPrompt", None ];
+    acpResetProjectDirectory[ nbo, dir ];
+    acpReturnPendingMessages[ nbo, queued ];
+    acpDirectoryChanged @ nbo;
+    acpFolderPickerAutoOpen @ nbo;
+    Null
+];
+
+acpNewChatIn // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*acpSwitchAgent*)
+
+(* The "SwitchAgent" action (the agent menu): the window switches to another agent as ShowNotebookAssistance with its
+   "ACPAgent" would (acpReusePlan): a new chat in the same folder, or on the agent's own host for a custom agent of
+   another host; refused with a notice while the agent works or a session loads. An unknown agent (e.g. removed in
+   the meantime) is ignored. *)
+acpSwitchAgent // beginDefinition;
+
+acpSwitchAgent[ nbo_NotebookObject, id_String ] := Catch @ Module[ { window, applied },
+    acpCheckSession @ nbo;
+    window = acpEnsureWindowRecord @ nbo;
+    If[ ! AssociationQ @ window || FailureQ @ acpAgentDefinition @ id, Throw @ Null ];
+    applied = applyWindowPlan[ nbo, window, acpReusePlan[ None, window, <| "ACPAgent" -> id |> ] ];
+    acpApplyWindowSettings[ nbo, applied[ "Changed" ], applied[ "DirectoryChanged" ] ];
+    Null
+];
+
+acpSwitchAgent // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
 (*acpReusePlan*)
 
-(* What reusing the window with the settings of a ShowNotebookAssistance call does (acpReuseWindow), decided without
-   changing anything (it reads preferences: the new host's last folder):
+(* What reusing the window with the settings of a ShowNotebookAssistance call does (acpReuseWindow, also
+   acpSwitchAgent), decided without changing anything (it reads preferences: the new host's last folder):
      "Settings"  -> the settings to merge;
+     "NewChat"   -> True if the window switches to another agent ("ACPAgent") on the same host: a new chat in the
+                    window's folder (or the call's). Refused while the agent works or a session loads: then "ACPAgent",
+                    "ACPAgentCommandLine" and "ACPModel" (which were for the new agent) are dropped, with a notice. A
+                    new agent resets "ACPAgentCommandLine" and "ACPModel" (the old agent's) to Automatic unless the call
+                    gives them, and a custom agent brings its own host (agentHostSettings), which may be a switch;
      "Switch"    -> True if the window moves to another host ("SSHSettings" with another host key; local is a host
                     too). Refused while the agent works or a session loads: then "SSHSettings", "ProjectDirectory" and
                     "ACPAgentCommandLine" are dropped, with a notice. A switch resets "ACPAgentCommandLine" (a path on
@@ -846,21 +940,39 @@ acpReuseWindow // endDefinition;
                     window's home on the same host, kept for another host), or None. With a switch: the call's
                     folder, else the window's folder if the old host was never reached (a typo in the user name or port
                     must not lose it), else the new host's default (acpDefaultProjectDirectory), which may be None;
+                    with a new chat: the call's folder, else the window's;
      "Notices"   -> notices to show, e.g. for a folder that can't be used (it is ignored). *)
 acpReusePlan // beginDefinition;
 
 acpReusePlan[ source_, window_Association, settings0_Association ] := Module[
-    { settings, oldSSH, newSSH, switchQ, busy, notices, home, dir },
+    { settings, agent, agentQ, oldSSH, newSSH, switchQ, busy, notices, home, dir },
 
     settings = settings0;
+    notices  = { };
+    (* the notices of a refused switch of agent and of host *)
+    busy     = Which[
+        acpRestoringQ @ window, { "NoticeAgentWhileRestoring", "NoticeHostWhileRestoring" },
+        acpRunningQ @ window  , { "NoticeAgentWhileRunning"  , "NoticeHostWhileRunning"   },
+        True                  , None
+    ];
+
+    agent  = Lookup[ settings, "ACPAgent", Automatic ];
+    agentQ = StringQ @ agent && agent =!= Lookup[ window, "Agent", None ];
+    If[ agentQ && ListQ @ busy,
+        AppendTo[ notices, acpLabel @ First @ busy ];
+        settings = KeyDrop[ settings, { "ACPAgent", "ACPAgentCommandLine", "ACPModel" } ];
+        agentQ   = False
+    ];
+    If[ agentQ,
+        settings = agentHostSettings[ <| "ACPAgentCommandLine" -> Automatic, "ACPModel" -> Automatic, settings |>, agent ]
+    ];
+
     oldSSH   = acpWindowSSH @ window;
     newSSH   = If[ KeyExistsQ[ settings, "SSHSettings" ], acpSSHSettings @ settings[ "SSHSettings" ], oldSSH ];
     switchQ  = reuseHostKey @ oldSSH =!= reuseHostKey @ newSSH;
-    notices  = { };
 
-    busy = Which[ acpRestoringQ @ window, "NoticeHostWhileRestoring", acpRunningQ @ window, "NoticeHostWhileRunning", True, None ];
-    If[ switchQ && StringQ @ busy,
-        AppendTo[ notices, acpLabel @ busy ];
+    If[ switchQ && ListQ @ busy,
+        AppendTo[ notices, acpLabel @ Last @ busy ];
         settings = KeyDrop[ settings, { "SSHSettings", "ProjectDirectory", "ACPAgentCommandLine" } ];
         newSSH   = oldSSH;
         switchQ  = False
@@ -899,8 +1011,15 @@ acpReusePlan[ source_, window_Association, settings0_Association ] := Module[
                 acpDefaultProjectDirectory[ source, <| "SSHSettings" -> newSSH, "ProjectDirectory" -> Automatic |> ]
         ]
     ];
+    If[ agentQ && ! switchQ && ! StringQ @ dir, dir = Lookup[ window, "ProjectDirectory", None ] ];
 
-    <| "Settings" -> settings, "Switch" -> switchQ, "Directory" -> dir, "Notices" -> notices |>
+    <|
+        "Settings"  -> settings,
+        "NewChat"   -> agentQ && ! switchQ,
+        "Switch"    -> switchQ,
+        "Directory" -> dir,
+        "Notices"   -> notices
+    |>
 ];
 
 acpReusePlan // endDefinition;
@@ -956,16 +1075,19 @@ unusableDirectoryNotice // endDefinition;
 (* Merges explicit agent settings into the window record and its TaggingRules. Gives the names of the settings that
    changed: values are compared in their normal form (settingNormal), so that e.g. "u@h" and the canonical
    <| "MachineName" -> "h", "Username" -> "u", ... |>, or None and a missing "SSHSettings", are the same. "SSHSettings"
-   is stored in its canonical form. A new "ACPModel" replaces a model chosen in the menu for the next connection. *)
+   is stored in its canonical form. A new "ACPModel" replaces a model chosen in the menu for the next connection. A new
+   "ACPAgent" becomes the window's agent (without the old agent's name and version until it connects), with its icon
+   for the stylesheet's assistant cells, and the agent of new windows ("LastAgent"). *)
 acpMergeWindowSettings // beginDefinition;
 
-acpMergeWindowSettings[ nbo_NotebookObject, settings_Association ] := Module[ { new, old, changed, merged },
+acpMergeWindowSettings[ nbo_NotebookObject, settings_Association ] := Module[ { new, old, changed, merged, agent },
     new     = acpPersistedWindowSettings @ settings;
     If[ KeyExistsQ[ new, "SSHSettings" ], new[ "SSHSettings" ] = settingNormal[ "SSHSettings", new[ "SSHSettings" ] ] ];
     old     = Replace[ acpWindowGet[ nbo, "Settings", <| |> ], Except[ _Association ] -> <| |> ];
     changed = Select[ Keys @ new, settingNormal[ #, Lookup[ old, #, Automatic ] ] =!= settingNormal[ #, new[ # ] ] & ];
     If[ changed === { }, Return[ { }, Module ] ];
     merged = <| old, new |>;
+    agent  = If[ MemberQ[ changed, "ACPAgent" ] && StringQ @ new[ "ACPAgent" ], new[ "ACPAgent" ], None ];
     acpWindowUpdate[
         nbo,
         Function[ w,
@@ -974,14 +1096,18 @@ acpMergeWindowSettings[ nbo_NotebookObject, settings_Association ] := Module[ { 
                     w,
                     "Settings" -> merged,
                     If[ MemberQ[ changed, "ACPModel" ], "UserModel" -> None, Nothing ],
-                    If[ MemberQ[ changed, "ACPAgent" ] && StringQ @ new[ "ACPAgent" ], "Agent" -> new[ "ACPAgent" ], Nothing ]
+                    If[ StringQ @ agent && agent =!= w[ "Agent" ], { "Agent" -> agent, "AgentInfo" -> None }, Nothing ]
                 |>,
                 Missing[ "NotFound" ]
             ]
         ]
     ];
     acpFESet[ nbo, "Settings", acpPersistedWindowSettings @ merged ];
-    If[ MemberQ[ changed, "ACPAgent" ] && StringQ @ new[ "ACPAgent" ], acpFESet[ nbo, "Agent", new[ "ACPAgent" ] ] ];
+    If[ StringQ @ agent,
+        acpFESet[ nbo, "Agent", agent ];
+        acpFESet[ nbo, "AgentIcon", acpAgentIconBoxes @ agent ];
+        acpSetPersistedSetting[ "LastAgent", agent ]
+    ];
     changed
 ];
 
@@ -998,14 +1124,15 @@ settingNormal[ _, value_ ] := value;
 settingNormal // endDefinition;
 
 
-(* Applies changed settings (see acpMergeWindowSettings): a new agent, executable or SSH setting of the same host (or a
+(* Applies changed settings (see acpMergeWindowSettings): a new executable or SSH setting of the same host (or a
    window in "Error", e.g. after AgentNotFound) reconnects, after the running turn if there is one (the folder, the
    transcript and the resumable session stay); so does a new MCP server setting of a local window (the MCP servers are
    only offered when a session starts; turning the setting off revokes the connection's token at once, MCP.wl), while a
    remote window, which never offers the server, only keeps the value for a later switch to this computer. A new model
    is selected in the current session. Otherwise the window just makes sure it is connected. dirChanged: the window is
-   already reconnecting for a new project directory (or a new host). New SSH settings are a user action: they clear the
-   host's failure latch (Remote.wl), typically the fix of the failure that latched it. *)
+   already reconnecting for a new project directory (or a new host, or a new agent: another agent is always a new chat,
+   see acpReusePlan, so a changed "ACPAgent" alone is the same agent given explicitly). New SSH settings are a user
+   action: they clear the host's failure latch (Remote.wl), typically the fix of the failure that latched it. *)
 acpApplyWindowSettings // beginDefinition;
 
 acpApplyWindowSettings[ nbo_NotebookObject, changed_List, dirChanged_ ] := Module[ { window, modelID, model },
@@ -1019,7 +1146,7 @@ acpApplyWindowSettings[ nbo_NotebookObject, changed_List, dirChanged_ ] := Modul
         TrueQ @ dirChanged,
             acpEnsureConnected @ nbo,
         Or[
-            MemberQ[ changed, "ACPAgentCommandLine" | "ACPAgent" | "SSHSettings" ],
+            MemberQ[ changed, "ACPAgentCommandLine" | "SSHSettings" ],
             MemberQ[ changed, "ACPMCPServer" ] && ! acpRemoteQ @ window,
             Lookup[ window, "Status" ] === "Error"
         ],
@@ -1048,7 +1175,7 @@ acpApplyWindowSettings // endDefinition;
 (* ::Subsection::Closed:: *)
 (*acpSetAgentExecutableAction*)
 
-(* The "Locate OpenCode..." file chooser of AgentNotFound errors: the chosen file becomes the program of the window's
+(* The "Locate <agent>..." file chooser of AgentNotFound errors: the chosen file becomes the program of the window's
    "ACPAgentCommandLine" setting (with the agent's arguments; kept across kernel restarts) and the window reconnects.
    Refused for a remote window: a local file is no program on the remote machine. *)
 acpSetAgentExecutableAction // beginDefinition;
@@ -1218,7 +1345,7 @@ acpWindowTitleString // beginDefinition;
 
 acpWindowTitleString[ window_Association ] := acpWindowTitleString[
     Lookup[ window, "ProjectDirectory", None ],
-    Lookup[ window, "Agent", $acpDefaultAgent ],
+    acpWindowAgentName @ window,
     Length @ Replace[ Lookup[ window, "PendingPermissions", <| |> ], Except[ _Association ] -> <| |> ] > 0,
     acpWindowSSH @ window
 ];
@@ -2608,7 +2735,7 @@ acpInputFieldHint // beginDefinition;
 (* Text only: the Notebook Assistant's field has its assistant icon here, but the agent's logo is in the toolbar
    ($acpAgentLogo), where it stays while there is text in the field *)
 acpInputFieldHint[ nbo_NotebookObject ] := Style[
-    acpLabel[ "InputFieldHint", <| "agent" -> acpWindowAgent @ nbo |> ],
+    acpLabel[ "InputFieldHint", <| "agent" -> acpWindowAgentName @ acpWindowGet @ nbo |> ],
     "Text",
     "TextStyleInputField",
     FontColor       -> LightDarkSwitched @ RGBColor[ "#898989" ],
@@ -3755,7 +3882,7 @@ acpFailQueuedTurn[ nbo_NotebookObject, turnID_String ] := Module[ { claimed = Fa
         Function[ w, If[ w[ "QueuedTurn" ] === turnID, claimed = True; <| w, "QueuedTurn" -> None |>, w ] ]
     ];
     If[ claimed,
-        agent = acpWindowGet[ nbo, "Agent", $acpDefaultAgent ];
+        agent = acpWindowAgentName @ acpWindowGet @ nbo;
         acpEndTurnLocally[
             turnID,
             <| "Error" -> <|
@@ -4327,10 +4454,10 @@ acpErrorAction // beginDefinition;
 acpErrorAction[ nbo_NotebookObject, "Reconnect"       ] := acpReconnectAction @ nbo;
 acpErrorAction[ nbo_NotebookObject, "ChooseModel"     ] := acpSetNotice[ nbo, acpLabel[ "NoticeChooseModel" ] ];
 acpErrorAction[ nbo_NotebookObject, "SignIn"          ] := With[ { window = acpEnsureWindowRecord @ nbo },
-    acpSetNotice[ nbo, If[ acpRemoteQ @ window, signInRemoteNotice @ window, acpLabel[ "NoticeSignIn" ] ] ]
+    acpSetNotice[ nbo, If[ acpRemoteQ @ window, signInRemoteNotice @ window, signInNotice @ window ] ]
 ];
 acpErrorAction[ nbo_NotebookObject, "LocateAgent"     ] := With[ { window = acpEnsureWindowRecord @ nbo },
-    acpSetNotice[ nbo, If[ acpRemoteQ @ window, locateAgentRemoteNotice @ window, acpLabel[ "NoticeLocateAgent" ] ] ]
+    acpSetNotice[ nbo, If[ acpRemoteQ @ window, locateAgentRemoteNotice @ window, locateAgentNotice @ window ] ]
 ];
 (* "Choose folder..." (an error's button, or the folder row of a remote window): a remote window's folder is chosen in
    the remote folder picker (FolderPicker.wl); a user action, so it clears the host's failure latch (Remote.wl) *)
@@ -4347,23 +4474,83 @@ acpErrorAction[ _NotebookObject  , action_           ] := (acpLog[ "UnknownError
 acpErrorAction // endDefinition;
 
 
+(* Where to install the window's agent (its "InstallURL"); an agent without one (a custom agent, or a built-in one with
+   a configured command line) has a program of its own to check instead *)
+locateAgentNotice // beginDefinition;
+
+locateAgentNotice[ window_ ] := With[ { url = windowAgentProperty[ window, "InstallURL" ] },
+    If[ StringQ @ url,
+        acpLabel[ "NoticeLocateAgent", <| "agent" -> acpWindowAgentName @ window, "url" -> url |> ],
+        acpLabel[ "NoticeLocateAgentNoURL", <| "agent" -> acpWindowAgentName @ window |> ]
+    ]
+];
+
+locateAgentNotice // endDefinition;
+
+
 (* A remote window has no local program to locate: install the agent on the host, or give its command line there *)
 locateAgentRemoteNotice // beginDefinition;
-locateAgentRemoteNotice[ window_ ] := acpLabel[ "NoticeLocateAgentRemote", <| "host" -> Replace[ acpWindowHostLabel @ window, Except[ _String ] -> "?" ] |> ];
+
+locateAgentRemoteNotice[ window_ ] := Module[ { url, params },
+    url    = windowAgentProperty[ window, "InstallURL" ];
+    params = <| "agent" -> acpWindowAgentName @ window, "host" -> Replace[ acpWindowHostLabel @ window, Except[ _String ] -> "?" ], "url" -> url |>;
+    acpLabel[ If[ StringQ @ url, "NoticeLocateAgentRemote", "NoticeLocateAgentRemoteNoURL" ], params ]
+];
+
 locateAgentRemoteNotice // endDefinition;
 
 
+(* The sign-in of the window's agent: its "SignInCommand" with "Copy command" (acpNoticeView); an agent without one
+   (a custom agent) signs in as its documentation describes *)
+signInNotice // beginDefinition;
+
+signInNotice[ window_ ] := With[
+    { command = windowAgentProperty[ window, "SignInCommand" ], agent = acpWindowAgentName @ window },
+    If[ StringQ @ command,
+        <| "Text" -> acpLabel[ "NoticeSignIn", <| "agent" -> agent |> ], "Command" -> command |>,
+        acpLabel[ "NoticeSignInGeneric", <| "agent" -> agent |> ]
+    ]
+];
+
+signInNotice // endDefinition;
+
+
 (* A remote agent's sign-in runs on its host: the notice gives the terminal command that connects there (as the host key
-   advice does), with "Copy command"; invalid stored settings have no command, so the text alone *)
+   advice does), with "Copy command", and the sign-in command to run there; invalid stored settings have no command, so
+   the text alone *)
 signInRemoteNotice // beginDefinition;
 
-signInRemoteNotice[ window_ ] := Module[ { text, command },
-    text    = acpLabel[ "NoticeSignInRemote", <| "host" -> acpRemoteDisplayName @ Replace[ acpWindowHostLabel @ window, Except[ _String ] -> "?" ] |> ];
+signInRemoteNotice[ window_ ] := Module[ { signIn, text, command },
+    signIn  = windowAgentProperty[ window, "SignInCommand" ];
+    text    = acpLabel[
+        If[ StringQ @ signIn, "NoticeSignInRemote", "NoticeSignInRemoteGeneric" ],
+        <|
+            "host"   -> acpRemoteDisplayName @ Replace[ acpWindowHostLabel @ window, Except[ _String ] -> "?" ],
+            "agent"  -> acpWindowAgentName @ window,
+            "signin" -> signIn
+        |>
+    ];
     command = acpSSHTerminalCommand @ acpWindowSSH @ window;
     If[ StringQ @ command, <| "Text" -> text, "Command" -> command |>, text ]
 ];
 
 signInRemoteNotice // endDefinition;
+
+
+(* A key of the definition of the window's agent; a remote window's built-in agent has the built-in definition, as it
+   runs with it (the configuration is this computer's, see Agents.wl's acpAgentSpec) *)
+windowAgentProperty // beginDefinition;
+
+windowAgentProperty[ window_Association, key_String ] := With[ { agent = Lookup[ window, "Agent", None ] },
+    If[ acpRemoteQ @ window && KeyExistsQ[ $acpAgents, agent ],
+        Lookup[ $acpAgents @ agent, key, None ],
+        acpAgentProperty[ agent, key ]
+    ]
+];
+
+windowAgentProperty[ _, _ ] := None;
+
+windowAgentProperty // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
@@ -4490,10 +4677,8 @@ acpInterruptedCell // endDefinition;
 
 acpRefreshWindowUI // beginDefinition;
 
-acpRefreshWindowUI[ nbo_NotebookObject ] := Module[ { location },
-    location = If[ Cells @ nbo === { }, Top, Bottom ];
-    NotebookDelete @ Cells[ nbo, AttachedCell -> True, CellStyle -> "ChatInputField" ];
-    attachWorkspaceChatInput[ nbo, location ];
+acpRefreshWindowUI[ nbo_NotebookObject ] := (
+    acpReattachInputField @ nbo;
     acpRefreshToolbar @ nbo;
     (* An open Sessions window and folder picker are rebuilt too (Sessions.wl, FolderPicker.wl), the status of a
        message of a prompt notebook that the old kernel prepared or queued is reset (PromptNotebook.wl), and a permission
@@ -4504,9 +4689,25 @@ acpRefreshWindowUI[ nbo_NotebookObject ] := Module[ { location },
     acpSchedule @ acpPromptNotebookRecover @ nbo;
     acpSchedule @ acpPermissionDetailsRecover @ nbo;
     Null
-];
+);
 
 acpRefreshWindowUI // endDefinition;
+
+
+(* The input field is attached again (at the top of an empty window): after a kernel restart, so that it tracks this
+   kernel's state, and after a switch of agent, whose name its hint shows. What was typed stays (TaggingRules). No-op
+   without a front end. *)
+acpReattachInputField // beginDefinition;
+
+acpReattachInputField[ nbo_NotebookObject ] := If[ $FrontEnd =!= Null,
+    With[ { location = If[ Cells @ nbo === { }, Top, Bottom ] },
+        NotebookDelete @ Cells[ nbo, AttachedCell -> True, CellStyle -> "ChatInputField" ];
+        attachWorkspaceChatInput[ nbo, location ];
+        Null
+    ]
+];
+
+acpReattachInputField // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
@@ -4616,13 +4817,6 @@ acpRunningQ // beginDefinition;
 acpRunningQ[ window_Association ] := StringQ @ Lookup[ window, "CurrentTurn", None ];
 acpRunningQ[ _ ] := False;
 acpRunningQ // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsection::Closed:: *)
-(*acpWindowAgent*)
-acpWindowAgent // beginDefinition;
-acpWindowAgent[ nbo_NotebookObject ] := Replace[ acpWindowGet[ nbo, "Agent", $acpDefaultAgent ], Except[ _String ] -> $acpDefaultAgent ];
-acpWindowAgent // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
