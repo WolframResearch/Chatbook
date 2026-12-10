@@ -81,7 +81,7 @@ VerificationTest[
     (* The "mcpServers" of a local window's sessions: the notebook tools' server if an AgentTools with
        StartMCPSocketServer can be loaded (see Tests/ACPMCP.wlt), else none (CI) *)
     mcpServersExpected[ ] := If[ TrueQ @ acpMCPAvailableQ[ ],
-        { KeyValuePattern @ { "type" -> "http", "name" -> "WolframNotebooks", "url" -> _String, "headers" -> { KeyValuePattern[ "name" -> "Authorization" ] } } },
+        { KeyValuePattern @ { "type" -> "http", "name" -> "Wolfram", "url" -> _String, "headers" -> { KeyValuePattern[ "name" -> "Authorization" ] } } },
         { }
     ];
 
@@ -319,11 +319,9 @@ VerificationTest[
     <|
         "$schema"    -> "https://opencode.ai/config.json",
         "permission" -> <|
-            "edit"                                        -> "ask",
-            "bash"                                        -> "ask",
-            "WolframNotebooks_edit_in_cell"               -> "ask",
-            "WolframNotebooks_wolfram_language_evaluator" -> "ask",
-            "WolframNotebooks_write_cells"                -> "ask"
+            "edit"                               -> "ask",
+            "bash"                               -> "ask",
+            "Wolfram_wolfram_language_evaluator" -> "ask"
         |>
     |>,
     SameTest -> MatchQ,
@@ -346,11 +344,9 @@ VerificationTest[
     ],
     {
         <|
-            "edit"                                        -> "ask",
-            "bash"                                        -> "ask",
-            "WolframNotebooks_edit_in_cell"               -> "ask",
-            "WolframNotebooks_wolfram_language_evaluator" -> "ask",
-            "WolframNotebooks_write_cells"                -> "ask"
+            "edit"                               -> "ask",
+            "bash"                               -> "ask",
+            "Wolfram_wolfram_language_evaluator" -> "ask"
         |>,
         "@ai-sdk/openai-compatible",
         "https://services.wolfram.com/api/llmkit/v1",
@@ -391,6 +387,25 @@ VerificationTest[
     { "fake-llmkit-key-for-tests", True, False },
     SameTest -> MatchQ,
     TestID   -> "OpenCodeEnvironment-Key"
+]
+
+VerificationTest[
+    (* While the agent's sessions get the MCP server of the notebook tools ($acpMCPServerOffered, set by acpConnect), the
+       inline config turns off the user's Wolfram MCP servers with whole entries (OpenCode ignores an inline entry with
+       only "enabled"); otherwise it has no "mcp" key *)
+    Module[ { disabled, on, off },
+        disabled = <| "type" -> "local", "command" -> { _String }, "enabled" -> False |>;
+        on  = Block[ { $acpMCPServerOffered = True }, Developer`ReadRawJSONString @ acpOpenCodeVariables[ None ][ "OPENCODE_CONFIG_CONTENT" ] ];
+        off = Developer`ReadRawJSONString @ acpOpenCodeVariables[ None ][ "OPENCODE_CONFIG_CONTENT" ];
+        {
+            MatchQ[ on[ "mcp" ], <| "Wolfram" -> disabled, "WolframAlpha" -> disabled, "WolframLanguage" -> disabled, "WolframPacletDevelopment" -> disabled |> ],
+            KeyDrop[ on, "mcp" ] === off,
+            KeyExistsQ[ off, "mcp" ]
+        }
+    ],
+    { True, True, False },
+    SameTest -> MatchQ,
+    TestID   -> "OpenCodeConfigJSON-MCPServerOffered"
 ]
 
 VerificationTest[
@@ -1002,6 +1017,47 @@ VerificationTest[
     { "NoDirectory", "NoDirectory", None },
     SameTest -> MatchQ,
     TestID   -> "Connect-NoDirectory"
+]
+
+VerificationTest[
+    (* acpConnect starts the agent with $acpMCPServerOffered (the inline config turns off the user's Wolfram MCP server)
+       only for a local window that offers the MCP server when the server runs: not when it failed to start, not with
+       the setting off, and never for a remote window. openConnection only records the flag and fails, so no agent is
+       started (the windows end in "Error"). *)
+    Module[ { token = "acp-mcp-offered-test", running = <| "URL" -> "http://127.0.0.1:1/mcp" |>, connectFlag },
+        connectFlag[ dir_, settings_, enabled_, server_ ] := Module[ { nbo = newWindow[ dir, settings ], flag = "NotStarted" },
+            acpWindowUpdate[ nbo, <| #, "ConnectToken" -> token |> & ];
+            Block[
+                {
+                    acpLoadACPLink         = True &,
+                    acpAgentSpec           = <|
+                        "Name"        -> "Mock",
+                        "Command"     -> { "mock-agent" },
+                        "Environment" -> Inherited,
+                        "Directory"   -> Automatic,
+                        "Remote"      -> If[ KeyExistsQ[ settings, "SSHSettings" ], <| "Host" -> "testhost" |>, None ]
+                    |> &,
+                    acpMCPEnabledQ         = enabled &,
+                    acpMCPEnsureServer     = server &,
+                    acpSetPersistedSetting = Null &,
+                    Wolfram`Chatbook`ACP`Connection`Private`acpLinkConnections = { } &,
+                    Wolfram`Chatbook`ACP`Connection`Private`openConnection     = (flag = $acpMCPServerOffered; $Failed) &
+                },
+                Wolfram`Chatbook`ACP`Connection`Private`acpConnect[ nbo, token ]
+            ];
+            { flag, acpWindowGet[ nbo, "Status" ] }
+        ];
+        {
+            connectFlag[ $project1, <| |>, True, running ],
+            connectFlag[ $project1, <| |>, True, Failure[ "MCPServerFailed", <| |> ] ],
+            connectFlag[ $project1, <| |>, False, running ],
+            connectFlag[ "~/proj", <| "SSHSettings" -> "testhost" |>, True, running ],
+            $acpMCPServerOffered
+        }
+    ],
+    { { True, "Error" }, { False, "Error" }, { False, "Error" }, { False, "Error" }, False },
+    SameTest -> MatchQ,
+    TestID   -> "Connect-MCPServerOffered"
 ]
 
 VerificationTest[

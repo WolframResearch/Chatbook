@@ -128,7 +128,8 @@ acpEnsureConnected // endDefinition;
    the folder is persisted (per host) only once the launch has entered it.
    A local window that offers the MCP server of the notebook tools (acpMCPEnabledQ: "ACPMCPServer", and with Automatic
    the agent's own program) makes sure that the kernel's server runs (MCP.wl: the Notebook Assistant's tools) and gets
-   a token for the new connection, which its sessions offer to the agent (acpMCPServersParam).
+   a token for the new connection, which its sessions offer to the agent (acpMCPServersParam); the agent then runs
+   without the user's own Wolfram MCP server ($acpMCPServerOffered).
    Keys of remote windows' records set here and in remoteLaunched: "LaunchNonce" (per launch), "Remote" (the spec's:
    host, host key, canonical settings, the agent's command line there, install URL; no secrets), "RemoteHome",
    "RemoteAgentPath", "RemoteVerified" (the launch reached the host), "LaunchMarkers" (the launch's marker lines); every
@@ -137,7 +138,7 @@ acpEnsureConnected // endDefinition;
 acpConnect // beginDefinition;
 
 acpConnect[ nbo_NotebookObject, token_String ] := Catch @ Module[
-    { window, remote, dir, load, agent, settings, spec, nonce, prefs, before, conn, claimed = False },
+    { window, remote, dir, load, agent, settings, spec, nonce, prefs, server, before, conn, claimed = False },
 
     window = acpWindowGet @ nbo;
     If[ ! currentTokenQ[ window, token ], Throw @ Null ];
@@ -176,16 +177,18 @@ acpConnect[ nbo_NotebookObject, token_String ] := Catch @ Module[
        local windows that offer it. If there is none, the sessions get no MCP servers. A server that is not running yet
        is not started while this task interrupts a Chatbook evaluation, such as a chat that waits for its answer (it
        gives Missing): the connect is tried again shortly, and so it waits until that evaluation is done. *)
-    If[ ! remote && acpMCPEnabledQ[ agent, settings ] && MissingQ @ acpMCPEnsureServer[ ],
-        retryConnect[ nbo, token ];
-        Throw @ Null
-    ];
+    server = If[ ! remote && acpMCPEnabledQ[ agent, settings ], acpMCPEnsureServer[ ], None ];
+    If[ MissingQ @ server, retryConnect[ nbo, token ]; Throw @ Null ];
 
     (* The window may have been closed or reset in the meantime: *)
     If[ ! currentTokenQ[ acpWindowGet @ nbo, token ], Throw @ Null ];
 
     before = acpLinkConnections[ ];
-    conn   = openConnection[ nbo, spec, dir ];
+    (* With the server running, the agent's inline OpenCode config turns off the user's own Wolfram MCP servers, whose
+       place the window's server takes (Agents.wl's openCodeConfig). Should the server stop while connected (e.g. at
+       the file descriptor limit), or the agent not take HTTP MCP servers, or no token be issued, the sessions of this
+       connection get neither. *)
+    conn   = Block[ { $acpMCPServerOffered = AssociationQ @ server }, openConnection[ nbo, spec, dir ] ];
     If[ ! acpConnectionQ @ conn,
         closeStrayConnections[ before, Lookup[ spec, "Command" ] ];
         failConnectAttempt[

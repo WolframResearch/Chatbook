@@ -2751,7 +2751,8 @@ acpMCPDisplayName // endDefinition;
 
 
 (* The display name of a tool of the window's server from its machine name ("write_cells" -> "Write Cells"); the name
-   itself for a tool that Chatbook doesn't have (e.g. one of an earlier version in a restored session) *)
+   itself for a tool that is not one of Chatbook's default tools (e.g. activate_skill, which the "Skills" setting adds,
+   or a tool that the user selected) *)
 serverToolDisplayName // beginDefinition;
 serverToolDisplayName[ tool_String ] := Lookup[ $serverToolDisplayNames, tool, tool ];
 serverToolDisplayName // endDefinition;
@@ -2763,14 +2764,16 @@ $serverToolDisplayNames := $serverToolDisplayNames = Association @ Cases[
 ];
 
 
-(* The name of a tool of the window's own server ($acpMCPServerName, see MCP.wl: Chatbook's default tools, by their
-   machine names) without the server, from "WolframNotebooks.write_cells" (code mode) or "WolframNotebooks_write_cells"
-   (OpenCode's name of the MCP tool, which a direct call has); None for any other name *)
+(* The name of a tool of the window's own server ($acpMCPServerName, see MCP.wl: Chatbook's tools, by their machine
+   names) without the server, from "Wolfram.write_cells" (code mode) or "Wolfram_write_cells" (OpenCode's name of the
+   MCP tool, which a direct call has); None for any other name. The user's own Wolfram MCP server has the same name (in
+   a remote window), but its tools are CamelCase ("Wolfram_WolframLanguageEvaluator"), and Chatbook's machine names are
+   lower case (toMachineToolName). *)
 acpNotebookToolName // beginDefinition;
 
 acpNotebookToolName[ name_String ] := Replace[
     StringCases[ name, StartOfString ~~ $acpMCPServerName ~~ ("." | "_") ~~ tool: Except[ "." ].. ~~ EndOfString :> tool, 1 ],
-    { { tool_String } :> tool, _ -> None }
+    { { tool_String } /; StringMatchQ[ tool, RegularExpression[ "[a-z0-9_]+" ] ] :> tool, _ -> None }
 ];
 
 acpNotebookToolName[ _ ] := None;
@@ -2779,7 +2782,7 @@ acpNotebookToolName // endDefinition;
 
 
 (* The notebook arguments (string literals, as the agent wrote them) of the calls of the window's server's tools in a
-   permission request: the direct call of a tool (toolCall name "WolframNotebooks_write_cells", rawInput its input) or
+   permission request: the direct call of a tool (toolCall name "Wolfram_write_cells", rawInput its input) or
    the calls of an execute script. The permission panel shows the notebooks' window titles, which the pump resolves
    when the request arrives (see Connection.wl, onPermissionRequest). *)
 acpPermissionNotebooks // beginDefinition;
@@ -2817,14 +2820,17 @@ acpPermissionNotebooks // endDefinition;
      that a decoy can't hide a real call): tools.S.T, tools["S"]["T"], tools["S"].T and tools.S["T"] (any quotes, with
      optional chaining and white space), and nb.T or nb["T"] for a namespace alias (const nb = tools.S;). For a call
      whose argument is an object literal, "Arguments" is <| key -> value |> with the values that are literals (strings,
-     decoded; numbers; true, false and null; lists of those) and Missing["Computed"] for any other value (variables,
-     template literals with ${...}, expressions). A spread (...x), a computed key or __proto__ may set any key: the keys
-     before it are Missing["Computed"] and "MoreArguments" is True. A call without an argument has <| |>; any other
-     reference (not called, not called with an object literal, or a call that can't be read) has Missing["Computed"].
+     decoded; numbers; true, false and null; lists of those; lists of objects whose values are all such literals, as
+     edit_in_cell's edits: [{oldText: "a", newText: "b"}]) and Missing["Computed"] for any other value (variables,
+     template literals with ${...}, expressions, objects not in a list, and a list with any other item: a list, or an
+     object with another value, a spread, a computed key or __proto__). A spread (...x), a computed key or __proto__ may
+     set any key: the keys before it are Missing["Computed"] and "MoreArguments" is True. A call without an argument
+     has <| |>; any other reference (not called, not called with an object literal, or a call that can't be read) has
+     Missing["Computed"].
      "Code" is the "code" argument (of an evaluator: the window's server's or the Wolfram MCP server's). Only the first
      $maxScriptReferences references are listed, then one for each other tool of "Tools".
    * "Tools": the tools of the references, in order, then the tools of the window's server that OpenCode asks about
-     ($acpMCPAskTools: edit_in_cell, write_cells, wolfram_language_evaluator) that the script names anywhere (whatever
+     ($acpMCPAskTools: wolfram_language_evaluator) that the script names anywhere (whatever
      reaches them, the request is most likely about one of them), without duplicates. Unicode escapes in names
      (\u0074ools) are decoded for these.
    * "Complete": False if the script may also reach tools in a way that can't be read: a use of "tools", of an alias or
@@ -2942,7 +2948,10 @@ $toolsAlias = RegularExpression[
 (* The start of such a declaration, with the alias in group 1 *)
 $aliasDeclaration = RegularExpression[ "^(?:const|let|var)" <> $jsLineSpace <> "+(" <> $jsName <> ")" ];
 
-(* Names as words: "tools", the name of the window's server, the names of its tools that OpenCode asks about *)
+(* Names as words: "tools", the name of the window's server, the names of its tools that OpenCode asks about. The
+   server's name is a common word ("Wolfram"), so a script that uses it outside a reference, a comment or a plain
+   string (e.g. in a template literal) is not "Complete": the panel then says "and other tools", which errs on the
+   cautious side. *)
 $toolsWord    = RegularExpression[ "(?<![\\w$])tools(?![\\w$])" ];
 $serverWord  := RegularExpression[ "(?<![\\w$])" <> $acpMCPServerName <> "(?![\\w$])" ];
 $askToolWord := RegularExpression[ "(?<![\\w$])(?:" <> StringRiffle[ $acpMCPAskTools, "|" ] <> ")(?![\\w$])" ];
@@ -3420,14 +3429,15 @@ literalValue[ tokens_List, i_Integer ] := Module[ { t = tokenAt[ tokens, i ], j 
 literalValue // endDefinition;
 
 
-(* A list of at most $maxListItems literals (not lists) whose "[" is token i0, such as [ "a", "b" ]: { items, the number
-   of the token after its "]" }, or None *)
+(* A list of at most $maxListItems items whose "[" is token i0: literals that are not lists, such as [ "a", "b" ], and,
+   unless the list is in such an object itself ($listObjects), objects whose values are all literals (plainObject), such
+   as edit_in_cell's [ { oldText: "a", newText: "b" } ]: { items, the number of the token after its "]" }, or None *)
 listLiteral // beginDefinition;
 
 listLiteral[ tokens_List, i0_Integer ] := Module[ { items = Internal`Bag[ ], i, item },
     i = nextToken[ tokens, i0 + 1 ];
     While[ tokenAt[ tokens, i ] =!= "]",
-        item = literalValue[ tokens, i ];
+        item = If[ $listObjects && tokenAt[ tokens, i ] === "{", plainObject[ tokens, i ], literalValue[ tokens, i ] ];
         If[ ! MatchQ[ item, { Except[ _Missing | _List ], _Integer } ] || Internal`BagLength @ items >= $maxListItems,
             Return[ None, Module ]
         ];
@@ -3443,6 +3453,25 @@ listLiteral[ tokens_List, i0_Integer ] := Module[ { items = Internal`Bag[ ], i, 
 ];
 
 listLiteral // endDefinition;
+
+
+(* An object in a list whose "{" is token i: { values, the number of the token after its "}" } if its values are all
+   literals (its lists are read without objects: one level of objects), else None. A value that is not a literal (also
+   a shorthand property or an object), a spread, a computed key, __proto__ or syntax that objectLiteral doesn't read
+   (such as a method) gives up the object, and with it the list, whose value is then skipped (see propertyValue).
+   Notes: a number that is not a whole number is shown as it is written (jsNumber), so newText: 1e3 shows as the text
+   "1e3" although JavaScript passes a number (which the tool rejects); and reading objects counts against
+   $maxTokenVisits, so a script with a few hundred edits has the values after them "(computed)". *)
+plainObject // beginDefinition;
+
+plainObject[ tokens_List, i_Integer ] := Replace[
+    Catch[ Block[ { $listObjects = False }, objectLiteral[ tokens, i ] ], $scriptParseTag ],
+    { { values_Association, False, j_Integer } /; FreeQ[ values, _Missing ] :> { values, j }, _ -> None }
+];
+
+plainObject // endDefinition;
+
+$listObjects = True;
 
 
 (* From token i to the "," or "}" (not included) that ends a value at the object's level: the number of that token.

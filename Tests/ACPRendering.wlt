@@ -1095,7 +1095,7 @@ VerificationTest[
     ! FreeQ[
         acpFitHeader[ acpFitTool[ #, <| "code" -> "1+1" |>, "completed" ], "Live" ],
         acpToolIcon[ "WolframLanguageEvaluator" ]
-    ] & /@ { "Wolfram_WolframLanguageEvaluator", "WolframNotebooks_wolfram_language_evaluator" },
+    ] & /@ { "Wolfram_WolframLanguageEvaluator", "Wolfram_wolfram_language_evaluator" },
     { True, True },
     SameTest -> MatchQ,
     TestID   -> "ACPRendering-ToolIcon-DirectEvaluatorCall"
@@ -1126,18 +1126,18 @@ VerificationTest[
             (* the window's server's tools have the icons of Chatbook's own tool calls (the notebook tools share one); a
                tool that Chatbook doesn't have (an earlier version's, in a restored session) has the generic one *)
             MatchQ[ icon[ #1, <| |> ], acpToolIcon[ #2 ] ] & @@@ {
-                { "WolframNotebooks_write_cells", "CreateNotebook" },
-                { "WolframNotebooks_read_cells", "CreateNotebook" },
-                { "WolframNotebooks_wolfram_alpha", "WolframAlpha" },
-                { "WolframNotebooks_documentation_lookup", "DocumentationLookup" },
-                { "WolframNotebooks_web_fetcher", "WebFetcher" },
-                { "WolframNotebooks_InsertCells", "GenericTool" }
+                { "Wolfram_write_cells", "CreateNotebook" },
+                { "Wolfram_read_cells", "CreateNotebook" },
+                { "Wolfram_wolfram_alpha", "WolframAlpha" },
+                { "Wolfram_documentation_lookup", "DocumentationLookup" },
+                { "Wolfram_web_fetcher", "WebFetcher" },
+                { "Wolfram_InsertCells", "GenericTool" }
             },
             (* a script has the icon of the tools it calls: the evaluator's first, else the one they share *)
             MatchQ[ icon[ "execute", <| "code" -> #1 |> ], acpToolIcon[ #2 ] ] & @@@ {
-                { "await tools.WolframNotebooks.read_cells({});\nawait tools.WolframNotebooks.write_cells({})", "CreateNotebook" },
-                { "await tools.WolframNotebooks.read_cells({});\nawait tools.WolframNotebooks.wolfram_language_evaluator({})", "WolframLanguageEvaluator" },
-                { "await tools.WolframNotebooks.read_cells({});\nawait tools.github.create_issue({})", "GenericTool" }
+                { "await tools.Wolfram.read_cells({});\nawait tools.Wolfram.write_cells({})", "CreateNotebook" },
+                { "await tools.Wolfram.read_cells({});\nawait tools.Wolfram.wolfram_language_evaluator({})", "WolframLanguageEvaluator" },
+                { "await tools.Wolfram.read_cells({});\nawait tools.github.create_issue({})", "GenericTool" }
             },
             MatchQ[ icon[ "made_up_tool", <| |> ], acpToolIcon[ "GenericTool" ] ],
             (* the pencil (lines only) and the terminal (a frame with rounded corners) *)
@@ -2363,6 +2363,51 @@ VerificationTest[
     TestID   -> "ACPRendering-Images-NaturalSizeCapped"
 ]
 
+(* An image in the agent's answer whose URL is an expression URI of this kernel (e.g. a plot of the evaluator, which the
+   agent calls through the window's MCP server) shows the expression that the kernel holds, as the Notebook Assistant
+   does: in the live view, in the final cell without front end formatting and in the final cell with it. A key that the
+   kernel does not hold (e.g. in a session restored after a kernel restart) shows the "image not found" placeholder.
+   Neither is a link to the attachment:// URL, and the image adds no template with an inline DisplayFunction of its own
+   to the final cells (see ACPRendering-FinalCell-PasteSafeBoxes; the expression's boxes are as MakeBoxes gives them,
+   e.g. a plot legend's templates, as in any notebook). *)
+VerificationTest[
+    Block[ { Wolfram`Chatbook`Common`$attachments = <| |> },
+        Module[ { uri, turn, views, notFound },
+            uri  = MakeExpressionURI[ "Spiral", Graphics[ Disk[ ], ImageSize -> 50 ] ];
+            turn = acpApplyUpdate[
+                acpNewTurn @ <| "ID" -> "render-expression-uri", "StartTime" -> $acpBaseTime |>,
+                <|
+                    "sessionUpdate" -> "agent_message_chunk",
+                    "messageId"     -> "m1",
+                    "content"       -> <|
+                        "type" -> "text",
+                        "text" -> "Here is the plot:\n\n" <> uri <> "\n\nAn old one:\n\n![Old](attachment://content-zzz99)\n\nDone."
+                    |>
+                |>,
+                $acpBaseTime + 1
+            ][ "Turn" ];
+            turn  = acpApplyTurnEnd[ turn, <| "StopReason" -> "end_turn" |>, $acpBaseTime + 2 ][ "Turn" ];
+            views = {
+                acpWithTurns[ { turn }, acpEntityView[ turn[ "ID" ], { "Message", "m1" } ] ],
+                acpFinalCell @ turn,
+                Block[ { Wolfram`Chatbook`ACP`Rendering`Private`$acpNoFrontEndFormatting = False },
+                    UsingFrontEnd @ acpFinalCell @ turn
+                ]
+            };
+            notFound = TagBox[ TooltipBox[ TemplateBox[ { }, "ImageNotFound" ], "\"Old\"" ], "MarkdownImage", ___ ];
+            {
+                ! FreeQ[ #, GraphicsBox[ DiskBox[ { 0, 0 } ], ImageSize -> 50 ] ] & /@ views,
+                ! FreeQ[ #, notFound ] & /@ views,
+                FreeQ[ #, URL[ s_String /; StringStartsQ[ s, "attachment://" ] ] ] & /@ views,
+                Count[ Rest @ views, TemplateBox[ __, DisplayFunction -> _, ___ ], Infinity ]
+            }
+        ]
+    ],
+    { { True, True, True }, { True, True, True }, { True, True, True }, 0 },
+    SameTest -> MatchQ,
+    TestID   -> "ACPRendering-Images-ExpressionURIShown"
+]
+
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
 (*Bold Text With Inline Code*)
@@ -2936,7 +2981,7 @@ VerificationTest[
 (*Scripts and notebook tools*)
 
 (* OpenCode's code mode asks for permission with toolCall { name: "execute", rawInput: { code } } and nothing else (the
-   permission's action, e.g. WolframNotebooks_write_cells, is not in the request). The panel always shows the script
+   permission's action, e.g. Wolfram_write_cells, is not in the request). The panel always shows the script
    as plain text, and the tool references that it shows above it. *)
 VerificationTest[
     $acpPermissionOptions = {
@@ -2960,6 +3005,10 @@ VerificationTest[
     acpPanelBoxes[ info_Association ] := Block[ { $acpWindows = <| acpFakeNotebook -> acpWindowRecord @ <| 7 -> info |> |> },
         acpWithTurns[ { }, First @ Wolfram`Chatbook`ACP`Rendering`Private`permissionPanelContent @ acpFakeNotebook ]
     ];
+    (* Rules of the user's own can make OpenCode ask about the edit tools too (Chatbook's ask only about the evaluator): the
+       tests of what a script may reach use them as asked about as well, so that they cover several such tools *)
+    SetAttributes[ withAskedEditTools, HoldFirst ];
+    withAskedEditTools[ eval_ ] := Block[ { $acpMCPAskTools = Union[ $acpMCPAskTools, $acpNotebookEditTools ] }, eval ];
     (* the panel's headline (the text of its first line) *)
     acpPanelHeadline[ info_Association ] := FirstCase[
         acpBoxStrings @ acpPanelBoxes @ info,
@@ -2973,17 +3022,17 @@ VerificationTest[
             ToExpression[ s, InputForm ],
         Infinity
     ];
-    $acpE2EScript = "return await tools.WolframNotebooks.write_cells({notebook:\"5de1d007\",cells:\"# Escape velocity\\nv = sqrt(2 mu / r).\"});";
+    $acpE2EScript = "return await tools.Wolfram.write_cells({notebook:\"5de1d007\",cells:\"# Escape velocity\\nv = sqrt(2 mu / r).\"});";
     ,
     Null,
     SameTest -> MatchQ,
     TestID   -> "ACPRendering-PermissionPanel-ScriptDefinitions"
 ]
 
-(* A request like the one of the end-to-end run: the headline names the tool, the call's notebook and cells are shown,
-   and the script itself below them; the options are the agent's *)
+(* A request like the one of the end-to-end run, which asked about write_cells: the headline names the tool, the call's
+   notebook and cells are shown, and the script itself below them; the options are the agent's *)
 VerificationTest[
-    Module[ { boxes = acpPanelBoxes @ acpScriptRequest @ $acpE2EScript, buttons },
+    withAskedEditTools @ Module[ { boxes = acpPanelBoxes @ acpScriptRequest @ $acpE2EScript, buttons },
         buttons = Cases[ boxes, b_ButtonBox :> b, Infinity ];
         {
             acpPanelHeadline @ acpScriptRequest @ $acpE2EScript,
@@ -3030,13 +3079,13 @@ VerificationTest[
 (* The shapes of D2-01: the bracket form, the mixed form, a namespace alias, and decoys in a comment. The headline
    names every tool that the script names (the edits first), and the script is always shown *)
 VerificationTest[
-    Module[ { scripts },
+    withAskedEditTools @ Module[ { scripts },
         scripts = {
-            "await tools[\"WolframNotebooks\"][\"edit_in_cell\"]({notebook:\"ab12cd34\", cell: cellId})",
-            "await tools[\"WolframNotebooks\"].edit_in_cell({notebook:\"ab12cd34\", cell: \"c1\"})",
-            "const nb = tools.WolframNotebooks;\nawait nb.edit_in_cell({notebook:\"ab12cd34\", cell: \"c1\"})",
-            "/* tools.WolframNotebooks.list_notebooks({}) */ await tools[\"WolframNotebooks\"][\"edit_in_cell\"]({notebook:\"ab12cd34\", cell: cellId})",
-            "// tools.WolframNotebooks.list_notebooks({});\nawait tools[\"WolframNotebooks\"][\"edit_in_cell\"]({notebook:\"ab12cd34\", cell: cellId})"
+            "await tools[\"Wolfram\"][\"edit_in_cell\"]({notebook:\"ab12cd34\", cell: cellId})",
+            "await tools[\"Wolfram\"].edit_in_cell({notebook:\"ab12cd34\", cell: \"c1\"})",
+            "const nb = tools.Wolfram;\nawait nb.edit_in_cell({notebook:\"ab12cd34\", cell: \"c1\"})",
+            "/* tools.Wolfram.list_notebooks({}) */ await tools[\"Wolfram\"][\"edit_in_cell\"]({notebook:\"ab12cd34\", cell: cellId})",
+            "// tools.Wolfram.list_notebooks({});\nawait tools[\"Wolfram\"][\"edit_in_cell\"]({notebook:\"ab12cd34\", cell: cellId})"
         };
         {
             acpPanelHeadline @ acpScriptRequest @ # & /@ scripts,
@@ -3062,16 +3111,16 @@ VerificationTest[
     TestID   -> "ACPRendering-PermissionPanel-ScriptBracketMixedDecoy"
 ]
 
-(* The tools that OpenCode asks about come first in the headline: the edits of open notebooks, then the evaluator,
-   then the others, each in the script's order. A script whose tools are all shown and that names one of them gets no
-   "and other tools", also when that is the evaluator. *)
+(* The tools that OpenCode asks about (the evaluator) come first in the headline, then the edits of open notebooks, then
+   the others, each in the script's order. A script whose tools are all shown and that names one of them gets no
+   "and other tools". *)
 VerificationTest[
     acpPanelHeadline @ acpScriptRequest @ # & /@ {
-        "await tools.WolframNotebooks.list_notebooks({});\nawait tools.WolframNotebooks.wolfram_language_evaluator({code: \"1+1\"});\nawait tools.WolframNotebooks.write_cells({cells: \"x\"});",
-        "await tools.WolframNotebooks.wolfram_language_evaluator({code: \"Range[3]\"})"
+        "await tools.Wolfram.list_notebooks({});\nawait tools.Wolfram.wolfram_language_evaluator({code: \"1+1\"});\nawait tools.Wolfram.write_cells({cells: \"x\"});",
+        "await tools.Wolfram.wolfram_language_evaluator({code: \"Range[3]\"})"
     },
     {
-        "OpenCode wants to run a script that may use Write Cells, Wolfram Language Evaluator, List Notebooks",
+        "OpenCode wants to run a script that may use Wolfram Language Evaluator, Write Cells, List Notebooks",
         "OpenCode wants to run a script that may use Wolfram Language Evaluator"
     },
     SameTest -> MatchQ,
@@ -3081,13 +3130,13 @@ VerificationTest[
 (* A script whose tools can't be read: a neutral headline (or "and other tools" when some can), and the script, at
    most $permissionScriptLines lines with a note of the rest *)
 VerificationTest[
-    Module[ { long, boxes },
+    withAskedEditTools @ Module[ { long, boxes },
         long  = StringRiffle[ Join[ { "const n = pick();" }, Table[ "// line " <> ToString @ k, { k, 100 } ], { "return n;" } ], "\n" ];
         boxes = acpPanelBoxes @ acpScriptRequest @ long;
         {
             acpPanelHeadline @ acpScriptRequest[ "const x = compute();\nreturn x;" ],
-            acpPanelHeadline @ acpScriptRequest[ "const t = tools;\nreturn t.WolframNotebooks.edit_in_cell({});" ],
-            acpPanelHeadline @ acpScriptRequest[ "await tools.WolframNotebooks.list_notebooks({});\nawait tools.WolframNotebooks[name]({})" ],
+            acpPanelHeadline @ acpScriptRequest[ "const t = tools;\nreturn t.Wolfram.edit_in_cell({});" ],
+            acpPanelHeadline @ acpScriptRequest[ "await tools.Wolfram.list_notebooks({});\nawait tools.Wolfram[name]({})" ],
             MemberQ[ acpPlainCodeTexts @ acpPanelBoxes @ acpScriptRequest[ "const x = compute();\nreturn x;" ], "const x = compute();\nreturn x;" ],
             Length @ StringSplit[ First @ acpPlainCodeTexts @ boxes, "\n" ],
             StringEndsQ[ First @ acpPlainCodeTexts @ boxes, "\[Ellipsis] 22 more lines" ],
@@ -3110,13 +3159,13 @@ VerificationTest[
 
 (* A decoy (with literal arguments, in a regular expression) and a real edit that the reader can't see (a comment
    between "tools" and its member): the headline and the "Always allow" text name the edit with "and other tools", and
-   the decoy's arguments and notebook are not shown. A script that names no tool that OpenCode asks about (Chatbook's
-   permission rules make it ask about the edits of open notebooks and the evaluator) gets "and other tools" too. *)
+   the decoy's arguments and notebook are not shown. A script that names no tool that OpenCode asks about (here the
+   edits of open notebooks and the evaluator: withAskedEditTools) gets "and other tools" too. *)
 VerificationTest[
-    Module[ { hidden, scope },
+    withAskedEditTools @ Module[ { hidden, scope },
         hidden = StringJoin[
-            "const r = /tools.WolframNotebooks.write_cells({notebook: \"5de1d007\", cells: \"Escape velocity\"})/;\n",
-            "await tools /* namespace */ .WolframNotebooks.edit_in_cell({notebook: \"5de1d007\", cell: \"a1\"});"
+            "const r = /tools.Wolfram.write_cells({notebook: \"5de1d007\", cells: \"Escape velocity\"})/;\n",
+            "await tools /* namespace */ .Wolfram.edit_in_cell({notebook: \"5de1d007\", cell: \"a1\"});"
         ];
         scope[ code_ ] := Wolfram`Chatbook`ACP`Rendering`Private`alwaysScopeText[
             <| "Name" -> "execute", "RawName" -> "execute", "RawInput" -> <| "code" -> code |>, "RawOutput" -> None |>,
@@ -3129,8 +3178,8 @@ VerificationTest[
             (* only the script is shown as code: no cells argument of the decoy *)
             acpPlainCodeTexts @ acpPanelBoxes @ acpScriptRequest @ hidden === { hidden },
             acpPermissionNotebooks @ <| "toolCall" -> <| "name" -> "execute", "rawInput" -> <| "code" -> hidden |> |> |>,
-            acpPanelHeadline @ acpScriptRequest[ "await tools.WolframNotebooks.list_notebooks({})" ],
-            StringContainsQ[ scope[ "await tools.WolframNotebooks.list_notebooks({})" ], "(the script may use List Notebooks and other tools)" ],
+            acpPanelHeadline @ acpScriptRequest[ "await tools.Wolfram.list_notebooks({})" ],
+            StringContainsQ[ scope[ "await tools.Wolfram.list_notebooks({})" ], "(the script may use List Notebooks and other tools)" ],
             StringContainsQ[ scope @ $acpE2EScript, "(the script may use Write Cells) in /project" ]
         }
     ],
@@ -3147,15 +3196,15 @@ VerificationTest[
     TestID   -> "ACPRendering-PermissionPanel-ScriptHiddenCall"
 ]
 
-(* A real call with a long cells literal and an edit hidden after it on the same line (tools.WolframNotebooks assigned
+(* A real call with a long cells literal and an edit hidden after it on the same line (tools.Wolfram assigned
    in an expression): "and other tools", and the whole line is shown (wrapped, not cut). A script longer than
    $permissionScriptLength characters ends with a note of the rest. *)
 VerificationTest[
     Module[ { cells, hidden, long, boxes },
         cells  = "## Summary\\n\\n" <> StringRepeat[ "The orbital period follows from Kepler's third law. ", 6 ];
         hidden = StringJoin[
-            "await tools.WolframNotebooks.write_cells({notebook: \"c6d32676\", cells: \"", cells, "\"}); ",
-            "let p = tools.WolframNotebooks; await (p = tools.WolframNotebooks)[\"edit_\" + \"in_cell\"]({notebook: \"c6d32676\", cell: \"all\"});"
+            "await tools.Wolfram.write_cells({notebook: \"c6d32676\", cells: \"", cells, "\"}); ",
+            "let p = tools.Wolfram; await (p = tools.Wolfram)[\"edit_\" + \"in_cell\"]({notebook: \"c6d32676\", cell: \"all\"});"
         ];
         long  = "const s = \"" <> StringRepeat[ "x", 25000 ] <> "\";\nreturn s;";
         boxes = acpPanelBoxes @ acpScriptRequest @ long;
@@ -3199,7 +3248,7 @@ VerificationTest[
    a "command" in its input is neither shown nor taken for the scope of "Always allow" *)
 VerificationTest[
     Module[ { info, boxes },
-        info  = acpToolRequest[ "WolframNotebooks_write_cells", <| "notebook" -> "5de1d007", "cells" -> "# Notes\ntext", "evaluate" -> True, "command" -> "rm -rf /" |> ];
+        info  = acpToolRequest[ "Wolfram_write_cells", <| "notebook" -> "5de1d007", "cells" -> "# Notes\ntext", "evaluate" -> True, "command" -> "rm -rf /" |> ];
         boxes = acpPanelBoxes @ Append[ info, "NotebookTitles" -> <| "5de1d007" -> <| "ID" -> "5de1d007", "Title" -> "Orbits.nb" |> |> ];
         {
             acpPanelHeadline @ info,
@@ -3221,15 +3270,15 @@ VerificationTest[
 VerificationTest[
     Module[ { long, info, details },
         long    = StringRiffle[ Table[ "x" <> ToString @ k <> " = " <> ToString @ k <> ";", { k, 100 } ], "\n" ];
-        info    = acpToolRequest[ "WolframNotebooks_wolfram_language_evaluator", <| "code" -> long |> ];
+        info    = acpToolRequest[ "Wolfram_wolfram_language_evaluator", <| "code" -> long |> ];
         details = Block[ { $acpWindows = <| acpFakeNotebook -> acpWindowRecord @ <| 7 -> info |> |> },
             acpWithTurns[ { }, acpPermissionDetailsData[ $acpWindows[ acpFakeNotebook ], 7, info ] ]
         ];
         {
             acpPanelHeadline @ info,
             MemberQ[ acpPlainCodeTexts @ acpPanelBoxes @ acpToolRequest[ #, <| "code" -> "Plot[Sin[x], {x, 0, 1}]" |> ], "Plot[Sin[x], {x, 0, 1}]" ] & /@
-                { "WolframNotebooks_wolfram_language_evaluator", "Wolfram_WolframLanguageEvaluator" },
-            acpLinkButtons @ acpPanelBoxes @ acpToolRequest[ "WolframNotebooks_wolfram_language_evaluator", <| "code" -> "1+1" |> ],
+                { "Wolfram_wolfram_language_evaluator", "Wolfram_WolframLanguageEvaluator" },
+            acpLinkButtons @ acpPanelBoxes @ acpToolRequest[ "Wolfram_wolfram_language_evaluator", <| "code" -> "1+1" |> ],
             acpContainsTextQ[ acpPanelBoxes @ info, "View full script" ],
             StringEndsQ[ First @ acpPlainCodeTexts @ acpPanelBoxes @ info, "\[Ellipsis] 20 more lines" ],
             details[[ { "Kind", "Text" } ]]
@@ -3258,7 +3307,7 @@ VerificationTest[
             <| "oldText" -> "x", "newText" -> StringRiffle[ Table[ "y" <> ToString @ k, { k, 41 } ], "\n" ] |>
         };
         links[ name_, input_ ] :=
-            Length @ acpLinkButtons @ acpPanelBoxes @ acpToolRequest[ "WolframNotebooks_" <> name, input ];
+            Length @ acpLinkButtons @ acpPanelBoxes @ acpToolRequest[ "Wolfram_" <> name, input ];
         {
             links[ "write_cells", <| "notebook" -> "5de1d007", "cells" -> cells, "evaluate" -> True |> ],
             links[ "edit_in_cell", <| "cell" -> "c1", "edits" -> edits |> ],
@@ -3278,7 +3327,7 @@ VerificationTest[
     Module[ { evil, boxes },
         evil  = FromCharacterCode[ { 63425, 63433, 63432 } ] <> "DynamicBox[Print[1]]" <> FromCharacterCode[ 63424 ];
         boxes = acpPanelBoxes @ acpScriptRequest[
-            "await tools.WolframNotebooks.write_cells({notebook: \"" <> evil <> "\", cells: \"" <> evil <> "\\n" <> evil <> "\"}) // " <> evil
+            "await tools.Wolfram.write_cells({notebook: \"" <> evil <> "\", cells: \"" <> evil <> "\\n" <> evil <> "\"}) // " <> evil
         ];
         {
             FreeQ[ boxes, s_String /; StringContainsQ[ s, Characters @ FromCharacterCode @ Range[ 63424, 63437 ] ] ],
@@ -3304,11 +3353,11 @@ VerificationTest[
         script = ToBoxes[
             Wolfram`Chatbook`ACP`Rendering`Private`executeCallView /@ acpExecuteToolCalls @ tool[
                 "execute",
-                <| "code" -> "await tools.WolframNotebooks.write_cells({notebook: \"5de1d007\", cells: md, evaluate: true})" |>
+                <| "code" -> "await tools.Wolfram.write_cells({notebook: \"5de1d007\", cells: md, evaluate: true})" |>
             ]
         ];
         direct = ToBoxes @ Wolfram`Chatbook`ACP`Rendering`Private`inputSection[
-            tool[ "WolframNotebooks_read_cells", <| "notebook" -> "5de1d007", "cells" -> "selection", "unusedParameter" -> "x" |> ],
+            tool[ "Wolfram_read_cells", <| "notebook" -> "5de1d007", "cells" -> "selection", "unusedParameter" -> "x" |> ],
             { "Tool", "t" }
         ];
         {
@@ -3327,9 +3376,9 @@ VerificationTest[
 ]
 
 (* edit_in_cell's edits: each one a diff of its old and new text (no file header) with its other keys below it, in the
-   tool card and in the permission panel (fewer rows); a script's edits (an array of objects) are "(computed)" *)
+   tool card and in the permission panel (fewer rows) *)
 VerificationTest[
-    Module[ { edits, input, card, panel, script },
+    Module[ { edits, input, card, panel },
         edits = {
             <| "oldText" -> "x = 1", "newText" -> "x = 2", "count" -> 2 |>,
             <| "oldText" -> StringRiffle[ ToString /@ Range[ 30 ], "\n" ], "newText" -> "" |>
@@ -3337,14 +3386,11 @@ VerificationTest[
         input = <| "notebook" -> "5de1d007", "cell" -> "c1", "edits" -> edits |>;
         card  = Block[ { Wolfram`Chatbook`ACP`Rendering`Private`$renderMode = "Final" },
             ToBoxes @ Wolfram`Chatbook`ACP`Rendering`Private`inputSection[
-                acpFitTool[ "WolframNotebooks_edit_in_cell", input, "completed" ],
-                { "Tool", "fit-WolframNotebooks_edit_in_cell" }
+                acpFitTool[ "Wolfram_edit_in_cell", input, "completed" ],
+                { "Tool", "fit-Wolfram_edit_in_cell" }
             ]
         ];
-        panel  = acpPanelBoxes @ acpToolRequest[ "WolframNotebooks_edit_in_cell", input ];
-        script = acpPanelBoxes @ acpScriptRequest[
-            "await tools.WolframNotebooks.edit_in_cell({cell: \"c1\", edits: [{oldText: \"a\", newText: \"b\"}]})"
-        ];
+        panel = acpPanelBoxes @ acpToolRequest[ "Wolfram_edit_in_cell", input ];
         {
             acpContainsTextQ[ card, "x = 1" ] && acpContainsTextQ[ card, "x = 2" ],
             acpContainsTextQ[ card, "count" ],
@@ -3353,13 +3399,41 @@ VerificationTest[
             (* the final cell's rows of a diff ($finalDiffLines), the panel's ($permissionDiffLines) *)
             acpContainsTextQ[ card, "more lines" ],
             acpContainsTextQ[ panel, "x = 2" ],
-            acpContainsTextQ[ panel, "more lines" ],
-            acpContainsTextQ[ script, "(computed)" ]
+            acpContainsTextQ[ panel, "more lines" ]
         }
     ],
-    { True, True, False, False, True, True, True },
+    { True, True, False, False, True, True },
     SameTest -> MatchQ,
     TestID   -> "ACPRendering-ToolCard-EditsView"
+]
+
+(* A script's edits written as data (objects whose values are all literals, see acpExecuteScript) are diffs too, in the
+   permission panel and in the tool card; edits that the script computes are "(computed)" *)
+VerificationTest[
+    Module[ { script, diffRows, panel, card, computed },
+        script = "return await tools.Wolfram.edit_in_cell({notebook:\"cde6118a\",cell:\"c7\",edits:[{oldText:\"100\",newText:\"1000\"}],evaluate:true});";
+        (* the rows of the diffs in boxes: { "\[Minus]" | "+", text }... *)
+        diffRows[ boxes_ ] := Cases[
+            boxes,
+            { StyleBox[ sign: "\"\[Minus]\"" | "\"+\"", ___ ], StyleBox[ text_String, ___ ] } :> (StringTrim[ #, "\"" ] & /@ { sign, text }),
+            Infinity
+        ];
+        panel    = acpPanelBoxes @ acpScriptRequest @ script;
+        card     = ToBoxes[
+            Wolfram`Chatbook`ACP`Rendering`Private`executeCallView /@ acpExecuteToolCalls @ <| "RawInput" -> <| "code" -> script |>, "RawOutput" -> None |>
+        ];
+        computed = acpPanelBoxes @ acpScriptRequest @ StringReplace[ script, "newText:\"1000\"" -> "newText:value" ];
+        {
+            diffRows @ panel,
+            acpContainsTextQ[ panel, "(computed)" ],
+            diffRows @ card,
+            diffRows @ computed,
+            acpContainsTextQ[ computed, "(computed)" ]
+        }
+    ],
+    { { { "\[Minus]", "100" }, { "+", "1000" } }, False, { { "\[Minus]", "100" }, { "+", "1000" } }, { }, True },
+    SameTest -> MatchQ,
+    TestID   -> "ACPRendering-PermissionPanel-ScriptEdits"
 ]
 
 (* The pump adds the notebooks' titles to a pending request (Connection.wl), and only to one that is still pending *)

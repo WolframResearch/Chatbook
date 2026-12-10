@@ -1651,6 +1651,73 @@ VerificationTest[
     TestID   -> "UntrustedContent-Switch-Disables-Effects"
 ]
 
+(* Under the switch, a markdown image whose URL is an expression URI of this kernel (attachment:// or expression://, as
+   tool results have) is shown as in a chat answer: the same cells, with the expression that $attachments holds, finished
+   and streaming, in prose, in a code block that is only the image and as <!...!>. A key that $attachments does not hold
+   (e.g. in a session restored after a kernel restart) shows the "image not found" placeholder, with the markdown as it
+   was written. None of these is a link, and nothing is imported, also when the rest of the URL is a file that exists
+   (which a chat answer would import). A URL of another scheme is still a link, also when it contains the key. Each call has a streaming cache of its own, since that cache is keyed by the text alone. *)
+VerificationTest[
+    Block[ { Wolfram`Chatbook`Common`$attachments = <| |> },
+        Module[ { importCalls = { }, key, texts, format, untrusted, notFound, statuses = { "Finished", "Streaming" } },
+            key = First @ StringCases[
+                MakeExpressionURI @ Graphics[ Disk[ ], ImageSize -> 50 ],
+                "content-" ~~ (LetterCharacter|DigitCharacter)..
+            ];
+            texts = {
+                "Here is the plot:\n\n![Spiral](attachment://" <> key <> ")\n\nDone.",
+                "![Spiral](expression://" <> key <> ")",
+                "```\n![Spiral](attachment://" <> key <> ")\n```",
+                "<!attachment://" <> key <> "!>"
+            };
+            format[ text_, status_ ] := Block[ { Wolfram`Chatbook`Common`$resultCellCache = <| |> },
+                FormatChatOutput[ text, <| "Status" -> status |> ]
+            ];
+            untrusted[ text_, status_ ] := Wolfram`Chatbook`Common`withUntrustedContent @ format[ text, status ];
+            notFound[ md_ ] := TagBox[
+                TooltipBox[ TemplateBox[ { }, "ImageNotFound" ], "\"alt\"" ],
+                "MarkdownImage",
+                ___,
+                TaggingRules -> KeyValuePattern[ "CellToStringData" -> md ],
+                ___
+            ];
+            Block[ { Import = (AppendTo[ importCalls, { ## } ]; $Failed) & },
+                {
+                    Outer[
+                        With[ { result = untrusted[ #1, #2 ] },
+                            {
+                                result === format[ #1, #2 ],
+                                ! FreeQ[ result, GraphicsBox[ DiskBox[ { 0, 0 } ], ImageSize -> 50 ] ],
+                                FreeQ[ result, _ButtonBox ]
+                            }
+                        ] &,
+                        texts,
+                        statuses
+                    ],
+                    Outer[
+                        With[ { md = "![alt](" <> #1 <> "://content-zzz99)" },
+                            With[ { result = untrusted[ md, #2 ] }, ! FreeQ[ result, notFound @ md ] && FreeQ[ result, _ButtonBox ] ]
+                        ] &,
+                        { "attachment", "expression" },
+                        statuses
+                    ],
+                    With[ { md = "![alt](attachment://" <> StringReplace[ FindFile[ "Wolfram`Chatbook`" ], "\\" -> "/" ] <> ")" },
+                        ! FreeQ[ untrusted[ md, "Finished" ], notFound @ md ]
+                    ],
+                    ! FreeQ[
+                        untrusted[ "![k](https://example.com/" <> key <> ".png)", "Finished" ],
+                        ButtonBox[ "k", ___, ButtonData -> { URL[ "https://example.com/" <> key <> ".png" ], None }, ___ ]
+                    ],
+                    importCalls
+                }
+            ]
+        ]
+    ],
+    { ConstantArray[ { True, True, True }, { 4, 2 } ], { { True, True }, { True, True } }, True, True, { } },
+    SameTest -> MatchQ,
+    TestID   -> "UntrustedContent-ExpressionURI-Shown"
+]
+
 (* A caller that streams untrusted text gives the formatter a cache of its own (see formatStreaming in ACP/Rendering.wl).
    The switch uses that cache, so that a streaming update only formats the parts that are new: *)
 VerificationTest[

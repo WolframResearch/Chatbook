@@ -15,24 +15,7 @@ image // beginDefinition;
 
 image[ str_String ] := First @ StringSplit[ str, "![" ~~ alt__ ~~ "](" ~~ url__ ~~ ")" :> image[ alt, url ] ];
 
-image[ alt_, url_String ] := Enclose[
-    Module[ { keys, key },
-        keys = ConfirmMatch[ Keys @ $attachments, { ___String? StringQ }, "Keys" ];
-        key  = SelectFirst[ keys, StringContainsQ[ url, #1, IgnoreCase -> True ] & ];
-        If[ StringQ @ key,
-            Cell[
-                BoxData @ markdownImageBoxes[
-                    alt,
-                    key,
-                    Replace[ $attachments[ key ], HoldComplete[ expr_ ] :> expr ]
-                ],
-                Background -> None
-            ],
-            image[ alt, url, urlParse @ url ]
-        ]
-    ],
-    throwInternalFailure
-];
+image[ alt_, url_String ] := Replace[ heldAttachmentImage[ alt, url ], None :> image[ alt, url, urlParse @ url ] ];
 
 image[ alt_, url_, KeyValuePattern @ { "Scheme" -> "attachment"|"expression", "Domain" -> key_String } ] :=
     attachment[ alt, key ];
@@ -47,12 +30,41 @@ image // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
+(*heldAttachmentImage*)
+
+(* The image cell of an expression that $attachments holds, if the URL contains its key (ignoring case, so that URLs
+   that models change, e.g. by adding a file extension, still work), or None if it contains no key: *)
+heldAttachmentImage // beginDefinition;
+
+heldAttachmentImage[ alt_, url_String ] := Enclose[
+    Module[ { keys, key },
+        keys = ConfirmMatch[ Keys @ $attachments, { ___String? StringQ }, "Keys" ];
+        key  = SelectFirst[ keys, StringContainsQ[ url, #1, IgnoreCase -> True ] & ];
+        If[ StringQ @ key,
+            Cell[
+                BoxData @ markdownImageBoxes[
+                    alt,
+                    key,
+                    Replace[ $attachments[ key ], HoldComplete[ expr_ ] :> expr ]
+                ],
+                Background -> None
+            ],
+            None
+        ]
+    ],
+    throwInternalFailure
+];
+
+heldAttachmentImage // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
 (*untrustedImageLink*)
 
 (* A markdown image as a text cell with a link to its URL or file, labeled with its alt text (or the URL if it has
-   none), instead of the imported image (see withUntrustedContent). A cell of its own, as the image would be. The
-   formatter calls `image` with the image's alt text and URL (alt is "" for an expression URI), or with the markdown of
-   a code block that is only an image. *)
+   none), instead of the imported image (see withUntrustedContent); an expression URI of this kernel is shown instead
+   (see below). A cell of its own, as the image would be. The formatter calls `image` with the image's alt text and URL
+   (alt is "" for an expression URI), or with the markdown of a code block that is only an image. *)
 untrustedImageLink // beginDefinition;
 
 untrustedImageLink[ markdown_String ] := Replace[
@@ -61,6 +73,15 @@ untrustedImageLink[ markdown_String ] := Replace[
         StartOfString ~~ "![" ~~ alt___ ~~ "](" ~~ url__ ~~ ")" ~~ EndOfString :> untrustedImageLink[ alt, url ]
     ],
     { { link_Cell } :> link, _ :> markdown }
+];
+
+(* An expression URI of this kernel (the attachment or expression scheme, as tool results have) is not a link: it shows
+   the expression that $attachments holds, as `image` does, and nothing is imported. A key that $attachments does not
+   hold (e.g. in a session restored after a kernel restart) shows the "image not found" placeholder, as a missing image
+   file does. This definition comes before the link's, which has the same pattern without the condition: *)
+untrustedImageLink[ alt_String, url_String ] /; StringStartsQ[ url, $$kernelURIScheme, IgnoreCase -> True ] := Replace[
+    heldAttachmentImage[ alt, url ],
+    None :> Cell[ BoxData @ markdownImageBoxes[ StringTrim @ alt, url, $missingImage ], Background -> None ]
 ];
 
 untrustedImageLink[ alt_, url_String ] := Cell[
@@ -76,6 +97,8 @@ untrustedImageLink[ alt_, url_String ] := Cell[
 ];
 
 untrustedImageLink // endDefinition;
+
+$$kernelURIScheme = ("attachment"|"expression") ~~ "://";
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)

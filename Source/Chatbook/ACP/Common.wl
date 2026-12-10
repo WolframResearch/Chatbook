@@ -124,6 +124,7 @@ HoldComplete[
     `$acpAgents,
     `$acpConnectionStrings,
     `$acpLLMKitEnabled,
+    `$acpMCPServerOffered,    (* set by Connection.wl (acpConnect) *)
     `acpAgentSpec,
     `acpBillingLabel,
     `acpClearPersistedLastFolder,

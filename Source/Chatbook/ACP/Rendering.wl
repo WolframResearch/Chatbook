@@ -2090,7 +2090,7 @@ executeIconName // endDefinition;
 (* The tools of the window's MCP server ($acpMCPServerName, MCP.wl) are Chatbook's default tools (the Notebook
    Assistant's): a tool's machine name ("Name", e.g. "write_cells") -> <| "Icon" -> the name of its "ToolIconCall..."
    icon, as in Chatbook's own tool calls (toolCallIconName), "Parameters" -> the names of its parameters, in order |>.
-   Missing for a tool that Chatbook doesn't have (e.g. one of an earlier version in a restored session). *)
+   Missing for any other name. *)
 serverToolInfo // beginDefinition;
 serverToolInfo[ name_String ] := Lookup[ $serverToolInfo, name, Missing[ "NotFound" ] ];
 serverToolInfo[ _ ] := Missing[ "NotFound" ];
@@ -2106,8 +2106,8 @@ $serverToolInfo := $serverToolInfo = Association @ Cases[
 ];
 
 
-(* The arguments of a tool of the window's server that its view shows, in order (argumentsView): its parameters, or
-   All for a tool that Chatbook doesn't have. name: "Server.Tool" or "Server_Tool". *)
+(* The arguments of a tool that its view shows, in order (argumentsView): the parameters of a tool of the window's
+   server that is one of Chatbook's default tools, or All for any other tool. name: "Server.Tool" or "Server_Tool". *)
 serverToolParameters // beginDefinition;
 
 serverToolParameters[ name_String ] := Replace[
@@ -2345,8 +2345,8 @@ inputSection // endDefinition;
 
 
 (* Whether a call is one of a Wolfram Language evaluator with its code: the window's server's (a direct call
-   "WolframNotebooks_wolfram_language_evaluator", "WolframNotebooks.wolfram_language_evaluator" in a script) or that of
-   the Wolfram MCP server (e.g. "Wolfram_WolframLanguageEvaluator"). name: the tool's name as the agent gave it (a tool
+   "Wolfram_wolfram_language_evaluator", "Wolfram.wolfram_language_evaluator" in a script) or that of the user's own
+   Wolfram MCP server (e.g. "Wolfram_WolframLanguageEvaluator"). name: the tool's name as the agent gave it (a tool
    entity's "RawName", a script call's "Tool"). *)
 wolframEvaluatorCallQ // beginDefinition;
 
@@ -2526,8 +2526,8 @@ notebookArgumentView // endDefinition;
 
 
 (* edit_in_cell's edits: each one as a diff of its old and new text (the agent's text, display-safe as in any diff) with
-   its other keys ("count") below it. A script's edits are "(computed)": an array of objects is not read (see
-   acpExecuteScript). *)
+   its other keys ("count") below it. A script's edits are read when they are written as data, objects whose values are
+   all literals; else they are "(computed)" (see acpExecuteScript). *)
 editsView // beginDefinition;
 editsView[ edits_List ] := Column[ DeleteCases[ editView /@ edits, None ], Spacings -> 0.4 ];
 editsView // endDefinition;
@@ -4503,9 +4503,9 @@ scriptHeadline // endDefinition;
 
 (* Whether the tools shown for a script's permission request are surely all that the request can be about: the
    script's references are complete (acpExecuteScript), all its tools are shown, and OpenCode asks about one of them.
-   Chatbook's permission rules make OpenCode ask about the window's server's tools that change open notebooks or
-   evaluate code ($acpMCPAskTools), so if the script names none, it reaches the tool that the request is about in a way
-   that can't be read (or the request is about a rule of the user's own). *)
+   Chatbook's permission rules make OpenCode ask about the window's server's evaluator ($acpMCPAskTools), so if the
+   script names none of these, it reaches the tool that the request is about in a way that can't be read (or the
+   request is about a rule of the user's own). *)
 scriptToolsShownQ // beginDefinition;
 
 scriptToolsShownQ[ references_Association, shown_List ] := And[
@@ -4518,23 +4518,23 @@ scriptToolsShownQ // endDefinition;
 
 
 (* Tools ("Server.Tool"), or items whose tool is name[ item ], with the ones that OpenCode asks about first (the request
-   is most likely for one of them): those that change open notebooks, then the evaluator, then the others, each in
+   is most likely for one of them: the evaluator), then those that change open notebooks, then the others, each in
    their order *)
 askToolsFirst // beginDefinition;
 
 askToolsFirst[ tools_List ] := askToolsFirst[ tools, Identity ];
 
 askToolsFirst[ items_List, name_ ] := Join[
-    Select[ items, notebookEditToolQ @ name @ # & ],
-    Select[ items, askToolQ @ name @ # && ! notebookEditToolQ @ name @ # & ],
-    Select[ items, ! askToolQ @ name @ # & ]
+    Select[ items, askToolQ @ name @ # & ],
+    Select[ items, notebookEditToolQ @ name @ # && ! askToolQ @ name @ # & ],
+    Select[ items, ! askToolQ @ name @ # && ! notebookEditToolQ @ name @ # & ]
 ];
 
 askToolsFirst // endDefinition;
 
 
 (* Whether a tool ("Server.Tool" or "Server_Tool") is one of the window's server's that change open notebooks
-   ($acpNotebookEditTools), or that OpenCode asks about ($acpMCPAskTools, which includes those) *)
+   ($acpNotebookEditTools), or that OpenCode asks about ($acpMCPAskTools) *)
 notebookEditToolQ // beginDefinition;
 notebookEditToolQ[ name_String ] := MemberQ[ $acpNotebookEditTools, acpNotebookToolName @ name ];
 notebookEditToolQ[ _ ] := False;

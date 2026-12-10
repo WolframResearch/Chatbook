@@ -21,8 +21,8 @@ Needs[ "Wolfram`Chatbook`ACP`Common`"       ];
      neither this kernel nor the MX file gets them otherwise. Without such an AgentTools the sessions get no MCP servers
      ("MCPServerUnavailable", logged once).
    * A window offers the server (acpMCPEnabledQ) with "ACPMCPServer" -> True, or with Automatic when Chatbook starts the
-     agent's own program, which gets OPENCODE_CONFIG_CONTENT and so its "ask" rules for the edit tools and the evaluator
-     ($acpMCPAskTools); a command line that runs another program (docker, env, ssh, a wrapper) may not pass that on.
+     agent's own program, which gets OPENCODE_CONFIG_CONTENT and so its "ask" rule for the evaluator ($acpMCPAskTools);
+     a command line that runs another program (docker, env, ssh, a wrapper) may not pass that on.
    * Tokens: every connection of such a window gets a random 256-bit token (acpMCPConnectionStarted, right after acpConnect
      claimed the connection, before "initialize" is sent). A token is valid while its window's "Connection" is still that
      connection and the window still offers the server, so every way a connection ends (failConnection, onAgentExited,
@@ -60,8 +60,10 @@ Needs[ "Wolfram`Chatbook`ACP`Common`"       ];
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
 (*Configuration*)
-(* Not "Wolfram": OpenCode registers MCP servers by name per folder and would replace the user's own Wolfram server *)
-$acpMCPServerName     = "WolframNotebooks";
+(* "Wolfram", the name of the user's own Wolfram MCP server, which the agent then runs without (Agents.wl's
+   disabledWolframMCPServers): OpenCode registers MCP servers by name, so this one also takes the place of a Wolfram
+   server that a project's opencode.json starts *)
+$acpMCPServerName     = "Wolfram";
 $mcpPath              = "/mcp";
 $mcpRetriggerDelay    = 3;  (* seconds since the last trigger after which waiting calls trigger the drain again *)
 $mcpHousekeepingTicks = 5;  (* publication ticks (0.2 s each) between housekeeping runs *)
@@ -76,16 +78,23 @@ $mcpAgentToolsContext = "Wolfram`AgentTools`";
 $mcpServerFunction    = "Wolfram`AgentTools`StartMCPSocketServer";
 
 (* Machine names (the LLMTools' "Name") of the tools the server offers that change notebooks the user has open, and of
-   all the tools OpenCode asks the user about before it calls them (acpMCPToolPermissions): these can also evaluate code
-   in the user's kernel (the evaluator in session mode, "evaluate" of the edit tools) *)
+   the tools OpenCode asks the user about before it calls them (acpMCPToolPermissions). The edit tools don't ask: the
+   user sees their edits as a diff to accept or reject (showToolCallEdits), as in a Notebook Assistant chat. That
+   includes code that their "evaluate" runs, which runs before the user accepts the edit; the evaluator asks. *)
 $acpNotebookEditTools = { "edit_in_cell", "write_cells" };
-$acpMCPAskTools       = { "edit_in_cell", "wolfram_language_evaluator", "write_cells" };
+$acpMCPAskTools       = { "wolfram_language_evaluator" };
 
 (* Machine names of the tools that make a notebook of the agent's markdown with the chat formatter (CreateNotebook's
    FormatChatOutput): they run with it as untrusted content (withUntrustedContent), as the window formats the agent's
    answers (Rendering.wl). The other notebook tools read the agent's text with the cell syntax, which needs HTML
    entities read. *)
 $mcpUntrustedTextTools = { "create_notebook" };
+
+(* Canonical names (the keys of $selectedTools) of the Notebook Assistant's tools that the server leaves out
+   (resolveToolState): WebFetcher, since OpenCode has its own webfetch tool (without it, web_searcher's results don't
+   ask for web_fetcher either: toolSelectedQ). FileReader is kept for its Import-based reading of files (PDF pages,
+   images, data and other formats). *)
+$mcpLeftOutTools = { "WebFetcher" };
 
 $mcpEndedText  = "The ACP connection that made this call has ended.";
 $mcpFailedText = "The tool call failed because of an internal error in Chatbook.";
@@ -485,9 +494,9 @@ acpMCPServer // endDefinition;
 (*acpMCPEnabledQ*)
 
 (* Whether the window settings offer the server to the agent (the registry's name): "ACPMCPServer" -> True does, False
-   doesn't, and Automatic does when Chatbook starts the agent's own program (acpOwnAgentCommandQ). The edit tools and
-   the evaluator ask only because of the "ask" rules in OPENCODE_CONFIG_CONTENT, which reaches the agent's own program,
-   but not necessarily an agent that a command line such as docker, env or ssh starts. Pure (the handler uses it). *)
+   doesn't, and Automatic does when Chatbook starts the agent's own program (acpOwnAgentCommandQ). The evaluator asks
+   only because of the "ask" rule in OPENCODE_CONFIG_CONTENT, which reaches the agent's own program, but not
+   necessarily an agent that a command line such as docker, env or ssh starts. Pure (the handler uses it). *)
 acpMCPEnabledQ // beginDefinition;
 
 acpMCPEnabledQ[ agent_, settings_Association ] := Replace[
@@ -521,8 +530,11 @@ mcpWindowQ // endDefinition;
 
 (* The tools that the server offers: the Notebook Assistant's, as its chat settings resolve them (selectTools), with the
    user's tool selections and tool options (ToolSelections, ToolSelectionType and ToolOptions, which the tool manager
-   keeps for the front end), and the evaluator in session mode (in the user's kernel session; no expression URI prompt:
-   the agent can't show expression URIs). Gives <| "Tools" -> $selectedTools (name -> LLMTool), "ToolOptions" ->
+   keeps for the front end) except $mcpLeftOutTools, and the evaluator in session mode (in the user's kernel session)
+   without the expression URI prompt: that prompt asks the model to write <!expression://...!> in place of a result in
+   later evaluator inputs and Wolfram Language code blocks, which Chatbook's chats show with the expression put in, but
+   the window shows the agent's code as written (Rendering.wl's withCodeAsWritten), so the user would see and copy the
+   placeholder. Gives <| "Tools" -> $selectedTools without $mcpLeftOutTools (name -> LLMTool), "ToolOptions" ->
    $toolOptions, "Settings" -> the resolved chat settings |>, read inside the chat evaluation block that resolved them;
    the tools read them at call time (withToolState). Resolved once per server start (in the pump, by acpConnect, never
    while it interrupts a Chatbook evaluation: chatbookEvaluationQ), so the tool list is fixed while the server runs: a
@@ -537,7 +549,7 @@ resolveToolState // beginDefinition;
 (* :!CodeAnalysis::Disable::PrivateContextSymbol:: *)
 resolveToolState[ ] := acpIsolated @ ChatEvaluationBlock[
     <|
-        "Tools"       -> $selectedTools,
+        "Tools"       -> KeyDrop[ $selectedTools, $mcpLeftOutTools ],
         "ToolOptions" -> $toolOptions,
         "Settings"    -> $ChatHandlerData[ "ChatNotebookSettings" ]
     |>,
@@ -1377,10 +1389,10 @@ responseStatus // endDefinition;
 (* ::Subsection::Closed:: *)
 (*acpMCPToolPermissions*)
 
-(* "ask" rules for the tools that change notebooks the user has open or evaluate code ($acpMCPAskTools), for Chatbook's
-   inline OpenCode config (Agents.wl). OpenCode checks the permission <server>_<tool> before it calls an MCP tool, with
-   the characters outside [a-zA-Z0-9_-] replaced by "_", e.g. "WolframNotebooks_write_cells"; for MCP tools its default
-   is "allow". *)
+(* "ask" rules for the tools that OpenCode asks the user about ($acpMCPAskTools: the evaluator), for Chatbook's inline
+   OpenCode config (Agents.wl). OpenCode checks the permission <server>_<tool> before it calls an MCP tool, with the
+   characters outside [a-zA-Z0-9_-] replaced by "_", e.g. "Wolfram_wolfram_language_evaluator"; for MCP tools its
+   default is "allow". *)
 acpMCPToolPermissions // beginDefinition;
 
 acpMCPToolPermissions[ ] := AssociationMap[

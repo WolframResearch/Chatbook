@@ -110,11 +110,12 @@ VerificationTest[
         Missing[ "TestSkipped" ]
     ];
 
-    (* The machine names of the tools that a server offers with the notebook tools (file_reader only from 15.1 on) *)
+    (* The machine names of the tools that a server offers with the notebook tools (file_reader only from 15.1 on; never
+       web_fetcher: see ACPMCP-ToolState-Resolve) *)
     $mcpToolNames = {
         "close_notebook", "create_notebook", "documentation_lookup", "documentation_searcher", "edit_in_cell",
-        "get_outline", "list_notebooks", "open_notebook", "read_cells", "search_notebook", "web_fetcher",
-        "wolfram_alpha", "wolfram_language_evaluator", "write_cells"
+        "get_outline", "list_notebooks", "open_notebook", "read_cells", "search_notebook", "wolfram_alpha",
+        "wolfram_language_evaluator", "write_cells"
     };
     mcpToolNames[ names_List ] := Sort @ DeleteCases[ names, "file_reader" ];
 
@@ -300,7 +301,7 @@ VerificationTest[
 
     $mcpEntryPattern = KeyValuePattern @ {
         "type"    -> "http",
-        "name"    -> "WolframNotebooks",
+        "name"    -> "Wolfram",
         "url"     -> _String? (StringMatchQ[ "http://127.0.0.1:" ~~ DigitCharacter.. ~~ "/mcp" ]),
         "headers" -> { KeyValuePattern @ { "name" -> "Authorization", "value" -> _String? (StringMatchQ[ RegularExpression[ "Bearer [0-9a-f]{64}" ] ]) } }
     };
@@ -358,8 +359,8 @@ VerificationTest[
     TestID   -> "ACPMCP-EnabledQ"
 ]
 
-(* OpenCode asks before the tools that change open notebooks or evaluate code: its permission names are <server>_<tool>,
-   with characters outside [a-zA-Z0-9_-] replaced by "_" *)
+(* OpenCode asks before the evaluator (the edit tools' gate is the diff the user accepts or rejects): its permission
+   names are <server>_<tool>, with characters outside [a-zA-Z0-9_-] replaced by "_" *)
 VerificationTest[
     {
         $acpMCPServerName,
@@ -368,31 +369,25 @@ VerificationTest[
         Developer`ReadRawJSONString[ acpOpenCodeConfigJSON[ ] ][ "permission" ]
     },
     {
-        "WolframNotebooks",
-        <|
-            "WolframNotebooks_edit_in_cell"               -> "ask",
-            "WolframNotebooks_wolfram_language_evaluator" -> "ask",
-            "WolframNotebooks_write_cells"                -> "ask"
-        |>,
+        "Wolfram",
+        <| "Wolfram_wolfram_language_evaluator" -> "ask" |>,
         "My_server_v2_a_b_tool",
         <|
-            "edit"                                        -> "ask",
-            "bash"                                        -> "ask",
-            "WolframNotebooks_edit_in_cell"               -> "ask",
-            "WolframNotebooks_wolfram_language_evaluator" -> "ask",
-            "WolframNotebooks_write_cells"                -> "ask"
+            "edit"                               -> "ask",
+            "bash"                               -> "ask",
+            "Wolfram_wolfram_language_evaluator" -> "ask"
         |>
     },
     SameTest -> MatchQ,
     TestID   -> "ACPMCP-ToolPermissions"
 ]
 
-(* The tools that OpenCode asks about are tools of Chatbook's (by the machine names that the server offers), and the
-   edit tools are among them *)
+(* The tools that OpenCode asks about and the edit tools are tools of Chatbook's (by the machine names that the server
+   offers), and the edit tools are not among the tools that OpenCode asks about *)
 VerificationTest[
     {
-        Complement[ $acpMCPAskTools, #[ "Name" ] & /@ Values @ $DefaultTools ],
-        Complement[ $acpNotebookEditTools, $acpMCPAskTools ]
+        Complement[ Join[ $acpMCPAskTools, $acpNotebookEditTools ], #[ "Name" ] & /@ Values @ $DefaultTools ],
+        Intersection[ $acpNotebookEditTools, $acpMCPAskTools ]
     },
     { { }, { } },
     SameTest -> MatchQ,
@@ -427,7 +422,7 @@ VerificationTest[
         {
             <|
                 "type"    -> "http",
-                "name"    -> "WolframNotebooks",
+                "name"    -> "Wolfram",
                 "url"     -> "http://127.0.0.1:1234/mcp",
                 "headers" -> { <| "name" -> "Authorization", "value" -> "Bearer <t1>" |> }
             |>
@@ -977,35 +972,57 @@ VerificationTest[
 
 (* The Notebook Assistant's tools, resolved as its chats resolve them: the notebook tools where they are supported (else
    notebook_reader), the user's tool selections for the Notebook Assistant's persona, the evaluator in session mode
-   without the expression URI prompt; the settings are a chat's (the model is not resolved) *)
+   without the expression URI prompt; the settings are a chat's (the model is not resolved). Of the tools that the
+   Notebook Assistant selects by default, only web_fetcher is left out (OpenCode has its own), so web_searcher's results
+   don't ask for it; file_reader is kept (it needs 15.1, so it is enabled here). *)
 VerificationTest[
-    Module[ { resolve, full, selected, plain },
-        resolve = Wolfram`Chatbook`ACP`MCP`Private`resolveToolState;
-        full = Block[ { Wolfram`Chatbook`Tools`NotebookTools`notebookToolsSupportedQ = True & }, resolve[ ] ];
-        selected = Block[
+    Module[ { resolve, names, fetchHintQ, full, unfiltered, selected, plain },
+        resolve    = Wolfram`Chatbook`ACP`MCP`Private`resolveToolState;
+        names      = Function[ state, #[ "Name" ] & /@ Values @ state[ "Tools" ] ];
+        fetchHintQ = Function[ state,
+            Block[ { Wolfram`Chatbook`Common`$selectedTools = state[ "Tools" ] },
+                StringContainsQ[ Wolfram`Chatbook`Tools`Private`$webSearchResultTemplate[ "results" ], "web_fetcher" ]
+            ]
+        ];
+        { full, unfiltered, selected } = Block[
             {
                 Wolfram`Chatbook`Tools`NotebookTools`notebookToolsSupportedQ = True &,
-                Wolfram`Chatbook`ACP`MCP`Private`frontEndToolSettings = <|
-                    "ToolSelections"    -> <| "WolframAlpha" -> <| "WolframAIAssistant" -> False |> |>,
-                    "ToolSelectionType" -> <| "WebSearcher" -> All |>
-                |> &
+                Wolfram`Chatbook`Tools`Private`$readFileEnabled              = True
             },
-            resolve[ ]
+            {
+                resolve[ ],
+                Block[ { Wolfram`Chatbook`ACP`MCP`Private`$mcpLeftOutTools = { } }, resolve[ ] ],
+                Block[
+                    {
+                        Wolfram`Chatbook`ACP`MCP`Private`frontEndToolSettings = <|
+                            "ToolSelections"    -> <| "WolframAlpha" -> <| "WolframAIAssistant" -> False |> |>,
+                            "ToolSelectionType" -> <| "WebSearcher" -> All |>
+                        |> &
+                    },
+                    resolve[ ]
+                ]
+            }
         ];
         plain = Block[ { Wolfram`Chatbook`Tools`NotebookTools`notebookToolsSupportedQ = False & }, resolve[ ] ];
         {
-            mcpToolNames[ #[ "Name" ] & /@ Values @ full[ "Tools" ] ],
+            mcpToolNames @ names @ full,
+            MemberQ[ names @ full, "file_reader" ],
+            Complement[ names @ unfiltered, names @ full ],
+            { fetchHintQ @ unfiltered, fetchHintQ @ selected },
             KeyTake[ full[ "ToolOptions", "WolframLanguageEvaluator" ], { "Method", "AppendURIPrompt" } ],
             full[ "Settings", "WorkspaceChat" ],
             Replace[ full[ "Settings", "LLMEvaluator" ], KeyValuePattern[ "Name" -> name_ ] :> name ],
             full[ "Settings", "Model", "ResolvedModel" ],
-            Complement[ #[ "Name" ] & /@ Values @ selected[ "Tools" ], #[ "Name" ] & /@ Values @ full[ "Tools" ] ],
-            Complement[ #[ "Name" ] & /@ Values @ full[ "Tools" ], #[ "Name" ] & /@ Values @ selected[ "Tools" ] ],
-            Intersection[ #[ "Name" ] & /@ Values @ plain[ "Tools" ], { "list_notebooks", "notebook_reader", "read_cells", "write_cells" } ]
+            Complement[ names @ selected, names @ full ],
+            Complement[ names @ full, names @ selected ],
+            Intersection[ names @ plain, { "list_notebooks", "notebook_reader", "read_cells", "write_cells" } ]
         }
     ],
     {
         $mcpToolNames,
+        True,
+        { "web_fetcher" },
+        { True, False },
         <| "Method" -> "Session", "AppendURIPrompt" -> False |>,
         True,
         "WolframAIAssistant",
@@ -1730,7 +1747,7 @@ VerificationTest[
         <| "URL" -> _String? (StringMatchQ[ "http://127.0.0.1:" ~~ DigitCharacter.. ~~ "/mcp" ]), "Port" -> _Integer, "StartedAt" -> _Real |>,
         $mcpToolNames,
         True,
-        <| "Name" -> "WolframNotebooks", "Path" -> "/mcp", "Token" -> None, "Running" -> True |>,
+        <| "Name" -> "Wolfram", "Path" -> "/mcp", "Token" -> None, "Running" -> True |>,
         True,
         { <| "Port" -> _Integer, "Tools" -> _Integer, "ToolSeconds" -> _? NumberQ |> }
     },
@@ -1789,7 +1806,7 @@ VerificationTest[
     Missing[ "TestSkipped" ] | {
         200,
         <|
-            "serverInfo"   -> <| "name" -> "WolframNotebooks", "version" -> Wolfram`Chatbook`Common`$thisPaclet[ "Version" ] |>,
+            "serverInfo"   -> <| "name" -> "Wolfram", "version" -> Wolfram`Chatbook`Common`$thisPaclet[ "Version" ] |>,
             "instructions" -> _String? (StringContainsQ[ #, "list_notebooks" ] && StringContainsQ[ #, "<cell id=" ] &)
         |>,
         200,
@@ -1893,7 +1910,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | {
         { 200, 200, 200, 401, 401 },
-        "WolframNotebooks",
+        "Wolfram",
         202,
         $mcpToolNames,
         <| "content" -> { <| "type" -> "text", "text" -> <| "notebooks" -> { }, "snapshots" -> { } |> |> }, "isError" -> False |>,

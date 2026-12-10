@@ -50,9 +50,15 @@ These are binding unless the user says otherwise:
   `"EvaluationFunction"` option is how the caller chooses where calls are evaluated.
 * **Tools:** the server offers the tools of a Notebook Assistant chat (main's notebook tools, `create_notebook`, the
   evaluator in the user's kernel session, documentation, ...), not tools of its own (December 2026; until then the
-  window had six notebook tools of its own and none that evaluated code). The tools that change open notebooks and the
-  evaluator (`$acpMCPAskTools`: `edit_in_cell`, `write_cells`, `wolfram_language_evaluator`) need the user's approval
-  through OpenCode's `"ask"` permission rules.
+  window had six notebook tools of its own and none that evaluated code), except `web_fetcher` (OpenCode has its own
+  webfetch tool). The evaluator (`$acpMCPAskTools`: `wolfram_language_evaluator`) needs the user's approval through
+  OpenCode's `"ask"` permission rule. The notebook edit tools (`edit_in_cell`, `write_cells`) don't ask: the diff that
+  the user accepts or rejects after each edit is their gate, as in a Notebook Assistant chat. Known and accepted: code
+  that their `evaluate` runs runs without asking, before the user accepts the edit.
+* **The server is named `Wolfram`**, and the agent of a local window that gets it runs without the user's own Wolfram
+  MCP servers (turned off in the inline config only, `disabledWolframMCPServers`).
+* **Images** in the agent's text whose URL is an expression URI of this kernel (`attachment://`, `expression://`) show
+  the expression from `$attachments`, as in a Notebook Assistant chat.
 * **Thoughts** in the window look as in main's chats (main's thoughts templates), not as the window's own design.
 * **Remote (SSH) windows** get no MCP server (`mcpServers -> {}`): their agent can't reach this computer's 127.0.0.1.
 * Real OpenCode sessions in the test project folder (`~/TestProject`) may be used for testing, as long as usage isn't
@@ -67,8 +73,8 @@ These can be revisited:
 * No approval check on Chatbook's side, and the permission panel's options are unchanged. Approval rests on OpenCode's
   rules (`OPENCODE_CONFIG_CONTENT`).
 * `"ACPMCPServer" -> Automatic` offers the server only when Chatbook starts the agent's own program. A command line
-  that runs a wrapper (docker, env, ssh, ...) may not pass `OPENCODE_CONFIG_CONTENT` on, so its agent could edit
-  notebooks or evaluate code without asking; it gets the server only with `True`.
+  that runs a wrapper (docker, env, ssh, ...) may not pass `OPENCODE_CONFIG_CONTENT` on, so its agent could call the
+  evaluator without asking; it gets the server only with `True`.
 * **An AgentTools that is already loaded is never reloaded**, with one exception: if it has no `StartMCPSocketServer`
   (it is too old, e.g. the installed 2.2.0 that the front end preloads), and `AGENTTOOLS_DIRECTORY` names an AgentTools
   that has the function and is the one `Needs` would load, that one is loaded with `Get` instead. An AgentTools that
@@ -180,16 +186,22 @@ Measured with experiments; the design depends on them.
 * It advertises `agentCapabilities.mcpCapabilities.http` and takes ACP MCP servers as
   `{"type": "http", "name", "url", "headers": [{"name", "value"}]}` in `session/new`, `session/load` and
   `session/resume`.
-* It registers an ACP session's MCP servers per project folder, by name. A server named `Wolfram` would replace the
-  user's own Wolfram MCP server, hence `WolframNotebooks`.
+* It registers an ACP session's MCP servers per project folder, by name. With a config server of the same name, OpenCode
+  2.5 starts that one at launch and again for the session, then replaces the session's copy with the ACP one. The
+  window's server is named `Wolfram`, the name of the user's own Wolfram MCP server, which the inline config turns off
+  for the agent; so it also takes the place of a `Wolfram` server that a project's `opencode.json` starts.
+* **Inline config and MCP servers** (verified with OpenCode 2.5): an inline (`OPENCODE_CONFIG_CONTENT`) entry with only
+  `{"enabled": false}` is ignored; a whole entry, `{"type": "local", "command": [...], "enabled": false}`, turns the
+  server off. An entry in the project folder's `opencode.json` takes precedence over the inline config. An ACP
+  `session/new` server named `Wolfram` still starts when the inline config turns `Wolfram` off.
 * It appends `?codemode=false` to the URL, sends no `Origin`, keeps connections alive, and gets 405 for `GET` (fine).
   Its HTTP client (Bun) drops a request that gets no bytes for about 5-6 minutes, so a pending call's event stream
   needs keep-alive comments (AgentTools sends one every 15 s).
 * **Code Mode** (the default): the model calls the tools from JavaScript in OpenCode's `execute` tool, e.g.
-  `return await tools.WolframNotebooks.write_cells({notebook: "c6d32676", cells: "..."});`. The script runs in a
+  `return await tools.Wolfram.write_cells({notebook: "c6d32676", cells: "..."});`. The script runs in a
   restricted interpreter (acorn-based) where the `tools` identifier is the only way to reach a tool: no `eval`,
   `Function` constructor, `globalThis`, getters or `with`.
-* **Permissions.** OpenCode checks the permission `<server>_<tool>` (e.g. `WolframNotebooks_write_cells`) before it
+* **Permissions.** OpenCode checks the permission `<server>_<tool>` (e.g. `Wolfram_wolfram_language_evaluator`) before it
   calls an MCP tool, and allows MCP tools by default. A Code Mode permission request names neither the tool nor its
   input: its `toolCall` is `{name: "execute", rawInput: {code}}`, checked in OpenCode's bundled code. That is why the
   permission panel parses the script (`acpExecuteScript` in `Transcript.wl`). The parse is best effort, and the panel
@@ -208,8 +220,9 @@ Measured with experiments; the design depends on them.
   `$acpDebugLog`) can hold it, so never print an expanded `"Stack"`. Tests compare tokens but never print them. Don't
   write a token to a file or to output while debugging, not even to a scratch file.
 * **Untrusted text.** Everything the agent, a tool result or a web page says is untrusted. The ACP window formats it
-  under `withUntrustedContent`: no image imports, no special forms that evaluate or look things up online, no entity
-  decoding. `neutralizeLinearSyntax` replaces linear-syntax characters with U+FFFD in text, code, the characters that
+  under `withUntrustedContent`: no image imports (an image whose URL is an expression URI of this kernel,
+  `attachment://` or `expression://`, shows the expression that `$attachments` holds, or the "image not found"
+  placeholder), no special forms that evaluate or look things up online, no entity decoding. `neutralizeLinearSyntax` replaces linear-syntax characters with U+FFFD in text, code, the characters that
   formatting creates (HTML entities, TeX `\char`) and tool-call views. Both are defined in `Formatting.wl`.
   `withUntrustedContent` alone does not stop linear syntax.
 * **Known gaps that were left alone** (out of scope; each has a `FIXME` comment):
@@ -272,7 +285,8 @@ Use the drive-frontend skill (`Developer/FrontEndServer/fe.py`). Run one front e
 end's kernel. A long `fe.py` session (e.g. a long `fe.py wait`) can therefore trip the MCP server's file descriptor
 guard, which turns the MCP server off for the kernel session (`"MCPServerFdLimit"`). Keep waits short, check
 `ls /proc/<kernel pid>/fd | wc -l`, and restart the front end well before 768. `~/TestProject` has saved "always"
-grants for edits and some shell commands, but none for the `WolframNotebooks_*` tools, so it works for approval tests.
+grants for edits and some shell commands; for approval tests it must have none for the server's evaluator
+(`Wolfram_wolfram_language_evaluator`, the only tool of the server that asks).
 
 1. `fe.py launch --chatbook`, then in its kernel:
 
@@ -286,11 +300,12 @@ grants for edits and some shell commands, but none for the `WolframNotebooks_*` 
 3. The debug log (`` Internal`BagPart[Wolfram`Chatbook`ACP`Common`$acpDebugLog, All] ``) should show
    `"MCPAgentToolsReloaded"` (version of the checkout) and `"MCPServerStarted"`.
 4. Send a prompt with `ShowNotebookAssistance[None, "ACPWindow", "Input" -> "...", "EvaluateInput" -> True]`, for
-   example asking it to append a paragraph to `OrbitNotes` with write_cells.
-5. The permission panel shows the tool, the notebook's title and id, the cells, and the script. Take a screenshot
-   and click "Allow once" (`fe.py click --image U,V`).
-6. Expect `"MCPToolCall"` with `"Mode" -> "MainLink"`, and the new cell in the notebook, with its edit shown as in a
-   Notebook Assistant chat.
+   example asking it to append a paragraph to `OrbitNotes` with write_cells, then to evaluate `Prime[10]` with the
+   evaluator.
+5. write_cells does not ask. For the evaluator, the permission panel shows the tool, its code, and the script. Take a
+   screenshot and click "Allow once" (`fe.py click --image U,V`).
+6. Expect `"MCPToolCall"` with `"Mode" -> "MainLink"` for both calls, and the new cell in the notebook, with its edit
+   shown as in a Notebook Assistant chat.
 7. Close the window. About 30 s later, expect `"MCPServerStopped"` (`"Reason" -> "Idle"`) and no `opencode` process.
 
 This passed near the end of the work, before the last review round's smaller fixes to the script parser and the
@@ -299,7 +314,9 @@ wait behaviour can only be checked in a real front end. Those runs used the wind
 (InsertCells). With the Notebook Assistant's tools, steps 4 to 6 were run on 2026-12-09 in a source-built 16.0 front
 end with OpenCode 2.5 (GPT-6.2 Sol and Sonnet 5.5): list_notebooks, read_cells (also "selection"), get_outline,
 search_notebook, write_cells (insert, replace, evaluate), edit_in_cell, open_notebook, the evaluator, web_fetcher and a
-rejected edit; the edits were shown as diffs in the notebook. The idle stop and the abort were not rerun. The notebook
+rejected edit; the edits were shown as diffs in the notebook. That run had the server as it was then: named
+`WolframNotebooks`, with `web_fetcher`, and with permission requests for the edit tools. The idle stop and the abort
+were not rerun. The notebook
 tools need a 16.0 front end that makes snapshots (the stock 16.0.0 one does not); otherwise the server offers
 notebook_reader instead.
 

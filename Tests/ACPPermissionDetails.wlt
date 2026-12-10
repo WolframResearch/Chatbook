@@ -81,7 +81,7 @@ VerificationTest[
         edit   = pdtData @ pdtDiffRequest[ "edit", { { "/project/a.py", "x\n", "y\n" }, { "/elsewhere/b.py", "p\n", "q\n" } } ];
         shell  = pdtData @ pdtShellRequest[ "echo hi\nls" ];
         script = pdtData @ pdtScriptRequest[ "  return 1;\n" ];
-        tool   = pdtData @ pdtRequest @ <| "toolCallId" -> "c", "name" -> "WolframNotebooks_read_cells", "rawInput" -> <| "notebook" -> "x", "offset" -> 3 |> |>;
+        tool   = pdtData @ pdtRequest @ <| "toolCallId" -> "c", "name" -> "Wolfram_read_cells", "rawInput" -> <| "notebook" -> "x", "offset" -> 3 |> |>;
         {
             KeyTake[ write, { "Kind", "Headline", "Agent", "Remote", "Text" } ],
             #[ "Path" ] & /@ write[ "Files" ],
@@ -114,7 +114,7 @@ VerificationTest[
 VerificationTest[
     Module[ { request, cells, edits },
         request[ name_, input_ ] :=
-            pdtRequest @ <| "toolCallId" -> "c", "name" -> "WolframNotebooks_" <> name, "rawInput" -> input |>;
+            pdtRequest @ <| "toolCallId" -> "c", "name" -> "Wolfram_" <> name, "rawInput" -> input |>;
         cells = request[
             "write_cells",
             <| "notebook" -> "x", "cells" -> "<cell style='Input'>1+1</cell>\n# Notes", "evaluate" -> True |>
@@ -422,7 +422,7 @@ VerificationTest[
     Module[ { info, other, tool, opened = { } },
         info  = pdtShellRequest[ "ls" ];
         other = Append[ info, "ArrivedAt" -> 2000.0 ];
-        tool  = pdtRequest @ <| "toolCallId" -> "c", "name" -> "WolframNotebooks_read_cells", "rawInput" -> <| "notebook" -> "x" |> |>;
+        tool  = pdtRequest @ <| "toolCallId" -> "c", "name" -> "Wolfram_read_cells", "rawInput" -> <| "notebook" -> "x" |> |>;
         Block[
             {
                 $acpWindows = <| $pdtOwner -> Append[ pdtWindow @ <| 3 -> info, 4 -> tool |>, "KernelSessionID" -> $SessionID ] |>,

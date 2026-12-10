@@ -52,6 +52,16 @@ $llmKitModels = <|
 (* Set to False to never look for (or create) an LLMKit key, e.g. in tests. *)
 If[ ! BooleanQ @ $acpLLMKitEnabled, $acpLLMKitEnabled = True ];
 
+(* True while acpConnect starts an agent whose sessions will get the MCP server of the notebook tools (MCP.wl): the
+   inline OpenCode config then turns off the user's own Wolfram MCP servers, whose place it takes (openCodeConfig). Their
+   tools that Chatbook's server lacks (such as TestReport or the paclet tools) are then not available to the agent. *)
+$acpMCPServerOffered = False;
+
+(* The names under which AgentTools' InstallMCPServer adds its servers to OpenCode's config: every server under
+   "Wolfram" (its "MCPServerName"), older AgentTools versions under the server's own name (AgentTools'
+   Kernel/DefaultServers.wl). An entry for a name the user doesn't have is harmless: a disabled server is never started. *)
+$userWolframMCPServerNames = { "Wolfram", "WolframAlpha", "WolframLanguage", "WolframPacletDevelopment" };
+
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
 (*Strings*)
@@ -567,9 +577,10 @@ acpOpenCodeConfigJSON[ llmKit_ ] := Developer`WriteRawJSONString[ openCodeConfig
 acpOpenCodeConfigJSON // endDefinition;
 
 
-(* Edits, shell commands, and the MCP server's tools that change open notebooks or evaluate code (MCP.wl's
-   acpMCPToolPermissions, e.g. "WolframNotebooks_write_cells") ask for permission. These rules only reach an agent that
-   gets the environment: see acpOwnAgentCommandQ. *)
+(* Edits, shell commands, and the MCP server's evaluator (MCP.wl's acpMCPToolPermissions:
+   "Wolfram_wolfram_language_evaluator") ask for permission. These rules only reach an agent that
+   gets the environment: see acpOwnAgentCommandQ. While $acpMCPServerOffered, the user's Wolfram MCP servers are
+   turned off for this agent only (the user's config files are not changed). *)
 openCodeConfig // beginDefinition;
 
 openCodeConfig[ llmKit_ ] := Join[
@@ -577,10 +588,24 @@ openCodeConfig[ llmKit_ ] := Join[
         "$schema"    -> $openCodeConfigSchema,
         "permission" -> <| "edit" -> "ask", "bash" -> "ask", acpMCPToolPermissions[ ] |>
     |>,
-    If[ TrueQ @ llmKit, <| "provider" -> <| "llmkit" -> $llmKitProvider |> |>, <| |> ]
+    If[ TrueQ @ llmKit, <| "provider" -> <| "llmkit" -> $llmKitProvider |> |>, <| |> ],
+    If[ TrueQ @ $acpMCPServerOffered, <| "mcp" -> disabledWolframMCPServers[ ] |>, <| |> ]
 ];
 
 openCodeConfig // endDefinition;
+
+
+(* OpenCode ignores an inline entry with only "enabled": false, so each entry is a whole local server whose command is
+   never run. An entry in the project folder's opencode.json takes precedence over the inline config, so a Wolfram
+   server configured there still starts. *)
+disabledWolframMCPServers // beginDefinition;
+
+disabledWolframMCPServers[ ] := AssociationMap[
+    <| "type" -> "local", "command" -> { "wolfram-mcp-disabled" }, "enabled" -> False |> &,
+    $userWolframMCPServerNames
+];
+
+disabledWolframMCPServers // endDefinition;
 
 
 $llmKitProvider := <|
