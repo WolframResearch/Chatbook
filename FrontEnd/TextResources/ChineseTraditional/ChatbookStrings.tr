@@ -383,6 +383,7 @@
 "ACPDurationMinutes" -> "`m`m `s`s",
 "ACPDurationHours" -> "`h`h `m`m",
 "ACPWorking" -> "Working",
+"ACPWorkedFor" -> "Worked for `time`",
 "ACPWorkedForWaitingTooltip" -> "Plus `waiting` waiting for your approval",
 "ACPThinking" -> "Thinking\[Ellipsis]",
 "ACPThoughtForSeconds" -> "Thought for `n` seconds",

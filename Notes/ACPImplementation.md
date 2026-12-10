@@ -73,6 +73,13 @@ These are binding unless the user says otherwise:
   kernel's open state. The final cell uses main's work group cell and its "Worked for 12s" header, also for stopped
   and failed turns (the reason stays in the status line or error box below) and for turns of only thoughts. The time
   spent waiting for approval stays a tooltip on the header. Main's stylesheet is unchanged.
+* **Text separates the work groups** (December 2026), as in main's chats: the agent's messages between tool calls are
+  shown, in the live view as they are written and in the final cell, and each run of work between them is its own
+  group, with its own time (from the end of the message before it to the start of the message after it, without its
+  waits for approval). Only the last group of a running turn has the "Working" header; there is none while the agent
+  writes. Until then, one "Working"/"Worked for" opener held the whole turn before the answer, messages included, and
+  the live view showed nothing until it was opened. The final cell's markdown (`"CellToStringData"`) has the messages
+  between the groups too.
 * **The agent's logo** (December 2026) shows that an external agent answers, not a Wolfram assistant: it replaces
   Chatbook's assistant icon on the agent's messages, and is at the right end of the toolbar's folder row (under the
   menus) rather than in the input field, with the agent's name and version before it (they were the status row's).

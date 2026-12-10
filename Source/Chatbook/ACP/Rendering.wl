@@ -11,8 +11,10 @@ Needs[ "Wolfram`Chatbook`ACP`Common`" ];
    toolbar views and the final output cell.
 
    Live views (rule R6): the active output cell holds one Dynamic that tracks the turn's layout symbol. It renders the
-   "Working" header and, while that opener is open (it starts closed), one Dynamic per entity, each tracking that
-   entity's change symbol. Opener state lives in $acpOpen and is toggled by preemptive EventHandlers and the tool cards'
+   turn's segments (acpTurnSegments), as Chatbook's output shows a response: the agent's messages, and between them its
+   work groups, each a header ("Worked for 5s", or "Working" for the last one) and, while the group is open (it starts
+   closed), its entities. Each message and each entity of an open group is one Dynamic, tracking that entity's change
+   symbol. Opener state lives in $acpOpen and is toggled by preemptive EventHandlers and the tool cards'
    dividers, preemptive buttons (ChatbookAction[ "ACP", "ToggleOpen", turnID, key, default ]).
    Live views contain no scroll panes and no DynamicModule-state openers. Everything the front end evaluates runs inside
    acpIsolated and renders a harmless placeholder when the kernel-side state is missing (e.g. after a kernel restart).
@@ -49,7 +51,7 @@ $permissionCommandLength = 4000; (* characters of those lines (which are not cut
 $permissionScopePatterns = 8;    (* patterns of a shell command named in the "Always allow" text *)
 
 $clockTicks          = 5;    (* the Working header's elapsed time is refreshed every 5 publisher ticks (1 s) *)
-$workOpenDefault     = False; (* the live "Working" opener starts closed: its header's label says what is happening *)
+$workOpenDefault     = False; (* a work group of a live view starts closed: its header's label says what is happening *)
 $cacheSweepTicks     = 50;
 $codeFont            = "Source Code Pro";
 
@@ -651,19 +653,60 @@ acpLiveView // endDefinition;
 (* ::Subsection::Closed:: *)
 (*acpFreezeLiveView*)
 
-(* Freezes the live view of a turn that is being finalized (UI.wl's acpFinalizeTurn): while its "Working" opener is
-   open, the views of its entities are rendered (and cached) first, here in the pump rather than in the front end's
-   evaluation of the frozen view; then the turn's change publication stops and its layout is bumped a last time
-   (State.wl's acpFreezeTurnViews), so the front end shows the frozen view: the same boxes without Dynamics
-   (liveLayout0). The view looks the same, except that the elapsed time stops. *)
+(* Freezes the live view of a turn that is being finalized (UI.wl's acpFinalizeTurn): the views of the entities that it
+   shows (the messages and the entities of open work groups) are rendered (and cached) first, here in the pump rather
+   than in the front end's evaluation of the frozen view; then the turn's change publication stops and its layout is
+   bumped a last time (State.wl's acpFreezeTurnViews), so the front end shows the frozen view: the same boxes without
+   Dynamics (liveLayout0). The view looks the same, except that the elapsed time stops. *)
 acpFreezeLiveView // beginDefinition;
 
 acpFreezeLiveView[ id_String ] := (
-    If[ workOpenQ @ id, Scan[ acpEntityView[ id, # ] &, Replace[ acpTurnGet[ id, "Order", { } ], Except[ _List ] -> { } ] ] ];
+    Scan[ acpEntityView[ id, # ] &, liveShownKeys @ id ];
     acpFreezeTurnViews @ id
 );
 
 acpFreezeLiveView // endDefinition;
+
+
+(* The keys of the entities that the live view of a turn shows: *)
+liveShownKeys // beginDefinition;
+
+liveShownKeys[ id_String ] := With[ { turn = acpTurnGet @ id },
+    If[ AssociationQ @ turn,
+        Join @@ Map[
+            If[ #[ "Type" ] === "Text" || workGroupOpenQ[ id, # ], #[ "Keys" ], { } ] &,
+            liveSegments @ turn
+        ],
+        { }
+    ]
+];
+
+liveShownKeys // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*acpLayoutSignature*)
+
+(* What the live view of a turn shows, apart from what has its own Dynamic (the entities' views and the Working header's
+   label): State.wl bumps the layout symbol only when this changed. The header of a finished group needs nothing here: the
+   times it is made of (workSpan) are fixed once the text after it has started. *)
+acpLayoutSignature // beginDefinition;
+
+acpLayoutSignature[ id_String ] := With[ { turn = acpTurnGet @ id },
+    If[ AssociationQ @ turn, segmentSignature[ id, # ] & /@ liveSegments @ turn, None ]
+];
+
+acpLayoutSignature // endDefinition;
+
+
+segmentSignature // beginDefinition;
+
+segmentSignature[ id_String, segment: KeyValuePattern[ "Type" -> "Work" ] ] :=
+    With[ { open = workGroupOpenQ[ id, segment ] }, { "Work", segment[ "Before" ], open, If[ open, segment[ "Keys" ], { } ] } ];
+
+segmentSignature[ _String, segment_Association ] := { segment[ "Type" ], segment[ "Keys" ] };
+
+segmentSignature // endDefinition;
 
 
 liveLayout // beginDefinition;
@@ -676,17 +719,11 @@ liveLayout0 // beginDefinition;
 (* A frozen turn (acpFreezeLiveView, while it is finalized) renders the same view without Dynamics: the entities' boxes
    and the header's label are put in directly, and the time this view was rendered is noted in the turn
    ("FrozenViewShownAt"): UI.wl's acpFinalizeTurn replaces the cell only once the front end has shown it. *)
-liveLayout0[ id_String ] := Module[ { turn, open, frozen, items, boxes },
+liveLayout0[ id_String ] := Module[ { turn, frozen, boxes },
     turn = acpTurnGet @ id;
     If[ ! AssociationQ @ turn, Return[ unavailableBoxes[ ], Module ] ];
-    open   = workOpenQ @ id;
     frozen = acpTurnViewsFrozenQ @ id;
-    items  = If[ open, Append[ liveEntityItems[ id, turn, frozen ], workingHideCell @ id ], { } ];
-    boxes  = RawBoxes @ Cell[
-        TextData @ Riffle[ Prepend[ items, workingHeaderCell[ id, open, frozen ] ], "\n" ],
-        "Text",
-        Background -> None
-    ];
+    boxes  = RawBoxes @ Cell[ TextData @ Riffle[ liveItems[ id, turn, frozen ], "\n" ], "Text", Background -> None ];
     If[ frozen, noteFrozenViewShown @ id ];
     boxes
 ];
@@ -704,33 +741,93 @@ noteFrozenViewShown[ id_String ] := acpTurnUpdate[
 noteFrozenViewShown // endDefinition;
 
 
-(* Whether the "Working" opener of a live view is open. It starts closed ($workOpenDefault): the header's label
-   (elapsed time and activity) says what is happening, and nothing is shown below it until the user opens it. The
-   header's toggle passes the same default (workingHeader), so the two can't disagree. *)
-workOpenQ // beginDefinition;
-workOpenQ[ id_String ] := acpOpenQ[ id, "Work", $workOpenDefault ];
-workOpenQ // endDefinition;
+(* The segments of a live view: acpTurnSegments without a tail. An empty turn has the Working header of its first
+   work group. While the last segment is a message (the agent is writing), there is no Working header, as in Chatbook's
+   output. *)
+liveSegments // beginDefinition;
+
+liveSegments[ turn_Association ] := Replace[
+    acpTurnSegments[ turn, { } ],
+    { } -> { <| "Type" -> "Work", "Keys" -> { }, "Before" -> None, "After" -> None |> }
+];
+
+liveSegments // endDefinition;
 
 
-(* One inline cell per entity, each holding a Dynamic that tracks only that entity's symbol (frozen: the entity's
-   boxes instead, see liveLayout0). Entities from subagent sessions get a "Subagent: title" header before the first
-   one. *)
-liveEntityItems // beginDefinition;
+liveItems // beginDefinition;
 
-liveEntityItems[ id_String, turn_Association, frozen_ ] := Module[ { seen = { }, items = { }, child },
+liveItems[ id_String, turn_Association, frozen_ ] := With[ { segments = liveSegments @ turn },
+    Flatten @ MapIndexed[ liveSegmentItems[ id, turn, frozen, #1, First @ #2 === Length @ segments ] &, segments ]
+];
+
+liveItems // endDefinition;
+
+
+liveSegmentItems // beginDefinition;
+
+(* The agent's messages are always shown, as the text of Chatbook's output is: *)
+liveSegmentItems[ id_String, turn_, frozen_, KeyValuePattern @ { "Type" -> "Text", "Keys" -> keys_ }, _ ] :=
+    liveEntityCell[ id, #, frozen ] & /@ keys;
+
+(* A work group: the Working header if it is the last segment (the group in progress), its "Worked for" header
+   otherwise, and while the group is open, its entities and a Hide line *)
+liveSegmentItems[ id_String, turn_, frozen_, segment: KeyValuePattern[ "Type" -> "Work" ], last_ ] :=
+    Module[ { key, open },
+        key  = workGroupKey @ segment;
+        open = workGroupOpenQ[ id, segment ];
+        Join[
+            { If[ TrueQ @ last, workingHeaderCell[ id, key, open, frozen ], workedForHeaderCell[ id, key, open, turn, segment ] ] },
+            If[ open,
+                Append[ workGroupCells[ turn, segment[ "Keys" ], liveEntityCell[ id, #, frozen ] & ], workingHideCell[ id, key ] ],
+                { }
+            ]
+        ]
+    ];
+
+liveSegmentItems // endDefinition;
+
+
+(* The key of a work group's opener in the opener state (acpOpenQ): the group is named by the message before it
+   ("Before", see acpTurnSegments), so the key stays the same while the group grows, and from the live view to the final
+   cell. *)
+workGroupKey // beginDefinition;
+workGroupKey[ segment_Association ] := { "Work", segment[ "Before" ] };
+workGroupKey // endDefinition;
+
+
+(* Whether a work group is open. It starts closed ($workOpenDefault): the header's label says what happened (or, while it
+   is in progress, what is happening), and nothing is shown below it until the user opens it. The header's toggle passes
+   the same default (workingHeader, workedForHeaderCell), so the two can't disagree. *)
+workGroupOpenQ // beginDefinition;
+workGroupOpenQ[ id_String, segment_Association ] := acpOpenQ[ id, workGroupKey @ segment, $workOpenDefault ];
+workGroupOpenQ // endDefinition;
+
+
+(* The cells of a work group's entities (cellFunction gives the cell of a key), with a "Subagent: title" header before the
+   first entity of each subagent session *)
+workGroupCells // beginDefinition;
+
+workGroupCells[ turn_Association, keys_List, cellFunction_ ] := Module[ { seen = { }, cells = { }, child },
     Do[
         child = Lookup[ Replace[ turn[ "Entities", key ], Except[ _Association ] -> <| |> ], "Child", None ];
         If[ AssociationQ @ child && ! MemberQ[ seen, child[ "ID" ] ],
             AppendTo[ seen, child[ "ID" ] ];
-            AppendTo[ items, subagentHeaderCell @ child ]
+            AppendTo[ cells, subagentHeaderCell @ child ]
         ];
-        AppendTo[ items, If[ TrueQ @ frozen, entityStaticCell[ id, key ], entityDynamicCell[ id, key ] ] ],
-        { key, turn[ "Order" ] }
+        AppendTo[ cells, cellFunction @ key ],
+        { key, keys }
     ];
-    items
+    cells
 ];
 
-liveEntityItems // endDefinition;
+workGroupCells // endDefinition;
+
+
+(* An inline cell holding a Dynamic that tracks only the entity's symbol (frozen: the entity's boxes instead, see
+   liveLayout0) *)
+liveEntityCell // beginDefinition;
+liveEntityCell[ id_String, key_, frozen_ ] := If[ TrueQ @ frozen, entityStaticCell[ id, key ], entityDynamicCell[ id, key ] ];
+liveEntityCell // endDefinition;
 
 
 entityDynamicCell // beginDefinition;
@@ -769,28 +866,29 @@ unavailableBoxes // endDefinition;
 (* ::Subsection::Closed:: *)
 (*Working header*)
 
-(* Kernel-built opener header in the look of Chatbook's work groups (the "ChatWorkGroupActiveHeader" template in
-   Developer/Resources/Styles.wl): the chevron, "Working \[FilledVerySmallSquare] 1m 5s \[FilledVerySmallSquare] <icon>
-   <activity>" and an FE-animated progress glyph, in the gray of Chatbook's thoughts rows ($openerKind "Thoughts"). The
-   label is its own small Dynamic tracking the turn's "Clock" symbol (bumped once a second by housekeeping), so updating
-   it never rebuilds entity views. The opener starts closed (workOpenQ); while it is open, a "Hide" line follows the
+(* Kernel-built header of the work group in progress, in the look of Chatbook's work groups (the
+   "ChatWorkGroupActiveHeader" template in Developer/Resources/Styles.wl): the chevron, "Working
+   \[FilledVerySmallSquare] 1m 5s \[FilledVerySmallSquare] <icon> <activity>" and an FE-animated progress glyph, in the
+   gray of Chatbook's thoughts rows ($openerKind "Thoughts"). The label is its own small Dynamic tracking the turn's
+   "Clock" symbol (bumped once a second by housekeeping), so updating it never rebuilds entity views. key: the group's
+   opener key (workGroupKey). The group starts closed (workGroupOpenQ); while it is open, a "Hide" line follows its
    entities (workingHideCell), as in Chatbook's work groups. *)
 workingHeaderCell // beginDefinition;
 
-workingHeaderCell[ id_String, open_, frozen_ ] := boxCell @ workingHeader[ id, open, frozen ];
+workingHeaderCell[ id_String, key_, open_, frozen_ ] := boxCell @ workingHeader[ id, key, open, frozen ];
 
 workingHeaderCell // endDefinition;
 
 
 workingHideCell // beginDefinition;
-workingHideCell[ id_String ] := Block[ { $openerKind = "Thoughts" }, boxCell @ cardPane @ hideLine @ { id, "Work" } ];
+workingHideCell[ id_String, key_ ] := Block[ { $openerKind = "Thoughts" }, boxCell @ cardPane @ hideLine @ { id, key } ];
 workingHideCell // endDefinition;
 
 
 workingHeader // beginDefinition;
 
 (* frozen: the label as it is now, without the Dynamic (see liveLayout0) *)
-workingHeader[ id_String, open_, frozen_ ] := With[
+workingHeader[ id_String, key_, open_, frozen_ ] := With[
     {
         label = If[ TrueQ @ frozen,
             workingLabel @ id,
@@ -810,13 +908,37 @@ workingHeader[ id_String, open_, frozen_ ] := With[
                 open
             ],
             id,
-            "Work",
+            key,
             $workOpenDefault
         ]
     ]
 ];
 
 workingHeader // endDefinition;
+
+
+(* Kernel-built header of a finished work group of a live view, in the look of Chatbook's "ChatWorkGroupHeader"
+   template: the chevron and "Worked for 5s" in the gray of the thoughts rows, with the time spent waiting for approval
+   in a tooltip, as in the final cell (workedForHeaderBoxes). The template can't be used here: its open state is the
+   tagging rules of its cell, which the front end changes by itself, while a live view's openers are the window's
+   (acpOpenQ), since the layout is rendered again whenever the turn gets an entity. *)
+workedForHeaderCell // beginDefinition;
+
+workedForHeaderCell[ id_String, key_, open_, turn_Association, segment_Association ] :=
+    Module[ { now = AbsoluteTime[ ], label, tooltip },
+        label   = acpLabel[ "WorkedFor", <| "time" -> acpFormatDuration @ acpWorkedSeconds[ turn, segment, now ] |> ];
+        tooltip = acpWorkedForTooltip[ turn, segment, now ];
+        Block[ { $openerKind = "Thoughts" },
+            boxCell @ cardPane @ toggleHandler[
+                cardHeaderGrid[ If[ StringQ @ tooltip, Tooltip[ label, tooltip ], label ], open ],
+                id,
+                key,
+                $workOpenDefault
+            ]
+        ]
+    ];
+
+workedForHeaderCell // endDefinition;
 
 
 workingLabel // beginDefinition;
@@ -832,7 +954,7 @@ workingLabel[ id_String ] := Replace[
         If[ ! AssociationQ @ turn,
             RawBoxes @ ToBoxes @ acpLabel[ "Working" ],
             working  = acpLabel[ "Working" ];
-            time     = $workingSeparator <> acpFormatDuration[ now - turn[ "StartTime" ] ] <> $workingSeparator;
+            time     = $workingSeparator <> acpFormatDuration[ now - acpWorkStartTime @ turn ] <> $workingSeparator;
             { activity, entity } = acpTurnActivity[ turn, now ];
             activity = Replace[ activity, s_String :> <| "Prefix" -> "", "Object" -> s, "Kind" -> "Text", "Suffix" -> "", "Truncated" -> False, "Tooltip" -> s |> ];
             icon     = activityIcon @ entity;
@@ -1666,7 +1788,7 @@ dividerButton // endDefinition;
 
 
 (* The "Hide" line below the body, in the colors of a header (openerStyle; its label is a front end resource, as in
-   Chatbook's $toolCallHideLabel). Also the last line of the live view's open "Working" opener (workingHideCell). *)
+   Chatbook's $toolCallHideLabel). Also the last line of an open work group of a live view (workingHideCell). *)
 hideLine // beginDefinition;
 
 hideLine[ close_ ] := closeHandler[
@@ -3655,10 +3777,10 @@ planCell // endDefinition;
 (*acpFinalCell*)
 
 (* The static output cell that replaces the live view when a turn is finalized:
-     * a "Worked for ..." fold holding the work items, as Chatbook folds a chat's work (workedForOpenerCell), closed
-       unless the live view's "Working" opener was open;
-     * for turns that did not end normally, the last step's items (expanded) and a status line;
-     * the answer, formatted with FormatChatOutput "Finished" (falls back to front-end-free formatting);
+     * the turn's segments (acpTurnSegments), as Chatbook's output shows a response: the agent's messages, formatted
+       with FormatChatOutput "Finished" (falls back to front-end-free formatting), and between them its work groups,
+       each a "Worked for ..." fold (workedForOpenerCell), closed unless it was open in the live view;
+     * for turns that did not end normally, the last step's tool calls (expanded) and a status line;
      * an error box for failed turns.
    TaggingRules hold "CellToStringData" (markdown), a compact "ACPTurn" record and "ChatNotebookSettings". *)
 acpFinalCell // beginDefinition;
@@ -3698,28 +3820,9 @@ finalCell[ turn_Association, noFE_ ] := Block[
         $replayedTurn            = TrueQ @ Lookup[ turn, "Replayed", False ],
         $acpNoFrontEndFormatting = TrueQ @ noFE || $acpNoFrontEndFormatting
     },
-    Module[ { split, entities, items, work, status, answer },
-        split    = acpTurnSplit @ turn;
-        entities = turn[ "Entities" ];
-        items    = { };
-
-        (* Work (a replayed turn's thoughts without text are left out: OpenCode replays an empty reasoning part that
-           the live turn did not show, which would be a "Thoughts" label with nothing in it) *)
-        work = If[ TrueQ @ $replayedTurn, Select[ split[ "Work" ], ! emptyThoughtQ @ entities[ # ] & ], split[ "Work" ] ];
-        If[ work =!= { },
-            items = Join[ items, { workedForOpenerCell[ turn, work ], "\n" } ]
-        ];
-
-        (* Last step of an interrupted turn, expanded (its diffs as short as in live cards, see changesSection): *)
-        Do[
-            items = Join[ items, { Block[ { $expandedFinalCard = True }, finalEntityCell[ entities[ key ], key, turn, True ] ], "\n" } ],
-            { key, split[ "Tail" ] }
-        ];
-
-        (* Answer *)
-        answer = StringRiffle[ DeleteCases[ StringTrim[ entities[ #, "Text" ] ] & /@ split[ "Answer" ], "" ], "\n\n" ];
-        If[ answer =!= "", items = Join[ items, finishedItems @ answer, { "\n" } ] ];
-        items = Join[ items, Flatten[ blockItems[ entities[ #, "Blocks" ], turnRemote @ turn ] & /@ split[ "Answer" ] ] ];
+    Module[ { segments, items, status },
+        segments = acpTurnSegments @ turn;
+        items    = Flatten[ finalSegmentItems[ turn, # ] & /@ segments ];
 
         (* Status line or error *)
         status = If[ turn[ "Error" ] === None, acpTurnStatusLine @ turn, None ];
@@ -3728,7 +3831,7 @@ finalCell[ turn_Association, noFE_ ] := Block[
                 items = Join[ items, { boxCell @ acpErrorView[ turn[ "Error" ], Lookup[ turn, "Notebook", None ] ] } ],
             StringQ @ status,
                 items = Join[ items, { boxCell @ statusLineView[ turn, status ] } ],
-            answer === "" && split[ "Tail" ] === { },
+            ! MemberQ[ segments, KeyValuePattern[ "Type" -> "Text" | "Tail" ] ],
                 items = Join[
                     items,
                     {
@@ -3762,50 +3865,75 @@ finalCell[ turn_Association, noFE_ ] := Block[
 finalCell // endDefinition;
 
 
+(* The items of a segment of the final cell, each followed by a line break: *)
+finalSegmentItems // beginDefinition;
+
+(* A work group's fold (a replayed turn's thoughts without text are left out: OpenCode replays an empty reasoning part
+   that the live turn did not show, which would be a "Thoughts" label with nothing in it; a group of nothing else is
+   not shown): *)
+finalSegmentItems[ turn_Association, segment: KeyValuePattern @ { "Type" -> "Work", "Keys" -> keys0_ } ] := With[
+    { keys = If[ TrueQ @ $replayedTurn, Select[ keys0, ! emptyThoughtQ @ turn[ "Entities", # ] & ], keys0 ] },
+    If[ keys === { }, { }, { workedForOpenerCell[ turn, <| segment, "Keys" -> keys |> ], "\n" } ]
+];
+
+(* The agent's messages, followed by their content blocks: *)
+finalSegmentItems[ turn_Association, KeyValuePattern @ { "Type" -> "Text", "Keys" -> keys_ } ] := Module[ { text, blocks },
+    text   = StringRiffle[ DeleteCases[ StringTrim[ turn[ "Entities", #, "Text" ] ] & /@ keys, "" ], "\n\n" ];
+    blocks = Flatten[ blockItems[ turn[ "Entities", #, "Blocks" ], turnRemote @ turn ] & /@ keys ];
+    Join[ If[ text === "", { }, Append[ finishedItems @ text, "\n" ] ], blocks, If[ blocks === { }, { }, { "\n" } ] ]
+];
+
+(* The last step of an interrupted turn, expanded (its diffs as short as in live cards, see changesSection): *)
+finalSegmentItems[ turn_Association, KeyValuePattern @ { "Type" -> "Tail", "Keys" -> keys_ } ] := Flatten @ Map[
+    { Block[ { $expandedFinalCard = True }, finalEntityCell[ turn[ "Entities", # ], #, turn, True ] ], "\n" } &,
+    keys
+];
+
+finalSegmentItems // endDefinition;
+
+
 emptyThoughtQ // beginDefinition;
 emptyThoughtQ[ KeyValuePattern @ { "Type" -> "Thought", "Text" -> text_ } ] := ! StringQ @ text || StringTrim @ text === "";
 emptyThoughtQ[ _ ] := False;
 emptyThoughtQ // endDefinition;
 
 
-(* The "Worked for" fold of the final cell: Chatbook's work group cell (workGroupCell, Formatting/WorkGroups.wl) with its
-   "ChatWorkGroupHeader" template (workedForHeaderBoxes), so that it looks and works as in Chatbook's own output, also
-   when the work was only thinking. Its content is the cards and thoughts of the work (in Chatbook's output, a fold only
-   holds tool calls and thoughts; here it also holds the agent's messages between them). It is open if the live view's
-   "Working" opener was ("WorkGroupOpen", the fold's open state, which the front end toggles by itself). *)
+(* The "Worked for" fold of a work group (acpTurnSegments) in the final cell: Chatbook's work group cell (workGroupCell,
+   Formatting/WorkGroups.wl) with its "ChatWorkGroupHeader" template (workedForHeaderBoxes), so that it looks and works
+   as in Chatbook's own output, also when the work was only thinking. Its content is the group's cards and thoughts. It
+   is open if the group was open in the live view ("WorkGroupOpen", the fold's open state, which the front end toggles
+   by itself). *)
 workedForOpenerCell // beginDefinition;
 
-workedForOpenerCell[ turn_Association, keys_List ] := Block[ { $cardContext = "Work" }, workedForOpenerCell0[ turn, keys ] ];
+workedForOpenerCell[ turn_Association, segment_Association ] := Block[ { $cardContext = "Work" }, workedForOpenerCell0[ turn, segment ] ];
 
 workedForOpenerCell // endDefinition;
 
 
 workedForOpenerCell0 // beginDefinition;
 
-workedForOpenerCell0[ turn_Association, keys_List ] := Module[ { entities, seen = { }, content = { }, child, cell },
-    entities = turn[ "Entities" ];
-    Do[
-        child = Lookup[ entities[ key ], "Child", None ];
-        If[ AssociationQ @ child && ! MemberQ[ seen, child[ "ID" ] ],
-            AppendTo[ seen, child[ "ID" ] ];
-            content = Join[ content, { subagentHeaderCell @ child, "\n" } ]
-        ];
-        content = Join[ content, { finalEntityCell[ entities[ key ], key, turn, False ], "\n" } ],
-        { key, keys }
+workedForOpenerCell0[ turn_Association, segment_Association ] := Module[ { cells, cell },
+    cells = workGroupCells[ turn, segment[ "Keys" ], finalEntityCell[ turn[ "Entities", # ], #, turn, False ] & ];
+    cell  = workGroupCell[
+        workedForHeaderBoxes[ turn, segment ],
+        Cell[ TextData @ trimItems @ Flatten[ { #, "\n" } & /@ cells ], "ChatWorkGroupContent", Background -> None ]
     ];
-    cell = workGroupCell[ workedForHeaderBoxes @ turn, Cell[ TextData @ trimItems @ content, "ChatWorkGroupContent", Background -> None ] ];
-    If[ StringQ @ $turnID && workOpenQ @ $turnID, Append[ cell, TaggingRules -> <| "WorkGroupOpen" -> True |> ], cell ]
+    If[ StringQ @ $turnID && workGroupOpenQ[ $turnID, segment ], Append[ cell, TaggingRules -> <| "WorkGroupOpen" -> True |> ], cell ]
 ];
 
 workedForOpenerCell0 // endDefinition;
 
-(* The header of the "Worked for" fold: Chatbook's "ChatWorkGroupHeader" template, { seconds } (acpWorkedSeconds),
+(* The header of a "Worked for" fold: Chatbook's "ChatWorkGroupHeader" template, { seconds } (acpWorkedSeconds),
    with the time spent waiting for approval in a tooltip (acpWorkedForTooltip). A TooltipBox is a built-in box: copied or
    saved cells still render anywhere. *)
 workedForHeaderBoxes // beginDefinition;
 
-workedForHeaderBoxes[ turn_Association ] := With[ { now = AbsoluteTime[ ] },
-    With[ { header = TemplateBox[ { acpWorkedSeconds[ turn, now ] }, "ChatWorkGroupHeader" ], tooltip = acpWorkedForTooltip[ turn, now ] },
+workedForHeaderBoxes[ turn_Association, segment_Association ] := With[ { now = AbsoluteTime[ ] },
+    With[
+        {
+            header  = TemplateBox[ { acpWorkedSeconds[ turn, segment, now ] }, "ChatWorkGroupHeader" ],
+            tooltip = acpWorkedForTooltip[ turn, segment, now ]
+        },
         If[ StringQ @ tooltip, ToBoxes @ Tooltip[ RawBoxes @ header, tooltip ], header ]
     ]
 ];

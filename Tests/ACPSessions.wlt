@@ -499,7 +499,7 @@ VerificationTest[
             Length /@ Lookup[ turns, "Order" ],
             Lookup[ turns[[ 4 ]][ "Entities" ][ { "Tool", "call_2" } ], { "Status", "ClientOutcome" } ],
             Lookup[ turns[[ 1 ]][ "Entities" ][ { "Tool", "call_1" } ], { "Status", "ClientOutcome" } ],
-            acpWorkedSeconds /@ turns,
+            acpWorkedSeconds[ #, <| "Type" -> "Work", "Keys" -> { }, "Before" -> None, "After" -> None |> ] & /@ turns,
             AllTrue[ turns, AssociationQ[ # ] && ! KeyExistsQ[ $acpTurns, #[ "ID" ] ] & ]
         }
     ],
@@ -622,7 +622,7 @@ VerificationTest[
 (* Live turns keep their timing labels *)
 VerificationTest[
     {
-        acpWorkedSeconds[ <| acpNewTurn @ <| "StartTime" -> 0.0 |>, "EndTime" -> 5.0 |>, 10.0 ],
+        acpWorkedSeconds[ <| acpNewTurn @ <| "StartTime" -> 0.0 |>, "EndTime" -> 5.0 |>, <| "Type" -> "Work", "Keys" -> { }, "Before" -> None, "After" -> None |>, 10.0 ],
         Block[ { Wolfram`Chatbook`ACP`Rendering`Private`$replayedTurn = False },
             Wolfram`Chatbook`ACP`Rendering`Private`thoughtLabel @ <| "FirstTime" -> 0.0, "LastTime" -> 4.0 |>
         ]

@@ -82,6 +82,11 @@ VerificationTest[
     acpApplyAll[ turn0_, updates_List ] := Fold[ acpApplyUpdate[ #1, #2[[ 1 ]], $acpBaseTime + #2[[ 2 ]] ][ "Turn" ] &, turn0, Transpose @ { updates, Range @ Length @ updates } ];
     acpFreshTurn[ ] := acpNewTurn @ <| "ID" -> "synthetic", "ProjectDirectory" -> "/project", "StartTime" -> $acpBaseTime |>;
 
+    (* The work groups of a turn (acpTurnSegments), and the "Worked for" seconds and tooltip of each *)
+    acpWorkSegments[ turn_ ] := Select[ acpTurnSegments @ turn, #[ "Type" ] === "Work" & ];
+    acpGroupSeconds[ turn_ ] := acpWorkedSeconds[ turn, # ] & /@ acpWorkSegments @ turn;
+    acpGroupLabels[ turn_ ] := { acpWorkedSeconds[ turn, # ], acpWorkedForTooltip[ turn, # ] } & /@ acpWorkSegments @ turn;
+
     (* Anything logged after this point as a message or failure is unexpected (ACPTranscript-DebugLog) *)
     $acpLogStart = AbsoluteTime[ ];
     ,
@@ -111,7 +116,7 @@ VerificationTest[
     acpNewTurn @ <| "ID" -> "t1", "Prompt" -> "hi", "StartTime" -> 5.0 |>,
     KeyValuePattern @ {
         "ID" -> "t1", "Prompt" -> "hi", "StartTime" -> 5.0, "Status" -> "Running", "Order" -> { }, "Entities" -> <| |>,
-        "Version" -> 0, "WaitingTime" -> 0, "WaitingSince" -> None, "StopReason" -> None, "ClientCancel" -> None,
+        "Version" -> 0, "WaitingTime" -> 0, "WaitingSince" -> None, "WaitingPeriods" -> { }, "StopReason" -> None, "ClientCancel" -> None,
         "Error" -> None, "EndTime" -> None, "RetryInfo" -> None, "PendingPermissions" -> { }
     },
     SameTest -> MatchQ,
@@ -621,8 +626,8 @@ VerificationTest[
 ]
 
 VerificationTest[
-    { turnA[ "WaitingSince" ], Round[ turnA[ "WaitingTime" ], 0.01 ], acpWorkedSeconds @ turnA, acpTurnStatusLine @ turnA },
-    { None, 1.03, 23, None },
+    { turnA[ "WaitingSince" ], Round[ turnA[ "WaitingTime" ], 0.01 ], acpGroupSeconds @ turnA, acpTurnStatusLine @ turnA },
+    { None, 1.03, { 2, 11, 4, 3, 2 }, None },
     SameTest -> MatchQ,
     TestID   -> "ACPTranscript-exp5A-Labels"
 ]
@@ -641,9 +646,10 @@ VerificationTest[
     TestID   -> "ACPTranscript-exp5A-ContextUsage"
 ]
 
+(* The markdown has every message that the final cell shows outside the work groups, the answer last *)
 VerificationTest[
     acpTurnToMarkdown @ turnA,
-    _String? (StringStartsQ[ #, "Here are the results:" ] && StringEndsQ[ #, "at a higher resolution?" ] &),
+    _String? (StringStartsQ[ #, "I'll run both evaluations in parallel.\n\n" ] && StringContainsQ[ #, "\n\nHere are the results:" ] && StringEndsQ[ #, "at a higher resolution?" ] &),
     SameTest -> MatchQ,
     TestID   -> "ACPTranscript-exp5A-Markdown"
 ]
@@ -803,15 +809,15 @@ VerificationTest[
 ]
 
 VerificationTest[
-    { acpTurnStatusLine @ turnR1, acpWorkedSeconds @ turnR1 },
-    { "You declined: edit hello.txt. Tell OpenCode what to do instead.", _Integer? Positive },
+    { acpTurnStatusLine @ turnR1, acpGroupSeconds @ turnR1 },
+    { "You declined: edit hello.txt. Tell OpenCode what to do instead.", { __Integer? Positive } },
     SameTest -> MatchQ,
     TestID   -> "ACPTranscript-exp4b-StatusLine"
 ]
 
 VerificationTest[
     acpTurnToMarkdown @ turnR1,
-    "Now editing it to say 'hello world':\n\n_Declined: edit hello.txt_\n\n_You declined: edit hello.txt. Tell OpenCode what to do instead._",
+    "I'll do these one at a time, in order. First, creating the file:\n\nNow editing it to say 'hello world':\n\n_Declined: edit hello.txt_\n\n_You declined: edit hello.txt. Tell OpenCode what to do instead._",
     SameTest -> MatchQ,
     TestID   -> "ACPTranscript-exp4b-Markdown"
 ]
@@ -861,8 +867,8 @@ VerificationTest[
 ]
 
 VerificationTest[
-    { acpWorkedSeconds @ turnS, acpTurnStatusLine @ turnS },
-    { _Integer? Positive, _String? (StringStartsQ[ "Stopped by you after " ]) },
+    { acpWorkSegments @ turnS, acpTurnStatusLine @ turnS },
+    { { }, _String? (StringStartsQ[ "Stopped by you after " ]) },
     SameTest -> MatchQ,
     TestID   -> "ACPTranscript-exp6-Labels"
 ]
@@ -957,8 +963,8 @@ VerificationTest[
 ]
 
 VerificationTest[
-    { acpTurnSplit[ turnRetry ][ "Work" ][[ All, 1 ]], acpWorkedSeconds @ turnRetry },
-    { { "Notice", "Thought" }, 48 },
+    { acpTurnSplit[ turnRetry ][ "Work" ][[ All, 1 ]], acpGroupSeconds @ turnRetry },
+    { { "Notice", "Thought" }, { 48 } },
     SameTest -> MatchQ,
     TestID   -> "ACPTranscript-exp2-RetryWork"
 ]
@@ -981,7 +987,7 @@ VerificationTest[
             acpTurnEndedQ @ turn,
             turn[ "StopReason" ],
             turn[ "Error" ],
-            acpWorkedSeconds @ turn,
+            acpWorkSegments @ turn,
             acpTurnStatusLine @ turn,
             acpTurnToMarkdown @ turn
         }
@@ -990,7 +996,7 @@ VerificationTest[
         True,
         None,
         KeyValuePattern @ { "Code" -> -32603, "Message" -> "Internal error: Model exo-free has been deprecated." },
-        _Integer? Positive,
+        { },
         "Failed: Internal error: Model exo-free has been deprecated.",
         "_Failed: Internal error: Model exo-free has been deprecated._"
     },
@@ -1044,9 +1050,14 @@ VerificationTest[
     TestID   -> "ACPTranscript-Split-AllStopReasons-NoAnswer"
 ]
 
+(* A turn that ends normally after a tool call has no answer, but its message before the tool call is shown; a turn
+   without any message says "Done." *)
 VerificationTest[
-    acpTurnToMarkdown @ acpApplyTurnEnd[ msgTool, <| "StopReason" -> "end_turn" |>, 1010. ][ "Turn" ],
-    "Done.",
+    {
+        acpTurnToMarkdown @ acpApplyTurnEnd[ msgTool, <| "StopReason" -> "end_turn" |>, 1010. ][ "Turn" ],
+        acpTurnToMarkdown @ acpApplyTurnEnd[ acpApplyAll[ acpFreshTurn[ ], { acpToolCall[ "t1", "glob" ] } ], <| "StopReason" -> "end_turn" |>, 1010. ][ "Turn" ]
+    },
+    { "Let me look.", "Done." },
     SameTest -> MatchQ,
     TestID   -> "ACPTranscript-Split-EmptyAnswerDone"
 ]
@@ -1083,7 +1094,7 @@ VerificationTest[
     },
     {
         "You declined: edit notes.md. Tell OpenCode what to do instead.",
-        "_Declined: edit notes.md_\n\n_You declined: edit notes.md. Tell OpenCode what to do instead._"
+        "Let me look around first.\n\n_Declined: edit notes.md_\n\n_You declined: edit notes.md. Tell OpenCode what to do instead._"
     },
     SameTest -> MatchQ,
     TestID   -> "ACPTranscript-Split-CompletedToolsThenDeclined-Text"
@@ -1129,6 +1140,145 @@ VerificationTest[
     <| "Work" -> { { "Tool", "t1" }, { "Tool", "t2" } }, "Tail" -> { { "Tool", "t3" } } |>,
     SameTest -> MatchQ,
     TestID   -> "ACPTranscript-Split-AllToolsCompleted-LastToolOnly"
+]
+
+(* ::**************************************************************************************************************:: *)
+(* ::Section::Closed:: *)
+(*Work Groups*)
+
+(* As in Chatbook's output, the agent's text separates the work groups: the segments of a turn alternate between runs of
+   its top-level messages and runs of everything else (thoughts, tool calls, subagent messages). A message without text
+   doesn't split a group. A work group is named by the message before it, and its time runs from that message's last
+   chunk (the start of the turn) to the first chunk of the message after it (the end of the turn). *)
+VerificationTest[
+    Module[ { child, turn, segments },
+        child = <| "opencode/child-session" -> <| "id" -> "ses_child", "depth" -> 1, "title" -> "Explore" |> |>;
+        turn  = acpApplyAll[
+            acpFreshTurn[ ],
+            {
+                acpThought[ "r1", "Planning." ],
+                acpChunk[ "m1", "Let me look." ],
+                acpToolCall[ "t1", "read" ],
+                acpChunk[ "m2", "\n\n" ],
+                acpToolCall[ "t2", "task" ],
+                acpUpdate[ "agent_message_chunk", "messageId" -> "c1", "content" -> <| "type" -> "text", "text" -> "child text" |>, "_meta" -> child ],
+                acpChunk[ "m3", "Found it." ],
+                acpChunk[ "m3", " Done." ]
+            }
+        ];
+        turn     = acpApplyTurnEnd[ turn, <| "StopReason" -> "end_turn" |>, 1010. ][ "Turn" ];
+        segments = acpTurnSegments @ turn;
+        {
+            { #[ "Type" ], #[ "Keys" ] } & /@ segments,
+            Lookup[ acpWorkSegments @ turn, { "Before", "After" } ],
+            acpGroupSeconds @ turn,
+            acpTurnToMarkdown @ turn
+        }
+    ],
+    {
+        {
+            { "Work", { { "Thought", "r1" } } },
+            { "Text", { { "Message", "m1" } } },
+            { "Work", { { "Tool", "t1" }, { "Tool", "t2" }, { "Message", "c1" } } },
+            { "Text", { { "Message", "m3" } } }
+        },
+        { { None, { "Message", "m1" } }, { { "Message", "m1" }, { "Message", "m3" } } },
+        { 2, 5 },
+        "Let me look.\n\nFound it. Done."
+    },
+    SameTest -> MatchQ,
+    TestID   -> "ACPTranscript-WorkGroups-TextSeparates"
+]
+
+(* A turn that did not end normally shows its last step's unfinished tool calls expanded after the groups (acpTurnSplit's
+   tail), and the message before them is text, as everywhere else *)
+VerificationTest[
+    Module[ { cancelled },
+        cancelled = Function[ updates,
+            { #[ "Type" ], #[ "Keys" ] } & /@ acpTurnSegments @ acpApplyTurnEnd[ acpApplyAll[ acpFreshTurn[ ], updates ], <| "StopReason" -> "cancelled" |>, 1010. ][ "Turn" ]
+        ];
+        {
+            cancelled @ { acpChunk[ "m1", "Editing now." ], acpToolCall[ "t1", "read" ], acpToolUpdate[ "t1", "status" -> "completed" ], acpToolCall[ "t2", "edit" ] },
+            cancelled @ { acpChunk[ "m1", "Editing now." ], acpToolCall[ "t2", "edit" ] }
+        }
+    ],
+    {
+        { { "Text", { { "Message", "m1" } } }, { "Work", { { "Tool", "t1" } } }, { "Tail", { { "Tool", "t2" } } } },
+        { { "Text", { { "Message", "m1" } } }, { "Tail", { { "Tool", "t2" } } } }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "ACPTranscript-WorkGroups-Tail"
+]
+
+(* A message that gets its first text changes the layout (it now separates the work groups), later chunks don't *)
+VerificationTest[
+    Module[ { turn, text },
+        turn = acpApplyAll[ acpFreshTurn[ ], { acpToolCall[ "t1", "read" ], acpChunk[ "m1", "\n" ] } ];
+        text = acpApplyUpdate[ turn, acpChunk[ "m1", "Hello" ], 1010. ];
+        {
+            acpApplyUpdate[ turn, acpChunk[ "m1", "\n" ], 1010. ][ "Layout" ],
+            text[ "Layout" ],
+            acpApplyUpdate[ text[ "Turn" ], acpChunk[ "m1", " world" ], 1011. ][ "Layout" ]
+        }
+    ],
+    { False, True, False },
+    SameTest -> MatchQ,
+    TestID   -> "ACPTranscript-WorkGroups-FirstTextChangesLayout"
+]
+
+(* The Working header of a running turn counts from the last chunk of the agent's last message (the start of the turn
+   if it has none) *)
+VerificationTest[
+    {
+        acpWorkStartTime @ acpFreshTurn[ ],
+        acpWorkStartTime @ acpApplyAll[ acpFreshTurn[ ], { acpToolCall[ "t1", "read" ], acpChunk[ "m1", "Next:" ], acpChunk[ "m1", " more" ], acpToolCall[ "t2", "read" ] } ]
+    },
+    { 1000., 1003. },
+    SameTest -> MatchQ,
+    TestID   -> "ACPTranscript-WorkGroups-WorkStartTime"
+]
+
+(* Waits for approval that overlap are counted once: 10-20 and 15-25 are 15 seconds of waiting, not 20 *)
+VerificationTest[
+    Module[ { turn },
+        turn = acpApplyAll[ acpFreshTurn[ ], { acpToolCall[ "t1", "edit" ], acpToolCall[ "t2", "edit" ] } ];
+        turn = acpApplyPermissionRequest[ turn, 1, <| "toolCall" -> <| "toolCallId" -> "t1" |>, "options" -> { } |>, 1010. ][ "Turn" ];
+        turn = acpApplyPermissionRequest[ turn, 2, <| "toolCall" -> <| "toolCallId" -> "t2" |>, "options" -> { } |>, 1015. ][ "Turn" ];
+        turn = acpApplyPermissionOutcome[ turn, 1, "once", 1020. ][ "Turn" ];
+        turn = acpApplyPermissionOutcome[ turn, 2, "once", 1025. ][ "Turn" ];
+        turn = acpApplyUpdate[ turn, acpChunk[ "m1", "Done." ], 1030. ][ "Turn" ];
+        turn = acpApplyTurnEnd[ turn, <| "StopReason" -> "end_turn" |>, 1031. ][ "Turn" ];
+        { turn[ "WaitingTime" ], acpGroupLabels @ turn }
+    ],
+    { 15., { { 15, "Plus 15s waiting for your approval" } } },
+    SameTest -> MatchQ,
+    TestID   -> "ACPTranscript-WorkGroups-OverlappingWaits"
+]
+
+(* A tool call can ask twice (OpenCode asks for "external_directory", then for "shell"): both waits count, although
+   the tool call keeps only the last request. The wait of each group is the part of the turn's waiting in it. *)
+VerificationTest[
+    Module[ { turn },
+        turn = acpApplyAll[ acpFreshTurn[ ], { acpToolCall[ "t1", "shell" ] } ];
+        turn = acpApplyPermissionRequest[ turn, 1, <| "toolCall" -> <| "toolCallId" -> "t1" |>, "options" -> { } |>, 1002. ][ "Turn" ];
+        turn = acpApplyPermissionOutcome[ turn, 1, "once", 1022. ][ "Turn" ];
+        turn = acpApplyPermissionRequest[ turn, 2, <| "toolCall" -> <| "toolCallId" -> "t1" |>, "options" -> { } |>, 1023. ][ "Turn" ];
+        turn = acpApplyPermissionOutcome[ turn, 2, "once", 1043. ][ "Turn" ];
+        turn = acpApplyUpdate[ turn, acpChunk[ "m1", "Next:" ], 1045. ][ "Turn" ];
+        turn = acpApplyUpdate[ turn, acpToolCall[ "t2", "shell" ], 1046. ][ "Turn" ];
+        turn = acpApplyPermissionRequest[ turn, 3, <| "toolCall" -> <| "toolCallId" -> "t2" |>, "options" -> { } |>, 1047. ][ "Turn" ];
+        turn = acpApplyPermissionOutcome[ turn, 3, "once", 1057. ][ "Turn" ];
+        turn = acpApplyUpdate[ turn, acpChunk[ "m2", "Done." ], 1060. ][ "Turn" ];
+        turn = acpApplyTurnEnd[ turn, <| "StopReason" -> "end_turn" |>, 1061. ][ "Turn" ];
+        { turn[ "WaitingTime" ], turn[ "WaitingPeriods" ], acpGroupLabels @ turn }
+    ],
+    {
+        50.,
+        { { 1002., 1022. }, { 1023., 1043. }, { 1047., 1057. } },
+        { { 5, "Plus 40s waiting for your approval" }, { 5, "Plus 10s waiting for your approval" } }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "ACPTranscript-WorkGroups-RepeatedRequests"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -1557,23 +1707,24 @@ VerificationTest[
 ]
 
 VerificationTest[
-    Module[ { turn },
+    Module[ { turn, short, answered, stopped },
         turn = acpApplyAll[ acpFreshTurn[ ], { acpToolCall[ "t1", "edit" ] } ];
         turn = acpApplyPermissionRequest[ turn, 1, <| "toolCall" -> <| "toolCallId" -> "t1", "name" -> "edit", "rawInput" -> <| "path" -> "/project/a.txt", "oldString" -> "a", "newString" -> "b" |> |>, "options" -> { } |>, 1010. ][ "Turn" ];
-        turn = acpApplyPermissionOutcome[ turn, 1, "once", 1022. ][ "Turn" ];
-        turn = acpApplyTurnEnd[ turn, <| "StopReason" -> "end_turn" |>, 1030. ][ "Turn" ];
+        short = acpApplyTurnEnd[ acpApplyPermissionOutcome[ turn, 1, "once", 1014.9 ][ "Turn" ], <| "StopReason" -> "end_turn" |>, 1030. ][ "Turn" ];
+        answered = acpApplyPermissionOutcome[ turn, 1, "once", 1022. ][ "Turn" ];
+        turn = acpApplyTurnEnd[ answered, <| "StopReason" -> "end_turn" |>, 1030. ][ "Turn" ];
+        stopped = acpApplyTurnEnd[ acpApplyClientCancel[ answered, "Stop", 1030. ][ "Turn" ], <| "StopReason" -> "cancelled" |>, 1030. ][ "Turn" ];
         {
             turn[ "WaitingTime" ],
             (* the header's seconds don't count the waiting; its tooltip says how long it was (from 5 s on) *)
-            acpWorkedSeconds @ turn,
-            acpWorkedForTooltip @ turn,
-            acpWorkedForTooltip @ <| turn, "WaitingTime" -> 4.9 |>,
-            (* stopped and failed turns have the same header (their status line or error box says how they ended);
-               replayed turns have no timing *)
+            acpGroupLabels @ turn,
+            acpGroupLabels @ short,
+            (* a stopped or failed turn shows its unfinished tool call expanded instead (acpTurnSplit's tail), so it has
+               no work group; replayed turns have no timing *)
             Map[
-                { acpWorkedSeconds @ #, acpWorkedForTooltip @ # } &,
+                acpGroupLabels,
                 {
-                    <| turn, "ClientCancel" -> "Stop" |>,
+                    stopped,
                     <| turn, "Error" -> <| "Code" -> -32603, "Message" -> "Internal error" |> |>,
                     <| turn, "Replayed" -> True |>
                 }
@@ -1583,10 +1734,9 @@ VerificationTest[
     ],
     {
         12.,
-        18,
-        "Plus 12s waiting for your approval",
-        None,
-        { { 18, "Plus 12s waiting for your approval" }, { 18, "Plus 12s waiting for your approval" }, { None, None } },
+        { { 18, "Plus 12s waiting for your approval" } },
+        { { 25, None } },
+        { { }, { }, { { None, None } } },
         "/project/a.txt"
     },
     SameTest -> MatchQ,

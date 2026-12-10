@@ -79,6 +79,15 @@ VerificationTest[
 
     acpLayoutBoxes[ id_ ] := First @ Wolfram`Chatbook`ACP`Rendering`Private`liveLayout @ id;
 
+    (* The segments of a live view (acpTurnSegments without a tail): the opener key of each work group, the keys of the
+       messages, and every key that is shown when the groups are open *)
+    acpLiveSegments[ turn_ ] := acpTurnSegments[ turn, { } ];
+    acpWorkKeys[ turn_ ] := Cases[ acpLiveSegments @ turn, KeyValuePattern @ { "Type" -> "Work", "Before" -> b_ } :> { "Work", b } ];
+    acpTextKeys[ turn_ ] := Join @@ Cases[ acpLiveSegments @ turn, KeyValuePattern @ { "Type" -> "Text", "Keys" -> k_ } :> k ];
+    acpSegmentKeys[ turn_ ] := Join @@ Lookup[ acpLiveSegments @ turn, "Keys" ];
+    (* Opens every work group of a turn's live view (in $acpOpen, which acpWithTurns blocks) *)
+    acpOpenWorkGroups[ turn_ ] := Scan[ ($acpOpen[ { turn[ "ID" ], # } ] = True) &, acpWorkKeys @ turn ];
+
     (* { HoldComplete[ sym ], key } for every entity Dynamic in live layout boxes: *)
     acpEntityDynamics[ boxes_ ] := Cases[
         boxes,
@@ -211,17 +220,17 @@ VerificationTest[
                 Wolfram`Chatbook`ACP`Common`acpEnsurePublisher  = Null &
             },
             result = acpWithTurns[ { turn },
-                $acpOpen[ { id, "Work" } ] = True;
+                acpOpenWorkGroups @ turn;
                 live = acpLayoutBoxes @ id;
                 Wolfram`Chatbook`ACP`Rendering`Private`acpDropRenderCache @ id;
                 acpFreezeLiveView @ id;
                 {
-                    AllTrue[ turn[ "Order" ], KeyExistsQ[ Wolfram`Chatbook`ACP`Rendering`Private`$renderCache, { id, # } ] & ],
+                    AllTrue[ acpSegmentKeys @ turn, KeyExistsQ[ Wolfram`Chatbook`ACP`Rendering`Private`$renderCache, { id, # } ] & ],
                     frozen = acpLayoutBoxes @ id;
-                    Length @ acpEntityDynamics @ live === Length @ turn[ "Order" ],
+                    Length @ acpEntityDynamics @ live === Length @ acpSegmentKeys @ turn,
                     kernelDynamics @ live =!= { },
                     kernelDynamics @ frozen,
-                    AllTrue[ turn[ "Order" ], ! FreeQ[ frozen, Cell[ BoxData @ StyleBox[ First @ acpEntityView[ id, # ], "Text" ], "Text", Background -> None ] ] & ],
+                    AllTrue[ acpSegmentKeys @ turn, ! FreeQ[ frozen, Cell[ BoxData @ StyleBox[ First @ acpEntityView[ id, # ], "Text" ], "Text", Background -> None ] ] & ],
                     FreeQ[ frozen, HoldPattern[ Wolfram`Chatbook`ACP`Rendering`Private`workingLabel[ _ ] ] ],
                     NumberQ @ acpTurnGet[ id, "FrozenViewShownAt" ],
                     acpTurnViewsFrozenQ @ id
@@ -238,12 +247,12 @@ VerificationTest[
 VerificationTest[
     turnC = acpReplay[ "exp5_C_writes", acpEventIndex[ "exp5_C_writes", KeyValuePattern @ { "Type" -> "PermissionRequest", "RequestID" -> 2 } ] ];
     acpWithTurns[ { turnC },
-        $acpOpen[ { turnC[ "ID" ], "Work" } ] = True; (* the Working opener starts closed *)
+        acpOpenWorkGroups @ turnC; (* the work groups start closed *)
         Module[ { boxes = acpLayoutBoxes @ turnC[ "ID" ], dynamics },
             dynamics = acpEntityDynamics @ boxes;
             {
                 MatchQ[ boxes, Cell[ TextData[ _List ], ___ ] ],
-                dynamics[[ All, 2 ]] === turnC[ "Order" ],
+                dynamics[[ All, 2 ]] === acpSegmentKeys @ turnC,
                 AllTrue[ dynamics, First @ # === acpEntitySymbol[ turnC[ "ID" ], Last @ # ] & ]
             }
         ]
@@ -255,11 +264,12 @@ VerificationTest[
 
 VerificationTest[
     acpWithTurns[ { turnC },
-        $acpOpen[ { turnC[ "ID" ], "Work" } ] = True;
+        acpOpenWorkGroups @ turnC;
         Module[ { boxes = acpLayoutBoxes @ turnC[ "ID" ], id = turnC[ "ID" ] },
             {
-                (* opener header toggles the Work opener through ChatbookAction, with the default it starts with (closed) *)
-                acpHasToggleQ[ boxes, id, "Work", False ],
+                (* each work group's header toggles its opener through ChatbookAction, with the default it starts with
+                   (closed) *)
+                Length @ acpWorkKeys @ turnC > 1 && AllTrue[ acpWorkKeys @ turnC, acpHasToggleQ[ boxes, id, #, False ] & ],
                 (* the elapsed-time label is its own Dynamic tracking the turn's Clock symbol *)
                 acpTrackedDynamicBoxQ[ boxes, acpEntitySymbol[ id, "Clock" ], Wolfram`Chatbook`ACP`Rendering`Private`workingLabel ],
                 (* no scroll panes and no DynamicModule state in live views *)
@@ -272,36 +282,42 @@ VerificationTest[
     TestID   -> "ACPRendering-LiveLayout-Header"
 ]
 
+(* With its work groups closed, a live view shows only the agent's messages *)
 VerificationTest[
     acpWithTurns[ { turnC },
-        $acpOpen[ { turnC[ "ID" ], "Work" } ] = False;
-        acpEntityDynamics @ acpLayoutBoxes @ turnC[ "ID" ]
+        Scan[ ($acpOpen[ { turnC[ "ID" ], # } ] = False) &, acpWorkKeys @ turnC ];
+        With[ { keys = acpEntityDynamics[ acpLayoutBoxes @ turnC[ "ID" ] ][[ All, 2 ]] },
+            { keys =!= { }, keys === acpTextKeys @ turnC }
+        ]
     ],
-    { },
+    { True, True },
     SameTest -> MatchQ,
     TestID   -> "ACPRendering-LiveLayout-ClosedOpener"
 ]
 
-(* The Working opener starts closed: without opener state the layout is only the header, with the closed chevron, the
-   label that says what is happening, and a toggle whose default (closed) is the layout's. Nothing is shown below it,
-   also not the answer while it is written (exp5_A_mcp before its response: the last entity is the answer). *)
+(* The work groups start closed: without opener state, a live view shows the agent's messages and only the header of
+   each group, with the closed chevron and a toggle whose default (closed) is the layout's; the last group of a running
+   turn has the Working header, whose label says what is happening. While the agent writes its answer (exp5_A_mcp before
+   its response: the last entity is the answer), the answer is shown and there is no Working header, as in Chatbook's
+   output. *)
 VerificationTest[
     Module[ { turnW },
         turnW = acpReplay[ "exp5_A_mcp", acpEventIndex[ "exp5_A_mcp", KeyValuePattern[ "Type" -> "Response" ] ] - 1 ];
         acpWithTurns[ { turnC, turnW },
-            Module[ { boxes = acpLayoutBoxes @ turnC[ "ID" ], id = turnC[ "ID" ] },
+            Module[ { boxes = acpLayoutBoxes @ turnC[ "ID" ], id = turnC[ "ID" ], boxesW = acpLayoutBoxes @ turnW[ "ID" ] },
                 {
-                    acpEntityDynamics @ boxes,
-                    acpHasToggleQ[ boxes, id, "Work", False ],
+                    acpEntityDynamics[ boxes ][[ All, 2 ]] === acpTextKeys @ turnC,
+                    AllTrue[ acpWorkKeys @ turnC, acpHasToggleQ[ boxes, id, #, False ] & ],
                     ! FreeQ[ boxes, acpChevron[ "Right" ] ] && FreeQ[ boxes, acpChevron[ "Down" ] ],
                     acpTrackedDynamicBoxQ[ boxes, acpEntitySymbol[ id, "Clock" ], Wolfram`Chatbook`ACP`Rendering`Private`workingLabel ],
                     acpTurnSplit[ turnW ][ "Answer" ] =!= { } && acpTurnSplit[ turnW ][ "Answer" ] === Take[ turnW[ "Order" ], -1 ],
-                    acpEntityDynamics @ acpLayoutBoxes @ turnW[ "ID" ]
+                    Last @ acpEntityDynamics[ boxesW ][[ All, 2 ]] === Last @ turnW[ "Order" ],
+                    acpTrackedDynamicBoxQ[ boxesW, acpEntitySymbol[ turnW[ "ID" ], "Clock" ], Wolfram`Chatbook`ACP`Rendering`Private`workingLabel ]
                 }
             ]
         ]
     ],
-    { { }, True, True, True, True, { } },
+    { True, True, True, True, True, True, False },
     SameTest -> MatchQ,
     TestID   -> "ACPRendering-LiveLayout-ClosedByDefault"
 ]
@@ -341,13 +357,108 @@ VerificationTest[
             }
         ];
         acpWithTurns[ { turn },
-            $acpOpen[ { "render-child", "Work" } ] = True;
+            $acpOpen[ { "render-child", { "Work", None } } ] = True;
             acpContainsTextQ[ acpLayoutBoxes[ "render-child" ], "Subagent: Explore repo" ]
         ]
     ],
     True,
     SameTest -> MatchQ,
     TestID   -> "ACPRendering-LiveLayout-SubagentHeader"
+]
+
+(* As in Chatbook's output, the agent's text separates the work groups of a live view: its messages are shown (each a
+   Dynamic) between the groups' headers, a finished group has a "Worked for" header (its time ends when the next message
+   starts), and only the last one, in progress, has the Working header. Each header toggles its own group, and an open
+   group shows its entities and a Hide line where it is. *)
+VerificationTest[
+    Module[ { id = "render-groups", turn, items },
+        turn = Fold[
+            acpApplyUpdate[ #1, First @ #2, $acpBaseTime + Last @ #2 ][ "Turn" ] &,
+            acpNewTurn @ <| "ID" -> id, "StartTime" -> $acpBaseTime |>,
+            {
+                { <| "sessionUpdate" -> "agent_thought_chunk", "messageId" -> "r1", "content" -> <| "type" -> "text", "text" -> "Planning." |> |>, 1 },
+                { <| "sessionUpdate" -> "agent_message_chunk", "messageId" -> "m1", "content" -> <| "type" -> "text", "text" -> "Let me look." |> |>, 3 },
+                { <| "sessionUpdate" -> "tool_call", "toolCallId" -> "t1", "name" -> "read", "title" -> "read", "status" -> "completed" |>, 4 },
+                { <| "sessionUpdate" -> "agent_message_chunk", "messageId" -> "m2", "content" -> <| "type" -> "text", "text" -> "Now the cells." |> |>, 9 },
+                { <| "sessionUpdate" -> "tool_call", "toolCallId" -> "t2", "name" -> "read", "title" -> "read", "status" -> "in_progress" |>, 10 }
+            }
+        ];
+        (* what each item of the layout is: the key of an entity Dynamic, a header's label, or the Hide line *)
+        items = Function[ boxes,
+            Replace[
+                DeleteCases[ First @ First @ boxes, "\n" ],
+                item_ :> Which[
+                    acpEntityDynamics @ item =!= { }, acpEntityDynamics[ item ][[ 1, 2 ]],
+                    acpTrackedDynamicBoxQ[ item, acpEntitySymbol[ id, "Clock" ], Wolfram`Chatbook`ACP`Rendering`Private`workingLabel ], "Working",
+                    ! FreeQ[ item, acpHideLabel ], "Hide",
+                    True, SelectFirst[ acpBoxStrings @ item, StringStartsQ[ "Worked for" ], item ]
+                ],
+                { 1 }
+            ]
+        ];
+        acpWithTurns[ { turn },
+            {
+                items @ acpLayoutBoxes @ id,
+                acpActionCalls[ acpLayoutBoxes @ id, "ToggleOpen" ],
+                $acpOpen[ { id, { "Work", { "Message", "m1" } } } ] = True;
+                items @ acpLayoutBoxes @ id
+            }
+        ]
+    ],
+    {
+        { "Worked for 3s", { "Message", "m1" }, "Worked for 6s", { "Message", "m2" }, "Working" },
+        {
+            { "render-groups", { "Work", None }, False },
+            { "render-groups", { "Work", { "Message", "m1" } }, False },
+            { "render-groups", { "Work", { "Message", "m2" } }, False }
+        },
+        { "Worked for 3s", { "Message", "m1" }, "Worked for 6s", { "Tool", "t1" }, "Hide", { "Message", "m2" }, "Working" }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "ACPRendering-LiveLayout-TextSeparatesGroups"
+]
+
+(* The layout is rendered again only when what it shows changes (acpLayoutSignature): a tool call in a closed work
+   group or a chunk of a message that has text changes nothing in it (rendering it again would re-create every
+   message's Dynamic); a new group, a message's first text, a group's toggle and a tool call in an open group do. A
+   tool card's toggle, and the toggle of a section of the card ("Details"), change only the card's own view. *)
+VerificationTest[
+    Block[
+        {
+            $acpTurns = <| |>,
+            $acpOpen  = <| |>,
+            Wolfram`Chatbook`ACP`State`Private`$symbols          = <| |>,
+            Wolfram`Chatbook`ACP`State`Private`$dirty            = <| |>,
+            Wolfram`Chatbook`ACP`State`Private`$layoutSignatures = <| |>,
+            acpEnsurePublisher = Null &
+        },
+        Module[ { id = "render-gate", layout, card, update, bumps },
+            acpTurnCreate @ acpNewTurn @ <| "ID" -> id, "StartTime" -> $acpBaseTime |>;
+            layout = acpLayoutSymbol @ id;
+            card   = acpEntitySymbol[ id, { "Tool", "t3" } ];
+            (* how often the layout symbol is bumped when f is evaluated and the changes are published: *)
+            bumps = Function[ f, With[ { before = ReleaseHold @ layout }, f; acpPublish[ ]; ReleaseHold @ layout - before ], HoldAll ];
+            update = Function[ u, acpTurnUpdate[ id, acpApplyUpdate[ #, u, $acpBaseTime + 1 ] & ] ];
+            {
+                bumps @ update @ <| "sessionUpdate" -> "tool_call", "toolCallId" -> "t1", "name" -> "read", "title" -> "read", "status" -> "pending" |>,
+                bumps @ update @ <| "sessionUpdate" -> "tool_call", "toolCallId" -> "t2", "name" -> "read", "title" -> "read", "status" -> "pending" |>,
+                bumps @ update @ <| "sessionUpdate" -> "agent_message_chunk", "messageId" -> "m1", "content" -> <| "type" -> "text", "text" -> "" |> |>,
+                bumps @ update @ <| "sessionUpdate" -> "agent_message_chunk", "messageId" -> "m1", "content" -> <| "type" -> "text", "text" -> "Next:" |> |>,
+                bumps @ update @ <| "sessionUpdate" -> "agent_message_chunk", "messageId" -> "m1", "content" -> <| "type" -> "text", "text" -> " more" |> |>,
+                bumps @ update @ <| "sessionUpdate" -> "tool_call", "toolCallId" -> "t3", "name" -> "read", "title" -> "read", "status" -> "pending" |>,
+                bumps @ acpToggleOpen[ id, { "Tool", "t3" }, False ],
+                bumps @ acpToggleOpen[ id, { "Work", { "Message", "m1" } }, False ],
+                bumps @ update @ <| "sessionUpdate" -> "tool_call", "toolCallId" -> "t4", "name" -> "read", "title" -> "read", "status" -> "pending" |>,
+                (* the layout's bumps and the card's: *)
+                With[ { before = ReleaseHold @ card }, { bumps @ acpToggleOpen[ id, { "Tool", "t3", "Details" }, False ], ReleaseHold @ card - before } ],
+                acpTurnDrop @ id;
+                Wolfram`Chatbook`ACP`State`Private`$layoutSignatures
+            }
+        ]
+    ],
+    { 1, 0, 0, 1, 0, 1, 0, 1, 1, { 0, 1 }, <| |> },
+    SameTest -> MatchQ,
+    TestID   -> "ACPRendering-LiveLayout-BumpOnlyWhenChanged"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -1815,7 +1926,7 @@ VerificationTest[
         GeneratedCell     -> True,
         CellAutoOverwrite -> True,
         TaggingRules      -> KeyValuePattern @ {
-            "CellToStringData"     -> _String? (StringStartsQ[ "Here are the results:" ]),
+            "CellToStringData"     -> _String? (StringStartsQ[ #, "I'll run both evaluations in parallel." ] && StringContainsQ[ #, "\n\nHere are the results:" ] &),
             "ACPTurn"              -> KeyValuePattern @ { "ID" -> "render-exp5_A_mcp", "StopReason" -> "end_turn", "Tools" -> { __Association } },
             "ChatNotebookSettings" -> <| "ACPWindow" -> True |>
         }
@@ -1849,32 +1960,34 @@ VerificationTest[
     TestID   -> "ACPRendering-FinalCell-WorkedForOpener"
 ]
 
-(* The time spent waiting for approval (12 s of 30 s) is not in the "Worked for" header's seconds but in its tooltip:
-   built-in boxes only (TooltipBox), so copied or saved cells render anywhere. A turn that waited less has the plain
-   header. *)
+(* The time spent waiting for approval (12 s of the group's 24 s, which end when the answer starts) is not in the
+   "Worked for" header's seconds but in its tooltip: built-in boxes only (TooltipBox), so copied or saved cells render
+   anywhere. A group that waited less (1 s) has the plain header. *)
 VerificationTest[
-    Module[ { turn, label },
-        turn = acpApplyUpdate[
-            acpNewTurn @ <| "ID" -> "render-waiting", "StartTime" -> $acpBaseTime |>,
-            <| "sessionUpdate" -> "tool_call", "toolCallId" -> "t1", "name" -> "edit", "title" -> "edit", "rawInput" -> <| "path" -> "/project/a.txt", "oldString" -> "a", "newString" -> "b" |> |>,
-            $acpBaseTime + 1
-        ][ "Turn" ];
-        turn = acpApplyPermissionRequest[ turn, 1, <| "toolCall" -> <| "toolCallId" -> "t1" |>, "options" -> { } |>, $acpBaseTime + 10 ][ "Turn" ];
-        turn = acpApplyPermissionOutcome[ turn, 1, "once", $acpBaseTime + 22 ][ "Turn" ];
-        turn = acpApplyUpdate[ turn, <| "sessionUpdate" -> "tool_call_update", "toolCallId" -> "t1", "status" -> "completed" |>, $acpBaseTime + 23 ][ "Turn" ];
-        turn = acpApplyUpdate[ turn, <| "sessionUpdate" -> "agent_message_chunk", "messageId" -> "m1", "content" -> <| "type" -> "text", "text" -> "Done." |> |>, $acpBaseTime + 24 ][ "Turn" ];
-        turn = acpApplyTurnEnd[ turn, <| "StopReason" -> "end_turn" |>, $acpBaseTime + 30 ][ "Turn" ];
+    Module[ { answeredAt, label },
+        answeredAt = Function[ t, Module[ { turn },
+            turn = acpApplyUpdate[
+                acpNewTurn @ <| "ID" -> "render-waiting", "StartTime" -> $acpBaseTime |>,
+                <| "sessionUpdate" -> "tool_call", "toolCallId" -> "t1", "name" -> "edit", "title" -> "edit", "rawInput" -> <| "path" -> "/project/a.txt", "oldString" -> "a", "newString" -> "b" |> |>,
+                $acpBaseTime + 1
+            ][ "Turn" ];
+            turn = acpApplyPermissionRequest[ turn, 1, <| "toolCall" -> <| "toolCallId" -> "t1" |>, "options" -> { } |>, $acpBaseTime + 10 ][ "Turn" ];
+            turn = acpApplyPermissionOutcome[ turn, 1, "once", $acpBaseTime + t ][ "Turn" ];
+            turn = acpApplyUpdate[ turn, <| "sessionUpdate" -> "tool_call_update", "toolCallId" -> "t1", "status" -> "completed" |>, $acpBaseTime + 23 ][ "Turn" ];
+            turn = acpApplyUpdate[ turn, <| "sessionUpdate" -> "agent_message_chunk", "messageId" -> "m1", "content" -> <| "type" -> "text", "text" -> "Done." |> |>, $acpBaseTime + 24 ][ "Turn" ];
+            acpApplyTurnEnd[ turn, <| "StopReason" -> "end_turn" |>, $acpBaseTime + 30 ][ "Turn" ]
+        ] ];
         label = Function[ t, acpWorkOpenerHeader @ acpWorkOpener @ acpFinalCell @ t ];
         {
-            label @ turn,
-            FreeQ[ label @ turn, s_Symbol /; Context @ s =!= "System`", Heads -> True ],
-            label @ <| turn, "WaitingTime" -> 1.0 |>
+            label @ answeredAt @ 22,
+            FreeQ[ label @ answeredAt @ 22, s_Symbol /; Context @ s =!= "System`", Heads -> True ],
+            label @ answeredAt @ 11
         }
     ],
     {
-        TagBox[ TooltipBox[ TemplateBox[ { 18 }, "ChatWorkGroupHeader" ], "\"Plus 12s waiting for your approval\"", ___ ], ___ ],
+        TagBox[ TooltipBox[ TemplateBox[ { 12 }, "ChatWorkGroupHeader" ], "\"Plus 12s waiting for your approval\"", ___ ], ___ ],
         True,
-        TemplateBox[ { 29 }, "ChatWorkGroupHeader" ]
+        TemplateBox[ { 23 }, "ChatWorkGroupHeader" ]
     },
     SameTest -> MatchQ,
     TestID   -> "ACPRendering-FinalCell-WorkedForWaitingTooltip"
@@ -1905,18 +2018,59 @@ VerificationTest[
     TestID   -> "ACPRendering-FinalCell-WorkOpenerFrontEndOnly"
 ]
 
-(* The fold is open in the final cell if the live view's "Working" opener was open when the turn was finalized, as
-   Chatbook keeps a work group open that was opened while the response streamed *)
+(* A fold is open in the final cell if its group was open in the live view when the turn was finalized, as Chatbook
+   keeps a work group open that was opened while the response streamed (the first group of exp5_C_writes starts the
+   turn: its opener key is { "Work", None }) *)
 VerificationTest[
     Module[ { turn = acpReplay[ "exp5_C_writes" ], opened },
         opened = Function[ open,
-            Block[ { $acpOpen = <| { turn[ "ID" ], "Work" } -> open |> }, Last @ acpWorkOpener @ acpFinalCell @ turn ]
+            Block[ { $acpOpen = <| { turn[ "ID" ], { "Work", None } } -> open |> }, Last @ acpWorkOpener @ acpFinalCell @ turn ]
         ];
         { opened @ True, opened @ False }
     ],
     { TaggingRules -> <| "WorkGroupOpen" -> True |>, Background -> None },
     SameTest -> MatchQ,
     TestID   -> "ACPRendering-FinalCell-WorkOpenerKeepsOpenState"
+]
+
+(* In the final cell, too, the agent's text separates the work groups: each group is a fold with its own seconds (3 s
+   until the first message, 6 s from its end to the answer), the messages are between them, and each fold keeps the open
+   state of its group in the live view *)
+VerificationTest[
+    Module[ { id = "render-final-groups", turn, cell, kinds },
+        turn = Fold[
+            acpApplyUpdate[ #1, First @ #2, $acpBaseTime + Last @ #2 ][ "Turn" ] &,
+            acpNewTurn @ <| "ID" -> id, "StartTime" -> $acpBaseTime |>,
+            {
+                { <| "sessionUpdate" -> "agent_thought_chunk", "messageId" -> "r1", "content" -> <| "type" -> "text", "text" -> "Planning." |> |>, 1 },
+                { <| "sessionUpdate" -> "agent_message_chunk", "messageId" -> "m1", "content" -> <| "type" -> "text", "text" -> "Let me look." |> |>, 3 },
+                { <| "sessionUpdate" -> "tool_call", "toolCallId" -> "t1", "name" -> "read", "title" -> "read", "status" -> "completed" |>, 4 },
+                { <| "sessionUpdate" -> "agent_message_chunk", "messageId" -> "m2", "content" -> <| "type" -> "text", "text" -> "Now the cells." |> |>, 9 }
+            }
+        ];
+        turn  = acpApplyTurnEnd[ turn, <| "StopReason" -> "end_turn" |>, $acpBaseTime + 12 ][ "Turn" ];
+        cell  = Block[ { $acpOpen = <| { id, { "Work", { "Message", "m1" } } } -> True |> }, acpFinalCell @ turn ];
+        kinds = Replace[
+            DeleteCases[ acpFinalItems @ cell, "\n" ],
+            {
+                group: Cell[ _, "ChatWorkGroup", ___ ] :> { acpWorkOpenerHeader @ group, MemberQ[ group, TaggingRules -> <| "WorkGroupOpen" -> True |> ] },
+                item_ :> StringJoin @ acpBoxStrings @ { item }
+            },
+            { 1 }
+        ];
+        { kinds, cell[[ 2 ]] }
+    ],
+    {
+        {
+            { TemplateBox[ { 3 }, "ChatWorkGroupHeader" ], False },
+            _String? (StringContainsQ[ "Let me look." ]),
+            { TemplateBox[ { 6 }, "ChatWorkGroupHeader" ], True },
+            _String? (StringContainsQ[ "Now the cells." ])
+        },
+        "ChatOutput"
+    },
+    SameTest -> MatchQ,
+    TestID   -> "ACPRendering-FinalCell-TextSeparatesGroups"
 ]
 
 VerificationTest[
@@ -2374,12 +2528,13 @@ VerificationTest[
 (* ::Section::Closed:: *)
 (*Cancelled Turn With Several Tools*)
 VerificationTest[
-    Module[ { items = acpFinalItems @ acpFinalCell @ acpReplay[ "synthetic_cancelled_tools" ], opener, rest },
-        opener = First @ items;
-        rest   = Rest @ items;
+    Module[ { items = acpFinalItems @ acpFinalCell @ acpReplay[ "synthetic_cancelled_tools" ], opener, position, rest },
+        opener   = acpWorkOpener @ items;
+        position = First @ FirstPosition[ items, opener, { 0 }, { 1 } ];
+        rest     = Drop[ items, position ];
         {
-            (* the completed tools are inside the closed "Worked for" opener *)
-            opener === acpWorkOpener @ items,
+            (* the agent's message comes first, then the completed tools inside the closed "Worked for" opener *)
+            acpContainsTextQ[ Take[ items, position - 1 ], "Let me look around first" ],
             acpContainsTextQ[ opener, "Read notes.md" ] && acpContainsTextQ[ opener, "Searched for" ],
             (* three closed tool cards, each with a closed Details section *)
             Count[ opener, DynamicModuleBox[ { Typeset`open$$ = False }, ___ ], Infinity ],
@@ -2521,7 +2676,7 @@ VerificationTest[
                 With[ { turn = acpReplay @ name },
                     acpWithTurns[ { turn },
                         (* everything open, so every section is rendered *)
-                        $acpOpen[ { turn[ "ID" ], "Work" } ] = True;
+                        acpOpenWorkGroups @ turn;
                         Scan[ ($acpOpen[ { turn[ "ID" ], # } ] = True; $acpOpen[ { turn[ "ID" ], Append[ #, "Details" ] } ] = True) &, turn[ "Order" ] ];
                         acpInlineCellViolations @ {
                             acpLayoutBoxes @ turn[ "ID" ],

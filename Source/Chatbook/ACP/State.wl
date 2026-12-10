@@ -38,6 +38,7 @@ If[ ! AssociationQ @ $acpOpen   , $acpOpen    = <| |> ];
 If[ ! AssociationQ @ $symbols   , $symbols    = <| |> ];
 If[ ! AssociationQ @ $dirty     , $dirty      = <| |> ];
 If[ ! AssociationQ @ $frozenTurns, $frozenTurns = <| |> ]; (* turn ID -> time its live views were frozen *)
+If[ ! AssociationQ @ $layoutSignatures, $layoutSignatures = <| |> ]; (* turn ID -> what its layout showed when last bumped *)
 If[ ! AssociationQ @ $housekeeping, $housekeeping = <| |> ];
 If[ ! MatchQ[ $acpDebugLog, _Internal`Bag ], $acpDebugLog = Internal`Bag[ ] ];
 
@@ -194,7 +195,8 @@ acpTurnDrop[ id_String ] := (
         KeyDropFrom[ $acpTurns, id ];
         $acpOpen = KeySelect[ $acpOpen, ! MatchQ[ #, { id, ___ } ] & ];
         $dirty   = KeySelect[ $dirty  , ! MatchQ[ #, { "Layout", id } | { "Entity", id, _ } ] & ];
-        KeyDropFrom[ $frozenTurns, id ]
+        KeyDropFrom[ $frozenTurns, id ];
+        KeyDropFrom[ $layoutSignatures, id ]
     ];
     dropSymbols @ { "Layout", id };
     dropSymbols @ { "Entity", id, _ };
@@ -342,9 +344,29 @@ acpPublish // endDefinition;
 bumpSymbol // beginDefinition;
 
 (* The views of a frozen turn are not bumped any more (acpFreezeTurnViews). *)
-bumpSymbol[ spec_ ] := If[ ! frozenSpecQ @ spec, bumpSymbol0 @ spec ];
+bumpSymbol[ spec_ ] := If[ ! frozenSpecQ @ spec && layoutChangedQ @ spec, bumpSymbol0 @ spec ];
 
 bumpSymbol // endDefinition;
+
+
+(* A turn's layout is bumped only when what it shows changed (Rendering.wl's acpLayoutSignature, None: always bump).
+   A new tool call in a closed work group, for example, changes nothing in it, and rendering the layout again would make
+   the front end re-create the Dynamic of every message that it shows. A turn without a layout symbol has no view, so
+   there is nothing to compare (bumpSymbol0 bumps only symbols that exist). *)
+layoutChangedQ // beginDefinition;
+
+layoutChangedQ[ { "Layout", id_String } ] := MatchQ[ Lookup[ $symbols, Key @ { "Layout", id } ], _HoldComplete ] && With[
+    { signature = acpLayoutSignature @ id },
+    If[ signature =!= None && Lookup[ $layoutSignatures, id, None ] === signature,
+        False,
+        $layoutSignatures[ id ] = signature;
+        True
+    ]
+];
+
+layoutChangedQ[ _ ] := True;
+
+layoutChangedQ // endDefinition;
 
 
 frozenSpecQ // beginDefinition;
@@ -526,14 +548,26 @@ acpOpenQ // endDefinition;
 
 acpToggleOpen // beginDefinition;
 
+(* The view that shows the opener is marked dirty: the entity's own (the key, or a prefix of it for a section of the
+   entity's view, such as a tool card's { "Tool", id, "Details" }), or the layout (a work group's opener). Only the specs
+   that have a change symbol are bumped, and the layout only when it changed (layoutChangedQ). *)
 acpToggleOpen[ id_String, key_, default_ ] := Module[ { new },
     new = PreemptProtect[ $acpOpen[ { id, key } ] = ! acpOpenQ[ id, key, default ] ];
-    PreemptProtect[ $dirty[ { "Entity", id, key } ] = True; $dirty[ { "Layout", id } ] = True ];
+    PreemptProtect[
+        Scan[ ($dirty[ { "Entity", id, # } ] = True) &, ownerKeys @ key ];
+        $dirty[ { "Layout", id } ] = True
+    ];
     acpPublish[ ];
     new
 ];
 
 acpToggleOpen // endDefinition;
+
+
+ownerKeys // beginDefinition;
+ownerKeys[ key_List ] := Take[ key, # ] & /@ Range @ Length @ key;
+ownerKeys[ key_ ] := { key };
+ownerKeys // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)

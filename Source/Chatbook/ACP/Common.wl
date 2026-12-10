@@ -84,11 +84,13 @@ HoldComplete[
     `acpTurnActivity,
     `acpTurnActivityLabel,
     `acpTurnEndedQ,
+    `acpTurnSegments,
     `acpTurnSplit,
     `acpTurnStatusLine,
     `acpTurnToMarkdown,
     `acpWorkedSeconds,
     `acpWorkedForTooltip,
+    `acpWorkStartTime,
 
     (* ::**************************************************************************************************************:: *)
     (* Rendering.wl *)
@@ -111,6 +113,7 @@ HoldComplete[
     `acpFitWidth,
     `acpFitWidthSwitch,
     `acpFreezeLiveView,
+    `acpLayoutSignature, (* used by State.wl (layout bumps) *)
     `acpLiveView,
     `acpNeutralizeLinearSyntax,
     `acpPermissionDetailsData, (* used by PermissionDetails.wl (what the details window shows) *)

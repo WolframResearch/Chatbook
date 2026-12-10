@@ -7,7 +7,7 @@ Needs[ "Wolfram`Chatbook`"            ];
 Needs[ "Wolfram`Chatbook`Common`"     ];
 Needs[ "Wolfram`Chatbook`ACP`Common`" ];
 
-(* Pure turn model (see docs/acp-window.md, "State model"): reducer, permission bookkeeping, final-answer split, tool titles/summaries,
+(* Pure turn model (see docs/acp-window.md, "State model"): reducer, permission bookkeeping, final-answer split, work groups, tool titles/summaries,
    labels, markdown export.
 
    All reducer functions (acpApplyUpdate, acpApplyPermission*, acpApplyTurnEnd, acpApplyClientCancel) are pure: they take
@@ -124,6 +124,7 @@ $acpStrings = <|
 
     (* Turn labels *)
     "Working"                      -> "Working",
+    "WorkedFor"                    -> "Worked for `time`",
     "WorkedForWaitingTooltip"      -> "Plus `waiting` waiting for your approval",
     "Thinking"                     -> "Thinking\[Ellipsis]",
     "ThoughtForSeconds"            -> "Thought for `n` seconds",
@@ -552,6 +553,7 @@ acpNewTurn[ props_Association ] := Module[ { time },
             "Version"          -> 0,
             "WaitingTime"      -> 0,
             "WaitingSince"     -> None,
+            "WaitingPeriods"   -> { },
             "PendingPermissions" -> { },
             "RetryInfo"        -> None,
             "RetryEpisode"     -> None,
@@ -760,9 +762,14 @@ applyChunk[ type_String, turn0_Association, update_Association, time_ ] := Modul
     current = Lookup[ turn[ "Index", "Segments" ], Key @ { type, mid, cid }, None ];
 
     If[ current =!= None && Lookup[ turn[ "Index", "LastKey" ], Key @ cid, None ] === current,
-        (* Continue the current segment: *)
+        (* Continue the current segment (the layout changes when a message gets its first text: messages without text
+           don't separate work groups, see acpTurnSegments): *)
         res = updateEntity[ turn, current, appendChunkContent[ #, content, time ] & ];
-        reducerResult[ First @ res, Join[ extra, If[ Last @ res, { current }, { } ] ], False ],
+        reducerResult[
+            First @ res,
+            Join[ extra, If[ Last @ res, { current }, { } ] ],
+            blankMessageQ @ turn[ "Entities", current ] && ! blankMessageQ @ First[ res ][ "Entities", current ]
+        ],
 
         (* Start a new segment: *)
         key = newSegmentKey[ turn, type, mid ];
@@ -1599,17 +1606,21 @@ permissionOutcome[ _, _ ] := "cancelled";
 permissionOutcome // endDefinition;
 
 
-(* Tracks the time spent waiting for the user's approval: *)
+(* Tracks the time spent waiting for the user's approval: from the moment a request is pending to the moment none is,
+   as a total ("WaitingTime") and as periods { from, to } ("WaitingPeriods", for the waiting within each work group,
+   see waitingWithin) *)
 updateWaiting // beginDefinition;
 
-updateWaiting[ turn0_Association, time_ ] := Module[ { turn = turn0, pending },
+updateWaiting[ turn0_Association, time_ ] := Module[ { turn = turn0, pending, since },
     pending = turn[ "PendingPermissions" ] =!= { };
+    since   = turn[ "WaitingSince" ];
     Which[
-        pending && turn[ "WaitingSince" ] === None,
+        pending && since === None,
             turn[ "WaitingSince" ] = time,
-        ! pending && turn[ "WaitingSince" ] =!= None,
-            turn[ "WaitingTime"  ] = turn[ "WaitingTime" ] + Max[ 0, time - turn[ "WaitingSince" ] ];
-            turn[ "WaitingSince" ] = None
+        ! pending && since =!= None,
+            turn[ "WaitingTime"    ] = turn[ "WaitingTime" ] + Max[ 0, time - since ];
+            turn[ "WaitingPeriods" ] = Append[ Lookup[ turn, "WaitingPeriods", { } ], { since, Max[ since, time ] } ];
+            turn[ "WaitingSince"   ] = None
     ];
     turn
 ];
@@ -1833,6 +1844,87 @@ visibleWorkItemQ // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
+(*acpTurnSegments*)
+
+(* The parts of a turn in the order they are shown. As in Chatbook's output, the agent's text separates the work groups:
+   runs of its top-level messages are "Text" segments, which are always shown, and the runs of everything else (tool
+   calls, thoughts, permissions, notices, plans, subagent entities) are "Work" segments, each in its own fold. Messages
+   without text or content blocks are left out, so they don't split a group. tail: keys that are shown expanded after
+   the segments instead of in them, as a last "Tail" segment (the final cell's default: the last step's tool calls of a
+   turn that did not end normally, see acpTurnSplit, whose messages are a "Text" segment anyway; a live view has none).
+   Each segment is <| "Type", "Keys" |>. A work segment also has "Before" and "After", the keys of the messages before
+   and after it (None at the start or end of the turn): they give its time span (acpWorkedSeconds), and "Before" names
+   the group (the key of its opener), which stays the same while the group grows. Pure. *)
+acpTurnSegments // beginDefinition;
+
+acpTurnSegments[ turn_Association ] := acpTurnSegments[ turn, tailTools @ turn ];
+
+acpTurnSegments[ turn_Association, tail_List ] := Module[ { entities, keys, runs, before = None, segments },
+    entities = turn[ "Entities" ];
+    keys     = Select[ turn[ "Order" ], ! MemberQ[ tail, # ] && ! blankMessageQ @ entities[ # ] & ];
+    runs     = SplitBy[ keys, textEntityQ @ entities[ # ] & ];
+    segments = Table[
+        If[ textEntityQ @ entities @ First @ run,
+            before = Last @ run;
+            <| "Type" -> "Text", "Keys" -> run |>,
+            <| "Type" -> "Work", "Keys" -> run, "Before" -> before, "After" -> None |>
+        ],
+        { run, runs }
+    ];
+    (* the segment after a work segment is a text segment: *)
+    segments = MapIndexed[
+        If[ #1[ "Type" ] === "Work" && First @ #2 < Length @ segments, <| #1, "After" -> First @ segments[[ First @ #2 + 1, "Keys" ]] |>, #1 ] &,
+        segments
+    ];
+    If[ tail === { }, segments, Append[ segments, <| "Type" -> "Tail", "Keys" -> tail |> ] ]
+];
+
+acpTurnSegments // endDefinition;
+
+
+tailTools // beginDefinition;
+tailTools[ turn_Association ] := Select[ acpTurnSplit[ turn ][ "Tail" ], ! answerEntityQ @ turn[ "Entities", # ] & ];
+tailTools // endDefinition;
+
+
+(* A top-level message of the agent with text or content blocks: *)
+textEntityQ // beginDefinition;
+textEntityQ[ entity: KeyValuePattern @ { "Type" -> "Message", "Child" -> None } ] := ! blankMessageQ @ entity;
+textEntityQ[ _ ] := False;
+textEntityQ // endDefinition;
+
+
+blankMessageQ // beginDefinition;
+
+(* StringMatchQ stops at the first character that isn't whitespace, so this costs nothing for a message with text: the
+   reducer checks it for every chunk (applyChunk) *)
+blankMessageQ[ entity: KeyValuePattern @ { "Type" -> "Message", "Child" -> None } ] := And[
+    StringMatchQ[ Replace[ Lookup[ entity, "Text", "" ], Except[ _String ] -> "" ], WhitespaceCharacter... ],
+    Lookup[ entity, "Blocks", { } ] === { }
+];
+
+blankMessageQ[ _ ] := False;
+
+blankMessageQ // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*acpWorkStartTime*)
+
+(* The time when the work group at the end of a running turn started (the Working header counts from it): the last chunk
+   of the agent's last top-level message, or the start of the turn if it has none (as the work segment's span, see
+   workSpan). Pure. *)
+acpWorkStartTime // beginDefinition;
+
+acpWorkStartTime[ turn_Association ] := Replace[
+    SelectFirst[ Reverse @ turn[ "Order" ], textEntityQ @ turn[ "Entities", # ] &, None ],
+    { None -> turn[ "StartTime" ], key_ :> turn[ "Entities", key, "LastTime" ] }
+];
+
+acpWorkStartTime // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
 (*acpCanonicalToolName*)
 acpCanonicalToolName // beginDefinition;
 
@@ -1872,19 +1964,20 @@ acpFormatDuration // endDefinition;
 (* ::Subsection::Closed:: *)
 (*acpWorkedSeconds*)
 
-(* The whole seconds of work in the "Worked for 2m 13s" header of a finished turn (Chatbook's "ChatWorkGroupHeader"
-   template, which formats them): at least one, as Chatbook's work groups have, and without the time spent waiting for
-   approval (see acpWorkedForTooltip). A stopped or failed turn says so in its status line or error box, below the
-   header. Replayed turns (restored sessions, see Sessions.wl) have no timing: None, which the template shows as
-   "Worked". *)
+(* The whole seconds of work in the "Worked for 2m 13s" header of a work group (acpTurnSegments; Chatbook's
+   "ChatWorkGroupHeader" template formats them): at least one, as Chatbook's work groups have, without the time spent
+   waiting for approval (see acpWorkedForTooltip). A stopped or failed turn says so in its status line or error box.
+   Replayed turns (restored sessions, see Sessions.wl) have no timing: None, which the template shows as "Worked". *)
 acpWorkedSeconds // beginDefinition;
 
-acpWorkedSeconds[ turn_Association ] := acpWorkedSeconds[ turn, AbsoluteTime[ ] ];
+acpWorkedSeconds[ turn_Association, segment_Association ] := acpWorkedSeconds[ turn, segment, AbsoluteTime[ ] ];
 
-acpWorkedSeconds[ turn_Association, now_? NumberQ ] :=
+acpWorkedSeconds[ turn_Association, segment_Association, now_? NumberQ ] :=
     If[ replayedTurnQ @ turn,
         None,
-        Max[ 1, Round[ turnDuration[ turn, now ] - waitingDuration[ turn, now ] ] ]
+        With[ { span = workSpan[ turn, segment, now ] },
+            Max[ 1, Round[ Last @ span - First @ span - waitingWithin[ turn, span, now ] ] ]
+        ]
     ];
 
 acpWorkedSeconds // endDefinition;
@@ -1898,33 +1991,62 @@ replayedTurnQ // endDefinition;
 (* ::Subsection::Closed:: *)
 (*acpWorkedForTooltip*)
 
-(* The tooltip of a "Worked for" header: "Plus 11m 3s waiting for your approval" when the turn waited for approval at
-   least $significantWaitingTime, otherwise None (also for replayed turns, which have no timing). *)
+(* The tooltip of a work group's "Worked for" header: "Plus 11m 3s waiting for your approval" when the turn waited for
+   approval at least $significantWaitingTime during the group, otherwise None (also for replayed turns, which have no
+   timing). *)
 acpWorkedForTooltip // beginDefinition;
 
-acpWorkedForTooltip[ turn_Association ] := acpWorkedForTooltip[ turn, AbsoluteTime[ ] ];
+acpWorkedForTooltip[ turn_Association, segment_Association ] := acpWorkedForTooltip[ turn, segment, AbsoluteTime[ ] ];
 
-acpWorkedForTooltip[ turn_Association, now_? NumberQ ] := With[ { waiting = waitingDuration[ turn, now ] },
-    If[ ! replayedTurnQ @ turn && waiting >= $significantWaitingTime,
-        acpLabel[ "WorkedForWaitingTooltip", <| "waiting" -> acpFormatDuration @ waiting |> ],
-        None
-    ]
-];
+acpWorkedForTooltip[ turn_Association, segment_Association, now_? NumberQ ] :=
+    With[ { waiting = waitingWithin[ turn, workSpan[ turn, segment, now ], now ] },
+        If[ ! replayedTurnQ @ turn && waiting >= $significantWaitingTime,
+            acpLabel[ "WorkedForWaitingTooltip", <| "waiting" -> acpFormatDuration @ waiting |> ],
+            None
+        ]
+    ];
 
 acpWorkedForTooltip // endDefinition;
 
 
+(* { start, end } of a work group: from the last chunk of the message before it (the start of the turn for the first
+   group) to the first chunk of the message after it (the end of the turn, or now while it runs, for the last group), as
+   a group of Chatbook's output ends when the text after it starts *)
+workSpan // beginDefinition;
+
+workSpan[ turn_Association, segment_Association, now_ ] := Module[ { start, end },
+    start = Replace[ segment[ "Before" ], { None -> turn[ "StartTime" ], key_ :> turn[ "Entities", key, "LastTime" ] } ];
+    end   = Replace[ segment[ "After" ], { None -> turnEndTime[ turn, now ], key_ :> turn[ "Entities", key, "FirstTime" ] } ];
+    { start, Max[ start, end ] }
+];
+
+workSpan // endDefinition;
+
+
+turnEndTime // beginDefinition;
+turnEndTime[ turn_Association, now_ ] := Replace[ turn[ "EndTime" ], Except[ _? NumberQ ] -> now ];
+turnEndTime // endDefinition;
+
+
 turnDuration // beginDefinition;
-turnDuration[ turn_Association, now_ ] := Max[ 0, Replace[ turn[ "EndTime" ], Except[ _? NumberQ ] -> now ] - turn[ "StartTime" ] ];
+turnDuration[ turn_Association, now_ ] := Max[ 0, turnEndTime[ turn, now ] - turn[ "StartTime" ] ];
 turnDuration // endDefinition;
 
 
-waitingDuration // beginDefinition;
-waitingDuration[ turn_Association, now_ ] := turn[ "WaitingTime" ] + If[ NumberQ @ turn[ "WaitingSince" ],
-    Max[ 0, Replace[ turn[ "EndTime" ], Except[ _? NumberQ ] -> now ] - turn[ "WaitingSince" ] ],
-    0
+(* The time within { start, end } that the turn waited for the user's approval: the part of its waiting periods
+   (updateWaiting; they don't overlap, also when several requests are pending at once) in it, the current one up to
+   the end of the turn or now. A live view computes this for every finished group on each layout render, so it only
+   looks at the periods, not at the entities. *)
+waitingWithin // beginDefinition;
+
+waitingWithin[ turn_Association, { start_, end_ }, now_ ] := Total[
+    Max[ 0, Min[ #2, end ] - Max[ #1, start ] ] & @@@ Join[
+        Lookup[ turn, "WaitingPeriods", { } ],
+        Replace[ turn[ "WaitingSince" ], { since_? NumberQ :> { { since, turnEndTime[ turn, now ] } }, _ -> { } } ]
+    ]
 ];
-waitingDuration // endDefinition;
+
+waitingWithin // endDefinition;
 
 
 (* ::**************************************************************************************************************:: *)
@@ -4210,9 +4332,10 @@ acpStripToolOutput // endDefinition;
 (* ::Subsection::Closed:: *)
 (*acpTurnToMarkdown*)
 
-(* Markdown for the final output cell's "CellToStringData" (copy as text, chat history): the visible tail and answer,
-   followed by the status line for turns that did not end normally. The agent's text in it is neutralized, like
-   everything that the views show. *)
+(* Markdown for the final output cell's "CellToStringData" (copy as text, chat history): what the final cell shows
+   outside the work groups (the agent's messages and the expanded tail, see acpTurnSegments), followed by the status
+   line for turns that did not end normally. The agent's text in it is neutralized, like everything that the views
+   show. *)
 acpTurnToMarkdown // beginDefinition;
 
 acpTurnToMarkdown[ turn_Association ] := acpNeutralizeLinearSyntax @ turnMarkdown @ turn;
@@ -4222,17 +4345,22 @@ acpTurnToMarkdown // endDefinition;
 
 turnMarkdown // beginDefinition;
 
-turnMarkdown[ turn_Association ] := Module[ { split, entities, tail, answer, status, parts },
-    split    = acpTurnSplit @ turn;
-    entities = turn[ "Entities" ];
-    tail     = StringRiffle[ DeleteCases[ itemMarkdown[ entities[ # ], turn ] & /@ split[ "Tail" ], "" ], "\n\n" ];
-    answer   = StringRiffle[ DeleteCases[ StringTrim[ entities[ #, "Text" ] ] & /@ split[ "Answer" ], "" ], "\n\n" ];
-    status   = acpTurnStatusLine @ turn;
-    parts    = DeleteCases[ { tail, answer, If[ StringQ @ status, "_" <> status <> "_", "" ] }, "" ];
+turnMarkdown[ turn_Association ] := Module[ { status, parts },
+    status = acpTurnStatusLine @ turn;
+    parts  = DeleteCases[
+        Append[ segmentMarkdown[ turn, # ] & /@ acpTurnSegments @ turn, If[ StringQ @ status, "_" <> status <> "_", "" ] ],
+        ""
+    ];
     If[ parts === { } && acpTurnEndedQ @ turn, acpLabel[ "DoneNoReply" ], StringRiffle[ parts, "\n\n" ] ]
 ];
 
 turnMarkdown // endDefinition;
+
+
+segmentMarkdown // beginDefinition;
+segmentMarkdown[ turn_, KeyValuePattern @ { "Type" -> "Text"|"Tail", "Keys" -> keys_ } ] := StringRiffle[ DeleteCases[ itemMarkdown[ turn[ "Entities", # ], turn ] & /@ keys, "" ], "\n\n" ];
+segmentMarkdown[ _, _ ] := "";
+segmentMarkdown // endDefinition;
 
 
 itemMarkdown // beginDefinition;
