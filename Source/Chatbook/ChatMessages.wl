@@ -248,7 +248,7 @@ constructMessages[ settings_Association? AssociationQ, messages0: { __Associatio
         messages = prompted /. s_String :> RuleCondition @ StringTrim @ s;
 
         merged = If[ TrueQ @ Lookup[ settings, "MergeMessages" ],
-                     ConfirmMatch[ mergeMessageData @ messages, $$chatMessages, "Merged" ],
+                     ConfirmMatch[ mergeMessageData[ settings, messages ], $$chatMessages, "Merged" ],
                      messages
                  ];
 
@@ -298,7 +298,14 @@ constructMessages[ settings_Association? AssociationQ, messages0: { __Associatio
         $lastMessages = processed;
 
         outgoing = foldContextImageMessage @ processed;
-        If[ TrueQ @ Lookup[ settings, "MergeMessages" ], mergeOutgoingMessageData @ outgoing, outgoing ]
+        (* LLMConnections already gives consecutive Anthropic messages with the same role one message with a content
+           block for each. Merging them here would put a hint that is added after a tool call (updateTurnMessages) in
+           the block of the other turn messages, so the next request would no longer start with the blocks of this one.
+           The turn messages of earlier turns are not merged either (see mergeMessageData): *)
+        If[ TrueQ @ Lookup[ settings, "MergeMessages" ] && ! anthropicServiceQ @ settings,
+            mergeOutgoingMessageData @ outgoing,
+            outgoing
+        ]
     ];
 
 constructMessages // endDefinition;
@@ -1851,6 +1858,15 @@ standardizeRole // endDefinition;
 (* ::Subsection::Closed:: *)
 (*mergeMessageData*)
 mergeMessageData // beginDefinition;
+
+(* Turn messages are not merged in the Anthropic requests of their own turn (see constructMessages), so the turn messages
+   of earlier turns (see PromptCache.wl) are not merged either, and the next turn starts with the same content blocks: *)
+mergeMessageData[ settings_Association? anthropicServiceQ, messages_List ] := Flatten[
+    If[ promptCacheMessageQ @ First @ #, #, mergeMessageData @ # ] & /@ SplitBy[ messages, promptCacheMessageQ ]
+];
+
+mergeMessageData[ settings_Association, messages_List ] :=
+    mergeMessageData @ messages;
 
 mergeMessageData[ { sys: KeyValuePattern[ "Role" -> "System" ], rest___ } ] :=
     Flatten @ { sys, mergeMessageData0 @ { rest } };

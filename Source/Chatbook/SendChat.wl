@@ -571,7 +571,7 @@ makeHTTPRequest // endDefinition;
 prepareMessagesForLLM // beginDefinition;
 
 prepareMessagesForLLM[ settings_, messages0_ ] := Enclose[
-    Module[ { messages, cleanAdded, newRoles, replaced, split, stringResults, noSources, cleanBase, reasoning },
+    Module[ { messages, cleanAdded, newRoles, replaced, split, noToolText, stringResults, noSources, cleanBase, reasoning },
 
         (* The time of each work group is only for restoring saved chats (see addWorkDurations): *)
         messages      = ConfirmMatch[
@@ -584,7 +584,8 @@ prepareMessagesForLLM[ settings_, messages0_ ] := Enclose[
         replaced      = ConfirmMatch[ replaceUnicodeCharacters[ settings, newRoles ], { ___Association }, "Replaced" ];
         split         = ConfirmMatch[ splitToolResponses[ settings, replaced ], { ___Association }, "Split" ];
         stringResults = ConfirmMatch[ makeStringResults[ settings, split ], { ___Association }, "StringResults" ];
-        noSources     = ConfirmMatch[ removeSources @ stringResults, { ___Association }, "NoSources" ];
+        noToolText    = ConfirmMatch[ dropToolResponseText[ settings, stringResults ], { ___Association }, "NoToolText" ];
+        noSources     = ConfirmMatch[ removeSources @ noToolText, { ___Association }, "NoSources" ];
         cleanBase     = ConfirmMatch[ removeBasePromptTags @ noSources, { ___Association }, "CleanBase" ];
         reasoning     = ConfirmMatch[ convertReasoningMessages[ settings, cleanBase ], { ___Association }, "Reasoning" ];
 
@@ -718,6 +719,44 @@ splitToolResponse[ msg: HoldPattern @ KeyValuePattern @ {
 splitToolResponse[ msg_ ] := msg;
 
 splitToolResponse // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*dropToolResponseText*)
+(* LLMConnections sends both the tool responses and the content of a message to Anthropic, so the text of the newest tool
+   result would be sent twice. The tool messages of earlier tool calls have no content (serviceToolMessageThread), so
+   the text would also make the next request differ, and that request could not read this one from the prompt cache.
+   Only text that is the same as the tool response's output is left out. Other content (e.g. images, or the text of a
+   tool that doesn't give a string) is only sent here: *)
+dropToolResponseText // beginDefinition;
+
+dropToolResponseText[ settings_Association? anthropicServiceQ, messages_List ] := Replace[
+    messages,
+    message: KeyValuePattern @ {
+        "ToolResponses" -> { HoldPattern @ LLMToolResponse[ KeyValuePattern[ "Output" -> output_String ], ___ ] },
+        "Content"       -> content: Except[ "" ]
+    } :> <|
+        message,
+        "Content" -> Replace[
+            content,
+            {
+                s_String /; toolOutputTextQ[ s, output ] :> "",
+                list_List :> DeleteCases[ list, s_String /; toolOutputTextQ[ s, output ] ]
+            }
+        ]
+    |>,
+    { 1 }
+];
+
+dropToolResponseText[ settings_, messages_ ] := messages;
+
+dropToolResponseText // endDefinition;
+
+(* The content was trimmed by constructMessages. StringTrim takes about 40 ns per character, so it's only used when the
+   output is not the same already: *)
+toolOutputTextQ // beginDefinition;
+toolOutputTextQ[ text_String, output_String ] := text === output || text === StringTrim @ output;
+toolOutputTextQ // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
@@ -951,11 +990,19 @@ $toolStringSplitCacheSize = 200;
 (*rewriteMessageRoles*)
 rewriteMessageRoles // beginDefinition;
 
+rewriteMessageRoles[ settings_, messages_ ] /; TrueQ @ settings[ "ConvertSystemRoleToUser" ] :=
+    convertSystemRoleToUser @ messages;
+
+(* LLMConnections moves every system message of an Anthropic request into its system prompt. The system prompt has to
+   be the same in every request of a conversation for prompt caching, so the turn messages (see PromptCache.wl) are sent
+   as user messages instead. Their content is either a <system-hint> or addressed to the model, like prompt generator
+   results with "PromptGeneratorMessageRole" -> "User". Other system messages, e.g. from system cells, are kept. The
+   MistralAI service, which rejects requests that end with a system message, could do the same: *)
+rewriteMessageRoles[ settings_Association? anthropicServiceQ, messages_List ] :=
+    Replace[ messages, message_? promptCacheMessageQ :> convertSystemRoleToUser @ message, { 1 } ];
+
 rewriteMessageRoles[ settings_, messages_ ] :=
-    If[ TrueQ @ settings[ "ConvertSystemRoleToUser" ],
-        convertSystemRoleToUser @ messages,
-        messages
-    ];
+    messages;
 
 rewriteMessageRoles // endDefinition;
 
