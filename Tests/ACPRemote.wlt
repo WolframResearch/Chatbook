@@ -2984,6 +2984,61 @@ VerificationTest[
     TestID   -> "Remote-ListingShells"
 ]
 
+(* "e" marks a file that can be executed (a link to one too: test -x follows it), for the file picker; folders and other
+   entries never have it *)
+VerificationTest[
+    With[
+        {
+            parsed = acpRemoteListingParse[
+                StringToByteArray[ "v:1:N\000h:/h\000q:/x\000s:ok\000p:/x\000r:/x\000d:dir\000dx:locked\000f:plain\000fe:tool\000fle:link\000b:broken\000c:2 0 4 0\000e:\000" ],
+                "N"
+            ]
+        },
+        { parsed[ "Status" ], Lookup[ parsed[ "Entries" ], { "Name", "Kind", "Link", "Locked", "Executable" } ] }
+    ],
+    {
+        "OK",
+        {
+            { "dir", "Folder", False, False, False },
+            { "locked", "Folder", False, True, False },
+            { "plain", "File", False, False, False },
+            { "tool", "File", False, False, True },
+            { "link", "File", True, False, True },
+            { "broken", "BrokenLink", True, False, False }
+        }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "Remote-ListingExecutable"
+]
+
+(* The listing script marks executables in every available shell *)
+VerificationTest[
+    ifFakeSSH @ Module[ { root, tmp, listings },
+        root = CreateDirectory @ FileNameJoin @ { $scratch, "executables" };
+        tmp  = CreateDirectory @ FileNameJoin @ { root, "tmp" };
+        RunProcess[ { "/bin/sh", "-c", "cd \"$1\" && : > tool && chmod +x tool && : > plain && ln -s tool link-to-tool && mkdir dir", "sh", root } ];
+        listings = Function[ shell, Module[ { lnonce = "L" <> StringDelete[ CreateUUID[ ], "-" ], script, run, parsed },
+            script = ByteArrayToString[ acpRemoteScript[ $remoteNonce, 30, acpRemoteListBody[ lnonce, root, None, False ] ][ "Script" ], "UTF-8" ];
+            run    = runShell[ shell, { "-s" }, script, root, <| "HOME" -> root, "TMPDIR" -> tmp |> ];
+            parsed = acpRemoteParseFrames[ run[ "Output" ], $remoteNonce ];
+            Sort @ Lookup[ acpRemoteListingParse[ parsed[ "Frames", "list", "Output" ], lnonce ][ "Entries" ], { "Name", "Kind", "Executable" } ]
+        ] ] /@ $shells;
+        DeleteDirectory[ root, DeleteContents -> True ];
+        Union @ listings
+    ],
+    Missing[ "TestSkipped" ] | {
+        {
+            { "dir", "Folder", False },
+            { "link-to-tool", "File", True },
+            { "plain", "File", False },
+            { "tmp", "Folder", False },
+            { "tool", "File", True }
+        }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "Remote-ListingExecutableShells"
+]
+
 (* A listing's home folder is kept only if it is an absolute path without control characters, of at most 4096
    characters; a rejected one is logged with the key only. (The parser persists nothing: that a rejected home is never
    persisted is tested through the picker, in ACPFolderPicker.wlt.) *)

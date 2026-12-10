@@ -11,7 +11,8 @@
 #   p:<logical path>          $PWD after cd -L (only when the cd worked)
 #   r:<physical path>         pwd -P
 #   <kind>:<name>             one entry; kind: d (folder) f (file) o (other: fifo, socket, device) b (broken link),
-#                             plus l (a symbolic link) and x (a folder that can't be opened or listed)
+#                             plus l (a symbolic link) and x (a folder that can't be opened or listed) or e (a
+#                             file that can be executed: the file picker shows programs first)
 #   c:<d> <hd> <f> <hf>       entries seen: folders, hidden folders, other entries, hidden other entries
 #   xd:<n> / xf:<n>           only the first n folders / other entries were looked at (their counts are lower bounds)
 #   w:unlisted                the folder looked empty, but ls could not read it (e.g. macOS privacy protection)
@@ -93,7 +94,11 @@ cb_ls() (
             .*) ls_hf=$((ls_hf + 1)); ls_c=$ls_hf;;
             *) ls_f=$((ls_f + 1)); ls_c=$ls_f;;
         esac
-        if [ "$ls_c" -le "$ls_mf" ]; then printf '%s:%s\000' "$ls_t" "$ls_e"; fi
+        if [ "$ls_c" -le "$ls_mf" ]; then
+            # only listed files are tested (a test for every file of a big folder would be slow)
+            case $ls_t in f|fl) if [ -x "$ls_e" ]; then ls_t=${ls_t}e; fi;; esac
+            printf '%s:%s\000' "$ls_t" "$ls_e"
+        fi
     done
     # nothing found: make sure the folder could really be read (macOS privacy protection lets [ -r ] pass for ~/Documents
     # and others, but reading them over ssh fails; ls says so with its exit code)

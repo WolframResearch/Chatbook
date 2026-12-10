@@ -715,7 +715,7 @@ acpRemoteListBody // endDefinition;
         "RequestedStatus" (of the requested folder), "Fallback" -> the folder listed instead | None,
         "Warning" -> "Unlisted" | None, "Home", "Requested", "Path", "RealPath",
         "Entries" -> { <| "Name", "Kind" -> "Folder" | "File" | "Other" | "BrokenLink", "Link", "Locked", "Hidden",
-                          "Usable" |> ... } (in the script's order),
+                          "Usable", "Executable" (a file that can be executed) |> ... } (in the script's order),
         "Counts" -> <| "Folders", "HiddenFolders", "Files", "HiddenFiles" |> | None,
         "Capped" -> <| "Folders" -> n | None, "Files" -> n | None |>, "Complete" |>
    A listing without its end field "e:" is "Malformed". Names and paths are UTF-8 if they are valid UTF-8, else
@@ -773,7 +773,7 @@ listingFields[ fields_List ] := Module[ { colonQ, tags, raw, entryQ, values, tag
     colonQ = StringContainsQ[ fields, ":" ];
     tags   = MapThread[ If[ #2, #1, "" ] &, { StringReplace[ fields, RegularExpression[ "(?s)^([^:]*):.*$" ] -> "$1" ], colonQ } ];
     raw    = MapThread[ If[ #2, #1, "" ] &, { StringReplace[ fields, RegularExpression[ "^[^:]*:" ] -> "", 1 ], colonQ } ];
-    entryQ = StringMatchQ[ tags, RegularExpression[ "[dfob]l?x?" ] ];
+    entryQ = StringMatchQ[ tags, RegularExpression[ "[dfob]l?[xe]?" ] ];
     values = <| "TooLong" -> False |>;
     Do[
         { tag, value } = field;
@@ -825,14 +825,15 @@ listingEntries[ tags0_List, raw_List ] := Module[ { names, texts, hidden, classe
     ];
     tags = tags0[[ keep ]];
     MapThread[
-        <| "Name" -> #1, "Kind" -> #2, "Link" -> #3, "Locked" -> #4, "Hidden" -> #5, "Usable" -> #6 |> &,
+        <| "Name" -> #1, "Kind" -> #2, "Link" -> #3, "Locked" -> #4, "Hidden" -> #5, "Usable" -> #6, "Executable" -> #7 |> &,
         {
             texts[[ keep ]],
             Lookup[ $listingKinds, StringTake[ tags, 1 ] ],
             MapThread[ Or, { StringContainsQ[ tags, "l" ], StringStartsQ[ tags, "b" ] } ],
             StringEndsQ[ tags, "x" ],
             hidden[[ keep ]],
-            usableNamesQ @ names[[ keep ]]
+            usableNamesQ @ names[[ keep ]],
+            MapThread[ And, { StringStartsQ[ tags, "f" ], StringEndsQ[ tags, "e" ] } ]
         }
     ]
 ];
