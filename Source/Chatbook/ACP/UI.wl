@@ -3766,6 +3766,10 @@ acpFinalizeTurn[ turnID_String ] := Catch @ Module[ { turn, delay, claimed, cell
     claimed = AssociationQ @ acpTurnUpdate[ turnID, acpClaimFinalize ];
     If[ ! claimed, Throw @ Null ];
 
+    (* The edits of the MCP server's tools in the turn that were not shown after their calls (new notebooks, files) are
+       shown now, however the turn ended (MCP.wl: only queues a main link job) *)
+    acpMCPShowEdits @ turn[ "Notebook" ];
+
     (* Once the turn is claimed nothing else finalizes it, so everything below must always end in acpFinishTurnState
        (acpWriteFinalCell, or the housekeeping fallback, acpForceFinishTurn) *)
     cell = acpTurnGet[ turnID, "OutputCell", None ];
@@ -4109,6 +4113,8 @@ acpNewChat[ nbo_NotebookObject ] := Catch[
     acpWindowUpdate[ nbo, <| #, "QueuedPrompt" -> None, "Notice" -> None, "Turns" -> { } |> & ];
     acpPersistQueuedPrompt[ nbo, None ];
     NotebookDelete @ Cells @ nbo;
+    (* the edits of the MCP server's tools in the old chat that were not shown yet (MCP.wl) *)
+    acpMCPShowEdits @ nbo;
     CurrentValue[ nbo, { TaggingRules, "ChatNotebookSettings", "ConversationUUID" } ] = createUUID[ ];
     moveChatInputToTop @ nbo;
     acpNewSession @ nbo;

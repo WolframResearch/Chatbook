@@ -35,7 +35,7 @@ $permissionPreviewHeight = 260;
 $permissionArmDelay  = 0.4;  (* seconds before permission buttons accept clicks *)
 $permissionScriptLines   = 80;  (* lines of a script (code mode) in the permission panel *)
 $permissionScriptLength  = 20000; (* characters of those lines (which are not cut) in the permission panel *)
-$permissionArgumentLines = 12;  (* lines of an argument (markdown) in the permission panel *)
+$permissionArgumentLines = 12;  (* lines of a long argument (e.g. write_cells' cells) in the permission panel *)
 $permissionCallLimit     = 12;  (* tool references of a script listed in the permission panel *)
 $permissionHeadlineTools = 6;   (* tools named in the headline of the permission panel for a script *)
 (* The panel is part of the attached input cell, which the front end lays out again on every keystroke and every update
@@ -48,14 +48,12 @@ $permissionCommandLines  = 12;   (* lines of a shell command *)
 $permissionCommandLength = 4000; (* characters of those lines (which are not cut) *)
 $permissionScopePatterns = 8;    (* patterns of a shell command named in the "Always allow" text *)
 
-(* The parameters of the notebook tools (NotebookTools.wl), in the order they are shown *)
-$notebookToolParameters = { "notebook", "cell", "position", "cells", "offset", "limit", "markdown" };
 $clockTicks          = 5;    (* the Working header's elapsed time is refreshed every 5 publisher ticks (1 s) *)
 $workOpenDefault     = False; (* the live "Working" opener starts closed: its header's label says what is happening *)
 $cacheSweepTicks     = 50;
 $codeFont            = "Source Code Pro";
 
-(* Text color for "Worked for" content, overriding the gray ThinkingContent style: *)
+(* Text color for "Worked for" content, overriding the gray, small text of the content pane (workOpenerContent): *)
 $workContentFontColor = ThemeColor[ "Foreground" ];
 $workContentFontSize  = 14;
 
@@ -132,8 +130,8 @@ acpNeutralizeLinearSyntax // endDefinition;
    acpRemoteDisplayName shows (zero width joiners, variation selectors, ...) are left as they are: they are part of
    ordinary text, e.g. of emoji. Tabs and line breaks are kept. The review window's diffs and messages are made safe the
    same way (reviewSafeText, acpReviewSafeLines). Only for display: what goes back to the agent or into a notebook's
-   content (NotebookTools.wl, the turn's markdown) keeps these characters and is only neutralized. A literal search for
-   each character checks megabytes of text in milliseconds; the replacement runs only when one is there. *)
+   content (the notebook tools, the turn's markdown) keeps these characters and is only neutralized. A literal search
+   for each character checks megabytes of text in milliseconds; the replacement runs only when one is there. *)
 acpSafeText // beginDefinition;
 
 acpSafeText[ s_String ] := acpNeutralizeLinearSyntax @ If[ AnyTrue[ $hiddenCharacters, StringContainsQ[ s, # ] & ],
@@ -1125,8 +1123,13 @@ joinItems[ a_List, b_List ] := Join[ a, { If[ blockItemQ @ Last @ a, "\n", "\n\n
 joinItems // endDefinition;
 
 
+$$blockItemStyle = Alternatives[
+    "ChatCodeBlock", "InlineSection", "InlineItem", "InlineSubitem", "TextTableForm", "BlockQuote", "MarkdownDelimiter",
+    "ThoughtsOpener", "ThinkingOpener", "StreamingThoughts"
+];
+
 blockItemQ // beginDefinition;
-blockItemQ[ Cell[ __, "ChatCodeBlock" | "InlineSection" | "InlineItem" | "InlineSubitem" | "TextTableForm" | "BlockQuote" | "MarkdownDelimiter" | "ThoughtsOpener" | "ThinkingOpener", ___ ] ] := True;
+blockItemQ[ Cell[ __, $$blockItemStyle, ___ ] ] := True;
 blockItemQ[ s_String ] := StringEndsQ[ s, "\n" ];
 blockItemQ[ _ ] := False;
 blockItemQ // endDefinition;
@@ -1295,87 +1298,109 @@ wolframLanguageQ // endDefinition;
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
 (*Thoughts*)
+
+(* Thoughts look as in Chatbook's own output (makeResultCell0 in Formatting/Pipeline.wl, the "Thoughts" templates in
+   Developer/Resources/Styles.wl): a gray row with the thought bubble icon, which shows the first line of the thoughts
+   (thoughtsPreview) while closed, and the label ("Thought for 3 seconds") and the thoughts while open. The final cell
+   uses those templates (thoughtsOpenerCell), and so does a live view for a thought that is still streaming
+   (StreamingThoughts, which can't be opened) or has no text (EmptyThoughts). A finished thought in a live view is an
+   opener with the kernel's open state in the same look (rule R6: no front-end-state openers in live views). The text
+   is the agent's: the thoughts are formatted as untrusted content (markdownItems) and the previews are display-safe
+   (acpSafeText). *)
 thoughtCell // beginDefinition;
 
 thoughtCell[ entity_Association, _, _ ] /; $renderMode === "Final" := thoughtsOpenerCell @ entity;
 
-(* A finished thought of a single short line is that line, as in the final cell (stateless, no opener). The active
-   thought stays "Thinking..." (its text may still be an unterminated "**Plann"); entitySignature includes the active
-   state, so the view is rendered again once the thought is no longer the last entity. *)
-thoughtCell[ entity_Association, key_, turn_ ] /; ! activeEntityQ[ key, turn ] && StringQ @ shortThoughtsText @ entity[ "Text" ] :=
-    shortThoughtsCell[ entity, key ];
+(* The active thought (the turn's last entity, whose text may still be an unterminated "**Plann"): the most recent
+   heading, or "Thinking...", and a progress indicator. entitySignature includes the active state, so the view is
+   rendered again once the thought is no longer the last entity. *)
+thoughtCell[ entity_Association, key_, turn_ ] /; activeEntityQ[ key, turn ] := With[
+    { preview = Replace[ acpSafeText @ streamingThoughtsPreview @ entity[ "Text" ], "" :> acpLabel[ "Thinking" ] ] },
+    Cell[ BoxData @ TemplateBox[ { ToBoxes @ preview }, "StreamingThoughts" ], "StreamingThoughts", Background -> None ]
+];
 
-thoughtCell[ entity_Association, key_, turn_ ] := Module[ { id, active, open, label, header, body },
-    id     = $turnID;
-    active = activeEntityQ[ key, turn ];
-    open   = acpOpenQ[ id, key, False ];
-    label  = If[ active, acpLabel[ "Thinking" ], thoughtLabel @ entity ];
-    header = toggleHandler[
-        Grid[
-            { { Style[ label, FontSlant -> Italic ], If[ TrueQ @ open, "\:f443", "\:f442" ] } },
-            Alignment -> { Left, Baseline },
-            Spacings  -> { 0.3, 0 },
-            BaseStyle -> { FontColor -> $labelColor, FontFamily -> "Source Sans Pro", FontSize -> 13.5 }
-        ],
-        id,
-        key,
-        False
-    ];
-    body = If[ TrueQ @ open && StringTrim @ entity[ "Text" ] =!= "",
-        textBoxCell @ TemplateBox[ { TextData @ markdownItems[ entity[ "Text" ], key ] }, "ThinkingContent" ],
-        None
-    ];
-    textBoxCell @ If[ body === None,
-        ToBoxes @ header,
-        GridBox[ { { ToBoxes @ header }, { body } }, GridBoxAlignment -> { "Columns" -> { { Left } } }, GridBoxSpacings -> { "Rows" -> { { 0.5 } } } ]
+thoughtCell[ entity_Association, _, _ ] /; emptyThoughtQ @ entity := thoughtsOpenerCell @ entity;
+
+thoughtCell[ entity_Association, key_, turn_ ] := Block[ { $openerKind = "Thoughts" },
+    Module[ { id, open, text, header },
+        id     = $turnID;
+        open   = acpOpenQ[ id, key, False ];
+        text   = If[ TrueQ @ open, thoughtLabel @ entity, thoughtsPreviewText @ entity ];
+        header = toggleHandler[ cardHeaderGrid[ thoughtsHeader @ text, open ], id, key, False ];
+        boxCell @ cardPane @ If[ TrueQ @ open,
+            Grid[
+                { { header }, { cardBody[ thoughtsContent @ markdownItems[ entity[ "Text" ], key ], { id, key } ] } },
+                Alignment -> { Left, Top },
+                Spacings  -> { 0, 0 }
+            ],
+            header
+        ]
     ]
 ];
 
 thoughtCell // endDefinition;
 
 
-(* Static thoughts opener for the final cell, using Chatbook's ThoughtsOpener template (ShortThoughts for a single short
-   line, as in Chatbook's own output: shortThoughtsText in Formatting.wl): *)
+(* The icon and the text of a thoughts row (one line, as the templates show it) *)
+thoughtsHeader // beginDefinition;
+thoughtsHeader[ text_String ] := Grid[
+    { { iconPane @ resourceIconView[ "ThoughtsIcon" ], Style[ text, LineBreakWithin -> False ] } },
+    $headerGridOptions
+];
+thoughtsHeader // endDefinition;
+
+
+(* The thoughts of an open row, as the ThoughtsOpener template shows them ($thoughtsContent in Styles.wl) *)
+thoughtsContent // beginDefinition;
+
+thoughtsContent[ items_List ] := RawBoxes @ FrameBox[
+    Cell[
+        TextData @ items,
+        "Text",
+        Background -> None,
+        Editable   -> True,
+        FontColor  -> color @ "Gray35_86",
+        FontSize   -> 12
+    ],
+    Background   -> color @ "Gray100_10",
+    FrameMargins -> 10,
+    FrameStyle   -> None,
+    ImageSize    -> { Scaled[ 1 ], Automatic }
+];
+
+thoughtsContent // endDefinition;
+
+
+(* The first line of the thoughts, display-safe; the label if it has no text (e.g. a first line of only "**"), as in
+   Chatbook's own output *)
+thoughtsPreviewText // beginDefinition;
+thoughtsPreviewText[ entity_Association ] :=
+    Replace[ acpSafeText @ thoughtsPreview @ entity[ "Text" ], "" :> thoughtLabel @ entity ];
+thoughtsPreviewText // endDefinition;
+
+
+(* Finished thoughts in the final cell (and thoughts without text in live views): Chatbook's ThoughtsOpener template
+   { thoughts, label, meta, preview }, or EmptyThoughts { "", label, meta } for thoughts without text. Both are
+   front-end-only (the open state is the inline cell's { TaggingRules, "Open" }), so copied and saved cells render
+   anywhere. The metadata (Literal) makes Chatbook serialize the thoughts as a think tag. *)
 thoughtsOpenerCell // beginDefinition;
 
-thoughtsOpenerCell[ entity_Association ] /; StringQ @ shortThoughtsText @ entity[ "Text" ] :=
-    shortThoughtsCell[ entity, None ];
-
-thoughtsOpenerCell[ entity_Association ] :=
+thoughtsOpenerCell[ entity_Association ] := With[
+    { label = ToBoxes @ thoughtLabel @ entity, meta = <| "Type" -> "Literal" |> },
     Cell[
-        BoxData @ TemplateBox[
-            { TextData @ finishedItems @ entity[ "Text" ], ToBoxes @ thoughtLabel @ entity, <| "Type" -> "Literal" |> },
-            If[ StringTrim @ entity[ "Text" ] === "", "EmptyThoughts", "ThoughtsOpener" ]
+        BoxData @ If[ emptyThoughtQ @ entity,
+            TemplateBox[ { "", label, meta }, "EmptyThoughts" ],
+            TemplateBox[
+                { TextData @ finishedItems @ entity[ "Text" ], label, meta, ToBoxes @ thoughtsPreviewText @ entity },
+                "ThoughtsOpener"
+            ]
         ],
         "ThoughtsOpener",
         Background -> None
-    ];
+    ]
+];
 
 thoughtsOpenerCell // endDefinition;
-
-
-(* A thought of a single short line (e.g. the title of an OpenAI reasoning summary part), shown as that line with
-   Chatbook's ShortThoughts template: no opener and no duration. The label is kept as the template's second argument, as
-   in the other thoughts templates, but not shown. The line (without a bold wrapper that covers it) is formatted like
-   any thought: neutralized and formatted as untrusted content (markdownItems: streamingItems in live views,
-   finishedItems in final cells). key: the entity's key in live views (the streaming text cache), None in final cells *)
-shortThoughtsCell // beginDefinition;
-
-shortThoughtsCell[ entity_Association, key_ ] :=
-    Cell[
-        BoxData @ TemplateBox[
-            {
-                TextData @ markdownItems[ shortThoughtsText @ entity[ "Text" ], key ],
-                ToBoxes @ thoughtLabel @ entity,
-                <| "Type" -> "Literal" |>
-            },
-            "ShortThoughts"
-        ],
-        "ThoughtsOpener",
-        Background -> None
-    ];
-
-shortThoughtsCell // endDefinition;
 
 
 thoughtLabel // beginDefinition;
@@ -1499,8 +1524,25 @@ openerChevron // endDefinition;
    final cell. A Dynamic is not a LightDarkSwitched color (the front end did not draw such a Dynamic's graphics, nor
    the text of some lines), so there is one for each of them. Chatbook's openers (NotebookTools`Mousedown) instead show
    one of three copies of the line, which would store each card's title, with its fit DynamicBox, three times (see
-   staticOpener). *)
-$openerColors := openerViewColors[ "Tool" ];
+   staticOpener). A finished thought in a live view (thoughtCell) is drawn with the same functions, in the gray of
+   Chatbook's thoughts ($openerKind "Thoughts"). *)
+$openerKind = "Tool";
+
+$openerColors := If[ $openerKind === "Thoughts", $thoughtsColors, openerViewColors[ "Tool" ] ];
+
+(* The colors of Chatbook's thoughts rows: a copy of $thoughtsColors in Developer/Resources/Styles.wl, which only the
+   stylesheet builder loads (keep them the same) *)
+$thoughtsColors := <|
+    "Default"  -> color @ "Gray47_78",
+    "Default2" -> color @ "Gray75_51",
+    "Hover"    -> color @ "Gray39_83",
+    "Pressed"  -> color @ "Gray47_78"
+|>;
+
+(* The divider of an open card: the gray one of Chatbook's thoughts and discarded material for thoughts *)
+openerDivider // beginDefinition;
+openerDivider[ ] := openerViewDividerAppearance @ If[ $openerKind === "Thoughts", "Discarded", "Tool" ];
+openerDivider // endDefinition;
 
 
 openerStyle // beginDefinition;
@@ -1568,7 +1610,7 @@ dividerButton[ "FrontEnd" ] := MouseAppearance[
     Button[
         "",
         FEPrivate`Set[ Typeset`open, False ],
-        Appearance -> openerViewDividerAppearance[ "Tool" ],
+        Appearance -> openerDivider[ ],
         Evaluator  -> None,
         Method     -> "Preemptive"
     ],
@@ -1580,7 +1622,7 @@ dividerButton[ { id_String, key_ } ] := With[ { k = key },
         Button[
             "",
             acpIsolated @ ChatbookAction[ "ACP", "ToggleOpen", id, k, False ],
-            Appearance -> openerViewDividerAppearance[ "Tool" ],
+            Appearance -> openerDivider[ ],
             Method     -> "Preemptive"
         ],
         "LinkHand"
@@ -1963,18 +2005,12 @@ toolIcon // endDefinition;
    { "Character", c } *)
 toolIconName // beginDefinition;
 
-toolIconName[ tool_Association ] := Module[ { name, kind, names },
+toolIconName[ tool_Association ] := Module[ { name, kind },
     name = tool[ "Name" ];
     kind = tool[ "Kind" ];
     Which[
         name === "execute",
-            names = acpExecuteToolNames @ tool;
-            Which[
-                MemberQ[ names, "Wolfram Language Evaluator" ], "WolframLanguageEvaluator",
-                MemberQ[ names, "Wolfram|Alpha" | "Wolfram|Alpha Context" ], "WolframAlpha",
-                names =!= { } && AllTrue[ names, StringContainsQ[ #, "Context" | "Documentation" ] & ], "DocumentationSearcher",
-                True, "GenericTool"
-            ],
+            executeIconName @ acpExecuteToolCalls[ tool ][[ All, "Tool" ]],
         MatchQ[ name, "read" | "list" ] || (name === None && kind === "read"),
             "FileReader",
         MatchQ[ name, "edit" | "write" | "patch" | "multiedit" ] || (name === None && MatchQ[ kind, "edit" | "delete" | "move" ]),
@@ -1999,24 +2035,87 @@ toolIconName[ tool_Association ] := Module[ { name, kind, names },
             { "Character", "{ }" },
         name === "invalid",
             { "Character", "\:26a0" },
-        (* a direct call of an MCP tool: "Name" is lower case (acpCanonicalToolName) *)
-        StringQ @ name && StringContainsQ[ name, "WolframLanguageEvaluator", IgnoreCase -> True ],
-            "WolframLanguageEvaluator",
-        StringQ @ name && StringContainsQ[ name, "WolframAlpha", IgnoreCase -> True ],
-            "WolframAlpha",
-        (* the notebook tools of the window's MCP server (NotebookTools.wl, e.g. "wolframnotebooks_createnotebook") *)
-        StringQ @ name && StringEndsQ[ name, "_createnotebook" ],
-            "CreateNotebook",
-        StringQ @ name && StringEndsQ[ name, "_listnotebooks" | "_readnotebook" ],
-            "FileReader",
-        StringQ @ name && StringEndsQ[ name, "_insertcells" | "_replacecells" | "_deletecells" ],
-            "Edit",
+        (* a direct call of an MCP tool: its name as the agent gave it ("Name" is lower case, acpCanonicalToolName) *)
+        StringQ @ tool[ "RawName" ],
+            mcpToolIconName @ tool[ "RawName" ],
         True,
             "GenericTool"
     ]
 ];
 
 toolIconName // endDefinition;
+
+
+(* The icon of an MCP tool, "Server.Tool" (code mode) or "Server_Tool" (OpenCode's name of a direct call): a tool of the
+   window's server has its own, as in Chatbook's tool calls (serverToolInfo: e.g. the notebook tools share the notebook
+   icon), and the Wolfram MCP server's evaluator, Wolfram|Alpha and documentation tools have those of Chatbook's tools
+   of the same kind *)
+mcpToolIconName // beginDefinition;
+
+mcpToolIconName[ name_String ] := Module[ { serverTool },
+    serverTool = acpNotebookToolName @ name;
+    Which[
+        StringQ @ serverTool,
+            Replace[ serverToolInfo @ serverTool, { KeyValuePattern[ "Icon" -> i_String ] :> i, _ -> "GenericTool" } ],
+        StringContainsQ[ name, "WolframLanguageEvaluator", IgnoreCase -> True ],
+            "WolframLanguageEvaluator",
+        StringContainsQ[ name, "WolframAlpha", IgnoreCase -> True ],
+            "WolframAlpha",
+        StringContainsQ[ name, "Context" | "Documentation" ],
+            "DocumentationSearcher",
+        True,
+            "GenericTool"
+    ]
+];
+
+mcpToolIconName // endDefinition;
+
+
+(* The icon of a script (code mode), from the MCP tools it calls: the evaluator's if it calls one, else Wolfram|Alpha's,
+   else the icon that all of them have (e.g. the notebook tools'), else the generic one *)
+executeIconName // beginDefinition;
+
+executeIconName[ tools_List ] := With[ { icons = DeleteDuplicates[ mcpToolIconName /@ tools ] },
+    Which[
+        MemberQ[ icons, "WolframLanguageEvaluator" ], "WolframLanguageEvaluator",
+        MemberQ[ icons, "WolframAlpha" ], "WolframAlpha",
+        Length @ icons === 1, First @ icons,
+        True, "GenericTool"
+    ]
+];
+
+executeIconName // endDefinition;
+
+
+(* The tools of the window's MCP server ($acpMCPServerName, MCP.wl) are Chatbook's default tools (the Notebook
+   Assistant's): a tool's machine name ("Name", e.g. "write_cells") -> <| "Icon" -> the name of its "ToolIconCall..."
+   icon, as in Chatbook's own tool calls (toolCallIconName), "Parameters" -> the names of its parameters, in order |>.
+   Missing for a tool that Chatbook doesn't have (e.g. one of an earlier version in a restored session). *)
+serverToolInfo // beginDefinition;
+serverToolInfo[ name_String ] := Lookup[ $serverToolInfo, name, Missing[ "NotFound" ] ];
+serverToolInfo[ _ ] := Missing[ "NotFound" ];
+serverToolInfo // endDefinition;
+
+(* made once per session, when it is first needed *)
+$serverToolInfo := $serverToolInfo = Association @ Cases[
+    toolData /@ Values @ $defaultChatTools,
+    data: KeyValuePattern[ "Name" -> name_String ] :> name -> <|
+        "Icon"       -> toolCallIconName @ data,
+        "Parameters" -> Keys @ Replace[ Lookup[ data, "Parameters", { } ], Except[ _List | _Association ] -> { } ]
+    |>
+];
+
+
+(* The arguments of a tool of the window's server that its view shows, in order (argumentsView): its parameters, or
+   All for a tool that Chatbook doesn't have. name: "Server.Tool" or "Server_Tool". *)
+serverToolParameters // beginDefinition;
+
+serverToolParameters[ name_String ] := Replace[
+    serverToolInfo @ acpNotebookToolName @ name,
+    { KeyValuePattern[ "Parameters" -> params: { __String } ] :> params, _ -> All }
+];
+
+serverToolParameters // endDefinition;
 
 
 toolIconView // beginDefinition;
@@ -2027,11 +2126,19 @@ toolIconView[ { "Character", glyph_String } ] := glyphIcon @ glyph;
 toolIconView[ "Edit"  ] := textColorGraphics @ editGlyph @ Nothing;
 toolIconView[ "Shell" ] := textColorGraphics @ shellGlyph @ Nothing;
 
-toolIconView[ name_String ] := With[ { resource = "ToolIconCall" <> name },
-    RawBoxes @ DynamicBox @ FEPrivate`FrontEndResource[ "ChatbookExpressions", resource ][ CurrentValue[ FontColor ] ]
-];
+toolIconView[ name_String ] := resourceIconView[ "ToolIconCall" <> name ];
 
 toolIconView // endDefinition;
+
+
+(* One of Chatbook's icons (a "ChatbookExpressions" front end resource, e.g. "ToolIconCallWebSearcher" or
+   "ThoughtsIcon"), whose function takes the color *)
+resourceIconView // beginDefinition;
+
+resourceIconView[ resource_String ] :=
+    RawBoxes @ DynamicBox @ FEPrivate`FrontEndResource[ "ChatbookExpressions", resource ][ CurrentValue[ FontColor ] ];
+
+resourceIconView // endDefinition;
 
 
 textColorGraphics // beginDefinition;
@@ -2217,13 +2324,16 @@ inputSection[ tool_Association, key_ ] := Module[ { name, input },
             executeInputSection[ tool, key ],
         name === "subagent",
             subagentInputSection @ input,
-        (* a direct call of the notebook tools (not in code mode): the same view as a call in a script *)
-        StringQ @ acpNotebookToolName @ tool[ "RawName" ],
-            Replace[ argumentsView[ input, False, $notebookToolParameters, <| |> ], view: Except[ None ] :> section[ "SectionInput", view ] ],
-        (* a direct call of the Wolfram Language evaluator (not in code mode): its code as Wolfram Language (Chatbook's
+        (* a direct call of a Wolfram Language evaluator (not in code mode): its code as Wolfram Language (Chatbook's
            code formatting, Copy and Insert), as a call in a script shows it (executeCallView), and its other arguments *)
-        wolframEvaluatorCallQ[ name, input ],
-            section[ "SectionInput", wolframEvaluatorInputView @ input ],
+        wolframEvaluatorCallQ[ tool[ "RawName" ], input ],
+            section[ "SectionInput", wolframEvaluatorInputView[ input, False ] ],
+        (* a direct call of a tool of the window's server (not in code mode): the same view as a call in a script *)
+        StringQ @ acpNotebookToolName @ tool[ "RawName" ],
+            Replace[
+                argumentsView[ input, False, serverToolParameters @ tool[ "RawName" ], <| |> ],
+                view: Except[ None ] :> section[ "SectionInput", view ]
+            ],
         AssociationQ @ input && Length @ input > 0,
             section[ "SectionInput", rawInputGrid @ input ],
         True,
@@ -2234,23 +2344,30 @@ inputSection[ tool_Association, key_ ] := Module[ { name, input },
 inputSection // endDefinition;
 
 
+(* Whether a call is one of a Wolfram Language evaluator with its code: the window's server's (a direct call
+   "WolframNotebooks_wolfram_language_evaluator", "WolframNotebooks.wolfram_language_evaluator" in a script) or that of
+   the Wolfram MCP server (e.g. "Wolfram_WolframLanguageEvaluator"). name: the tool's name as the agent gave it (a tool
+   entity's "RawName", a script call's "Tool"). *)
 wolframEvaluatorCallQ // beginDefinition;
 
-(* "Name" of a direct call of an MCP tool is lower case (acpCanonicalToolName), e.g. "wolfram_wolframlanguageevaluator" *)
-wolframEvaluatorCallQ[ name_String, input_Association ] :=
-    StringContainsQ[ name, "WolframLanguageEvaluator", IgnoreCase -> True ] && StringQ @ Lookup[ input, "code", None ];
+wolframEvaluatorCallQ[ name_String, input_Association ] := StringQ @ Lookup[ input, "code", None ] && Or[
+    acpNotebookToolName @ name === "wolfram_language_evaluator",
+    StringContainsQ[ name, "WolframLanguageEvaluator", IgnoreCase -> True ]
+];
 
 wolframEvaluatorCallQ[ _, _ ] := False;
 
 wolframEvaluatorCallQ // endDefinition;
 
 
+(* The code of an evaluator call as Wolfram Language, and its other arguments (more: see argumentsView) *)
 wolframEvaluatorInputView // beginDefinition;
 
-wolframEvaluatorInputView[ input_Association ] := With[ { rest = KeyDrop[ input, "code" ] },
-    If[ Length @ rest > 0,
-        Column[ { codeView[ input[ "code" ], "Wolfram" ], rawInputGrid @ rest }, Spacings -> 0.4 ],
-        codeView[ input[ "code" ], "Wolfram" ]
+wolframEvaluatorInputView[ input_Association, more_ ] := With[
+    { rest = argumentsView[ KeyDrop[ input, "code" ], more, All, <| |> ] },
+    If[ rest === None,
+        codeView[ input[ "code" ], "Wolfram" ],
+        Column[ { codeView[ input[ "code" ], "Wolfram" ], rest }, Spacings -> 0.4 ]
     ]
 ];
 
@@ -2292,7 +2409,7 @@ subagentInputSection // endDefinition;
 
 (* MCP code mode: each call is shown with its input (while the call runs, as far as the script shows it, see
    acpExecuteScript): the code of a Wolfram Language call with Chatbook's WL code formatting, the arguments of the
-   notebook tools and of other tools as grids. The JavaScript is in a collapsed "Script" section. *)
+   window's server's tools and of other tools as grids. The JavaScript is in a collapsed "Script" section. *)
 executeInputSection // beginDefinition;
 
 executeInputSection[ tool_Association, key_ ] := Module[ { calls, views, script },
@@ -2318,8 +2435,8 @@ executeInputSection[ tool_Association, key_ ] := Module[ { calls, views, script 
 executeInputSection // endDefinition;
 
 
-(* One call of acpExecuteToolCalls. titles: the window titles of the notebooks that calls of the notebook tools name, as
-   the permission panel has them (see notebookArgumentView); <| |> elsewhere. *)
+(* One call of acpExecuteToolCalls. titles: the window titles of the notebooks that calls of the window's server's tools
+   name, as the permission panel has them (see notebookArgumentView); <| |> elsewhere. *)
 executeCallView // beginDefinition;
 
 executeCallView[ call_Association ] := executeCallView[ call, <| |> ];
@@ -2333,8 +2450,10 @@ executeCallView[ call_Association, titles_Association ] := Module[ { tool, code,
         {
             Style[ acpSafeText @ shortenText[ acpMCPDisplayName @ tool, 80 ], FontColor -> $mutedColor, FontSize -> 12 ],
             Which[
+                wolframEvaluatorCallQ[ tool, arguments ],
+                    wolframEvaluatorInputView[ arguments, more ],
                 StringQ @ acpNotebookToolName @ tool,
-                    Replace[ argumentsView[ arguments, more, $notebookToolParameters, titles ], None -> Nothing ],
+                    Replace[ argumentsView[ arguments, more, serverToolParameters @ tool, titles ], None -> Nothing ],
                 StringQ @ code,
                     codeView[ code, If[ StringContainsQ[ tool, "Wolfram" ], "Wolfram", "text" ] ],
                 True,
@@ -2351,11 +2470,11 @@ executeCallView // endDefinition;
 (* ::Subsubsection::Closed:: *)
 (*Tool call arguments*)
 
-(* The arguments of a tool call as a grid of keys and values: the parameters of the notebook tools in their order
-   ($notebookToolParameters, other keys are not used by the tools), or All keys. Values that a script does not write as
-   literals are "(computed)" (see acpExecuteScript), and a last row stands for arguments that a spread or a computed
-   key may add (more). The values are the agent's: they are shown as plain text, never formatted. None if there is
-   nothing to show. *)
+(* The arguments of a tool call as a grid of keys and values: the parameters of a tool of the window's server in
+   their order (serverToolParameters, other keys are not used by the tool), or All keys. Values that a script does not
+   write as literals are "(computed)" (see acpExecuteScript), and a last row stands for arguments that a spread or a
+   computed key may add (more). The values are the agent's: they are shown as plain text, never formatted (edits as
+   diffs, editsView). None if there is nothing to show. *)
 argumentsView // beginDefinition;
 
 argumentsView[ _Missing, _, _, _ ] := computedView[ ];
@@ -2381,7 +2500,10 @@ argumentValueView // beginDefinition;
 
 argumentValueView[ _, _Missing, _ ] := computedView[ ];
 argumentValueView[ "notebook", spec_String, titles_Association ] := notebookArgumentView[ spec, Lookup[ titles, spec, None ] ];
-argumentValueView[ "markdown", text_String, _ ] := codeView[ text, "text", argumentLimits[ ] ];
+argumentValueView[ "edits", edits: { __Association }, _ ] := editsView @ edits;
+(* e.g. write_cells' cells and create_notebook's content (the cell syntax, markdown), as they are written *)
+argumentValueView[ _, text_String, _ ] /; StringContainsQ[ text, "\n" ] || StringLength @ text > 80 :=
+    codeView[ text, "text", argumentLimits[ ] ];
 argumentValueView[ _, list: { (_String | _Integer | True | False | Null)... }, _ ] := codeText @ StringRiffle[ jsonText /@ list, ", " ];
 argumentValueView[ _, value: (_Integer | True | False | Null), _ ] := codeText @ jsonText @ value;
 argumentValueView[ _, value_, _ ] := inputValueView @ value;
@@ -2389,8 +2511,9 @@ argumentValueView[ _, value_, _ ] := inputValueView @ value;
 argumentValueView // endDefinition;
 
 
-(* The notebook of a call of the notebook tools: its window title and id, if the permission panel resolved the argument
-   to one of the notebooks the tools reach (see acpNotebookTitles), else the argument as it is *)
+(* The notebook of a call of the notebook tools: its window title and id (a snapshot handle or the notebook's id), if
+   the permission panel resolved the argument to one of the notebooks the tools reach (see acpNotebookTitles), else
+   the argument as it is *)
 notebookArgumentView // beginDefinition;
 
 notebookArgumentView[ spec_String, KeyValuePattern @ { "ID" -> id_String, "Title" -> title_String } ] := Row[
@@ -2400,6 +2523,48 @@ notebookArgumentView[ spec_String, KeyValuePattern @ { "ID" -> id_String, "Title
 notebookArgumentView[ spec_String, _ ] := codeText @ spec;
 
 notebookArgumentView // endDefinition;
+
+
+(* edit_in_cell's edits: each one as a diff of its old and new text (the agent's text, display-safe as in any diff) with
+   its other keys ("count") below it. A script's edits are "(computed)": an array of objects is not read (see
+   acpExecuteScript). *)
+editsView // beginDefinition;
+editsView[ edits_List ] := Column[ DeleteCases[ editView /@ edits, None ], Spacings -> 0.4 ];
+editsView // endDefinition;
+
+
+editView // beginDefinition;
+
+editView[ edit: KeyValuePattern @ { "oldText" -> old_String, "newText" -> new_String } ] := With[
+    { rest = argumentsView[ KeyDrop[ edit, { "oldText", "newText" } ], False, All, <| |> ] },
+    Column[
+        {
+            acpDiffView[
+                <| "Path" -> "", "OldText" -> old, "NewText" -> new |>,
+                <| "Header" -> False, "MaxLines" -> editLines[ ] |>
+            ],
+            Replace[ rest, None -> Nothing ]
+        },
+        Spacings -> 0.2
+    ]
+];
+
+(* an edit without both texts: its keys and values *)
+editView[ edit_Association ] := argumentsView[ edit, False, All, <| |> ];
+
+editView // endDefinition;
+
+
+(* The rows of an edit's diff: as many as the place shows of a file's diff (changesSection, permissionDiffPreview) *)
+editLines // beginDefinition;
+
+editLines[ ] := Which[
+    TrueQ @ $plainCodeBlocks, $permissionDiffLines,
+    $renderMode === "Final" && ! TrueQ @ $expandedFinalCard, $finalDiffLines,
+    True, $liveDiffLines
+];
+
+editLines // endDefinition;
 
 
 codeText // beginDefinition;
@@ -3627,16 +3792,15 @@ workedForOpenerCell0 // endDefinition;
 (* ::Subsubsection::Closed:: *)
 (*workOpenerBoxes*)
 
-(* The "Worked for" opener of the final cell: the boxes of Chatbook's ThoughtsOpener template (the closed and the open
-   view in a PaneSelector, the header's italic label and chevron that darken on hover, the content in the
-   ThinkingContent template's pane, the "Hide" footer), but front-end-only, like the tool cards (staticOpener): a click
-   toggles the DynamicModule variable (its own name: the cards inside have theirs) with the front end's own functions
-   (FEPrivate`Set / FEPrivate`If), the "Hide"
-   label is a DynamicBox of a front end resource (not one of ToBoxes, which the template's needs the kernel for), the
-   content pane is built-in boxes (not the ThinkingContent template), and DynamicModuleValues :> { } (the template's
-   Automatic needs the kernel). The template version made a pasted copy wait for a kernel, and with many tool cards in
-   its open view, a paste into a notebook without a kernel never finished (see docs/acp-window.md, "Copies and
-   pastes"). inner: the content cell; label: the label's boxes. *)
+(* The "Worked for" opener of the final cell: the boxes of Chatbook's former thoughts opener (before Chatbook drew
+   thoughts like tool calls: the closed and the open view in a PaneSelector, the header's italic label and chevron that
+   darken on hover, the content in a gray pane with a divider at its left, the "Hide" footer), front-end-only, like the
+   tool cards (staticOpener): a click toggles the DynamicModule variable (its own name: the cards inside have theirs)
+   with the front end's own functions (FEPrivate`Set / FEPrivate`If), the "Hide" label is a DynamicBox of a front end
+   resource (not one of ToBoxes, which the template's needed the kernel for), the content pane is built-in boxes, and
+   DynamicModuleValues :> { } (the template's Automatic needed the kernel). The template version made a pasted copy
+   wait for a kernel, and with many tool cards in its open view, a paste into a notebook without a kernel never
+   finished (see docs/acp-window.md, "Copies and pastes"). inner: the content cell; label: the label's boxes. *)
 workOpenerBoxes // beginDefinition;
 
 workOpenerBoxes[ inner_Cell, label_ ] := With[
@@ -3743,7 +3907,7 @@ workOpenerHide // endDefinition;
 $workOpenerItemSize = GridBoxItemSize -> { "Columns" -> { { Automatic } }, "Rows" -> { { Automatic } } };
 
 
-(* The content, as the ThinkingContent template shows it (a background and a divider at the left) *)
+(* The content, as the former thoughts opener showed it (a background and a divider at the left) *)
 workOpenerContent // beginDefinition;
 
 workOpenerContent[ inner_Cell ] := PaneBox[
@@ -4085,7 +4249,8 @@ permissionViewLink[ nbo_, key_String, kind_String ] := With[ { label = acpLabel[
 permissionViewLink // endDefinition;
 
 
-(* What the preview of a request leaves out (see permissionPreview0, in the same order): "Script", "Command", "Diff" or
+(* What the preview of a request leaves out (see permissionPreview0, in the same order): "Script" (also the code of an
+   evaluator call, and the cells or edits of a call of the tools that change open notebooks), "Command", "Diff" or
    None *)
 permissionFullKind // beginDefinition;
 
@@ -4099,6 +4264,13 @@ permissionFullKind[ tool_Association ] := Module[ { input, command, diffs },
                 SelectFirst[ Lookup[ input, { "code", "script" }, None ], StringQ, None ],
                 { s_String /; headCutQ[ StringTrim @ s, $permissionScriptLines, $permissionScriptLength ] -> "Script", _ -> None }
             ],
+        wolframEvaluatorCallQ[ tool[ "RawName" ], input ],
+            If[ headCutQ[ StringTrim @ input[ "code" ], $permissionScriptLines, $permissionScriptLength ],
+                "Script",
+                None
+            ],
+        notebookEditToolQ @ tool[ "RawName" ],
+            If[ notebookEditCutQ @ input, "Script", None ],
         StringQ @ acpNotebookToolName @ tool[ "RawName" ],
             None,
         StringQ @ command,
@@ -4125,10 +4297,66 @@ diffCutQ[ _ ] := False;
 diffCutQ // endDefinition;
 
 
+(* What the user approves for a direct call of the tools that change open notebooks ($acpNotebookEditTools) is all of
+   it, but the panel shows only the first lines of its cells (argumentValueView) and the first rows of each edit's diff
+   (editView): whether it leaves out part of them. "View full script" then shows them whole (notebookEditText). *)
+notebookEditCutQ // beginDefinition;
+
+notebookEditCutQ[ input_Association ] := Or[
+    MatchQ[
+        input[ "cells" ],
+        c_String /; truncatedQ @ codeHead[ c, <| $codeViewLimits[ "Panel" ], "Lines" -> $permissionArgumentLines |> ]
+    ],
+    AnyTrue[ editDiffs @ input, diffCutQ ]
+];
+
+notebookEditCutQ // endDefinition;
+
+
+(* What the details window shows of a call of the tools that change open notebooks: write_cells' cells as they are
+   written, or the lines of each edit's old text ("- ") and new text ("+ "), with an empty line between edits *)
+notebookEditText // beginDefinition;
+
+notebookEditText[ KeyValuePattern[ "cells" -> cells_String ] ] := cells;
+
+notebookEditText[ input_Association ] := Replace[
+    editDiffs @ input,
+    { { } -> None, diffs_ :> StringRiffle[ editText /@ diffs, "\n\n" ] }
+];
+
+notebookEditText // endDefinition;
+
+
+editText // beginDefinition;
+
+editText[ diff_Association ] := StringRiffle[
+    Join[
+        "- " <> # & /@ StringSplit[ diff[ "OldText" ], "\n", All ],
+        "+ " <> # & /@ StringSplit[ diff[ "NewText" ], "\n", All ]
+    ],
+    "\n"
+];
+
+editText // endDefinition;
+
+
+(* The edits of an edit_in_cell call that have both texts, as diffs (as editView shows them) *)
+editDiffs // beginDefinition;
+
+editDiffs[ input_Association ] := Cases[
+    Replace[ input[ "edits" ], Except[ _List ] -> { } ],
+    KeyValuePattern @ { "oldText" -> old_String, "newText" -> new_String } :>
+        <| "Path" -> "", "OldText" -> old, "NewText" -> new |>
+];
+
+editDiffs // endDefinition;
+
+
 (* What the permission details window (PermissionDetails.wl) shows for a pending request: <| "Kind" -> "Diff" | "Command"
    | "Script" | None, "Headline" (neutralized), "Agent", "Remote" (paths are on the window's host), "Files" -> { <| "Path"
    (relative to the project folder), "Diff" (normalized), "Badge" -> "NewFile" | "ContentsWritten" | None |>... } (for
-   diffs), "Text" (the command or the script) |>. Pure, apart from the turn store; no line diff is computed here. *)
+   diffs), "Text" (the command, the script, the code of an evaluator call, or the cells or edits of a call of the tools
+   that change open notebooks: notebookEditText) |>. Pure, apart from the turn store; no line diff is computed here. *)
 acpPermissionDetailsData // beginDefinition;
 
 acpPermissionDetailsData[ window_Association, _, info_Association ] := Module[
@@ -4141,6 +4369,8 @@ acpPermissionDetailsData[ window_Association, _, info_Association ] := Module[
     input    = Replace[ tool[ "RawInput" ], Except[ _Association ] -> <| |> ];
     kind     = Which[
         tool[ "Name" ] === "execute", If[ StringQ @ SelectFirst[ Lookup[ input, { "code", "script" }, None ], StringQ, None ], "Script", None ],
+        wolframEvaluatorCallQ[ tool[ "RawName" ], input ], "Script",
+        notebookEditToolQ @ tool[ "RawName" ], If[ StringQ @ notebookEditText @ input, "Script", None ],
         StringQ @ acpNotebookToolName @ tool[ "RawName" ], None,
         StringQ @ SelectFirst[ Lookup[ input, { "command", "cmd" }, None ], StringQ, None ], "Command",
         MatchQ[ tool[ "Diffs" ], { __ } ], "Diff",
@@ -4152,10 +4382,11 @@ acpPermissionDetailsData[ window_Association, _, info_Association ] := Module[
         "Agent"    -> agent,
         "Remote"   -> TrueQ @ acpRemoteQ @ window,
         "Files"    -> If[ kind === "Diff", permissionDetailsFile[ #, project ] & /@ tool[ "Diffs" ], { } ],
-        "Text"     -> Switch[ kind,
-            "Script" , StringTrim @ SelectFirst[ Lookup[ input, { "code", "script" }, None ], StringQ ],
-            "Command", SelectFirst[ Lookup[ input, { "command", "cmd" }, None ], StringQ ],
-            _        , None
+        "Text"     -> Which[
+            kind === "Script" && notebookEditToolQ @ tool[ "RawName" ], notebookEditText @ input,
+            kind === "Script", StringTrim @ SelectFirst[ Lookup[ input, { "code", "script" }, None ], StringQ ],
+            kind === "Command", SelectFirst[ Lookup[ input, { "command", "cmd" }, None ], StringQ ],
+            True, None
         ]
     |>
 ];
@@ -4249,13 +4480,13 @@ permissionHeadline // endDefinition;
 
 (* A script (code mode): OpenCode's request names neither the tool it asks about nor its input, only "execute" and the
    script. The headline names every tool that the script names (anywhere, so that a decoy can't take the place of a real
-   call; the edits of open notebooks first), "and other tools" unless these are surely all (scriptToolsShownQ), and
-   none if it names none. *)
+   call; the tools that OpenCode asks about first, see askToolsFirst), "and other tools" unless these are surely all
+   (scriptToolsShownQ), and none if it names none. *)
 scriptHeadline // beginDefinition;
 
 scriptHeadline[ tool_Association, agent_ ] := Module[ { references, tools, shown },
     references = acpExecuteToolReferences @ tool;
-    tools      = editToolsFirst @ references[ "Tools" ];
+    tools      = askToolsFirst @ references[ "Tools" ];
     shown      = Take[ tools, UpTo[ $permissionHeadlineTools ] ];
     Which[
         tools === { },
@@ -4271,31 +4502,49 @@ scriptHeadline // endDefinition;
 
 
 (* Whether the tools shown for a script's permission request are surely all that the request can be about: the
-   script's references are complete (acpExecuteScript), all its tools are shown, and one of them changes open notebooks.
-   Chatbook's permission rules make OpenCode ask about those tools, so if the script names none, it reaches the tool
-   that the request is about in a way that can't be read (or the request is about a rule of the user's own). *)
+   script's references are complete (acpExecuteScript), all its tools are shown, and OpenCode asks about one of them.
+   Chatbook's permission rules make OpenCode ask about the window's server's tools that change open notebooks or
+   evaluate code ($acpMCPAskTools), so if the script names none, it reaches the tool that the request is about in a way
+   that can't be read (or the request is about a rule of the user's own). *)
 scriptToolsShownQ // beginDefinition;
 
 scriptToolsShownQ[ references_Association, shown_List ] := And[
     TrueQ @ references[ "Complete" ],
     Length @ shown === Length @ references[ "Tools" ],
-    AnyTrue[ shown, notebookEditToolQ ]
+    AnyTrue[ shown, askToolQ ]
 ];
 
 scriptToolsShownQ // endDefinition;
 
 
-(* Tools ("Server.Tool") with the notebook tools that change open notebooks first (Chatbook's permission rules make
-   OpenCode ask for them, so the request is most likely for one of them), otherwise in their order *)
-editToolsFirst // beginDefinition;
-editToolsFirst[ tools_List ] := Join[ Select[ tools, notebookEditToolQ ], Select[ tools, ! notebookEditToolQ @ # & ] ];
-editToolsFirst // endDefinition;
+(* Tools ("Server.Tool"), or items whose tool is name[ item ], with the ones that OpenCode asks about first (the request
+   is most likely for one of them): those that change open notebooks, then the evaluator, then the others, each in
+   their order *)
+askToolsFirst // beginDefinition;
+
+askToolsFirst[ tools_List ] := askToolsFirst[ tools, Identity ];
+
+askToolsFirst[ items_List, name_ ] := Join[
+    Select[ items, notebookEditToolQ @ name @ # & ],
+    Select[ items, askToolQ @ name @ # && ! notebookEditToolQ @ name @ # & ],
+    Select[ items, ! askToolQ @ name @ # & ]
+];
+
+askToolsFirst // endDefinition;
 
 
+(* Whether a tool ("Server.Tool" or "Server_Tool") is one of the window's server's that change open notebooks
+   ($acpNotebookEditTools), or that OpenCode asks about ($acpMCPAskTools, which includes those) *)
 notebookEditToolQ // beginDefinition;
 notebookEditToolQ[ name_String ] := MemberQ[ $acpNotebookEditTools, acpNotebookToolName @ name ];
 notebookEditToolQ[ _ ] := False;
 notebookEditToolQ // endDefinition;
+
+
+askToolQ // beginDefinition;
+askToolQ[ name_String ] := MemberQ[ $acpMCPAskTools, acpNotebookToolName @ name ];
+askToolQ[ _ ] := False;
+askToolQ // endDefinition;
 
 
 scriptToolList // beginDefinition;
@@ -4339,16 +4588,22 @@ permissionPreview // endDefinition;
 
 permissionPreview0 // beginDefinition;
 
-(* A script and a call of the notebook tools come first: their input may have a "command" too, which is not what runs *)
+(* A script, an evaluator call and a call of the window's server's tools come first: their input may have a "command"
+   too, which is not what runs *)
 permissionPreview0[ tool_Association, project_, titles_Association ] := Module[ { name, input, command, diffs, arguments },
     name      = tool[ "Name" ];
     input     = Replace[ tool[ "RawInput" ], Except[ _Association ] -> <| |> ];
     command   = SelectFirst[ Lookup[ input, { "command", "cmd" }, None ], StringQ, None ];
     diffs     = Replace[ tool[ "Diffs" ], Except[ _List ] -> { } ];
-    arguments = If[ StringQ @ acpNotebookToolName @ tool[ "RawName" ], argumentsView[ input, False, $notebookToolParameters, titles ], None ];
+    arguments = If[ StringQ @ acpNotebookToolName @ tool[ "RawName" ],
+        argumentsView[ input, False, serverToolParameters @ tool[ "RawName" ], titles ],
+        None
+    ];
     Which[
         name === "execute",
             scriptPreview[ tool, titles ],
+        wolframEvaluatorCallQ[ tool[ "RawName" ], input ],
+            evaluatorPreview @ input,
         arguments =!= None,
             arguments,
         StringQ @ command,
@@ -4390,15 +4645,15 @@ permissionDiffPreview[ diffs_List, project_ ] := Module[ { shown, more },
 permissionDiffPreview // endDefinition;
 
 
-(* A script (code mode): the tool references that it shows (edits of open notebooks first; see acpExecuteScript), and
-   always the script itself, as plain text (it is the agent's), below them: the request names neither the tool it asks
-   about nor its input, so what the user approves is the script *)
+(* A script (code mode): the tool references that it shows (the tools that OpenCode asks about first, see
+   askToolsFirst and acpExecuteScript), and always the script itself, as plain text (it is the agent's), below them:
+   the request names neither the tool it asks about nor its input, so what the user approves is the script *)
 scriptPreview // beginDefinition;
 
 scriptPreview[ tool_Association, titles_Association ] := Module[ { input, calls, shown, script },
     input  = Replace[ tool[ "RawInput" ], Except[ _Association ] -> <| |> ];
     calls  = acpExecuteToolCalls @ tool;
-    calls  = Join[ Select[ calls, notebookEditToolQ @ #[ "Tool" ] & ], Select[ calls, ! notebookEditToolQ @ #[ "Tool" ] & ] ];
+    calls  = askToolsFirst[ calls, #[ "Tool" ] & ];
     shown  = Take[ calls, UpTo[ $permissionCallLimit ] ];
     script = SelectFirst[ Lookup[ input, { "code", "script" }, None ], StringQ, None ];
     If[ ! StringQ @ script,
@@ -4418,6 +4673,21 @@ scriptPreview[ tool_Association, titles_Association ] := Module[ { input, calls,
 ];
 
 scriptPreview // endDefinition;
+
+
+(* A direct call of an evaluator: its code as a script is shown (scriptPreviewText; the panel's "View full script" link
+   shows all of it, see permissionFullKind), and its other arguments *)
+evaluatorPreview // beginDefinition;
+
+evaluatorPreview[ input_Association ] := With[
+    {
+        code = RawBoxes @ codeBlock[ scriptPreviewText @ StringTrim @ input[ "code" ], "Wolfram" ],
+        rest = argumentsView[ KeyDrop[ input, "code" ], False, All, <| |> ]
+    },
+    If[ rest === None, code, Column[ { code, rest }, Spacings -> 0.4 ] ]
+];
+
+evaluatorPreview // endDefinition;
 
 
 (* The script in the permission panel: its first $permissionScriptLines lines, wrapped and not cut (the end of a long
@@ -4533,13 +4803,13 @@ alwaysScopeText[ tool_Association, agent_, project_, paths_Association ] := Modu
     { name, notebookTool, mcp, command, external, scan, references, tools, shown },
     name         = tool[ "Name" ];
     notebookTool = acpNotebookToolName @ tool[ "RawName" ];
-    (* a script or a call of the notebook tools: OpenCode saves the tool (for all its uses), whatever the input says,
-       so a "command" or path in it says nothing about the scope *)
+    (* a script or a call of the window's server's tools: OpenCode saves the tool (for all its uses), whatever the input
+       says, so a "command" or path in it says nothing about the scope *)
     mcp      = name === "execute" || StringQ @ notebookTool;
     command  = If[ mcp, None, SelectFirst[ Lookup[ Replace[ tool[ "RawInput" ], Except[ _Association ] -> <| |> ], { "command", "cmd" }, None ], StringQ, None ] ];
     external = If[ mcp, None, externalDirectory[ tool, command, project, paths ] ];
     references = If[ name === "execute", acpExecuteToolReferences @ tool, <| "Tools" -> { }, "Complete" -> True |> ];
-    tools      = editToolsFirst @ references[ "Tools" ];
+    tools      = askToolsFirst @ references[ "Tools" ];
     shown      = Take[ tools, UpTo[ $permissionHeadlineTools ] ];
     Which[
         StringQ @ external,

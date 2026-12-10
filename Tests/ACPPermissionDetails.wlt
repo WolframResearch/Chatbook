@@ -5,21 +5,21 @@ VerificationTest[
     Needs[ "Wolfram`ChatbookTests`", FileNameJoin @ { DirectoryName @ $TestFileName, "Common.wl" } ],
     Null,
     SameTest -> MatchQ,
-    TestID   -> "GetDefinitions@@Tests/ACPPermissionDetails.wlt:4,1-9,2"
+    TestID   -> "GetDefinitions"
 ]
 
 VerificationTest[
     Needs[ "Wolfram`Chatbook`" ],
     Null,
     SameTest -> MatchQ,
-    TestID   -> "LoadContext@@Tests/ACPPermissionDetails.wlt:11,1-16,2"
+    TestID   -> "LoadContext"
 ]
 
 VerificationTest[
     Needs[ "Wolfram`Chatbook`ACP`Common`" ],
     Null,
     SameTest -> MatchQ,
-    TestID   -> "ACPPermissionDetails-LoadACPContext@@Tests/ACPPermissionDetails.wlt:18,1-23,2"
+    TestID   -> "ACPPermissionDetails-LoadACPContext"
 ]
 
 (* :!CodeAnalysis::BeginBlock:: *)
@@ -66,7 +66,7 @@ VerificationTest[
     ,
     Null,
     SameTest -> MatchQ,
-    TestID   -> "ACPPermissionDetails-Definitions@@Tests/ACPPermissionDetails.wlt:36,1-70,2"
+    TestID   -> "ACPPermissionDetails-Definitions"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -74,14 +74,14 @@ VerificationTest[
 (*Data*)
 
 (* What the window shows for a request: the diffs (paths relative to the project folder, a badge for new files), the
-   command, the script; nothing for a request without any (e.g. a call of the notebook tools) *)
+   command, the script; nothing for a request without any (e.g. a call of a notebook tool that only reads) *)
 VerificationTest[
     Module[ { write, edit, shell, script, tool },
         write  = pdtData @ pdtDiffRequest[ "write", { { "/project/src/big.py", Null, "a\nb\n" } } ];
         edit   = pdtData @ pdtDiffRequest[ "edit", { { "/project/a.py", "x\n", "y\n" }, { "/elsewhere/b.py", "p\n", "q\n" } } ];
         shell  = pdtData @ pdtShellRequest[ "echo hi\nls" ];
         script = pdtData @ pdtScriptRequest[ "  return 1;\n" ];
-        tool   = pdtData @ pdtRequest @ <| "toolCallId" -> "c", "name" -> "WolframNotebooks_InsertCells", "rawInput" -> <| "notebook" -> "x", "markdown" -> "y" |> |>;
+        tool   = pdtData @ pdtRequest @ <| "toolCallId" -> "c", "name" -> "WolframNotebooks_read_cells", "rawInput" -> <| "notebook" -> "x", "offset" -> 3 |> |>;
         {
             KeyTake[ write, { "Kind", "Headline", "Agent", "Remote", "Text" } ],
             #[ "Path" ] & /@ write[ "Files" ],
@@ -106,7 +106,45 @@ VerificationTest[
         None
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPPermissionDetails-Data@@Tests/ACPPermissionDetails.wlt:78,1-110,2"
+    TestID   -> "ACPPermissionDetails-Data"
+]
+
+(* A direct call of the tools that change open notebooks: write_cells' cells as they are written, edit_in_cell's edits
+   as the lines of each old text ("- ") and new text ("+ "), an empty line between edits, shown as a script's lines *)
+VerificationTest[
+    Module[ { request, cells, edits },
+        request[ name_, input_ ] :=
+            pdtRequest @ <| "toolCallId" -> "c", "name" -> "WolframNotebooks_" <> name, "rawInput" -> input |>;
+        cells = request[
+            "write_cells",
+            <| "notebook" -> "x", "cells" -> "<cell style='Input'>1+1</cell>\n# Notes", "evaluate" -> True |>
+        ];
+        edits = request[
+            "edit_in_cell",
+            <|
+                "cell"  -> "c1",
+                "edits" -> { <| "oldText" -> "a\nb", "newText" -> "c", "count" -> 1 |>, <| "oldText" -> "d", "newText" -> "" |> }
+            |>
+        ];
+        {
+            KeyTake[ pdtData @ cells, { "Kind", "Headline", "Text" } ],
+            KeyTake[ pdtData @ edits, { "Kind", "Text" } ],
+            pdtData[ request[ "edit_in_cell", <| "cell" -> "c1", "edits" -> { } |> ] ][ "Kind" ],
+            pdtTexts @ pdtCells @ cells
+        }
+    ],
+    {
+        <|
+            "Kind"     -> "Script",
+            "Headline" -> "OpenCode wants to use Write Cells",
+            "Text"     -> "<cell style='Input'>1+1</cell>\n# Notes"
+        |>,
+        <| "Kind" -> "Script", "Text" -> "- a\n- b\n+ c\n\n- d\n+ " |>,
+        None,
+        { "<cell style='Input'>1+1</cell>\n# Notes" }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "ACPPermissionDetails-NotebookEdits"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -152,7 +190,7 @@ VerificationTest[
         _? (FreeQ[ #, "Loading\[Ellipsis]" ] &)
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPPermissionDetails-Notebook@@Tests/ACPPermissionDetails.wlt:118,1-156,2"
+    TestID   -> "ACPPermissionDetails-Notebook"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -191,7 +229,7 @@ VerificationTest[
         "2000 +     result_2000 = compute(alpha * 2000)"
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPPermissionDetails-Cells-NewFile@@Tests/ACPPermissionDetails.wlt:164,1-195,2"
+    TestID   -> "ACPPermissionDetails-Cells-NewFile"
 ]
 
 (* An edit of one line of a large file: one card with that line, its context and the old and new line numbers *)
@@ -210,7 +248,7 @@ VerificationTest[
     ],
     { 1, { 10 }, { { "-", "    result_1500 = compute(alpha * 1500)", 1500, None }, { "+", "    changed = 1", None, 1500 } }, True },
     SameTest -> MatchQ,
-    TestID   -> "ACPPermissionDetails-Cells-Edit@@Tests/ACPPermissionDetails.wlt:198,1-214,2"
+    TestID   -> "ACPPermissionDetails-Cells-Edit"
 ]
 
 (* Several files: the whole diff. The first card is open; later cards start closed when their diff is long, and are
@@ -257,7 +295,7 @@ VerificationTest[
         { { "ACPPermissionDetailsFile-1" }, { "ACPPermissionDetailsFile-2" }, { "ACPPermissionDetailsFile-3" } }
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPPermissionDetails-Cells-ManyFiles@@Tests/ACPPermissionDetails.wlt:219,1-261,2"
+    TestID   -> "ACPPermissionDetails-Cells-ManyFiles"
 ]
 
 (* Past the window's budget of characters the rest of that file's text is left out with a note; later files still get
@@ -279,7 +317,7 @@ VerificationTest[
         { { }, { }, { s_String /; StringEndsQ[ s, " more characters" ] } }
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPPermissionDetails-Cells-Budget@@Tests/ACPPermissionDetails.wlt:265,1-283,2"
+    TestID   -> "ACPPermissionDetails-Cells-Budget"
 ]
 
 (* A command (or a script) as text: all of its lines, none cut, 500 per cell; past the window's budget of characters a
@@ -306,7 +344,7 @@ VerificationTest[
         "const a = 1;\nreturn a;"
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPPermissionDetails-Cells-Command@@Tests/ACPPermissionDetails.wlt:287,1-310,2"
+    TestID   -> "ACPPermissionDetails-Cells-Command"
 ]
 
 (* Everything from the agent is shown display-safe: diff lines, paths, the headline (window title), commands; the front
@@ -331,7 +369,7 @@ VerificationTest[
     ],
     { True, True, True, True, True, True, True },
     SameTest -> MatchQ,
-    TestID   -> "ACPPermissionDetails-DisplaySafe@@Tests/ACPPermissionDetails.wlt:314,1-335,2"
+    TestID   -> "ACPPermissionDetails-DisplaySafe"
 ]
 
 (* Lines made display-safe and cut (also for the permission panel's rows): a marker is never cut in half; Infinity cuts
@@ -354,7 +392,7 @@ VerificationTest[
         { }
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPPermissionDetails-SafeLines@@Tests/ACPPermissionDetails.wlt:339,1-358,2"
+    TestID   -> "ACPPermissionDetails-SafeLines"
 ]
 
 (* Commands and code are not spell checked (a red line under "dev" of /dev/null): the text cells, and every cell of the
@@ -371,7 +409,7 @@ VerificationTest[
     ],
     { True, True, True },
     SameTest -> MatchQ,
-    TestID   -> "ACPPermissionDetails-NoSpellCheck@@Tests/ACPPermissionDetails.wlt:362,1-375,2"
+    TestID   -> "ACPPermissionDetails-NoSpellCheck"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -384,7 +422,7 @@ VerificationTest[
     Module[ { info, other, tool, opened = { } },
         info  = pdtShellRequest[ "ls" ];
         other = Append[ info, "ArrivedAt" -> 2000.0 ];
-        tool  = pdtRequest @ <| "toolCallId" -> "c", "name" -> "WolframNotebooks_InsertCells", "rawInput" -> <| "notebook" -> "x" |> |>;
+        tool  = pdtRequest @ <| "toolCallId" -> "c", "name" -> "WolframNotebooks_read_cells", "rawInput" -> <| "notebook" -> "x" |> |>;
         Block[
             {
                 $acpWindows = <| $pdtOwner -> Append[ pdtWindow @ <| 3 -> info, 4 -> tool |>, "KernelSessionID" -> $SessionID ] |>,
@@ -403,7 +441,7 @@ VerificationTest[
     ],
     { "opened", { "ls" }, Missing[ "NotPending" ], Missing[ "NothingToShow" ], Missing[ "NotPending" ], 1 },
     SameTest -> MatchQ,
-    TestID   -> "ACPPermissionDetails-Action@@Tests/ACPPermissionDetails.wlt:383,1-407,2"
+    TestID   -> "ACPPermissionDetails-Action"
 ]
 
 (* The window is written in steps (one item per step here): the first replaces the notebook ("Loading..." in its header
@@ -447,7 +485,7 @@ VerificationTest[
     ],
     { 3, 2, { "Put", "Append", "Append", "SetOptions" }, 1, True, True },
     SameTest -> MatchQ,
-    TestID   -> "ACPPermissionDetails-Steps@@Tests/ACPPermissionDetails.wlt:412,1-451,2"
+    TestID   -> "ACPPermissionDetails-Steps"
 ]
 
 (* A large file is written in many steps: its card (and the caption of its text) in one, then its text in items of 500
@@ -463,7 +501,7 @@ VerificationTest[
     ],
     { 41, 2, { 1 }, 41 },
     SameTest -> MatchQ,
-    TestID   -> "ACPPermissionDetails-Steps-Chunks@@Tests/ACPPermissionDetails.wlt:455,1-467,2"
+    TestID   -> "ACPPermissionDetails-Steps-Chunks"
 ]
 
 (* In a front end (CI runs the tests in one; skipped without): the link opens one window per ACP window, placed on the
@@ -509,7 +547,7 @@ VerificationTest[
     ],
     { True, True, True, { True, False, False }, True, 3, True, 1, False } | Missing[ "TestSkipped" ],
     SameTest -> MatchQ,
-    TestID   -> "ACPPermissionDetails-Window-FrontEnd@@Tests/ACPPermissionDetails.wlt:472,1-513,2"
+    TestID   -> "ACPPermissionDetails-Window-FrontEnd"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -563,7 +601,7 @@ VerificationTest[
     ],
     { 20, True },
     SameTest -> MatchQ,
-    TestID   -> "ACPPermissionDetails-RowSource@@Tests/ACPPermissionDetails.wlt:522,1-567,2"
+    TestID   -> "ACPPermissionDetails-RowSource"
 ]
 
 (* A file of 100,000 lines: its item makes only the rows of its card, and its text follows in items of row ranges, whose
@@ -613,7 +651,7 @@ VerificationTest[
         True
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPPermissionDetails-Steps-LargeFile@@Tests/ACPPermissionDetails.wlt:573,1-617,2"
+    TestID   -> "ACPPermissionDetails-Steps-LargeFile"
 ]
 
 (* A step that fails ends the job: the header loses "Loading..." and says that the content is incomplete, a note follows
@@ -661,7 +699,7 @@ VerificationTest[
         False
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPPermissionDetails-StepFails@@Tests/ACPPermissionDetails.wlt:621,1-665,2"
+    TestID   -> "ACPPermissionDetails-StepFails"
 ]
 
 (* After a kernel restart (scheduled by the ACP window's recovery): a details window of the window that was still being
@@ -716,7 +754,7 @@ VerificationTest[
         True
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPPermissionDetails-Recover@@Tests/ACPPermissionDetails.wlt:670,1-720,2"
+    TestID   -> "ACPPermissionDetails-Recover"
 ]
 
 (* The same in a front end (skipped without): a window that the kernel was still writing when it was restarted *)
@@ -749,7 +787,7 @@ VerificationTest[
         { "Incomplete: loading was interrupted" }
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPPermissionDetails-Recover-FrontEnd@@Tests/ACPPermissionDetails.wlt:723,1-753,2"
+    TestID   -> "ACPPermissionDetails-Recover-FrontEnd"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -767,7 +805,7 @@ VerificationTest[
     ],
     { },
     SameTest -> MatchQ,
-    TestID   -> "ACPPermissionDetails-Strings@@Tests/ACPPermissionDetails.wlt:760,1-771,2"
+    TestID   -> "ACPPermissionDetails-Strings"
 ]
 
 (* :!CodeAnalysis::EndBlock:: *)
@@ -784,5 +822,5 @@ VerificationTest[
     ],
     { },
     SameTest -> MatchQ,
-    TestID   -> "ACPPermissionDetails-DebugLog@@Tests/ACPPermissionDetails.wlt:780,1-788,2"
+    TestID   -> "ACPPermissionDetails-DebugLog"
 ]

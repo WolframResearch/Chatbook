@@ -265,14 +265,16 @@ VerificationTest[
 (* ::Section::Closed:: *)
 (*writeWorkspaceChatInputCell*)
 
-(* evaluateWorkspaceChat (now using writeWorkspaceChatInputCell) makes exactly the same front end calls as the
-   original code. *)
+(* evaluateWorkspaceChat (now using writeWorkspaceChatInputCell) makes exactly the same front end calls as main's code
+   (Tests/Data/ACPWindow/ReferenceWorkspaceCode.wl). NextCell gives a cell, as after an answered chat. *)
 VerificationTest[
     nbEquivalence // ClearAll;
     nbEquivalence[ evaluate_, input0_ ] := Module[ { input = input0, result },
         Block[
             {
                 $callLog = { },
+                Wolfram`Chatbook`$WorkspaceChatInput                = input0,
+                NextCell                                            = (logCall[ "NextCell", ## ]; $outCell) &,
                 SelectionMove                                       = logCall[ "SelectionMove", ## ] &,
                 NotebookWrite                                       = logCall[ "NotebookWrite", ## ] &,
                 Cells                                               = (logCall[ "Cells", ## ]; { $userCell }) &,
@@ -300,7 +302,8 @@ VerificationTest[
                 { "MoveInputToBottom", $testNB },
                 { "Cells", $testNB, CellTags -> "test-uuid" },
                 { "SetCurrentValue", $userCell, CellTags, { } },
-                { "ChatCellEvaluate", $userCell, $testNB }
+                { "ChatCellEvaluate", $userCell, $testNB },
+                { "NextCell", $userCell }
             }
         },
         True

@@ -29,14 +29,16 @@ VerificationTest[
 
 (* Tests for the MCP server of the notebook tools (ACP/MCP.wl; see docs/acp-window.md, "MCP server"): the setting, the
    OpenCode permission rules, the "mcpServers" parameter, the connections' tokens and their revocation, the queue of tool
-   calls and its drain, the hidden pump notebook, the server, and an agent that calls the server.
+   calls and its drain, the tools (the Notebook Assistant's, resolved once per server start) and the state of a call,
+   showing the tools' edits, the hidden pump notebook, the server, and an agent that calls the server.
    The pure tests and the queue tests (with made-up calls) always run. The server tests need an AgentTools paclet with
    StartMCPSocketServer: for development, AGENTTOOLS_DIRECTORY (default ~/AgentTools, if it exists) points to an AgentTools
    checkout; without one (CI) they give Missing["TestSkipped"]. The agent tests also need ACPLink and python3: they run
    the mock agent in Data/ACP/MockAgent (a copy of ACPLink's), whose mcp_request steps call the server the way OpenCode
    does, headlessly (fake NotebookObjects), and so does the drain: the pump drains the queue (also under UsingFrontEnd,
-   whose pump tasks see $FrontEnd === Null), and ListNotebooks lists nothing there. The pump notebook test needs a front
-   end (UsingFrontEnd) and never fires the button. *)
+   whose pump tasks see $FrontEnd === Null), and list_notebooks lists nothing there (the notebook tools need a 16.0 front
+   end: ifMCP and ifMCPAgent offer them anyway). The pump notebook test needs a front end (UsingFrontEnd) and never fires
+   the button. *)
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
@@ -46,7 +48,7 @@ VerificationTest[
     ClearAll[
         fakeInfo, ifMCP, ifMCPAgent, mcpAfterLastLog, mcpBodyResult, mcpConnect, mcpDebugLog, mcpEvents, mcpHTTP,
         mcpLastLog, mcpLogSince, mcpNewLog, mcpRecords, mcpRequestsIn, mcpResponses, mcpServersOf, mcpStartTurn,
-        mcpTokenOf, mcpTokensOf, mcpWait, mcpWindow, mcpWriteScenario, withMCPState
+        mcpTokenOf, mcpTokensOf, mcpToolNames, mcpWait, mcpWindow, mcpWriteScenario, withMCPState
     ];
 
     $acpLogStart = AbsoluteTime[ ]; (* see ACPMCP-DebugLog *)
@@ -80,18 +82,41 @@ VerificationTest[
     $mcpFrontEndQ   = TrueQ @ Quiet @ MatchQ[ UsingFrontEnd @ $FrontEnd, _FrontEndObject ];
 
     (* The server and agent tests let the pump drain the queue, also in a notebook front end's kernel, whose pump would
-       fire the queued button instead: its evaluation would wait for the test's own (main link) evaluation to end. The
+       fire the queued button instead: its evaluation would wait for the test's own (main link) evaluation to end. A
+       server that they start offers the notebook tools, which are otherwise only enabled with a 16.0 front end. The
        Block encloses the tests' waits, so the pump's tasks see it. *)
     ifMCP // Attributes = { HoldFirst };
     ifMCP[ eval_ ] := If[ TrueQ @ $mcpTestsQ,
-        Block[ { Wolfram`Chatbook`ACP`MCP`Private`notebookFrontEndQ = False & }, mcpAfterLastLog[ ]; eval ],
+        Block[
+            {
+                Wolfram`Chatbook`ACP`MCP`Private`notebookFrontEndQ           = False &,
+                Wolfram`Chatbook`Tools`NotebookTools`notebookToolsSupportedQ = True &
+            },
+            mcpAfterLastLog[ ];
+            eval
+        ],
         Missing[ "TestSkipped" ]
     ];
     ifMCPAgent // Attributes = { HoldFirst };
     ifMCPAgent[ eval_ ] := If[ TrueQ @ $mcpAgentTestsQ,
-        Block[ { Wolfram`Chatbook`ACP`MCP`Private`notebookFrontEndQ = False & }, mcpAfterLastLog[ ]; eval ],
+        Block[
+            {
+                Wolfram`Chatbook`ACP`MCP`Private`notebookFrontEndQ           = False &,
+                Wolfram`Chatbook`Tools`NotebookTools`notebookToolsSupportedQ = True &
+            },
+            mcpAfterLastLog[ ];
+            eval
+        ],
         Missing[ "TestSkipped" ]
     ];
+
+    (* The machine names of the tools that a server offers with the notebook tools (file_reader only from 15.1 on) *)
+    $mcpToolNames = {
+        "close_notebook", "create_notebook", "documentation_lookup", "documentation_searcher", "edit_in_cell",
+        "get_outline", "list_notebooks", "open_notebook", "read_cells", "search_notebook", "web_fetcher",
+        "wolfram_alpha", "wolfram_language_evaluator", "write_cells"
+    };
+    mcpToolNames[ names_List ] := Sort @ DeleteCases[ names, "file_reader" ];
 
     (* Waiting with Pause lets scheduled tasks (the pump, ACPLink's reader, the server's handler) run: *)
     mcpWait // Attributes = { HoldFirst };
@@ -140,6 +165,7 @@ VerificationTest[
             Wolfram`Chatbook`ACP`MCP`Private`$mcpIdleSince      = None,
             Wolfram`Chatbook`ACP`MCP`Private`$mcpLastFdCheck    = AbsoluteTime[ ],
             Wolfram`Chatbook`ACP`MCP`Private`$mcpFdLimitReached = False,
+            Wolfram`Chatbook`ACP`MCP`Private`$mcpWindowChats    = <| |>,
             Wolfram`Chatbook`ACP`MCP`Private`notebookFrontEndQ = False &
         },
         mcpAfterLastLog[ ];
@@ -332,8 +358,8 @@ VerificationTest[
     TestID   -> "ACPMCP-EnabledQ"
 ]
 
-(* OpenCode asks before the tools that change open notebooks: its permission names are <server>_<tool>, with characters
-   outside [a-zA-Z0-9_-] replaced by "_" *)
+(* OpenCode asks before the tools that change open notebooks or evaluate code: its permission names are <server>_<tool>,
+   with characters outside [a-zA-Z0-9_-] replaced by "_" *)
 VerificationTest[
     {
         $acpMCPServerName,
@@ -343,23 +369,32 @@ VerificationTest[
     },
     {
         "WolframNotebooks",
-        <| "WolframNotebooks_InsertCells" -> "ask", "WolframNotebooks_ReplaceCells" -> "ask", "WolframNotebooks_DeleteCells" -> "ask" |>,
+        <|
+            "WolframNotebooks_edit_in_cell"               -> "ask",
+            "WolframNotebooks_wolfram_language_evaluator" -> "ask",
+            "WolframNotebooks_write_cells"                -> "ask"
+        |>,
         "My_server_v2_a_b_tool",
         <|
-            "edit"                          -> "ask",
-            "bash"                          -> "ask",
-            "WolframNotebooks_InsertCells"  -> "ask",
-            "WolframNotebooks_ReplaceCells" -> "ask",
-            "WolframNotebooks_DeleteCells"  -> "ask"
+            "edit"                                        -> "ask",
+            "bash"                                        -> "ask",
+            "WolframNotebooks_edit_in_cell"               -> "ask",
+            "WolframNotebooks_wolfram_language_evaluator" -> "ask",
+            "WolframNotebooks_write_cells"                -> "ask"
         |>
     },
     SameTest -> MatchQ,
     TestID   -> "ACPMCP-ToolPermissions"
 ]
 
+(* The tools that OpenCode asks about are tools of Chatbook's (by the machine names that the server offers), and the
+   edit tools are among them *)
 VerificationTest[
-    Keys @ acpMCPToolPermissions[ ] === ("WolframNotebooks_" <> # & /@ $acpNotebookEditTools),
-    True,
+    {
+        Complement[ $acpMCPAskTools, #[ "Name" ] & /@ Values @ $DefaultTools ],
+        Complement[ $acpNotebookEditTools, $acpMCPAskTools ]
+    },
+    { { }, { } },
     SameTest -> MatchQ,
     TestID   -> "ACPMCP-ToolPermissions-EditTools"
 ]
@@ -598,7 +633,7 @@ VerificationTest[
         w     = mcpWindow[ <| |>, "Connection" -> "conn-q1" ];
         token = Wolfram`Chatbook`ACP`MCP`Private`issueToken[ w, "conn-q1" ];
         {
-            acpMCPEnqueue @ fakeInfo[ "ListNotebooks", token ],
+            acpMCPEnqueue @ fakeInfo[ "list_notebooks", token ],
             mcpWait[ $mcpRuns =!= { } && Wolfram`Chatbook`ACP`MCP`Private`$mcpQueue === { } && ! Wolfram`Chatbook`ACP`MCP`Private`$mcpDraining ],
             $mcpRuns,
             $mcpResults,
@@ -610,11 +645,11 @@ VerificationTest[
     {
         Null,
         True,
-        { "ListNotebooks" },
-        { { "ListNotebooks", "ListNotebooks" } },
+        { "list_notebooks" },
+        { { "list_notebooks", "list_notebooks" } },
         { },
         <| |>,
-        { <| "Tool" -> "ListNotebooks", "Mode" -> "Pump", "Status" -> "OK", "Waited" -> _? NumberQ, "Seconds" -> _? NumberQ |> }
+        { <| "Tool" -> "list_notebooks", "Mode" -> "Pump", "Status" -> "OK", "Waited" -> _? NumberQ, "Seconds" -> _? NumberQ |> }
     },
     SameTest -> MatchQ,
     TestID   -> "ACPMCP-Queue-Drain"
@@ -641,8 +676,9 @@ VerificationTest[
     TestID   -> "ACPMCP-Queue-Order"
 ]
 
-(* Other main link jobs (acpMainLinkRun: the preparation of a message's attachments) are run by the same drain, after the
-   tool calls; a job leaves the queue before it runs, and the pump keeps running while one waits *)
+(* Other main link jobs (acpMainLinkRun: the preparation of a message's attachments, showing the edits of a turn) are run
+   by the same drain, in turn with the tool calls, in the order they were queued; a job leaves the queue before it
+   runs, and the pump keeps running while one waits *)
 VerificationTest[
     withMCPState @ Module[ { w, token, t0 = AbsoluteTime[ ], jobs = { }, waiting },
         $mcpRuns = { };
@@ -662,7 +698,7 @@ VerificationTest[
             Wolfram`Chatbook`ACP`MCP`Private`waitingQ[ ]
         }
     ],
-    { True, True, { { "J1", { "A" }, 1 }, { "J2", { "A" }, 0 } }, { { "TestJob", "Pump" }, { "Job", "Pump" } }, False },
+    { True, True, { { "J1", { }, 1 }, { "J2", { "A" }, 0 } }, { { "TestJob", "Pump" }, { "Job", "Pump" } }, False },
     SameTest -> MatchQ,
     TestID   -> "ACPMCP-Queue-MainLinkJobs"
 ]
@@ -773,7 +809,7 @@ VerificationTest[
         w     = mcpWindow[ <| |>, "Connection" -> "conn-q9" ];
         token = Wolfram`Chatbook`ACP`MCP`Private`issueToken[ w, "conn-q9" ];
         PreemptProtect[
-            Wolfram`Chatbook`ACP`MCP`Private`queueCall @ <| fakeInfo[ "InsertCells", token ], "ResponseFunction" -> Function[ Abort[ ] ] |>;
+            Wolfram`Chatbook`ACP`MCP`Private`queueCall @ <| fakeInfo[ "write_cells", token ], "ResponseFunction" -> Function[ Abort[ ] ] |>;
             first = CheckAbort[ Wolfram`Chatbook`ACP`MCP`Private`drainQueue[ "MainLinkTest" ], "Aborted" ];
             {
                 first,
@@ -790,8 +826,8 @@ VerificationTest[
         "Aborted",
         1,
         Null,
-        { "InsertCells" },
-        { { "InsertCells", "The tool call failed because of an internal error in Chatbook." } },
+        { "write_cells" },
+        { { "write_cells", "The tool call failed because of an internal error in Chatbook." } },
         { },
         <| |>
     },
@@ -800,21 +836,20 @@ VerificationTest[
 ]
 
 (* The queue never holds the bearer token, although the call's response and Reject functions do (as AgentTools' own): a
-   tool's internal failure during a drain is logged (as "NotebookToolFailed", and its message as "Message") with the
-   evaluation stack ("Stack" :> $stack, in the failure's data), which must not show it (the stack has the drain's
+   tool's internal failure that it does not catch itself is logged (as "Uncaught", and its message as "Message") with
+   the evaluation stack ("Stack" :> $stack, in the failure's data), which must not show it (the stack has the drain's
    frames, such as runJob), nor may anything else in the log, such as a message from inside the response function
-   (the message of an internal error of AgentTools' while it answers keeps a stack that shows the function) *)
+   (the message of an internal error of AgentTools' while it answers keeps a stack that shows the function); the call
+   is rejected *)
 VerificationTest[
     withMCPState @ Module[ { w, token, t0 = AbsoluteTime[ ], queued, log, stacks },
+        $mcpRejects = { };
         w      = mcpWindow[ <| |>, "Connection" -> "conn-q7" ];
         token  = Wolfram`Chatbook`ACP`MCP`Private`issueToken[ w, "conn-q7" ];
         queued = PreemptProtect[
             acpMCPEnqueue @ <|
-                fakeInfo[ "ReadNotebook", token, <| "jsonrpc" -> "2.0", "id" -> 1, "result" -> <| "content" -> { }, "isError" -> True |> |> ],
-                "EvaluationExpression" -> HoldCompleteForm @ Wolfram`Chatbook`ACP`NotebookTools`Private`toolResult[
-                    "ReadNotebook",
-                    Wolfram`Chatbook`Common`throwInternalFailure @ mcpFailingCall[ 1 ]
-                ]
+                fakeInfo[ "read_cells", token ],
+                "EvaluationExpression" -> HoldCompleteForm @ Wolfram`Chatbook`Common`throwInternalFailure @ mcpFailingCall[ 1 ]
             |>;
             acpMCPEnqueue @ <|
                 fakeInfo[ "Responds", token ],
@@ -830,14 +865,15 @@ VerificationTest[
             Infinity
         ];
         {
-            Lookup[ mcpLogSince[ t0, "NotebookToolFailed" ], "Tool" ],
+            Cases[ $mcpRejects, { "read_cells", text_ } :> text ],
+            Length @ mcpLogSince[ t0, "Uncaught" ] > 0,
             MatchQ[ stacks, { { __ }.. } ] && AnyTrue[ stacks, StringContainsQ[ ToString[ #, InputForm ], "runJob" ] & ],
             StringFreeQ[ ToString[ log, InputForm ], token ],
             StringFreeQ[ ToString[ stacks, InputForm ], token ],
             queued
         }
     ],
-    { { "ReadNotebook" }, True, True, True, { True, True } },
+    { { "The tool call failed because of an internal error in Chatbook." }, True, True, True, True, { True, True } },
     SameTest -> MatchQ,
     TestID   -> "ACPMCP-Queue-TokenNotInStack"
 ]
@@ -937,6 +973,431 @@ VerificationTest[
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
+(*Tools*)
+
+(* The Notebook Assistant's tools, resolved as its chats resolve them: the notebook tools where they are supported (else
+   notebook_reader), the user's tool selections for the Notebook Assistant's persona, the evaluator in session mode
+   without the expression URI prompt; the settings are a chat's (the model is not resolved) *)
+VerificationTest[
+    Module[ { resolve, full, selected, plain },
+        resolve = Wolfram`Chatbook`ACP`MCP`Private`resolveToolState;
+        full = Block[ { Wolfram`Chatbook`Tools`NotebookTools`notebookToolsSupportedQ = True & }, resolve[ ] ];
+        selected = Block[
+            {
+                Wolfram`Chatbook`Tools`NotebookTools`notebookToolsSupportedQ = True &,
+                Wolfram`Chatbook`ACP`MCP`Private`frontEndToolSettings = <|
+                    "ToolSelections"    -> <| "WolframAlpha" -> <| "WolframAIAssistant" -> False |> |>,
+                    "ToolSelectionType" -> <| "WebSearcher" -> All |>
+                |> &
+            },
+            resolve[ ]
+        ];
+        plain = Block[ { Wolfram`Chatbook`Tools`NotebookTools`notebookToolsSupportedQ = False & }, resolve[ ] ];
+        {
+            mcpToolNames[ #[ "Name" ] & /@ Values @ full[ "Tools" ] ],
+            KeyTake[ full[ "ToolOptions", "WolframLanguageEvaluator" ], { "Method", "AppendURIPrompt" } ],
+            full[ "Settings", "WorkspaceChat" ],
+            Replace[ full[ "Settings", "LLMEvaluator" ], KeyValuePattern[ "Name" -> name_ ] :> name ],
+            full[ "Settings", "Model", "ResolvedModel" ],
+            Complement[ #[ "Name" ] & /@ Values @ selected[ "Tools" ], #[ "Name" ] & /@ Values @ full[ "Tools" ] ],
+            Complement[ #[ "Name" ] & /@ Values @ full[ "Tools" ], #[ "Name" ] & /@ Values @ selected[ "Tools" ] ],
+            Intersection[ #[ "Name" ] & /@ Values @ plain[ "Tools" ], { "list_notebooks", "notebook_reader", "read_cells", "write_cells" } ]
+        }
+    ],
+    {
+        $mcpToolNames,
+        <| "Method" -> "Session", "AppendURIPrompt" -> False |>,
+        True,
+        "WolframAIAssistant",
+        True,
+        { "web_searcher" },
+        { "wolfram_alpha" },
+        { "notebook_reader" }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "ACPMCP-ToolState-Resolve"
+]
+
+(* While the pump interrupts a Chatbook evaluation on the main link (a chat that waits for its answer: its catchTop and
+   withChatState are Blocked to # &), no server is started and nothing is loaded or resolved (acpConnect tries again
+   later). Resolving keeps the chat globals that withChatState sets without a Block (the user's last chat's). *)
+VerificationTest[
+    withMCPState @ Module[ { loads = 0, results },
+        Block[
+            {
+                Wolfram`Chatbook`ACP`MCP`Private`$mcpUnavailableLogged = True,
+                Wolfram`Chatbook`ACP`MCP`Private`loadAgentTools = (loads++; Failure[ "AgentToolsMissing", <| |> ]) &
+            },
+            results = {
+                Block[ { Wolfram`Chatbook`Common`withChatState = # & }, acpMCPEnsureServer[ ] ],
+                Block[ { Wolfram`Chatbook`Common`catchTop = # & }, acpMCPEnsureServer[ ] ],
+                loads,
+                acpMCPEnsureServer[ ],
+                loads
+            }
+        ];
+        Append[
+            results,
+            Block[ { Wolfram`Chatbook`Common`$lastTask = "chat-task", Wolfram`Chatbook`Common`$lastCellObject = "chat-cell" },
+                Wolfram`Chatbook`ACP`MCP`Private`resolveToolState[ ];
+                { Wolfram`Chatbook`Common`$lastTask, Wolfram`Chatbook`Common`$lastCellObject }
+            ]
+        ]
+    ],
+    {
+        Missing[ "ChatbookEvaluation" ],
+        Missing[ "ChatbookEvaluation" ],
+        0,
+        Failure[ "AgentToolsMissing", _ ],
+        1,
+        { "chat-task", "chat-cell" }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "ACPMCP-ToolState-ChatbookEvaluation"
+]
+
+(* A connect that has to start the server while the pump interrupts a Chatbook evaluation (acpMCPEnsureServer gives
+   Missing) opens no connection yet: it runs again shortly, and the attempt counts as scheduled then, so that
+   checkStuckConnect does not take the wait for a stuck attempt *)
+VerificationTest[
+    withMCPState @ Module[ { w, opened = 0, scheduled = { }, t0 = AbsoluteTime[ ] },
+        w = mcpWindow[
+            <| "ACPMCPServer" -> True |>,
+            "Status" -> "Connecting", "ConnectToken" -> "token-d1", "ConnectScheduledAt" -> 0, "ConnectAttempts" -> 1
+        ];
+        Block[
+            {
+                acpLoadACPLink         = True &,
+                acpAgentSpec           = <| "Name" -> "MockMCPAgent", "Command" -> { "mock" } |> &,
+                acpSetPersistedSetting = Null &,
+                acpMCPEnsureServer     = Missing[ "ChatbookEvaluation" ] &,
+                acpSchedule            = Function[ eval, AppendTo[ scheduled, HoldForm @ eval ]; Null, HoldFirst ],
+                Wolfram`Chatbook`ACP`Connection`Private`openConnection = (opened++; $Failed) &
+            },
+            Wolfram`Chatbook`ACP`Connection`Private`acpConnect[ w, "token-d1" ]
+        ];
+        {
+            opened,
+            scheduled,
+            acpWindowGet[ w, "Status" ],
+            acpWindowGet[ w, "ConnectScheduledAt" ] >= t0,
+            acpWindowGet[ w, "ConnectAttempts" ],
+            mcpLogSince[ t0, "ConnectDeferred" ]
+        }
+    ],
+    {
+        0,
+        { HoldForm[ Wolfram`Chatbook`ACP`Connection`Private`acpConnect[ _NotebookObject, "token-d1" ] ] },
+        "Connecting",
+        True,
+        1,
+        { <| "Reason" -> "ChatbookEvaluation" |> }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "ACPMCP-Connect-WaitsForChatbookEvaluation"
+]
+
+(* The instructions name the tools that the server offers: the notebook tools' part and the cell syntax only with them,
+   the evaluator's part only with the evaluator *)
+VerificationTest[
+    Module[ { instructions, full, plain, none },
+        instructions = Wolfram`Chatbook`ACP`MCP`Private`mcpInstructions;
+        full  = instructions @ Block[ { Wolfram`Chatbook`Tools`NotebookTools`notebookToolsSupportedQ = True & },
+            Wolfram`Chatbook`ACP`MCP`Private`resolveToolState[ ][ "Tools" ]
+        ];
+        plain = instructions @ Block[ { Wolfram`Chatbook`Tools`NotebookTools`notebookToolsSupportedQ = False & },
+            Wolfram`Chatbook`ACP`MCP`Private`resolveToolState[ ][ "Tools" ]
+        ];
+        none  = instructions @ <| |>;
+        Function[ text,
+            StringContainsQ[ text, # ] & /@ {
+                "list_notebooks", "\"selection\"", "snapshot", "<cell id=", "wolfram_language_evaluator", "kernel session"
+            }
+        ] /@ { full, plain, none }
+    ],
+    {
+        { True, True, True, True, True, True },
+        { False, False, False, False, True, True },
+        { False, False, False, False, False, False }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "ACPMCP-Instructions"
+]
+
+(* Each call runs with the state that the tools read: the resolved tools, options and settings of the server, and the
+   chat of the calling window (its ConversationUUID, which main's notebook tools key their snapshots by); the call's
+   edits of open notebooks are shown after it, in the same state, and the window's chat is noted for the edits that are
+   shown at the end of the turn. Nothing is left in the global state (also not the sources of citations that a call
+   adds, as Wolfram|Alpha does). *)
+VerificationTest[
+    withMCPState @ Module[
+        { w1, w2, t1, t2, seen = { }, shown = { }, chats, before = $ChatHandlerData, sources = Wolfram`Chatbook`Common`$sources },
+        w1 = mcpWindow[ <| |>, "Connection" -> "conn-s1" ];
+        w2 = mcpWindow[ <| |>, "Connection" -> "conn-s2" ];
+        t1 = Wolfram`Chatbook`ACP`MCP`Private`issueToken[ w1, "conn-s1" ];
+        t2 = Wolfram`Chatbook`ACP`MCP`Private`issueToken[ w2, "conn-s2" ];
+        Block[
+            {
+                Wolfram`Chatbook`ACP`MCP`Private`$mcpServer = <|
+                    $mcpFakeServer,
+                    "ToolState" -> <|
+                        "Tools"       -> <| "ReadCells" -> "read" |>,
+                        "ToolOptions" -> <| "WolframLanguageEvaluator" -> <| "Method" -> "Session" |> |>,
+                        "Settings"    -> <| "MaxContextTokens" -> 1234 |>
+                    |>
+                |>,
+                Wolfram`Chatbook`ACP`MCP`Private`windowChat = Replace[ #, { w1 -> "chat-1", w2 -> "chat-2", _ -> None } ] &,
+                Wolfram`Chatbook`Common`showToolCallEdits = (AppendTo[ shown, Wolfram`Chatbook`Tools`NotebookTools`Private`currentChat[ ] ]) &
+            },
+            Scan[
+                acpMCPEnqueue @ <|
+                    fakeInfo[ "read_cells", # ],
+                    "EvaluationExpression" -> HoldCompleteForm[
+                        AppendTo[ seen, {
+                            Wolfram`Chatbook`Tools`NotebookTools`Private`currentChat[ ],
+                            Keys @ Wolfram`Chatbook`Common`$selectedTools,
+                            Wolfram`Chatbook`Common`$toolOptions[ "WolframLanguageEvaluator", "Method" ],
+                            Wolfram`Chatbook`$ChatHandlerData[ "ChatNotebookSettings", "MaxContextTokens" ],
+                            Wolfram`Chatbook`$WorkspaceChat,
+                            Wolfram`Chatbook`Common`$sources
+                        } ];
+                        Wolfram`Chatbook`AddToSources[ "https://example.com/result", "a result" ];
+                        "ok"
+                    ]
+                |> &,
+                { t1, t2, t1 }
+            ];
+            mcpWait[ Length @ seen === 3 && Wolfram`Chatbook`ACP`MCP`Private`$mcpQueue === { } && ! Wolfram`Chatbook`ACP`MCP`Private`$mcpDraining ]
+        ];
+        chats = Wolfram`Chatbook`ACP`MCP`Private`$mcpWindowChats;
+        {
+            seen,
+            shown,
+            chats === <| w1 -> { "chat-1" }, w2 -> { "chat-2" } |>,
+            $ChatHandlerData === before,
+            Wolfram`Chatbook`Common`$sources === sources
+        }
+    ],
+    {
+        {
+            { "chat-1", { "ReadCells" }, "Session", 1234, True, <| |> },
+            { "chat-2", { "ReadCells" }, "Session", 1234, True, <| |> },
+            { "chat-1", { "ReadCells" }, "Session", 1234, True, <| |> }
+        },
+        { "chat-1", "chat-2", "chat-1" },
+        True,
+        True,
+        True
+    },
+    SameTest -> MatchQ,
+    TestID   -> "ACPMCP-ToolState-PerCall"
+]
+
+(* The tools give an error as <| "Result" -> Failure[ ... ], "String" -> text |>: the response function gets a Failure
+   with the text as its "String", which AgentTools sends as the text with isError; other results are passed on as they
+   are *)
+VerificationTest[
+    withMCPState @ Module[ { w, token, error, results },
+        $mcpResults = { };
+        error = <|
+            "Result" -> Failure[ "NotebookToolError", <| "MessageTemplate" -> "`1`", "MessageParameters" -> { "No snapshot is open." } |> ],
+            "String" -> "No snapshot is open."
+        |>;
+        w     = mcpWindow[ <| |>, "Connection" -> "conn-e1" ];
+        token = Wolfram`Chatbook`ACP`MCP`Private`issueToken[ w, "conn-e1" ];
+        With[ { e = error }, acpMCPEnqueue @ <| fakeInfo[ "edit_in_cell", token ], "EvaluationExpression" -> HoldCompleteForm @ e |> ];
+        mcpWait[ $mcpResults =!= { } && Wolfram`Chatbook`ACP`MCP`Private`$mcpQueue === { } && ! Wolfram`Chatbook`ACP`MCP`Private`$mcpDraining ];
+        results = Wolfram`Chatbook`ACP`MCP`Private`mcpResult /@ { "text", <| "Result" -> HoldComplete[ 2 ], "String" -> "2" |> };
+        {
+            $mcpResults,
+            results,
+            If[ TrueQ @ $mcpTestsQ,
+                Wolfram`AgentTools`Server`toolCallResult[ $mcpResults[[ 1, 2 ]], None ],
+                Missing[ "TestSkipped" ]
+            ]
+        }
+    ],
+    {
+        { { "edit_in_cell", Failure[ "NotebookToolError", KeyValuePattern[ "String" -> "No snapshot is open." ] ] } },
+        { "text", <| "Result" -> HoldComplete[ 2 ], "String" -> "2" |> },
+        Missing[ "TestSkipped" ] | <| "content" -> { <| "type" -> "text", "text" -> "No snapshot is open." |> }, "isError" -> True |>
+    },
+    SameTest -> MatchQ,
+    TestID   -> "ACPMCP-ErrorResult"
+]
+
+(* create_notebook makes a notebook of the agent's markdown with the chat formatter, as untrusted content (e.g. its HTML
+   entities are kept as they are); the other tools run as they are (the cell syntax reads entities) *)
+VerificationTest[
+    withMCPState @ Module[ { w, token, seen = <| |> },
+        w     = mcpWindow[ <| |>, "Connection" -> "conn-u1" ];
+        token = Wolfram`Chatbook`ACP`MCP`Private`issueToken[ w, "conn-u1" ];
+        Scan[
+            Function[ name,
+                acpMCPEnqueue @ <|
+                    fakeInfo[ name, token ],
+                    "EvaluationExpression" -> HoldCompleteForm[
+                        seen[ name ] = Wolfram`Chatbook`Common`importHTMLEntities[ "&lt;b&gt;" ];
+                        "ok"
+                    ]
+                |>
+            ],
+            { "create_notebook", "write_cells" }
+        ];
+        mcpWait[ Length @ seen === 2 && Wolfram`Chatbook`ACP`MCP`Private`$mcpQueue === { } && ! Wolfram`Chatbook`ACP`MCP`Private`$mcpDraining ];
+        seen
+    ],
+    <| "create_notebook" -> "&lt;b&gt;", "write_cells" -> "<b>" |>,
+    SameTest -> MatchQ,
+    TestID   -> "ACPMCP-UntrustedText"
+]
+
+(* The edits that the calls of a window made and that were not shown after their call are shown for each of its chats,
+   as main link jobs (here the pump drains them): when its turn ends (acpMCPShowEdits), and when its connection ended
+   (housekeeping's pruneTokens); only once, and nothing for a window without calls *)
+VerificationTest[
+    withMCPState @ Module[ { w1, w2, w3, shown = { }, jobs },
+        w1 = mcpWindow[ <| |>, "Connection" -> "conn-v1" ];
+        w2 = mcpWindow[ <| |>, "Connection" -> "conn-v2" ];
+        w3 = mcpWindow[ <| |>, "Connection" -> "conn-v3" ];
+        Wolfram`Chatbook`ACP`MCP`Private`issueToken[ w2, "conn-v2" ];
+        Block[
+            {
+                Wolfram`Chatbook`Common`showChatEdits = (AppendTo[ shown, Wolfram`Chatbook`Tools`NotebookTools`Private`currentChat[ ] ]) &
+            },
+            Wolfram`Chatbook`ACP`MCP`Private`noteWindowChat @@@ { { w1, "chat-a" }, { w1, "chat-b" }, { w1, "chat-a" }, { w2, "chat-c" } };
+            acpMCPShowEdits /@ { w1, w1, w3 };
+            jobs = Lookup[ Wolfram`Chatbook`ACP`MCP`Private`$mcpJobs, "Label" ];
+            mcpWait[ Length @ shown === 2 && Wolfram`Chatbook`ACP`MCP`Private`$mcpJobs === { } && ! Wolfram`Chatbook`ACP`MCP`Private`$mcpDraining ];
+            (* w2's connection ends *)
+            acpWindowSet[ w2, "Connection", None ];
+            Wolfram`Chatbook`ACP`MCP`Private`pruneTokens[ ];
+            mcpWait[ Length @ shown === 3 && Wolfram`Chatbook`ACP`MCP`Private`$mcpJobs === { } && ! Wolfram`Chatbook`ACP`MCP`Private`$mcpDraining ]
+        ];
+        { jobs, shown, Wolfram`Chatbook`ACP`MCP`Private`$mcpWindowChats, Wolfram`Chatbook`ACP`MCP`Private`$mcpTokens }
+    ],
+    { { "ShowEdits", "ShowEdits" }, { "chat-a", "chat-b", "chat-c" }, <| |>, <| |> },
+    SameTest -> MatchQ,
+    TestID   -> "ACPMCP-ShowEdits"
+]
+
+(* However a turn ends (here a stopped one), finalizing it (UI.wl's acpFinalizeTurn) shows the edits that the calls of
+   its window left, as a main link job for the chat that they ran for *)
+VerificationTest[
+    withMCPState @ Module[ { w, shown = { }, id = "acp-mcp-turn-end-" <> CreateUUID[ ] },
+        w = mcpWindow[ <| |>, "Status" -> "Running", "CurrentTurn" -> id ];
+        acpTurnCreate @ acpNewTurn @ <|
+            "ID"         -> id,
+            "Notebook"   -> w,
+            "Prompt"     -> "prompt",
+            "StartTime"  -> AbsoluteTime[ ] - 10,
+            "EndTime"    -> AbsoluteTime[ ] - 5,
+            "StopReason" -> "cancelled"
+        |>;
+        Block[
+            {
+                Wolfram`Chatbook`Common`showChatEdits = (AppendTo[ shown, Wolfram`Chatbook`Tools`NotebookTools`Private`currentChat[ ] ]) &
+            },
+            Wolfram`Chatbook`ACP`MCP`Private`noteWindowChat[ w, "chat-turn" ];
+            acpFinalizeTurn @ id;
+            mcpWait[ shown =!= { } && Wolfram`Chatbook`ACP`MCP`Private`$mcpJobs === { } && ! Wolfram`Chatbook`ACP`MCP`Private`$mcpDraining ]
+        ];
+        { shown, Wolfram`Chatbook`ACP`MCP`Private`$mcpWindowChats, acpTurnGet @ id }
+    ],
+    { { "chat-turn" }, <| |>, _Missing },
+    SameTest -> MatchQ,
+    TestID   -> "ACPMCP-ShowEdits-TurnEnd"
+]
+
+(* New (UI.wl's acpNewChat), a restored session (Sessions.wl's restoreClearCells) and clearing the window's cells
+   (Connection.wl's clearWindowCells) give the window a new chat (ConversationUUID): the edits that the calls left in
+   the old chat are shown, as main link jobs for that chat. A front end is needed for the window's ConversationUUID (the
+   window is a hidden notebook here, and the agent's session is not started again). *)
+VerificationTest[
+    If[ TrueQ @ $mcpFrontEndQ,
+        UsingFrontEnd @ withMCPState @ Module[ { nbo, shown = { }, uuid, reset },
+            nbo = NotebookPut @ Notebook[
+                { Cell[ "transcript", "Text" ] },
+                Visible      -> False,
+                TaggingRules -> <| "ChatNotebookSettings" -> <| "ConversationUUID" -> "chat-old" |> |>
+            ];
+            acpWindowUpdate[ nbo, <| #, Wolfram`Chatbook`ACP`UI`Private`acpInitialWindowRecord[ nbo, $mcpProject, "MockMCPAgent", <| |> ] |> & ];
+            uuid[ ] := CurrentValue[ nbo, { TaggingRules, "ChatNotebookSettings", "ConversationUUID" } ];
+            (* a call ran for the window's chat, then the chat is replaced: { the chat whose edits were shown is the old
+               one, the window has a new chat } *)
+            reset[ f_ ] := Module[ { old = uuid[ ], count = Length @ shown },
+                Wolfram`Chatbook`ACP`MCP`Private`noteWindowChat[ nbo, old ];
+                f @ nbo;
+                mcpWait[ Length @ shown > count && Wolfram`Chatbook`ACP`MCP`Private`$mcpJobs === { } && ! Wolfram`Chatbook`ACP`MCP`Private`$mcpDraining ];
+                { Drop[ shown, count ] === { old }, StringQ @ uuid[ ] && uuid[ ] =!= old }
+            ];
+            WithCleanup[
+                Block[
+                    {
+                        acpCheckSession = Null &,
+                        acpNewSession   = Null &,
+                        Wolfram`Chatbook`ChatModes`Common`moveChatInputToTop = Null &,
+                        Wolfram`Chatbook`Common`showChatEdits = (AppendTo[ shown, Wolfram`Chatbook`Tools`NotebookTools`Private`currentChat[ ] ]) &
+                    },
+                    reset /@ {
+                        acpNewChat,
+                        Wolfram`Chatbook`ACP`Sessions`Private`restoreClearCells[ #, False ] &,
+                        Wolfram`Chatbook`ACP`Connection`Private`clearWindowCells
+                    }
+                ],
+                NotebookClose @ nbo
+            ]
+        ],
+        Missing[ "TestSkipped" ]
+    ],
+    Missing[ "TestSkipped" ] | { { True, True }, { True, True }, { True, True } },
+    SameTest -> MatchQ,
+    TestID   -> "ACPMCP-ShowEdits-NewChat"
+]
+
+(* The notebooks that a permission request names, as main's notebook tools resolve them for the window's chat: a
+   snapshot handle of the chat (with its title), an open notebook by its id (the start of its window's UUID), the start
+   of the id or its title; others are left out. A front end is needed for the resolution (its notebooks are made up
+   here). *)
+VerificationTest[
+    If[ TrueQ @ $mcpFrontEndQ,
+        UsingFrontEnd @ Module[ { nbo, window = NotebookObject[ "acp-mcp-titles" ] },
+            nbo = NotebookObject[ "fe-0000", "5de1d007-0000-4000-8000-000000000000" ];
+            Block[
+                {
+                    Wolfram`Chatbook`Tools`NotebookTools`Private`listedNotebooks = {
+                        <| "NotebookObject" -> nbo, "ID" -> "5de1d007", "Title" -> "Orbits.nb", "File" -> None, "Modified" -> False |>
+                    } &,
+                    Wolfram`Chatbook`Tools`NotebookTools`Private`userNotebook = nbo &,
+                    Wolfram`Chatbook`Tools`NotebookTools`Private`$snapshots = <|
+                        "s1" -> <| "Chat" -> "chat-t1", "Title" -> "Data.nb", "Source" -> "/tmp/Data.nb", "SourceID" -> None, "Edits" -> None |>
+                    |>,
+                    Wolfram`Chatbook`ACP`MCP`Private`windowChat = Replace[ #, { window -> "chat-t1", _ -> None } ] &
+                },
+                {
+                    acpNotebookTitles[ { "s1", "5de1d007", "5de1d0", "Orbits.nb", "no-such-notebook" }, window ],
+                    acpNotebookTitles[ { "s1" }, NotebookObject[ "acp-mcp-other" ] ]
+                }
+            ]
+        ],
+        Missing[ "TestSkipped" ]
+    ],
+    Missing[ "TestSkipped" ] | {
+        <|
+            "s1"         -> <| "ID" -> "s1", "Title" -> "Data.nb" |>,
+            "5de1d007"   -> <| "ID" -> "5de1d007", "Title" -> "Orbits.nb" |>,
+            "5de1d0"     -> <| "ID" -> "5de1d007", "Title" -> "Orbits.nb" |>,
+            "Orbits.nb"  -> <| "ID" -> "5de1d007", "Title" -> "Orbits.nb" |>
+        |>,
+        (* another chat has no snapshots: s1 is taken for the notebook the user is working in, as the tools take it *)
+        <| "s1" -> <| "ID" -> "5de1d007", "Title" -> "Orbits.nb" |> |>
+    },
+    SameTest -> MatchQ,
+    TestID   -> "ACPMCP-NotebookTitles"
+]
+
+(* ::**************************************************************************************************************:: *)
+(* ::Section::Closed:: *)
 (*Pump Notebook*)
 
 (* Hidden, never saved, excluded from AI, evaluated by the ACP windows' kernel; the button is queued and calls the drain
@@ -968,7 +1429,7 @@ VerificationTest[
 ]
 
 (* In a front end (the button is never fired here): the notebook is made with its button's BoxObject; it is invisible,
-   and the notebook tools don't list it; making it again closes the earlier one, but not the pump of another kernel;
+   and the notebook tools (Tools/NotebookTools.wl) don't list it; making it again closes the earlier one, but not the pump of another kernel;
    cleaning keeps only the button's cell *)
 VerificationTest[
     If[ TrueQ @ $mcpFrontEndQ,
@@ -977,7 +1438,7 @@ VerificationTest[
             box1  = Wolfram`Chatbook`ACP`MCP`Private`createPump[ "ACPMCPTestKernel" ];
             nb1   = Wolfram`Chatbook`ACP`MCP`Private`$mcpPumpNotebook;
             visible = { CurrentValue[ nb1, Visible ], MemberQ[ Notebooks[ ], nb1 ] };
-            listed = Developer`ReadRawJSONString[ SelectFirst[ acpNotebookTools[ ], #[ "Name" ] === "ListNotebooks" & ][ <| |> ] ];
+            listed = Wolfram`Chatbook`Tools`NotebookTools`Private`listedNotebooks[ ];
             box2  = Wolfram`Chatbook`ACP`MCP`Private`createPump[ "ACPMCPTestKernel" ];
             nb2   = Wolfram`Chatbook`ACP`MCP`Private`$mcpPumpNotebook;
             NotebookWrite[ NotebookLocationSpecifier[ First @ Cells @ nb2, "After" ], Cell[ "printed", "Print" ], None ];
@@ -985,7 +1446,7 @@ VerificationTest[
             result = {
                 MatchQ[ box1, _BoxObject ],
                 visible,
-                NoneTrue[ Lookup[ listed, "id", { } ], StringStartsQ[ First @ nb1, # ] & ],
+                ! MemberQ[ Lookup[ listed, "NotebookObject", { } ], nb1 ],
                 MatchQ[ box2, _BoxObject ] && box2 =!= box1,
                 MemberQ[ Notebooks[ ], nb1 ],
                 MemberQ[ Notebooks[ ], nb2 ] && MemberQ[ Notebooks[ ], other ],
@@ -1249,14 +1710,16 @@ VerificationTest[
     TestID   -> "ACPMCP-AgentTools-Reload"
 ]
 
-(* One server per kernel: started once, then reused; its start logs only the port *)
+(* One server per kernel: started once, then reused, with the tools it resolved; its start logs the port, the number of
+   tools and the seconds that resolving them took *)
 VerificationTest[
     ifMCP @ Module[ { t0 = AbsoluteTime[ ], first, second },
         acpMCPStopServer[ ];
         first  = acpMCPEnsureServer[ ];
         second = acpMCPEnsureServer[ ];
         {
-            KeyDrop[ first, "Object" ],
+            KeyDrop[ first, { "Object", "ToolState" } ],
+            mcpToolNames @ Keys @ Association[ #[ "Name" ] -> # & /@ Values @ first[ "ToolState", "Tools" ] ],
             first === second,
             acpMCPServer[ ][ { "Name", "Path", "Token", "Running" } ],
             acpMCPServer[ ][ "URL" ] === first[ "URL" ],
@@ -1265,10 +1728,11 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | {
         <| "URL" -> _String? (StringMatchQ[ "http://127.0.0.1:" ~~ DigitCharacter.. ~~ "/mcp" ]), "Port" -> _Integer, "StartedAt" -> _Real |>,
+        $mcpToolNames,
         True,
         <| "Name" -> "WolframNotebooks", "Path" -> "/mcp", "Token" -> None, "Running" -> True |>,
         True,
-        { <| "Port" -> _Integer |> }
+        { <| "Port" -> _Integer, "Tools" -> _Integer, "ToolSeconds" -> _? NumberQ |> }
     },
     SameTest -> MatchQ,
     TestID   -> "ACPMCP-Server-Start"
@@ -1286,8 +1750,9 @@ VerificationTest[
     TestID   -> "ACPMCP-Server-Restart"
 ]
 
-(* Over HTTP: initialize (instructions, Chatbook's version), the six tools, a tool call through the queue, and 401s for
-   a missing or an unknown token, the token of a window whose setting was turned off, and a revoked one *)
+(* Over HTTP: initialize (instructions, Chatbook's version), the Notebook Assistant's tools, a tool call through the
+   queue (headless: list_notebooks lists nothing), and 401s for a missing or an unknown token, the token of a window
+   whose setting was turned off, and a revoked one *)
 VerificationTest[
     ifMCP @ Module[ { w, token, init, list, call, noAuth, wrong, off, revoked, t0 = AbsoluteTime[ ] },
         w     = mcpWindow[ <| |>, "Status" -> "Ready", "Connection" -> "conn-http" ];
@@ -1302,7 +1767,7 @@ VerificationTest[
             token
         ];
         list   = mcpHTTP[ <| "jsonrpc" -> "2.0", "id" -> 2, "method" -> "tools/list" |>, token ];
-        call   = mcpHTTP[ <| "jsonrpc" -> "2.0", "id" -> 3, "method" -> "tools/call", "params" -> <| "name" -> "ListNotebooks", "arguments" -> <| |> |> |>, token ];
+        call   = mcpHTTP[ <| "jsonrpc" -> "2.0", "id" -> 3, "method" -> "tools/call", "params" -> <| "name" -> "list_notebooks", "arguments" -> <| |> |> |>, token ];
         noAuth = mcpHTTP[ <| "jsonrpc" -> "2.0", "id" -> 4, "method" -> "tools/list" |>, { } ];
         wrong  = mcpHTTP[ <| "jsonrpc" -> "2.0", "id" -> 5, "method" -> "tools/list" |>, StringReverse @ token ];
         acpWindowUpdate[ w, <| #, "Settings" -> <| "ACPMCPServer" -> False |> |> & ];
@@ -1314,9 +1779,9 @@ VerificationTest[
             init[ "StatusCode" ],
             KeyTake[ Developer`ReadRawJSONString[ init[ "Body" ] ][ "result" ], { "serverInfo", "instructions" } ],
             list[ "StatusCode" ],
-            Lookup[ Developer`ReadRawJSONString[ list[ "Body" ] ][ "result", "tools" ], "name" ],
+            mcpToolNames @ Lookup[ Developer`ReadRawJSONString[ list[ "Body" ] ][ "result", "tools" ], "name" ],
             call[ "StatusCode" ],
-            mcpBodyResult @ call[ "Body" ],
+            MapAt[ Developer`ReadRawJSONString, mcpBodyResult @ call[ "Body" ], { "content", 1, "text" } ],
             Lookup[ mcpLogSince[ t0, "MCPToolCall" ], { "Tool", "Mode", "Status" } ],
             { noAuth[ "StatusCode" ], wrong[ "StatusCode" ], off[ "StatusCode" ], revoked[ "StatusCode" ] }
         }
@@ -1325,13 +1790,13 @@ VerificationTest[
         200,
         <|
             "serverInfo"   -> <| "name" -> "WolframNotebooks", "version" -> Wolfram`Chatbook`Common`$thisPaclet[ "Version" ] |>,
-            "instructions" -> _String? (StringContainsQ[ #, "ListNotebooks" ] && StringContainsQ[ #, "approval" ] &)
+            "instructions" -> _String? (StringContainsQ[ #, "list_notebooks" ] && StringContainsQ[ #, "<cell id=" ] &)
         |>,
         200,
-        { "ListNotebooks", "ReadNotebook", "CreateNotebook", "InsertCells", "ReplaceCells", "DeleteCells" },
+        $mcpToolNames,
         200,
-        <| "content" -> { <| "type" -> "text", "text" -> "[]" |> }, "isError" -> False |>,
-        { { "ListNotebooks", "Pump", "OK" } },
+        <| "content" -> { <| "type" -> "text", "text" -> <| "notebooks" -> { }, "snapshots" -> { } |> |> }, "isError" -> False |>,
+        { { "list_notebooks", "Pump", "OK" } },
         { 401, 401, 401, 401 }
     },
     SameTest -> MatchQ,
@@ -1397,7 +1862,7 @@ VerificationTest[
 ]
 
 (* The agent calls the server like OpenCode: initialize (then notifications/initialized), tools/list, a tool call
-   (headless: ListNotebooks lists nothing), and requests with a wrong or no bearer token get 401 *)
+   (headless: list_notebooks lists nothing), and requests with a wrong or no bearer token get 401 *)
 VerificationTest[
     ifMCPAgent @ Module[ { log = mcpLastLog[ ], t0 = AbsoluteTime[ ], responses, initialized },
         mcpWriteScenario[ "cb-mcp-tools", <|
@@ -1405,7 +1870,7 @@ VerificationTest[
             "steps"       -> {
                 <| "type" -> "mcp_request", "method" -> "initialize", "as" -> "init" |>,
                 <| "type" -> "mcp_request", "method" -> "tools/list", "as" -> "list" |>,
-                <| "type" -> "mcp_request", "method" -> "tools/call", "params" -> <| "name" -> "ListNotebooks", "arguments" -> <| |> |>, "as" -> "nbs" |>,
+                <| "type" -> "mcp_request", "method" -> "tools/call", "params" -> <| "name" -> "list_notebooks", "arguments" -> <| |> |>, "as" -> "nbs" |>,
                 <| "type" -> "mcp_request", "method" -> "tools/list", "headers" -> <| "Authorization" -> "Bearer wrong" |>, "as" -> "wrong" |>,
                 <| "type" -> "mcp_request", "method" -> "tools/list", "headers" -> <| "Authorization" -> Null |>, "as" -> "none" |>,
                 <| "type" -> "notify", "update" -> <| "sessionUpdate" -> "agent_message_chunk", "content" -> <| "type" -> "text", "text" -> "${mcpText:nbs}" |> |> |>,
@@ -1420,8 +1885,8 @@ VerificationTest[
             Lookup[ responses, { "init", "list", "nbs", "wrong", "none" } ][[ All, "status" ]],
             responses[ "init", "body", "result", "serverInfo", "name" ],
             initialized[ "status" ],
-            Lookup[ responses[ "list", "body", "result", "tools" ], "name" ],
-            responses[ "nbs", "body", "result" ],
+            mcpToolNames @ Lookup[ responses[ "list", "body", "result", "tools" ], "name" ],
+            MapAt[ Developer`ReadRawJSONString, responses[ "nbs", "body", "result" ], { "content", 1, "text" } ],
             Lookup[ mcpLogSince[ t0, "MCPToolCall" ], { "Tool", "Status" } ],
             mcpEvents[ log, "mcp_error" ]
         }
@@ -1430,9 +1895,9 @@ VerificationTest[
         { 200, 200, 200, 401, 401 },
         "WolframNotebooks",
         202,
-        { "ListNotebooks", "ReadNotebook", "CreateNotebook", "InsertCells", "ReplaceCells", "DeleteCells" },
-        <| "content" -> { <| "type" -> "text", "text" -> "[]" |> }, "isError" -> False |>,
-        { { "ListNotebooks", "OK" } },
+        $mcpToolNames,
+        <| "content" -> { <| "type" -> "text", "text" -> <| "notebooks" -> { }, "snapshots" -> { } |> |> }, "isError" -> False |>,
+        { { "list_notebooks", "OK" } },
         { }
     },
     SameTest -> MatchQ,
@@ -1543,6 +2008,31 @@ VerificationTest[
     Missing[ "TestSkipped" ] | Missing[ "NoEnv" ] | { "Ready", { { } }, { }, "Ready", { { $mcpEntryPattern } }, 1 },
     SameTest -> MatchQ,
     TestID   -> "ACPMCP-Agent-CommandLine"
+]
+
+(* A window that connects while a Chatbook evaluation runs on the main link (withChatState is Blocked to # & here, as
+   while a chat waits for its answer) starts no server and no agent until that evaluation is done; then it connects,
+   and its session gets the server *)
+VerificationTest[
+    ifMCPAgent @ Module[ { w, t0 = AbsoluteTime[ ], during },
+        acpMCPStopServer[ ];
+        w = mcpWindow[ <| |> ];
+        during = Block[ { Wolfram`Chatbook`Common`withChatState = # & },
+            acpEnsureConnected @ w;
+            mcpWait[ Length @ mcpLogSince[ t0, "ConnectDeferred" ] >= 3, 10 ];
+            { acpWindowGet[ w, "Status" ], acpWindowGet[ w, "Connection" ], acpMCPServer[ ] }
+        ];
+        mcpWait[ acpWindowGet[ w, "Status" ] === "Ready" ];
+        {
+            during,
+            acpWindowGet[ w, "Status" ],
+            Length @ mcpLogSince[ t0, "MCPServerStarted" ],
+            mcpServersOf[ mcpLastLog[ ], "session/new" ]
+        }
+    ],
+    Missing[ "TestSkipped" ] | { { "Connecting", None, None }, "Ready", 1, { { $mcpEntryPattern } } },
+    SameTest -> MatchQ,
+    TestID   -> "ACPMCP-Agent-WaitsForChatbookEvaluation"
 ]
 
 (* ::**************************************************************************************************************:: *)

@@ -3,14 +3,16 @@
 BeginPackage[ "Wolfram`Chatbook`ACP`MCP`" ];
 Begin[ "`Private`" ];
 
-Needs[ "Wolfram`Chatbook`"            ];
-Needs[ "Wolfram`Chatbook`Common`"     ];
-Needs[ "Wolfram`Chatbook`ACP`Common`" ];
+Needs[ "Wolfram`Chatbook`"                  ];
+Needs[ "Wolfram`Chatbook`Common`"           ];
+Needs[ "Wolfram`Chatbook`ChatModes`Common`" ];
+Needs[ "Wolfram`Chatbook`ACP`Common`"       ];
 
 (* The MCP server of the notebook tools (see docs/acp-window.md, "MCP server"): one Streamable HTTP MCP server per
-   kernel (AgentTools' StartMCPSocketServer, on 127.0.0.1) with the LLMTools of NotebookTools.wl, which a local window
-   offers to its agent in session/new, session/load and session/resume (acpMCPServersParam), with a bearer token of its
-   connection.
+   kernel (AgentTools' StartMCPSocketServer, on 127.0.0.1) with the Notebook Assistant's tools (see "Tools": the
+   notebook tools of Tools/NotebookTools.wl, the evaluator in the user's kernel session, documentation, Wolfram|Alpha,
+   ...), which a local window offers to its agent in session/new, session/load and session/resume (acpMCPServersParam),
+   with a bearer token of its connection.
 
    Rules:
    * AgentTools is optional. It is loaded on demand the first time a local window that offers the server connects
@@ -19,8 +21,8 @@ Needs[ "Wolfram`Chatbook`ACP`Common`" ];
      neither this kernel nor the MX file gets them otherwise. Without such an AgentTools the sessions get no MCP servers
      ("MCPServerUnavailable", logged once).
    * A window offers the server (acpMCPEnabledQ) with "ACPMCPServer" -> True, or with Automatic when Chatbook starts the
-     agent's own program, which gets OPENCODE_CONFIG_CONTENT and so its "ask" rules for the edit tools; a command line
-     that runs another program (docker, env, ssh, a wrapper) may not pass that on.
+     agent's own program, which gets OPENCODE_CONFIG_CONTENT and so its "ask" rules for the edit tools and the evaluator
+     ($acpMCPAskTools); a command line that runs another program (docker, env, ssh, a wrapper) may not pass that on.
    * Tokens: every connection of such a window gets a random 256-bit token (acpMCPConnectionStarted, right after acpConnect
      claimed the connection, before "initialize" is sent). A token is valid while its window's "Connection" is still that
      connection and the window still offers the server, so every way a connection ends (failConnection, onAgentExited,
@@ -42,8 +44,14 @@ Needs[ "Wolfram`Chatbook`ACP`Common`" ];
    * Without a notebook front end (tests; also under UsingFrontEnd, whose pump tasks see $FrontEnd === Null), and when the
      button can't be used (no window's kernel is known, or it can't be fired), the pump drains the queue itself.
    * Other ACP work that makes front end calls and can take seconds runs on the main link the same way: acpMainLinkRun
-     queues it as a job ($mcpJobs), which the drain runs after the tool calls (Attachments.wl's preparation of the
-     attachments of a message: notebooks converted to markdown, graphics rasterized).
+     queues it as a job ($mcpJobs), which the drain runs in turn with the tool calls, in the order they were queued
+     (Attachments.wl's preparation of the attachments of a message: notebooks converted to markdown, graphics
+     rasterized; showing the edits of the tools).
+   * A call runs with the state that the tools read, as in a Notebook Assistant chat (withToolState): the chat settings
+     and tools resolved when the server started, and the chat of the calling window (its ConversationUUID), for which
+     the notebook tools keep their snapshots. The user sees the edits of a call to an open notebook as a diff right
+     after it (showToolCallEdits), and the other edits (new notebooks, files) when the window's turn ends, its chat is
+     cleared, or its connection ends (acpMCPShowEdits: showChatEdits).
    * The server runs only while it is used: housekeeping stops it once no connection has had a valid token for
      $mcpIdleStopDelay seconds (the next connect starts it again), and for the rest of the kernel session once the kernel
      holds too many file descriptors (the 15.0.1 kernel leaks some for every connection SocketListen accepts, with or
@@ -67,17 +75,41 @@ $mcpPumpTag           = "ACPMCPPump"; (* the button's BoxID, its cell's tag and 
 $mcpAgentToolsContext = "Wolfram`AgentTools`";
 $mcpServerFunction    = "Wolfram`AgentTools`StartMCPSocketServer";
 
+(* Machine names (the LLMTools' "Name") of the tools the server offers that change notebooks the user has open, and of
+   all the tools OpenCode asks the user about before it calls them (acpMCPToolPermissions): these can also evaluate code
+   in the user's kernel (the evaluator in session mode, "evaluate" of the edit tools) *)
+$acpNotebookEditTools = { "edit_in_cell", "write_cells" };
+$acpMCPAskTools       = { "edit_in_cell", "wolfram_language_evaluator", "write_cells" };
+
+(* Machine names of the tools that make a notebook of the agent's markdown with the chat formatter (CreateNotebook's
+   FormatChatOutput): they run with it as untrusted content (withUntrustedContent), as the window formats the agent's
+   answers (Rendering.wl). The other notebook tools read the agent's text with the cell syntax, which needs HTML
+   entities read. *)
+$mcpUntrustedTextTools = { "create_notebook" };
+
 $mcpEndedText  = "The ACP connection that made this call has ended.";
 $mcpFailedText = "The tool call failed because of an internal error in Chatbook.";
 
-(* The server's initialize "instructions": OpenCode gives them to the model with the server's tools *)
+(* The server's initialize "instructions" (mcpInstructions): OpenCode gives them to the model with the server's tools.
+   The parts about the notebook tools and the evaluator are left out without them; the cell syntax prompt of the
+   Notebook Assistant follows. *)
 $mcpInstructions = "\
-These tools work on the notebooks that are open in the user's Wolfram desktop app (the front end), unsaved changes \
-included; they are not files. Start with ListNotebooks: the first notebook it lists is the one the user is working in \
-(\"this notebook\"). Notebooks and cells are named by the short ids that ListNotebooks and ReadNotebook give. New \
-content is always markdown (```wl code blocks become Input cells, which are not evaluated); no tool evaluates code. \
-InsertCells, ReplaceCells and DeleteCells change notebooks the user has open, so they need the user's approval. A call \
-waits while the user's own evaluation runs in the front end.";
+These are the Notebook Assistant's tools of the user's Wolfram desktop app (the front end). Their descriptions and \
+results name tools in CamelCase: ReadCells is read_cells, WriteCells is write_cells, and so on.";
+
+$mcpNotebookInstructions = "\
+* You are not shown the user's notebooks: start with list_notebooks, or read_cells, which reads the notebook the user \
+is working in unless you give another one. read_cells with cells \"selection\" gives the cells around the user's \
+selection.
+* The notebooks are open in the front end, unsaved changes included; they are not files in your workspace.
+* Edits go to a hidden snapshot of a notebook, which the user sees as a diff to accept or reject: in an open notebook \
+right after each call, for a new notebook or a .nb file at the end of your turn.";
+
+$mcpEvaluatorInstructions = "\
+* wolfram_language_evaluator evaluates code in the user's kernel session.";
+
+$mcpWaitInstructions = "\
+* A call waits while the user's own evaluation runs in the front end.";
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
@@ -85,7 +117,8 @@ waits while the user's own evaluation runs in the front end.";
 
 (* Not reset if this file is reloaded during development, so that a running server, its tokens and the queued calls are
    kept. In the MX build they start out empty.
-     $mcpServer          None, or <| "Object" -> the MCPSocketServerObject, "URL", "Port", "StartedAt" |>
+     $mcpServer          None, or <| "Object" -> the MCPSocketServerObject, "URL", "Port", "StartedAt", "ToolState" |>
+                         ("ToolState": see resolveToolState)
      $mcpTokens          token -> <| "Window" -> nbo, "Connection" -> conn, "IssuedAt" -> time |>
      $mcpQueue           the queued calls, oldest first: <| "ID", "Info" -> info without its "Token" (and stand-ins for its
                          "ResponseFunction" and "Reject", see queueCall), "Caller" -> <| "Window", "Connection" |> of the
@@ -97,7 +130,9 @@ waits while the user's own evaluation runs in the front end.";
      $mcpEvaluator       None, or the Evaluator of the ACP windows (this kernel), read when a token is issued in a
                          notebook front end's kernel: the kernel of the pump button
      $mcpIdleSince       None, or the time since which the server has run without a valid token
-     $mcpFdLimitReached  True once the server was stopped because the kernel held too many file descriptors *)
+     $mcpFdLimitReached  True once the server was stopped because the kernel held too many file descriptors
+     $mcpWindowChats     window -> the chats (ConversationUUIDs) that its tool calls ran for and whose edits have not
+                         been shown at the end of a turn yet (acpMCPShowEdits) *)
 If[ ! MatchQ[ $mcpServer, _Association | None ], $mcpServer = None ];
 If[ ! AssociationQ @ $mcpTokens, $mcpTokens = <| |> ];
 If[ ! ListQ @ $mcpQueue, $mcpQueue = { } ];
@@ -113,6 +148,7 @@ If[ ! StringQ @ $mcpEvaluator, $mcpEvaluator = None ];
 If[ ! NumberQ @ $mcpIdleSince, $mcpIdleSince = None ];
 If[ ! NumberQ @ $mcpLastFdCheck, $mcpLastFdCheck = 0 ];
 If[ ! BooleanQ @ $mcpFdLimitReached, $mcpFdLimitReached = False ];
+If[ ! AssociationQ @ $mcpWindowChats, $mcpWindowChats = <| |> ];
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
@@ -280,10 +316,12 @@ agentTools // endDefinition;
 (*acpMCPEnsureServer*)
 
 (* Called by acpConnect (in the pump) for a local window that offers the server: starts the kernel's server unless it
-   runs, loading AgentTools the first time (about 3.5 s from a source checkout). Gives the server record or a Failure;
-   never throws. A server that no longer runs (e.g. deleted by hand) is replaced; connections that offered the old one
-   keep its URL, which no longer answers. Once the kernel held too many file descriptors (fdLimitReachedQ, also checked
-   here), no server is started for the rest of the kernel session. *)
+   runs, loading AgentTools the first time (about 3.5 s from a source checkout). Gives the server record, a Failure, or
+   Missing["ChatbookEvaluation"] while the pump interrupts a Chatbook evaluation (chatbookEvaluationQ: the tools can't
+   be resolved then, and acpConnect tries again shortly); never throws. A server that no longer runs (e.g. deleted by
+   hand) is replaced; connections that offered the old one keep its URL, which no longer answers. Once the kernel held
+   too many file descriptors (fdLimitReachedQ, also checked here), no server is started for the rest of the kernel
+   session. *)
 acpMCPEnsureServer // beginDefinition;
 
 acpMCPEnsureServer[ ] := acpCatchAll[
@@ -299,7 +337,7 @@ acpMCPEnsureServer // endDefinition;
 
 ensureServer // beginDefinition;
 
-ensureServer[ ] := Catch @ Module[ { load, object },
+ensureServer[ ] := Catch @ Module[ { load, start, state, seconds, object },
     (* a connect is about to give a connection its token: housekeeping's idle stop starts counting again *)
     If[ serverRunningQ[ ], $mcpIdleSince = None; Throw @ $mcpServer ];
     If[ TrueQ @ $mcpFdLimitReached || fdLimitReachedQ[ ],
@@ -307,19 +345,39 @@ ensureServer[ ] := Catch @ Module[ { load, object },
             "MessageTemplate" -> "The MCP server of the notebook tools is off: the kernel has too many open files."
         |> ]
     ];
+    If[ chatbookEvaluationQ[ ], Throw @ Missing[ "ChatbookEvaluation" ] ];
     load = loadAgentTools[ ];
     If[ FailureQ @ load, noteUnavailable @ load; Throw @ load ];
     acpMCPStopServer[ ];
-    object = startServer[ ];
+    start   = AbsoluteTime[ ];
+    state   = resolveToolState[ ];
+    seconds = Round[ AbsoluteTime[ ] - start, 0.001 ];
+    If[ ! MatchQ[ state, KeyValuePattern[ "Tools" -> _Association ] ],
+        acpLog[ "MCPServerFailed", <| "Code" -> "Tools" |> ];
+        Throw @ Failure[ "MCPServerFailed", <|
+            "MessageTemplate" -> "The MCP server of the notebook tools could not be started."
+        |> ]
+    ];
+    object = startServer @ state;
     If[ ! serverObjectQ @ object,
         acpLog[ "MCPServerFailed", <| "Code" -> failureCode @ object |> ];
         Throw @ Failure[ "MCPServerFailed", <|
             "MessageTemplate" -> "The MCP server of the notebook tools could not be started."
         |> ]
     ];
-    $mcpServer = <| "Object" -> object, "URL" -> object[ "URL" ], "Port" -> object[ "Port" ], "StartedAt" -> AbsoluteTime[ ] |>;
+    $mcpServer = <|
+        "Object"    -> object,
+        "URL"       -> object[ "URL" ],
+        "Port"      -> object[ "Port" ],
+        "StartedAt" -> AbsoluteTime[ ],
+        "ToolState" -> state
+    |>;
     $mcpLastFdCheck = AbsoluteTime[ ];
-    acpLog[ "MCPServerStarted", <| "Port" -> $mcpServer[ "Port" ] |> ];
+    acpLog[ "MCPServerStarted", <|
+        "Port"        -> $mcpServer[ "Port" ],
+        "Tools"       -> Length @ state[ "Tools" ],
+        "ToolSeconds" -> seconds
+    |> ];
     $mcpServer
 ];
 
@@ -329,17 +387,20 @@ ensureServer // endDefinition;
 (* ::Subsubsection::Closed:: *)
 (*startServer*)
 
-(* An in-memory MCPServerObject with the notebook tools (the LLMTools themselves) and the instructions, on 127.0.0.1 and
-   a free port. The handler authenticates with acpMCPAuthorizedQ and queues tool calls with acpMCPEnqueue. Messages are
-   quieted and throws caught: a failure is logged ("MCPServerFailed") and the window connects without MCP servers. *)
+(* An in-memory MCPServerObject with the tools of state (resolveToolState: the LLMTools themselves) and the
+   instructions, on 127.0.0.1 and a free port. The handler authenticates with acpMCPAuthorizedQ and queues tool calls
+   with acpMCPEnqueue. Messages are quieted and throws caught: a failure is logged ("MCPServerFailed") and the window
+   connects without MCP servers. "Prompts" comes first in "LLMEvaluator": the 16.0 kernel does not find it after
+   "Tools" with the nested KeyValuePattern of AgentTools' property lookup (the initialize result then has no
+   instructions). *)
 startServer // beginDefinition;
 
-startServer[ ] := Quiet @ acpCatchAll @ agentTools[ "StartMCPSocketServer" ][
+startServer[ state_Association ] := Quiet @ acpCatchAll @ agentTools[ "StartMCPSocketServer" ][
     agentTools[ "MCPServerObject" ][ <|
         "Name"          -> $acpMCPServerName,
         "Location"      -> None,
         "ServerVersion" -> chatbookVersion[ ],
-        "LLMEvaluator"  -> <| "Tools" -> acpNotebookTools[ ], "Prompts" -> $mcpInstructions |>
+        "LLMEvaluator"  -> <| "Prompts" -> mcpInstructions @ state[ "Tools" ], "Tools" -> Values @ state[ "Tools" ] |>
     |> ],
     "Authentication"     -> acpMCPAuthorizedQ,
     "EvaluationFunction" -> acpMCPEnqueue,
@@ -424,9 +485,9 @@ acpMCPServer // endDefinition;
 (*acpMCPEnabledQ*)
 
 (* Whether the window settings offer the server to the agent (the registry's name): "ACPMCPServer" -> True does, False
-   doesn't, and Automatic does when Chatbook starts the agent's own program (acpOwnAgentCommandQ). The edit tools ask
-   only because of the "ask" rules in OPENCODE_CONFIG_CONTENT, which reaches the agent's own program, but not
-   necessarily an agent that a command line such as docker, env or ssh starts. Pure (the handler uses it). *)
+   doesn't, and Automatic does when Chatbook starts the agent's own program (acpOwnAgentCommandQ). The edit tools and
+   the evaluator ask only because of the "ask" rules in OPENCODE_CONFIG_CONTENT, which reaches the agent's own program,
+   but not necessarily an agent that a command line such as docker, env or ssh starts. Pure (the handler uses it). *)
 acpMCPEnabledQ // beginDefinition;
 
 acpMCPEnabledQ[ agent_, settings_Association ] := Replace[
@@ -449,6 +510,253 @@ mcpWindowQ[ window_Association ] :=
 mcpWindowQ[ _ ] := False;
 
 mcpWindowQ // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Section::Closed:: *)
+(*Tools*)
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*resolveToolState*)
+
+(* The tools that the server offers: the Notebook Assistant's, as its chat settings resolve them (selectTools), with the
+   user's tool selections and tool options (ToolSelections, ToolSelectionType and ToolOptions, which the tool manager
+   keeps for the front end), and the evaluator in session mode (in the user's kernel session; no expression URI prompt:
+   the agent can't show expression URIs). Gives <| "Tools" -> $selectedTools (name -> LLMTool), "ToolOptions" ->
+   $toolOptions, "Settings" -> the resolved chat settings |>, read inside the chat evaluation block that resolved them;
+   the tools read them at call time (withToolState). Resolved once per server start (in the pump, by acpConnect, never
+   while it interrupts a Chatbook evaluation: chatbookEvaluationQ), so the tool list is fixed while the server runs: a
+   change of the user's tool selections takes effect when the server starts again. The tools do not depend on the
+   model, so it is given (LLMKit's fallback model) and marked as resolved: LLMKit's default model takes a network
+   request to look up the first time (seconds, in a kernel with a front end).
+   Below 16.0, or in a front end without the snapshot packet, the notebook tools are not enabled
+   (notebookToolsSupportedQ): the server then offers the other tools, NotebookReader among them. *)
+resolveToolState // beginDefinition;
+
+(* :!CodeAnalysis::BeginBlock:: *)
+(* :!CodeAnalysis::Disable::PrivateContextSymbol:: *)
+resolveToolState[ ] := acpIsolated @ ChatEvaluationBlock[
+    <|
+        "Tools"       -> $selectedTools,
+        "ToolOptions" -> $toolOptions,
+        "Settings"    -> $ChatHandlerData[ "ChatNotebookSettings" ]
+    |>,
+    mergeChatSettings @ {
+        frontEndToolSettings[ ],
+        $notebookAssistanceBaseSettings,
+        <|
+            "WorkspaceChat" -> True,
+            "ToolsEnabled"  -> True,
+            "Model"         -> <|
+                "Service"       -> "LLMKit",
+                "Name"          -> Wolfram`Chatbook`Models`Private`$fallbackLLMKitModelName,
+                "ResolvedModel" -> True
+            |>,
+            "ToolOptions"   -> <|
+                "WolframLanguageEvaluator" -> <| "AppendURIPrompt" -> False, "Method" -> "Session" |>
+            |>
+        |>
+    }
+];
+(* :!CodeAnalysis::EndBlock:: *)
+
+resolveToolState // endDefinition;
+
+
+(* Whether this (preemptive) evaluation interrupted a Chatbook evaluation on the main link, such as a chat that waits
+   for its answer: that evaluation's catchTop and withChatState are Blocked to # & meanwhile, so a chat evaluation block
+   (resolveToolState) would neither scope the chat state nor catch its failures, and would change that chat's state *)
+chatbookEvaluationQ // beginDefinition;
+chatbookEvaluationQ[ ] := OwnValues @ catchTop =!= { } || OwnValues @ withChatState =!= { };
+chatbookEvaluationQ // endDefinition;
+
+
+(* The user's tool settings for the front end. Read one at a time: AbsoluteCurrentChatSettings @ $FrontEnd would resolve
+   all of the settings, the model too (a network request the first time). *)
+frontEndToolSettings // beginDefinition;
+
+frontEndToolSettings[ ] := If[ $FrontEnd === Null,
+    <| |>,
+    Select[
+        AssociationMap[
+            CurrentChatSettings[ $FrontEnd, # ] &,
+            { "ToolSelections", "ToolSelectionType", "ToolOptions" }
+        ],
+        AssociationQ
+    ]
+];
+
+frontEndToolSettings // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*mcpInstructions*)
+
+(* The server's instructions for the tools that it offers *)
+mcpInstructions // beginDefinition;
+
+mcpInstructions[ tools_Association ] := Block[ { $selectedTools = tools },
+    StringRiffle[
+        {
+            $mcpInstructions,
+            If[ TrueQ @ notebookToolsSelectedQ[ ], $mcpNotebookInstructions, Nothing ],
+            If[ KeyExistsQ[ tools, "WolframLanguageEvaluator" ], $mcpEvaluatorInstructions, Nothing ],
+            $mcpWaitInstructions,
+            (* the cell syntax of the notebook tools, "" without them *)
+            Replace[ $basePromptComponents[ "CellSyntax" ], "" -> Nothing ]
+        },
+        "\n"
+    ]
+];
+
+mcpInstructions // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*withToolState*)
+
+(* Evaluates eval with the state that the tools read at call time, as in a Notebook Assistant chat: the resolved chat
+   settings in $ChatHandlerData with the ConversationUUID chat (the notebook tools keep their snapshots and shown diffs
+   per chat: currentChat in Tools/NotebookTools.wl), the selected tools and their options, a base prompt builder of its
+   own (so that CellToString's bookkeeping does not reach a chat that the call interrupted), the sources of citations
+   (Wolfram|Alpha's results are added to them, as in a chat), and $WorkspaceChat (the notebook the user is working in is
+   the focused notebook, as for the Notebook Assistant). Without a server (no state) the tools see no settings. *)
+withToolState // beginDefinition;
+withToolState // Attributes = { HoldRest };
+
+withToolState[ chat_, eval_ ] := With[ { state = toolState[ ] },
+    Block[
+        {
+            $ChatHandlerData = <| "ChatNotebookSettings" -> <| state[ "Settings" ], "ConversationUUID" -> chat |> |>,
+            $selectedTools   = state[ "Tools" ],
+            $toolOptions     = state[ "ToolOptions" ],
+            $sources         = <| |>,
+            $WorkspaceChat   = True
+        },
+        withBasePromptBuilder @ eval
+    ]
+];
+
+withToolState // endDefinition;
+
+
+toolState // beginDefinition;
+
+toolState[ ] := Replace[
+    $mcpServer,
+    {
+        KeyValuePattern[ "ToolState" -> state_Association ] :> state,
+        _ -> <| "Tools" -> <| |>, "ToolOptions" -> <| |>, "Settings" -> <| |> |>
+    }
+];
+
+toolState // endDefinition;
+
+
+(* The ConversationUUID of an ACP window's chat (UI.wl's acpNotebookOptions gives every window one; New and restoring a
+   session start a new one), or None. Makes front end calls. *)
+windowChat // beginDefinition;
+windowChat[ nbo_NotebookObject ] := Replace[
+    Quiet @ CurrentValue[ nbo, { TaggingRules, "ChatNotebookSettings", "ConversationUUID" } ],
+    Except[ _String ] -> None
+];
+windowChat[ _ ] := None;
+windowChat // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*mcpResult*)
+
+(* A tool's result as AgentTools is to send it. The tools give an error as <| "Result" -> Failure[ ... ], "String" ->
+   the error text |>, which AgentTools would send as a plain result (an Association: its "String", without isError); as
+   a Failure with the text as its "String", it is sent as the text with isError. *)
+mcpResult // beginDefinition;
+
+mcpResult[ KeyValuePattern @ { "Result" -> Failure[ tag_, data_Association ], "String" -> text_String } ] :=
+    Failure[ tag, <| data, "String" -> text |> ];
+
+mcpResult[ result_ ] := result;
+
+mcpResult // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*acpMCPShowEdits*)
+
+(* Shows the user the edits that the tool calls of the window nbo made and that were not shown after their call (new
+   notebooks, files, and any that could not be shown then): showChatEdits for each chat that its calls ran for
+   since the last time, as a main link job (it makes front end calls). Called when a turn of the window ends
+   (UI.wl's acpFinalizeTurn, also after a stop or an error), before its chat is cleared (New, restoring a session,
+   clearWindowCells), and when its connection ended (pruneTokens: also a closed window). Only queues, so it can be
+   called from a preemptive evaluation; nothing if no calls ran for the window. *)
+acpMCPShowEdits // beginDefinition;
+
+acpMCPShowEdits[ nbo_NotebookObject ] := Module[ { chats },
+    PreemptProtect[ chats = Lookup[ $mcpWindowChats, nbo, { } ]; KeyDropFrom[ $mcpWindowChats, nbo ] ];
+    Scan[ Function[ chat, acpMainLinkRun[ nbo, withToolState[ chat, showChatEdits[ ] ], "ShowEdits" ] ], chats ]
+];
+
+acpMCPShowEdits[ _ ] := Null;
+
+acpMCPShowEdits // endDefinition;
+
+
+(* A call ran for the window's chat: its edits are shown by acpMCPShowEdits *)
+noteWindowChat // beginDefinition;
+noteWindowChat[ nbo_NotebookObject, chat_ ] :=
+    PreemptProtect[ $mcpWindowChats[ nbo ] = Union[ Lookup[ $mcpWindowChats, nbo, { } ], { chat } ] ];
+noteWindowChat[ _, _ ] := Null;
+noteWindowChat // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*acpNotebookTitles*)
+
+(* The notebooks that a permission request names (Connection.wl's resolvePermissionNotebooks, in the pump), for the
+   permission panel: spec -> <| "ID", "Title" |> for each argument that names a notebook as the notebook tools would
+   take it for the chat of the window nbo (Tools/NotebookTools.wl's resolveNotebook: a snapshot handle of the chat, or
+   an id, a window title or a file of an open notebook): "ID" is the handle or the notebook's id. The others (errors, a
+   .nb file that is not open) are left out. Makes front end calls; never throws; <| |> without a front end. *)
+acpNotebookTitles // beginDefinition;
+
+acpNotebookTitles[ specs: { ___String } ] := acpNotebookTitles[ specs, None ];
+
+acpNotebookTitles[ { }, _ ] := <| |>;
+
+acpNotebookTitles[ _List, _ ] /; $FrontEnd === Null := <| |>;
+
+acpNotebookTitles[ specs: { __String }, nbo_ ] := Replace[
+    acpCatchAll @ withToolState[ windowChat @ nbo, Association[ notebookTitle /@ specs ] ],
+    Except[ _Association ] -> <| |>
+];
+
+acpNotebookTitles // endDefinition;
+
+
+(* The notebook tools (Tools/NotebookTools.wl) resolve the argument: their private functions, by full name *)
+(* :!CodeAnalysis::BeginBlock:: *)
+(* :!CodeAnalysis::Disable::PrivateContextSymbol:: *)
+notebookTitle // beginDefinition;
+
+notebookTitle[ spec_String ] := Replace[
+    Quiet @ Catch[
+        Wolfram`Chatbook`Tools`NotebookTools`Private`resolveNotebook[ spec, True ],
+        Wolfram`Chatbook`Tools`NotebookTools`Private`$toolErrorTag,
+        Missing[ "NotFound" ] &
+    ],
+    {
+        handle_String :> spec -> <|
+            "ID"    -> handle,
+            "Title" -> Wolfram`Chatbook`Tools`NotebookTools`Private`$snapshots[ handle, "Title" ]
+        |>,
+        KeyValuePattern @ { "SourceID" -> id_String, "Title" -> title_String } :>
+            spec -> <| "ID" -> id, "Title" -> title |>,
+        _ -> Nothing
+    }
+];
+
+notebookTitle // endDefinition;
+(* :!CodeAnalysis::EndBlock:: *)
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
@@ -557,8 +865,18 @@ windowToken[ window_Association ] := With[
 windowToken // endDefinition;
 
 
+(* Forgets revoked tokens. The edits that calls of their connections made and that were not shown yet (the connection
+   ended outside of a turn, or the window was closed) are shown now. *)
 pruneTokens // beginDefinition;
-pruneTokens[ ] := PreemptProtect[ $mcpTokens = Select[ $mcpTokens, tokenValidQ ] ];
+
+pruneTokens[ ] := Module[ { revoked },
+    PreemptProtect[
+        revoked    = Select[ $mcpTokens, ! tokenValidQ @ # & ];
+        $mcpTokens = KeyDrop[ $mcpTokens, Keys @ revoked ]
+    ];
+    Scan[ acpMCPShowEdits, DeleteDuplicates @ Lookup[ Values @ revoked, "Window", { } ] ]
+];
+
 pruneTokens // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
@@ -691,7 +1009,7 @@ waitingQ // endDefinition;
 (*acpMainLinkRun*)
 
 (* Queues eval as a main link job of the window nbo's kernel and schedules acpMCPKick: the drain (the pump button's
-   queued evaluation, see acpMCPKick) runs it once the tool calls queued before it have run, inside
+   queued evaluation, see acpMCPKick) runs it once the tool calls and jobs queued before it have run, inside
    acpIsolatedAbortable, so that the front end's Dynamics, the pump and ACPLink's readers keep running meanwhile and
    Alt+. aborts it. A job is taken out of the queue before it runs: an aborted job is not run again (eval cleans up
    itself, e.g. with WithCleanup). Without a notebook front end the pump runs it. For work that makes front end calls
@@ -804,9 +1122,9 @@ createPump[ evaluator_String ] := Enclose[
 createPump // endDefinition;
 
 
-(* Invisible, never saved, excluded from AI (the notebook tools skip invisible notebooks anyway), and evaluated by the
-   kernel of the ACP windows: the front end's default kernel may be another one. The ButtonFunction names the drain by
-   its full name, which the MX build has too. *)
+(* Invisible, never saved, excluded from AI (the notebook tools list only visible notebooks anyway), and evaluated by
+   the kernel of the ACP windows: the front end's default kernel may be another one. The ButtonFunction names the drain
+   by its full name, which the MX build has too. *)
 pumpNotebook // beginDefinition;
 
 pumpNotebook[ evaluator_String ] := Notebook[
@@ -887,11 +1205,12 @@ acpMCPDrain[ ] := acpIsolatedAbortable @ drainQueue[ "MainLink" ];
 acpMCPDrain // endDefinition;
 
 
-(* Runs the queued calls in order until the queue is empty, then the other main link jobs (acpMainLinkRun). One drain
-   runs at a time; calls and jobs queued meanwhile are taken by the running one. A call leaves the queue only once it
-   has been dealt with, so a call whose drain was aborted before it started stays queued, and one whose drain was
-   aborted after it started has been answered (runJob), so the next drain skips it. mode: "MainLink" (the pump button)
-   or "Pump". *)
+(* Runs the queued calls and the other main link jobs (acpMainLinkRun) one after the other, in the order they were
+   queued, until both queues are empty: a job that shows the edits of a turn (acpMCPShowEdits) must run before the calls
+   of the next turn. One drain runs at a time; calls and jobs queued meanwhile are taken by the running one. A call
+   leaves the queue only once it has been dealt with, so a call whose drain was aborted before it started stays queued,
+   and one whose drain was aborted after it started has been answered (runJob), so the next drain skips it. mode:
+   "MainLink" (the pump button) or "Pump". *)
 drainQueue // beginDefinition;
 
 drainQueue[ mode_String ] := Module[ { job, claimed = False },
@@ -900,7 +1219,7 @@ drainQueue[ mode_String ] := Module[ { job, claimed = False },
     WithCleanup[
         claimed = claimDrain[ ],
         If[ claimed,
-            While[ AssociationQ[ job = First[ $mcpQueue, None ] ] || AssociationQ[ job = First[ $mcpJobs, None ] ],
+            While[ AssociationQ[ job = nextJob[ ] ],
                 If[ KeyExistsQ[ job, "Eval" ], runMainLinkJob[ job, mode ], runQueuedJob[ job, mode ] ]
             ]
         ],
@@ -913,6 +1232,13 @@ drainQueue[ mode_String ] := Module[ { job, claimed = False },
 ];
 
 drainQueue // endDefinition;
+
+
+(* The call or job that was queued first, or None: calls and jobs take their IDs from the same count, and each queue is
+   in the order of its IDs *)
+nextJob // beginDefinition;
+nextJob[ ] := First[ MinimalBy[ Join[ Take[ $mcpQueue, UpTo[ 1 ] ], Take[ $mcpJobs, UpTo[ 1 ] ] ], #[ "ID" ] & ], None ];
+nextJob // endDefinition;
 
 
 claimDrain // beginDefinition;
@@ -960,8 +1286,10 @@ runMainLinkJob // endDefinition;
 
 (* A call is skipped if it is no longer active (answered, cancelled, its client gone, its server stopped), rejected if
    the connection that made it has ended or no longer offers the server (tokenValidQ of its "Caller"), and run
-   otherwise: its evaluation expression is evaluated here (evaluateCall), and AgentTools' response function makes the
-   tool result from the value and writes the answer. The response function gives a Failure for an internal error in
+   otherwise: its evaluation expression is evaluated here (evaluateCall) with the state of the calling window's chat
+   (withToolState), and AgentTools' response function makes the tool result from the value (mcpResult) and writes the
+   answer; then the call's edits of open notebooks are shown (showToolCallEdits), and the window's chat is noted for
+   the others (acpMCPShowEdits). The response function gives a Failure for an internal error in
    AgentTools while it claimed or answered the call, which it then answers itself. A call that is still active
    afterwards is rejected in WithCleanup's cleanup, which an abort can't skip: also after a Throw, and after an abort
    that came after the tool ran but before the response function claimed the call, which the next drain would
@@ -969,7 +1297,7 @@ runMainLinkJob // endDefinition;
    never its arguments. *)
 runJob // beginDefinition;
 
-runJob[ job_Association, mode_String ] := Module[ { info, name, start, response },
+runJob[ job_Association, mode_String ] := Module[ { info, name, start, window, chat, response },
     info = job[ "Info" ];
     name = Lookup[ info, "Name", None ];
     Which[
@@ -979,9 +1307,12 @@ runJob[ job_Association, mode_String ] := Module[ { info, name, start, response 
             info[ "Reject" ][ $mcpEndedText ];
             acpLog[ "MCPToolRejected", <| "Tool" -> name |> ],
         True,
-            start = AbsoluteTime[ ];
+            start  = AbsoluteTime[ ];
+            window = job[ "Caller", "Window" ];
+            chat   = windowChat @ window;
+            noteWindowChat[ window, chat ];
             WithCleanup[
-                response = info[ "ResponseFunction" ][ evaluateCall @ info[ "EvaluationExpression" ] ],
+                response = withToolState[ chat, respond @ info ],
                 If[ TrueQ @ Quiet @ info[ "ActiveQ" ][ ], info[ "Reject" ][ $mcpFailedText ] ]
             ];
             acpLog[ "MCPToolCall", <|
@@ -998,10 +1329,34 @@ runJob[ job_Association, mode_String ] := Module[ { info, name, start, response 
 runJob // endDefinition;
 
 
-(* The value of a call's evaluation expression (HoldCompleteForm[ tool[ arguments ] ] for a tools/call). An abort
-   (Alt+.) gives $Aborted, which the response function answers "The tool call was aborted by the user." *)
+(* The tool's value goes to AgentTools' response function as mcpResult gives it, which writes the answer; then the
+   call's edits of open notebooks are shown, while the agent goes on (as a Notebook Assistant chat shows them after each
+   call) *)
+respond // beginDefinition;
+
+respond[ info_Association ] := With[
+    {
+        response = info[ "ResponseFunction" ][
+            mcpResult @ evaluateCall[ Lookup[ info, "Name", None ], info[ "EvaluationExpression" ] ]
+        ]
+    },
+    showToolCallEdits[ ];
+    response
+];
+
+respond // endDefinition;
+
+
+(* The value of a call's evaluation expression (HoldCompleteForm[ tool[ arguments ] ] for a tools/call), for the tool
+   with that machine name (see $mcpUntrustedTextTools). An abort (Alt+.) gives $Aborted, which the response function
+   answers "The tool call was aborted by the user." *)
 evaluateCall // beginDefinition;
-evaluateCall[ HoldCompleteForm[ eval_ ] ] := CheckAbort[ eval, $Aborted ];
+
+evaluateCall[ name_, HoldCompleteForm[ eval_ ] ] := CheckAbort[
+    If[ MemberQ[ $mcpUntrustedTextTools, name ], withUntrustedContent @ eval, eval ],
+    $Aborted
+];
+
 evaluateCall // endDefinition;
 
 
@@ -1022,15 +1377,15 @@ responseStatus // endDefinition;
 (* ::Subsection::Closed:: *)
 (*acpMCPToolPermissions*)
 
-(* "ask" rules for the tools that change notebooks the user has open ($acpNotebookEditTools), for Chatbook's inline
-   OpenCode config (Agents.wl). OpenCode checks the permission <server>_<tool> before it calls an MCP tool, with the
-   characters outside [a-zA-Z0-9_-] replaced by "_", e.g. "WolframNotebooks_InsertCells"; for MCP tools its default is
-   "allow". *)
+(* "ask" rules for the tools that change notebooks the user has open or evaluate code ($acpMCPAskTools), for Chatbook's
+   inline OpenCode config (Agents.wl). OpenCode checks the permission <server>_<tool> before it calls an MCP tool, with
+   the characters outside [a-zA-Z0-9_-] replaced by "_", e.g. "WolframNotebooks_write_cells"; for MCP tools its default
+   is "allow". *)
 acpMCPToolPermissions // beginDefinition;
 
 acpMCPToolPermissions[ ] := AssociationMap[
     "ask" &,
-    openCodeActionName[ $acpMCPServerName, # ] & /@ $acpNotebookEditTools
+    openCodeActionName[ $acpMCPServerName, # ] & /@ $acpMCPAskTools
 ];
 
 acpMCPToolPermissions // endDefinition;

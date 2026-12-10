@@ -111,6 +111,14 @@ VerificationTest[
     TestID   -> "CodeBlockButtons-No-Main-Kernel-Dynamics"
 ]
 
+(* The same for the ACP window's code blocks (ACPChat.nb), whose buttons ACPRendering.wlt checks: *)
+VerificationTest[
+    kernelDynamics @ displayFunction[ { "StyleSheets", "Wolfram", "ACPChat.nb" }, "ChatCodeBlockTemplate" ],
+    { },
+    SameTest -> MatchQ,
+    TestID   -> "CodeBlockButtons-No-Main-Kernel-Dynamics-ACP"
+]
+
 VerificationTest[
     FreeQ[ #, Wolfram`Chatbook`Common`floatingButtonGrid ] & /@ $codeBlockTemplates,
     <| "Chatbook" -> True, "Workspace" -> True, "Sidebar" -> True |>,

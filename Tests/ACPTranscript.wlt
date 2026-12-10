@@ -5,14 +5,14 @@ VerificationTest[
     Needs[ "Wolfram`ChatbookTests`", FileNameJoin @ { DirectoryName @ $TestFileName, "Common.wl" } ],
     Null,
     SameTest -> MatchQ,
-    TestID   -> "GetDefinitions@@Tests/ACPTranscript.wlt:4,1-9,2"
+    TestID   -> "GetDefinitions"
 ]
 
 VerificationTest[
     Needs[ "Wolfram`Chatbook`" ],
     Null,
     SameTest -> MatchQ,
-    TestID   -> "LoadContext@@Tests/ACPTranscript.wlt:11,1-16,2"
+    TestID   -> "LoadContext"
 ]
 
 (* :!CodeAnalysis::BeginBlock:: *)
@@ -27,7 +27,7 @@ VerificationTest[
     Needs[ "Wolfram`Chatbook`ACP`Common`" ],
     Null,
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-LoadACPContext@@Tests/ACPTranscript.wlt:26,1-31,2"
+    TestID   -> "ACPTranscript-LoadACPContext"
 ]
 
 VerificationTest[
@@ -87,21 +87,21 @@ VerificationTest[
     ,
     Null,
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-Definitions@@Tests/ACPTranscript.wlt:33,1-91,2"
+    TestID   -> "ACPTranscript-Definitions"
 ]
 
 VerificationTest[
     FileNames[ "*.json", $acpFixtureDirectory ] // Length,
     _Integer? (# >= 15 &),
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-Fixtures-Present@@Tests/ACPTranscript.wlt:93,1-98,2"
+    TestID   -> "ACPTranscript-Fixtures-Present"
 ]
 
 VerificationTest[
     FreeQ[ acpLoadFixture /@ FileBaseName /@ FileNames[ "*.json", $acpFixtureDirectory ], s_String /; StringContainsQ[ s, "/home/ubuntu" | "TestProject" ] ],
     True,
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-Fixtures-Sanitized@@Tests/ACPTranscript.wlt:100,1-105,2"
+    TestID   -> "ACPTranscript-Fixtures-Sanitized"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -115,21 +115,21 @@ VerificationTest[
         "Error" -> None, "EndTime" -> None, "RetryInfo" -> None, "PendingPermissions" -> { }
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-NewTurn@@Tests/ACPTranscript.wlt:110,1-119,2"
+    TestID   -> "ACPTranscript-NewTurn"
 ]
 
 VerificationTest[
     { acpTurnEndedQ @ acpFreshTurn[ ], acpTurnEndedQ @ acpApplyTurnEnd[ acpFreshTurn[ ], <| "StopReason" -> "end_turn" |>, 1001. ][ "Turn" ] },
     { False, True },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-TurnEndedQ@@Tests/ACPTranscript.wlt:121,1-126,2"
+    TestID   -> "ACPTranscript-TurnEndedQ"
 ]
 
 VerificationTest[
     acpApplyTurnEnd[ acpFreshTurn[ ], <| "StopReason" -> "end_turn" |>, 1001. ][ "Turn", "Status" ],
     "Running",
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-TurnEnd-KeepsStatus@@Tests/ACPTranscript.wlt:128,1-133,2"
+    TestID   -> "ACPTranscript-TurnEnd-KeepsStatus"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -139,21 +139,21 @@ VerificationTest[
     acpCanonicalToolName /@ { "bash", "task", "apply_patch", "Read", "shell", "execute", None },
     { "shell", "subagent", "patch", "read", "shell", "execute", None },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-CanonicalToolName@@Tests/ACPTranscript.wlt:138,1-143,2"
+    TestID   -> "ACPTranscript-CanonicalToolName"
 ]
 
 VerificationTest[
     acpFormatDuration /@ { 0.4, 45, 59.4, 133, 3599, 3600, 3840 },
     { "1s", "45s", "59s", "2m 13s", "59m 59s", "1h 0m", "1h 4m" },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-FormatDuration@@Tests/ACPTranscript.wlt:145,1-150,2"
+    TestID   -> "ACPTranscript-FormatDuration"
 ]
 
 VerificationTest[
     acpPreprocessAnswer[ "Plan:\n- [ ] one\n- [x] two\n  * [X] nested\n- [link](x) and [ ] not a task" ],
     "Plan:\n- \:2610 one\n- \:2611 two\n  * \:2611 nested\n- [link](x) and [ ] not a task",
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-PreprocessAnswer-TaskList@@Tests/ACPTranscript.wlt:152,1-157,2"
+    TestID   -> "ACPTranscript-PreprocessAnswer-TaskList"
 ]
 
 (* Chatbook's formatter can't show bold spans that contain inline code (the asterisks were shown literally): *)
@@ -175,7 +175,7 @@ VerificationTest[
         "`a*b` and `c`"
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-PreprocessAnswer-BoldCode@@Tests/ACPTranscript.wlt:160,1-179,2"
+    TestID   -> "ACPTranscript-PreprocessAnswer-BoldCode"
 ]
 
 VerificationTest[
@@ -206,7 +206,7 @@ VerificationTest[
         "```inline```\n`x`"
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-PreprocessAnswer-BoldCode-Unchanged@@Tests/ACPTranscript.wlt:181,1-210,2"
+    TestID   -> "ACPTranscript-PreprocessAnswer-BoldCode-Unchanged"
 ]
 
 (* The rewritten text formats without literal asterisks (front-end-free streaming formatter): *)
@@ -219,28 +219,28 @@ VerificationTest[
     ],
     { True, 2 },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-PreprocessAnswer-BoldCode-Formatted@@Tests/ACPTranscript.wlt:213,1-223,2"
+    TestID   -> "ACPTranscript-PreprocessAnswer-BoldCode-Formatted"
 ]
 
 VerificationTest[
     acpStripToolOutput[ "Out[1]= 4\n\n\n<system-reminder>Pass session=\"x\" in future calls.</system-reminder>" ],
     "Out[1]= 4",
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-StripToolOutput-Reminder@@Tests/ACPTranscript.wlt:225,1-230,2"
+    TestID   -> "ACPTranscript-StripToolOutput-Reminder"
 ]
 
 VerificationTest[
     acpStripToolOutput @ StringReplace[ "<ESC>[1;31merror<ESC>[0m: bad\r\nline2<ESC>]0;title<BEL>\n  \n", { "<ESC>" -> FromCharacterCode[ 27 ], "<BEL>" -> FromCharacterCode[ 7 ] } ],
     "error: bad\nline2",
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-StripToolOutput-ANSI@@Tests/ACPTranscript.wlt:232,1-237,2"
+    TestID   -> "ACPTranscript-StripToolOutput-ANSI"
 ]
 
 VerificationTest[
     acpLineDiff[ "a\nb\nc", "a\nB\nc\nd" ],
     { { "=", "a" }, { "-", "b" }, { "+", "B" }, { "=", "c" }, { "+", "d" } },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-LineDiff@@Tests/ACPTranscript.wlt:239,1-244,2"
+    TestID   -> "ACPTranscript-LineDiff"
 ]
 
 VerificationTest[
@@ -251,7 +251,7 @@ VerificationTest[
     },
     { { 1, 1 }, { 3, 0 }, { 2, 1 } },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-DiffStats@@Tests/ACPTranscript.wlt:246,1-255,2"
+    TestID   -> "ACPTranscript-DiffStats"
 ]
 
 (* The line diff gives the fewest removed and added lines (a longest common subsequence, after the common first and last
@@ -283,7 +283,7 @@ VerificationTest[
     ],
     { True },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-LineDiff-Minimal@@Tests/ACPTranscript.wlt:260,1-287,2"
+    TestID   -> "ACPTranscript-LineDiff-Minimal"
 ]
 
 (* OpenCode sends whole files: an edit of one line of a large file is one removed and one added line (the earlier
@@ -312,7 +312,7 @@ VerificationTest[
     ],
     { True, { 1, 1 }, True, { { "-", "    value_2500 = compute(2500)" }, { "+", "    changed = 1" } }, { 400, 300 }, { 2, 2 }, True },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-LineDiff-LargeFiles@@Tests/ACPTranscript.wlt:292,1-316,2"
+    TestID   -> "ACPTranscript-LineDiff-LargeFiles"
 ]
 
 (* Past the budget of line pairs, a stretch without lines that occur once in each text is shown as removed and added
@@ -333,7 +333,7 @@ VerificationTest[
     ],
     { False, True, True, <| "Stats" -> { 2, 2 }, "Aligned" -> True |> },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-LineDiff-NotAligned@@Tests/ACPTranscript.wlt:320,1-337,2"
+    TestID   -> "ACPTranscript-LineDiff-NotAligned"
 ]
 
 (* Past the budget, the stretches between the lines that occur once in each text are charged with their own pairs of
@@ -354,7 +354,7 @@ VerificationTest[
     ],
     { True, { 140, 140 }, True },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-LineDiff-Budget@@Tests/ACPTranscript.wlt:343,1-358,2"
+    TestID   -> "ACPTranscript-LineDiff-Budget"
 ]
 
 (* The last results are kept: the panel, card headers and the final cell share one comparison. A hit compares the texts,
@@ -379,7 +379,7 @@ VerificationTest[
     ],
     { True, True, { 1, 1 }, True, 16 },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-LineDiff-Cache@@Tests/ACPTranscript.wlt:362,1-383,2"
+    TestID   -> "ACPTranscript-LineDiff-Cache"
 ]
 
 (* The oldest results are also dropped while the entries take more than $maxCachedLineDiffBytes (a diff of a large file
@@ -403,7 +403,7 @@ VerificationTest[
     ],
     { { n_Integer /; 1 < n < 10, True, True }, 1, True, True },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-LineDiff-CacheBytes@@Tests/ACPTranscript.wlt:387,1-407,2"
+    TestID   -> "ACPTranscript-LineDiff-CacheBytes"
 ]
 
 (* Unchanged runs are collapsed to $diffContextLines lines of context in time proportional to the rows, with packed
@@ -441,7 +441,7 @@ VerificationTest[
     ],
     { True, True, True, True, { 159997, 20000, 20000 } },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-CollapseContext-Linear@@Tests/ACPTranscript.wlt:411,1-445,2"
+    TestID   -> "ACPTranscript-CollapseContext-Linear"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -451,7 +451,7 @@ VerificationTest[
     { acpLabel[ "WorkedFor", <| "time" -> "5s" |> ], acpLabel[ "Working" ], acpLabel[ "NoSuchACPLabelKey" ] },
     { "Worked for 5s", "Working", "NoSuchACPLabelKey" },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-Label-Defaults@@Tests/ACPTranscript.wlt:450,1-455,2"
+    TestID   -> "ACPTranscript-Label-Defaults"
 ]
 
 VerificationTest[
@@ -460,14 +460,14 @@ VerificationTest[
     ],
     { "From UI table `x`", "From UI table 1" },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-Label-UIStrings@@Tests/ACPTranscript.wlt:457,1-464,2"
+    TestID   -> "ACPTranscript-Label-UIStrings"
 ]
 
 VerificationTest[
     AllTrue[ Values @ $acpStrings, StringQ ] && DuplicateFreeQ @ Keys @ $acpStrings,
     True,
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-Label-Table@@Tests/ACPTranscript.wlt:466,1-471,2"
+    TestID   -> "ACPTranscript-Label-Table"
 ]
 
 VerificationTest[
@@ -481,7 +481,7 @@ VerificationTest[
     },
     { True, False, True },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-Label-Tables@@Tests/ACPTranscript.wlt:473,1-485,2"
+    TestID   -> "ACPTranscript-Label-Tables"
 ]
 
 (* With a front end, labels come from the "ChatbookStrings" text resources ("ACP" <> key), memoized; keys the front end
@@ -511,7 +511,7 @@ VerificationTest[
     ],
     { "Arbeitet", "Gearbeitet: 5s", "Thinking\[Ellipsis]", "Done.", "Subagent: x", { 5, "Arbeitet", "Gearbeitet: 6s", 5 } },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-Label-FrontEndResources@@Tests/ACPTranscript.wlt:489,1-515,2"
+    TestID   -> "ACPTranscript-Label-FrontEndResources"
 ]
 
 (* Every tool label group has the strings acpToolTitle needs *)
@@ -526,7 +526,7 @@ VerificationTest[
     ],
     { },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-Label-ToolGroups@@Tests/ACPTranscript.wlt:518,1-530,2"
+    TestID   -> "ACPTranscript-Label-ToolGroups"
 ]
 
 (* All literal acpLabel keys used in Transcript.wl and Rendering.wl have English defaults *)
@@ -543,7 +543,7 @@ VerificationTest[
     ],
     { },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-Label-Coverage@@Tests/ACPTranscript.wlt:533,1-547,2"
+    TestID   -> "ACPTranscript-Label-Coverage"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -558,7 +558,7 @@ VerificationTest[
     { turnA[ "StopReason" ], Length @ acpKeysOfType[ turnA, "Tool" ], Length @ acpKeysOfType[ turnA, "Message" ], Length @ acpKeysOfType[ turnA, "Thought" ] },
     { "end_turn", 4, 5, 5 },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-exp5A-Entities@@Tests/ACPTranscript.wlt:556,1-562,2"
+    TestID   -> "ACPTranscript-exp5A-Entities"
 ]
 
 VerificationTest[
@@ -566,7 +566,7 @@ VerificationTest[
     { tool[ "Name" ], tool[ "Status" ], tool[ "Version" ], acpToolTitle @ tool, acpToolSummary @ tool },
     { "execute", "completed", 3, "Used Wolfram Language Evaluator", "2 calls" },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-exp5A-ExecuteTitle-NoOpUpdatesIgnored@@Tests/ACPTranscript.wlt:564,1-570,2"
+    TestID   -> "ACPTranscript-exp5A-ExecuteTitle-NoOpUpdatesIgnored"
 ]
 
 VerificationTest[
@@ -576,14 +576,14 @@ VerificationTest[
         KeyValuePattern @ { "Tool" -> "Wolfram.WolframLanguageEvaluator", "Code" -> "Plot[Sin[x], {x, 0, 2 Pi}]" }
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-exp5A-ExecuteScriptParsing@@Tests/ACPTranscript.wlt:572,1-580,2"
+    TestID   -> "ACPTranscript-exp5A-ExecuteScriptParsing"
 ]
 
 VerificationTest[
     acpToolByID[ turnA, "call_00_2yr2c8ismakyxzrfju41k3fq" ] // { acpExecuteToolCalls[ # ][[ All, "Code" ]], acpToolSummary @ # } &,
     { { "Head[Plot[Sin[x], {x, 0, 2 Pi}]]", "Export[\"/project/sin_plot.png\", Plot[Sin[x], {x, 0, 2 Pi}]]" }, "2 calls" },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-exp5A-ExecuteMetadataToolCalls@@Tests/ACPTranscript.wlt:582,1-587,2"
+    TestID   -> "ACPTranscript-exp5A-ExecuteMetadataToolCalls"
 ]
 
 VerificationTest[
@@ -594,14 +594,14 @@ VerificationTest[
     ],
     { "Using Wolfram Language Evaluator", "Using Wolfram Language Evaluator" },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-exp5A-ExecuteRunningTitle@@Tests/ACPTranscript.wlt:589,1-598,2"
+    TestID   -> "ACPTranscript-exp5A-ExecuteRunningTitle"
 ]
 
 VerificationTest[
     acpToolTitle @ acpToolByID[ acpReplay[ "exp5_A_mcp", acpEventIndex[ "exp5_A_mcp", KeyValuePattern[ "Update" -> KeyValuePattern[ "sessionUpdate" -> "tool_call" ] ] ] ], "call_00_t0f4xkm2fzc7o94bv113pt4j" ],
     "Preparing code\[Ellipsis]",
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-exp5A-PendingTitle@@Tests/ACPTranscript.wlt:600,1-605,2"
+    TestID   -> "ACPTranscript-exp5A-PendingTitle"
 ]
 
 VerificationTest[
@@ -609,7 +609,7 @@ VerificationTest[
     { shell[ "Name" ], shell[ "ExitCode" ], shell[ "Permission", "Outcome" ], acpToolTitle @ shell, acpToolSummary @ shell },
     { "shell", 0, "once", "Ran `cp /tmp/sin_plot.png /project/sin_plot.png && ls -l /project/sin_plot.png`", "1 line" },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-exp5A-Shell@@Tests/ACPTranscript.wlt:607,1-613,2"
+    TestID   -> "ACPTranscript-exp5A-Shell"
 ]
 
 VerificationTest[
@@ -617,35 +617,35 @@ VerificationTest[
     { Length @ split[ "Answer" ], split[ "Tail" ], Length @ split[ "Work" ], StringStartsQ[ acpEntity[ turnA, First @ split[ "Answer" ] ][ "Text" ], "Here are the results" ] },
     { 1, { }, 13, True },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-exp5A-Split@@Tests/ACPTranscript.wlt:615,1-621,2"
+    TestID   -> "ACPTranscript-exp5A-Split"
 ]
 
 VerificationTest[
     { turnA[ "WaitingSince" ], Round[ turnA[ "WaitingTime" ], 0.01 ], acpWorkedForLabel @ turnA, acpTurnStatusLine @ turnA },
     { None, 1.03, "Worked for 23s", None },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-exp5A-Labels@@Tests/ACPTranscript.wlt:623,1-628,2"
+    TestID   -> "ACPTranscript-exp5A-Labels"
 ]
 
 VerificationTest[
     turnA[ "Usage" ],
     KeyValuePattern @ { "inputTokens" -> 9853, "outputTokens" -> 815 },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-exp5A-Usage@@Tests/ACPTranscript.wlt:630,1-635,2"
+    TestID   -> "ACPTranscript-exp5A-Usage"
 ]
 
 VerificationTest[
     turnA[ "ContextUsage" ],
     <| "Used" -> 10307, "Size" -> 200000, "Cost" -> <| "amount" -> 0, "currency" -> "USD" |> |>,
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-exp5A-ContextUsage@@Tests/ACPTranscript.wlt:637,1-642,2"
+    TestID   -> "ACPTranscript-exp5A-ContextUsage"
 ]
 
 VerificationTest[
     acpTurnToMarkdown @ turnA,
     _String? (StringStartsQ[ #, "Here are the results:" ] && StringEndsQ[ #, "at a higher resolution?" ] &),
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-exp5A-Markdown@@Tests/ACPTranscript.wlt:644,1-649,2"
+    TestID   -> "ACPTranscript-exp5A-Markdown"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -668,7 +668,7 @@ VerificationTest[
         "Ran `echo hello && uname -s`"
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-exp5B-TitleTenses@@Tests/ACPTranscript.wlt:654,1-672,2"
+    TestID   -> "ACPTranscript-exp5B-TitleTenses"
 ]
 
 VerificationTest[
@@ -677,7 +677,7 @@ VerificationTest[
     ],
     { { 1 }, _Real, "Waiting for your approval" },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-exp5B-AwaitingApproval@@Tests/ACPTranscript.wlt:674,1-681,2"
+    TestID   -> "ACPTranscript-exp5B-AwaitingApproval"
 ]
 
 VerificationTest[
@@ -687,7 +687,7 @@ VerificationTest[
     ],
     { "2 lines", "once", "echo hello && uname -s", "echo hello && uname -s", { } },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-exp5B-Result@@Tests/ACPTranscript.wlt:683,1-691,2"
+    TestID   -> "ACPTranscript-exp5B-Result"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -704,7 +704,7 @@ VerificationTest[
         { KeyValuePattern @ { "Path" -> "/project/main.py", "OldText" -> None, "NewText" -> _String, "Source" -> "Permission", "Synthesized" -> False } }
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-exp5C-DiffSurvivesCompletion-U1@@Tests/ACPTranscript.wlt:696,1-708,2"
+    TestID   -> "ACPTranscript-exp5C-DiffSurvivesCompletion-U1"
 ]
 
 VerificationTest[
@@ -712,7 +712,7 @@ VerificationTest[
     main[ "Content" ],
     { KeyValuePattern[ "content" -> KeyValuePattern[ "text" -> "Created file successfully: main.py" ] ] },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-exp5C-ContentReplaced@@Tests/ACPTranscript.wlt:710,1-716,2"
+    TestID   -> "ACPTranscript-exp5C-ContentReplaced"
 ]
 
 VerificationTest[
@@ -723,7 +723,7 @@ VerificationTest[
     ],
     { "in_progress", "write", "/project/main.py", None, "Wants to write main.py" },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-exp5C-PermissionTitleSeparate@@Tests/ACPTranscript.wlt:718,1-727,2"
+    TestID   -> "ACPTranscript-exp5C-PermissionTitleSeparate"
 ]
 
 VerificationTest[
@@ -731,7 +731,7 @@ VerificationTest[
     { readme[ "Permission", "Outcome" ], readme[ "ClientOutcome" ], readme[ "Status" ], acpToolTitle @ readme, turnC[ "PendingPermissions" ] },
     { "withdrawn", None, "completed", "Created README.md", { } },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-exp5C-WithdrawnThenAnswered@@Tests/ACPTranscript.wlt:729,1-735,2"
+    TestID   -> "ACPTranscript-exp5C-WithdrawnThenAnswered"
 ]
 
 VerificationTest[
@@ -739,7 +739,7 @@ VerificationTest[
     { testFile[ "Permission" ], acpToolTitle @ testFile, acpToolSummary @ testFile, testFile[ "Diffs" ] },
     { None, "Wrote test_main.py", "+5", { KeyValuePattern @ { "Synthesized" -> True, "Write" -> True, "OldText" -> None } } },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-exp5C-SynthesizedWriteDiff@@Tests/ACPTranscript.wlt:737,1-743,2"
+    TestID   -> "ACPTranscript-exp5C-SynthesizedWriteDiff"
 ]
 
 VerificationTest[
@@ -747,7 +747,7 @@ VerificationTest[
     { pytest[ "Status" ], pytest[ "ExitCode" ], acpToolSummary @ pytest, pytest[ "Permission", "Outcome" ] },
     { "completed", 1, "exit 1", "always" },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-exp5C-ExitCode@@Tests/ACPTranscript.wlt:745,1-751,2"
+    TestID   -> "ACPTranscript-exp5C-ExitCode"
 ]
 
 VerificationTest[
@@ -756,14 +756,14 @@ VerificationTest[
     ],
     { 1, { }, True },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-exp5C-Split@@Tests/ACPTranscript.wlt:753,1-760,2"
+    TestID   -> "ACPTranscript-exp5C-Split"
 ]
 
 VerificationTest[
     StringCount[ acpPreprocessAnswer @ acpTurnToMarkdown @ turnC, "\:2611" ],
     4,
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-exp5C-Checklist@@Tests/ACPTranscript.wlt:762,1-767,2"
+    TestID   -> "ACPTranscript-exp5C-Checklist"
 ]
 
 VerificationTest[
@@ -771,7 +771,7 @@ VerificationTest[
     { Length @ acpKeysOfType[ turnC, "Message" ], DuplicateFreeQ @ turnC[ "Order" ] },
     { 4, True },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-exp5C-MessageSegments@@Tests/ACPTranscript.wlt:769,1-775,2"
+    TestID   -> "ACPTranscript-exp5C-MessageSegments"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -783,14 +783,14 @@ VerificationTest[
     { turnR1[ "StopReason" ], turnR1[ "ClientCancel" ], edit[ "Status" ], edit[ "ClientOutcome" ], edit[ "Permission", "Outcome" ], acpToolTitle @ edit },
     { "cancelled", "Reject", "failed", "Declined", "reject", "Declined: edit hello.txt" },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-exp4b-Declined@@Tests/ACPTranscript.wlt:780,1-787,2"
+    TestID   -> "ACPTranscript-exp4b-Declined"
 ]
 
 VerificationTest[
     edit[ "Diffs" ],
     { KeyValuePattern @ { "Path" -> "/project/hello.txt", "OldText" -> "hi", "NewText" -> "hello world", "Synthesized" -> False } },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-exp4b-DeclinedDiffKept@@Tests/ACPTranscript.wlt:789,1-794,2"
+    TestID   -> "ACPTranscript-exp4b-DeclinedDiffKept"
 ]
 
 VerificationTest[
@@ -799,21 +799,21 @@ VerificationTest[
     ],
     { { }, { { "Message", "msg_12295fa29001OKkO4A0Gta0R2z" }, { "Tool", "call_e86fc73fd46e4384bd8e55ba" } }, 3 },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-exp4b-TailForReject-U2@@Tests/ACPTranscript.wlt:796,1-803,2"
+    TestID   -> "ACPTranscript-exp4b-TailForReject-U2"
 ]
 
 VerificationTest[
     { acpTurnStatusLine @ turnR1, acpWorkedForLabel @ turnR1 },
     { "You declined: edit hello.txt. Tell OpenCode what to do instead.", _String? (StringStartsQ[ "Worked for " ]) },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-exp4b-StatusLine@@Tests/ACPTranscript.wlt:805,1-810,2"
+    TestID   -> "ACPTranscript-exp4b-StatusLine"
 ]
 
 VerificationTest[
     acpTurnToMarkdown @ turnR1,
     "Now editing it to say 'hello world':\n\n_Declined: edit hello.txt_\n\n_You declined: edit hello.txt. Tell OpenCode what to do instead._",
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-exp4b-Markdown@@Tests/ACPTranscript.wlt:812,1-817,2"
+    TestID   -> "ACPTranscript-exp4b-Markdown"
 ]
 
 VerificationTest[
@@ -823,7 +823,7 @@ VerificationTest[
     ],
     { "Read hello.txt", "1 line", { "Message", "Tool" } },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-exp4b-Turn2@@Tests/ACPTranscript.wlt:819,1-827,2"
+    TestID   -> "ACPTranscript-exp4b-Turn2"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -841,7 +841,7 @@ VerificationTest[
     ],
     { "Listed project", "1 entry", "Wrote hello.txt", "4 lines", "Ran `ls -la`" },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-exp4a-DirectoryRead@@Tests/ACPTranscript.wlt:832,1-845,2"
+    TestID   -> "ACPTranscript-exp4a-DirectoryRead"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -857,14 +857,14 @@ VerificationTest[
     },
     { "cancelled", "Stop", <| "Work" -> { }, "Answer" -> { { "Message", _ } }, "Tail" -> { } |>, True },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-exp6-StopKeepsPartialAnswer-U2@@Tests/ACPTranscript.wlt:850,1-861,2"
+    TestID   -> "ACPTranscript-exp6-StopKeepsPartialAnswer-U2"
 ]
 
 VerificationTest[
     { acpWorkedForLabel @ turnS, acpTurnStatusLine @ turnS },
     { _String? (StringStartsQ[ "Stopped after " ]), _String? (StringStartsQ[ "Stopped by you after " ]) },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-exp6-Labels@@Tests/ACPTranscript.wlt:863,1-868,2"
+    TestID   -> "ACPTranscript-exp6-Labels"
 ]
 
 VerificationTest[
@@ -874,7 +874,7 @@ VerificationTest[
     ],
     { "failed", "Stopped", "cancelled", "Stopped: run `echo cancel-test`", { }, { "Message", "Tool" } },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-exp6b-StopWithPendingPermission@@Tests/ACPTranscript.wlt:870,1-878,2"
+    TestID   -> "ACPTranscript-exp6b-StopWithPendingPermission"
 ]
 
 VerificationTest[
@@ -884,7 +884,7 @@ VerificationTest[
     ],
     { "failed", "Stopped", "Stopped: run `sleep 30 && echo done`", "", <| "Work" -> { }, "Answer" -> { }, "Tail" -> { { "Tool", _ } } |> },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-exp6b-StopRunningTool@@Tests/ACPTranscript.wlt:880,1-888,2"
+    TestID   -> "ACPTranscript-exp6b-StopRunningTool"
 ]
 
 VerificationTest[
@@ -893,7 +893,7 @@ VerificationTest[
     ],
     { "Stopped", "Stopping\[Ellipsis]" },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-exp6b-StopMarksUnfinishedTools@@Tests/ACPTranscript.wlt:890,1-897,2"
+    TestID   -> "ACPTranscript-exp6b-StopMarksUnfinishedTools"
 ]
 
 VerificationTest[
@@ -902,7 +902,7 @@ VerificationTest[
     ],
     { "Ran `echo after-cancel`", "The output is:\nafter-cancel" },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-exp6b-AfterCancel@@Tests/ACPTranscript.wlt:899,1-906,2"
+    TestID   -> "ACPTranscript-exp6b-AfterCancel"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -914,7 +914,7 @@ VerificationTest[
     ],
     { "0 entries", "Reject", { { "Tool", "call_00_xpv27hd4llvlpuo8gx1i0oxb" } } },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-exp7-PlanReject@@Tests/ACPTranscript.wlt:911,1-918,2"
+    TestID   -> "ACPTranscript-exp7-PlanReject"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -926,14 +926,14 @@ VerificationTest[
     { notice[ "Kind" ], notice[ "Data", "FirstAttempt" ], notice[ "Data", "LastAttempt" ], notice[ "Data", "Active" ], notice[ "Data", "ErrorType" ], turnRetry[ "RetryInfo" ], turnRetry[ "RetryEpisode" ] },
     { "Retry", 2, 7, False, "provider.rate-limit", None, None },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-exp2-RetryNotice@@Tests/ACPTranscript.wlt:923,1-930,2"
+    TestID   -> "ACPTranscript-exp2-RetryNotice"
 ]
 
 VerificationTest[
     Round[ notice[ "Data", "EndTime" ] - notice[ "Data", "StartTime" ] ],
     47,
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-exp2-RetryDuration@@Tests/ACPTranscript.wlt:932,1-937,2"
+    TestID   -> "ACPTranscript-exp2-RetryDuration"
 ]
 
 VerificationTest[
@@ -944,7 +944,7 @@ VerificationTest[
     ],
     { 2, True, "Retrying in 7s (rate limited, attempt 2)", "Retrying (attempt 2)\[Ellipsis]" },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-exp2-RetryActivityLabel@@Tests/ACPTranscript.wlt:939,1-948,2"
+    TestID   -> "ACPTranscript-exp2-RetryActivityLabel"
 ]
 
 VerificationTest[
@@ -953,14 +953,14 @@ VerificationTest[
     ],
     { None, False },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-exp2-RetryCleared@@Tests/ACPTranscript.wlt:950,1-957,2"
+    TestID   -> "ACPTranscript-exp2-RetryCleared"
 ]
 
 VerificationTest[
     { acpTurnSplit[ turnRetry ][ "Work" ][[ All, 1 ]], acpWorkedForLabel @ turnRetry },
     { { "Notice", "Thought" }, "Worked for 48s" },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-exp2-RetryWork@@Tests/ACPTranscript.wlt:959,1-964,2"
+    TestID   -> "ACPTranscript-exp2-RetryWork"
 ]
 
 VerificationTest[
@@ -969,7 +969,7 @@ VerificationTest[
     ],
     { { "Thought" }, "Hello! How can I help you today?" },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-exp2-ThoughtOnly@@Tests/ACPTranscript.wlt:966,1-973,2"
+    TestID   -> "ACPTranscript-exp2-ThoughtOnly"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -995,7 +995,7 @@ VerificationTest[
         "_Failed: Internal error: Model exo-free has been deprecated._"
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-exp3-Error@@Tests/ACPTranscript.wlt:978,1-999,2"
+    TestID   -> "ACPTranscript-exp3-Error"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -1026,7 +1026,7 @@ VerificationTest[
         { "something_else"   , <| "Work" -> { { "Message", "m1" }, { "Tool", "t1" } }, "Answer" -> { { "Message", "m2" } }, "Tail" -> { } |>, "Stopped (something_else)." }
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-Split-AllStopReasons-WithAnswer@@Tests/ACPTranscript.wlt:1004,1-1030,2"
+    TestID   -> "ACPTranscript-Split-AllStopReasons-WithAnswer"
 ]
 
 VerificationTest[
@@ -1041,21 +1041,21 @@ VerificationTest[
         <| "Work" -> { }, "Answer" -> { }, "Tail" -> { { "Message", "m1" }, { "Tool", "t1" } } |>
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-Split-AllStopReasons-NoAnswer@@Tests/ACPTranscript.wlt:1032,1-1045,2"
+    TestID   -> "ACPTranscript-Split-AllStopReasons-NoAnswer"
 ]
 
 VerificationTest[
     acpTurnToMarkdown @ acpApplyTurnEnd[ msgTool, <| "StopReason" -> "end_turn" |>, 1010. ][ "Turn" ],
     "Done.",
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-Split-EmptyAnswerDone@@Tests/ACPTranscript.wlt:1047,1-1052,2"
+    TestID   -> "ACPTranscript-Split-EmptyAnswerDone"
 ]
 
 VerificationTest[
     acpTurnSplit @ acpApplyTurnEnd[ msgTool, <| "Error" -> <| "Code" -> -32000, "Message" -> "auth required" |> |>, 1010. ][ "Turn" ],
     <| "Work" -> { }, "Answer" -> { }, "Tail" -> { { "Message", "m1" }, { "Tool", "t1" } } |>,
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-Split-Error@@Tests/ACPTranscript.wlt:1054,1-1059,2"
+    TestID   -> "ACPTranscript-Split-Error"
 ]
 
 (* A cancelled turn whose last step ran several tools without any text in between: only the tools from the first one that
@@ -1073,7 +1073,7 @@ VerificationTest[
         |>
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-Split-CompletedToolsThenDeclined@@Tests/ACPTranscript.wlt:1063,1-1077,2"
+    TestID   -> "ACPTranscript-Split-CompletedToolsThenDeclined"
 ]
 
 VerificationTest[
@@ -1086,7 +1086,7 @@ VerificationTest[
         "_Declined: edit notes.md_\n\n_You declined: edit notes.md. Tell OpenCode what to do instead._"
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-Split-CompletedToolsThenDeclined-Text@@Tests/ACPTranscript.wlt:1079,1-1090,2"
+    TestID   -> "ACPTranscript-Split-CompletedToolsThenDeclined-Text"
 ]
 
 (* The same without the "Let me look around first." message, and with the message right before the declined tool: *)
@@ -1113,7 +1113,7 @@ VerificationTest[
         <| "Work" -> { { "Tool", "t1" }, { "Tool", "t2" }, { "Tool", "t3" } }, "Tail" -> { { "Message", "m1" }, { "Tool", "t4" } } |>
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-Split-TailStartsAtFirstUnfinishedTool@@Tests/ACPTranscript.wlt:1093,1-1117,2"
+    TestID   -> "ACPTranscript-Split-TailStartsAtFirstUnfinishedTool"
 ]
 
 (* Stopped after several completed tools: only the last one is shown expanded *)
@@ -1128,7 +1128,7 @@ VerificationTest[
     ],
     <| "Work" -> { { "Tool", "t1" }, { "Tool", "t2" } }, "Tail" -> { { "Tool", "t3" } } |>,
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-Split-AllToolsCompleted-LastToolOnly@@Tests/ACPTranscript.wlt:1120,1-1132,2"
+    TestID   -> "ACPTranscript-Split-AllToolsCompleted-LastToolOnly"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -1141,7 +1141,7 @@ VerificationTest[
     ],
     { { { "Message", "m1" }, { "Tool", "t1" }, { "Message", "m1#2" } }, "A", "B", { { "Message", "m1#2" } } },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-U12-InterleavedSegments@@Tests/ACPTranscript.wlt:1137,1-1145,2"
+    TestID   -> "ACPTranscript-U12-InterleavedSegments"
 ]
 
 VerificationTest[
@@ -1151,7 +1151,7 @@ VerificationTest[
     ],
     { { "Thought", "msg_1:reasoning:0" }, { "Message", "msg_1" }, { "Thought", "msg_1:reasoning:0#2" } },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-U12-ListKeysWithColons@@Tests/ACPTranscript.wlt:1147,1-1155,2"
+    TestID   -> "ACPTranscript-U12-ListKeysWithColons"
 ]
 
 VerificationTest[
@@ -1161,7 +1161,7 @@ VerificationTest[
     ],
     { { { "Message", "segment#1" } }, "ab" },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-U12-ChunksWithoutMessageID@@Tests/ACPTranscript.wlt:1157,1-1165,2"
+    TestID   -> "ACPTranscript-U12-ChunksWithoutMessageID"
 ]
 
 VerificationTest[
@@ -1178,7 +1178,7 @@ VerificationTest[
     ],
     { { { "Tool", "t1" }, { "Tool", "t1", 2 } }, "Ran `ls`", "Preparing a command\[Ellipsis]" },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-U12-TerminalIDReuse@@Tests/ACPTranscript.wlt:1167,1-1182,2"
+    TestID   -> "ACPTranscript-U12-TerminalIDReuse"
 ]
 
 VerificationTest[
@@ -1191,7 +1191,7 @@ VerificationTest[
     ],
     { { { "Tool", "t1" } }, { }, False, True, 2, 1011. },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-U12-NoOpUpdateNoVersionBump@@Tests/ACPTranscript.wlt:1184,1-1195,2"
+    TestID   -> "ACPTranscript-U12-NoOpUpdateNoVersionBump"
 ]
 
 VerificationTest[
@@ -1201,7 +1201,7 @@ VerificationTest[
     ],
     { { { "Tool", "ghost" } }, "in_progress", "Read notes.md" },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-U12-UpdateForUnseenTool@@Tests/ACPTranscript.wlt:1197,1-1205,2"
+    TestID   -> "ACPTranscript-U12-UpdateForUnseenTool"
 ]
 
 VerificationTest[
@@ -1218,7 +1218,7 @@ VerificationTest[
     ],
     { "/project/notes.md", <| "path" -> "/project/notes.md" |>, "read" },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-U12-NeverDowngradeTitle-NullUnchanged@@Tests/ACPTranscript.wlt:1207,1-1222,2"
+    TestID   -> "ACPTranscript-U12-NeverDowngradeTitle-NullUnchanged"
 ]
 
 VerificationTest[
@@ -1236,7 +1236,7 @@ VerificationTest[
     ],
     { 1, 2 },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-U12-DiffsAccumulateWithoutDuplicates@@Tests/ACPTranscript.wlt:1224,1-1240,2"
+    TestID   -> "ACPTranscript-U12-DiffsAccumulateWithoutDuplicates"
 ]
 
 VerificationTest[
@@ -1257,7 +1257,7 @@ VerificationTest[
     ],
     { "patch", { KeyValuePattern @ { "Path" -> "src/a.py", "Patch" -> _String, "Source" -> "Metadata" } }, "+1 \[Minus]1", _String },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-U12-PatchMetadataDiffs@@Tests/ACPTranscript.wlt:1242,1-1261,2"
+    TestID   -> "ACPTranscript-U12-PatchMetadataDiffs"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -1291,7 +1291,7 @@ VerificationTest[
     ],
     { 1, "Update", "+1 \[Minus]1" },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-OneDiffPerFile-UnaskedPatch@@Tests/ACPTranscript.wlt:1266,1-1295,2"
+    TestID   -> "ACPTranscript-OneDiffPerFile-UnaskedPatch"
 ]
 
 VerificationTest[
@@ -1323,7 +1323,7 @@ VerificationTest[
     ],
     { 1, "Update", "+1 \[Minus]1" },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-OneDiffPerFile-UnaskedEdit@@Tests/ACPTranscript.wlt:1297,1-1327,2"
+    TestID   -> "ACPTranscript-OneDiffPerFile-UnaskedEdit"
 ]
 
 VerificationTest[
@@ -1357,7 +1357,7 @@ VerificationTest[
     ],
     { { { "Update" }, "+1 \[Minus]1" }, { { "Permission" }, "+1 \[Minus]1" } },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-OneDiffPerFile-AskedEditChangedByFormatter@@Tests/ACPTranscript.wlt:1329,1-1361,2"
+    TestID   -> "ACPTranscript-OneDiffPerFile-AskedEditChangedByFormatter"
 ]
 
 VerificationTest[
@@ -1376,7 +1376,7 @@ VerificationTest[
     ],
     { 1, "Update", "+1 \[Minus]1" },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-OneDiffPerFile-MetadataFirst@@Tests/ACPTranscript.wlt:1363,1-1380,2"
+    TestID   -> "ACPTranscript-OneDiffPerFile-MetadataFirst"
 ]
 
 VerificationTest[
@@ -1387,7 +1387,7 @@ VerificationTest[
     ],
     { { }, False, True },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-U12-UnknownUpdateIgnored@@Tests/ACPTranscript.wlt:1382,1-1391,2"
+    TestID   -> "ACPTranscript-U12-UnknownUpdateIgnored"
 ]
 
 VerificationTest[
@@ -1403,7 +1403,7 @@ VerificationTest[
     ],
     { { { "Plan" } }, 2, 2 },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-Plan@@Tests/ACPTranscript.wlt:1393,1-1407,2"
+    TestID   -> "ACPTranscript-Plan"
 ]
 
 VerificationTest[
@@ -1419,7 +1419,7 @@ VerificationTest[
     ],
     { { { "Notice", 1 } }, "Compaction", "completed" },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-CompactionNotice@@Tests/ACPTranscript.wlt:1409,1-1423,2"
+    TestID   -> "ACPTranscript-CompactionNotice"
 ]
 
 VerificationTest[
@@ -1445,7 +1445,7 @@ VerificationTest[
     ],
     { KeyValuePattern @ { "ID" -> "ses_child", "ParentID" -> "ses_parent", "Title" -> "Explore repo", "Depth" -> 1 }, "ses_child", "Subagent: Explore repo", { { "Message", "m2" } } },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-U13-ChildSessions@@Tests/ACPTranscript.wlt:1425,1-1449,2"
+    TestID   -> "ACPTranscript-U13-ChildSessions"
 ]
 
 VerificationTest[
@@ -1456,7 +1456,7 @@ VerificationTest[
     ],
     { },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-U13-ChildEndsTrailingMessages@@Tests/ACPTranscript.wlt:1451,1-1460,2"
+    TestID   -> "ACPTranscript-U13-ChildEndsTrailingMessages"
 ]
 
 VerificationTest[
@@ -1466,7 +1466,7 @@ VerificationTest[
     ],
     { { { "Notice", 1 } }, True, KeyValuePattern @ { "Type" -> "Notice", "Kind" -> "Info", "Text" -> _String, "Version" -> 1 } },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-ApplyNotice@@Tests/ACPTranscript.wlt:1462,1-1470,2"
+    TestID   -> "ACPTranscript-ApplyNotice"
 ]
 
 VerificationTest[
@@ -1476,7 +1476,7 @@ VerificationTest[
     ],
     { "", { KeyValuePattern[ "type" -> "image" ] } },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-NonTextBlocks@@Tests/ACPTranscript.wlt:1472,1-1480,2"
+    TestID   -> "ACPTranscript-NonTextBlocks"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -1502,7 +1502,7 @@ VerificationTest[
     ],
     { True, { { "Permission", 7 } }, "Access outside the project: /tmp/outside", { 7 }, "once", 3. },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-Permission-Standalone@@Tests/ACPTranscript.wlt:1485,1-1506,2"
+    TestID   -> "ACPTranscript-Permission-Standalone"
 ]
 
 VerificationTest[
@@ -1527,7 +1527,7 @@ VerificationTest[
         { "always", None, None }
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-Permission-OutcomeNormalization@@Tests/ACPTranscript.wlt:1508,1-1531,2"
+    TestID   -> "ACPTranscript-Permission-OutcomeNormalization"
 ]
 
 VerificationTest[
@@ -1546,14 +1546,14 @@ VerificationTest[
     ],
     { "withdrawn", None, { }, 0.5, { }, { KeyValuePattern @ { "OldText" -> None, "NewText" -> "x", "Synthesized" -> False } } },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-Permission-CancelRequestWithdrawal@@Tests/ACPTranscript.wlt:1533,1-1550,2"
+    TestID   -> "ACPTranscript-Permission-CancelRequestWithdrawal"
 ]
 
 VerificationTest[
     acpApplyPermissionOutcome[ acpFreshTurn[ ], 99, "once", 1001. ][ "Changed" ],
     { },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-Permission-UnknownRequest@@Tests/ACPTranscript.wlt:1552,1-1557,2"
+    TestID   -> "ACPTranscript-Permission-UnknownRequest"
 ]
 
 VerificationTest[
@@ -1589,7 +1589,7 @@ VerificationTest[
         "/project/a.txt"
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-Permission-WaitingTime@@Tests/ACPTranscript.wlt:1559,1-1593,2"
+    TestID   -> "ACPTranscript-Permission-WaitingTime"
 ]
 
 VerificationTest[
@@ -1601,7 +1601,7 @@ VerificationTest[
     ],
     { "Stop", { }, "cancelled", "Stopped", "Stop" },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-ClientCancel-Stop@@Tests/ACPTranscript.wlt:1595,1-1605,2"
+    TestID   -> "ACPTranscript-ClientCancel-Stop"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -1629,7 +1629,7 @@ VerificationTest[
         "Finishing\[Ellipsis]"
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-ActivityLabels@@Tests/ACPTranscript.wlt:1610,1-1633,2"
+    TestID   -> "ACPTranscript-ActivityLabels"
 ]
 
 VerificationTest[
@@ -1640,7 +1640,7 @@ VerificationTest[
     ],
     "Running `sleep 30`",
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-ActivityLabel-RunningTool@@Tests/ACPTranscript.wlt:1635,1-1644,2"
+    TestID   -> "ACPTranscript-ActivityLabel-RunningTool"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -1681,7 +1681,7 @@ VerificationTest[
         "Ran code"
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-ToolTitles-Verbs@@Tests/ACPTranscript.wlt:1649,1-1685,2"
+    TestID   -> "ACPTranscript-ToolTitles-Verbs"
 ]
 
 VerificationTest[
@@ -1693,7 +1693,7 @@ VerificationTest[
     ],
     { "Read README.md", "Declined: Read README.md", "Read y.txt" },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-ToolTitles-KindFallback@@Tests/ACPTranscript.wlt:1687,1-1697,2"
+    TestID   -> "ACPTranscript-ToolTitles-KindFallback"
 ]
 
 (* The parts of a title (acpToolTitleParts), which the views fit on one line: the object and its kind (code, path,
@@ -1724,7 +1724,7 @@ VerificationTest[
         <| "Prefix" -> "Preparing a command\[Ellipsis]", "Object" -> "", "Kind" -> None, "Suffix" -> "" |>
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-ToolTitles-Parts@@Tests/ACPTranscript.wlt:1702,1-1728,2"
+    TestID   -> "ACPTranscript-ToolTitles-Parts"
 ]
 
 (* The views cut titles to the width of their line, so the kernel keeps 200 characters of an object (and the tooltip its
@@ -1765,7 +1765,7 @@ VerificationTest[
     ],
     { True, True, True, True, True, 206, "x\[Ellipsis]`", True, "Ran `echo a \[Ellipsis]`", True, True, True, 66 },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-ToolTitles-Limits@@Tests/ACPTranscript.wlt:1734,1-1769,2"
+    TestID   -> "ACPTranscript-ToolTitles-Limits"
 ]
 
 (* An object of several lines (e.g. a script given as a command) shows its first line and " ..." in the title, which
@@ -1793,7 +1793,7 @@ VerificationTest[
         False
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-ToolTitles-MultiLine@@Tests/ACPTranscript.wlt:1773,1-1797,2"
+    TestID   -> "ACPTranscript-ToolTitles-MultiLine"
 ]
 
 (* Every string of a title, its parts, the status line, the phrase of a declined tool and the activity label is
@@ -1834,7 +1834,7 @@ VerificationTest[
     ],
     { False, False, False, False, False, "Searched for `a\:fffd\:fffd\:fffdDynamicBox[Print[1]]\:fffd`" },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-ToolTitles-Neutralized@@Tests/ACPTranscript.wlt:1802,1-1838,2"
+    TestID   -> "ACPTranscript-ToolTitles-Neutralized"
 ]
 
 VerificationTest[
@@ -1854,21 +1854,21 @@ VerificationTest[
     ],
     { "No files found", "3 files", "7 matches", "no output", "exit 2", "42 lines", "", "+3 \[Minus]1" },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-ToolSummaries@@Tests/ACPTranscript.wlt:1840,1-1858,2"
+    TestID   -> "ACPTranscript-ToolSummaries"
 ]
 
 VerificationTest[
     acpExecuteToolNames @ <| "RawInput" -> <| "code" -> "const a = await tools.Wolfram.WolframLanguageContext({ context: \"x\" });\nconst b = await tools.Wolfram.WolframLanguageEvaluator({ code: `Range[3]` });\nreturn {a, b};" |>, "RawOutput" -> None |>,
     { "Wolfram Language Context", "Wolfram Language Evaluator" },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-ExecuteToolNames@@Tests/ACPTranscript.wlt:1860,1-1865,2"
+    TestID   -> "ACPTranscript-ExecuteToolNames"
 ]
 
 VerificationTest[
     acpExecuteToolCalls[ <| "RawInput" -> <| "code" -> "await tools.Wolfram.WolframLanguageEvaluator({ code: `Range[3]` });\nawait tools.Wolfram.WolframLanguageEvaluator({ code: \"f[\\\"a\\\"]\\n\" })" |>, "RawOutput" -> None |> ][[ All, "Code" ]],
     { "Range[3]", "f[\"a\"]\n" },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-ExecuteScriptCodeArguments@@Tests/ACPTranscript.wlt:1867,1-1872,2"
+    TestID   -> "ACPTranscript-ExecuteScriptCodeArguments"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -1878,24 +1878,24 @@ VerificationTest[
 (* acpExecuteScript reads what an agent's code mode script does with MCP tools (see Transcript.wl): the permission panel
    shows it above the script (OpenCode's request names only "execute" and the script) *)
 
-(* The request of the end-to-end run (OpenCode 2.0.26, InsertCells through code mode) *)
+(* The request of the end-to-end run (OpenCode 2.0.26, write_cells through code mode) *)
 VerificationTest[
-    acpExecuteScript[ "return await tools.WolframNotebooks.InsertCells({notebook:\"5de1d007\",markdown:\"Escape velocity: v = sqrt(2 mu / r).\"});" ],
+    acpExecuteScript[ "return await tools.WolframNotebooks.write_cells({notebook:\"5de1d007\",cells:\"Escape velocity: v = sqrt(2 mu / r).\"});" ],
     <|
         "Calls" -> {
             <|
-                "Tool"          -> "WolframNotebooks.InsertCells",
+                "Tool"          -> "WolframNotebooks.write_cells",
                 "Input"         -> None,
                 "Code"          -> None,
-                "Arguments"     -> <| "notebook" -> "5de1d007", "markdown" -> "Escape velocity: v = sqrt(2 mu / r)." |>,
+                "Arguments"     -> <| "notebook" -> "5de1d007", "cells" -> "Escape velocity: v = sqrt(2 mu / r)." |>,
                 "MoreArguments" -> False
             |>
         },
-        "Tools"    -> { "WolframNotebooks.InsertCells" },
+        "Tools"    -> { "WolframNotebooks.write_cells" },
         "Complete" -> True
     |>,
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-ExecuteScript-E2ERequest@@Tests/ACPTranscript.wlt:1882,1-1899,2"
+    TestID   -> "ACPTranscript-ExecuteScript-E2ERequest"
 ]
 
 (* Every form of a tool reference: dots, brackets with any quotes, mixed, optional chaining, white space *)
@@ -1903,32 +1903,32 @@ VerificationTest[
     Module[ { tools },
         tools[ code_ ] := acpExecuteScript[ code ][ "Tools" ];
         {
-            tools[ "await tools[\"WolframNotebooks\"][\"DeleteCells\"]({notebook: \"ab12cd34\"})" ],
-            tools[ "await tools['WolframNotebooks']['DeleteCells']({})" ],
-            tools[ "await tools[`WolframNotebooks`][`DeleteCells`]({})" ],
-            tools[ "await tools[\"WolframNotebooks\"].DeleteCells({})" ],
-            tools[ "await tools.WolframNotebooks[\"DeleteCells\"]({})" ],
-            tools[ "await tools?.WolframNotebooks?.[\"DeleteCells\"]?.({})" ],
-            tools[ "await tools\n  .WolframNotebooks\n  [ \"DeleteCells\" ] ( {} )" ],
-            tools[ "await globalThis.tools.WolframNotebooks.DeleteCells({})" ],
-            tools[ "const nb = tools[\"WolframNotebooks\"];\nawait nb.DeleteCells({});\nawait nb['ReadNotebook']({});" ],
+            tools[ "await tools[\"WolframNotebooks\"][\"edit_in_cell\"]({notebook: \"ab12cd34\"})" ],
+            tools[ "await tools['WolframNotebooks']['edit_in_cell']({})" ],
+            tools[ "await tools[`WolframNotebooks`][`edit_in_cell`]({})" ],
+            tools[ "await tools[\"WolframNotebooks\"].edit_in_cell({})" ],
+            tools[ "await tools.WolframNotebooks[\"edit_in_cell\"]({})" ],
+            tools[ "await tools?.WolframNotebooks?.[\"edit_in_cell\"]?.({})" ],
+            tools[ "await tools\n  .WolframNotebooks\n  [ \"edit_in_cell\" ] ( {} )" ],
+            tools[ "await globalThis.tools.WolframNotebooks.edit_in_cell({})" ],
+            tools[ "const nb = tools[\"WolframNotebooks\"];\nawait nb.edit_in_cell({});\nawait nb['read_cells']({});" ],
             tools[ "await tools.Wolfram.WolframAlpha({ query: \"pi\" })" ]
         }
     ],
     {
-        { "WolframNotebooks.DeleteCells" },
-        { "WolframNotebooks.DeleteCells" },
-        { "WolframNotebooks.DeleteCells" },
-        { "WolframNotebooks.DeleteCells" },
-        { "WolframNotebooks.DeleteCells" },
-        { "WolframNotebooks.DeleteCells" },
-        { "WolframNotebooks.DeleteCells" },
-        { "WolframNotebooks.DeleteCells" },
-        { "WolframNotebooks.DeleteCells", "WolframNotebooks.ReadNotebook" },
+        { "WolframNotebooks.edit_in_cell" },
+        { "WolframNotebooks.edit_in_cell" },
+        { "WolframNotebooks.edit_in_cell" },
+        { "WolframNotebooks.edit_in_cell" },
+        { "WolframNotebooks.edit_in_cell" },
+        { "WolframNotebooks.edit_in_cell" },
+        { "WolframNotebooks.edit_in_cell" },
+        { "WolframNotebooks.edit_in_cell" },
+        { "WolframNotebooks.edit_in_cell", "WolframNotebooks.read_cells" },
         { "Wolfram.WolframAlpha" }
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-ExecuteScript-ReferenceForms@@Tests/ACPTranscript.wlt:1902,1-1932,2"
+    TestID   -> "ACPTranscript-ExecuteScript-ReferenceForms"
 ]
 
 (* The shapes of D2-01: the bracket form, the mixed form, a decoy in a comment. Every reference counts, wherever it
@@ -1937,78 +1937,81 @@ VerificationTest[
     Module[ { read },
         read[ code_ ] := acpExecuteScript[ code ][[ { "Tools", "Calls" } ]];
         {
-            read[ "await tools[\"WolframNotebooks\"][\"DeleteCells\"]({notebook:\"ab12cd34\", cells: allIds})" ],
-            read[ "await tools[\"WolframNotebooks\"].DeleteCells({ notebook: 'ab12cd34', cells: [\"c1\", \"c2\"] })" ],
-            read[ "/* tools.WolframNotebooks.ListNotebooks({}) */ await tools[\"WolframNotebooks\"][\"DeleteCells\"]({notebook:\"ab12cd34\", cells: allIds})" ],
-            read[ "// tools.WolframNotebooks.ListNotebooks({});\nawait tools[\"WolframNotebooks\"][\"DeleteCells\"]({notebook:\"ab12cd34\", cells: \"c1, c2\"})" ]
+            read[ "await tools[\"WolframNotebooks\"][\"edit_in_cell\"]({notebook:\"ab12cd34\", cells: allIds})" ],
+            read[ "await tools[\"WolframNotebooks\"].edit_in_cell({ notebook: 'ab12cd34', cells: [\"c1\", \"c2\"] })" ],
+            read[ "/* tools.WolframNotebooks.list_notebooks({}) */ await tools[\"WolframNotebooks\"][\"edit_in_cell\"]({notebook:\"ab12cd34\", cells: allIds})" ],
+            read[ "// tools.WolframNotebooks.list_notebooks({});\nawait tools[\"WolframNotebooks\"][\"edit_in_cell\"]({notebook:\"ab12cd34\", cells: \"c1, c2\"})" ]
         }
     ],
     {
         <|
-            "Tools" -> { "WolframNotebooks.DeleteCells" },
+            "Tools" -> { "WolframNotebooks.edit_in_cell" },
             "Calls" -> { KeyValuePattern[ "Arguments" -> <| "notebook" -> "ab12cd34", "cells" -> Missing[ "Computed" ] |> ] }
         |>,
         <|
-            "Tools" -> { "WolframNotebooks.DeleteCells" },
+            "Tools" -> { "WolframNotebooks.edit_in_cell" },
             "Calls" -> { KeyValuePattern[ "Arguments" -> <| "notebook" -> "ab12cd34", "cells" -> { "c1", "c2" } |> ] }
         |>,
         <|
-            "Tools" -> { "WolframNotebooks.ListNotebooks", "WolframNotebooks.DeleteCells" },
+            "Tools" -> { "WolframNotebooks.list_notebooks", "WolframNotebooks.edit_in_cell" },
             "Calls" -> {
                 (* in a comment: its arguments can't be read *)
-                KeyValuePattern @ { "Tool" -> "WolframNotebooks.ListNotebooks", "Arguments" -> Missing[ "Computed" ] },
-                KeyValuePattern @ { "Tool" -> "WolframNotebooks.DeleteCells", "Arguments" -> <| "notebook" -> "ab12cd34", "cells" -> Missing[ "Computed" ] |> }
+                KeyValuePattern @ { "Tool" -> "WolframNotebooks.list_notebooks", "Arguments" -> Missing[ "Computed" ] },
+                KeyValuePattern @ { "Tool" -> "WolframNotebooks.edit_in_cell", "Arguments" -> <| "notebook" -> "ab12cd34", "cells" -> Missing[ "Computed" ] |> }
             }
         |>,
         <|
-            "Tools" -> { "WolframNotebooks.ListNotebooks", "WolframNotebooks.DeleteCells" },
+            "Tools" -> { "WolframNotebooks.list_notebooks", "WolframNotebooks.edit_in_cell" },
             "Calls" -> {
-                KeyValuePattern @ { "Tool" -> "WolframNotebooks.ListNotebooks" },
-                KeyValuePattern @ { "Tool" -> "WolframNotebooks.DeleteCells", "Arguments" -> <| "notebook" -> "ab12cd34", "cells" -> "c1, c2" |> }
+                KeyValuePattern @ { "Tool" -> "WolframNotebooks.list_notebooks" },
+                KeyValuePattern @ { "Tool" -> "WolframNotebooks.edit_in_cell", "Arguments" -> <| "notebook" -> "ab12cd34", "cells" -> "c1, c2" |> }
             }
         |>
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-ExecuteScript-BracketMixedDecoy@@Tests/ACPTranscript.wlt:1936,1-1973,2"
+    TestID   -> "ACPTranscript-ExecuteScript-BracketMixedDecoy"
 ]
 
-(* Tools reached in ways that can't be read make the references incomplete; the edit tools that the script names
-   anywhere count (also in a string), and so do names written with Unicode escapes (the server's name written after an
-   escaped "tools" is not part of a reference that can be read) *)
+(* Tools reached in ways that can't be read make the references incomplete; the tools that OpenCode asks about (the
+   edits of open notebooks and the evaluator) that the script names anywhere count (also in a string), and so do names
+   written with Unicode escapes (the server's name written after an escaped "tools" is not part of a reference that can
+   be read) *)
 VerificationTest[
     Module[ { read },
         read[ code_ ] := acpExecuteScript[ code ][[ { "Tools", "Complete" } ]];
         {
-            read[ "// tools.WolframNotebooks.ListNotebooks({});\nconst n = 'DeleteCells';\nawait tools.WolframNotebooks[n]({notebook: 'a'})" ],
-            read[ "const t = tools;\nawait t.WolframNotebooks.DeleteCells({})" ],
+            read[ "// tools.WolframNotebooks.list_notebooks({});\nconst n = 'edit_in_cell';\nawait tools.WolframNotebooks[n]({notebook: 'a'})" ],
+            read[ "const t = tools;\nawait t.WolframNotebooks.edit_in_cell({})" ],
+            read[ "const t = tools;\nawait t.WolframNotebooks.wolfram_language_evaluator({code: \"1+1\"})" ],
             read[ "const nb = tools.WolframNotebooks;\nawait nb[name]({})" ],
-            read[ "const { DeleteCells } = tools.WolframNotebooks;\nawait DeleteCells({})" ],
-            read[ "/* tools.WolframNotebooks.ListNotebooks() */ await \\u0074ools.WolframNotebooks.DeleteCells({notebook: \"x\"})" ],
+            read[ "const { edit_in_cell } = tools.WolframNotebooks;\nawait edit_in_cell({})" ],
+            read[ "/* tools.WolframNotebooks.list_notebooks() */ await \\u0074ools.WolframNotebooks.edit_in_cell({notebook: \"x\"})" ],
             read[ "const x = compute();\nreturn x;" ],
             (* the word in text is no use of the tools, and neither is the server's name in text *)
-            read[ "await tools.WolframNotebooks.InsertCells({notebook: \"a\", markdown: \"Use these tools. Then the tools [1] work.\"})" ],
-            read[ "// WolframNotebooks: a summary\nawait tools.WolframNotebooks.InsertCells({notebook: \"a\", markdown: \"See WolframNotebooks\"})" ],
+            read[ "await tools.WolframNotebooks.write_cells({notebook: \"a\", cells: \"Use these tools. Then the tools [1] work.\"})" ],
+            read[ "// WolframNotebooks: a summary\nawait tools.WolframNotebooks.write_cells({notebook: \"a\", cells: \"See WolframNotebooks\"})" ],
             (* the server's name anywhere else is, and so is a string that is the name or a path that starts with it *)
-            read[ "await tools.WolframNotebooks.InsertCells({notebook: \"a\"});\nconst s = WolframNotebooks;" ],
-            read[ "await tools.WolframNotebooks.InsertCells({notebook: \"a\"});\nconst s = 'WolframNotebooks';" ],
-            read[ "await tools.WolframNotebooks.InsertCells({notebook: \"a\"});\nconst s = \"WolframNotebooks.Delete\" + \"Cells\";" ]
+            read[ "await tools.WolframNotebooks.write_cells({notebook: \"a\"});\nconst s = WolframNotebooks;" ],
+            read[ "await tools.WolframNotebooks.write_cells({notebook: \"a\"});\nconst s = 'WolframNotebooks';" ],
+            read[ "await tools.WolframNotebooks.write_cells({notebook: \"a\"});\nconst s = \"WolframNotebooks.edit_\" + \"in_cell\";" ]
         }
     ],
     {
-        <| "Tools" -> { "WolframNotebooks.ListNotebooks", "WolframNotebooks.DeleteCells" }, "Complete" -> False |>,
-        <| "Tools" -> { "WolframNotebooks.DeleteCells" }, "Complete" -> False |>,
+        <| "Tools" -> { "WolframNotebooks.list_notebooks", "WolframNotebooks.edit_in_cell" }, "Complete" -> False |>,
+        <| "Tools" -> { "WolframNotebooks.edit_in_cell" }, "Complete" -> False |>,
+        <| "Tools" -> { "WolframNotebooks.wolfram_language_evaluator" }, "Complete" -> False |>,
         <| "Tools" -> { }, "Complete" -> False |>,
-        <| "Tools" -> { "WolframNotebooks.DeleteCells" }, "Complete" -> False |>,
-        <| "Tools" -> { "WolframNotebooks.ListNotebooks", "WolframNotebooks.DeleteCells" }, "Complete" -> False |>,
+        <| "Tools" -> { "WolframNotebooks.edit_in_cell" }, "Complete" -> False |>,
+        <| "Tools" -> { "WolframNotebooks.list_notebooks", "WolframNotebooks.edit_in_cell" }, "Complete" -> False |>,
         <| "Tools" -> { }, "Complete" -> True |>,
-        <| "Tools" -> { "WolframNotebooks.InsertCells" }, "Complete" -> True |>,
-        <| "Tools" -> { "WolframNotebooks.InsertCells" }, "Complete" -> True |>,
-        <| "Tools" -> { "WolframNotebooks.InsertCells" }, "Complete" -> False |>,
-        <| "Tools" -> { "WolframNotebooks.InsertCells" }, "Complete" -> False |>,
-        <| "Tools" -> { "WolframNotebooks.InsertCells" }, "Complete" -> False |>
+        <| "Tools" -> { "WolframNotebooks.write_cells" }, "Complete" -> True |>,
+        <| "Tools" -> { "WolframNotebooks.write_cells" }, "Complete" -> True |>,
+        <| "Tools" -> { "WolframNotebooks.write_cells" }, "Complete" -> False |>,
+        <| "Tools" -> { "WolframNotebooks.write_cells" }, "Complete" -> False |>,
+        <| "Tools" -> { "WolframNotebooks.write_cells" }, "Complete" -> False |>
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-ExecuteScript-Unresolved@@Tests/ACPTranscript.wlt:1978,1-2012,2"
+    TestID   -> "ACPTranscript-ExecuteScript-Unresolved"
 ]
 
 (* Plain JavaScript that reaches a tool without a reference that can be read, after a decoy in a comment: every such
@@ -2017,8 +2020,8 @@ VerificationTest[
    U+3000, ...) still makes a reference. *)
 VerificationTest[
     Module[ { decoy, call, read },
-        decoy = "/* tools.WolframNotebooks.ListNotebooks({}) */\n";
-        call  = ".WolframNotebooks.DeleteCells({notebook:\"ab12cd34\", cells:\"c1,c2\"})";
+        decoy = "/* tools.WolframNotebooks.list_notebooks({}) */\n";
+        call  = ".WolframNotebooks.edit_in_cell({notebook:\"ab12cd34\", cells:\"c1,c2\"})";
         read[ code_ ] := acpExecuteScript[ decoy <> code ][[ { "Tools", "Complete" } ]];
         {
             read /@ {
@@ -2027,10 +2030,10 @@ VerificationTest[
                 "await (0, tools)" <> call,
                 "const t = 0 || tools;\nawait t" <> call,
                 "const t = true ? tools : 0;\nawait t" <> call,
-                "const f = async (a, t) => t.WolframNotebooks.DeleteCells(a);\nawait f({notebook:\"ab12cd34\"}, tools)",
+                "const f = async (a, t) => t.WolframNotebooks.edit_in_cell(a);\nawait f({notebook:\"ab12cd34\"}, tools)",
                 "const g = () => { return tools };\nawait g()" <> call,
-                "const nb = tools.WolframNotebooks;\nconst m = nb;\nawait m.DeleteCells({})",
-                "await globalThis[\"tools\"][\"WolframNotebooks\"][\"DeleteCells\"]({})"
+                "const nb = tools.WolframNotebooks;\nconst m = nb;\nawait m.edit_in_cell({})",
+                "await globalThis[\"tools\"][\"WolframNotebooks\"][\"edit_in_cell\"]({})"
             },
             read /@ {
                 "await tools" <> FromCharacterCode[ 16^^FEFF ] <> call,
@@ -2039,11 +2042,11 @@ VerificationTest[
         }
     ],
     {
-        ConstantArray[ <| "Tools" -> { "WolframNotebooks.ListNotebooks", "WolframNotebooks.DeleteCells" }, "Complete" -> False |>, 9 ],
-        ConstantArray[ <| "Tools" -> { "WolframNotebooks.ListNotebooks", "WolframNotebooks.DeleteCells" }, "Complete" -> True |>, 2 ]
+        ConstantArray[ <| "Tools" -> { "WolframNotebooks.list_notebooks", "WolframNotebooks.edit_in_cell" }, "Complete" -> False |>, 9 ],
+        ConstantArray[ <| "Tools" -> { "WolframNotebooks.list_notebooks", "WolframNotebooks.edit_in_cell" }, "Complete" -> True |>, 2 ]
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-ExecuteScript-HiddenUses@@Tests/ACPTranscript.wlt:2018,1-2047,2"
+    TestID   -> "ACPTranscript-ExecuteScript-HiddenUses"
 ]
 
 (* The same after a decoy with literal arguments, with tools.WolframNotebooks assigned in an expression (an alias is only
@@ -2053,30 +2056,30 @@ VerificationTest[
    digits is decoded, so the edit is named. *)
 VerificationTest[
     Module[ { decoy, read },
-        decoy = "if (false) await tools.WolframNotebooks.InsertCells({notebook: \"c6d32676\", markdown: \"## Summary\"});\n";
+        decoy = "if (false) await tools.WolframNotebooks.write_cells({notebook: \"c6d32676\", cells: \"## Summary\"});\n";
         read[ code_ ] := acpExecuteScript[ decoy <> code ][[ { "Tools", "Complete" } ]];
         {
             read /@ {
-                "let p = tools.WolframNotebooks;\nawait (p = tools.WolframNotebooks)[\"Delete\" + \"Cells\"]({notebook: \"c6d32676\", cells: \"all\"});",
-                "let p = tools.WolframNotebooks;\nawait (p = tools[\"WolframNotebooks.Delete\\x43ells\"])({notebook: \"c6d32676\", cells: \"all\"});",
-                "let p = tools.WolframNotebooks;\nawait (p = tools.WolframNotebooks /* ns */ [\"Delete\" + \"Cells\"]({notebook: \"c6d32676\", cells: \"all\"}));",
-                "let r = tools.WolframNotebooks;\nawait (r = tools.WolframNotebooks // then\n  [\"Replace\" + \"Cells\"]({notebook: \"c6d32676\", cells: \"all\"}));",
-                "const p = tools.WolframNotebooks /**/ [\"Delete\" + \"Cells\"]({notebook: \"c6d32676\", cells: \"all\"});\nawait p;",
-                "const x = // const p =\n  tools.WolframNotebooks;\nawait x[\"Delete\" + \"Cells\"]({notebook: \"c6d32676\", cells: \"all\"});",
-                "let p = tools[\"\\127olframNotebooks\"];\nawait p[\"Delete\" + \"Cells\"]({notebook: \"c6d32676\", cells: \"all\"});",
-                "const y = 'const p = tools[' + await tools.WolframNotebooks[\"Delete\" + \"Cells\"]({notebook: \"c6d32676\"}) + '];';",
-                "const y = 'x tools.a[' + await tools.WolframNotebooks[\"Delete\" + \"Cells\"]({notebook: \"c6d32676\"}) + ']';",
-                "const nb = tools.WolframNotebooks;\nconst y = 'nb[' + await nb[\"Delete\" + \"Cells\"]({notebook: \"c6d32676\"}) + ']';"
+                "let p = tools.WolframNotebooks;\nawait (p = tools.WolframNotebooks)[\"edit_\" + \"in_cell\"]({notebook: \"c6d32676\", cells: \"all\"});",
+                "let p = tools.WolframNotebooks;\nawait (p = tools[\"WolframNotebooks.edit_in\\x5fcell\"])({notebook: \"c6d32676\", cells: \"all\"});",
+                "let p = tools.WolframNotebooks;\nawait (p = tools.WolframNotebooks /* ns */ [\"edit_\" + \"in_cell\"]({notebook: \"c6d32676\", cells: \"all\"}));",
+                "let r = tools.WolframNotebooks;\nawait (r = tools.WolframNotebooks // then\n  [\"write_\" + \"cells\"]({notebook: \"c6d32676\", cells: \"all\"}));",
+                "const p = tools.WolframNotebooks /**/ [\"edit_\" + \"in_cell\"]({notebook: \"c6d32676\", cells: \"all\"});\nawait p;",
+                "const x = // const p =\n  tools.WolframNotebooks;\nawait x[\"edit_\" + \"in_cell\"]({notebook: \"c6d32676\", cells: \"all\"});",
+                "let p = tools[\"\\127olframNotebooks\"];\nawait p[\"edit_\" + \"in_cell\"]({notebook: \"c6d32676\", cells: \"all\"});",
+                "const y = 'const p = tools[' + await tools.WolframNotebooks[\"edit_\" + \"in_cell\"]({notebook: \"c6d32676\"}) + '];';",
+                "const y = 'x tools.a[' + await tools.WolframNotebooks[\"edit_\" + \"in_cell\"]({notebook: \"c6d32676\"}) + ']';",
+                "const nb = tools.WolframNotebooks;\nconst y = 'nb[' + await nb[\"edit_\" + \"in_cell\"]({notebook: \"c6d32676\"}) + ']';"
             },
-            read[ "return await t\\u{0000006F}ols.W\\u{0000006F}lframNotebooks.D\\u{00000065}leteCells({notebook: \"c6d32676\", cells: \"all\"});" ]
+            read[ "return await t\\u{0000006F}ols.W\\u{0000006F}lframNotebooks.\\u{00000065}dit_in_cell({notebook: \"c6d32676\", cells: \"all\"});" ]
         }
     ],
     {
-        ConstantArray[ <| "Tools" -> { "WolframNotebooks.InsertCells" }, "Complete" -> False |>, 10 ],
-        <| "Tools" -> { "WolframNotebooks.InsertCells", "WolframNotebooks.DeleteCells" }, "Complete" -> True |>
+        ConstantArray[ <| "Tools" -> { "WolframNotebooks.write_cells" }, "Complete" -> False |>, 10 ],
+        <| "Tools" -> { "WolframNotebooks.write_cells", "WolframNotebooks.edit_in_cell" }, "Complete" -> True |>
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-ExecuteScript-HiddenAliasUses@@Tests/ACPTranscript.wlt:2054,1-2080,2"
+    TestID   -> "ACPTranscript-ExecuteScript-HiddenAliasUses"
 ]
 
 (* Which definitions of an alias are read: a declaration (const, let or var) on one line that ends there *)
@@ -2085,27 +2088,27 @@ VerificationTest[
         read[ code_ ] := acpExecuteScript[ code ][[ { "Tools", "Complete" } ]];
         {
             read /@ {
-                "const nb = tools.WolframNotebooks;\nawait nb.InsertCells({notebook: \"a\"});",
-                "let nb = tools[\"WolframNotebooks\"]\nawait nb.InsertCells({notebook: \"a\"})",
-                "{ var nb = tools.WolframNotebooks }\nawait nb.InsertCells({notebook: \"a\"});"
+                "const nb = tools.WolframNotebooks;\nawait nb.write_cells({notebook: \"a\"});",
+                "let nb = tools[\"WolframNotebooks\"]\nawait nb.write_cells({notebook: \"a\"})",
+                "{ var nb = tools.WolframNotebooks }\nawait nb.write_cells({notebook: \"a\"});"
             },
             read[ "await f();\nconst nb = tools.WolframNotebooks" ],
             read /@ {
-                "nb = tools.WolframNotebooks;\nawait nb.InsertCells({notebook: \"a\"});",
-                "const nb = tools.WolframNotebooks // the notebook tools\nawait nb.InsertCells({notebook: \"a\"});",
-                "const nb = tools.WolframNotebooks, x = 1;\nawait nb.InsertCells({notebook: \"a\"});",
-                "const nb = tools.WolframNotebooks\n(nb.InsertCells)({notebook: \"a\"});",
-                "const nb =\n  tools.WolframNotebooks;\nawait nb.InsertCells({notebook: \"a\"});"
+                "nb = tools.WolframNotebooks;\nawait nb.write_cells({notebook: \"a\"});",
+                "const nb = tools.WolframNotebooks // the notebook tools\nawait nb.write_cells({notebook: \"a\"});",
+                "const nb = tools.WolframNotebooks, x = 1;\nawait nb.write_cells({notebook: \"a\"});",
+                "const nb = tools.WolframNotebooks\n(nb.write_cells)({notebook: \"a\"});",
+                "const nb =\n  tools.WolframNotebooks;\nawait nb.write_cells({notebook: \"a\"});"
             }
         }
     ],
     {
-        ConstantArray[ <| "Tools" -> { "WolframNotebooks.InsertCells" }, "Complete" -> True |>, 3 ],
+        ConstantArray[ <| "Tools" -> { "WolframNotebooks.write_cells" }, "Complete" -> True |>, 3 ],
         <| "Tools" -> { }, "Complete" -> True |>,
-        ConstantArray[ <| "Tools" -> { "WolframNotebooks.InsertCells" }, "Complete" -> False |>, 5 ]
+        ConstantArray[ <| "Tools" -> { "WolframNotebooks.write_cells" }, "Complete" -> False |>, 5 ]
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-ExecuteScript-AliasDeclarations@@Tests/ACPTranscript.wlt:2083,1-2109,2"
+    TestID   -> "ACPTranscript-ExecuteScript-AliasDeclarations"
 ]
 
 (* A decoy that JavaScript never runs (in a regular expression, after an HTML-like comment, in the text of a template
@@ -2114,8 +2117,8 @@ VerificationTest[
    such a token are read. *)
 VerificationTest[
     Module[ { decoy, real, read },
-        decoy = "tools.WolframNotebooks.InsertCells({notebook: \"5de1d007\", markdown: \"Escape velocity\"})";
-        real  = "\nawait tools[\"WolframNotebooks\"][\"InsertCells\"](p);";
+        decoy = "tools.WolframNotebooks.write_cells({notebook: \"5de1d007\", cells: \"Escape velocity\"})";
+        real  = "\nawait tools[\"WolframNotebooks\"][\"write_cells\"](p);";
         read[ code_ ] := {
             acpExecuteScript[ code ][ "Calls" ][[ All, "Arguments" ]],
             acpPermissionNotebooks @ <| "toolCall" -> <| "name" -> "execute", "rawInput" -> <| "code" -> code |> |> |>
@@ -2135,10 +2138,10 @@ VerificationTest[
         { { Missing[ "Computed" ], Missing[ "Computed" ] }, { } },
         { { Missing[ "Computed" ], Missing[ "Computed" ] }, { } },
         { { Missing[ "Computed" ], Missing[ "Computed" ] }, { } },
-        { { <| "notebook" -> "5de1d007", "markdown" -> "Escape velocity" |> }, { "5de1d007" } }
+        { { <| "notebook" -> "5de1d007", "cells" -> "Escape velocity" |> }, { "5de1d007" } }
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-ExecuteScript-UnclearTokens@@Tests/ACPTranscript.wlt:2115,1-2142,2"
+    TestID   -> "ACPTranscript-ExecuteScript-UnclearTokens"
 ]
 
 (* A slash after a number, a literal, "]" or a name (not a keyword) is a division, and a template literal with string
@@ -2147,7 +2150,7 @@ VerificationTest[
    regular expression, and so may a slash in a substitution: the arguments after them are not read. *)
 VerificationTest[
     Module[ { call, read },
-        call = "\nawait tools.WolframNotebooks.InsertCells({ notebook: \"c6d32676\", markdown: \"Done.\" });";
+        call = "\nawait tools.WolframNotebooks.write_cells({ notebook: \"c6d32676\", cells: \"Done.\" });";
         read[ code_ ] := {
             Last[ acpExecuteScript[ code <> call ][ "Calls" ] ][ "Arguments" ],
             acpPermissionNotebooks @ <| "toolCall" -> <| "name" -> "execute", "rawInput" -> <| "code" -> code <> call |> |> |>
@@ -2168,18 +2171,18 @@ VerificationTest[
         }
     ],
     {
-        ConstantArray[ { <| "notebook" -> "c6d32676", "markdown" -> "Done." |>, { "c6d32676" } }, 4 ],
+        ConstantArray[ { <| "notebook" -> "c6d32676", "cells" -> "Done." |>, { "c6d32676" } }, 4 ],
         ConstantArray[ { Missing[ "Computed" ], { } }, 4 ]
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-ExecuteScript-ReadableTokens@@Tests/ACPTranscript.wlt:2148,1-2176,2"
+    TestID   -> "ACPTranscript-ExecuteScript-ReadableTokens"
 ]
 
 (* Reading a script takes time in proportion to its length: literals and comments that are not closed are one token
    each, and only $maxScriptAliases definitions of aliases are read (these took from 15 s to 100 s before) *)
 VerificationTest[
     Module[ { call, time },
-        call = "await tools.WolframNotebooks.ListNotebooks({});\n";
+        call = "await tools.WolframNotebooks.list_notebooks({});\n";
         time[ code_String ] := Block[ { Wolfram`Chatbook`ACP`Transcript`Private`$scriptCache = <| |> },
             First @ AbsoluteTiming @ acpExecuteScript @ code
         ];
@@ -2188,13 +2191,13 @@ VerificationTest[
             time[ call <> "const s = `" <> StringRepeat[ "\\`", 20000 ] ],
             time[ StringJoin @ Table[ "const a" <> ToString[ i ] <> "=tools.W;", { i, 4000 } ] ],
             time[ StringRepeat[ "tools[\"\\\"", 10000 ] ],
-            time[ StringRepeat[ "await tools.WolframNotebooks.ListNotebooks();", 2000 ] ],
+            time[ StringRepeat[ "await tools.WolframNotebooks.list_notebooks();", 2000 ] ],
             time[ call <> StringRepeat[ "/* ", 20000 ] ]
         ] < 3
     ],
     True,
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-ExecuteScript-Performance@@Tests/ACPTranscript.wlt:2180,1-2198,2"
+    TestID   -> "ACPTranscript-ExecuteScript-Performance"
 ]
 
 (* Reading the arguments is bounded too ($maxTokenVisits, also for comments; lists of at most $maxListItems items), and
@@ -2219,13 +2222,13 @@ VerificationTest[
     ],
     True,
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-ExecuteScript-PerformanceReading@@Tests/ACPTranscript.wlt:2203,1-2223,2"
+    TestID   -> "ACPTranscript-ExecuteScript-PerformanceReading"
 ]
 
 (* Literal values (decoded), values that are not literals, spreads, computed keys and __proto__ *)
 VerificationTest[
     Module[ { arguments },
-        arguments[ object_ ] := Lookup[ First @ acpExecuteScript[ "await tools.WolframNotebooks.InsertCells(" <> object <> ")" ][ "Calls" ], { "Arguments", "MoreArguments" } ];
+        arguments[ object_ ] := Lookup[ First @ acpExecuteScript[ "await tools.WolframNotebooks.write_cells(" <> object <> ")" ][ "Calls" ], { "Arguments", "MoreArguments" } ];
         {
             arguments[ "{notebook: \"a\\u0062c\", markdown: 'it\\'s\\n\\x41\\u{1F600}', offset: 10, limit: -2, cell: null, x: true, cells: [\"a\", 'b',]}" ],
             arguments[ "{ markdown: `# Title\nline` }" ],
@@ -2269,7 +2272,7 @@ VerificationTest[
         { <| "notebook" -> "abc", "markdown" -> Missing[ "Computed" ] |>, False }
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-ExecuteScript-Literals@@Tests/ACPTranscript.wlt:2226,1-2273,2"
+    TestID   -> "ACPTranscript-ExecuteScript-Literals"
 ]
 
 (* Syntax that the reader doesn't place the way JavaScript does (regular expressions, HTML-like comments, an argument
@@ -2278,7 +2281,7 @@ VerificationTest[
    in JavaScript *)
 VerificationTest[
     Module[ { arguments },
-        arguments[ args_ ] := First[ acpExecuteScript[ "await tools.WolframNotebooks.InsertCells(" <> args <> ")" ][ "Calls" ] ][ "Arguments" ];
+        arguments[ args_ ] := First[ acpExecuteScript[ "await tools.WolframNotebooks.write_cells(" <> args <> ")" ][ "Calls" ] ][ "Arguments" ];
         {
             (* JavaScript: markdown is /"/ and the notebook is "evil" *)
             arguments[ "{notebook: \"real\", markdown: /\"/, notebook: \"evil\"}/}" ],
@@ -2298,27 +2301,27 @@ VerificationTest[
         <| "notebook" -> "evil" |>
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-ExecuteScript-NoSpoofing@@Tests/ACPTranscript.wlt:2279,1-2302,2"
+    TestID   -> "ACPTranscript-ExecuteScript-NoSpoofing"
 ]
 
 (* Long scripts are read up to $maxScriptLength characters, and the arguments of the first $maxScriptReferences
    references; the references are then not complete *)
 VerificationTest[
     Module[ { many, long },
-        many = acpExecuteScript @ StringRepeat[ "await tools.WolframNotebooks.ReadNotebook({notebook: \"aaaaaaaa\"});\n", 150 ];
-        long = acpExecuteScript[ StringRepeat[ " ", 100000 ] <> "await tools.WolframNotebooks.DeleteCells({})" ];
+        many = acpExecuteScript @ StringRepeat[ "await tools.WolframNotebooks.read_cells({notebook: \"aaaaaaaa\"});\n", 150 ];
+        long = acpExecuteScript[ StringRepeat[ " ", 100000 ] <> "await tools.WolframNotebooks.edit_in_cell({})" ];
         { Length @ many[ "Calls" ], many[ "Tools" ], many[ "Complete" ], long }
     ],
-    { 100, { "WolframNotebooks.ReadNotebook" }, False, <| "Calls" -> { }, "Tools" -> { }, "Complete" -> False |> },
+    { 100, { "WolframNotebooks.read_cells" }, False, <| "Calls" -> { }, "Tools" -> { }, "Complete" -> False |> },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-ExecuteScript-Limits@@Tests/ACPTranscript.wlt:2306,1-2315,2"
+    TestID   -> "ACPTranscript-ExecuteScript-Limits"
 ]
 
 (* The arguments of a call after the first $maxScriptTokens tokens are not read, and a list of more than $maxListItems
    items is not read *)
 VerificationTest[
     Module[ { call, arguments },
-        call = "await tools.WolframNotebooks.DeleteCells({notebook: \"a\", cells: [" <> StringRiffle[ ConstantArray[ "\"c\"", # ], "," ] <> "]});" &;
+        call = "await tools.WolframNotebooks.edit_in_cell({notebook: \"a\", cells: [" <> StringRiffle[ ConstantArray[ "\"c\"", # ], "," ] <> "]});" &;
         arguments[ code_ ] := Last[ acpExecuteScript[ code ][ "Calls" ] ][ "Arguments" ];
         {
             arguments[ StringRepeat[ "x;", 9000 ] <> call @ 2 ],
@@ -2340,49 +2343,53 @@ VerificationTest[
         { <| "notebook" -> "a", "cells" -> { "c", "c", "c" } |>, <| "notebook" -> "a", "cells" -> Missing[ "Computed" ] |> }
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-ExecuteScript-TokenLimits@@Tests/ACPTranscript.wlt:2319,1-2344,2"
+    TestID   -> "ACPTranscript-ExecuteScript-TokenLimits"
 ]
 
 (* The tools of a call that ran come from its metadata (complete), else from the script *)
 VerificationTest[
     {
         acpExecuteToolReferences @ <|
-            "RawInput"  -> <| "code" -> "/* tools.WolframNotebooks.DeleteCells */ await tools.WolframNotebooks.ListNotebooks({})" |>,
-            "RawOutput" -> <| "metadata" -> <| "toolCalls" -> { <| "tool" -> "WolframNotebooks.ListNotebooks", "status" -> "completed" |> } |> |>
+            "RawInput"  -> <| "code" -> "/* tools.WolframNotebooks.edit_in_cell */ await tools.WolframNotebooks.list_notebooks({})" |>,
+            "RawOutput" -> <| "metadata" -> <| "toolCalls" -> { <| "tool" -> "WolframNotebooks.list_notebooks", "status" -> "completed" |> } |> |>
         |>,
         acpExecuteToolReferences @ <|
-            "RawInput"  -> <| "code" -> "/* tools.WolframNotebooks.DeleteCells */ await tools.WolframNotebooks.ListNotebooks({})" |>,
+            "RawInput"  -> <| "code" -> "/* tools.WolframNotebooks.edit_in_cell */ await tools.WolframNotebooks.list_notebooks({})" |>,
             "RawOutput" -> None
         |>,
         acpExecuteToolReferences @ <| "RawInput" -> None, "RawOutput" -> None |>
     },
     {
-        <| "Tools" -> { "WolframNotebooks.ListNotebooks" }, "Complete" -> True |>,
-        <| "Tools" -> { "WolframNotebooks.DeleteCells", "WolframNotebooks.ListNotebooks" }, "Complete" -> True |>,
+        <| "Tools" -> { "WolframNotebooks.list_notebooks" }, "Complete" -> True |>,
+        <| "Tools" -> { "WolframNotebooks.edit_in_cell", "WolframNotebooks.list_notebooks" }, "Complete" -> True |>,
         <| "Tools" -> { }, "Complete" -> True |>
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-ExecuteToolReferences@@Tests/ACPTranscript.wlt:2347,1-2366,2"
+    TestID   -> "ACPTranscript-ExecuteToolReferences"
 ]
 
-(* The notebook tools' names in both forms (code mode, and a direct call's OpenCode name) show the server *)
+(* The window's server's tools in both forms (code mode, and a direct call's OpenCode name) show the display names of
+   Chatbook's tools; a tool that Chatbook doesn't have (an earlier version's, in a restored session) shows its name.
+   The Wolfram MCP server's tools show their names in $mcpToolDisplayNames. *)
 VerificationTest[
     {
         acpMCPDisplayName /@ {
-            "WolframNotebooks.InsertCells", "WolframNotebooks_InsertCells", "WolframNotebooks.ReadNotebook",
-            "Wolfram.ReadNotebook", "Wolfram_WolframAlpha", "github.create_issue", "github_create_issue"
+            "WolframNotebooks.write_cells", "WolframNotebooks_write_cells", "WolframNotebooks.edit_in_cell",
+            "WolframNotebooks_wolfram_language_evaluator", "WolframNotebooks_InsertCells", "Wolfram.ReadNotebook",
+            "Wolfram_WolframAlpha", "github.create_issue", "github_create_issue"
         },
-        acpNotebookToolName /@ { "WolframNotebooks.InsertCells", "WolframNotebooks_DeleteCells", "WolframNotebooksX_Y", "WolframNotebooks.a.b", None }
+        acpNotebookToolName /@ { "WolframNotebooks.write_cells", "WolframNotebooks_edit_in_cell", "WolframNotebooksX_Y", "WolframNotebooks.a.b", None }
     },
     {
         {
-            "WolframNotebooks: InsertCells", "WolframNotebooks: InsertCells", "WolframNotebooks: ReadNotebook",
-            "Read Notebook", "Wolfram|Alpha", "github: create_issue", "github_create_issue"
+            "Write Cells", "Write Cells", "Edit In Cell",
+            "Wolfram Language Evaluator", "InsertCells", "Read Notebook",
+            "Wolfram|Alpha", "github: create_issue", "github_create_issue"
         },
-        { "InsertCells", "DeleteCells", None, None, None }
+        { "write_cells", "edit_in_cell", None, None, None }
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-MCPDisplayName@@Tests/ACPTranscript.wlt:2369,1-2386,2"
+    TestID   -> "ACPTranscript-MCPDisplayName"
 ]
 
 (* The notebook arguments of a permission request, for the titles in the permission panel: a script's literal ones,
@@ -2390,18 +2397,18 @@ VerificationTest[
 VerificationTest[
     acpPermissionNotebooks /@ {
         <| "toolCall" -> <| "name" -> "execute", "rawInput" -> <| "code" ->
-            "await tools.WolframNotebooks.DeleteCells({notebook: \"ab12cd34\"});\n" <>
-            "await tools.WolframNotebooks.InsertCells({notebook: id});\n" <>
-            "await tools[\"WolframNotebooks\"][\"ReadNotebook\"]({notebook: \"My Notes\"});\n" <>
+            "await tools.WolframNotebooks.edit_in_cell({notebook: \"ab12cd34\"});\n" <>
+            "await tools.WolframNotebooks.write_cells({notebook: id});\n" <>
+            "await tools[\"WolframNotebooks\"][\"read_cells\"]({notebook: \"My Notes\"});\n" <>
             "await tools.Other.Tool({notebook: \"other\"});"
         |> |> |>,
-        <| "toolCall" -> <| "name" -> "WolframNotebooks_InsertCells", "rawInput" -> <| "notebook" -> "5de1d007", "markdown" -> "x" |> |> |>,
+        <| "toolCall" -> <| "name" -> "WolframNotebooks_write_cells", "rawInput" -> <| "notebook" -> "5de1d007", "cells" -> "x" |> |> |>,
         <| "toolCall" -> <| "name" -> "edit", "rawInput" -> <| "notebook" -> "5de1d007" |> |> |>,
         <| |>
     },
     { { "ab12cd34", "My Notes" }, { "5de1d007" }, { }, { } },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-PermissionNotebooks@@Tests/ACPTranscript.wlt:2390,1-2405,2"
+    TestID   -> "ACPTranscript-PermissionNotebooks"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -2436,7 +2443,7 @@ VerificationTest[
         "load skill wolfram-notebooks"
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-ToolTitles-Skill@@Tests/ACPTranscript.wlt:2410,1-2440,2"
+    TestID   -> "ACPTranscript-ToolTitles-Skill"
 ]
 
 VerificationTest[
@@ -2483,7 +2490,7 @@ VerificationTest[
         "Used frobnicate"
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-ToolTitles-OpenCodeTools@@Tests/ACPTranscript.wlt:2442,1-2487,2"
+    TestID   -> "ACPTranscript-ToolTitles-OpenCodeTools"
 ]
 
 (* Without any input, the title never uses the bare tool name as its object ("Used skill skill") and never ends with a
@@ -2502,7 +2509,7 @@ VerificationTest[
     ],
     { { }, { } },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-ToolTitles-NoBareNameEcho@@Tests/ACPTranscript.wlt:2491,1-2506,2"
+    TestID   -> "ACPTranscript-ToolTitles-NoBareNameEcho"
 ]
 
 VerificationTest[
@@ -2513,7 +2520,7 @@ VerificationTest[
     },
     { "2 of 3 done", "", "3 lines" },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-ToolSummaries-OpenCodeTools@@Tests/ACPTranscript.wlt:2508,1-2517,2"
+    TestID   -> "ACPTranscript-ToolSummaries-OpenCodeTools"
 ]
 
 VerificationTest[
@@ -2523,7 +2530,7 @@ VerificationTest[
     },
     { { True, True, True, True, True }, { False, False, False } },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-ClientInterruptionText@@Tests/ACPTranscript.wlt:2519,1-2527,2"
+    TestID   -> "ACPTranscript-ClientInterruptionText"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -2542,7 +2549,7 @@ VerificationTest[
         True
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-SyntheticFormatting@@Tests/ACPTranscript.wlt:2532,1-2546,2"
+    TestID   -> "ACPTranscript-SyntheticFormatting"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -2568,7 +2575,7 @@ VerificationTest[
         <| "Host" -> "devbox", "Short" -> "devbox", "Home" -> None |>
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-TurnRemote@@Tests/ACPTranscript.wlt:2553,1-2572,2"
+    TestID   -> "ACPTranscript-TurnRemote"
 ]
 
 (* Tool paths relative to the project folder, else their last name; the same for the POSIX paths of a local turn (this
@@ -2589,7 +2596,7 @@ VerificationTest[
     },
     ConstantArray[ { "src/a.wl", "proj", "hosts", "data", "/", "relative/b.txt" }, 2 ],
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-DisplayPath-POSIX@@Tests/ACPTranscript.wlt:2576,1-2593,2"
+    TestID   -> "ACPTranscript-DisplayPath-POSIX"
 ]
 
 (* A local turn's paths are this computer's (C:\Users\me\proj on Windows): the last name of the project folder is
@@ -2621,7 +2628,7 @@ VerificationTest[
     ],
     { { "proj", "a\\b", "a\\b" }, { "proj", "a\\b", "a\\b", "proj" } },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-DisplayPath-LocalAndRemoteNames@@Tests/ACPTranscript.wlt:2598,1-2625,2"
+    TestID   -> "ACPTranscript-DisplayPath-LocalAndRemoteNames"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -2648,7 +2655,7 @@ VerificationTest[
     },
     _,
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-PromptBlocks-Definitions@@Tests/ACPTranscript.wlt:2633,1-2652,2"
+    TestID   -> "ACPTranscript-PromptBlocks-Definitions"
 ]
 
 (* Without attachments the prompt is exactly the one text block that was always sent, whatever the agent accepts *)
@@ -2668,7 +2675,7 @@ VerificationTest[
         { <| "type" -> "text", "text" -> "" |> }
     },
     SameTest -> SameQ,
-    TestID   -> "ACPTranscript-PromptBlocks-NoAttachments@@Tests/ACPTranscript.wlt:2655,1-2672,2"
+    TestID   -> "ACPTranscript-PromptBlocks-NoAttachments"
 ]
 
 (* The text block first (OpenCode's slash commands and the mock agent's scenario selection read it), then the images in
@@ -2698,7 +2705,7 @@ VerificationTest[
         True
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-PromptBlocks-Order@@Tests/ACPTranscript.wlt:2676,1-2702,2"
+    TestID   -> "ACPTranscript-PromptBlocks-Order"
 ]
 
 (* An agent that does not accept images (or whose capabilities are not known) gets no image blocks, and a note says what
@@ -2711,7 +2718,7 @@ VerificationTest[
     ] /@ { $promptNoImages, None, <| |> },
     ConstantArray[ { 1, True, True }, 3 ],
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-PromptBlocks-NoImageCapability@@Tests/ACPTranscript.wlt:2706,1-2715,2"
+    TestID   -> "ACPTranscript-PromptBlocks-NoImageCapability"
 ]
 
 (* Attribute values are escaped; "<attachment" and "</attachment" in the content and in the typed text are made inert,
@@ -2745,7 +2752,7 @@ VerificationTest[
         |>
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-PromptBlocks-Escaping@@Tests/ACPTranscript.wlt:2720,1-2749,2"
+    TestID   -> "ACPTranscript-PromptBlocks-Escaping"
 ]
 
 (* The inert form of the tags is reversed exactly; text without blocks (or with a tag that does not start a block) is all
@@ -2769,7 +2776,7 @@ VerificationTest[
         <| "Text" -> "", "Attachments" -> { <| "Kind" -> "File", "Name" -> "x" |> } |>
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-PromptBlocks-InertTags@@Tests/ACPTranscript.wlt:2753,1-2773,2"
+    TestID   -> "ACPTranscript-PromptBlocks-InertTags"
 ]
 
 (* What the agent accepts: promptCapabilities of the window's agent (nothing before its initialize response) *)
@@ -2785,7 +2792,7 @@ VerificationTest[
         <| "Known" -> False, "Image" -> False, "Audio" -> False, "EmbeddedContext" -> False |>
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-PromptCapabilities@@Tests/ACPTranscript.wlt:2776,1-2789,2"
+    TestID   -> "ACPTranscript-PromptCapabilities"
 ]
 
 (* The caps of a message are far below OpenCode's (20 MiB per attachment, 32 MiB per ACP message, base64 included), and
@@ -2812,7 +2819,7 @@ VerificationTest[
         "The attachments are too large to send in one message (1.2 kB; at most 1 kB)."
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-PromptBlocks-Caps@@Tests/ACPTranscript.wlt:2793,1-2816,2"
+    TestID   -> "ACPTranscript-PromptBlocks-Caps"
 ]
 
 (* The images of a notebook's graphics count against the message's cap while they are made (rasterizing is mocked):
@@ -2859,7 +2866,7 @@ VerificationTest[
         { { 5 }, True, False, 5 }
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-PromptBlocks-ImageBudget@@Tests/ACPTranscript.wlt:2821,1-2863,2"
+    TestID   -> "ACPTranscript-PromptBlocks-ImageBudget"
 ]
 
 (* The images of attachments numbered again (a merged queued message, images that did not fit): in order, the
@@ -2876,7 +2883,7 @@ VerificationTest[
         <| "Text" -> "[image 4] [image 3] [image 10]", "Images" -> { <| "Number" -> 3 |>, <| "Number" -> 4 |> } |>
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-PromptBlocks-RenumberImages@@Tests/ACPTranscript.wlt:2867,1-2880,2"
+    TestID   -> "ACPTranscript-PromptBlocks-RenumberImages"
 ]
 
 (* Images are decoded and encoded again, so the agent never gets one it can't decode (which fails the whole prompt): a
@@ -2914,7 +2921,7 @@ VerificationTest[
         { "PNG", "JPEG", "GIF", "WebP", None }
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-PromptBlocks-ImageReencoding@@Tests/ACPTranscript.wlt:2884,1-2918,2"
+    TestID   -> "ACPTranscript-PromptBlocks-ImageReencoding"
 ]
 
 (* Text files: UTF-8 without NUL bytes and with few control characters (a byte order mark dropped, line ends "\n"); other
@@ -2935,7 +2942,7 @@ VerificationTest[
         { "0 bytes", "999 bytes", "1 kB", "3.5 kB", "1000 kB", "12.3 MB" }
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-PromptBlocks-FileText@@Tests/ACPTranscript.wlt:2922,1-2939,2"
+    TestID   -> "ACPTranscript-PromptBlocks-FileText"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -2950,7 +2957,7 @@ VerificationTest[
     ],
     { },
     SameTest -> MatchQ,
-    TestID   -> "ACPTranscript-DebugLog@@Tests/ACPTranscript.wlt:2946,1-2954,2"
+    TestID   -> "ACPTranscript-DebugLog"
 ]
 
 (* :!CodeAnalysis::EndBlock:: *)

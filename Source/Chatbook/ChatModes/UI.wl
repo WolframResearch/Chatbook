@@ -3320,13 +3320,10 @@ attachAssistantMessageButtons // beginDefinition;
 attachAssistantMessageButtons[ cell_ ] /; $dynamicText || MatchQ[ $ChatEvaluationCell, _CellObject ] := Null;
 
 attachAssistantMessageButtons[ cell_CellObject ] :=
-    attachAssistantMessageButtons[
-        cell,
-        workspaceOrSidebarChatQ @ cell,
-        (* Agent (ACP) messages cannot be regenerated and are not sent as feedback (the flag is in the cells too): *)
-        ! TrueQ @ AbsoluteCurrentValue[ cell, { TaggingRules, "ChatNotebookSettings", "ACPWindow" } ]
-    ];
+    attachAssistantMessageButtons[ cell, workspaceOrSidebarChatQ @ cell ];
 
+(* The third argument is False for agent (ACP) messages, which cannot be regenerated and are not sent as feedback: the
+   ACP window's stylesheet (ACPStyles.wl) passes it, so other windows make no extra front end call to find out *)
 attachAssistantMessageButtons[ cell_CellObject, workspaceQ_ ] :=
     attachAssistantMessageButtons[ cell, workspaceQ, True ];
 
@@ -3400,17 +3397,30 @@ chatDataQ // endDefinition;
 (*assistantMessageButtons*)
 assistantMessageButtons // beginDefinition;
 
-assistantMessageButtons[ includeFeedback_, sidebarCellQ_ ] :=
-    assistantMessageButtons[ includeFeedback, sidebarCellQ, True ];
-
 (*
     The boxes are cached instead of rerunning ToBoxes on every hover. Besides the arguments, they only depend on
     $CloudEvaluation (through tr, mouseDown and chatbookIcon), which doesn't change
     during a desktop session. Everything else in them is resolved by the front end (front end resources and
     LightDarkSwitched colors), so anything else they start to depend on has to be part of the cache key.
 *)
-assistantMessageButtons[ includeFeedback_, sidebarCellQ_, includeRegenerate_ ] :=
-    assistantMessageButtons[ includeFeedback, sidebarCellQ, includeRegenerate ] =
+assistantMessageButtons[ includeFeedback_, sidebarCellQ_ ] :=
+    assistantMessageButtons[ includeFeedback, sidebarCellQ ] =
+        assistantMessageButtonBoxes[ includeFeedback, sidebarCellQ, True ];
+
+(* Agent (ACP) messages have no regenerate button: *)
+assistantMessageButtons[ includeFeedback_, sidebarCellQ_, True ] :=
+    assistantMessageButtons[ includeFeedback, sidebarCellQ ];
+
+assistantMessageButtons[ includeFeedback_, sidebarCellQ_, False ] :=
+    assistantMessageButtons[ includeFeedback, sidebarCellQ, False ] =
+        assistantMessageButtonBoxes[ includeFeedback, sidebarCellQ, False ];
+
+assistantMessageButtons // endDefinition;
+
+
+assistantMessageButtonBoxes // beginDefinition;
+
+assistantMessageButtonBoxes[ includeFeedback_, sidebarCellQ_, includeRegenerate_ ] :=
     ToBoxes @ DynamicModule[ { Typeset`cell },
         Grid[
             { {
@@ -3464,7 +3474,7 @@ assistantMessageButtons[ includeFeedback_, sidebarCellQ_, includeRegenerate_ ] :
         Initialization :> (Typeset`cell = ParentCell @ EvaluationCell[ ])
     ];
 
-assistantMessageButtons // endDefinition;
+assistantMessageButtonBoxes // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)

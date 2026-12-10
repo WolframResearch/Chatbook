@@ -1532,7 +1532,7 @@ VerificationTest[
    icon for others, including tools with a custom "CallIcon" (which can't run in the front end): *)
 VerificationTest[
     Module[ { iconName, repoTool, customTool },
-        iconName[ tool_ ] := Wolfram`Chatbook`Formatting`Private`toolCallIconName @ <|
+        iconName[ tool_ ] := Wolfram`Chatbook`Common`toolCallIconName @ <|
             "CallIcon" -> Wolfram`Chatbook`Common`getToolCallIcon @ tool
         |>;
         repoTool   = Replace[ tcEchoTool, HoldPattern @ LLMTool[ as_, rest___ ] :> LLMTool[ <| as, "Origin" -> "LLMToolRepository" |>, rest ] ];
@@ -1543,7 +1543,7 @@ VerificationTest[
             iconName @ repoTool,
             iconName @ customTool,
             iconName @ tcEchoTool,
-            Wolfram`Chatbook`Formatting`Private`toolCallIconName @ <| |>
+            Wolfram`Chatbook`Common`toolCallIconName @ <| |>
         }
     ],
     { "WolframLanguageEvaluator", "WebFetcher", "RepositoryTool", "GenericTool", "GenericTool", "GenericTool" },

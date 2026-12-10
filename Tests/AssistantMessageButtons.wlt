@@ -348,6 +348,45 @@ VerificationTest[
     TestID   -> "AssistantMessageButtons-Arguments"
 ]
 
+(* Agent (ACP) windows pass a third argument False: no regenerate button and no feedback buttons, and the usual buttons
+   are the same as the two-argument ones: *)
+VerificationTest[
+    Module[ { acp },
+        acp = Wolfram`Chatbook`ChatModes`UI`Private`assistantMessageButtons[ False, False, False ];
+        {
+            Cases[ acp, HoldPattern[ BoxID -> id_String ] :> id, Infinity, Heads -> True ],
+            MatchQ[ acp, _DynamicModuleBox ],
+            SameQ[
+                Wolfram`Chatbook`ChatModes`UI`Private`assistantMessageButtons[ True, False, True ],
+                Wolfram`Chatbook`ChatModes`UI`Private`assistantMessageButtons[ True, False ]
+            ]
+        }
+    ],
+    { { }, True, True },
+    SameTest -> MatchQ,
+    TestID   -> "AssistantMessageButtons-ACP"
+]
+
+(* An ACP window's stylesheet attaches the buttons with chatbookCellQ False, which needs no chat data lookup: *)
+VerificationTest[
+    hoverTestStubs[
+        <| |>,
+        Wolfram`Chatbook`Common`attachAssistantMessageButtons[ CellObject[ "test" ], True, False ]
+    ],
+    {
+        CellObject[ "attached" ],
+        {
+            "Cells",
+            "NotebookDelete",
+            { "ACV", Magnification },
+            { "AttachCell", { CellObject[ "test" ], Cell[ BoxData[ b_ ], "ChatOutputTrayButtons", ___ ], ___ } } /;
+                b === Wolfram`Chatbook`ChatModes`UI`Private`assistantMessageButtons[ False, False, False ]
+        }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "AttachAssistantMessageButtons-ACP"
+]
+
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
 (*attachAssistantMessageButtons*)

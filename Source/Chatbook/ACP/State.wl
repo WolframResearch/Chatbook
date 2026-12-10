@@ -618,7 +618,12 @@ isolatedBlock[ eval_ ] := Block[
         $streamingToolCallOpen        = None,
         $streamingToolCallShown       = False,
         $useFastNLInputFormatting     = False,
-        $preserveCellBoxes            = False
+        $preserveCellBoxes            = False,
+        (* Chatbook's withChatState sets these without a Block (they are kept for debugging): the chat evaluation blocks
+           of ACP code (MCP.wl's tools) must not replace the ones of the user's chats *)
+        $lastTask                     = $lastTask,
+        $lastCellObject               = $lastCellObject,
+        $tokenBudgetLog               = $tokenBudgetLog
     },
     Internal`InheritedBlock[ { $evaluationCell, $evaluationNotebook },
         Internal`HandlerBlock[ { "Message.Veto", vetoMessage }, eval ]

@@ -2729,14 +2729,15 @@ executeToolCall[ name_String, _ ] := <| "Tool" -> name, "Input" -> None, "Code" 
 executeToolCall // endDefinition;
 
 
-(* "Server.Tool" (code mode) or "Server_Tool" (OpenCode's name of an MCP tool) as it is shown. The tools of Chatbook's
-   own notebook tools server ($acpMCPServerName) always show the server ("WolframNotebooks: InsertCells"), in both
-   forms; tools of the Wolfram MCP server (and others with a name in $mcpToolDisplayNames) show only their name. *)
+(* "Server.Tool" (code mode) or "Server_Tool" (OpenCode's name of an MCP tool) as it is shown. The tools of the window's
+   own server ($acpMCPServerName, MCP.wl) are Chatbook's default tools: they show their display names, as in Chatbook's
+   own tool calls ("Write Cells", serverToolDisplayName); tools of the Wolfram MCP server (and others with a name in
+   $mcpToolDisplayNames) show only their name. *)
 acpMCPDisplayName // beginDefinition;
 
-acpMCPDisplayName[ name_String ] := Module[ { notebookTool, parts, server, tool },
-    notebookTool = acpNotebookToolName @ name;
-    If[ StringQ @ notebookTool, Return[ $acpMCPServerName <> ": " <> notebookTool, Module ] ];
+acpMCPDisplayName[ name_String ] := Module[ { serverTool, parts, server, tool },
+    serverTool = acpNotebookToolName @ name;
+    If[ StringQ @ serverTool, Return[ serverToolDisplayName @ serverTool, Module ] ];
     parts = StringSplit[ name, "." | ("_"..), 2 ];
     { server, tool } = If[ Length @ parts === 2 && KeyExistsQ[ $mcpToolDisplayNames, Last @ parts ], parts, { None, name } ];
     Which[
@@ -2749,9 +2750,22 @@ acpMCPDisplayName[ name_String ] := Module[ { notebookTool, parts, server, tool 
 acpMCPDisplayName // endDefinition;
 
 
-(* The name of a tool of Chatbook's notebook tools server ($acpMCPServerName, see MCP.wl) without the server, from
-   "WolframNotebooks.InsertCells" (code mode) or "WolframNotebooks_InsertCells" (OpenCode's name of the MCP tool, which
-   a direct call has); None for any other name *)
+(* The display name of a tool of the window's server from its machine name ("write_cells" -> "Write Cells"); the name
+   itself for a tool that Chatbook doesn't have (e.g. one of an earlier version in a restored session) *)
+serverToolDisplayName // beginDefinition;
+serverToolDisplayName[ tool_String ] := Lookup[ $serverToolDisplayNames, tool, tool ];
+serverToolDisplayName // endDefinition;
+
+(* made once per session, when it is first needed *)
+$serverToolDisplayNames := $serverToolDisplayNames = Association @ Cases[
+    toolData /@ Values @ $defaultChatTools,
+    data: KeyValuePattern[ "Name" -> name_String ] :> name -> getToolDisplayName[ data, name ]
+];
+
+
+(* The name of a tool of the window's own server ($acpMCPServerName, see MCP.wl: Chatbook's default tools, by their
+   machine names) without the server, from "WolframNotebooks.write_cells" (code mode) or "WolframNotebooks_write_cells"
+   (OpenCode's name of the MCP tool, which a direct call has); None for any other name *)
 acpNotebookToolName // beginDefinition;
 
 acpNotebookToolName[ name_String ] := Replace[
@@ -2764,10 +2778,10 @@ acpNotebookToolName[ _ ] := None;
 acpNotebookToolName // endDefinition;
 
 
-(* The notebook arguments (string literals, as the agent wrote them) of the calls of the notebook tools in a permission
-   request: the direct call of a tool (toolCall name "WolframNotebooks_InsertCells", rawInput its input) or the calls of
-   an execute script. The permission panel shows the notebooks' window titles, which the pump resolves when the request
-   arrives (see Connection.wl, onPermissionRequest). *)
+(* The notebook arguments (string literals, as the agent wrote them) of the calls of the window's server's tools in a
+   permission request: the direct call of a tool (toolCall name "WolframNotebooks_write_cells", rawInput its input) or
+   the calls of an execute script. The permission panel shows the notebooks' window titles, which the pump resolves
+   when the request arrives (see Connection.wl, onPermissionRequest). *)
 acpPermissionNotebooks // beginDefinition;
 
 acpPermissionNotebooks[ params_Association ] := Module[ { toolCall, name, input, arguments },
@@ -2807,13 +2821,14 @@ acpPermissionNotebooks // endDefinition;
      template literals with ${...}, expressions). A spread (...x), a computed key or __proto__ may set any key: the keys
      before it are Missing["Computed"] and "MoreArguments" is True. A call without an argument has <| |>; any other
      reference (not called, not called with an object literal, or a call that can't be read) has Missing["Computed"].
-     "Code" is the "code" argument (of the Wolfram MCP server's evaluator). Only the first $maxScriptReferences
-     references are listed, then one for each other tool of "Tools".
-   * "Tools": the tools of the references, in order, then the edit tools of Chatbook's notebook tools that the script
-     names anywhere (InsertCells, ReplaceCells, DeleteCells: whatever reaches them, the request is most likely about
-     one of them), without duplicates. Unicode escapes in names (\u0074ools) are decoded for these.
+     "Code" is the "code" argument (of an evaluator: the window's server's or the Wolfram MCP server's). Only the first
+     $maxScriptReferences references are listed, then one for each other tool of "Tools".
+   * "Tools": the tools of the references, in order, then the tools of the window's server that OpenCode asks about
+     ($acpMCPAskTools: edit_in_cell, write_cells, wolfram_language_evaluator) that the script names anywhere (whatever
+     reaches them, the request is most likely about one of them), without duplicates. Unicode escapes in names
+     (\u0074ools) are decoded for these.
    * "Complete": False if the script may also reach tools in a way that can't be read: a use of "tools", of an alias or
-     of the name of the notebook tools server that is not part of a reference or alias that can be read (tools[name],
+     of the name of the window's server that is not part of a reference or alias that can be read (tools[name],
      a comment between tools and its member, the tools object or an alias as a value, as in f(tools) or x || tools,
      tools.S assigned other than in a declaration of its own; only words in comments and literals are no use), more
      than $maxScriptAliases definitions of aliases, more than $maxScriptReferences references, or more than
@@ -2927,10 +2942,10 @@ $toolsAlias = RegularExpression[
 (* The start of such a declaration, with the alias in group 1 *)
 $aliasDeclaration = RegularExpression[ "^(?:const|let|var)" <> $jsLineSpace <> "+(" <> $jsName <> ")" ];
 
-(* Names as words: "tools", the name of Chatbook's notebook tools server, the names of its tools that change notebooks *)
-$toolsWord     = RegularExpression[ "(?<![\\w$])tools(?![\\w$])" ];
-$serverWord   := RegularExpression[ "(?<![\\w$])" <> $acpMCPServerName <> "(?![\\w$])" ];
-$editToolWord := RegularExpression[ "(?<![\\w$])(?:" <> StringRiffle[ $acpNotebookEditTools, "|" ] <> ")(?![\\w$])" ];
+(* Names as words: "tools", the name of the window's server, the names of its tools that OpenCode asks about *)
+$toolsWord    = RegularExpression[ "(?<![\\w$])tools(?![\\w$])" ];
+$serverWord  := RegularExpression[ "(?<![\\w$])" <> $acpMCPServerName <> "(?![\\w$])" ];
+$askToolWord := RegularExpression[ "(?<![\\w$])(?:" <> StringRiffle[ $acpMCPAskTools, "|" ] <> ")(?![\\w$])" ];
 
 (* A template literal whose substitutions the tokens read as JavaScript does, with depth levels of template literals and
    braces in them: names, numbers, operators, brackets, string literals, braces and such template literals, but no
@@ -3005,13 +3020,13 @@ $scriptParseTag = "Wolfram`Chatbook`ACP`Transcript`ScriptParse";
 
 (* <| "References" -> { <| "Tool" -> "S.T", "Call" -> position of the call's "(" | None, "At" -> position |>... },
    "Tools" -> { "S.T"... }, "Complete" -> _ |>. "Tools" are the tools of the references, then those of the server's
-   edit tools that the script names anywhere ($editToolWord): Chatbook's permission rules make OpenCode ask about them,
-   so one of them is most likely what a request is about, however the script reaches it. The references are not
-   complete if any use of "tools", of an alias or of the server's name is not part of a reference or alias that can be
-   read (every other use may reach any tool: tools[name], a comment between "tools" and ".", the tools object as a
-   value, as in f(tools) or x || tools), or there are more than $maxScriptAliases definitions of aliases. Only a word in
-   text (a comment or a literal, see textWordStarts) is no use; tokens: scriptTokens of the script, or None to count
-   every word. *)
+   tools that OpenCode asks about that the script names anywhere ($askToolWord): Chatbook's permission rules make
+   OpenCode ask about them, so one of them is most likely what a request is about, however the script reaches it. The
+   references are not complete if any use of "tools", of an alias or of the server's name is not part of a reference
+   or alias that can be read (every other use may reach any tool: tools[name], a comment between "tools" and ".", the
+   tools object as a value, as in f(tools) or x || tools), or there are more than $maxScriptAliases definitions of
+   aliases. Only a word in text (a comment or a literal, see textWordStarts) is no use; tokens: scriptTokens of the
+   script, or None to count every word. *)
 scriptReferences // beginDefinition;
 
 scriptReferences[ code_String, tokens_ ] := Module[
@@ -3036,7 +3051,7 @@ scriptReferences[ code_String, tokens_ ] := Module[
         "References" -> references,
         "Tools"      -> DeleteDuplicates @ Join[
             references[[ All, "Tool" ]],
-            $acpMCPServerName <> "." <> # & /@ StringCases[ code, $editToolWord ]
+            $acpMCPServerName <> "." <> # & /@ StringCases[ code, $askToolWord ]
         ],
         "Complete"   -> ! unused
     |>

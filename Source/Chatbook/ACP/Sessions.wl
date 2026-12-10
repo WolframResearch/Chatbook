@@ -1401,6 +1401,8 @@ restoreFrontEndQ // endDefinition;
 restoreClearCells // beginDefinition;
 
 restoreClearCells[ nbo_NotebookObject, writes_ ] := If[ restoreFrontEndQ @ nbo,
+    (* the edits of the MCP server's tools in the old chat that were not shown yet (MCP.wl) *)
+    acpMCPShowEdits @ nbo;
     CurrentValue[ nbo, { TaggingRules, "ChatNotebookSettings", "ConversationUUID" } ] = createUUID[ ];
     With[ { cells = Replace[ Cells @ nbo, Except[ { ___CellObject } ] -> { } ] },
         If[ TrueQ @ writes,

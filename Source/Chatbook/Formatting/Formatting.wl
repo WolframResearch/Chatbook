@@ -269,7 +269,7 @@ $linearSyntaxCharacters = Characters @ FromCharacterCode @ Range[ 63424, 63437 ]
    formatted parts are keyed by the text, not by where it comes from: the static code block cache of a response is not
    used here, and a caller that streams untrusted text gives the streaming cache ($resultCellCache) a cache of its own
    (see formatStreaming in ACP/Rendering.wl). Callers outside the Formatting files reach this through
-   `Wolfram`Chatbook`Common`` (see ACP/Rendering.wl and ACP/NotebookTools.wl). *)
+   `Wolfram`Chatbook`Common`` (see ACP/Rendering.wl and ACP/MCP.wl). *)
 withUntrustedContent // beginDefinition;
 withUntrustedContent // Attributes = { HoldFirst };
 

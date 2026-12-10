@@ -319,11 +319,11 @@ VerificationTest[
     <|
         "$schema"    -> "https://opencode.ai/config.json",
         "permission" -> <|
-            "edit"                          -> "ask",
-            "bash"                          -> "ask",
-            "WolframNotebooks_InsertCells"  -> "ask",
-            "WolframNotebooks_ReplaceCells" -> "ask",
-            "WolframNotebooks_DeleteCells"  -> "ask"
+            "edit"                                        -> "ask",
+            "bash"                                        -> "ask",
+            "WolframNotebooks_edit_in_cell"               -> "ask",
+            "WolframNotebooks_wolfram_language_evaluator" -> "ask",
+            "WolframNotebooks_write_cells"                -> "ask"
         |>
     |>,
     SameTest -> MatchQ,
@@ -346,11 +346,11 @@ VerificationTest[
     ],
     {
         <|
-            "edit"                          -> "ask",
-            "bash"                          -> "ask",
-            "WolframNotebooks_InsertCells"  -> "ask",
-            "WolframNotebooks_ReplaceCells" -> "ask",
-            "WolframNotebooks_DeleteCells"  -> "ask"
+            "edit"                                        -> "ask",
+            "bash"                                        -> "ask",
+            "WolframNotebooks_edit_in_cell"               -> "ask",
+            "WolframNotebooks_wolfram_language_evaluator" -> "ask",
+            "WolframNotebooks_write_cells"                -> "ask"
         |>,
         "@ai-sdk/openai-compatible",
         "https://services.wolfram.com/api/llmkit/v1",

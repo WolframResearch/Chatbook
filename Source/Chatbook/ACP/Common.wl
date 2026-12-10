@@ -425,17 +425,10 @@ HoldComplete[
     `acpFolderPickerWindowOf,
 
     (* ::**************************************************************************************************************:: *)
-    (* NotebookTools.wl *)
-    `$acpNotebookEditTools,
-    `acpAttachableNotebooks, (* used by Attachments.wl (the attach menu) *)
-    `acpDefusedCells,        (* used by Attachments.wl (defusing cells before CellToString) *)
-    `acpNotebookMarkdown,    (* used by Attachments.wl (the markdown of an attached notebook) *)
-    `acpNotebookTitles, (* used by Connection.wl (the notebooks of a permission request, for the permission panel) *)
-    `acpNotebookTools,
-
-    (* ::**************************************************************************************************************:: *)
     (* MCP.wl *)
+    `$acpMCPAskTools,
     `$acpMCPServerName,
+    `$acpNotebookEditTools,
     `acpMCPAuthorizedQ,       (* the server's "Authentication" function (SocketListen handler) *)
     `acpMCPAvailableQ,
     `acpMCPConnectionStarted, (* used by Connection.wl (acpConnect) *)
@@ -448,19 +441,23 @@ HoldComplete[
     `acpMCPPendingQ,          (* used by State.wl (the pump keeps running for queued tool calls and the server) *)
     `acpMCPServer,
     `acpMCPServersParam,      (* used by Connection.wl (session/new, session/load, session/resume) *)
+    `acpMCPShowEdits,         (* used by UI.wl, Connection.wl and Sessions.wl (turn ends, a new chat) *)
     `acpMCPStopServer,
     `acpMCPToolPermissions,   (* used by Agents.wl (OpenCode's permission rules) *)
+    `acpNotebookTitles,       (* used by Connection.wl (the notebooks that a permission request names) *)
 
     (* ::**************************************************************************************************************:: *)
     (* Attachments.wl *)
     `$acpAttachmentLimits,
     `acpAddDraftAttachments,    (* used by UI.wl (a message that was not sent gives its attachments back) *)
+    `acpAttachableNotebooks,
     `acpAttachButton,           (* used by UI.wl (the input cell) *)
     `acpAttachmentRefs,
     `acpAttachmentRefsOf,
     `acpAttachmentsAction,      (* used by UI.wl (acpAction) *)
     `acpAttachmentsArea,        (* used by UI.wl (the input cell) *)
     `acpByteSizeLabel,
+    `acpDefusedCells,
     `acpDraftAttachments,
     `acpEncodeImage,
     `acpFileText,
@@ -469,6 +466,7 @@ HoldComplete[
     `acpMessageFitsQ,           (* used by UI.wl (queued messages are merged only as far as they fit into one) *)
     `acpMessageSize,            (* used by UI.wl (the same) *)
     `acpNotebookAttachmentRef,  (* used by PromptNotebook.wl (the prompt notebook as an attachment) *)
+    `acpNotebookMarkdown,
     `acpParseAttachmentBlocks,  (* used by Sessions.wl (the replay of a restored session) *)
     `acpPrepareAttachments,     (* used by PromptNotebook.wl (the main link job of a prompt notebook's message) *)
     `acpPrepareAttachmentsJob,  (* used by UI.wl (the main link job of a message with attachments) *)

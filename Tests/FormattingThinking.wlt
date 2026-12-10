@@ -1049,7 +1049,7 @@ VerificationTest[
 (* A heading marker at the start of the line is removed, and so are bold markers anywhere in the line (pairs of "**"
    that the formatter makes bold, and the start of a bold heading that is still streaming), but not a single "**": *)
 VerificationTest[
-    Wolfram`Chatbook`Formatting`Private`thoughtsPreview /@ {
+    Wolfram`Chatbook`Common`thoughtsPreview /@ {
         "### Heading\ntext",
         "# Title",
         "## **Bold** heading",
@@ -1065,7 +1065,7 @@ VerificationTest[
 (* Markdown escapes give the escaped characters (so escaped "#" and "**" stay). Other markdown, and a "#" that doesn't
    start a heading, are left as they are: *)
 VerificationTest[
-    Wolfram`Chatbook`Formatting`Private`thoughtsPreview /@ {
+    Wolfram`Chatbook`Common`thoughtsPreview /@ {
         "Use `Prime[5]` and *this*",
         "a \\* b \\_c\\_ \\$5",
         "\\# not a heading, \\*\\*not bold\\*\\*",
@@ -1085,7 +1085,7 @@ VerificationTest[
 
 (* Lines longer than 35 characters are cut to 35 characters, trimmed, and followed by an ellipsis: *)
 VerificationTest[
-    Wolfram`Chatbook`Formatting`Private`thoughtsPreview /@ {
+    Wolfram`Chatbook`Common`thoughtsPreview /@ {
         StringRepeat[ "x", 35 ],
         StringRepeat[ "x", 36 ] <> "\nnext",
         StringRepeat[ "word ", 30 ]
@@ -1102,7 +1102,7 @@ VerificationTest[
 (* Thoughts with no text have no preview (the streaming box shows the "Thinking" label instead, see
    Thinking-Unterminated-Just-Opened): *)
 VerificationTest[
-    Wolfram`Chatbook`Formatting`Private`thoughtsPreview /@ { "", " \n\t\n " },
+    Wolfram`Chatbook`Common`thoughtsPreview /@ { "", " \n\t\n " },
     { "", "" },
     SameTest -> MatchQ,
     TestID   -> "Thinking-Preview-No-Text"

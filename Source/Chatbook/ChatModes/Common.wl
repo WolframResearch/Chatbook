@@ -6,6 +6,7 @@ HoldComplete[
     `$inputFieldGridMagnification,
     `$inputFieldOuterBackground,
     `$inputFieldPaneMargins,
+    `$notebookAssistanceBaseSettings,
     `$notebookAssistanceWorkspaceSettings,
     `attachToLeft,
     `attachedWindowWidth,

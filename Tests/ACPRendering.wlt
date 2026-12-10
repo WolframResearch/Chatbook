@@ -5,21 +5,21 @@ VerificationTest[
     Needs[ "Wolfram`ChatbookTests`", FileNameJoin @ { DirectoryName @ $TestFileName, "Common.wl" } ],
     Null,
     SameTest -> MatchQ,
-    TestID   -> "GetDefinitions@@Tests/ACPRendering.wlt:4,1-9,2"
+    TestID   -> "GetDefinitions"
 ]
 
 VerificationTest[
     Needs[ "Wolfram`Chatbook`" ],
     Null,
     SameTest -> MatchQ,
-    TestID   -> "LoadContext@@Tests/ACPRendering.wlt:11,1-16,2"
+    TestID   -> "LoadContext"
 ]
 
 VerificationTest[
     Needs[ "Wolfram`Chatbook`ACP`Common`" ],
     Null,
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-LoadACPContext@@Tests/ACPRendering.wlt:18,1-23,2"
+    TestID   -> "ACPRendering-LoadACPContext"
 ]
 
 (* :!CodeAnalysis::BeginBlock:: *)
@@ -124,6 +124,17 @@ VerificationTest[
     acpToolIcon[ name_String ] := With[ { resource = "ToolIconCall" <> name },
         DynamicBox[ FEPrivate`FrontEndResource[ "ChatbookExpressions", resource ][ CurrentValue[ FontColor ] ], ___ ]
     ];
+    (* A live thoughts row (Chatbook's thoughts look): the thought bubble icon, and the gray divider of open thoughts *)
+    acpThoughtsIcon = DynamicBox[ FEPrivate`FrontEndResource[ "ChatbookExpressions", "ThoughtsIcon" ][ CurrentValue[ FontColor ] ], ___ ];
+    acpThoughtsDivider = ButtonBox[ _, ___, Appearance -> { "Default" -> FrontEnd`FileName[ { "Chatbook" }, "VerticalDividerDiscardedDefault.9.png" ], ___ }, ___ ];
+    (* The previews of Chatbook's thoughts templates in boxes: StreamingThoughts { preview }, ThoughtsOpener
+       { thoughts, label, meta, preview } *)
+    acpThoughtPreviews[ boxes_ ] := Cases[
+        boxes,
+        TemplateBox[ { preview_String }, "StreamingThoughts" ] | TemplateBox[ { _, _, _, preview_String }, "ThoughtsOpener" ] :>
+            ToExpression[ preview, InputForm ],
+        Infinity
+    ];
 
     (* The final cell's "Worked for" opener (Rendering.wl's workOpenerBoxes): the inline cell, its label's boxes and its
        content cell *)
@@ -152,7 +163,7 @@ VerificationTest[
     ,
     Null,
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-Definitions@@Tests/ACPRendering.wlt:36,1-156,2"
+    TestID   -> "ACPRendering-Definitions"
 ]
 
 VerificationTest[
@@ -161,8 +172,8 @@ VerificationTest[
        allowed for Chatbook's own formatter output (TextRefLink templates, math). Returns the offending cells. *)
     acpInlineCellViolations[ boxes_ ] := Join[
         Cases[ boxes, c: Cell[ BoxData[ b_ ], "Text", ___ ] /; ! MatchQ[ b, StyleBox[ _, "Text", ___ ] ] :> c, Infinity ],
-        (* the "Worked for" opener's content frame (workOpenerContent) is the ThinkingContent template's inline cell, built
-           in: a grid whose one item is a "Text" cell, no strings of its own *)
+        (* the "Worked for" opener's content frame (workOpenerContent) is the inline cell of Chatbook's former thoughts
+           content, built in: a grid whose one item is a "Text" cell, no strings of its own *)
         Cases[
             boxes,
             c: Cell[ BoxData[ Except[ _TemplateBox | _FormBox ] ], Except[ _String ], ___ ] /;
@@ -182,7 +193,7 @@ VerificationTest[
     ,
     Null,
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-Definitions-Audit@@Tests/ACPRendering.wlt:158,1-186,2"
+    TestID   -> "ACPRendering-Definitions-Audit"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -192,7 +203,7 @@ VerificationTest[
     MatchQ[ acpLiveView[ "render-live-1" ], acpTrackingPattern[ acpLayoutSymbol[ "render-live-1" ], Wolfram`Chatbook`ACP`Rendering`Private`liveLayout[ "render-live-1" ] ] ],
     True,
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-LiveView-TracksLayoutSymbol@@Tests/ACPRendering.wlt:191,1-196,2"
+    TestID   -> "ACPRendering-LiveView-TracksLayoutSymbol"
 ]
 
 (* A turn that is finalized has its live view frozen first (acpFreezeLiveView, see UI.wl's acpFinalizeTurn): it renders
@@ -234,7 +245,7 @@ VerificationTest[
     ],
     { True, True, True, { }, True, True, True, True },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-LiveView-Frozen@@Tests/ACPRendering.wlt:203,1-238,2"
+    TestID   -> "ACPRendering-LiveView-Frozen"
 ]
 
 VerificationTest[
@@ -252,7 +263,7 @@ VerificationTest[
     ],
     { True, True, True },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-LiveLayout-OneDynamicPerEntity@@Tests/ACPRendering.wlt:240,1-256,2"
+    TestID   -> "ACPRendering-LiveLayout-OneDynamicPerEntity"
 ]
 
 VerificationTest[
@@ -271,7 +282,7 @@ VerificationTest[
     ],
     { True, True, True },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-LiveLayout-Header@@Tests/ACPRendering.wlt:258,1-275,2"
+    TestID   -> "ACPRendering-LiveLayout-Header"
 ]
 
 VerificationTest[
@@ -281,7 +292,7 @@ VerificationTest[
     ],
     { },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-LiveLayout-ClosedOpener@@Tests/ACPRendering.wlt:277,1-285,2"
+    TestID   -> "ACPRendering-LiveLayout-ClosedOpener"
 ]
 
 (* The Working opener starts closed: without opener state the layout is only the header, with the closed chevron, the
@@ -305,7 +316,7 @@ VerificationTest[
     ],
     { { }, True, True, True, True, { } },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-LiveLayout-ClosedByDefault@@Tests/ACPRendering.wlt:290,1-309,2"
+    TestID   -> "ACPRendering-LiveLayout-ClosedByDefault"
 ]
 
 VerificationTest[
@@ -314,21 +325,21 @@ VerificationTest[
     ],
     RawBoxes[ _? (acpContainsTextQ[ #, "Waiting for your approval" ] && acpContainsTextQ[ #, "Working" ] &) ],
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-WorkingLabel-Activity@@Tests/ACPRendering.wlt:311,1-318,2"
+    TestID   -> "ACPRendering-WorkingLabel-Activity"
 ]
 
 VerificationTest[
     acpWithTurns[ { }, { acpLayoutBoxes[ "render-no-such-turn" ], acpEntityView[ "render-no-such-turn", { "Tool", "x" } ], Wolfram`Chatbook`ACP`Rendering`Private`workingLabel[ "render-no-such-turn" ] } ],
     { _? (acpContainsTextQ[ #, "no longer available" ] &), RawBoxes[ _? (acpContainsTextQ[ #, "no longer available" ] &) ], RawBoxes[ _ ] },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-MissingTurnPlaceholder@@Tests/ACPRendering.wlt:320,1-325,2"
+    TestID   -> "ACPRendering-MissingTurnPlaceholder"
 ]
 
 VerificationTest[
     acpWithTurns[ { turnC }, acpEntityView[ turnC[ "ID" ], { "Tool", "no-such-tool" } ] ],
     RawBoxes[ "" ],
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-MissingEntity@@Tests/ACPRendering.wlt:327,1-332,2"
+    TestID   -> "ACPRendering-MissingEntity"
 ]
 
 VerificationTest[
@@ -349,7 +360,7 @@ VerificationTest[
     ],
     True,
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-LiveLayout-SubagentHeader@@Tests/ACPRendering.wlt:334,1-353,2"
+    TestID   -> "ACPRendering-LiveLayout-SubagentHeader"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -372,7 +383,7 @@ VerificationTest[
     ],
     { True, True, True, True, True, True, True },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-ToolCard-Closed@@Tests/ACPRendering.wlt:358,1-376,2"
+    TestID   -> "ACPRendering-ToolCard-Closed"
 ]
 
 VerificationTest[
@@ -397,7 +408,7 @@ VerificationTest[
     ],
     { True, True, True, True, True, True, True },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-ToolCard-Open-Diff@@Tests/ACPRendering.wlt:378,1-401,2"
+    TestID   -> "ACPRendering-ToolCard-Open-Diff"
 ]
 
 VerificationTest[
@@ -419,7 +430,7 @@ VerificationTest[
     ],
     { True, True, True, True, True, True },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-ToolCard-ExitCodeAmber@@Tests/ACPRendering.wlt:403,1-423,2"
+    TestID   -> "ACPRendering-ToolCard-ExitCodeAmber"
 ]
 
 VerificationTest[
@@ -431,7 +442,7 @@ VerificationTest[
     ],
     { True, True, True },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-ToolCard-DeclinedNeutral@@Tests/ACPRendering.wlt:425,1-435,2"
+    TestID   -> "ACPRendering-ToolCard-DeclinedNeutral"
 ]
 
 VerificationTest[
@@ -443,7 +454,7 @@ VerificationTest[
     ],
     { True, True, True },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-ToolCard-StoppedNeutral@@Tests/ACPRendering.wlt:437,1-447,2"
+    TestID   -> "ACPRendering-ToolCard-StoppedNeutral"
 ]
 
 VerificationTest[
@@ -471,7 +482,7 @@ VerificationTest[
     ],
     { True, True, True, True, True, True, True, True, True },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-ToolCard-Execute@@Tests/ACPRendering.wlt:449,1-475,2"
+    TestID   -> "ACPRendering-ToolCard-Execute"
 ]
 
 VerificationTest[
@@ -484,7 +495,7 @@ VerificationTest[
     ],
     False,
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-ToolCard-Execute-RemindersStripped@@Tests/ACPRendering.wlt:477,1-488,2"
+    TestID   -> "ACPRendering-ToolCard-Execute-RemindersStripped"
 ]
 
 VerificationTest[
@@ -506,9 +517,12 @@ VerificationTest[
     ],
     { True, True, True, True },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-ToolCard-LiveOutputTruncated@@Tests/ACPRendering.wlt:490,1-510,2"
+    TestID   -> "ACPRendering-ToolCard-LiveOutputTruncated"
 ]
 
+(* A finished thought in a live view: Chatbook's thoughts row (the thought bubble icon, in its gray), which shows the
+   first line of the thoughts while closed (cut to Chatbook's preview length) and the label and the thoughts while open
+   (with the gray divider of Chatbook's open thoughts). Its open state is the kernel's (rule R6): not the template. *)
 VerificationTest[
     acpWithTurns[ { turnA },
         Module[ { key = First @ Select[ turnA[ "Order" ], MatchQ[ { "Thought", _ } ] ], id = turnA[ "ID" ], closed, open },
@@ -516,81 +530,82 @@ VerificationTest[
             $acpOpen[ { id, key } ] = True;
             open = acpEntityView[ id, key ];
             {
+                ! FreeQ[ closed, acpThoughtsIcon ],
+                acpContainsTextQ[ closed, "The user wants me to use the Wolfra\[Ellipsis]" ],
                 acpContainsTextQ[ closed, "Thought for" ],
-                FreeQ[ closed, "ThinkingContent" ],
-                ! FreeQ[ open, TemplateBox[ { _TextData }, "ThinkingContent" ] ],
-                acpHasToggleQ[ closed, id, key, False ]
+                acpHasToggleQ[ closed, id, key, False ],
+                acpContainsTextQ[ open, "Thought for" ],
+                ! FreeQ[ open, Cell[ _TextData, "Text", ___, FontSize -> 12, ___ ] ],
+                ! FreeQ[ open, acpThoughtsDivider ],
+                FreeQ[ { closed, open }, TemplateBox[ _, "ThoughtsOpener" | "EmptyThoughts" | "StreamingThoughts" ] ]
             }
         ]
     ],
-    { True, True, True, True },
+    { True, True, False, True, True, True, True, True },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-Thought-Live@@Tests/ACPRendering.wlt:512,1-529,2"
+    TestID   -> "ACPRendering-Thought-Live"
 ]
 
+(* The thought that is still streaming (the turn's last entity) is Chatbook's StreamingThoughts row, which can't be
+   opened: its most recent complete heading (the text may still end with an unterminated "**Check"), its first line,
+   or "Thinking..." while it has no text *)
 VerificationTest[
-    Module[ { turn },
-        turn = acpApplyUpdate[ acpNewTurn @ <| "ID" -> "render-thinking", "StartTime" -> $acpBaseTime |>, <| "sessionUpdate" -> "agent_thought_chunk", "messageId" -> "m:reasoning:0", "content" -> <| "type" -> "text", "text" -> "hmm" |> |>, $acpBaseTime + 1 ][ "Turn" ];
-        acpWithTurns[ { turn }, acpContainsTextQ[ acpEntityView[ "render-thinking", { "Thought", "m:reasoning:0" } ], "Thinking\[Ellipsis]" ] ]
+    Module[ { view },
+        view[ text_String ] := Module[ { turn },
+            turn = acpApplyUpdate[
+                acpNewTurn @ <| "ID" -> "render-thinking", "StartTime" -> $acpBaseTime |>,
+                <| "sessionUpdate" -> "agent_thought_chunk", "messageId" -> "m:reasoning:0", "content" -> <| "type" -> "text", "text" -> text |> |>,
+                $acpBaseTime + 1
+            ][ "Turn" ];
+            acpWithTurns[ { turn }, acpEntityView[ "render-thinking", { "Thought", "m:reasoning:0" } ] ]
+        ];
+        {
+            MatchQ[ view[ "hmm" ], RawBoxes @ Cell[ BoxData @ TemplateBox[ { _String }, "StreamingThoughts" ], "StreamingThoughts", ___ ] ],
+            acpThoughtPreviews @ view[ "hmm" ],
+            acpThoughtPreviews @ view[ "**Planning the answer**\n\nFirst the data.\n\n**Check" ],
+            acpThoughtPreviews @ view[ "" ],
+            acpActionCalls[ view[ "hmm" ], "ToggleOpen" ]
+        }
     ],
-    True,
+    { True, { "hmm" }, { "Planning the answer" }, { "Thinking\[Ellipsis]" }, { } },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-Thought-Active@@Tests/ACPRendering.wlt:531,1-539,2"
+    TestID   -> "ACPRendering-Thought-Active"
 ]
 
-(* OpenAI summary parts (synthetic_openai_summaries): a finished thought of a single short line is shown as that line
-   (ShortThoughts, no opener and no toggle); the last one still streams and shows "Thinking...", and it is rendered again
-   as a line once another entity follows it *)
+(* OpenAI summary parts (synthetic_openai_summaries) in a live view: the part that streams shows its title
+   (StreamingThoughts), and once another entity follows it, it is a closed row with its first line, without the bold
+   markers; the row of a title with a body shows only the title *)
 VerificationTest[
-    Module[ { name = "synthetic_openai_summaries", turn, next, id, k0, k1, inactive, active, after },
-        turn = acpReplay[ name, acpEventIndex[ name, KeyValuePattern[ "Update" -> KeyValuePattern[ "messageId" -> "msg_s1:reasoning:1" ] ] ] ];
-        next = acpReplay[ name, acpEventIndex[ name, KeyValuePattern[ "Update" -> KeyValuePattern[ "messageId" -> "msg_s1:reasoning:2" ] ] ] ];
-        id   = turn[ "ID" ];
-        k0   = { "Thought", "msg_s1:reasoning:0" };
-        k1   = { "Thought", "msg_s1:reasoning:1" };
+    Module[ { name = "synthetic_openai_summaries", turn, next, final, id, k0, k1, inactive, active, after, body },
+        turn  = acpReplay[ name, acpEventIndex[ name, KeyValuePattern[ "Update" -> KeyValuePattern[ "messageId" -> "msg_s1:reasoning:1" ] ] ] ];
+        next  = acpReplay[ name, acpEventIndex[ name, KeyValuePattern[ "Update" -> KeyValuePattern[ "messageId" -> "msg_s1:reasoning:2" ] ] ] ];
+        final = acpReplay @ name;
+        id    = turn[ "ID" ];
+        k0    = { "Thought", "msg_s1:reasoning:0" };
+        k1    = { "Thought", "msg_s1:reasoning:1" };
         acpWithTurns[ { turn },
             inactive = acpEntityView[ id, k0 ];
             active   = acpEntityView[ id, k1 ];
             $acpTurns[ id ] = next;
-            after = acpEntityView[ id, k1 ]
+            after = acpEntityView[ id, k1 ];
+            $acpTurns[ id ] = final;
+            body = acpEntityView[ id, { "Thought", "msg_s3:reasoning:0" } ]
         ];
         {
-            MatchQ[ inactive, RawBoxes @ Cell[ BoxData @ TemplateBox[ { _TextData, _String, <| "Type" -> "Literal" |> }, "ShortThoughts" ], "ThoughtsOpener", ___ ] ],
-            Cases[ inactive, TemplateBox[ { text_, _, _ }, "ShortThoughts" ] :> acpBoxStrings @ text, Infinity ],
-            acpActionCalls[ inactive, "ToggleOpen" ],
-            FreeQ[ inactive, DynamicModuleBox | Scrollbars | FontWeight -> Bold ],
-            acpContainsTextQ[ active, "Thinking\[Ellipsis]" ] && FreeQ[ active, "ShortThoughts" ] && acpHasToggleQ[ active, id, k1, False ],
-            Cases[ after, TemplateBox[ { text_, _, _ }, "ShortThoughts" ] :> acpBoxStrings @ text, Infinity ]
+            acpContainsTextQ[ inactive, "Planning TOML import/export wrapper\[Ellipsis]" ] && acpHasToggleQ[ inactive, id, k0, False ],
+            FreeQ[ inactive, s_String /; StringContainsQ[ s, "**" ] ],
+            acpThoughtPreviews @ active,
+            acpContainsTextQ[ after, "Refactoring TOML read/write interfa\[Ellipsis]" ] && acpHasToggleQ[ after, id, k1, False ],
+            acpContainsTextQ[ body, "Planning string escaping improvemen\[Ellipsis]" ] && ! acpContainsTextQ[ body, "Strings with quotes" ]
         }
     ],
-    {
-        True,
-        { { "Planning TOML import/export wrappers" } },
-        { },
-        True,
-        True,
-        { { "Refactoring TOML read/write interface" } }
-    },
+    { True, True, { "Refactoring TOML read/write interfa\[Ellipsis]" }, True, True },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-Thought-Live-Short@@Tests/ACPRendering.wlt:544,1-576,2"
+    TestID   -> "ACPRendering-Thought-Live-SummaryParts"
 ]
 
-(* A title with a body, or a line that is too long for one line of the window, keeps the opener *)
-VerificationTest[
-    Module[ { turn = acpReplay[ "synthetic_openai_summaries" ], id },
-        id = turn[ "ID" ];
-        acpWithTurns[ { turn },
-            Function[ key,
-                With[ { boxes = acpEntityView[ id, key ] }, { FreeQ[ boxes, "ShortThoughts" ], acpHasToggleQ[ boxes, id, key, False ] } ]
-            ] /@ { { "Thought", "msg_s3:reasoning:0" }, { "Thought", "msg_s3:reasoning:1" } }
-        ]
-    ],
-    { { True, True }, { True, True } },
-    SameTest -> MatchQ,
-    TestID   -> "ACPRendering-Thought-Live-LongStaysOpener@@Tests/ACPRendering.wlt:579,1-591,2"
-]
-
-(* The agent's text in a short thought is neutralized (linear syntax) in the live view and the final cell *)
+(* The agent's text in the thoughts and in their preview is neutralized (linear syntax) in the live view and the final
+   cell *)
 VerificationTest[
     Module[ { turn, live, final },
         turn = Fold[
@@ -604,18 +619,19 @@ VerificationTest[
         live  = acpWithTurns[ { turn }, acpEntityView[ "render-short-ls", { "Thought", "m:reasoning:0" } ] ];
         final = acpFinalItems @ acpFinalCell @ turn;
         {
-            Cases[ { live, final }, TemplateBox[ _, name: "ShortThoughts" | "ThoughtsOpener" ] :> name, Infinity ],
+            Cases[ final, TemplateBox[ _, name: "ThoughtsOpener" | "EmptyThoughts" | "StreamingThoughts" ] :> name, Infinity ],
             FreeQ[ { live, final }, s_String /; StringContainsQ[ s, Alternatives @@ CharacterRange[ 16^^f7c0, 16^^f7cd ] ] ],
-            acpContainsTextQ[ live, "Checking \:fffd\:fffdDynamicBox" ] && acpContainsTextQ[ final, "Checking \:fffd\:fffdDynamicBox" ]
+            acpContainsTextQ[ live, "Checking \:fffd\:fffdDynamicBox" ],
+            StringStartsQ[ First @ acpThoughtPreviews @ final, "Checking \:fffd\:fffdDynamicBox" ]
         }
     ],
-    { { "ShortThoughts", "ShortThoughts" }, True, True },
+    { { "ThoughtsOpener" }, True, True, True },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-Thought-Short-Neutralized@@Tests/ACPRendering.wlt:594,1-615,2"
+    TestID   -> "ACPRendering-Thought-Preview-Neutralized"
 ]
 
-(* A thought cut off by a stop while its bold title streams ("**Planning the") keeps the opener, which hides its raw
-   asterisks, in the live view once the turn has ended and in the final cell *)
+(* A thought cut off by a stop while its bold title streams ("**Planning the"): once the turn has ended, the live row
+   and the final cell show the title without the raw asterisks, and the thoughts can be opened *)
 VerificationTest[
     Module[ { turn, live, final },
         turn = acpApplyUpdate[
@@ -628,14 +644,15 @@ VerificationTest[
         live  = acpWithTurns[ { turn }, acpEntityView[ "render-short-stopped", { "Thought", "m:reasoning:0" } ] ];
         final = acpFinalItems @ acpFinalCell @ turn;
         {
-            FreeQ[ { live, final }, "ShortThoughts" ],
             acpHasToggleQ[ live, "render-short-stopped", { "Thought", "m:reasoning:0" }, False ],
-            Cases[ final, TemplateBox[ { _, _, KeyValuePattern[ "Type" -> "Literal" ] }, name_String ] :> name, Infinity ]
+            acpContainsTextQ[ live, "Planning the" ] && FreeQ[ live, s_String /; StringContainsQ[ s, "**" ] ],
+            acpThoughtPreviews @ final,
+            Cases[ final, TemplateBox[ { _, _, KeyValuePattern[ "Type" -> "Literal" ], _ }, name_String ] :> name, Infinity ]
         }
     ],
-    { True, True, { "ThoughtsOpener" } },
+    { True, True, { "Planning the" }, { "ThoughtsOpener" } },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-Thought-Short-Stopped@@Tests/ACPRendering.wlt:619,1-639,2"
+    TestID   -> "ACPRendering-Thought-Stopped-Preview"
 ]
 
 VerificationTest[
@@ -647,7 +664,7 @@ VerificationTest[
     ],
     { True, True, True },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-Message-Live-TaskList@@Tests/ACPRendering.wlt:641,1-651,2"
+    TestID   -> "ACPRendering-Message-Live-TaskList"
 ]
 
 VerificationTest[
@@ -669,7 +686,7 @@ VerificationTest[
         RawBoxes[ _? (acpContainsTextQ[ #, "Conversation compacted" ] &) ]
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-PlanAndNotice@@Tests/ACPRendering.wlt:653,1-673,2"
+    TestID   -> "ACPRendering-PlanAndNotice"
 ]
 
 VerificationTest[
@@ -689,7 +706,7 @@ VerificationTest[
         )
     ],
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-StandalonePermission-Passive@@Tests/ACPRendering.wlt:675,1-693,2"
+    TestID   -> "ACPRendering-StandalonePermission-Passive"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -722,7 +739,7 @@ VerificationTest[
     ,
     Null,
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-Fit-Definitions@@Tests/ACPRendering.wlt:698,1-726,2"
+    TestID   -> "ACPRendering-Fit-Definitions"
 ]
 
 (* A long title takes one line: a clipping pane that takes at most the line's width, without line breaks; the summary
@@ -751,7 +768,7 @@ VerificationTest[
     ],
     { 1, True, True, True, True, True, True, True, 1, True, True, True, True, True, True, True },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-Fit-OneLineTitle@@Tests/ACPRendering.wlt:731,1-755,2"
+    TestID   -> "ACPRendering-Fit-OneLineTitle"
 ]
 
 (* The to-do card's title fits like the others: "the to-do list" is its object, which the front end cuts at its end
@@ -775,7 +792,7 @@ VerificationTest[
     ],
     { { 1, True, True, True, True }, { 1, True, True, True, True } },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-Fit-TodoTitle@@Tests/ACPRendering.wlt:759,1-779,2"
+    TestID   -> "ACPRendering-Fit-TodoTitle"
 ]
 
 (* A title without an object ("Preparing a command..." while the input is still coming) is cut as a whole, at its end,
@@ -803,7 +820,7 @@ VerificationTest[
     ],
     { 1, True, 1, True, "", "Preparing a command\[Ellipsis]", "Text", True, True },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-Fit-TitleWithoutObject@@Tests/ACPRendering.wlt:783,1-807,2"
+    TestID   -> "ACPRendering-Fit-TitleWithoutObject"
 ]
 
 (* Such a title keeps its badge only while all of it fits beside the badge: the badge's switch leaves room for the
@@ -822,7 +839,7 @@ VerificationTest[
     ],
     { True, "", 1, True },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-Fit-TitleWithoutObjectBadge@@Tests/ACPRendering.wlt:811,1-826,2"
+    TestID   -> "ACPRendering-Fit-TitleWithoutObjectBadge"
 ]
 
 (* The front end cuts the object: commands and patterns at their end, paths at their start (the file name stays); the
@@ -841,7 +858,7 @@ VerificationTest[
     ],
     { { False }, { True }, { }, { } },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-Fit-SidesAndFrontEndOnly@@Tests/ACPRendering.wlt:830,1-845,2"
+    TestID   -> "ACPRendering-Fit-SidesAndFrontEndOnly"
 ]
 
 (* The safety nets, for a width that was computed too large: the line is a grid of the prefix and the object in a
@@ -876,7 +893,7 @@ VerificationTest[
     ],
     { { Left, Left }, { Right, Right }, True, True, True },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-Fit-ObjectPane@@Tests/ACPRendering.wlt:850,1-880,2"
+    TestID   -> "ACPRendering-Fit-ObjectPane"
 ]
 
 (* In a window too narrow for a card's title, the front end drops the badge and gives its room to the title: the badge
@@ -902,7 +919,7 @@ VerificationTest[
     ],
     { 1, True, True, True, { }, { } },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-Fit-NarrowDropsBadge@@Tests/ACPRendering.wlt:885,1-906,2"
+    TestID   -> "ACPRendering-Fit-NarrowDropsBadge"
 ]
 
 (* A dropped badge leaves an empty column in the header's grid, which still takes the grid's spacing: the title's width
@@ -933,7 +950,7 @@ VerificationTest[
     ],
     With[ { gap = Round[ Wolfram`Chatbook`ACP`Rendering`Private`$headerGap, 0.001 ] }, { True, gap, gap, True, gap } ],
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-Fit-DroppedBadgeGap@@Tests/ACPRendering.wlt:911,1-937,2"
+    TestID   -> "ACPRendering-Fit-DroppedBadgeGap"
 ]
 
 (* FE-only: the front end evaluates a switch: the narrow view while the width is less than the minimum, else (also for a
@@ -973,7 +990,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { "\"narrow\"" | "narrow", "\"wide\"" | "wide", "\"wide\"" | "wide", 3, 100 },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-Fit-Switch-FEOnly@@Tests/ACPRendering.wlt:941,1-977,2"
+    TestID   -> "ACPRendering-Fit-Switch-FEOnly"
 ]
 
 (* The tooltip is only in the boxes of the cut text, unless the object was already shortened in the kernel *)
@@ -985,7 +1002,7 @@ VerificationTest[
     ],
     { True, True, True, True },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-Fit-TooltipWhenCut@@Tests/ACPRendering.wlt:980,1-989,2"
+    TestID   -> "ACPRendering-Fit-TooltipWhenCut"
 ]
 
 (* The Working header's activity and a permission card's title take one line the same way *)
@@ -1004,7 +1021,7 @@ VerificationTest[
     ],
     { 1, 1, True },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-Fit-WorkingLabelAndPermission@@Tests/ACPRendering.wlt:992,1-1008,2"
+    TestID   -> "ACPRendering-Fit-WorkingLabelAndPermission"
 ]
 
 (* FE-only: the front end evaluates the fitting expression: a width that leaves room for part of the object cuts it, with
@@ -1069,18 +1086,19 @@ VerificationTest[
         { s4_String /; StringStartsQ[ s4, "say \"a\\b\" x" ] && StringEndsQ[ s4, "x\[Ellipsis]" ] }
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-Fit-FrontEndCuts-FEOnly@@Tests/ACPRendering.wlt:1013,1-1073,2"
+    TestID   -> "ACPRendering-Fit-FrontEndCuts-FEOnly"
 ]
 
-(* A direct call of the Wolfram Language Evaluator (OpenCode's name of the MCP tool, lower case in "Name") gets its icon *)
+(* A direct call of a Wolfram Language evaluator (OpenCode's name of the MCP tool, lower case in "Name"), the Wolfram
+   MCP server's or the window's server's, gets its icon *)
 VerificationTest[
     ! FreeQ[
-        acpFitHeader[ acpFitTool[ "Wolfram_WolframLanguageEvaluator", <| "code" -> "1+1" |>, "completed" ], "Live" ],
+        acpFitHeader[ acpFitTool[ #, <| "code" -> "1+1" |>, "completed" ], "Live" ],
         acpToolIcon[ "WolframLanguageEvaluator" ]
-    ],
-    True,
+    ] & /@ { "Wolfram_WolframLanguageEvaluator", "WolframNotebooks_wolfram_language_evaluator" },
+    { True, True },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-ToolIcon-DirectEvaluatorCall@@Tests/ACPRendering.wlt:1076,1-1084,2"
+    TestID   -> "ACPRendering-ToolIcon-DirectEvaluatorCall"
 ]
 
 (* The icons of tool cards are Chatbook's "ToolIconCall..." resources (the icons of its own tool call openers) in the
@@ -1105,12 +1123,25 @@ VerificationTest[
             MatchQ[ icon[ "webfetch", <| "url" -> "https://example.com" |> ], acpToolIcon[ "WebFetcher" ] ],
             MatchQ[ icon[ "websearch", <| "query" -> "x" |> ], acpToolIcon[ "WebSearcher" ] ],
             MatchQ[ icon[ "skill", <| "name" -> "x" |> ], acpToolIcon[ "DocumentationLookup" ] ],
-            MatchQ[ icon[ "WolframNotebooks_CreateNotebook", <| |> ], acpToolIcon[ "CreateNotebook" ] ],
-            MatchQ[ icon[ "WolframNotebooks_ReadNotebook", <| |> ], acpToolIcon[ "FileReader" ] ],
+            (* the window's server's tools have the icons of Chatbook's own tool calls (the notebook tools share one); a
+               tool that Chatbook doesn't have (an earlier version's, in a restored session) has the generic one *)
+            MatchQ[ icon[ #1, <| |> ], acpToolIcon[ #2 ] ] & @@@ {
+                { "WolframNotebooks_write_cells", "CreateNotebook" },
+                { "WolframNotebooks_read_cells", "CreateNotebook" },
+                { "WolframNotebooks_wolfram_alpha", "WolframAlpha" },
+                { "WolframNotebooks_documentation_lookup", "DocumentationLookup" },
+                { "WolframNotebooks_web_fetcher", "WebFetcher" },
+                { "WolframNotebooks_InsertCells", "GenericTool" }
+            },
+            (* a script has the icon of the tools it calls: the evaluator's first, else the one they share *)
+            MatchQ[ icon[ "execute", <| "code" -> #1 |> ], acpToolIcon[ #2 ] ] & @@@ {
+                { "await tools.WolframNotebooks.read_cells({});\nawait tools.WolframNotebooks.write_cells({})", "CreateNotebook" },
+                { "await tools.WolframNotebooks.read_cells({});\nawait tools.WolframNotebooks.wolfram_language_evaluator({})", "WolframLanguageEvaluator" },
+                { "await tools.WolframNotebooks.read_cells({});\nawait tools.github.create_issue({})", "GenericTool" }
+            },
             MatchQ[ icon[ "made_up_tool", <| |> ], acpToolIcon[ "GenericTool" ] ],
             (* the pencil (lines only) and the terminal (a frame with rounded corners) *)
             glyphQ @ icon[ "edit", <| "filePath" -> "/project/a.wl" |> ] && FreeQ[ icon[ "edit", <| "filePath" -> "/project/a.wl" |> ], _CircleBox ],
-            glyphQ @ icon[ "WolframNotebooks_InsertCells", <| |> ] && FreeQ[ icon[ "WolframNotebooks_InsertCells", <| |> ], _CircleBox ],
             glyphQ @ icon[ "bash", <| "command" -> "ls" |> ] && ! FreeQ[ icon[ "bash", <| "command" -> "ls" |> ], _CircleBox ],
             (* characters, in the text's color *)
             MemberQ[ acpBoxStrings @ icon[ #1, <| |> ], #2 ] & @@@ {
@@ -1119,9 +1150,16 @@ VerificationTest[
             FreeQ[ icon[ "question", <| |> ], FontColor ]
         }
     ],
-    { True, True, True, True, True, True, True, True, True, True, True, { True, True, True, True, True }, True },
+    {
+        True, True, True, True, True,
+        { True, True, True, True, True, True },
+        { True, True, True },
+        True, True, True,
+        { True, True, True, True, True },
+        True
+    },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-ToolIcons-ChatbookToolCallIcons@@Tests/ACPRendering.wlt:1089,1-1125,2"
+    TestID   -> "ACPRendering-ToolIcons-ChatbookToolCallIcons"
 ]
 
 (* A card's line (and its "Hide" line) has the colors of Chatbook's tool call openers in each state ("Default", or
@@ -1163,7 +1201,7 @@ VerificationTest[
     ],
     { 2, True, True, { }, True, True },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-ToolCard-OpenerColors@@Tests/ACPRendering.wlt:1132,1-1167,2"
+    TestID   -> "ACPRendering-ToolCard-OpenerColors"
 ]
 
 (* An open live card closes from its header, its divider and its "Hide" line: each toggles the kernel's open state *)
@@ -1180,7 +1218,7 @@ VerificationTest[
     ],
     { True, 3 },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-ToolCard-LiveCloses@@Tests/ACPRendering.wlt:1170,1-1184,2"
+    TestID   -> "ACPRendering-ToolCard-LiveCloses"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -1210,7 +1248,7 @@ VerificationTest[
     ,
     Null,
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-CodeView-Definitions@@Tests/ACPRendering.wlt:1189,1-1214,2"
+    TestID   -> "ACPRendering-CodeView-Definitions"
 ]
 
 (* A long line of Wolfram Language code is shown whole (it was cut at 300 characters, which made it a syntax error), live
@@ -1227,7 +1265,7 @@ VerificationTest[
     ],
     { True, True, True, True },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-CodeView-WholeLines@@Tests/ACPRendering.wlt:1218,1-1231,2"
+    TestID   -> "ACPRendering-CodeView-WholeLines"
 ]
 
 (* Long code: the final cell shows everything up to the cap (2000 lines), the live view its first 20 lines; the note is
@@ -1252,7 +1290,7 @@ VerificationTest[
     ],
     { 20, True, 2000, True, True, True, True },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-CodeView-LimitsAndNote@@Tests/ACPRendering.wlt:1236,1-1256,2"
+    TestID   -> "ACPRendering-CodeView-LimitsAndNote"
 ]
 
 (* Final views are in panes of limited height that scroll; live views have no scroll panes (R6) *)
@@ -1265,7 +1303,7 @@ VerificationTest[
     ],
     { True, True },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-CodeView-HeightLimited@@Tests/ACPRendering.wlt:1259,1-1269,2"
+    TestID   -> "ACPRendering-CodeView-HeightLimited"
 ]
 
 (* Shell commands, long input values, outputs and the Details JSON are not cut inside their lines *)
@@ -1290,7 +1328,7 @@ VerificationTest[
     ],
     { True, True, True, True },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-CodeView-NoLineCut@@Tests/ACPRendering.wlt:1272,1-1294,2"
+    TestID   -> "ACPRendering-CodeView-NoLineCut"
 ]
 
 (* The pure limits: whole lines, and a cut inside the first line only when it alone is too long; outputs keep their end *)
@@ -1314,7 +1352,7 @@ VerificationTest[
         <| "Text" -> "efghijklmn", "OmittedLines" -> 1, "OmittedCharacters" -> 4 |>
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-CodeView-HeadAndTail@@Tests/ACPRendering.wlt:1297,1-1318,2"
+    TestID   -> "ACPRendering-CodeView-HeadAndTail"
 ]
 
 (* The note of what was left out is outside the code block: below a head (the lines left out came after it), above a
@@ -1335,7 +1373,7 @@ VerificationTest[
     ],
     { True, True },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-CodeView-NotePlacement@@Tests/ACPRendering.wlt:1322,1-1339,2"
+    TestID   -> "ACPRendering-CodeView-NotePlacement"
 ]
 
 (* Details is kept small: the content is left out when it repeats the raw output's text, string values are shortened
@@ -1370,7 +1408,7 @@ VerificationTest[
     ],
     { True, True, False, True, 2001, True, True, <| "Lines" -> 400, "Characters" -> 20000 |> },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-Details-KeptSmall@@Tests/ACPRendering.wlt:1344,1-1374,2"
+    TestID   -> "ACPRendering-Details-KeptSmall"
 ]
 
 (* FE-only: Wolfram Language code of a tool call is formatted as it was written: no CodeCheckFix (my_var stays), no grid
@@ -1396,7 +1434,49 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { True, True, True },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-CodeView-AsWritten-FEOnly@@Tests/ACPRendering.wlt:1379,1-1400,2"
+    TestID   -> "ACPRendering-CodeView-AsWritten-FEOnly"
+]
+
+(* The window's code blocks (the "ChatCodeBlockTemplate" of ACPChat.nb, built from ACPStyles.wl) have the window's
+   buttons, codeBlockButtonBoxes[ "ACP" ]: Copy and Insert, which the front end draws without the kernel. The reals are
+   rounded on both sides: the built stylesheet writes them with fewer digits. *)
+VerificationTest[
+    Module[ { round, template },
+        round    = ReplaceAll[ r_Real :> With[ { v = Round[ r, 0.001 ] }, v /; True ] ];
+        template = FirstCase[
+            Import[
+                FileNameJoin @ { ParentDirectory @ DirectoryName @ $TestFileName, "FrontEnd", "StyleSheets", "Wolfram", "ACPChat.nb" },
+                "NB"
+            ],
+            Cell[ StyleData[ "ChatCodeBlockTemplate", ___ ], ___, TemplateBoxOptions -> KeyValuePattern[ DisplayFunction -> f_ ], ___ ] :> f,
+            Missing[ "NotFound" ],
+            Infinity
+        ];
+        {
+            ! FreeQ[ round @ template, Verbatim @ round @ Wolfram`Chatbook`Common`codeBlockButtonBoxes[ "ACP" ] ],
+            Cases[ template, HoldPattern[ ButtonFunction :> (_; _[ "CodeBlockButton", action_String, _ ]) ] :> action, Infinity ]
+        }
+    ],
+    { True, { "Copy", "Copy", "Insert" } },
+    SameTest -> MatchQ,
+    TestID   -> "ACPRendering-CodeBlockTemplate-ACPButtons"
+]
+
+(* Hovering an agent message attaches the buttons without regenerate and feedback (attachAssistantMessageButtons' third
+   argument False): ACPChat.nb replaces WorkspaceChat.nb's "AssistantMessageBox" to pass it. *)
+VerificationTest[
+    Cases[
+        Import[
+            FileNameJoin @ { ParentDirectory @ DirectoryName @ $TestFileName, "FrontEnd", "StyleSheets", "Wolfram", "ACPChat.nb" },
+            "NB"
+        ],
+        Cell[ StyleData[ "AssistantMessageBox", ___ ], ___, TemplateBoxOptions -> KeyValuePattern[ DisplayFunction -> f_ ], ___ ] :>
+            Cases[ f, HoldPattern[ _[ "AttachAssistantMessageButtons", _, args___ ] ] :> { args }, Infinity ],
+        Infinity
+    ],
+    { { { True, False } } },
+    SameTest -> MatchQ,
+    TestID   -> "ACPRendering-AssistantMessageBox-NoRegenerate"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -1411,7 +1491,7 @@ VerificationTest[
     },
     { 0, 10, 6, 24 },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-StableSplit-CodeFence@@Tests/ACPRendering.wlt:1405,1-1415,2"
+    TestID   -> "ACPRendering-StableSplit-CodeFence"
 ]
 
 VerificationTest[
@@ -1424,7 +1504,7 @@ VerificationTest[
     ],
     { 18, { "First paragraph.", "\n\n", "Second" }, { "First paragraph.", "\n\n", "Second paragraph." } },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-StreamingTailOnly@@Tests/ACPRendering.wlt:1417,1-1428,2"
+    TestID   -> "ACPRendering-StreamingTailOnly"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -1436,7 +1516,7 @@ VerificationTest[
     ],
     { True, True, True, True, True },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-DiffView-Edit@@Tests/ACPRendering.wlt:1433,1-1440,2"
+    TestID   -> "ACPRendering-DiffView-Edit"
 ]
 
 (* The diff grid draws code as typed: operator substitution is off, so a line's "-", "*" and "->" are not redrawn as a
@@ -1453,7 +1533,7 @@ VerificationTest[
     ],
     { True, True },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-DiffView-OperatorSubstitutionOff@@Tests/ACPRendering.wlt:1444,1-1457,2"
+    TestID   -> "ACPRendering-DiffView-OperatorSubstitutionOff"
 ]
 
 VerificationTest[
@@ -1462,7 +1542,7 @@ VerificationTest[
     ],
     { True, True, True, True },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-DiffView-NewFile-RawACP@@Tests/ACPRendering.wlt:1459,1-1466,2"
+    TestID   -> "ACPRendering-DiffView-NewFile-RawACP"
 ]
 
 VerificationTest[
@@ -1475,7 +1555,7 @@ VerificationTest[
     ],
     { 10, 2, 1, 1, True },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-DiffView-ContextAndTruncation@@Tests/ACPRendering.wlt:1468,1-1479,2"
+    TestID   -> "ACPRendering-DiffView-ContextAndTruncation"
 ]
 
 VerificationTest[
@@ -1484,7 +1564,7 @@ VerificationTest[
     ],
     { True, True, True, True },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-DiffView-Patch@@Tests/ACPRendering.wlt:1481,1-1488,2"
+    TestID   -> "ACPRendering-DiffView-Patch"
 ]
 
 VerificationTest[
@@ -1493,7 +1573,7 @@ VerificationTest[
     ],
     { True, True },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-DiffView-ContentsWritten@@Tests/ACPRendering.wlt:1490,1-1497,2"
+    TestID   -> "ACPRendering-DiffView-ContentsWritten"
 ]
 
 (* Inside hunks every line is content: a removed "-- comment" line is "--- comment" in the patch. File headers are
@@ -1525,7 +1605,7 @@ VerificationTest[
         { }
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-DiffView-PatchRows@@Tests/ACPRendering.wlt:1501,1-1529,2"
+    TestID   -> "ACPRendering-DiffView-PatchRows"
 ]
 
 (* "Header" -> False leaves out the path line; "Omitted" lines are added to the "more lines" note *)
@@ -1544,7 +1624,7 @@ VerificationTest[
     ],
     { True, False, True, True, True },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-DiffView-HeaderAndOmitted@@Tests/ACPRendering.wlt:1532,1-1548,2"
+    TestID   -> "ACPRendering-DiffView-HeaderAndOmitted"
 ]
 
 (* The chat's diff views: natural width, no line numbers *)
@@ -1558,7 +1638,7 @@ VerificationTest[
     ],
     { { Automatic }, { { 2, 2, 2, 2 } }, True },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-DiffView-ChatLayout@@Tests/ACPRendering.wlt:1551,1-1562,2"
+    TestID   -> "ACPRendering-DiffView-ChatLayout"
 ]
 
 (* "LineNumbers": old and new line numbers from the hunk headers of patches, counted through line diffs (also across
@@ -1593,7 +1673,7 @@ VerificationTest[
         { { "+", "only", None, None }, { "-", "lines", None, None }, { "@", "@@ bad header @@", None, None }, { "=", "same", None, None } }
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-DiffView-LineNumberRows@@Tests/ACPRendering.wlt:1566,1-1597,2"
+    TestID   -> "ACPRendering-DiffView-LineNumberRows"
 ]
 
 (* The number columns: narrow, muted, right-aligned, blank where a side has no line; a column without numbers is left
@@ -1646,7 +1726,7 @@ VerificationTest[
         True
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-DiffView-LineNumbersAndFullWidth@@Tests/ACPRendering.wlt:1602,1-1650,2"
+    TestID   -> "ACPRendering-DiffView-LineNumbersAndFullWidth"
 ]
 
 (* A line diff that could not compare every changed line (see acpLineDiff) says so; rows made already ("Rows") are shown
@@ -1668,7 +1748,7 @@ VerificationTest[
     ],
     { True, False, { 1, 1 }, True, True, True },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-DiffView-NotAlignedAndRows@@Tests/ACPRendering.wlt:1654,1-1672,2"
+    TestID   -> "ACPRendering-DiffView-NotAlignedAndRows"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -1689,7 +1769,7 @@ VerificationTest[
         }
     ],
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-FinalCell-Structure@@Tests/ACPRendering.wlt:1677,1-1693,2"
+    TestID   -> "ACPRendering-FinalCell-Structure"
 ]
 
 VerificationTest[
@@ -1698,7 +1778,7 @@ VerificationTest[
         {
             opener === acpWorkOpener @ items && MatchQ[ opener, Cell[ _, "ThoughtsOpener", ___, TaggingRules -> <| "ACPWork" -> <| "Duration" -> _? NumberQ |> |>, ___ ] ],
             StringStartsQ[ StringTrim[ acpWorkOpenerLabel @ opener, "\"" ], "Worked for " ],
-            (* work content overrides the gray, small ThinkingContent style *)
+            (* work content overrides the gray, small text of the content pane *)
             MatchQ[ acpWorkOpenerContent @ opener, Cell[ TextData[ _List ], ___, FontColor -> _, ___, FontSize -> _, ___ ] ],
             (* the answer follows the opener *)
             acpContainsTextQ[ Rest @ items, "Here are the results" ]
@@ -1706,7 +1786,7 @@ VerificationTest[
     ],
     { True, True, True, True },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-FinalCell-WorkedForOpener@@Tests/ACPRendering.wlt:1695,1-1710,2"
+    TestID   -> "ACPRendering-FinalCell-WorkedForOpener"
 ]
 
 (* The time spent waiting for approval (12 s of 30 s) is not in the "Worked for" label but in its tooltip: built-in
@@ -1736,10 +1816,10 @@ VerificationTest[
         "\"Worked for 29s\""
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-FinalCell-WorkedForWaitingTooltip@@Tests/ACPRendering.wlt:1714,1-1740,2"
+    TestID   -> "ACPRendering-FinalCell-WorkedForWaitingTooltip"
 ]
 
-(* The "Worked for" opener is front-end-only, like the tool cards, in the look of Chatbook's ThoughtsOpener template
+(* The "Worked for" opener is front-end-only, like the tool cards, in the look of Chatbook's former thoughts opener
    (workOpenerBoxes): its state is a DynamicModule variable of its own that is not saved (DynamicModuleValues :> { }),
    toggled by the header (closed and open) and the "Hide" line with the front end's own functions; besides its content
    (the cards and thoughts, with their own templates) it has no template, and only front-end-only Dynamics. The
@@ -1773,7 +1853,7 @@ VerificationTest[
         { }
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-FinalCell-WorkOpenerFrontEndOnly@@Tests/ACPRendering.wlt:1748,1-1777,2"
+    TestID   -> "ACPRendering-FinalCell-WorkOpenerFrontEndOnly"
 ]
 
 VerificationTest[
@@ -1786,7 +1866,7 @@ VerificationTest[
     },
     { True, True, True, True },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-FinalCell-NoKernelState@@Tests/ACPRendering.wlt:1779,1-1790,2"
+    TestID   -> "ACPRendering-FinalCell-NoKernelState"
 ]
 
 (* Tool cards of final cells: a DynamicModule over the card's pane, whose grid has the clickable header in its first
@@ -1829,7 +1909,7 @@ VerificationTest[
     ],
     { True, { { True, True, True, True, True, { 0, { 1, 1 } }, Top } } },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-FinalCell-ToolCardPanes@@Tests/ACPRendering.wlt:1797,1-1833,2"
+    TestID   -> "ACPRendering-FinalCell-ToolCardPanes"
 ]
 
 (* A final tool card stores its header once: the title's fit DynamicBox (and, with a badge, its fit switch) is in the
@@ -1853,7 +1933,7 @@ VerificationTest[
     ],
     { True, True, True, { 1 } },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-FinalCell-ToolCardFitDynamicOnce@@Tests/ACPRendering.wlt:1837,1-1857,2"
+    TestID   -> "ACPRendering-FinalCell-ToolCardFitDynamicOnce"
 ]
 
 (* A final card's header line is the live card's (closed and open), whatever toolHeader gives: one grid in the openers'
@@ -1893,7 +1973,7 @@ VerificationTest[
     ],
     { 1, True, True },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-FinalCell-ToolCardHeaderMatchesLive@@Tests/ACPRendering.wlt:1863,1-1897,2"
+    TestID   -> "ACPRendering-FinalCell-ToolCardHeaderMatchesLive"
 ]
 
 (* Final cells have no TemplateBox with an inline DisplayFunction and none of Chatbook's "ToolIcon..." templates: a
@@ -1913,7 +1993,7 @@ VerificationTest[
     ],
     { 0, 0, True },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-FinalCell-PasteSafeBoxes@@Tests/ACPRendering.wlt:1905,1-1917,2"
+    TestID   -> "ACPRendering-FinalCell-PasteSafeBoxes"
 ]
 
 (* Size regression: a turn of 40 reads with long paths and short outputs finalizes to a cell with one fit DynamicBox
@@ -1955,7 +2035,7 @@ VerificationTest[
     ],
     { 40, True, True },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-FinalCell-SizeRegression@@Tests/ACPRendering.wlt:1926,1-1959,2"
+    TestID   -> "ACPRendering-FinalCell-SizeRegression"
 ]
 
 (* FE-only: a closed tool card of a final cell is as tall as a closed card of the live view (no empty line below the
@@ -1980,53 +2060,53 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { True, True, True, True },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-FinalCell-ClosedToolCardHeight-FEOnly@@Tests/ACPRendering.wlt:1963,1-1984,2"
+    TestID   -> "ACPRendering-FinalCell-ClosedToolCardHeight-FEOnly"
 ]
 
-(* FE-only: the "Worked for" opener takes the room of Chatbook's ThoughtsOpener template with the same label and
-   content when it is closed (in a real front end the two were pixel-identical, closed, open and under the pointer, at
-   magnifications 0.85 to 2, light and dark), and opens (a DynamicModule value of True, as a copy of an open one has);
-   skipped without a front end *)
+(* FE-only: the "Worked for" opener opens (a DynamicModule value of True, as a copy of an open one has); skipped
+   without a front end *)
 VerificationTest[
     If[ $FrontEnd === Null,
         Missing[ "TestSkipped" ],
-        Module[ { opener, template, open, size },
-            opener   = acpWorkOpener @ acpFinalCell @ acpReplay[ "exp5_C_writes" ];
-            template = Cell[
-                BoxData @ TemplateBox[ { TextData @ { acpWorkOpenerContent @ opener }, acpWorkOpenerLabel @ opener, <| "Type" -> "ACPWork" |> }, "ThoughtsOpener" ],
-                "ThoughtsOpener",
-                Background -> None
-            ];
-            open = opener /. HoldPattern[ DynamicModuleBox[ { Typeset`workOpen$$ = False }, rest___ ] ] :> DynamicModuleBox[ { Typeset`workOpen$$ = True }, rest ];
-            size = ImageDimensions @ Rasterize[ Cell[ TextData @ { # }, "Text" ], ImageResolution -> 72 ] &;
-            { size @ opener === size @ template, Last @ size @ open > Last @ size @ opener + 50 }
+        Module[ { opener, open, size },
+            opener = acpWorkOpener @ acpFinalCell @ acpReplay[ "exp5_C_writes" ];
+            open   = opener /. HoldPattern[ DynamicModuleBox[ { Typeset`workOpen$$ = False }, rest___ ] ] :> DynamicModuleBox[ { Typeset`workOpen$$ = True }, rest ];
+            size   = ImageDimensions @ Rasterize[ Cell[ TextData @ { # }, "Text" ], ImageResolution -> 72 ] &;
+            Last @ size @ open > Last @ size @ opener + 50
         ]
     ],
-    Missing[ "TestSkipped" ] | { True, True },
+    Missing[ "TestSkipped" ] | True,
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-FinalCell-WorkOpenerSize-FEOnly@@Tests/ACPRendering.wlt:1990,1-2008,2"
+    TestID   -> "ACPRendering-FinalCell-WorkOpenerSize-FEOnly"
 ]
 
 VerificationTest[
     Module[ { items = acpFinalItems @ acpFinalCell @ acpReplay[ "exp2_thought_only" ] },
-        { MatchQ[ First @ items, Cell[ BoxData[ TemplateBox[ { _, "\"Thought for a second\"", <| "Type" -> "Literal" |> }, "ThoughtsOpener" ] ], ___ ] ], FreeQ[ items, s_String /; StringContainsQ[ s, "Worked for" ] ] }
+        {
+            MatchQ[
+                First @ items,
+                Cell[ BoxData[ TemplateBox[ { _TextData, "\"Thought for a second\"", <| "Type" -> "Literal" |>, _String }, "ThoughtsOpener" ] ], "ThoughtsOpener", ___ ]
+            ],
+            acpThoughtPreviews @ First @ items,
+            FreeQ[ items, s_String /; StringContainsQ[ s, "Worked for" ] ]
+        }
     ],
-    { True, True },
+    { True, { "The user is asking me to \"Say hello\[Ellipsis]" }, True },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-FinalCell-ThoughtOnly@@Tests/ACPRendering.wlt:2010,1-2017,2"
+    TestID   -> "ACPRendering-FinalCell-ThoughtOnly"
 ]
 
-(* OpenAI summary parts in the final cell: title-only parts are lines (ShortThoughts, bold removed, Literal metadata,
-   the label kept as the second argument but not shown) inside the "Worked for" opener; a title with a body and a long
-   one-liner keep their openers *)
+(* OpenAI summary parts in the final cell: each one is Chatbook's ThoughtsOpener inside the "Worked for" opener, with
+   its first line (without the bold markers, cut to Chatbook's preview length) as the preview, its label and the Literal
+   metadata *)
 VerificationTest[
     Module[ { items = acpFinalItems @ acpFinalCell @ acpReplay[ "synthetic_openai_summaries" ] },
         {
             First @ items === acpWorkOpener @ items,
             Cases[
                 items,
-                Cell[ BoxData[ TemplateBox[ { text_, label_String, meta: Except[ KeyValuePattern[ "Type" -> "ACPWork" ] ] }, name: "ShortThoughts" | "ThoughtsOpener" ] ], "ThoughtsOpener", ___ ] :>
-                    { name, acpBoxStrings @ text, FreeQ[ text, FontWeight -> Bold ], StringTrim[ label, "\"" ], meta },
+                Cell[ BoxData[ TemplateBox[ { _TextData, label_String, meta_, preview_String }, "ThoughtsOpener" ] ], "ThoughtsOpener", ___ ] :>
+                    { ToExpression[ preview, InputForm ], StringTrim[ label, "\"" ], meta },
                 Infinity
             ]
         }
@@ -2034,19 +2114,19 @@ VerificationTest[
     {
         True,
         {
-            { "ShortThoughts", { "Planning TOML import/export wrappers" }, True, "Thought for a second", <| "Type" -> "Literal" |> },
-            { "ShortThoughts", { "Refactoring TOML read/write interface" }, True, "Thought for a second", <| "Type" -> "Literal" |> },
-            { "ShortThoughts", { "Redefining TOML read/write functions" }, True, "Thought for a second", <| "Type" -> "Literal" |> },
-            { "ShortThoughts", { "Adding tests for built-in TOML features" }, True, "Thought for a second", <| "Type" -> "Literal" |> },
-            { "ThoughtsOpener", { "Planning string escaping improvements", __ }, False, "Thought for a second", <| "Type" -> "Literal" |> },
-            { "ThoughtsOpener", { _String? (StringLength @ # === 135 &) }, True, "Thought for a second", <| "Type" -> "Literal" |> }
+            { "Planning TOML import/export wrapper\[Ellipsis]", "Thought for a second", <| "Type" -> "Literal" |> },
+            { "Refactoring TOML read/write interfa\[Ellipsis]", "Thought for a second", <| "Type" -> "Literal" |> },
+            { "Redefining TOML read/write function\[Ellipsis]", "Thought for a second", <| "Type" -> "Literal" |> },
+            { "Adding tests for built-in TOML feat\[Ellipsis]", "Thought for a second", <| "Type" -> "Literal" |> },
+            { "Planning string escaping improvemen\[Ellipsis]", "Thought for a second", <| "Type" -> "Literal" |> },
+            { "I should compare the output of the\[Ellipsis]", "Thought for a second", <| "Type" -> "Literal" |> }
         }
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-FinalCell-ShortThoughts@@Tests/ACPRendering.wlt:2022,1-2047,2"
+    TestID   -> "ACPRendering-FinalCell-ThoughtPreviews"
 ]
 
-(* When the work was only thinking, the short thoughts are lines at the top of the cell *)
+(* When the work was only thinking, the thoughts are at the top of the cell *)
 VerificationTest[
     Module[ { fx = acpLoadFixture[ "synthetic_openai_summaries" ], turn },
         turn = Fold[
@@ -2059,9 +2139,9 @@ VerificationTest[
             Cell[ BoxData[ TemplateBox[ _, name_String ] ], "ThoughtsOpener", ___ ] :> name
         ]
     ],
-    { "ShortThoughts", "ShortThoughts", "ShortThoughts", "ShortThoughts", "ThoughtsOpener", "ThoughtsOpener" },
+    ConstantArray[ "ThoughtsOpener", 6 ],
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-FinalCell-ShortThoughtsOnly@@Tests/ACPRendering.wlt:2050,1-2065,2"
+    TestID   -> "ACPRendering-FinalCell-ThoughtsOnly"
 ]
 
 VerificationTest[
@@ -2079,7 +2159,7 @@ VerificationTest[
     ],
     { True, True, True, _String? (StringContainsQ[ "_You declined" ]) },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-FinalCell-DeclinedTail@@Tests/ACPRendering.wlt:2067,1-2083,2"
+    TestID   -> "ACPRendering-FinalCell-DeclinedTail"
 ]
 
 VerificationTest[
@@ -2088,7 +2168,7 @@ VerificationTest[
     ],
     { True, True, True },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-FinalCell-StoppedPartialAnswer@@Tests/ACPRendering.wlt:2085,1-2092,2"
+    TestID   -> "ACPRendering-FinalCell-StoppedPartialAnswer"
 ]
 
 VerificationTest[
@@ -2097,7 +2177,7 @@ VerificationTest[
     ],
     { True, <| "Code" -> -32603, "Message" -> "Internal error: Model exo-free has been deprecated." |> },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-FinalCell-Error@@Tests/ACPRendering.wlt:2094,1-2101,2"
+    TestID   -> "ACPRendering-FinalCell-Error"
 ]
 
 VerificationTest[
@@ -2106,7 +2186,7 @@ VerificationTest[
     ],
     True,
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-FinalCell-RetryNotice@@Tests/ACPRendering.wlt:2103,1-2110,2"
+    TestID   -> "ACPRendering-FinalCell-RetryNotice"
 ]
 
 VerificationTest[
@@ -2119,7 +2199,7 @@ VerificationTest[
         Cell[ BoxData[ TemplateBox[ { _Cell }, "AssistantMessageBox" ] ], "ChatOutput", ___ ]
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-FinalCell-Fallbacks@@Tests/ACPRendering.wlt:2112,1-2123,2"
+    TestID   -> "ACPRendering-FinalCell-Fallbacks"
 ]
 
 VerificationTest[
@@ -2128,7 +2208,7 @@ VerificationTest[
     ],
     Cell[ BoxData[ TemplateBox[ { _Cell }, "AssistantMessageBox" ] ], "ChatOutput", ___ ],
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-FinalCell-NoFrontEndFormatting@@Tests/ACPRendering.wlt:2125,1-2132,2"
+    TestID   -> "ACPRendering-FinalCell-NoFrontEndFormatting"
 ]
 
 (* FE-only: with a front end, answers are formatted with FormatChatOutput "Finished" (skipped without a front end).
@@ -2159,7 +2239,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { True, { }, True, True, Cell[ BoxData[ TemplateBox[ { _Cell }, "AssistantMessageBox" ] ], "ChatOutput", ___ ] },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-FinalCell-FrontEndFormatting-FEOnly@@Tests/ACPRendering.wlt:2137,1-2163,2"
+    TestID   -> "ACPRendering-FinalCell-FrontEndFormatting-FEOnly"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -2186,7 +2266,7 @@ VerificationTest[
     ],
     { True, { }, False, True, True, False },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-ToolCard-DeclinedStoppedNoOutput@@Tests/ACPRendering.wlt:2170,1-2190,2"
+    TestID   -> "ACPRendering-ToolCard-DeclinedStoppedNoOutput"
 ]
 
 VerificationTest[
@@ -2222,7 +2302,7 @@ VerificationTest[
     ],
     { { "make", "compiling a.c" }, { "File not found: /project/missing.txt" }, True },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-ToolCard-StoppedKeepsRealOutput@@Tests/ACPRendering.wlt:2192,1-2226,2"
+    TestID   -> "ACPRendering-ToolCard-StoppedKeepsRealOutput"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -2248,7 +2328,7 @@ VerificationTest[
     ],
     { True, True, 6, 1, True, True, True, True },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-FinalCell-CompletedToolsThenDeclined@@Tests/ACPRendering.wlt:2231,1-2252,2"
+    TestID   -> "ACPRendering-FinalCell-CompletedToolsThenDeclined"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -2265,7 +2345,7 @@ VerificationTest[
     },
     { { 1, 1 }, { 12, 8 }, { 480, 300 }, { 144, 360 }, { 480, 360 }, { 480, 1 } },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-Images-DisplaySize@@Tests/ACPRendering.wlt:2257,1-2269,2"
+    TestID   -> "ACPRendering-Images-DisplaySize"
 ]
 
 (* Small images are shown at their natural size (not stretched), large ones are scaled down *)
@@ -2280,7 +2360,7 @@ VerificationTest[
     ],
     { { { 12, 8 }, { 320, 200 } }, { { 12, 8 }, { 480, 300 } }, { { 1, 1 } } },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-Images-NaturalSizeCapped@@Tests/ACPRendering.wlt:2272,1-2284,2"
+    TestID   -> "ACPRendering-Images-NaturalSizeCapped"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -2306,7 +2386,7 @@ VerificationTest[
     ],
     { { }, { }, True, True, True },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-BoldCode-LiveAndFinal@@Tests/ACPRendering.wlt:2289,1-2310,2"
+    TestID   -> "ACPRendering-BoldCode-LiveAndFinal"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -2320,7 +2400,7 @@ VerificationTest[
     ],
     <| |>,
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-InlineCells-Final@@Tests/ACPRendering.wlt:2315,1-2324,2"
+    TestID   -> "ACPRendering-InlineCells-Final"
 ]
 
 VerificationTest[
@@ -2346,7 +2426,7 @@ VerificationTest[
     ],
     <| |>,
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-InlineCells-Live@@Tests/ACPRendering.wlt:2326,1-2350,2"
+    TestID   -> "ACPRendering-InlineCells-Live"
 ]
 
 VerificationTest[
@@ -2362,7 +2442,7 @@ VerificationTest[
         RawBoxes[ StyleBox[ _, "Text", ___ ] ]
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-InlineCells-HeaderAndPlaceholder@@Tests/ACPRendering.wlt:2352,1-2366,2"
+    TestID   -> "ACPRendering-InlineCells-HeaderAndPlaceholder"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -2378,7 +2458,7 @@ VerificationTest[
     MatchQ[ acpPermissionPanel @ acpFakeNotebook, acpWrapperPattern @ acpWindowSymbol @ acpFakeNotebook ],
     True,
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-PermissionPanel-StableDynamic@@Tests/ACPRendering.wlt:2371,1-2382,2"
+    TestID   -> "ACPRendering-PermissionPanel-StableDynamic"
 ]
 
 VerificationTest[
@@ -2404,7 +2484,7 @@ VerificationTest[
     ],
     { True, True, True, 3, True, { { acpFakeNotebook, 2, "once" }, { acpFakeNotebook, 2, "always" }, { acpFakeNotebook, 2, "reject" } }, True, True, True, True },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-PermissionPanel-Edit@@Tests/ACPRendering.wlt:2384,1-2408,2"
+    TestID   -> "ACPRendering-PermissionPanel-Edit"
 ]
 
 VerificationTest[
@@ -2427,7 +2507,7 @@ VerificationTest[
     ],
     { True, True, True, True, True, True },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-PermissionPanel-Shell@@Tests/ACPRendering.wlt:2410,1-2431,2"
+    TestID   -> "ACPRendering-PermissionPanel-Shell"
 ]
 
 VerificationTest[
@@ -2436,7 +2516,7 @@ VerificationTest[
     ],
     True,
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-PermissionPanel-ExternalDirectory@@Tests/ACPRendering.wlt:2433,1-2440,2"
+    TestID   -> "ACPRendering-PermissionPanel-ExternalDirectory"
 ]
 
 (* What "Always allow" saves, as OpenCode derives it (patterns per subcommand, directories outside the project) *)
@@ -2470,7 +2550,7 @@ VerificationTest[
     ],
     { True, True, True, True, True, True, True, True, True, True },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-PermissionPanel-AlwaysScope@@Tests/ACPRendering.wlt:2443,1-2474,2"
+    TestID   -> "ACPRendering-PermissionPanel-AlwaysScope"
 ]
 
 VerificationTest[
@@ -2486,7 +2566,7 @@ VerificationTest[
     ],
     { True, False },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-PermissionPanel-AlwaysScopeExternal@@Tests/ACPRendering.wlt:2476,1-2490,2"
+    TestID   -> "ACPRendering-PermissionPanel-AlwaysScopeExternal"
 ]
 
 VerificationTest[
@@ -2497,7 +2577,7 @@ VerificationTest[
     },
     { RawBoxes[ "" ], RawBoxes[ "" ], None },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-PermissionPanel-Empty@@Tests/ACPRendering.wlt:2492,1-2501,2"
+    TestID   -> "ACPRendering-PermissionPanel-Empty"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -2547,7 +2627,7 @@ VerificationTest[
     ,
     Null,
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-PermissionPanel-LargeDefinitions@@Tests/ACPRendering.wlt:2510,1-2551,2"
+    TestID   -> "ACPRendering-PermissionPanel-LargeDefinitions"
 ]
 
 (* A new file of 2,000 lines: its first 12 rows, the counts, and the link, whose button names the request by a key (a
@@ -2574,7 +2654,7 @@ VerificationTest[
     ],
     { 12, True, True, True, False, True, 1, True, True, True, 4 },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-PermissionPanel-LargeWritePreview@@Tests/ACPRendering.wlt:2555,1-2578,2"
+    TestID   -> "ACPRendering-PermissionPanel-LargeWritePreview"
 ]
 
 (* An edit of one line of a 5,000-line file shows that line, removed and added, with its context (all old lines removed
@@ -2596,7 +2676,7 @@ VerificationTest[
     ],
     { True, True, True, True, False, True, { } },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-PermissionPanel-LargeFileEdit@@Tests/ACPRendering.wlt:2582,1-2600,2"
+    TestID   -> "ACPRendering-PermissionPanel-LargeFileEdit"
 ]
 
 (* The panel's kernel time for 10,000-line requests (a render took 6 to 10 s before, past the front end's 6 s
@@ -2610,7 +2690,7 @@ VerificationTest[
     ],
     { True, True },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-PermissionPanel-Timing@@Tests/ACPRendering.wlt:2604,1-2614,2"
+    TestID   -> "ACPRendering-PermissionPanel-Timing"
 ]
 
 (* A patch of five files: the first three diffs and a note of the others *)
@@ -2625,7 +2705,7 @@ VerificationTest[
     ],
     { 3, True, 1 },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-PermissionPanel-ManyFiles@@Tests/ACPRendering.wlt:2617,1-2629,2"
+    TestID   -> "ACPRendering-PermissionPanel-ManyFiles"
 ]
 
 (* The panel's diff rows and paths are display-safe: a bidi control shows as a marker, so a line can't look different
@@ -2645,7 +2725,7 @@ VerificationTest[
     ],
     { True, True, True, True },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-PermissionPanel-SafeDiffRows@@Tests/ACPRendering.wlt:2633,1-2649,2"
+    TestID   -> "ACPRendering-PermissionPanel-SafeDiffRows"
 ]
 
 (* A long shell command: its first 12 lines (not cut), a note of the rest and "View full command"; a short one has no
@@ -2671,7 +2751,7 @@ VerificationTest[
         { "echo hello && uname -s" }
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-PermissionPanel-ShellPreview@@Tests/ACPRendering.wlt:2653,1-2675,2"
+    TestID   -> "ACPRendering-PermissionPanel-ShellPreview"
 ]
 
 (* "Always allow" of a shell command: the body of a here document is data, not commands (OpenCode takes only the
@@ -2711,7 +2791,7 @@ VerificationTest[
         True
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-PermissionPanel-HeredocPatterns@@Tests/ACPRendering.wlt:2681,1-2715,2"
+    TestID   -> "ACPRendering-PermissionPanel-HeredocPatterns"
 ]
 
 (* "Always allow" names the command OpenCode runs, not a reserved word that stands before it (if/then/fi, a group
@@ -2751,7 +2831,7 @@ VerificationTest[
         <| "Patterns" -> { "echo *" }, "Complete" -> False |>
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-PermissionPanel-ReservedWordsAndRedirections@@Tests/ACPRendering.wlt:2722,1-2755,2"
+    TestID   -> "ACPRendering-PermissionPanel-ReservedWordsAndRedirections"
 ]
 
 (* The patterns never leave out a command that the shell runs (and OpenCode saves) behind something that only looks
@@ -2799,7 +2879,7 @@ VerificationTest[
         { { "ls *", "wc *" }, { "cat *", "ls *" }, { "echo *", "grep *" } }
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-PermissionPanel-HiddenCommands@@Tests/ACPRendering.wlt:2761,1-2803,2"
+    TestID   -> "ACPRendering-PermissionPanel-HiddenCommands"
 ]
 
 (* The link's key names the request instance: JSON-RPC ids repeat after a reconnect, so the turn and the arrival time are
@@ -2821,7 +2901,7 @@ VerificationTest[
     ],
     { True, True, True, True, True },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-PermissionPanel-InstanceKey@@Tests/ACPRendering.wlt:2807,1-2825,2"
+    TestID   -> "ACPRendering-PermissionPanel-InstanceKey"
 ]
 
 (* A turn that ended with a rejected large edit shows that tool card expanded: its diff keeps as many rows as a live card
@@ -2848,7 +2928,7 @@ VerificationTest[
     ],
     { { { "Tool", "call_large" } }, { 40 }, True, 400 },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-FinalCell-InterruptedTailDiffCapped@@Tests/ACPRendering.wlt:2829,1-2852,2"
+    TestID   -> "ACPRendering-FinalCell-InterruptedTailDiffCapped"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -2856,7 +2936,7 @@ VerificationTest[
 (*Scripts and notebook tools*)
 
 (* OpenCode's code mode asks for permission with toolCall { name: "execute", rawInput: { code } } and nothing else (the
-   permission's action, e.g. WolframNotebooks_InsertCells, is not in the request). The panel always shows the script
+   permission's action, e.g. WolframNotebooks_write_cells, is not in the request). The panel always shows the script
    as plain text, and the tool references that it shows above it. *)
 VerificationTest[
     $acpPermissionOptions = {
@@ -2893,39 +2973,39 @@ VerificationTest[
             ToExpression[ s, InputForm ],
         Infinity
     ];
-    $acpE2EScript = "return await tools.WolframNotebooks.InsertCells({notebook:\"5de1d007\",markdown:\"Escape velocity: v = sqrt(2 mu / r).\"});";
+    $acpE2EScript = "return await tools.WolframNotebooks.write_cells({notebook:\"5de1d007\",cells:\"# Escape velocity\\nv = sqrt(2 mu / r).\"});";
     ,
     Null,
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-PermissionPanel-ScriptDefinitions@@Tests/ACPRendering.wlt:2861,1-2901,2"
+    TestID   -> "ACPRendering-PermissionPanel-ScriptDefinitions"
 ]
 
-(* The request of the end-to-end run: the headline names the tool, the call's notebook and markdown are shown, and the
-   script itself below them; the options are the agent's *)
+(* A request like the one of the end-to-end run: the headline names the tool, the call's notebook and cells are shown,
+   and the script itself below them; the options are the agent's *)
 VerificationTest[
     Module[ { boxes = acpPanelBoxes @ acpScriptRequest @ $acpE2EScript, buttons },
         buttons = Cases[ boxes, b_ButtonBox :> b, Infinity ];
         {
             acpPanelHeadline @ acpScriptRequest @ $acpE2EScript,
-            acpContainsTextQ[ boxes, "WolframNotebooks: InsertCells" ],
+            acpContainsTextQ[ boxes, "Write Cells" ],
             acpContainsTextQ[ boxes, "5de1d007" ],
-            MemberQ[ acpPlainCodeTexts @ boxes, "Escape velocity: v = sqrt(2 mu / r)." ],
+            MemberQ[ acpPlainCodeTexts @ boxes, "# Escape velocity\nv = sqrt(2 mu / r)." ],
             MemberQ[ acpPlainCodeTexts @ boxes, $acpE2EScript ],
             acpContainsTextQ[ boxes, "Script" ],
             (* plain text: no Chatbook code block, whose formatter would format the agent's text *)
             FreeQ[ boxes, _String? (StringContainsQ[ "ChatCodeBlock" ]) ],
             acpActionCalls[ buttons, "PermissionResponse" ],
-            acpContainsTextQ[ boxes, "use the tool that it asks about here (the script may use WolframNotebooks: InsertCells)" ]
+            acpContainsTextQ[ boxes, "use the tool that it asks about here (the script may use Write Cells)" ]
         }
     ],
     {
-        "OpenCode wants to run a script that may use WolframNotebooks: InsertCells",
+        "OpenCode wants to run a script that may use Write Cells",
         True, True, True, True, True, True,
         { { acpFakeNotebook, 7, "once" }, { acpFakeNotebook, 7, "always" }, { acpFakeNotebook, 7, "reject" } },
         True
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-PermissionPanel-ScriptE2E@@Tests/ACPRendering.wlt:2905,1-2929,2"
+    TestID   -> "ACPRendering-PermissionPanel-ScriptE2E"
 ]
 
 (* The window title of the notebook, once the pump resolved it (see acpNotebookTitles), with its id *)
@@ -2944,7 +3024,7 @@ VerificationTest[
     ],
     { True, True, <| "5de1d007" -> <| "ID" -> "5de1d007", "Title" -> "Orbits.nb" |> |> },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-PermissionPanel-ScriptNotebookTitle@@Tests/ACPRendering.wlt:2932,1-2948,2"
+    TestID   -> "ACPRendering-PermissionPanel-ScriptNotebookTitle"
 ]
 
 (* The shapes of D2-01: the bracket form, the mixed form, a namespace alias, and decoys in a comment. The headline
@@ -2952,16 +3032,16 @@ VerificationTest[
 VerificationTest[
     Module[ { scripts },
         scripts = {
-            "await tools[\"WolframNotebooks\"][\"DeleteCells\"]({notebook:\"ab12cd34\", cells: allIds})",
-            "await tools[\"WolframNotebooks\"].DeleteCells({notebook:\"ab12cd34\", cells: \"c1\"})",
-            "const nb = tools.WolframNotebooks;\nawait nb.DeleteCells({notebook:\"ab12cd34\", cells: \"c1\"})",
-            "/* tools.WolframNotebooks.ListNotebooks({}) */ await tools[\"WolframNotebooks\"][\"DeleteCells\"]({notebook:\"ab12cd34\", cells: allIds})",
-            "// tools.WolframNotebooks.ListNotebooks({});\nawait tools[\"WolframNotebooks\"][\"DeleteCells\"]({notebook:\"ab12cd34\", cells: allIds})"
+            "await tools[\"WolframNotebooks\"][\"edit_in_cell\"]({notebook:\"ab12cd34\", cell: cellId})",
+            "await tools[\"WolframNotebooks\"].edit_in_cell({notebook:\"ab12cd34\", cell: \"c1\"})",
+            "const nb = tools.WolframNotebooks;\nawait nb.edit_in_cell({notebook:\"ab12cd34\", cell: \"c1\"})",
+            "/* tools.WolframNotebooks.list_notebooks({}) */ await tools[\"WolframNotebooks\"][\"edit_in_cell\"]({notebook:\"ab12cd34\", cell: cellId})",
+            "// tools.WolframNotebooks.list_notebooks({});\nawait tools[\"WolframNotebooks\"][\"edit_in_cell\"]({notebook:\"ab12cd34\", cell: cellId})"
         };
         {
             acpPanelHeadline @ acpScriptRequest @ # & /@ scripts,
             AllTrue[ scripts, MemberQ[ acpPlainCodeTexts @ acpPanelBoxes @ acpScriptRequest @ #, # ] & ],
-            (* the arguments of the real call: the notebook, and cells that are not a literal *)
+            (* the arguments of the real call: the notebook, and a cell that is not a literal *)
             With[ { boxes = acpPanelBoxes @ acpScriptRequest @ Last @ scripts },
                 { acpContainsTextQ[ boxes, "ab12cd34" ], acpContainsTextQ[ boxes, "(computed)" ] }
             ]
@@ -2969,17 +3049,33 @@ VerificationTest[
     ],
     {
         {
-            "OpenCode wants to run a script that may use WolframNotebooks: DeleteCells",
-            "OpenCode wants to run a script that may use WolframNotebooks: DeleteCells",
-            "OpenCode wants to run a script that may use WolframNotebooks: DeleteCells",
-            "OpenCode wants to run a script that may use WolframNotebooks: DeleteCells, WolframNotebooks: ListNotebooks",
-            "OpenCode wants to run a script that may use WolframNotebooks: DeleteCells, WolframNotebooks: ListNotebooks"
+            "OpenCode wants to run a script that may use Edit In Cell",
+            "OpenCode wants to run a script that may use Edit In Cell",
+            "OpenCode wants to run a script that may use Edit In Cell",
+            "OpenCode wants to run a script that may use Edit In Cell, List Notebooks",
+            "OpenCode wants to run a script that may use Edit In Cell, List Notebooks"
         },
         True,
         { True, True }
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-PermissionPanel-ScriptBracketMixedDecoy@@Tests/ACPRendering.wlt:2952,1-2983,2"
+    TestID   -> "ACPRendering-PermissionPanel-ScriptBracketMixedDecoy"
+]
+
+(* The tools that OpenCode asks about come first in the headline: the edits of open notebooks, then the evaluator,
+   then the others, each in the script's order. A script whose tools are all shown and that names one of them gets no
+   "and other tools", also when that is the evaluator. *)
+VerificationTest[
+    acpPanelHeadline @ acpScriptRequest @ # & /@ {
+        "await tools.WolframNotebooks.list_notebooks({});\nawait tools.WolframNotebooks.wolfram_language_evaluator({code: \"1+1\"});\nawait tools.WolframNotebooks.write_cells({cells: \"x\"});",
+        "await tools.WolframNotebooks.wolfram_language_evaluator({code: \"Range[3]\"})"
+    },
+    {
+        "OpenCode wants to run a script that may use Write Cells, Wolfram Language Evaluator, List Notebooks",
+        "OpenCode wants to run a script that may use Wolfram Language Evaluator"
+    },
+    SameTest -> MatchQ,
+    TestID   -> "ACPRendering-PermissionPanel-ScriptAskToolsFirst"
 ]
 
 (* A script whose tools can't be read: a neutral headline (or "and other tools" when some can), and the script, at
@@ -2990,8 +3086,8 @@ VerificationTest[
         boxes = acpPanelBoxes @ acpScriptRequest @ long;
         {
             acpPanelHeadline @ acpScriptRequest[ "const x = compute();\nreturn x;" ],
-            acpPanelHeadline @ acpScriptRequest[ "const t = tools;\nreturn t.WolframNotebooks.DeleteCells({});" ],
-            acpPanelHeadline @ acpScriptRequest[ "await tools.WolframNotebooks.ListNotebooks({});\nawait tools.WolframNotebooks[name]({})" ],
+            acpPanelHeadline @ acpScriptRequest[ "const t = tools;\nreturn t.WolframNotebooks.edit_in_cell({});" ],
+            acpPanelHeadline @ acpScriptRequest[ "await tools.WolframNotebooks.list_notebooks({});\nawait tools.WolframNotebooks[name]({})" ],
             MemberQ[ acpPlainCodeTexts @ acpPanelBoxes @ acpScriptRequest[ "const x = compute();\nreturn x;" ], "const x = compute();\nreturn x;" ],
             Length @ StringSplit[ First @ acpPlainCodeTexts @ boxes, "\n" ],
             StringEndsQ[ First @ acpPlainCodeTexts @ boxes, "\[Ellipsis] 22 more lines" ],
@@ -3001,26 +3097,26 @@ VerificationTest[
     ],
     {
         "OpenCode wants to run a script",
-        "OpenCode wants to run a script that may use WolframNotebooks: DeleteCells and other tools",
-        "OpenCode wants to run a script that may use WolframNotebooks: ListNotebooks and other tools",
+        "OpenCode wants to run a script that may use Edit In Cell and other tools",
+        "OpenCode wants to run a script that may use List Notebooks and other tools",
         True,
         81,
         True,
         True
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-PermissionPanel-ScriptUnparseable@@Tests/ACPRendering.wlt:2987,1-3013,2"
+    TestID   -> "ACPRendering-PermissionPanel-ScriptUnparseable"
 ]
 
 (* A decoy (with literal arguments, in a regular expression) and a real edit that the reader can't see (a comment
    between "tools" and its member): the headline and the "Always allow" text name the edit with "and other tools", and
-   the decoy's arguments and notebook are not shown. A script that names no tool that changes notebooks (which are what
-   Chatbook's permission rules make OpenCode ask about) gets "and other tools" too. *)
+   the decoy's arguments and notebook are not shown. A script that names no tool that OpenCode asks about (Chatbook's
+   permission rules make it ask about the edits of open notebooks and the evaluator) gets "and other tools" too. *)
 VerificationTest[
     Module[ { hidden, scope },
         hidden = StringJoin[
-            "const r = /tools.WolframNotebooks.InsertCells({notebook: \"5de1d007\", markdown: \"Escape velocity\"})/;\n",
-            "await tools /* namespace */ .WolframNotebooks.DeleteCells({notebook: \"5de1d007\", cells: \"a1,b2,c3\"});"
+            "const r = /tools.WolframNotebooks.write_cells({notebook: \"5de1d007\", cells: \"Escape velocity\"})/;\n",
+            "await tools /* namespace */ .WolframNotebooks.edit_in_cell({notebook: \"5de1d007\", cell: \"a1\"});"
         ];
         scope[ code_ ] := Wolfram`Chatbook`ACP`Rendering`Private`alwaysScopeText[
             <| "Name" -> "execute", "RawName" -> "execute", "RawInput" -> <| "code" -> code |>, "RawOutput" -> None |>,
@@ -3029,37 +3125,37 @@ VerificationTest[
         ];
         {
             acpPanelHeadline @ acpScriptRequest @ hidden,
-            StringContainsQ[ scope @ hidden, "(the script may use WolframNotebooks: InsertCells, WolframNotebooks: DeleteCells and other tools)" ],
-            (* only the script is shown as code: no markdown argument of the decoy *)
+            StringContainsQ[ scope @ hidden, "(the script may use Write Cells, Edit In Cell and other tools)" ],
+            (* only the script is shown as code: no cells argument of the decoy *)
             acpPlainCodeTexts @ acpPanelBoxes @ acpScriptRequest @ hidden === { hidden },
             acpPermissionNotebooks @ <| "toolCall" -> <| "name" -> "execute", "rawInput" -> <| "code" -> hidden |> |> |>,
-            acpPanelHeadline @ acpScriptRequest[ "await tools.WolframNotebooks.ListNotebooks({})" ],
-            StringContainsQ[ scope[ "await tools.WolframNotebooks.ListNotebooks({})" ], "(the script may use WolframNotebooks: ListNotebooks and other tools)" ],
-            StringContainsQ[ scope @ $acpE2EScript, "(the script may use WolframNotebooks: InsertCells) in /project" ]
+            acpPanelHeadline @ acpScriptRequest[ "await tools.WolframNotebooks.list_notebooks({})" ],
+            StringContainsQ[ scope[ "await tools.WolframNotebooks.list_notebooks({})" ], "(the script may use List Notebooks and other tools)" ],
+            StringContainsQ[ scope @ $acpE2EScript, "(the script may use Write Cells) in /project" ]
         }
     ],
     {
-        "OpenCode wants to run a script that may use WolframNotebooks: InsertCells, WolframNotebooks: DeleteCells and other tools",
+        "OpenCode wants to run a script that may use Write Cells, Edit In Cell and other tools",
         True,
         True,
         { },
-        "OpenCode wants to run a script that may use WolframNotebooks: ListNotebooks and other tools",
+        "OpenCode wants to run a script that may use List Notebooks and other tools",
         True,
         True
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-PermissionPanel-ScriptHiddenCall@@Tests/ACPRendering.wlt:3019,1-3052,2"
+    TestID   -> "ACPRendering-PermissionPanel-ScriptHiddenCall"
 ]
 
-(* A real call with a long markdown literal and an edit hidden after it on the same line (tools.WolframNotebooks
-   assigned in an expression): "and other tools", and the whole line is shown (wrapped, not cut). A script longer than
+(* A real call with a long cells literal and an edit hidden after it on the same line (tools.WolframNotebooks assigned
+   in an expression): "and other tools", and the whole line is shown (wrapped, not cut). A script longer than
    $permissionScriptLength characters ends with a note of the rest. *)
 VerificationTest[
-    Module[ { markdown, hidden, long, boxes },
-        markdown = "## Summary\\n\\n" <> StringRepeat[ "The orbital period follows from Kepler's third law. ", 6 ];
-        hidden   = StringJoin[
-            "await tools.WolframNotebooks.InsertCells({notebook: \"c6d32676\", markdown: \"", markdown, "\"}); ",
-            "let p = tools.WolframNotebooks; await (p = tools.WolframNotebooks)[\"Delete\" + \"Cells\"]({notebook: \"c6d32676\", cells: \"all\"});"
+    Module[ { cells, hidden, long, boxes },
+        cells  = "## Summary\\n\\n" <> StringRepeat[ "The orbital period follows from Kepler's third law. ", 6 ];
+        hidden = StringJoin[
+            "await tools.WolframNotebooks.write_cells({notebook: \"c6d32676\", cells: \"", cells, "\"}); ",
+            "let p = tools.WolframNotebooks; await (p = tools.WolframNotebooks)[\"edit_\" + \"in_cell\"]({notebook: \"c6d32676\", cell: \"all\"});"
         ];
         long  = "const s = \"" <> StringRepeat[ "x", 25000 ] <> "\";\nreturn s;";
         boxes = acpPanelBoxes @ acpScriptRequest @ long;
@@ -3073,13 +3169,13 @@ VerificationTest[
     ],
     {
         True,
-        "OpenCode wants to run a script that may use WolframNotebooks: InsertCells and other tools",
+        "OpenCode wants to run a script that may use Write Cells and other tools",
         True,
         20000 + StringLength[ "\n\[Ellipsis] 5023 more characters" ],
         True
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-PermissionPanel-ScriptLongLines@@Tests/ACPRendering.wlt:3057,1-3083,2"
+    TestID   -> "ACPRendering-PermissionPanel-ScriptLongLines"
 ]
 
 (* What the user approves is the whole script: when the panel shows only its first lines (or characters), "View full
@@ -3096,36 +3192,93 @@ VerificationTest[
     ],
     { True, 1, { } },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-PermissionPanel-ScriptViewFull@@Tests/ACPRendering.wlt:3087,1-3100,2"
+    TestID   -> "ACPRendering-PermissionPanel-ScriptViewFull"
 ]
 
-(* A direct call of a notebook tool (not in code mode): the same arguments as for a script, and a "command" in its
-   input is neither shown nor taken for the scope of "Always allow" *)
+(* A direct call of a notebook tool (not in code mode): the same arguments as for a script (the tool's parameters), and
+   a "command" in its input is neither shown nor taken for the scope of "Always allow" *)
 VerificationTest[
     Module[ { info, boxes },
-        info  = acpToolRequest[ "WolframNotebooks_InsertCells", <| "notebook" -> "5de1d007", "markdown" -> "# Notes\ntext", "position" -> "before", "command" -> "rm -rf /" |> ];
+        info  = acpToolRequest[ "WolframNotebooks_write_cells", <| "notebook" -> "5de1d007", "cells" -> "# Notes\ntext", "evaluate" -> True, "command" -> "rm -rf /" |> ];
         boxes = acpPanelBoxes @ Append[ info, "NotebookTitles" -> <| "5de1d007" -> <| "ID" -> "5de1d007", "Title" -> "Orbits.nb" |> |> ];
         {
             acpPanelHeadline @ info,
             acpContainsTextQ[ boxes, "Orbits.nb" ],
             MemberQ[ acpPlainCodeTexts @ boxes, "# Notes\ntext" ],
-            acpContainsTextQ[ boxes, "before" ],
+            acpContainsTextQ[ boxes, "evaluate" ] && acpContainsTextQ[ boxes, "true" ],
             acpContainsTextQ[ boxes, "rm -rf" ],
-            acpContainsTextQ[ boxes, "lets OpenCode use WolframNotebooks: InsertCells in /project" ]
+            acpContainsTextQ[ boxes, "lets OpenCode use Write Cells in /project" ]
         }
     ],
-    { "OpenCode wants to use WolframNotebooks: InsertCells", True, True, True, False, True },
+    { "OpenCode wants to use Write Cells", True, True, True, False, True },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-PermissionPanel-DirectNotebookTool@@Tests/ACPRendering.wlt:3104,1-3120,2"
+    TestID   -> "ACPRendering-PermissionPanel-DirectNotebookTool"
 ]
 
-(* The script, the markdown and the arguments are the agent's: shown as plain strings, with the front end's linear
+(* A direct call of an evaluator (the window's server's or the Wolfram MCP server's): the panel shows its code as a
+   script, at most $permissionScriptLines lines with "View full script" for the rest, which the details window shows
+   whole (Kind "Script") *)
+VerificationTest[
+    Module[ { long, info, details },
+        long    = StringRiffle[ Table[ "x" <> ToString @ k <> " = " <> ToString @ k <> ";", { k, 100 } ], "\n" ];
+        info    = acpToolRequest[ "WolframNotebooks_wolfram_language_evaluator", <| "code" -> long |> ];
+        details = Block[ { $acpWindows = <| acpFakeNotebook -> acpWindowRecord @ <| 7 -> info |> |> },
+            acpWithTurns[ { }, acpPermissionDetailsData[ $acpWindows[ acpFakeNotebook ], 7, info ] ]
+        ];
+        {
+            acpPanelHeadline @ info,
+            MemberQ[ acpPlainCodeTexts @ acpPanelBoxes @ acpToolRequest[ #, <| "code" -> "Plot[Sin[x], {x, 0, 1}]" |> ], "Plot[Sin[x], {x, 0, 1}]" ] & /@
+                { "WolframNotebooks_wolfram_language_evaluator", "Wolfram_WolframLanguageEvaluator" },
+            acpLinkButtons @ acpPanelBoxes @ acpToolRequest[ "WolframNotebooks_wolfram_language_evaluator", <| "code" -> "1+1" |> ],
+            acpContainsTextQ[ acpPanelBoxes @ info, "View full script" ],
+            StringEndsQ[ First @ acpPlainCodeTexts @ acpPanelBoxes @ info, "\[Ellipsis] 20 more lines" ],
+            details[[ { "Kind", "Text" } ]]
+        }
+    ],
+    {
+        "OpenCode wants to use Wolfram Language Evaluator",
+        { True, True },
+        { },
+        True,
+        True,
+        <| "Kind" -> "Script", "Text" -> _String? (StringStartsQ[ "x1 = 1;" ] @ # && StringEndsQ[ "x100 = 100;" ] @ # &) |>
+    },
+    SameTest -> MatchQ,
+    TestID   -> "ACPRendering-PermissionPanel-DirectEvaluator"
+]
+
+(* A direct call of the tools that change open notebooks: when the panel shows only the first lines of write_cells'
+   cells or the first rows of an edit's diff, "View full script" opens all of it (see ACPPermissionDetails.wlt); there
+   is no link when the panel shows all of it, nor for a tool that only reads *)
+VerificationTest[
+    Module[ { cells, edits, links },
+        cells = StringRiffle[ Table[ "<cell style='Input'>x" <> ToString @ k <> " = 1</cell>", { k, 41 } ], "\n" ];
+        edits = {
+            <| "oldText" -> "a", "newText" -> "b" |>,
+            <| "oldText" -> "x", "newText" -> StringRiffle[ Table[ "y" <> ToString @ k, { k, 41 } ], "\n" ] |>
+        };
+        links[ name_, input_ ] :=
+            Length @ acpLinkButtons @ acpPanelBoxes @ acpToolRequest[ "WolframNotebooks_" <> name, input ];
+        {
+            links[ "write_cells", <| "notebook" -> "5de1d007", "cells" -> cells, "evaluate" -> True |> ],
+            links[ "edit_in_cell", <| "cell" -> "c1", "edits" -> edits |> ],
+            links[ "write_cells", <| "notebook" -> "5de1d007", "cells" -> "# Notes\ntext" |> ],
+            links[ "edit_in_cell", <| "cell" -> "c1", "edits" -> { <| "oldText" -> "a", "newText" -> "b" |> } |> ],
+            links[ "read_cells", <| "notebook" -> "5de1d007", "cells" -> cells |> ]
+        }
+    ],
+    { 1, 1, 0, 0, 0 },
+    SameTest -> MatchQ,
+    TestID   -> "ACPRendering-PermissionPanel-NotebookEditViewFull"
+]
+
+(* The script, the cells and the arguments are the agent's: shown as plain strings, with the front end's linear
    syntax neutralized, never through the formatter *)
 VerificationTest[
     Module[ { evil, boxes },
         evil  = FromCharacterCode[ { 63425, 63433, 63432 } ] <> "DynamicBox[Print[1]]" <> FromCharacterCode[ 63424 ];
         boxes = acpPanelBoxes @ acpScriptRequest[
-            "await tools.WolframNotebooks.InsertCells({notebook: \"" <> evil <> "\", markdown: \"" <> evil <> "\"}) // " <> evil
+            "await tools.WolframNotebooks.write_cells({notebook: \"" <> evil <> "\", cells: \"" <> evil <> "\\n" <> evil <> "\"}) // " <> evil
         ];
         {
             FreeQ[ boxes, s_String /; StringContainsQ[ s, Characters @ FromCharacterCode @ Range[ 63424, 63437 ] ] ],
@@ -3135,10 +3288,11 @@ VerificationTest[
     ],
     { True, True, 2 },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-PermissionPanel-ScriptPlainText@@Tests/ACPRendering.wlt:3124,1-3139,2"
+    TestID   -> "ACPRendering-PermissionPanel-ScriptPlainText"
 ]
 
-(* The tool cards show the same arguments: a script's calls while it runs, and a direct call of a notebook tool *)
+(* The tool cards show the same arguments: a script's calls while it runs, and a direct call of a notebook tool (only
+   the tool's parameters) *)
 VerificationTest[
     Module[ { tool, script, direct },
         tool[ name_, input_ ] := <|
@@ -3150,25 +3304,62 @@ VerificationTest[
         script = ToBoxes[
             Wolfram`Chatbook`ACP`Rendering`Private`executeCallView /@ acpExecuteToolCalls @ tool[
                 "execute",
-                <| "code" -> "await tools.WolframNotebooks.ReplaceCells({notebook: \"5de1d007\", cells: [\"c1\", \"c2\"], markdown: md})" |>
+                <| "code" -> "await tools.WolframNotebooks.write_cells({notebook: \"5de1d007\", cells: md, evaluate: true})" |>
             ]
         ];
         direct = ToBoxes @ Wolfram`Chatbook`ACP`Rendering`Private`inputSection[
-            tool[ "WolframNotebooks_DeleteCells", <| "notebook" -> "5de1d007", "cells" -> "c1, c2", "unusedParameter" -> "x" |> ],
+            tool[ "WolframNotebooks_read_cells", <| "notebook" -> "5de1d007", "cells" -> "selection", "unusedParameter" -> "x" |> ],
             { "Tool", "t" }
         ];
         {
-            acpContainsTextQ[ script, "WolframNotebooks: ReplaceCells" ],
-            acpContainsTextQ[ script, "c1, c2" ],
+            acpContainsTextQ[ script, "Write Cells" ],
+            acpContainsTextQ[ script, "5de1d007" ],
             acpContainsTextQ[ script, "(computed)" ],
-            acpContainsTextQ[ direct, "c1, c2" ],
-            (* only the tools' parameters *)
+            acpContainsTextQ[ script, "true" ],
+            acpContainsTextQ[ direct, "selection" ],
+            (* only the tool's parameters *)
             acpContainsTextQ[ direct, "unusedParameter" ]
         }
     ],
-    { True, True, True, True, False },
+    { True, True, True, True, True, False },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-ToolCard-NotebookToolArguments@@Tests/ACPRendering.wlt:3142,1-3172,2"
+    TestID   -> "ACPRendering-ToolCard-NotebookToolArguments"
+]
+
+(* edit_in_cell's edits: each one a diff of its old and new text (no file header) with its other keys below it, in the
+   tool card and in the permission panel (fewer rows); a script's edits (an array of objects) are "(computed)" *)
+VerificationTest[
+    Module[ { edits, input, card, panel, script },
+        edits = {
+            <| "oldText" -> "x = 1", "newText" -> "x = 2", "count" -> 2 |>,
+            <| "oldText" -> StringRiffle[ ToString /@ Range[ 30 ], "\n" ], "newText" -> "" |>
+        };
+        input = <| "notebook" -> "5de1d007", "cell" -> "c1", "edits" -> edits |>;
+        card  = Block[ { Wolfram`Chatbook`ACP`Rendering`Private`$renderMode = "Final" },
+            ToBoxes @ Wolfram`Chatbook`ACP`Rendering`Private`inputSection[
+                acpFitTool[ "WolframNotebooks_edit_in_cell", input, "completed" ],
+                { "Tool", "fit-WolframNotebooks_edit_in_cell" }
+            ]
+        ];
+        panel  = acpPanelBoxes @ acpToolRequest[ "WolframNotebooks_edit_in_cell", input ];
+        script = acpPanelBoxes @ acpScriptRequest[
+            "await tools.WolframNotebooks.edit_in_cell({cell: \"c1\", edits: [{oldText: \"a\", newText: \"b\"}]})"
+        ];
+        {
+            acpContainsTextQ[ card, "x = 1" ] && acpContainsTextQ[ card, "x = 2" ],
+            acpContainsTextQ[ card, "count" ],
+            (* the texts are in the diff, not shown as keys *)
+            acpContainsTextQ[ card, "oldText" ],
+            (* the final cell's rows of a diff ($finalDiffLines), the panel's ($permissionDiffLines) *)
+            acpContainsTextQ[ card, "more lines" ],
+            acpContainsTextQ[ panel, "x = 2" ],
+            acpContainsTextQ[ panel, "more lines" ],
+            acpContainsTextQ[ script, "(computed)" ]
+        }
+    ],
+    { True, True, False, False, True, True, True },
+    SameTest -> MatchQ,
+    TestID   -> "ACPRendering-ToolCard-EditsView"
 ]
 
 (* The pump adds the notebooks' titles to a pending request (Connection.wl), and only to one that is still pending *)
@@ -3197,21 +3388,22 @@ VerificationTest[
         { { "5de1d007" } }
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-PermissionPanel-ResolveNotebookTitles@@Tests/ACPRendering.wlt:3175,1-3201,2"
+    TestID   -> "ACPRendering-PermissionPanel-ResolveNotebookTitles"
 ]
 
-(* acpNotebookTitles resolves the arguments as the tools do: an id (or the start of it) or a title of one of the listed
-   notebooks; others are left out. Needs a front end (else Missing["TestSkipped"]); the notebook is closed again. *)
+(* acpNotebookTitles resolves the arguments as the tools do (resolveNotebook): an id (or the start of it) or a title of
+   one of the listed notebooks, with the notebook's id (notebookID); others are left out. Needs a front end (else
+   Missing["TestSkipped"]); the notebook is closed again. *)
 VerificationTest[
     If[ TrueQ @ Quiet @ MatchQ[ UsingFrontEnd @ $FrontEnd, _FrontEndObject ],
         UsingFrontEnd @ Module[ { nbo, id, titles },
             nbo = NotebookPut @ Notebook[ { Cell[ "Escape velocity", "Text" ] }, WindowTitle -> "ACPRendering Orbits" ];
             WithCleanup[
-                id     = StringTake[ First @ nbo, 8 ];
+                id     = Wolfram`Chatbook`Tools`NotebookTools`Private`notebookID @ nbo;
                 titles = Wolfram`Chatbook`ACP`Common`acpNotebookTitles @ { id, "ACPRendering Orbits", "no-such-notebook" };
                 {
                     Keys @ titles === { id, "ACPRendering Orbits" },
-                    MatchQ[ titles[ id ], <| "ID" -> _String? (StringStartsQ[ id ]), "Title" -> "ACPRendering Orbits" |> ],
+                    titles[ id ] === <| "ID" -> id, "Title" -> "ACPRendering Orbits" |>,
                     titles[ "ACPRendering Orbits" ] === titles[ id ]
                 },
                 NotebookClose @ nbo
@@ -3221,14 +3413,14 @@ VerificationTest[
     ],
     { True, True, True } | Missing[ "TestSkipped" ],
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-NotebookTitles-FrontEnd@@Tests/ACPRendering.wlt:3205,1-3225,2"
+    TestID   -> "ACPRendering-NotebookTitles-FrontEnd"
 ]
 
 VerificationTest[
     Block[ { $FrontEnd = Null }, Wolfram`Chatbook`ACP`Common`acpNotebookTitles /@ { { "5de1d007" }, { } } ],
     { <| |>, <| |> },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-NotebookTitles-NoFrontEnd@@Tests/ACPRendering.wlt:3227,1-3232,2"
+    TestID   -> "ACPRendering-NotebookTitles-NoFrontEnd"
 ]
 
 VerificationTest[
@@ -3246,7 +3438,7 @@ VerificationTest[
     ],
     { True, True, True, True, { "Reconnect" }, { "ChooseModel", "Reconnect" } },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-ToolbarStatus@@Tests/ACPRendering.wlt:3234,1-3250,2"
+    TestID   -> "ACPRendering-ToolbarStatus"
 ]
 
 (* MCP readiness changes don't re-render the status view *)
@@ -3259,7 +3451,7 @@ VerificationTest[
     ],
     True,
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-ToolbarStatus-IgnoresMCPReady@@Tests/ACPRendering.wlt:3253,1-3263,2"
+    TestID   -> "ACPRendering-ToolbarStatus-IgnoresMCPReady"
 ]
 
 VerificationTest[
@@ -3275,7 +3467,7 @@ VerificationTest[
     ],
     { True, True, True, True, "" | "\"\"" },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-UsageMeter@@Tests/ACPRendering.wlt:3265,1-3279,2"
+    TestID   -> "ACPRendering-UsageMeter"
 ]
 
 VerificationTest[
@@ -3289,7 +3481,7 @@ VerificationTest[
     ],
     { True, True, { "SignIn" }, True },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-ErrorView@@Tests/ACPRendering.wlt:3281,1-3293,2"
+    TestID   -> "ACPRendering-ErrorView"
 ]
 
 (* "Locate OpenCode..." is a file chooser run by the front end; the chosen file goes to the SetAgentExecutable action *)
@@ -3304,14 +3496,14 @@ VerificationTest[
     ],
     { 1, True, { "Reconnect" }, True },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-ErrorView-LocateAgent@@Tests/ACPRendering.wlt:3296,1-3308,2"
+    TestID   -> "ACPRendering-ErrorView-LocateAgent"
 ]
 
 VerificationTest[
     MatchQ[ #, acpWrapperPattern @ acpWindowSymbol @ acpFakeNotebook ] & /@ { acpToolbarStatusView @ acpFakeNotebook, acpUsageMeterView @ acpFakeNotebook },
     { True, True },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-WindowViews-StableDynamics@@Tests/ACPRendering.wlt:3310,1-3315,2"
+    TestID   -> "ACPRendering-WindowViews-StableDynamics"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -3339,7 +3531,7 @@ VerificationTest[
     ,
     Null,
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-RemoteDefinitions@@Tests/ACPRendering.wlt:3320,1-3343,2"
+    TestID   -> "ACPRendering-RemoteDefinitions"
 ]
 
 (* What the compact error view shows (acpErrorParts): ssh's last line, the hint, older errors' "Detail" split at the
@@ -3380,7 +3572,7 @@ VerificationTest[
         <| "Message" -> "", "Line" -> None, "Details" -> None, "MoreQ" -> False |>
     },
     SameTest -> MatchQ,
-    TestID   -> "Remote-ErrorParts@@Tests/ACPRendering.wlt:3347,1-3384,2"
+    TestID   -> "Remote-ErrorParts"
 ]
 
 (* The line is cut to 200 characters, the output to its last 12 lines and the details to about 1500 characters; text with
@@ -3402,7 +3594,7 @@ VerificationTest[
     ],
     { 200, True, { "hint", "line 19", "line 30" }, 14, True, False, True },
     SameTest -> MatchQ,
-    TestID   -> "Remote-ErrorParts-Limits@@Tests/ACPRendering.wlt:3388,1-3406,2"
+    TestID   -> "Remote-ErrorParts-Limits"
 ]
 
 (* The toolbar's compact error view: the message and the last line of the output, the buttons on their own row with
@@ -3474,7 +3666,7 @@ VerificationTest[
         { False, False, False, False }, True
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-ErrorView-Compact@@Tests/ACPRendering.wlt:3411,1-3478,2"
+    TestID   -> "ACPRendering-ErrorView-Compact"
 ]
 
 (* The full view (final cells, the Review and picker windows) wraps its lines too, in any cell, and both views and the
@@ -3499,7 +3691,7 @@ VerificationTest[
     ],
     { True, True },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-ErrorView-TextStyle@@Tests/ACPRendering.wlt:3483,1-3503,2"
+    TestID   -> "ACPRendering-ErrorView-TextStyle"
 ]
 
 (* FE-only: in a docked cell (the toolbar), whose "DockedCell" style turns line breaking off, the compact view wraps a
@@ -3522,7 +3714,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { True, True },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-ErrorView-WrapsInDockedCell-FEOnly@@Tests/ACPRendering.wlt:3508,1-3526,2"
+    TestID   -> "ACPRendering-ErrorView-WrapsInDockedCell-FEOnly"
 ]
 
 (* B7.5: where "Always allow" applies for a remote window's request, resolved as POSIX paths on the host (~ is the
@@ -3568,7 +3760,7 @@ VerificationTest[
         "/home/u/sibling"
     },
     SameTest -> MatchQ,
-    TestID   -> "Remote-PermissionPaths@@Tests/ACPRendering.wlt:3530,1-3572,2"
+    TestID   -> "Remote-PermissionPaths"
 ]
 
 (* The permission panel of a remote window: read /etc, list /var/log, cd ~/other (the known home), paths inside the
@@ -3618,7 +3810,7 @@ VerificationTest[
     ],
     { True, True, True, True, True, True, True, { }, True },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-PermissionScope-Remote@@Tests/ACPRendering.wlt:3576,1-3622,2"
+    TestID   -> "ACPRendering-PermissionScope-Remote"
 ]
 
 (* Resource links of a remote window's turn: a file on the host is shown with its path on the host as a tooltip, not as
@@ -3654,7 +3846,7 @@ VerificationTest[
     ],
     { False, True, True, True, True, False, True, 1, True },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-ResourceLink-Remote@@Tests/ACPRendering.wlt:3626,1-3658,2"
+    TestID   -> "ACPRendering-ResourceLink-Remote"
 ]
 
 (* The agent's names, URIs and block types never become boxes of its choice (linear syntax), local and remote turns;
@@ -3683,7 +3875,7 @@ VerificationTest[
     ],
     { ConstantArray[ False, 10 ], { False, False, False, True }, True, True },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-ResourceLink-LinearSyntax@@Tests/ACPRendering.wlt:3662,1-3687,2"
+    TestID   -> "ACPRendering-ResourceLink-LinearSyntax"
 ]
 
 (* The agent's text in tool titles (a search pattern, a shell command, the title of a tool call without a name, an MCP
@@ -3735,7 +3927,7 @@ VerificationTest[
     ],
     { True, False, False, False, False, False, False, True, True },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-AgentText-ToolTitlesNeutralized@@Tests/ACPRendering.wlt:3693,1-3739,2"
+    TestID   -> "ACPRendering-AgentText-ToolTitlesNeutralized"
 ]
 
 (* A title is neutralized by the view too, whatever it is given (defense in depth) *)
@@ -3752,7 +3944,7 @@ VerificationTest[
     },
     { True, True },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-AgentText-TitleViewNeutralizes@@Tests/ACPRendering.wlt:3742,1-3756,2"
+    TestID   -> "ACPRendering-AgentText-TitleViewNeutralizes"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -3787,7 +3979,7 @@ VerificationTest[
     ],
     { { }, { } },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-UntrustedContent-NoImportOrWolframAlpha@@Tests/ACPRendering.wlt:3769,1-3791,2"
+    TestID   -> "ACPRendering-UntrustedContent-NoImportOrWolframAlpha"
 ]
 
 (* With finished Wolfram Language formatting (a front end), neither a DateObject option nor front-end linear syntax in
@@ -3840,7 +4032,7 @@ VerificationTest[
     ],
     { { }, { { }, { }, { } }, { 1, 1 } },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-UntrustedContent-FinishedModeNoEvaluation@@Tests/ACPRendering.wlt:3798,1-3844,2"
+    TestID   -> "ACPRendering-UntrustedContent-FinishedModeNoEvaluation"
 ]
 
 (* :!CodeAnalysis::EndBlock:: *)
@@ -3894,7 +4086,7 @@ VerificationTest[
         True
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-UserCell-AttachmentChips@@Tests/ACPRendering.wlt:3858,1-3898,2"
+    TestID   -> "ACPRendering-UserCell-AttachmentChips"
 ]
 
 (* Names in chips are display-safe (agent text of a restored session: invisible characters shown, the front end's linear
@@ -3914,7 +4106,7 @@ VerificationTest[
     ],
     { False, True, False, True, True },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-UserCell-AttachmentNames@@Tests/ACPRendering.wlt:3903,1-3918,2"
+    TestID   -> "ACPRendering-UserCell-AttachmentNames"
 ]
 
 (* :!CodeAnalysis::EndBlock:: *)
@@ -3948,7 +4140,7 @@ VerificationTest[
         { "a", "\:27e6U+202E\:27e7", "b", "\:27e6U+200F\:27e7", "c" }
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-SafeText-Markers@@Tests/ACPRendering.wlt:3933,1-3952,2"
+    TestID   -> "ACPRendering-SafeText-Markers"
 ]
 
 (* What the user sees of the agent's text shows a bidi control as a marker: the answer, a tool's title and its input, the
@@ -3976,7 +4168,7 @@ VerificationTest[
     ],
     ConstantArray[ { True, True }, 5 ],
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-AgentText-BidiShownAsMarkers@@Tests/ACPRendering.wlt:3956,1-3980,2"
+    TestID   -> "ACPRendering-AgentText-BidiShownAsMarkers"
 ]
 
 (* A title's object is cut by characters and whole markers, never half a marker *)
@@ -3987,7 +4179,7 @@ VerificationTest[
     ],
     True,
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-Fit-MarkersCutWhole@@Tests/ACPRendering.wlt:3983,1-3991,2"
+    TestID   -> "ACPRendering-Fit-MarkersCutWhole"
 ]
 
 (* Widths are measured at the size the text is drawn at (the font size times the magnification) and divided by the
@@ -4003,7 +4195,7 @@ VerificationTest[
     ],
     { True, True, { } },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-Fit-DrawnSize@@Tests/ACPRendering.wlt:3996,1-4007,2"
+    TestID   -> "ACPRendering-Fit-DrawnSize"
 ]
 
 (* FE-only: at magnifications 0.85, 1 and 1.5 the cut text, measured at the size the front end draws it, fits in the width
@@ -4059,7 +4251,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | ConstantArray[ { True, True }, 3 ],
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-Fit-DrawnSize-FEOnly@@Tests/ACPRendering.wlt:4012,1-4063,2"
+    TestID   -> "ACPRendering-Fit-DrawnSize-FEOnly"
 ]
 
 (* Magnification scales most of the layout around a title, but not all of it: every cell reserves some screen points at
@@ -4100,7 +4292,7 @@ VerificationTest[
         }
     ],
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-Fit-ScreenReserves@@Tests/ACPRendering.wlt:4069,1-4104,2"
+    TestID   -> "ACPRendering-Fit-ScreenReserves"
 ]
 
 (* The width of a title against the room that its line got in a real front end (Linux, 96 dpi, the ACPChat stylesheet;
@@ -4147,7 +4339,7 @@ VerificationTest[
     ],
     { },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-Fit-MeasuredRooms@@Tests/ACPRendering.wlt:4114,1-4151,2"
+    TestID   -> "ACPRendering-Fit-MeasuredRooms"
 ]
 
 (* The same for a standalone permission card's title (permissionEntityCell: no opener, no summary, no badge), against the
@@ -4175,7 +4367,7 @@ VerificationTest[
     ],
     { },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-Fit-MeasuredRooms-Permission@@Tests/ACPRendering.wlt:4156,1-4179,2"
+    TestID   -> "ACPRendering-Fit-MeasuredRooms-Permission"
 ]
 
 (* A title's prefix ("Read ", "Searched for ") is dropped in the front end when it would leave the object less room than
@@ -4203,7 +4395,7 @@ VerificationTest[
     ],
     { 1, True, 0, True },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-Fit-PrefixDropped@@Tests/ACPRendering.wlt:4184,1-4207,2"
+    TestID   -> "ACPRendering-Fit-PrefixDropped"
 ]
 
 (* The openers of final tool cards (their header toggles, and the divider and the "Hide" line close), of the "Worked for"
@@ -4238,7 +4430,7 @@ VerificationTest[
         { None }
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-Openers-FrontEndToggles@@Tests/ACPRendering.wlt:4214,1-4242,2"
+    TestID   -> "ACPRendering-Openers-FrontEndToggles"
 ]
 
 (* A status line (and a title in its string form) shows no string quotes in a notebook whose stylesheet shows them (a
@@ -4260,7 +4452,7 @@ VerificationTest[
     ],
     { True, True, True, True },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-StatusLine-PlainCopy@@Tests/ACPRendering.wlt:4247,1-4264,2"
+    TestID   -> "ACPRendering-StatusLine-PlainCopy"
 ]
 
 (* A direct call of the Wolfram MCP server's evaluator (not in code mode) shows its code as Wolfram Language (Copy and
@@ -4279,7 +4471,7 @@ VerificationTest[
     ],
     { { "Wolfram" }, True, True },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-DirectEvaluatorCall-WolframCode@@Tests/ACPRendering.wlt:4268,1-4283,2"
+    TestID   -> "ACPRendering-DirectEvaluatorCall-WolframCode"
 ]
 
 (* A replayed turn's thought without text (OpenCode replays an empty reasoning part) is left out of the final cell, not
@@ -4301,7 +4493,7 @@ VerificationTest[
     ],
     { 1, { }, { "EmptyThoughts" }, True },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-Replay-EmptyThoughtDropped@@Tests/ACPRendering.wlt:4287,1-4305,2"
+    TestID   -> "ACPRendering-Replay-EmptyThoughtDropped"
 ]
 
 (* :!CodeAnalysis::EndBlock:: *)
@@ -4318,7 +4510,7 @@ VerificationTest[
     ],
     { },
     SameTest -> MatchQ,
-    TestID   -> "ACPRendering-DebugLog@@Tests/ACPRendering.wlt:4314,1-4322,2"
+    TestID   -> "ACPRendering-DebugLog"
 ]
 
 (* :!CodeAnalysis::EndBlock:: *)

@@ -517,8 +517,8 @@ VerificationTest[
     TestID   -> "ReplayTurn"
 ]
 
-(* Final cells of replayed turns have no timing ("Worked", "Thoughts"), and a turn without output says "No reply." The
-   short thought is shown as its line (ShortThoughts), so its label ("Thoughts") is only kept in the box *)
+(* Final cells of replayed turns have no timing ("Worked", "Thoughts"), and a turn without output says "No reply." A
+   thought is a closed ThoughtsOpener that shows its first line as its preview *)
 VerificationTest[
     Module[ { ranges, cells },
         ranges = acpReplayRanges @ $historyA;
@@ -529,8 +529,8 @@ VerificationTest[
         Scan[ acpDropRenderCache[ "replay-cell-" <> ToString @ # ] &, Range @ 4 ];
         {
             containsTextQ[ cells[[ 1 ]], "Worked" ] && ! containsTextQ[ cells, "Worked for" ],
-            Cases[ cells[[ 2 ]], TemplateBox[ { text_, label_, _ }, "ShortThoughts" ] :> { boxStrings @ text, StringTrim[ label, "\"" ] }, Infinity ] ===
-                { { { "Thinking about it" }, "Thoughts" } } && ! containsTextQ[ cells, "Thought for" ],
+            Cases[ cells[[ 2 ]], TemplateBox[ { _, label_, _, preview_ }, "ThoughtsOpener" ] :> StringTrim[ { label, preview }, "\"" ], Infinity ] ===
+                { { "Thoughts", "Thinking about it" } } && ! containsTextQ[ cells, "Thought for" ],
             containsTextQ[ cells[[ 2 ]], "Second answer" ],
             containsTextQ[ cells[[ 3 ]], "No reply." ],
             containsTextQ[ cells[[ 4 ]], "Declined" ] && containsTextQ[ cells[[ 4 ]], "OK, I won't." ],
@@ -542,7 +542,7 @@ VerificationTest[
     TestID   -> "ReplayTurn-FinalCells"
 ]
 
-(* A replayed thought that is not a single short line keeps its opener, labeled "Thoughts" *)
+(* A replayed thought of several lines is a ThoughtsOpener too, labeled "Thoughts" *)
 VerificationTest[
     Module[ { history, cell },
         history = {
@@ -552,7 +552,7 @@ VerificationTest[
         };
         cell = acpFinalCell @ acpReplayTurn[ history, <| "ID" -> "replay-cell-long", "StartTime" -> 100.0 |> ];
         acpDropRenderCache[ "replay-cell-long" ];
-        Cases[ cell, TemplateBox[ { _, label_, _ }, name: "ThoughtsOpener" | "ShortThoughts" ] :> { name, StringTrim[ label, "\"" ] }, Infinity ]
+        Cases[ cell, TemplateBox[ { _, label_, _, _ }, name: "ThoughtsOpener" ] :> { name, StringTrim[ label, "\"" ] }, Infinity ]
     ],
     { { "ThoughtsOpener", "Thoughts" } },
     SameTest -> MatchQ,
@@ -2210,7 +2210,7 @@ VerificationTest[
             containsTextQ[ cells[[ 1 ]], "First question" ],
             containsTextQ[ cells[[ 3 ]], "Second question" ] && containsTextQ[ cells[[ 3 ]], "notes.md" ],
             containsTextQ[ cells[[ 2 ]], "Worked" ] && containsTextQ[ cells[[ 2 ]], "First answer" ],
-            ! FreeQ[ cells[[ 4 ]], TemplateBox[ _, "ShortThoughts" ] ] && containsTextQ[ cells[[ 4 ]], "Thinking about it" ],
+            ! FreeQ[ cells[[ 4 ]], TemplateBox[ _, "ThoughtsOpener" ] ] && containsTextQ[ cells[[ 4 ]], "Thinking about it" ],
             containsTextQ[ cells[[ 6 ]], "No reply." ],
             containsTextQ[ cells[[ 8 ]], "Declined" ],
             containsTextQ[ cells, "Worked for" ] || containsTextQ[ cells, "Thought for" ],

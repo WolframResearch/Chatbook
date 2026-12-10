@@ -78,6 +78,39 @@ $fileCutNote       = "[The rest of this file is left out: it is too large to att
 
 $$attachmentTag = ("/"|"") ~~ "attachment";
 
+(* The conversion of an attached notebook's cells to markdown (see acpNotebookMarkdown) *)
+$promptOutputLength = 5000;     (* characters of an output cell in a prompt's attachment *)
+$promptCellBytes    = 4 * 2^20; (* larger cells (boxes, graphics replaced) are not converted for a prompt *)
+
+$promptCellOptions := <|
+    "MaxCellLength"   -> Infinity,
+    "MaxOutputLength" -> $promptOutputLength,
+    "MaxCellBytes"    -> $promptCellBytes,
+    "Graphics"        -> Automatic
+|>;
+
+(* Notes for the agent (texts for the agent, not for the user) *)
+$promptCellsLeftOut = "[The last `1` cells of this notebook are left out: the notebook is too large to attach whole.]";
+$promptCellLeftOut  = "[The last cell of this notebook is left out: the notebook is too large to attach whole.]";
+$promptCellCut      = "[The rest of this cell is left out: the notebook is too large to attach whole.]";
+
+$promptBudgetTag = "Wolfram`Chatbook`ACP`Attachments`PromptBudget";
+$promptCancelTag = "Wolfram`Chatbook`ACP`Attachments`PromptCancelled";
+
+(* Graphics and images are not useful as box text: they are read as a placeholder *)
+$graphicsRules = { (GraphicsBox|Graphics3DBox)[ ___ ] :> "[graphics]" };
+
+(* The placeholders of the expression URIs that CellToString makes for content it can't show as text *)
+$uriPlaceholders = <|
+    "attachment" -> "[graphics]",
+    "audio"      -> "[audio]",
+    "dynamic"    -> "[dynamic content]",
+    "expression" -> "[expression]",
+    "video"      -> "[video]"
+|>;
+
+$$uriScheme = Alternatives @@ Keys @ $uriPlaceholders;
+
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
 (*State*)
@@ -177,8 +210,8 @@ acpAddDraftAttachments // endDefinition;
 (* ::Subsection::Closed:: *)
 (*References*)
 
-(* A listed notebook (NotebookTools.wl's acpAttachableNotebooks) as a reference: named by its file, else its window
-   title. Makes front end calls. *)
+(* A notebook of the attach menu (acpAttachableNotebooks) as a reference: named by its file, else its window title.
+   Makes front end calls. *)
 notebookRef // beginDefinition;
 
 notebookRef[ entry_Association ] := With[ { nbo = entry[ "NotebookObject" ] },
@@ -410,9 +443,9 @@ closeAttachMenu // endDefinition;
 (* ::Subsection::Closed:: *)
 (*attachMenuCell*)
 
-(* The menu: the open notebooks the notebook tools would list (front to back; those in the draft are checked and
-   disabled), then "File..." (local windows) or "File on this computer..." (remote windows: the file is sent, its path is
-   not), the front end's file dialog. Its buttons pass the key of a notebook's entry. *)
+(* The menu: the open notebooks that can be attached (acpAttachableNotebooks, front to back; those in the draft are
+   checked and disabled), then "File..." (local windows) or "File on this computer..." (remote windows: the file is
+   sent, its path is not), the front end's file dialog. Its buttons pass the key of a notebook's entry. *)
 attachMenuCell // beginDefinition;
 
 attachMenuCell[ nbo_NotebookObject, entries_List, window_ ] := Cell[
@@ -544,6 +577,61 @@ $menuFrame      := LightDarkSwitched[ GrayLevel[ 0.8 ], GrayLevel[ 0.35 ] ];
 $menuHover      := LightDarkSwitched[ RGBColor[ 0.9294117, 0.9686274, 0.9882352 ], RGBColor[ 0.1411764, 0.262745, 0.3411764 ] ];
 $menuFont       := color @ "Gray20_94";
 $menuMuted      := acpColor[ "Muted" ];
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*acpAttachableNotebooks*)
+
+(* The notebooks that the user can attach to a prompt (the attach menu), front to back, each as <| "NotebookObject",
+   "Title", "File" |> ("Title" and "File" are None if not known): SourceNotebookObjectInformation's "Included" notebooks
+   (not excluded from AI, visible, normal windows, no workspace chats such as the ACP window or the Notebook Assistant,
+   no prompt notebooks of ACP windows), without the Messages window, help pages and deployed notebooks, as the notebook
+   tools list them. Makes front end calls; { } without a front end. *)
+acpAttachableNotebooks // beginDefinition;
+acpAttachableNotebooks[ ] := If[ $FrontEnd === Null, { }, attachableNotebooks[ ] ];
+acpAttachableNotebooks // endDefinition;
+
+
+attachableNotebooks // beginDefinition;
+
+attachableNotebooks[ ] := Enclose[
+    Module[ { messages, info, deployed },
+        messages = MessagesNotebook[ ];
+        info = Select[
+            ConfirmMatch[ SourceNotebookObjectInformation[ ], { ___Association }, "Information" ],
+            listedNotebookQ[ #, messages ] &
+        ];
+        deployed = If[ info === { }, { }, AbsoluteCurrentValue[ Lookup[ info, "NotebookObject" ], Deployed ] ];
+        ConfirmAssert[ ListQ @ deployed && Length @ deployed === Length @ info, "Deployed" ];
+        notebookEntry /@ Pick[ info, TrueQ /@ deployed, False ]
+    ],
+    throwInternalFailure
+];
+
+attachableNotebooks // endDefinition;
+
+
+(* Whether a notebook of SourceNotebookObjectInformation[ ] can be listed (deployed ones are left out separately) *)
+listedNotebookQ // beginDefinition;
+
+listedNotebookQ[ info_Association, messages_ ] := And[
+    TrueQ @ info[ "Included" ],
+    info[ "DocumentType" ] =!= "Help",
+    info[ "NotebookObject" ] =!= messages
+];
+
+listedNotebookQ // endDefinition;
+
+
+notebookEntry // beginDefinition;
+
+notebookEntry[ info_Association ] := <|
+    "NotebookObject" -> info[ "NotebookObject" ],
+    "Title"          -> Replace[ Lookup[ info, "WindowTitle", None ], Except[ _String ] -> None ],
+    "File"           -> Replace[ Lookup[ info, "FileName", None ], Except[ _String ] -> None ]
+|>;
+
+notebookEntry // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
@@ -1240,7 +1328,7 @@ readFileBytes // endDefinition;
 (*notebookAttachment*)
 
 (* An open notebook's cells, or the cells of a notebook file (as notebookCells and notebookFileCells read them): markdown
-   (NotebookTools.wl's acpNotebookMarkdown), with its graphics rasterized as images ("[image n]" in the text, n counting
+   (acpNotebookMarkdown), with its graphics rasterized as images ("[image n]" in the text, n counting
    the images of the whole message) while images can be sent and the message has room for them, else "[graphics]".
    Whether an image fits is known once the text is: fittedImages keeps the images whose placeholders are in the text (a
    cell that was cut or left out may have had some) and that fit into the message with it, and numbers them again. *)
@@ -1351,6 +1439,160 @@ fittedImages // endDefinition;
 imagePlaceholder // beginDefinition;
 imagePlaceholder[ n_Integer ] := "[image " <> ToString @ n <> "]";
 imagePlaceholder // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*acpNotebookMarkdown*)
+
+(* The markdown of a notebook's cells for a prompt: the content of each cell (cellMarkdown), without <cell> blocks, ids,
+   labels or selection markers, no cut per cell, output cells cut at $promptOutputLength characters, cells with more
+   than $promptCellBytes of boxes left out with a note. opts:
+     "MaxCharacters" -> the most characters of the result (Infinity): the cells after that are left out, with a note
+                        (a first cell with text that is longer is cut, with a note too);
+     "Graphics"      -> Automatic ("[graphics]") or a function that gives the text for a GraphicsBox or Graphics3DBox
+                        (notebookAttachment rasterizes them as images and gives "[image n]");
+     "ActiveQ"       -> a function checked before each cell: once it gives False, the conversion stops.
+   Gives <| "Markdown", "Cells" (in the notebook), "Shown" (converted), "Truncated" |> or Failure["Cancelled", ...].
+   Makes front end calls (CellToString takes about a second per megabyte of boxes), so it runs on the kernel's main
+   link. *)
+acpNotebookMarkdown // beginDefinition;
+
+acpNotebookMarkdown[ cells_List ] := acpNotebookMarkdown[ cells, <| |> ];
+
+acpNotebookMarkdown[ cells_List, opts_Association ] := Catch[
+    notebookMarkdown[
+        Cases[ cells, _Cell ],
+        <| $promptCellOptions, KeyTake[ opts, { "Graphics" } ] |>,
+        Replace[ Lookup[ opts, "MaxCharacters", Infinity ], Except[ _Integer? Positive ] -> Infinity ],
+        Lookup[ opts, "ActiveQ", True & ]
+    ],
+    $promptCancelTag
+];
+
+acpNotebookMarkdown // endDefinition;
+
+
+notebookMarkdown // beginDefinition;
+
+notebookMarkdown[ cells_List, opts_Association, max_, active_ ] := Module[ { parts, total, shown, cut, note },
+    parts = Internal`Bag[ ];
+    total = 0;
+    shown = 0;
+    cut   = False;
+    Catch[
+        Do[
+            If[ ! TrueQ @ active[ ], Throw[ Failure[ "Cancelled", <| |> ], $promptCancelTag ] ];
+            With[ { text = StringTrim @ cellMarkdown[ DeleteCases[ cell, (CellLabel|CellObject) -> _ ], opts ] },
+                Which[
+                    text === "",
+                        shown++,
+                    total + StringLength @ text <= max,
+                        Internal`StuffBag[ parts, text ];
+                        total += StringLength @ text + 2;
+                        shown++,
+                    total === 0,
+                        (* a first cell (with text) that alone is too long is cut *)
+                        Internal`StuffBag[ parts, StringTake[ text, max ] ];
+                        cut = True;
+                        shown++;
+                        Throw[ Null, $promptBudgetTag ],
+                    True,
+                        Throw[ Null, $promptBudgetTag ]
+                ]
+            ],
+            { cell, cells }
+        ],
+        $promptBudgetTag
+    ];
+    (* a cut cell, then the cells that are left out *)
+    note = StringJoin[
+        If[ cut, "\n\n" <> $promptCellCut, "" ],
+        Which[
+            shown === Length @ cells - 1, "\n\n" <> $promptCellLeftOut,
+            shown < Length @ cells      , "\n\n" <> TemplateApply[ $promptCellsLeftOut, { Length @ cells - shown } ],
+            True                        , ""
+        ]
+    ];
+    <|
+        "Markdown"  -> StringRiffle[ Internal`BagPart[ parts, All ], "\n\n" ] <> note,
+        "Cells"     -> Length @ cells,
+        "Shown"     -> shown,
+        "Truncated" -> note =!= ""
+    |>
+];
+
+notebookMarkdown // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*cellMarkdown*)
+
+(* A cell's content as markdown (CellToString), with placeholders for graphics and expression URIs. CellToString takes
+   time in proportion to the size of the boxes, also of the parts it leaves out, so a cell with more than "MaxCellBytes"
+   of boxes (once its graphics are replaced) is read as a note, like a cell that can't be converted (which is also
+   logged as "AttachmentCellFailed"): neither delays or fails the whole attachment. The options ($promptCellOptions):
+   "MaxCellLength" and "MaxOutputLength" (CellToString's "MaxCellStringLength" and "MaxOutputCellStringLength"),
+   "MaxCellBytes" and "Graphics" (Automatic: "[graphics]", or a function that gives the text for a GraphicsBox or
+   Graphics3DBox). *)
+cellMarkdown // beginDefinition;
+
+cellMarkdown[ cell_Cell, opts_Association ] :=
+    With[ { plain = graphicsReplaced[ cell, opts[ "Graphics" ] ] }, cellMarkdown[ plain, ByteCount @ plain, opts ] ];
+
+cellMarkdown[ _Cell, bytes_Integer, opts_Association ] /; bytes > opts[ "MaxCellBytes" ] :=
+    "[this cell is too large to read: " <> ToString @ Ceiling[ bytes / 10^6 ] <> " MB]";
+
+cellMarkdown[ cell_Cell, _Integer, opts_Association ] := Replace[
+    withoutChatState @ catchAlways @ CellToString[
+        cell,
+        "ContentTypes"              -> { "Text" },
+        "MaxCellStringLength"       -> opts[ "MaxCellLength" ],
+        "MaxOutputCellStringLength" -> opts[ "MaxOutputLength" ]
+    ],
+    {
+        text_String :> replaceExpressionURIs @ text,
+        other_      :> (
+            acpLog[ "AttachmentCellFailed", <| "Value" -> other |> ];
+            "[this cell could not be read]"
+        )
+    }
+];
+
+cellMarkdown // endDefinition;
+
+
+graphicsReplaced // beginDefinition;
+graphicsReplaced[ cell_Cell, Automatic ] := cell /. $graphicsRules;
+(* RuleCondition: the text is made also in boxes that hold their arguments (e.g. an InterpretationBox). The pattern
+   name must not be one that f uses (notebookAttachment's Function[ box, ... ]): the rule would substitute it there. *)
+graphicsReplaced[ cell_Cell, f_ ] :=
+    cell /. graphicsBox: (GraphicsBox|Graphics3DBox)[ ___ ] :> RuleCondition @ f @ graphicsBox;
+graphicsReplaced // endDefinition;
+
+
+(* Expression URIs (![label](scheme://content-...)) refer to the kernel's $attachments, which the agent can't read. They
+   are replaced by placeholders, also inside the linear syntax of video and audio boxes. *)
+replaceExpressionURIs // beginDefinition;
+
+replaceExpressionURIs[ text_String ] := StringReplace[
+    text,
+    {
+        "\\!\\(\\*" ~~ ("VideoBox"|"AudioBox") ~~ "[\"![" ~~ Except[ "]" ]... ~~ "](" ~~ scheme: $$uriScheme ~~
+            "://content-" ~~ (LetterCharacter|DigitCharacter).. ~~ ")\"]\\)" :> $uriPlaceholders @ scheme,
+        "![" ~~ Except[ "]" ]... ~~ "](" ~~ scheme: $$uriScheme ~~ "://content-" ~~
+            (LetterCharacter|DigitCharacter).. ~~ ")" :> $uriPlaceholders @ scheme
+    }
+];
+
+replaceExpressionURIs // endDefinition;
+
+
+(* CellToString runs without touching the state of chats: it would add components to the base prompt that a chat it
+   interrupted is collecting (needsBasePrompt), and expression URIs to the kernel's $attachments. *)
+withoutChatState // beginDefinition;
+withoutChatState // Attributes = { HoldFirst };
+withoutChatState[ eval_ ] := Block[ { needsBasePrompt = Null &, $attachments = <| |> }, eval ];
+withoutChatState // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
@@ -1496,8 +1738,7 @@ acpFileText // endDefinition;
      large expressions). So nothing in them can run code: not their evaluation, not their conversion (CellToString
      evaluates the interpretations of some boxes), not the front end when it rasterizes their graphics (displayBoxes,
      which decompresses the data of the graphics that are rasterized).
-   * What CellToString would parse and evaluate is made safe (NotebookTools.wl's acpDefusedCells, shared with the
-     ReadNotebook tool): linear syntax in strings is neutralized (also "\!" typed as two characters, which it reads in
+   * What CellToString would parse and evaluate is made safe (acpDefusedCells): linear syntax in strings is neutralized (also "\!" typed as two characters, which it reads in
      a string literal), an inline WL code template is its code (CellToString runs it), videos and audio are
      placeholders (it would import them), raw data cells are text, and an inline InterpretationFunction is dropped. *)
 
@@ -1704,8 +1945,44 @@ $inertValueNames = {
     "DotDashed", "Transparent"
 };
 
-(* Cells read from a notebook are made safe for CellToString by NotebookTools.wl's acpDefusedCells (shared with the
-   ReadNotebook tool), applied here in notebookTextCells after the cells are inert. *)
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*acpDefusedCells*)
+
+(* Cells (as a notebook's text is parsed and made inert, in notebookTextCells) without what CellToString would parse
+   and evaluate: it evaluates an inline WL code template's input (ChatbookWLTemplate), imports a video or audio box,
+   parses a raw data cell, interprets a box with an inline InterpretationFunction (makeExpressionString's ToExpression,
+   e.g. a crafted Quantity or Tabular box), parses a string with linear syntax or with "\!" as two characters, and so
+   on. An attached notebook may come from anywhere, so its cells run through this before CellToString. An inline WL
+   template becomes its input boxes (shown as code, not run), a video or audio a placeholder, a raw data cell its text,
+   an inline InterpretationFunction/DisplayFunction is dropped (a normal kernel box carries neither, so its output is
+   unchanged; a crafted one can no longer run code when the box is interpreted), and strings with linear syntax are
+   neutralized. *)
+acpDefusedCells // beginDefinition;
+
+(* some boxes hold their arguments: RuleCondition evaluates the replacements in them; the rules are applied until
+   nothing changes, since what one returns can hold more (a template whose input is a template, a video box in a
+   template's input, a box with an InterpretationFunction in the arguments of another) *)
+acpDefusedCells[ cells_List ] := ReplaceAll[
+    cells //. {
+        TemplateBox[ args_, "ChatbookWLTemplate", ___ ] :> RuleCondition @ Replace[ args, { KeyValuePattern[ "input" -> input_ ] :> input, _ -> "" } ],
+        TemplateBox[ _, "VideoBox1" | "VideoBox2", ___ ] -> "[video]",
+        TemplateBox[ _, "AudioBox1", ___ ] -> "[audio]",
+        Cell[ RawData[ s_String ], rest___ ] :> Cell[ s, rest ],
+        TemplateBox[ args_, name_String, opts___ ] /; ! FreeQ[ { opts }, InterpretationFunction | DisplayFunction ] :>
+            RuleCondition @ TemplateBox[ args, name, Sequence @@ FilterRules[ { opts }, Except[ InterpretationFunction | DisplayFunction ] ] ]
+    },
+    s_String /; StringContainsQ[ s, $$unsafeInString ] :> RuleCondition @ defusedString @ s
+];
+
+acpDefusedCells // endDefinition;
+
+
+defusedString // beginDefinition;
+defusedString[ s_String ] := StringReplace[ acpNeutralizeLinearSyntax @ s, "\\!" -> "\\\:fffd" ];
+defusedString // endDefinition;
+
+$$unsafeInString = RegularExpression[ "\\\\!|[\\x{f7c0}-\\x{f7cd}]" ];
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)

@@ -44,6 +44,9 @@ $acpClientTitle        = "Wolfram Chatbook";
 (* how long a connection whose "initialize" could not be written waits for the agent's exit event (exit code and
    standard error) before it fails with "InitFailed" *)
 $acpInitSendGrace      = Quantity[ 2, "Seconds" ];
+(* how long a connect waits before it tries again to start the MCP server, which can't be started while the pump
+   interrupts a Chatbook evaluation such as a chat (see acpConnect) *)
+$acpConnectRetryDelay  = Quantity[ 500, "Milliseconds" ];
 (* seconds between two runs of housekeeping (normally about 1 s apart) after which the kernel counts as having been
    blocked meanwhile: that run decides no timeouts, unless the run before it decided none either (see
    connectionHousekeeping) *)
@@ -124,8 +127,8 @@ acpEnsureConnected // endDefinition;
    from its markers), ACPLink holds back the launch script and "initialize" until the remote shell asks for them, and
    the folder is persisted (per host) only once the launch has entered it.
    A local window that offers the MCP server of the notebook tools (acpMCPEnabledQ: "ACPMCPServer", and with Automatic
-   the agent's own program) makes sure that the kernel's server runs (MCP.wl) and gets a token for the new connection,
-   which its sessions offer to the agent (acpMCPServersParam).
+   the agent's own program) makes sure that the kernel's server runs (MCP.wl: the Notebook Assistant's tools) and gets
+   a token for the new connection, which its sessions offer to the agent (acpMCPServersParam).
    Keys of remote windows' records set here and in remoteLaunched: "LaunchNonce" (per launch), "Remote" (the spec's:
    host, host key, canonical settings, the agent's command line there, install URL; no secrets), "RemoteHome",
    "RemoteAgentPath", "RemoteVerified" (the launch reached the host), "LaunchMarkers" (the launch's marker lines); every
@@ -169,9 +172,14 @@ acpConnect[ nbo_NotebookObject, token_String ] := Catch @ Module[
     prefs = agentPreferences @ agent;
     If[ ! remote, acpSetPersistedSetting[ "LastProjectDirectory", dir ] ];
 
-    (* The MCP server of the notebook tools (MCP.wl; the first time, this loads AgentTools), for local windows that offer
-       it. If there is none, the sessions get no MCP servers. *)
-    If[ ! remote && acpMCPEnabledQ[ agent, settings ], acpMCPEnsureServer[ ] ];
+    (* The MCP server of the notebook tools (MCP.wl; the first time, this loads AgentTools and resolves the tools), for
+       local windows that offer it. If there is none, the sessions get no MCP servers. A server that is not running yet
+       is not started while this task interrupts a Chatbook evaluation, such as a chat that waits for its answer (it
+       gives Missing): the connect is tried again shortly, and so it waits until that evaluation is done. *)
+    If[ ! remote && acpMCPEnabledQ[ agent, settings ] && MissingQ @ acpMCPEnsureServer[ ],
+        retryConnect[ nbo, token ];
+        Throw @ Null
+    ];
 
     (* The window may have been closed or reset in the meantime: *)
     If[ ! currentTokenQ[ acpWindowGet @ nbo, token ], Throw @ Null ];
@@ -241,6 +249,19 @@ acpConnect[ nbo_NotebookObject, token_String ] := Catch @ Module[
 ];
 
 acpConnect // endDefinition;
+
+
+(* Runs the connect attempt again after $acpConnectRetryDelay. The attempt counts as scheduled now, so that
+   checkStuckConnect does not take the wait for an attempt that never started. *)
+retryConnect // beginDefinition;
+
+retryConnect[ nbo_NotebookObject, token_String ] := (
+    windowUpdate[ nbo, Function[ w, If[ currentTokenQ[ w, token ], <| w, "ConnectScheduledAt" -> AbsoluteTime[ ] |>, w ] ] ];
+    acpLog[ "ConnectDeferred", <| "Reason" -> "ChatbookEvaluation" |> ];
+    acpSchedule[ acpConnect[ nbo, token ], $acpConnectRetryDelay ]
+);
+
+retryConnect // endDefinition;
 
 
 (* Writes "initialize" (for a remote window ACPLink queues it until the remote shell asks for the launch script) *)
@@ -1680,7 +1701,7 @@ resolvePermissionNotebooks // beginDefinition;
 
 resolvePermissionNotebooks[ nbo_NotebookObject, id_, specs_List ] := Module[ { titles },
     If[ ! KeyExistsQ[ pendingOf @ Replace[ acpWindowGet @ nbo, Except[ _Association ] -> <| |> ], id ], Return[ Null, Module ] ];
-    titles = acpNotebookTitles @ specs;
+    titles = acpNotebookTitles[ specs, nbo ];
     If[ AssociationQ @ titles && titles =!= <| |>,
         windowUpdate[
             nbo,
@@ -2396,10 +2417,12 @@ dropWindowTurns[ nbo_NotebookObject ] := Scan[
 dropWindowTurns // endDefinition;
 
 
-(* Front end: delete the chat cells and start a new conversation UUID (no-op without a front end) *)
+(* Front end: delete the chat cells and start a new conversation UUID (no-op without a front end). The edits of the
+   MCP server's tools in the old chat that were not shown yet are shown first (acpMCPShowEdits). *)
 clearWindowCells // beginDefinition;
 
 clearWindowCells[ nbo_NotebookObject ] := If[ $FrontEnd =!= Null,
+    acpMCPShowEdits @ nbo;
     With[ { cells = Quiet @ Cells @ nbo },
         If[ MatchQ[ cells, { __CellObject } ], Quiet @ NotebookDelete @ cells ]
     ];
