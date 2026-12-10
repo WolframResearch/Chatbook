@@ -83,6 +83,16 @@ These are binding unless the user says otherwise:
   the MCP server with `documentation_lookup` get it (remote windows get nothing for now). The search is warmed up once
   per kernel when a window connects (a main link job), and messages sent before that has finished go without a
   catalog, rather than waiting for it. See docs/acp-window.md, "Documentation context".
+* **The window's instructions for the model** (December 2026): the parts of the Notebook Assistant's base prompt that
+  the window's formatting relies on (`wl` code blocks, `paclet:` documentation links with plain labels instead of web
+  URLs, `$$` math, tool result image links) and its Wolfram Language style (for new code only) are a file in the
+  paclet (`Assets/ACPInstructions.md`) that a local OpenCode gets in its config's `"instructions"`, so OpenCode puts it
+  in the system prompt; remote windows don't get it (the file isn't on that computer). A catalog that lists a Function
+  Repository function also gets the base prompt's Function Repository instructions in its block. OpenCode's Claude Code
+  compatibility (`CLAUDE.md` files and `.claude` skills, the user's and the project's) is left on, as in a terminal:
+  `OPENCODE_DISABLE_CLAUDE_CODE` would also drop a project's own `CLAUDE.md`. The formatter's broken links with code
+  in their label are a main bug, filed as #2096 rather than fixed here. See docs/acp-window.md, "OpenCode
+  configuration".
 * **Remote (SSH) windows** get no MCP server (`mcpServers -> {}`): their agent can't reach this computer's 127.0.0.1.
 * Real OpenCode sessions in the test project folder (`~/TestProject`) may be used for testing, as long as usage isn't
   extreme.

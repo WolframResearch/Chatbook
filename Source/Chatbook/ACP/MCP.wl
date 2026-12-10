@@ -1403,7 +1403,7 @@ Here are Wolfram documentation snippets that might be relevant to the user's lat
 lines. If any of them would help you respond, retrieve them with the documentation_lookup tool of the %%Server%% MCP \
 server before responding, passing all the URIs you need in one call (comma-separated). A URI with a `#` fragment gives \
 just that snippet; without the fragment you get the whole page, which can be long. Don't retrieve snippets that only \
-cover what you already know, or that aren't relevant. Never guess URIs: use the ones listed here%%SearchTool%%.
+cover what you already know, or that aren't relevant. Never guess URIs: use the ones listed here%%SearchTool%%.%%FunctionRepository%%
 
 %%Lines%%
 </system-update>", Delimiters -> "%%" ];
@@ -1511,16 +1511,34 @@ documentationBlock // beginDefinition;
 documentationBlock[ lines_String ] := TemplateApply[
     $documentationTemplate,
     <|
-        "Server"     -> $acpMCPServerName,
-        "SearchTool" -> If[ KeyExistsQ[ toolState[ ][ "Tools" ], "DocumentationSearcher" ],
-                            ", or find others with its documentation_searcher tool",
-                            ""
-                        ],
-        "Lines"      -> StringTrim @ lines
+        "Server"             -> $acpMCPServerName,
+        "SearchTool"         -> If[ KeyExistsQ[ toolState[ ][ "Tools" ], "DocumentationSearcher" ],
+                                    ", or find others with its documentation_searcher tool",
+                                    ""
+                                ],
+        "FunctionRepository" -> functionRepositoryInstructions @ lines,
+        "Lines"              -> StringTrim @ lines
     |>
 ];
 
 documentationBlock // endDefinition;
+
+
+(* A catalog that lists a Function Repository function asks for the base prompt's Function Repository instructions
+   (RelatedDocumentation's needsBasePrompt["FunctionRepositoryIntegration"], which the window's search doesn't collect).
+   A Notebook Assistant chat adds them only for the models whose "EnabledBasePrompts" turn them on (Settings.wl); the
+   window doesn't know the agent's model, so the block gets the integration and call syntax texts for every model, but
+   not FunctionRepositoryPreference. The catalog shows these URIs in their short form (RelatedDocumentation.wl's
+   $shortURIPrefixes). *)
+functionRepositoryInstructions // beginDefinition;
+
+functionRepositoryInstructions[ lines_String ] := If[ StringContainsQ[ lines, "resource:function/" ],
+    "\n\n" <> $basePromptComponents[ "FunctionRepositoryIntegration" ] <>
+        "\n" <> $basePromptComponents[ "FunctionRepositoryFunctionSyntax" ],
+    ""
+];
+
+functionRepositoryInstructions // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)

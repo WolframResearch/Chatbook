@@ -1578,6 +1578,38 @@ VerificationTest[
     TestID   -> "ACPMCP-Documentation-Context"
 ]
 
+(* A catalog that lists a Function Repository function (its short URI) also gets the base prompt's Function Repository
+   instructions, which a Notebook Assistant chat adds for such a catalog, between the header and the lines *)
+VerificationTest[
+    withMCPState @ Block[
+        {
+            Wolfram`Chatbook`ACP`MCP`Private`$documentationState = True,
+            Wolfram`Chatbook`ACP`MCP`Private`toolState = <| "Tools" -> <| "DocumentationLookup" -> 1 |> |> &,
+            Wolfram`Chatbook`RelatedDocumentation = $mcpCatalog &,
+            $mcpCatalog = "paclet:ref/Plot#2 - Plot a function\nresource:function/PlotGrid#3 - Plot grids\n"
+        },
+        Module[ { w, window, block, plain },
+            w = mcpWindow[ <| |>, "Connection" -> "conn-d5", "Capabilities" -> $mcpHTTPCapabilities ];
+            acpMCPConnectionStarted[ w, "conn-d5" ];
+            window = acpWindowGet @ w;
+            block  = acpDocumentationContext[ window, "Plot a grid" ];
+            plain  = Block[ { $mcpCatalog = "paclet:ref/Plot#2 - Plot a function\n" }, acpDocumentationContext[ window, "Plot a grid" ] ];
+            {
+                StringContainsQ[
+                    block,
+                    "use the ones listed here.\n\n* ResourceFunctions published in the Function Repository" ~~ __ ~~
+                        "ResourceFunction[\"SomeFunctionName\"][args]" ~~ __ ~~ "\n\npaclet:ref/Plot#2 - Plot a function\n"
+                ],
+                StringContainsQ[ plain, "ResourceFunction" ],
+                StringContainsQ[ plain, "use the ones listed here.\n\npaclet:ref/Plot#2" ]
+            }
+        ]
+    ],
+    { True, False, True },
+    SameTest -> MatchQ,
+    TestID   -> "ACPMCP-Documentation-FunctionRepository"
+]
+
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
 (*Pump Notebook*)

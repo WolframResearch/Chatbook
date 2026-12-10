@@ -568,12 +568,16 @@ agentNotFound // endDefinition;
 (* The inline OpenCode config (OPENCODE_CONFIG_CONTENT, merged with the user's global config with the highest
    precedence; OPENCODE_CONFIG_DIR is never used because it replaces the global config and drops e.g. the Wolfram MCP
    server). acpOpenCodeConfigJSON[True] adds the Wolfram LLMKit provider, whose API key is read from the environment
-   variable LLMKIT_API_KEY (the key itself is never part of the JSON). *)
+   variable LLMKIT_API_KEY (the key itself is never part of the JSON). acpOpenCodeConfigJSON[llmKit, files] adds the
+   instruction files (absolute paths, see acpInstructionFiles). *)
 acpOpenCodeConfigJSON // beginDefinition;
 
 acpOpenCodeConfigJSON[ ] := acpOpenCodeConfigJSON @ False;
 
-acpOpenCodeConfigJSON[ llmKit_ ] := Developer`WriteRawJSONString[ openCodeConfig @ TrueQ @ llmKit, "Compact" -> True ];
+acpOpenCodeConfigJSON[ llmKit_ ] := acpOpenCodeConfigJSON[ llmKit, { } ];
+
+acpOpenCodeConfigJSON[ llmKit_, files_List ] :=
+    Developer`WriteRawJSONString[ openCodeConfig[ TrueQ @ llmKit, files ], "Compact" -> True ];
 
 acpOpenCodeConfigJSON // endDefinition;
 
@@ -581,18 +585,32 @@ acpOpenCodeConfigJSON // endDefinition;
 (* Edits, shell commands, and the MCP server's evaluator (MCP.wl's acpMCPToolPermissions:
    "WolframFrontend_wolfram_language_evaluator") ask for permission. These rules only reach an agent that gets the
    environment: see acpOwnAgentCommandQ. While $acpMCPServerOffered, $conflictingWolframMCPTools are denied
-   (conflictingToolPermissions), for this agent only: the user's config files are not changed. *)
+   (conflictingToolPermissions), for this agent only: the user's config files are not changed. OpenCode adds the files
+   of "instructions" to its system prompt, after the AGENTS.md and CLAUDE.md files it finds; it also keeps the
+   "instructions" of the user's own config. *)
 openCodeConfig // beginDefinition;
 
-openCodeConfig[ llmKit_ ] := Join[
+openCodeConfig[ llmKit_, files_List ] := Join[
     <|
         "$schema"    -> $openCodeConfigSchema,
         "permission" -> <| "edit" -> "ask", "bash" -> "ask", acpMCPToolPermissions[ ], conflictingToolPermissions[ ] |>
     |>,
+    If[ files === { }, <| |>, <| "instructions" -> files |> ],
     If[ TrueQ @ llmKit, <| "provider" -> <| "llmkit" -> $llmKitProvider |> |>, <| |> ]
 ];
 
 openCodeConfig // endDefinition;
+
+
+(* The window's instructions for the model (Assets/ACPInstructions.md: how the window formats the agent's replies, and
+   the Notebook Assistant's Wolfram Language style), for a local OpenCode only: a remote one would not find the file.
+   OpenCode shows the model its absolute path ("Instructions from: <path>"), and takes the file name as a glob pattern
+   (this one has no pattern characters). *)
+acpInstructionFiles // beginDefinition;
+
+acpInstructionFiles[ ] := Select[ { $thisPaclet[ "AssetLocation", "ACPInstructions" ] }, StringQ @ # && FileExistsQ @ # & ];
+
+acpInstructionFiles // endDefinition;
 
 
 (* "deny" rules for $conflictingWolframMCPTools while $acpMCPServerOffered: OpenCode leaves a denied tool out of the
@@ -624,22 +642,25 @@ $llmKitProvider := <|
 (* ::Subsection::Closed:: *)
 (*acpOpenCodeEnvironment*)
 
-(* <| GetEnvironment[], "OPENCODE_CONFIG_CONTENT" -> json, ("LLMKIT_API_KEY" -> key) |> *)
+(* <| GetEnvironment[], OpenCode's variables (with the instruction files) |> *)
 acpOpenCodeEnvironment // beginDefinition;
 
 acpOpenCodeEnvironment[ ] := acpOpenCodeEnvironment @ acpLLMKitAPIKey[ ];
 
-acpOpenCodeEnvironment[ key_ ] := Join[ acpInheritedEnvironment[ ], acpOpenCodeVariables @ key ];
+acpOpenCodeEnvironment[ key_ ] := Join[ acpInheritedEnvironment[ ], acpOpenCodeVariables[ key, acpInstructionFiles[ ] ] ];
 
 acpOpenCodeEnvironment // endDefinition;
 
 
 (* OpenCode's own variables: <| "OPENCODE_CONFIG_CONTENT" -> json, ("LLMKIT_API_KEY" -> key) |>. A local OpenCode gets
-   them in its environment (acpOpenCodeEnvironment), a remote one from the launch script (the registry's "Variables"). *)
+   them in its environment (acpOpenCodeEnvironment), a remote one from the launch script (the registry's "Variables",
+   without instruction files). *)
 acpOpenCodeVariables // beginDefinition;
 
-acpOpenCodeVariables[ key_ ] := Join[
-    <| "OPENCODE_CONFIG_CONTENT" -> acpOpenCodeConfigJSON @ StringQ @ key |>,
+acpOpenCodeVariables[ key_ ] := acpOpenCodeVariables[ key, { } ];
+
+acpOpenCodeVariables[ key_, files_List ] := Join[
+    <| "OPENCODE_CONFIG_CONTENT" -> acpOpenCodeConfigJSON[ StringQ @ key, files ] |>,
     If[ StringQ @ key, <| "LLMKIT_API_KEY" -> key |>, <| |> ]
 ];
 

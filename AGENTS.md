@@ -152,6 +152,7 @@ UI colors are `LightDarkSwitched` pairs looked up by name with `color["Name"]` (
 - `Assets/AIAssistant/` — AI assistant configurations
 - `Assets/Skills/` — Built-in agent skills (`<name>/SKILL.md` plus supporting files), declared as the `"Skills"` asset in PacletInfo.wl
 - `Assets/CellDiff/` — CellDiff's notebook comparison (a copy of the FE repository's `docs/CellDiff`; keep it in sync), used to show the notebook tools' edits, declared as the `"CellDiff"` asset in PacletInfo.wl
+- `Assets/ACPInstructions.md` — The ACP window's instructions for the agent's model (how the window formats replies, Wolfram Language style), which a local OpenCode gets in its config's `"instructions"`, declared as the `"ACPInstructions"` asset in PacletInfo.wl
 - `Assets/RemoteScripts/` — The sh scripts that the ACP window's remote mode runs on the remote machine (`prelude.sh`, `git.sh`, `list.sh`), declared as the `"RemoteScripts"` asset in PacletInfo.wl; `.gitattributes` keeps them LF (dash rejects CRLF)
 
 ## Code Conventions

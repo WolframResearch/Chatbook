@@ -360,19 +360,40 @@ VerificationTest[
 ]
 
 VerificationTest[
-    Module[ { env },
-        env = acpOpenCodeEnvironment @ None;
+    Module[ { env, config },
+        env    = acpOpenCodeEnvironment @ None;
+        config = Developer`ReadRawJSONString @ env[ "OPENCODE_CONFIG_CONTENT" ];
         {
             AssociationQ @ env,
             Lookup[ env, "PATH" ] === Environment[ "PATH" ],
             KeyExistsQ[ env, "LLMKIT_API_KEY" ],
-            Developer`ReadRawJSONString @ env[ "OPENCODE_CONFIG_CONTENT" ] === Developer`ReadRawJSONString @ acpOpenCodeConfigJSON @ False,
+            KeyDrop[ config, "instructions" ] === Developer`ReadRawJSONString @ acpOpenCodeConfigJSON @ False,
             KeyExistsQ[ env, "OPENCODE_CONFIG_DIR" ] && ! StringQ @ Environment[ "OPENCODE_CONFIG_DIR" ]
         }
     ],
     { True, True, False, True, False },
     SameTest -> MatchQ,
     TestID   -> "OpenCodeEnvironment-NoKey"
+]
+
+VerificationTest[
+    (* A local OpenCode gets the window's instructions for the model (Assets/ACPInstructions.md) by absolute path, which
+       OpenCode adds to its system prompt; a remote one (the registry's "Variables") doesn't, since the file is not on
+       that computer *)
+    Module[ { local, remote, file },
+        local  = Developer`ReadRawJSONString[ acpOpenCodeEnvironment[ None ][ "OPENCODE_CONFIG_CONTENT" ] ];
+        remote = Developer`ReadRawJSONString[ acpOpenCodeVariables[ None ][ "OPENCODE_CONFIG_CONTENT" ] ];
+        file   = First[ Lookup[ local, "instructions", { } ], None ];
+        {
+            Length @ local[ "instructions" ],
+            StringQ @ file && FileNameTake @ file === "ACPInstructions.md" && FileExistsQ @ file,
+            StringContainsQ[ ReadString @ file, "paclet:ref/Table" ],
+            KeyExistsQ[ remote, "instructions" ]
+        }
+    ],
+    { 1, True, True, False },
+    SameTest -> MatchQ,
+    TestID   -> "OpenCodeEnvironment-Instructions"
 ]
 
 VerificationTest[

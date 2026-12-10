@@ -34,6 +34,7 @@ PacletObject[ <|
         { "Asset",
             "Root"    -> "Assets",
             "Assets"  -> {
+                { "ACPInstructions"     , "ACPInstructions.md"       },
                 { "AIAssistant"         , "AIAssistant"              },
                 { "CellDiff"            , "CellDiff"                 },
                 { "DisplayFunctions"    , "DisplayFunctions.wxf"     },
