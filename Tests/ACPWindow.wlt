@@ -5058,7 +5058,8 @@ VerificationTest[
             Keys @ Wolfram`Chatbook`ACP`Common`$acpConnectionStrings,
             Keys @ Wolfram`Chatbook`ACP`Common`$acpReviewStrings,
             Keys @ Wolfram`Chatbook`ACP`Common`$acpSessionsStrings,
-            Keys @ Wolfram`Chatbook`ACP`Common`$acpFolderPickerStrings
+            Keys @ Wolfram`Chatbook`ACP`Common`$acpFolderPickerStrings,
+            Keys @ Wolfram`Chatbook`ACP`Common`$acpAgentSetupStrings
         ],
         "ACPWindowTitle" (* the ACPChat.nb stylesheet's WindowTitle *)
     ];
@@ -5092,7 +5093,8 @@ VerificationTest[
             Wolfram`Chatbook`ACP`Common`$acpStrings,
             Wolfram`Chatbook`ACP`Common`$acpReviewStrings,
             Wolfram`Chatbook`ACP`Common`$acpSessionsStrings,
-            Wolfram`Chatbook`ACP`Common`$acpFolderPickerStrings
+            Wolfram`Chatbook`ACP`Common`$acpFolderPickerStrings,
+            Wolfram`Chatbook`ACP`Common`$acpAgentSetupStrings
         ];
         Select[ KeyValueMap[ { #1, #2, english[ "ACP" <> #1 ] } &, tables ], #[[ 2 ]] =!= #[[ 3 ]] & ]
     ],

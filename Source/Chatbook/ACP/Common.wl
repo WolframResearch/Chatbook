@@ -263,6 +263,26 @@ HoldComplete[
     `acpSetCurrentRequest, (* also used by FolderPicker.wl *)
 
     (* ::**************************************************************************************************************:: *)
+    (* AgentSetup.wl (the Node.js and npm install of the Claude and Codex adapters) *)
+    `$acpAgentSetupRoot,
+    `$acpAgentSetupStrings,
+    `acpAdapterEntry,
+    `acpAgentSetupRunningQ,
+    `acpAgentSetupState,
+    `acpAgentSetupStatusText,
+    `acpAgentSetupSymbol,
+    `acpCancelAgentSetup,
+    `acpConfirmNodeInstall,
+    `acpFindNode,
+    `acpManagedAdapterCommand,
+    `acpManagedNode,
+    `acpStartAgentSetup,
+    (* defined by AgentConfig.wl; used by AgentSetup.wl (a finished setup saves the agent's command line) *)
+    `acpAgentConfigEntry,
+    `acpAgentsChanged,
+    `acpSetAgentConfigEntry,
+
+    (* ::**************************************************************************************************************:: *)
     (* Remote.wl *)
     `$acpRemoteHostAuthFailedAt,
     `$acpRemoteLatchMemory,
