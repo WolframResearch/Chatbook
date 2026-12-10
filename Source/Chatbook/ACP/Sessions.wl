@@ -3320,8 +3320,8 @@ acpRegisterHousekeeping[ "ACPSessions", sessionsHousekeeping, $sessionsHousekeep
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
 (*Utilities*)
-(* The agent's name for labels: from its initialize response (neutralized there, by Connection.wl's agentInfoOf, and
-   again here, since every label of this file takes it) or the agent's configured name *)
+(* The agent's name for labels: its configured name (neutralized by Connection.wl's agentInfoOf once connected, and
+   again here, since every label of this file takes it) *)
 agentName // beginDefinition;
 
 agentName[ window_ ] := acpNeutralizeLinearSyntax @ acpWindowAgentName @ window;

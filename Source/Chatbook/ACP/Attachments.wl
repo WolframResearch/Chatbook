@@ -1164,7 +1164,7 @@ acpPrepareAttachments[ nbo_NotebookObject, activeQ_, prep_Association ] := Catch
             "Limits"     -> attachmentLimits @ window,
             (* before the agent said what it accepts, images are made anyway; acpPromptBlocks decides when it sends *)
             "ImagesQ"    -> ! caps[ "Known" ] || caps[ "Image" ],
-            "Agent"      -> Replace[ Lookup[ window, "Agent", "OpenCode" ], Except[ _String ] -> "OpenCode" ],
+            "Agent"      -> acpNeutralizeLinearSyntax @ acpWindowAgentName @ window,
             "ActiveQ"    -> activeQ,
             "ImageCount" -> 0,
             "Characters" -> 0,

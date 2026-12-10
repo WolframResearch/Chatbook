@@ -306,7 +306,7 @@ acpPromptNotebook // beginDefinition;
 acpPromptNotebook[ owner_NotebookObject, cells_List, geometry_Association ] := Notebook[
     cells,
     Sequence @@ {
-        DockedCells         -> { acpPromptDockedCell @ Replace[ acpWindowGet[ owner, "Agent", "OpenCode" ], Except[ _String ] -> "OpenCode" ] },
+        DockedCells         -> { acpPromptDockedCell @ promptAgentName @ acpWindowGet @ owner },
         If[ MatchQ[ geometry[ "WindowMargins" ], { { _, _ }, { _, _ } } ], WindowMargins -> geometry[ "WindowMargins" ], Nothing ],
         WindowSize          -> Replace[ geometry[ "WindowSize" ], Except[ { _, _ } ] -> { $acpPromptNotebookWidth, Automatic } ],
         DefaultNewCellStyle -> "Text",
@@ -571,7 +571,7 @@ $promptMuted      := acpColor[ "Muted" ];
 acpPromptTargetLabel // beginDefinition;
 
 acpPromptTargetLabel[ window_Association ] := Module[ { agent, dir, folder },
-    agent  = Replace[ Lookup[ window, "Agent", "OpenCode" ], Except[ _String ] -> "OpenCode" ];
+    agent  = promptAgentName @ window;
     dir    = Replace[ Lookup[ window, "ProjectDirectory", None ], Except[ _String ] -> None ];
     folder = Which[
         ! StringQ @ dir,
@@ -908,11 +908,17 @@ noteEarlierMessage[ pop_NotebookObject, state_String, text_String ] := PreemptPr
 noteEarlierMessage // endDefinition;
 
 
+(* The agent's name in the docked cell and its labels (display-safe: a custom agent's name is the user's text) *)
+promptAgentName // beginDefinition;
+promptAgentName[ window_ ] := acpNeutralizeLinearSyntax @ acpWindowAgentName @ window;
+promptAgentName // endDefinition;
+
+
 promptStatusText // beginDefinition;
 
 promptStatusText[ nbo_, "Queued", _ ] := acpLabel[
     "PromptNotebookQueued",
-    <| "agent" -> Replace[ acpWindowGet[ nbo, "Agent", "OpenCode" ], Except[ _String ] -> "OpenCode" ] |>
+    <| "agent" -> promptAgentName @ acpWindowGet @ nbo |>
 ];
 
 promptStatusText[ _, "Sent", _ ] := acpLabel[ "PromptNotebookSent", <| "time" -> DateString[ { "Hour24", ":", "Minute" } ] |> ];

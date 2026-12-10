@@ -203,7 +203,7 @@ The programs are looked up like OpenCode's (`acpFindProgram`; on Windows npm's `
 
 `acpAgentStatus[id]` gives `<| "State" -> "Ready" | "NotSetUp" | "Remote", "Path", "Detail" |>` for menus (`"Detail"`: `"Configured"`, `"Detected"`, `"Missing"`, `"Unknown"`, `"Remote"`), from file checks only, cached until `acpRefreshAgentStatus[]` or a write.
 
-**Names.** The window names its agent by the name it gave itself in `initialize` (`"AgentInfo"`), else by the definition's name (`acpWindowAgentName`): in the title, the input field's hint, errors ("Codex needs you to sign in: run \"codex login\" in a terminal"), notices and the "Locate ..." button.
+**Names.** The window names its agent by the definition's name (`acpWindowAgentName`; once connected, `"AgentInfo"` keeps that name with the version from `initialize`, not the title that the agent gives itself, such as "Claude Agent"): in the title, the input field's hint, the prompt notebook, errors ("Codex needs you to sign in: run \"codex login\" in a terminal"), notices and the "Locate ..." button.
 
 ### Switching agents
 
