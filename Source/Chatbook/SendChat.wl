@@ -1198,10 +1198,13 @@ chatSubmit0[
         setProgressDisplay[ "WaitingForResponse", 1.0 ];
         result = ConfirmMatch[
             Quiet[
-                chat[
-                    standardizeMessageKeys @ messages,
-                    makeLLMConfiguration @ requestReasoningSummaries @ settings,
-                    Authentication -> auth
+                withCacheControl[
+                    settings,
+                    chat[
+                        standardizeMessageKeys @ messages,
+                        makeLLMConfiguration @ requestReasoningSummaries @ addCacheControl @ settings,
+                        Authentication -> auth
+                    ]
                 ],
                 { LLMServices`Chat::unsupported, LLMServices`Response::llmunsupported }
             ],
@@ -1240,24 +1243,27 @@ chatSubmit0[ container_, messages: { __Association }, cellObject_, settings_ ] :
     If[ settings[ "Authentication" ] === "LLMKit", llmKitCheck[ ] ];
     With[ { submit = chatSubmitFunction @ settings },
         $lastChatSubmitResult = ReleaseHold[
-            $lastChatSubmit = HoldForm @ applyProcessingFunction[
+            $lastChatSubmit = HoldForm @ withCacheControl[
                 settings,
-                "ChatSubmit",
-                HoldComplete[
-                    standardizeMessageKeys @ messages,
-                    makeLLMConfiguration @ requestReasoningSummaries @ settings,
-                    Authentication       -> settings[ "Authentication" ],
-                    HandlerFunctions     -> chatHandlers[ container, cellObject, settings, messages ],
-                    HandlerFunctionsKeys -> chatHandlerFunctionsKeys @ settings,
-                    "TestConnection"     -> False
-                ],
-                <|
-                    "Container"             :> container,
-                    "Messages"              -> messages,
-                    "CellObject"            -> cellObject,
-                    "DefaultSubmitFunction" -> submit
-                |>,
-                submit
+                applyProcessingFunction[
+                    settings,
+                    "ChatSubmit",
+                    HoldComplete[
+                        standardizeMessageKeys @ messages,
+                        makeLLMConfiguration @ requestReasoningSummaries @ addCacheControl @ settings,
+                        Authentication       -> settings[ "Authentication" ],
+                        HandlerFunctions     -> chatHandlers[ container, cellObject, settings, messages ],
+                        HandlerFunctionsKeys -> chatHandlerFunctionsKeys @ settings,
+                        "TestConnection"     -> False
+                    ],
+                    <|
+                        "Container"             :> container,
+                        "Messages"              -> messages,
+                        "CellObject"            -> cellObject,
+                        "DefaultSubmitFunction" -> submit
+                    |>,
+                    submit
+                ]
             ]
         ]
     ],
@@ -1366,9 +1372,65 @@ $llmConfigPassedKeys = {
     "Model",
     "PresencePenalty",
     "ProviderPreferences",
+    "RawParameters",
     "Reasoning",
     "Temperature"
 };
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*Anthropic Prompt Caching*)
+
+(* Anthropic only caches prompts when the request asks for it. A top-level "cache_control" parameter puts the cache
+   breakpoint on the last block of the request, so the next request of the conversation (e.g. after a tool call) can
+   read everything before it from the cache. LLMConnections doesn't declare this parameter, so it's sent through
+   "RawParameters", and ServiceFramework is told to put undeclared parameters in the request body.
+
+   This is only done for chat requests: one-off requests (e.g. chat titles) would pay the cache write without reading
+   it. A custom "ChatSubmit" processing function gets a configuration with "RawParameters", which it can only send to
+   the Anthropic service from within the Block. LLMFunctions versions before 2.3.2 (e.g. the one in Wolfram 15.0) leave
+   out "RawParameters", so requests are sent without "cache_control". *)
+$cacheControlParameters = <| "cache_control" -> <| "type" -> "ephemeral" |> |>;
+
+(* ServiceFramework makes these special symbols (Experimental`SetDelayedSpecialSymbol). If they were in the definitions
+   that are saved in the MX file, they would have no value after ServiceFramework is loaded with it (see bug 425251 in
+   BuildMX.wls), so they are only created when they are needed: *)
+$cacheControlSymbols = "{ ServiceFramework`$AllowAnyParameter, ServiceFramework`$AdditionalParametersDestination }";
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsubsection::Closed:: *)
+(*anthropicServiceQ*)
+anthropicServiceQ // beginDefinition;
+anthropicServiceQ[ settings_Association ] := settings[ "Model", "Service" ] === "Anthropic";
+anthropicServiceQ // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsubsection::Closed:: *)
+(*addCacheControl*)
+addCacheControl // beginDefinition;
+addCacheControl[ settings_Association? anthropicServiceQ ] := <| settings, "RawParameters" -> $cacheControlParameters |>;
+addCacheControl[ settings_Association ] := settings;
+addCacheControl // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsubsection::Closed:: *)
+(*withCacheControl*)
+withCacheControl // beginDefinition;
+withCacheControl // Attributes = { HoldRest };
+
+(* :!CodeAnalysis::Disable::VariableError::Block:: *)
+withCacheControl[ settings_Association? anthropicServiceQ, eval_ ] := (
+    Quiet @ Needs[ "ServiceFramework`" -> None ];
+    Replace[
+        ToExpression[ $cacheControlSymbols, InputForm, Hold ],
+        Hold @ { allowAnyParameter_Symbol, destination_Symbol } :>
+            Block[ { allowAnyParameter = True, destination = "Body" }, eval ]
+    ]
+);
+
+withCacheControl[ settings_Association, eval_ ] := eval;
+
+withCacheControl // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)

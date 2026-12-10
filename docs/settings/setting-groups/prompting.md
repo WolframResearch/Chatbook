@@ -223,6 +223,14 @@ The messages in turn records are still marked as `"Temporary"`, so they are not 
 
 When `False`, prompt generator results are inserted at `"PromptGeneratorMessagePosition"` for each request and regenerated for each turn, the system prompt includes every base prompt component that is needed for the current request, and the notebook context of sidebar and workspace chats is added to the system prompt for every request. In a chat with the notebook tools, the requests that follow tool calls keep the turn's first notebook context instead, with a note, since the notebook shows the tools' edits after each call with cells that show deletions among them, and a file's only when the turn ends (`keepTurnContextQ` in `ChatMessages.wl`).
 
+### Anthropic Cache Control
+
+Unlike OpenAI, Anthropic only caches a prompt when the request asks for it. Independent of this setting, chat requests to the Anthropic service have a top-level `"cache_control"` parameter, which puts the cache breakpoint on the last block of the request, so the next request can read everything before it from the cache (`addCacheControl` and `withCacheControl` in `SendChat.wl`). LLMConnections doesn't declare this parameter, so it's sent in the configuration's `"RawParameters"`, during a `Block` that makes ServiceFramework put undeclared parameters in the request body (``ServiceFramework`$AllowAnyParameter`` and ``ServiceFramework`$AdditionalParametersDestination``). Other requests, such as chat titles, are sent without it, since they would pay for the cache write without reading it.
+
+A request can only read the cache up to the end of an earlier request whose content it starts with. While this setting is `False` for Anthropic, prompt generator results and the notebook context are in the system prompt, which comes before the chat history. So the requests that follow a tool call read the cache, but when the system prompt changed since the last turn, the first request of a turn reads nothing and pays for writing its whole input to the cache (1.25 times the input price).
+
+The symbols ``ServiceFramework`$AllowAnyParameter`` and ``ServiceFramework`$AdditionalParametersDestination`` are created with `ToExpression` when a request is sent. ServiceFramework makes them special symbols, which would have no value after loading an MX file whose definitions contain them. LLMFunctions versions before 2.3.2 (e.g. the one in Wolfram 15.0) leave out `"RawParameters"`, so their requests are sent without `"cache_control"`.
+
 ### Integration Points
 
 - **Dependencies**: None in `$autoSettingKeyDependencies`.
