@@ -469,7 +469,7 @@ defaultLabel // beginDefinition;
 
 defaultLabel[ key_String ] := Replace[
     FirstCase[
-        { $acpStrings, $acpUIStrings, $acpConnectionStrings, $acpReviewStrings, $acpSessionsStrings, $acpFolderPickerStrings },
+        { $acpStrings, $acpUIStrings, $acpConnectionStrings, $acpReviewStrings, $acpSessionsStrings, $acpFolderPickerStrings, $acpAgentSetupStrings },
         table_Association /; StringQ @ table[ key ] :> table[ key ],
         Missing[ ]
     ],
