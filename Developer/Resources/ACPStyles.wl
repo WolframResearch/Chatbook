@@ -130,37 +130,30 @@ Cell[
 (* ::Section::Closed:: *)
 (*ACPAgentIcon*)
 
-(* The logo of the window's agent. It takes the place of Chatbook's assistant icon at the top left of the agent's
+(* The icon of the window's agent. It takes the place of Chatbook's assistant icon at the top left of the agent's
    messages ($acpAgentMessageIcon) and is at the right of the toolbar ($acpAgentLogo in Source/Chatbook/ACP/UI.wl), so
-   that the window doesn't look like a Wolfram assistant at a glance. OpenCode is the only agent so far: this is its
-   logo (https://opencode.ai/brand: a 240 x 300 frame with a 60 wide stroke, whose inside is shaded below its top
-   third), at its smallest size (16 x 20), in the colors of its light and dark logo files. To show other agents'
-   logos, this template would switch on the window's agent. *)
+   that the window doesn't look like a Wolfram assistant at a glance. The icon is the boxes in the window's TaggingRules
+   ({"ACP", "AgentIcon"}), which the kernel stores when the window's agent is set (acpAgentIconBoxes in
+   Source/Chatbook/ACP/AgentIcons.wl: a built-in agent's front end resource, or a custom agent's sanitized raster), so
+   all of the window's icons follow a switch without the kernel. A window made before the icon was stored shows
+   OpenCode's logo (the only agent then). The front end evaluates it (Evaluator -> None). *)
 Cell[
     StyleData[ "ACPAgentIcon" ],
     TemplateBoxOptions -> {
-        DisplayFunction -> Function @ Evaluate @ ToBoxes @ Graphics[
-            {
-                LightDarkSwitched[ RGBColor[ "#D2D2D2" ], RGBColor[ "#4B4B4B" ] ],
-                Rectangle[ { 60, 60 }, { 180, 180 } ],
-                LightDarkSwitched[ RGBColor[ "#1F1F1F" ], RGBColor[ "#EEEEEE" ] ],
-                FilledCurve @ {
-                    { Line @ { { 0, 0 }, { 240, 0 }, { 240, 300 }, { 0, 300 } } },
-                    { Line @ { { 60, 60 }, { 180, 60 }, { 180, 240 }, { 60, 240 } } }
-                }
-            },
-            AspectRatio      -> Automatic,
-            BaselinePosition -> (Center -> Center),
-            ImagePadding     -> None,
-            ImageSize        -> { 16, 20 },
-            PlotRange        -> { { 0, 240 }, { 0, 300 } },
-            PlotRangePadding -> None
+        DisplayFunction -> Function @ DynamicBox[
+            FEPrivate`If[
+                FEPrivate`SameQ[ CurrentValue[ FrontEnd`EvaluationNotebook[ ], { TaggingRules, "ACP", "AgentIcon" } ], Inherited ],
+                FEPrivate`FrontEndResource[ "ChatbookExpressions", "ACPAgentIconOpenCode" ][ 16 ],
+                CurrentValue[ FrontEnd`EvaluationNotebook[ ], { TaggingRules, "ACP", "AgentIcon" } ]
+            ],
+            Evaluator -> None
         ]
     }
 ]
 
-(* The agent's logo at the top left of its messages, where Chatbook's assistant icon is (on the message frame's left
-   line), on a backdrop of the message's background that hides the line behind the logo's open top *)
+(* The agent's icon at the top left of its messages, where Chatbook's assistant icon is (on the message frame's left
+   line), on a backdrop of the message's background that hides the line where the icon is open or transparent (e.g.
+   OpenCode's open top) *)
 $acpAgentMessageIcon = FrameBox[
     TemplateBox[ { }, "ACPAgentIcon" ],
     Background   -> color @ "Blue_F9FDFF_1D1F21",

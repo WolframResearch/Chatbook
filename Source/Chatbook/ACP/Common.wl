@@ -153,15 +153,14 @@ HoldComplete[
     `acpSetPersistedSetting,
 
     (* ::**************************************************************************************************************:: *)
-    (* More agents, "core" part: AgentConfig.wl (the agents, their configuration and status), Agents.wl
-       (acpAgentProgram), UI.wl (switching), and the icon boxes that the "icons" part defines (AgentIcons.wl) *)
+    (* AgentConfig.wl (the agents, their configuration and status), with what Agents.wl, Transcript.wl and UI.wl
+       define for it *)
     `$acpAgentsFile,
     `$acpBuiltInAgents,
     `$acpDefaultAgent,
     `acpAgentConfigEntry,
     `acpAgentDefinition,
     `acpAgentDisplayName,
-    `acpAgentIconBoxes,       (* defined by AgentIcons.wl; used by UI.wl (the window's TaggingRules {"ACP", "AgentIcon"}) *)
     `acpAgentIDs,
     `acpAgentProgram,         (* Agents.wl; used by AgentConfig.wl (acpAgentStatus) *)
     `acpAgentProperty,
@@ -182,6 +181,12 @@ HoldComplete[
     `acpToolCallName,         (* Transcript.wl; used by Rendering.wl (a permission request's tool) *)
     `acpValidAgentEntryQ,
     `acpWindowAgentName,
+
+    (* ::**************************************************************************************************************:: *)
+    (* AgentIcons.wl *)
+    `acpAgentIcon,
+    `acpAgentIconBoxes, (* used by UI.wl (the window's TaggingRules {"ACP", "AgentIcon"}) *)
+    `acpImportAgentIcon,
 
     (* ::**************************************************************************************************************:: *)
     (* SSH.wl *)
