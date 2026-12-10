@@ -673,34 +673,39 @@ assistantMessageBoxFrameChatbook = Function[ x, Evaluate @
     ]
 ]
 
-assistantMessageBoxFrame = Function[ x, Evaluate @
-    PaneBox[
-        OverlayBox[
-            {
-                FrameBox[
-                    x,
-                    BaseStyle      -> { "Text", Editable -> False, Selectable -> False },
-                    Background     -> color @ "Blue_F9FDFF_1D1F21",
-                    FrameMargins   -> { { 14, 8 }, { 8, 8 } },
-                    FrameStyle     -> Directive[ AbsoluteThickness[ 2 ], color @ "Blue_EBF3F7_37424A" ],
-                    ImageMargins   -> { { 8, 0 }, { 0, 0 } },
-                    ImageSize      -> { Scaled[ 1 ], Automatic },
-                    RoundingRadius -> 8,
-                    StripOnInput   -> False
-                ],
-                DynamicBox[
-                    FEPrivate`FrontEndResource[ "ChatbookExpressions", "MessageBoxAssistantIcon" ],
-                    FrameMargins -> { { 0, 0 }, { 0, 13 } },
-                    SingleEvaluation -> True                                        
-                ]
-            },
-            All,
-            1,
-            Alignment -> { Left, Top }
-        ],
-        Alignment -> Left,
-        ImageSize -> { Full, Automatic }
+(* The frame of an assistant message, with an icon at its top left: Chatbook's assistant icon, or the agent's logo in
+   agent (ACP) windows (Resources/ACPStyles.wl) *)
+assistantMessageBoxFrame[ x_ ] := assistantMessageBoxFrame[
+    x,
+    DynamicBox[
+        FEPrivate`FrontEndResource[ "ChatbookExpressions", "MessageBoxAssistantIcon" ],
+        FrameMargins -> { { 0, 0 }, { 0, 13 } },
+        SingleEvaluation -> True
     ]
+];
+
+assistantMessageBoxFrame[ x_, icon_ ] := PaneBox[
+    OverlayBox[
+        {
+            FrameBox[
+                x,
+                BaseStyle      -> { "Text", Editable -> False, Selectable -> False },
+                Background     -> color @ "Blue_F9FDFF_1D1F21",
+                FrameMargins   -> { { 14, 8 }, { 8, 8 } },
+                FrameStyle     -> Directive[ AbsoluteThickness[ 2 ], color @ "Blue_EBF3F7_37424A" ],
+                ImageMargins   -> { { 8, 0 }, { 0, 0 } },
+                ImageSize      -> { Scaled[ 1 ], Automatic },
+                RoundingRadius -> 8,
+                StripOnInput   -> False
+            ],
+            icon
+        },
+        All,
+        1,
+        Alignment -> { Left, Top }
+    ],
+    Alignment -> Left,
+    ImageSize -> { Full, Automatic }
 ]
 
 

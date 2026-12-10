@@ -92,6 +92,7 @@ HoldComplete[
 
     (* ::**************************************************************************************************************:: *)
     (* Rendering.wl *)
+    `acpAgentVersionLabel, (* used by UI.wl (the folder row) *)
     `acpBadge,
     `acpColor,
     `acpDiffRows, (* used by PermissionDetails.wl *)

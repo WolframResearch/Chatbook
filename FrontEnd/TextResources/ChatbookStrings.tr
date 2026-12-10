@@ -747,7 +747,6 @@
 "ACPFinalCellUnavailable" -> "This response could not be displayed.",
 "ACPQueuedTurnFailed" -> "The message was not sent because `agent` is not connected.",
 "ACPToolbarConnectingRemote" -> "Connecting to `agent` on `host`\[Ellipsis]",
-"ACPToolbarReadyRemote" -> "`agent` `version` on `host`",
 "ACPActionChooseDirectory" -> "Choose folder\[Ellipsis]",
 "ACPErrorDetailsShow" -> "Details",
 "ACPErrorDetailsHide" -> "Hide details",

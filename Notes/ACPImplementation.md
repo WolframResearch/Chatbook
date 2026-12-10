@@ -68,6 +68,10 @@ These are binding unless the user says otherwise:
   expressions, as in the Notebook Assistant, and the evaluator has the Notebook Assistant's options (session mode, the
   expression URI prompt). The rest of the code is shown as written.
 * **Thoughts** in the window look as in main's chats (main's thoughts templates), not as the window's own design.
+* **The agent's logo** (December 2026) shows that an external agent answers, not a Wolfram assistant: it replaces
+  Chatbook's assistant icon on the agent's messages, and is at the right end of the toolbar's folder row (under the
+  menus) rather than in the input field, with the agent's name and version before it (they were the status row's).
+  OpenCode's logo only (a static template) for this prototype; later it should follow the window's agent.
 * **Remote (SSH) windows** get no MCP server (`mcpServers -> {}`): their agent can't reach this computer's 127.0.0.1.
 * Real OpenCode sessions in the test project folder (`~/TestProject`) may be used for testing, as long as usage isn't
   extreme.
@@ -93,6 +97,11 @@ These can be revisited:
   click was, and the messages are merged into a turn only when it is sent (`queuedBatch`), as far as they stay within
   the caps of one message; the rest are the next turns. Giving an over-cap message back instead was the alternative;
   the user's decision that a prompt notebook's Send "queues exactly like the input field" favoured sending it later.
+* **The logo's size and look** follow OpenCode's brand guide (https://opencode.ai/brand): its smallest size,
+  16 × 20 points (about 13.6 × 17 at the window's magnification 0.85), its light and dark colors. Two points that
+  don't quite follow it: the clear space on messages is less than two strokes, and the guide says not to put other
+  words next to the logo, while the toolbar has the agent's name and version before it (small, muted, 8 points of
+  clear space). A remote window's version text doesn't name the host, which the folder label shows.
 * **A session restored from the same folder gives the pending messages back**, as one of another folder, New and a
   folder change do (`acpReturnPendingMessages`), rather than disabling Restore while a message is being prepared.
 

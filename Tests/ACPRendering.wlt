@@ -1519,6 +1519,31 @@ VerificationTest[
     TestID   -> "ACPRendering-AssistantMessageBox-NoRegenerate"
 ]
 
+(* Agent messages show the agent's logo (ACPChat.nb's "ACPAgentIcon" template) where Chatbook's messages have the
+   assistant icon, while they stream ("AssistantMessageBoxActive") and after ("AssistantMessageBox") *)
+VerificationTest[
+    Module[ { nb, display },
+        nb = Import[
+            FileNameJoin @ { ParentDirectory @ DirectoryName @ $TestFileName, "FrontEnd", "StyleSheets", "Wolfram", "ACPChat.nb" },
+            "NB"
+        ];
+        display[ name_ ] := FirstCase[
+            nb,
+            Cell[ StyleData[ name, ___ ], ___, TemplateBoxOptions -> KeyValuePattern[ DisplayFunction -> f_ ], ___ ] :> f,
+            Missing[ name ],
+            Infinity
+        ];
+        {
+            Head @ display[ "ACPAgentIcon" ],
+            ! FreeQ[ display @ #, TemplateBox[ { }, "ACPAgentIcon" ] ] & /@ { "AssistantMessageBox", "AssistantMessageBoxActive" },
+            FreeQ[ display @ #, "MessageBoxAssistantIcon" ] & /@ { "AssistantMessageBox", "AssistantMessageBoxActive" }
+        }
+    ],
+    { Function, { True, True }, { True, True } },
+    SameTest -> MatchQ,
+    TestID   -> "ACPRendering-AssistantMessageBox-AgentLogo"
+]
+
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
 (*Streaming Text*)
@@ -3542,7 +3567,8 @@ VerificationTest[
         status[ rec_ ] := Block[ { $acpWindows = <| acpFakeNotebook -> Join[ acpWindowRecord @ <| |>, rec ] |> }, First @ Wolfram`Chatbook`ACP`Rendering`Private`statusContent @ acpFakeNotebook ];
         {
             acpContainsTextQ[ status @ <| "Status" -> "Connecting" |>, "Connecting to OpenCode" ],
-            acpContainsTextQ[ status @ <| "Status" -> "Ready", "MCPReady" -> False |>, "OpenCode 2.0.26" ],
+            (* connected: nothing (the agent's version is in the folder row, see acpAgentVersionLabel) *)
+            FreeQ[ status @ <| "Status" -> "Ready", "MCPReady" -> False |>, s_String /; StringContainsQ[ s, "OpenCode" ] ],
             (* no "MCP starting" indicator: OpenCode often never reports the MCP prompts although its tools work *)
             FreeQ[ status @ <| "Status" -> "Ready", "MCPReady" -> False |>, s_String /; StringContainsQ[ s, "MCP" ] ],
             acpContainsTextQ[ status @ <| "Status" -> "NoDirectory" |>, "Choose a project folder" ],

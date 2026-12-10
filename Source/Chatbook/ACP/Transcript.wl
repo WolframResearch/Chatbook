@@ -410,7 +410,6 @@ $acpStrings = <|
     "ToolbarConnectingRemote"      -> "Connecting to `agent` on `host`\[Ellipsis]",
     "ToolbarRestoring"             -> "Loading the session\[Ellipsis]",
     "ToolbarReady"                 -> "`agent` `version`",
-    "ToolbarReadyRemote"           -> "`agent` `version` on `host`",
     "ToolbarDisconnected"          -> "Disconnected",
     "ToolbarError"                 -> "Error",
     "UsageMeter"                   -> "`used` / `size`",

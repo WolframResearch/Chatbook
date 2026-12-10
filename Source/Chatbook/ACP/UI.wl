@@ -1284,7 +1284,9 @@ makeACPChatDockedCell[ nbo_NotebookObject ] := Framed[
                 acpStatusRow @ nbo
             },
             Alignment -> Left,
-            Spacings  -> { 0, 0.15 }
+            Spacings  -> { 0, 0.15 },
+            (* the status row has no least height, so that it takes no room while it is empty (a connected window) *)
+            ItemSize  -> { Automatic, { Automatic, Automatic, 0 } }
         ],
         Initialization :> (
             Needs[ "Wolfram`Chatbook`" -> None ];
@@ -2007,7 +2009,8 @@ acpSetPreference // endDefinition;
    start by the front end (acpFitText, folderLabelWidth), so the folder's own name stays visible; a remote window's
    host stays whole. The control is in a Fit column whose pane draws a label that is still too wide smaller (the
    safety net, if a width is off), so "Review" always stays in the window. A warning about the folder sits in its own
-   column before it, so it is never shrunk or cut. *)
+   column before it, so it is never shrunk or cut. The row ends with the agent's name and version while the window is
+   connected (acpAgentVersionLabel; dropped in a narrow window, see $minFolderLabelWidth) and the agent's logo. *)
 acpDirectoryRow // beginDefinition;
 
 acpDirectoryRow[ nbo_NotebookObject ] :=
@@ -2025,7 +2028,8 @@ acpDirectoryRowSignature[ window_Association ] := {
     acpReviewButtonSignature @ window,
     acpWindowHostKey @ window,
     acpWindowRemoteHome @ window,
-    windowErrorCode @ window
+    windowErrorCode @ window,
+    acpAgentVersionLabel @ window
 };
 acpDirectoryRowSignature[ _ ] := None;
 acpDirectoryRowSignature // endDefinition;
@@ -2035,11 +2039,15 @@ acpDirectoryRowView // beginDefinition;
 
 acpDirectoryRowView[ nbo_NotebookObject ] := acpDirectoryRowView[ nbo, acpWindowGet @ nbo ];
 
-acpDirectoryRowView[ nbo_NotebookObject, window_Association ] := Module[ { dir, warning, review, width },
+acpDirectoryRowView[ nbo_NotebookObject, window_Association ] := Module[ { dir, warning, review, git, agent, room, width },
     dir     = Replace[ Lookup[ window, "ProjectDirectory", None ], Except[ _String ] -> None ];
     warning = acpDirectoryWarning[ dir, window ];
     review  = acpReviewButton[ nbo, window ];
-    width   = folderLabelWidth[ StringQ @ warning, If[ review === Nothing, None, acpGitSummary @ window ] ];
+    git     = If[ review === Nothing, None, acpGitSummary @ window ];
+    agent   = acpAgentVersionLabel @ window;
+    room    = folderLabelWidth[ StringQ @ warning, git, agent ];
+    (* the folder gets the agent's version's room where that is dropped *)
+    width   = If[ StringQ @ agent, acpFitWidthSwitch[ room, $minFolderLabelWidth, folderLabelWidth[ StringQ @ warning, git, None ], room ], room ];
     Grid[
         { {
             Pane[ $acpFolderIcon, ImageMargins -> { { 6, 2 }, { 0, 0 } } ],
@@ -2050,7 +2058,9 @@ acpDirectoryRowView[ nbo_NotebookObject, window_Association ] := Module[ { dir, 
                 Pane[ acpFolderControl[ nbo, window, dir, width ], ImageSize -> { { 0, Full }, Automatic }, ImageSizeAction -> "ShrinkToFit" ],
                 ItemSize -> Fit
             ],
-            review
+            review,
+            If[ StringQ @ agent, acpFitSwitch[ room, $minFolderLabelWidth, Spacer[ 0 ], agentVersionView @ agent ], Nothing ],
+            $acpAgentLogo
         } },
         Alignment -> { Left, Center },
         Spacings  -> { 0.25, 0 }
@@ -2060,6 +2070,18 @@ acpDirectoryRowView[ nbo_NotebookObject, window_Association ] := Module[ { dir, 
 acpDirectoryRowView[ _, _ ] := Spacer[ 0 ];
 
 acpDirectoryRowView // endDefinition;
+
+(* The agent's logo at the right end of the folder row, below the menus (the ACPAgentIcon template of ACPChat.nb, see
+   Developer/Resources/ACPStyles.wl), so that the window shows at a glance that an agent answers, not a Wolfram
+   assistant. Its width with its margins and the spacing before it is $agentLogoReserve. Its left margin is the clear
+   space that OpenCode's brand guide asks for (two strokes of the logo) between it and the agent's version. *)
+$acpAgentLogo = Pane[ RawBoxes @ TemplateBox[ { }, "ACPAgentIcon" ], ImageMargins -> { { 8, 4 }, { 0, 0 } } ];
+
+
+(* The agent's name and version before its logo (acpAgentVersionLabel), small and muted *)
+agentVersionView // beginDefinition;
+agentVersionView[ label_String ] := Style[ label, FontColor -> acpColor[ "Muted" ], Sequence @@ $agentVersionFont, $pathTextOptions ];
+agentVersionView // endDefinition;
 
 
 (* None, or the key of the reason why the folder can't be changed now *)
@@ -2248,13 +2270,23 @@ folderLabelPieces // endDefinition;
 
 
 (* The width available to the folder's label (acpFitWidth): what the row leaves after the folder icon, a warning, the
-   Review button (with its text and counts, measured in their fonts) and the control's frame. The reserves were
-   measured in a real front end (see docs/acp-window.md, "The toolbar"). *)
+   Review button (with its text and counts, measured in their fonts), the agent's version (agent: its text, measured in
+   its font, or None) and logo, and the control's frame. The reserves were measured in a real front end (see
+   docs/acp-window.md, "The toolbar"). *)
 folderLabelWidth // beginDefinition;
 
-folderLabelWidth[ warning_, git_ ] := acpFitWidth[
-    $folderRowReserve + { 0, If[ TrueQ @ warning, $folderWarningReserve, 0 ] + If[ AssociationQ @ git, $reviewButtonReserve, 0 ] },
-    If[ AssociationQ @ git, acpReviewButtonTexts @ git, { } ]
+folderLabelWidth[ warning_, git_, agent_ ] := acpFitWidth[
+    $folderRowReserve + {
+        0,
+        $agentLogoReserve +
+            If[ TrueQ @ warning, $folderWarningReserve, 0 ] +
+            If[ AssociationQ @ git, $reviewButtonReserve, 0 ] +
+            If[ StringQ @ agent, $agentVersionReserve, 0 ]
+    },
+    Join[
+        If[ AssociationQ @ git, acpReviewButtonTexts @ git, { } ],
+        If[ StringQ @ agent, { { agent, $agentVersionFont } }, { } ]
+    ]
 ];
 
 folderLabelWidth // endDefinition;
@@ -2303,10 +2335,17 @@ $pathTextOptions := Sequence[ LineBreakWithin -> False, PrivateFontOptions -> { 
    takes besides the label's text, as { screen points, points at magnification 1 } (the folder icon, the spacings, the
    control's frame, and a right margin like the menus' above it, so the label ends where the main row does),
    $folderWarningReserve a warning, $reviewButtonReserve the Review button besides its texts (its frame, the spacings
-   between its parts), both in points at magnification 1 *)
+   between its parts), $agentLogoReserve the agent's logo ($acpAgentLogo: 16 wide, its margins and the spacing before
+   it), $agentVersionReserve the spacing before the agent's version (its text is measured in $agentVersionFont), all in
+   points at magnification 1. While the folder's label would get less than $minFolderLabelWidth points with the
+   agent's version shown (a narrow or magnified window), the version is dropped. *)
 $folderRowReserve     = { 2.25, 35 };
 $folderWarningReserve = 12;
 $reviewButtonReserve  = 24;
+$agentLogoReserve     = 31;
+$agentVersionReserve  = 3;
+$agentVersionFont     = { FontFamily -> "Source Sans Pro", FontSize -> 11, FontWeight -> "Plain", FontSlant -> "Plain" };
+$minFolderLabelWidth  = 80;
 
 
 remoteShortHost // beginDefinition;
@@ -2438,7 +2477,8 @@ $acpToolbarTextStyle = {
    pane has the toolbar's width, so a long error wraps instead of widening the toolbar column (which would push the
    model/mode/effort menus of the main row past the window's edge); its margins are inside (FrameMargins), since margins
    outside a full-width pane overflow. The toolbar is a docked cell, whose "DockedCell" style turns line breaking off, so
-   the pane turns it on again (wrapped lines start at the left edge: LineIndent -> 0). *)
+   the pane turns it on again (wrapped lines start at the left edge: LineIndent -> 0). While the window is connected,
+   the view is empty and the row takes no room (the agent's version is in the folder row). *)
 acpStatusRow // beginDefinition;
 
 acpStatusRow[ nbo_NotebookObject ] := Pane[
@@ -2565,21 +2605,16 @@ acpInputField // endDefinition;
 
 acpInputFieldHint // beginDefinition;
 
-acpInputFieldHint[ nbo_NotebookObject ] := Row[
-    {
-        chatbookIcon[ "ChatIconGeneric", False, LightDarkSwitched @ RGBColor[ "#E0F2FC" ], LightDarkSwitched @ RGBColor[ "#128ED1" ], 13 ],
-        Style[
-            acpLabel[ "InputFieldHint", <| "agent" -> acpWindowAgent @ nbo |> ],
-            "Text",
-            "TextStyleInputField",
-            FontColor       -> LightDarkSwitched @ RGBColor[ "#898989" ],
-            FontSize        -> 15,
-            FontSlant       -> "Plain",
-            LineBreakWithin -> False
-        ]
-    },
-    Spacer @ 0,
-    StripOnInput -> True
+(* Text only: the Notebook Assistant's field has its assistant icon here, but the agent's logo is in the toolbar
+   ($acpAgentLogo), where it stays while there is text in the field *)
+acpInputFieldHint[ nbo_NotebookObject ] := Style[
+    acpLabel[ "InputFieldHint", <| "agent" -> acpWindowAgent @ nbo |> ],
+    "Text",
+    "TextStyleInputField",
+    FontColor       -> LightDarkSwitched @ RGBColor[ "#898989" ],
+    FontSize        -> 15,
+    FontSlant       -> "Plain",
+    LineBreakWithin -> False
 ];
 
 acpInputFieldHint // endDefinition;

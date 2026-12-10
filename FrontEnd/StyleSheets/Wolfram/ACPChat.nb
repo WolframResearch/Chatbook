@@ -166,12 +166,45 @@ Notebook[
   ],
   Cell[
    StyleData["ACPChatStyleSheetInformation"],
-   TaggingRules -> <|"ACPChatStyleSheetVersion" -> "2.7.258.4005831186"|>
+   TaggingRules -> <|"ACPChatStyleSheetVersion" -> "2.7.258.4005840437"|>
   ],
   Cell[
    StyleData["ChatInput"],
    Evaluatable -> False,
    CellEvaluationFunction -> (Null &)
+  ],
+  Cell[
+   StyleData["ACPAgentIcon"],
+   TemplateBoxOptions -> {
+    DisplayFunction ->
+     (Function[
+      GraphicsBox[
+       {
+        LightDarkSwitched[
+         RGBColor[0.823529, 0.823529, 0.823529],
+         RGBColor[0.294118, 0.294118, 0.294118]
+        ],
+        RectangleBox[{60, 60}, {180, 180}],
+        LightDarkSwitched[
+         RGBColor[0.121569, 0.121569, 0.121569],
+         RGBColor[0.933333, 0.933333, 0.933333]
+        ],
+        FilledCurveBox[
+         {
+          {Line[{{0, 0}, {240, 0}, {240, 300}, {0, 300}}]},
+          {Line[{{60, 60}, {180, 60}, {180, 240}, {60, 240}}]}
+         }
+        ]
+       },
+       AspectRatio -> Automatic,
+       BaselinePosition -> Center -> Center,
+       ImagePadding -> None,
+       ImageSize -> {16, 20},
+       PlotRange -> {{0, 240}, {0, 300}},
+       PlotRangePadding -> None
+      ]
+     ])
+   }
   ],
   Cell[
    StyleData["AssistantMessageBox"],
@@ -204,13 +237,17 @@ Notebook[
            RoundingRadius -> 8,
            StripOnInput -> False
           ],
-          DynamicBox[
-           FEPrivate`FrontEndResource[
-            "ChatbookExpressions",
-            "MessageBoxAssistantIcon"
-           ],
-           FrameMargins -> {{0, 0}, {0, 13}},
-           SingleEvaluation -> True
+          FrameBox[
+           TemplateBox[{}, "ACPAgentIcon"],
+           Background ->
+            LightDarkSwitched[
+             RGBColor[0.976471, 0.992157, 1.0],
+             RGBColor[0.113725, 0.121569, 0.129412]
+            ],
+           FrameMargins -> 1,
+           FrameStyle -> None,
+           ImageMargins -> {{0, 0}, {0, 10}},
+           StripOnInput -> False
           ]
          },
          All,
@@ -237,6 +274,59 @@ Notebook[
          PassEventsUp -> True
         }
        ]
+      ]
+     ])
+   }
+  ],
+  Cell[
+   StyleData["AssistantMessageBoxActive"],
+   TemplateBoxOptions -> {
+    DisplayFunction ->
+     (Function[
+      PaneBox[
+       OverlayBox[
+        {
+         FrameBox[
+          #1,
+          BaseStyle -> {"Text", Editable -> False, Selectable -> False},
+          Background ->
+           LightDarkSwitched[
+            RGBColor[0.976471, 0.992157, 1.0],
+            RGBColor[0.113725, 0.121569, 0.129412]
+           ],
+          FrameMargins -> {{14, 8}, {8, 8}},
+          FrameStyle ->
+           Directive[
+            AbsoluteThickness[2],
+            LightDarkSwitched[
+             RGBColor[0.921569, 0.952941, 0.968627],
+             RGBColor[0.215686, 0.258824, 0.290196]
+            ]
+           ],
+          ImageMargins -> {{8, 0}, {0, 0}},
+          ImageSize -> {Scaled[1], Automatic},
+          RoundingRadius -> 8,
+          StripOnInput -> False
+         ],
+         FrameBox[
+          TemplateBox[{}, "ACPAgentIcon"],
+          Background ->
+           LightDarkSwitched[
+            RGBColor[0.976471, 0.992157, 1.0],
+            RGBColor[0.113725, 0.121569, 0.129412]
+           ],
+          FrameMargins -> 1,
+          FrameStyle -> None,
+          ImageMargins -> {{0, 0}, {0, 10}},
+          StripOnInput -> False
+         ]
+        },
+        All,
+        1,
+        Alignment -> {Left, Top}
+       ],
+       Alignment -> Left,
+       ImageSize -> {Full, Automatic}
       ]
      ])
    }

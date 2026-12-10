@@ -3259,6 +3259,35 @@ VerificationTest[
     TestID   -> "DirectoryRow-NoFolder"
 ]
 
+(* The row ends with the agent's logo, after the agent's name and version while the window is connected (the text of
+   acpAgentVersionLabel, whose labels the mocks leave as keys; see ACPWindow-StatusView-Remote for the text): a front
+   end switch that drops the version in a narrow window (the version only in its wide branch); the version is part of
+   the row's signature *)
+VerificationTest[
+    withACPMocks @ Module[ { window, row, signature, label },
+        window    = testWindow[ $testNB, "AgentInfo" -> <| "Name" -> "OpenCode", "Version" -> "1.2.3" |>, ## ] &;
+        row       = Wolfram`Chatbook`ACP`UI`Private`acpDirectoryRowView[ $testNB, window[ ## ] ] &;
+        signature = Last @ Wolfram`Chatbook`ACP`UI`Private`acpDirectoryRowSignature @ window[ ## ] &;
+        label     = Wolfram`Chatbook`ACP`Common`acpAgentVersionLabel @ window[ ];
+        {
+            StringQ @ label,
+            Count[ #, TemplateBox[ { }, "ACPAgentIcon" ], Infinity ] & /@ { row[ ], row[ "Status" -> "Connecting" ] },
+            Cases[
+                row[ ],
+                DynamicBox[ HoldPattern[ FEPrivate`If ][ _, narrow_, wide_ ], ___ ] /; MemberQ[ viewTexts @ wide, label ] :>
+                    FreeQ[ narrow, s_String /; StringContainsQ[ s, label ] ],
+                Infinity
+            ],
+            MemberQ[ viewTexts @ row[ "Status" -> "Running", "CurrentTurn" -> "t1" ], label ],
+            FreeQ[ row[ "Status" -> "Connecting" ], s_String /; StringContainsQ[ s, label ] ],
+            { signature[ ], signature[ "Status" -> "Connecting" ] } === { label, None }
+        }
+    ],
+    { True, { 1, 1 }, { True }, True, True, True },
+    SameTest -> MatchQ,
+    TestID   -> "DirectoryRow-AgentVersion"
+]
+
 VerificationTest[
     withACPMocks[
         Wolfram`Chatbook`ACP`UI`Private`acpSetProjectDirectoryAction[ $testNB, File @ FileNameJoin @ { $TemporaryDirectory, "." } ];
@@ -3990,22 +4019,28 @@ VerificationTest[
     TestID   -> "ACPWindow-RemoteViewDefinitions"
 ]
 
-(* The toolbar status line of a remote window names the host; "Disconnected" after an error shows the error with one
-   "Reconnect"; no "Locate OpenCode..." for a remote window; the status view's signature has the host key and the open
-   state of the error details *)
+(* The toolbar status line of a remote window names the host while it connects; once connected, the status line is
+   empty and the agent's version (acpAgentVersionLabel, shown in the folder row) doesn't name the host, as the folder
+   row shows it; "Disconnected" after an error shows the error with one "Reconnect"; no "Locate OpenCode..." for a
+   remote window; the status view's signature has the host key and the open state of the error details *)
 VerificationTest[
-    Module[ { info, remote, local, texts, signature },
+    Module[ { info, remote, local, texts, version, signature },
         info   = "AgentInfo" -> <| "Name" -> "OpenCode", "Version" -> "1.2.3" |>;
         remote = remoteWindow[ $testNB, info ];
         local  = testWindow[ $testNB, info ];
         texts  = boxTexts @* statusBoxes;
+        version[ w_ ] := Block[ { Wolfram`Chatbook`ACP`Transcript`Private`$acpNoFrontEndLabels = True }, Wolfram`Chatbook`ACP`Common`acpAgentVersionLabel @ w ];
         signature[ w_ ] := Block[ { Wolfram`Chatbook`ACP`Common`$acpWindows = <| $testNB -> w |> }, Wolfram`Chatbook`ACP`Rendering`Private`statusSignature @ $testNB ];
         {
             MemberQ[ texts @ <| remote, "Status" -> "Connecting" |>, "Connecting to OpenCode on devbox\[Ellipsis]" ],
-            MemberQ[ texts @ <| remote, "Status" -> "Ready" |>, "OpenCode 1.2.3 on devbox" ],
-            MemberQ[ texts @ <| remote, "Status" -> "Running" |>, "OpenCode 1.2.3 on devbox" ],
-            MemberQ[ texts @ <| remote, "Status" -> "Ready", "AgentInfo" -> <| "Name" -> "OpenCode" |> |>, "OpenCode on devbox" ],
-            MemberQ[ texts @ <| local, "Status" -> "Ready" |>, "OpenCode 1.2.3" ],
+            {
+                FreeQ[ statusBoxes @ <| remote, "Status" -> "Ready" |>, s_String /; StringContainsQ[ s, "OpenCode" ] ],
+                version @ <| remote, "Status" -> "Ready" |>
+            },
+            version @ <| remote, "Status" -> "Running" |>,
+            version @ <| remote, "Status" -> "Ready", "AgentInfo" -> <| "Name" -> "OpenCode" |> |>,
+            version @ <| local, "Status" -> "Ready" |>,
+            version /@ { <| local, "Status" -> "Connecting" |>, <| remote, "Status" -> "Disconnected" |> },
             MemberQ[ texts @ <| local, "Status" -> "Connecting" |>, "Connecting to OpenCode\[Ellipsis]" ],
             (* disconnected by an error: the error and "Reconnect" (once), not just "Disconnected" *)
             With[ { b = statusBoxes @ <| remote, "Status" -> "Disconnected", "Error" -> $acpTestRemoteError |> },
@@ -4038,7 +4073,13 @@ VerificationTest[
         }
     ],
     {
-        True, True, True, True, True, True,
+        True,
+        { True, "OpenCode 1.2.3" },
+        "OpenCode 1.2.3",
+        "OpenCode",
+        "OpenCode 1.2.3",
+        { None, None },
+        True,
         { True, True, False, { "Reconnect" } },
         { "Reconnect" },
         { True, { "Reconnect" } },
@@ -4410,30 +4451,37 @@ VerificationTest[
     TestID   -> "ACPWindow-FolderRow-Pieces"
 ]
 
-(* The width of the label: the room that the folder icon, a warning and the Review button (its label and counts, measured
-   in their fonts) leave, all front-end side (acpFitWidth) *)
+(* The width of the label: the room that the folder icon, a warning, the Review button (its label and counts, measured
+   in their fonts), the agent's version (measured in its font) and the agent's logo leave, all front-end side
+   (acpFitWidth) *)
 VerificationTest[
-    withACPMocks @ Module[ { width, plain, warning, review },
+    withACPMocks @ Module[ { width, plain, warning, review, agent, logo },
         width   = Wolfram`Chatbook`ACP`UI`Private`folderLabelWidth;
-        plain   = width[ False, None ];
-        warning = width[ True, None ];
-        review  = width[ False, <| "Status" -> "Changes", "FileCount" -> 2, "Added" -> 40, "Deleted" -> 2 |> ];
+        plain   = width[ False, None, None ];
+        warning = width[ True, None, None ];
+        review  = width[ False, <| "Status" -> "Changes", "FileCount" -> 2, "Added" -> 40, "Deleted" -> 2 |>, None ];
+        agent   = width[ False, None, "OpenCode 2.5.0" ];
+        logo    = Last @ Wolfram`Chatbook`ACP`UI`Private`$folderRowReserve + Wolfram`Chatbook`ACP`UI`Private`$agentLogoReserve;
         {
-            Head /@ { plain, warning, review },
+            Head /@ { plain, warning, review, agent },
             ! FreeQ[ plain, FrontEnd`AbsoluteCurrentValue[ "ViewSize" ] ],
             (* { screen points, points at magnification 1 }: the screen points (and the safety margin) are not scaled *)
             ! FreeQ[ plain, N[ First @ Wolfram`Chatbook`ACP`UI`Private`$folderRowReserve + Wolfram`Chatbook`ACP`Rendering`Private`$fitSafetyMargin ] ] &&
-                ! FreeQ[ plain, N[ Last @ Wolfram`Chatbook`ACP`UI`Private`$folderRowReserve ] ],
-            ! FreeQ[ warning, N[ Last @ Wolfram`Chatbook`ACP`UI`Private`$folderRowReserve + Wolfram`Chatbook`ACP`UI`Private`$folderWarningReserve ] ],
-            Cases[ review, HoldPattern[ FEPrivate`StringWidth ][ s_String, ___ ] :> s, Infinity ]
+                ! FreeQ[ plain, N @ logo ],
+            ! FreeQ[ warning, N[ logo + Wolfram`Chatbook`ACP`UI`Private`$folderWarningReserve ] ],
+            Cases[ review, HoldPattern[ FEPrivate`StringWidth ][ s_String, ___ ] :> s, Infinity ],
+            ! FreeQ[ agent, N[ logo + Wolfram`Chatbook`ACP`UI`Private`$agentVersionReserve ] ],
+            Cases[ agent, HoldPattern[ FEPrivate`StringWidth ][ s_String, ___ ] :> s, Infinity ]
         }
     ],
     {
-        { Wolfram`Chatbook`ACP`Rendering`Private`feHold, Wolfram`Chatbook`ACP`Rendering`Private`feHold, Wolfram`Chatbook`ACP`Rendering`Private`feHold },
+        ConstantArray[ Wolfram`Chatbook`ACP`Rendering`Private`feHold, 4 ],
         True,
         True,
         True,
-        { "ReviewChangesButton", "+40", "\[Minus]2" }
+        { "ReviewChangesButton", "+40", "\[Minus]2" },
+        True,
+        { "OpenCode 2.5.0" }
     },
     SameTest -> MatchQ,
     TestID   -> "ACPWindow-FolderRow-Width"

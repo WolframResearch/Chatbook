@@ -5338,10 +5338,12 @@ projectLabel // endDefinition;
 (* ::Subsection::Closed:: *)
 (*acpToolbarStatusView*)
 
-(* Connection status for the toolbar: "Connecting to OpenCode...", "OpenCode 2.0.26", errors with action buttons, etc.
-   There is deliberately no "MCP starting" indicator: OpenCode often never sends the second available_commands_update
-   that lists the MCP prompts (the MCP server's prompt listing can time out) even though its tools work; while a turn
-   waits, the Working header says "Waiting for OpenCode... (MCP servers may still be starting)" instead. *)
+(* Connection status for the toolbar: "Connecting to OpenCode...", errors with action buttons, etc. While the window
+   is connected (status "Ready" or "Running") it is empty: the agent's name and version are then in the folder row, next
+   to the agent's logo (acpAgentVersionLabel). There is deliberately no "MCP starting" indicator: OpenCode often never
+   sends the second available_commands_update that lists the MCP prompts (the MCP server's prompt listing can time out)
+   even though its tools work; while a turn waits, the Working header says "Waiting for OpenCode... (MCP servers may
+   still be starting)" instead. *)
 acpToolbarStatusView // beginDefinition;
 
 acpToolbarStatusView[ nbo_NotebookObject ] := stableDynamic[
@@ -5371,13 +5373,12 @@ statusContent // endDefinition;
 
 statusContent0 // beginDefinition;
 
-(* A remote window names its host (short form) while it connects and once it is connected. "Disconnected" after an error
-   (e.g. the agent exited, or ssh lost the connection) shows that error, with "Reconnect". *)
-statusContent0[ nbo_NotebookObject ] := Module[ { window, agent, version, host, error, view },
+(* A remote window names its host (short form) while it connects. "Disconnected" after an error (e.g. the agent exited,
+   or ssh lost the connection) shows that error, with "Reconnect". *)
+statusContent0[ nbo_NotebookObject ] := Module[ { window, agent, host, error, view },
     window = acpWindowGet @ nbo;
     If[ ! AssociationQ @ window, Return[ RawBoxes[ "" ], Module ] ];
     agent   = windowAgentName @ window;
-    version = Replace[ Lookup[ Replace[ Lookup[ window, "AgentInfo", None ], Except[ _Association ] -> <| |> ], "Version", "" ], Except[ _String ] -> "" ];
     host    = Replace[ acpWindowShortHost @ window, h_String :> acpRemoteDisplayName @ h ];
     error   = Lookup[ window, "Error", None ];
     view = Switch[ Lookup[ window, "Status", None ],
@@ -5397,14 +5398,9 @@ statusContent0[ nbo_NotebookObject ] := Module[ { window, agent, version, host, 
             },
         "Restoring",
             Row @ { chatbookIcon[ "PercolateProgressAnimation", False ], " ", Style[ acpLabel[ "ToolbarRestoring" ], FontColor -> $mutedColor ] },
+        (* nothing, so that the row takes no room (see acpAgentVersionLabel) *)
         "Ready" | "Running",
-            Style[
-                collapseSpaces @ If[ StringQ @ host,
-                    acpLabel[ "ToolbarReadyRemote", <| "agent" -> agent, "version" -> version, "host" -> host |> ],
-                    acpLabel[ "ToolbarReady", <| "agent" -> agent, "version" -> version |> ]
-                ],
-                FontColor -> $mutedColor
-            ],
+            Spacer[ { 0, 0 } ],
         "Disconnected",
             If[ AssociationQ @ error,
                 acpErrorView[
@@ -5428,8 +5424,29 @@ statusContent0[ nbo_NotebookObject ] := Module[ { window, agent, version, host, 
 
 statusContent0 // endDefinition;
 
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*acpAgentVersionLabel*)
 
-(* "OpenCode  on host" for an agent without a version: one space *)
+(* The agent's name and version ("OpenCode 2.5.0") while the window is connected (status "Ready" or "Running"), else
+   None. UI.wl's folder row shows it before the agent's logo, and the status row is then empty. A remote window's host
+   is not named here: the folder row shows it already. *)
+acpAgentVersionLabel // beginDefinition;
+
+acpAgentVersionLabel[ window_Association ] /; MatchQ[ Lookup[ window, "Status", None ], "Ready" | "Running" ] := With[
+    { info = Replace[ Lookup[ window, "AgentInfo", None ], Except[ _Association ] -> <| |> ] },
+    collapseSpaces @ acpLabel[
+        "ToolbarReady",
+        <| "agent" -> windowAgentName @ window, "version" -> Replace[ Lookup[ info, "Version", "" ], Except[ _String ] -> "" ] |>
+    ]
+];
+
+acpAgentVersionLabel[ _ ] := None;
+
+acpAgentVersionLabel // endDefinition;
+
+
+(* "OpenCode" for an agent without a version: no trailing space *)
 collapseSpaces // beginDefinition;
 collapseSpaces[ s_String ] := StringTrim @ StringReplace[ s, " " ~~ " ".. -> " " ];
 collapseSpaces // endDefinition;

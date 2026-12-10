@@ -4,9 +4,9 @@ Begin[ "Wolfram`ChatbookStylesheetBuilder`Private`" ];
 
 (* Styles for agent (ACP) windows: Wolfram/ACPChat.nb inherits Wolfram/WorkspaceChat.nb and only replaces the
    notebook-level setup (docked cells, settings, event actions), makes ChatInput cells inert, and gives agent messages
-   and code blocks the ACP window's buttons. ACP cells use the standard templates (UserMessageBox,
-   AssistantMessageBox[Active], the thoughts templates, ChatCodeBlockTemplate), so copied/converted cells render
-   anywhere. *)
+   and code blocks the ACP window's buttons and agent messages the agent's logo. ACP cells use the standard templates
+   (UserMessageBox, AssistantMessageBox[Active], the thoughts templates, ChatCodeBlockTemplate), so copied/converted
+   cells render anywhere (with the other notebook's templates). *)
 
 color = Wolfram`Chatbook`Common`color;
 
@@ -128,15 +128,59 @@ Cell[
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
+(*ACPAgentIcon*)
+
+(* The logo of the window's agent. It takes the place of Chatbook's assistant icon at the top left of the agent's
+   messages ($acpAgentMessageIcon) and is at the right of the toolbar ($acpAgentLogo in Source/Chatbook/ACP/UI.wl), so
+   that the window doesn't look like a Wolfram assistant at a glance. OpenCode is the only agent so far: this is its
+   logo (https://opencode.ai/brand: a 240 x 300 frame with a 60 wide stroke, whose inside is shaded below its top
+   third), at its smallest size (16 x 20), in the colors of its light and dark logo files. To show other agents'
+   logos, this template would switch on the window's agent. *)
+Cell[
+    StyleData[ "ACPAgentIcon" ],
+    TemplateBoxOptions -> {
+        DisplayFunction -> Function @ Evaluate @ ToBoxes @ Graphics[
+            {
+                LightDarkSwitched[ RGBColor[ "#D2D2D2" ], RGBColor[ "#4B4B4B" ] ],
+                Rectangle[ { 60, 60 }, { 180, 180 } ],
+                LightDarkSwitched[ RGBColor[ "#1F1F1F" ], RGBColor[ "#EEEEEE" ] ],
+                FilledCurve @ {
+                    { Line @ { { 0, 0 }, { 240, 0 }, { 240, 300 }, { 0, 300 } } },
+                    { Line @ { { 60, 60 }, { 180, 60 }, { 180, 240 }, { 60, 240 } } }
+                }
+            },
+            AspectRatio      -> Automatic,
+            BaselinePosition -> (Center -> Center),
+            ImagePadding     -> None,
+            ImageSize        -> { 16, 20 },
+            PlotRange        -> { { 0, 240 }, { 0, 300 } },
+            PlotRangePadding -> None
+        ]
+    }
+]
+
+(* The agent's logo at the top left of its messages, where Chatbook's assistant icon is (on the message frame's left
+   line), on a backdrop of the message's background that hides the line behind the logo's open top *)
+$acpAgentMessageIcon = FrameBox[
+    TemplateBox[ { }, "ACPAgentIcon" ],
+    Background   -> color @ "Blue_F9FDFF_1D1F21",
+    FrameMargins -> 1,
+    FrameStyle   -> None,
+    ImageMargins -> { { 0, 0 }, { 0, 10 } },
+    StripOnInput -> False
+];
+
+(* ::**************************************************************************************************************:: *)
+(* ::Section::Closed:: *)
 (*AssistantMessageBox*)
-(* WorkspaceChat.nb's, but hovering attaches the buttons of agent messages, which cannot be regenerated and are not
-   sent as feedback (attachAssistantMessageButtons' third argument False), so that other windows need no front end call
-   to tell agent messages apart *)
+(* WorkspaceChat.nb's, with the agent's logo, but hovering attaches the buttons of agent messages, which cannot be
+   regenerated and are not sent as feedback (attachAssistantMessageButtons' third argument False), so that other windows
+   need no front end call to tell agent messages apart *)
 Cell[
     StyleData[ "AssistantMessageBox" ],
     TemplateBoxOptions -> {
         DisplayFunction -> Function @ Evaluate @ TagBox[
-            assistantMessageBoxFrame[ # ],
+            assistantMessageBoxFrame[ #, $acpAgentMessageIcon ],
             EventHandlerTag @ {
                 "MouseEntered" :>
                     With[ { cell = EvaluationCell[ ] },
@@ -148,6 +192,14 @@ Cell[
                 PassEventsUp   -> True
             }
         ]
+    }
+]
+
+(* WorkspaceChat.nb's (the message of a running turn), with the agent's logo *)
+Cell[
+    StyleData[ "AssistantMessageBoxActive" ],
+    TemplateBoxOptions -> {
+        DisplayFunction -> Function @ Evaluate @ assistantMessageBoxFrame[ #, $acpAgentMessageIcon ]
     }
 ]
 
