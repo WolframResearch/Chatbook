@@ -159,8 +159,6 @@ $modelAutoSettings[ "Anthropic" ] = <| |>;
 
 $modelAutoSettings[ "Anthropic", Automatic ] = <|
     "PresencePenalty"           -> Missing[ "NotSupported" ],
-    (* LLMConnections moves all system messages into the system prompt, so turn messages would collect there: *)
-    "PromptCacheOptimization"   -> False,
     "ReplaceUnicodeCharacters"  -> True,
     "SplitToolResponseMessages" -> True, (* Temporary workaround for bug 458548 *)
     "ToolMethod"                -> "Service"
