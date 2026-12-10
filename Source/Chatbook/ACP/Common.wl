@@ -153,6 +153,37 @@ HoldComplete[
     `acpSetPersistedSetting,
 
     (* ::**************************************************************************************************************:: *)
+    (* More agents, "core" part: AgentConfig.wl (the agents, their configuration and status), Agents.wl
+       (acpAgentProgram), UI.wl (switching), and the icon boxes that the "icons" part defines (AgentIcons.wl) *)
+    `$acpAgentsFile,
+    `$acpBuiltInAgents,
+    `$acpDefaultAgent,
+    `acpAgentConfigEntry,
+    `acpAgentDefinition,
+    `acpAgentDisplayName,
+    `acpAgentIconBoxes,       (* defined by AgentIcons.wl; used by UI.wl (the window's TaggingRules {"ACP", "AgentIcon"}) *)
+    `acpAgentIDs,
+    `acpAgentProgram,         (* Agents.wl; used by AgentConfig.wl (acpAgentStatus) *)
+    `acpAgentProperty,
+    `acpAgentRemoteSSH,
+    `acpAgentsChanged,
+    `acpAgentStatus,
+    `acpAgentsSymbol,
+    `acpFormatArguments,
+    `acpFormatEnvironment,
+    `acpInstructionsText,     (* Agents.wl; used by Connection.wl (the sessions' system prompt) *)
+    `acpNewCustomAgentID,
+    `acpParseArguments,
+    `acpParseEnvironment,
+    `acpRefreshAgentStatus,
+    `acpRemoveAgentConfigEntry,
+    `acpSetAgentConfigEntry,
+    `acpSwitchAgent,          (* UI.wl: the "SwitchAgent" action *)
+    `acpToolCallName,         (* Transcript.wl; used by Rendering.wl (a permission request's tool) *)
+    `acpValidAgentEntryQ,
+    `acpWindowAgentName,
+
+    (* ::**************************************************************************************************************:: *)
     (* SSH.wl *)
     `$acpRemoteClassifyBytes,
     `$acpRemoteMaxPathLength,

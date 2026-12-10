@@ -557,7 +557,7 @@ sessionsFinishListing // beginDefinition;
 sessionsFinishListing[ nbo_NotebookObject, token_String ] := Module[ { store, items },
     store = acpSessionsOf @ nbo;
     If[ store[ "Token" ] =!= token, Return[ Null, Module ] ];
-    items = acpSessionItems @ store[ "Partial" ];
+    items = acpSessionItems[ store[ "Partial" ], $OperatingSystem === "Windows" && ! acpRemoteQ @ acpWindowGet @ nbo ];
     sessionsUpdate[
         nbo,
         If[ #1[ "Token" ] === token,
@@ -612,11 +612,15 @@ acpSessionsListFailed // endDefinition;
 (*acpSessionItems*)
 
 (* Items from raw session/list rows: rows without a string sessionId and cwd are dropped, the first row of each ID is
-   kept, newest first (rows without a time last, in the agent's order). *)
+   kept, newest first (rows without a time last, in the agent's order). windowsQ: the folders are on this computer and
+   it runs Windows, where Antigravity lists /C:/Users/... (a file URI's path): that is C:\Users\..., so that the folder
+   compares, groups and restores as the window's own (session/load takes either form). *)
 acpSessionItems // beginDefinition;
 
-acpSessionItems[ rows_List ] := Module[ { items },
-    items = DeleteDuplicatesBy[ DeleteCases[ sessionItem /@ rows, None ], #[ "SessionID" ] & ];
+acpSessionItems[ rows_List ] := acpSessionItems[ rows, False ];
+
+acpSessionItems[ rows_List, windowsQ_ ] := Module[ { items },
+    items = DeleteDuplicatesBy[ DeleteCases[ sessionItem[ #, TrueQ @ windowsQ ] & /@ rows, None ], #[ "SessionID" ] & ];
     (* numeric keys only: Sort orders Infinity after all numbers, but -Infinity too *)
     SortBy[
         MapIndexed[ { #1, First @ #2 } &, items ],
@@ -632,10 +636,11 @@ $lastKey = 10.0^30;
 
 sessionItem // beginDefinition;
 
-sessionItem[ row_Association ] := Module[ { id, cwd, title, updated },
+sessionItem[ row_Association, windowsQ_ ] := Module[ { id, cwd, title, updated },
     id    = Lookup[ row, "sessionId", None ];
     cwd   = Lookup[ row, "cwd", None ];
     If[ ! StringQ @ id || ! StringQ @ cwd || StringLength @ id === 0 || StringLength @ cwd === 0, Return[ None, Module ] ];
+    If[ windowsQ, cwd = windowsSessionPath @ cwd ];
     title = Replace[
         Lookup[ row, "title", None ],
         {
@@ -653,9 +658,20 @@ sessionItem[ row_Association ] := Module[ { id, cwd, title, updated },
     |>
 ];
 
-sessionItem[ _ ] := None;
+sessionItem[ _, _ ] := None;
 
 sessionItem // endDefinition;
+
+
+(* Antigravity's /C:/Users/x (also /c:/Users/x/) as the Windows path C:\Users\x; other paths as they are *)
+windowsSessionPath // beginDefinition;
+
+windowsSessionPath[ path_String ] /; StringMatchQ[ path, "/" ~~ LetterCharacter ~~ ":" ~~ ("" | ("/" ~~ ___)) ] :=
+    Replace[ StringReplace[ StringDrop[ path, 1 ], "/" -> "\\" ], drive_ /; StringLength @ drive === 2 :> drive <> "\\" ];
+
+windowsSessionPath[ path_String ] := path;
+
+windowsSessionPath // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
@@ -3308,12 +3324,7 @@ acpRegisterHousekeeping[ "ACPSessions", sessionsHousekeeping, $sessionsHousekeep
    again here, since every label of this file takes it) or the agent's configured name *)
 agentName // beginDefinition;
 
-agentName[ window_Association ] := acpNeutralizeLinearSyntax @ Replace[
-    Lookup[ Replace[ Lookup[ window, "AgentInfo", None ], Except[ _Association ] -> <| |> ], "Name", None ],
-    Except[ _String? (StringLength[ # ] > 0 &) ] :> Replace[ Lookup[ window, "Agent", "OpenCode" ], Except[ _String ] -> "OpenCode" ]
-];
-
-agentName[ _ ] := "OpenCode";
+agentName[ window_ ] := acpNeutralizeLinearSyntax @ acpWindowAgentName @ window;
 
 agentName // endDefinition;
 

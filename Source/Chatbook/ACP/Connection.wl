@@ -161,7 +161,7 @@ acpConnect[ nbo_NotebookObject, token_String ] := Catch @ Module[
     load = acpLoadACPLink[ ];
     If[ FailureQ @ load, failConnectAttempt[ nbo, token, acpErrorInfo @ load ]; Throw @ Null ];
 
-    agent    = Replace[ Lookup[ window, "Agent", "OpenCode" ], Except[ _String ] -> "OpenCode" ];
+    agent    = Replace[ Lookup[ window, "Agent", $acpDefaultAgent ], Except[ _String ] -> $acpDefaultAgent ];
     settings = settingsOf @ window;
     spec     = acpAgentSpec[ agent, settings ];
     If[ FailureQ @ spec, failConnectAttempt[ nbo, token, acpErrorInfo @ spec ]; Throw @ Null ];
@@ -169,9 +169,11 @@ acpConnect[ nbo_NotebookObject, token_String ] := Catch @ Module[
     If[ remote, spec = Append[ spec, "LaunchNonce" -> nonce ] ];
 
     (* Front end reads/writes happen here, not in the handlers. A remote folder is not persisted yet: it is not verified,
-       and a mistyped one would become the default of every new window for the host. *)
+       and a mistyped one would become the default of every new window for the host. The instructions that sessions may
+       get as their system prompt (sessionParameters) are read here once, not in a handler. *)
     prefs = agentPreferences @ agent;
     If[ ! remote, acpSetPersistedSetting[ "LastProjectDirectory", dir ] ];
+    acpInstructionsText[ ];
 
     (* The MCP server of the notebook tools (MCP.wl; the first time, this loads AgentTools and resolves the tools), for
        local windows that offer it. If there is none, the sessions get no MCP servers. A server that is not running yet
@@ -1049,7 +1051,7 @@ startSession[ nbo_NotebookObject, conn_ ] := Module[ { window, dir, resumeID, re
             nbo,
             conn,
             "session/resume",
-            <| "sessionId" -> resumeID, "cwd" -> dir, "mcpServers" -> acpMCPServersParam @ window |>,
+            sessionParameters[ window, <| "sessionId" -> resumeID, "cwd" -> dir |> ],
             "SessionResume",
             <| "SessionID" -> resumeID |>
         ],
@@ -1076,12 +1078,48 @@ newSession[ nbo_NotebookObject, conn_ ] := Module[ { window, sent },
 newSession // endDefinition;
 
 
-(* The MCP servers of session/new, session/load and session/resume: MCP.wl's notebook tools server for a local window
-   whose agent supports HTTP MCP servers, else none (acpMCPServersParam, a pure lookup) *)
 sendNewSession // beginDefinition;
-sendNewSession[ nbo_, conn_, dir_String ] := sendRequest[ nbo, conn, "session/new", <| "cwd" -> dir, "mcpServers" -> acpMCPServersParam @ nbo |>, "SessionNew", <| |> ];
+sendNewSession[ nbo_, conn_, dir_String ] := sendRequest[ nbo, conn, "session/new", sessionParameters[ acpWindowGet @ nbo, <| "cwd" -> dir |> ], "SessionNew", <| |> ];
 sendNewSession[ _, _, _ ] := Failure[ "NoDirectory", <| |> ];
 sendNewSession // endDefinition;
+
+
+(* The parameters that session/new, session/load and session/resume share (pure lookups, safe in reader handlers): the
+   MCP servers (MCP.wl's notebook tools server for a local window whose agent supports HTTP MCP servers, else none:
+   acpMCPServersParam) and the window's instructions for the model (Assets/ACPInstructions.md) as the session's system
+   prompt, appended to the agent's own: ACP's "systemPrompt" if the agent advertises sessionCapabilities.systemPrompt,
+   else Antigravity's _meta.antigravity.systemPrompt if it advertises that. Not for a local OpenCode, which has them in
+   its config (Agents.wl's acpInstructionFiles). The same instructions are sent again on load and resume, as ACP asks. *)
+sessionParameters // beginDefinition;
+
+sessionParameters[ window_Association, params_Association ] := Join[
+    params,
+    <| "mcpServers" -> acpMCPServersParam @ window |>,
+    instructionsParameter[ window, acpInstructionsText[ ] ]
+];
+
+sessionParameters // endDefinition;
+
+
+instructionsParameter // beginDefinition;
+
+instructionsParameter[ window_Association, text_String ] := Which[
+    Lookup[ window, "Agent", None ] === "OpenCode" && ! acpRemoteQ @ window,
+        <| |>,
+    MatchQ[ Lookup[ window, "Capabilities", None ], KeyValuePattern[ "sessionCapabilities" -> KeyValuePattern[ "systemPrompt" -> _Association ] ] ],
+        <| "systemPrompt" -> <| "mode" -> "append", "content" -> { <| "type" -> "text", "text" -> text |> } |> |>,
+    MatchQ[
+        Lookup[ window, "Capabilities", None ],
+        KeyValuePattern[ "_meta" -> KeyValuePattern[ "antigravity" -> KeyValuePattern[ "systemPrompt" -> KeyValuePattern[ "append" -> True ] ] ] ]
+    ],
+        <| "_meta" -> <| "antigravity" -> <| "systemPrompt" -> <| "append" -> text |> |> |> |>,
+    True,
+        <| |>
+];
+
+instructionsParameter[ _, _ ] := <| |>;
+
+instructionsParameter // endDefinition;
 
 
 resumeCapableQ // beginDefinition;
@@ -1311,7 +1349,7 @@ applyConfigResponse[ nbo_NotebookObject, data_Association, resp_Association ] :=
                 |>
             ]
         ];
-        If[ user, persistChoice[ Lookup[ window, "Agent", "OpenCode" ], category, value ] ]
+        If[ user, persistChoice[ Replace[ Lookup[ window, "Agent", None ], Except[ _String ] -> $acpDefaultAgent ], category, value ] ]
     ]
 ];
 
@@ -1590,20 +1628,26 @@ remoteExitError // endDefinition;
 
 
 (* The context of a remote window's errors (acpSSHExitError, acpSSHTimeoutError): the launch's nonce, the agent, the
-   canonical SSH settings (for the host label and the ssh command of the hints), the agent's install URL, the folder,
-   the remote home, and whether the host refused a sign-in recently (sshd's PerSourcePenalties, Remote.wl) *)
+   canonical SSH settings (for the host label and the ssh command of the hints), the agent's install URL, own command
+   line on the host and exported variables' names, the folder, the remote home, and whether the host refused a sign-in
+   recently (sshd's PerSourcePenalties, Remote.wl) *)
 remoteErrorContext // beginDefinition;
 
-remoteErrorContext[ window_Association, setupQ_ ] := <|
-    "Setup"             -> TrueQ @ setupQ,
-    "Nonce"             -> Lookup[ window, "LaunchNonce", None ],
-    "Agent"             -> agentDisplayName @ window,
-    "SSH"               -> acpWindowSSH @ window,
-    "InstallURL"        -> Lookup[ Replace[ Lookup[ window, "Remote", None ], Except[ _Association ] -> <| |> ], "InstallURL", None ],
-    "Path"              -> Lookup[ window, "ProjectDirectory", None ],
-    "RemoteHome"        -> acpWindowRemoteHome @ window,
-    "RecentAuthFailure" -> TrueQ @ acpRemoteRecentAuthFailureQ @ acpWindowHostKey @ window
-|>;
+remoteErrorContext[ window_Association, setupQ_ ] := With[
+    { remote = Replace[ Lookup[ window, "Remote", None ], Except[ _Association ] -> <| |> ] },
+    <|
+        "Setup"             -> TrueQ @ setupQ,
+        "Nonce"             -> Lookup[ window, "LaunchNonce", None ],
+        "Agent"             -> agentDisplayName @ window,
+        "SSH"               -> acpWindowSSH @ window,
+        "InstallURL"        -> Lookup[ remote, "InstallURL", None ],
+        "OwnCommand"        -> Lookup[ remote, "OwnCommand", None ],
+        "VariableNames"     -> Lookup[ remote, "VariableNames", { } ],
+        "Path"              -> Lookup[ window, "ProjectDirectory", None ],
+        "RemoteHome"        -> acpWindowRemoteHome @ window,
+        "RecentAuthFailure" -> TrueQ @ acpRemoteRecentAuthFailureQ @ acpWindowHostKey @ window
+    |>
+];
 
 remoteErrorContext // endDefinition;
 
@@ -2052,8 +2096,10 @@ acpLoadSession[ nbo_NotebookObject, sid_String, cwd_String ] := Catch @ Module[ 
 acpLoadSession // endDefinition;
 
 
-(* Sends session/load with the session's own listed cwd (unchanged: OpenCode requires its exact directory) and the same
-   MCP servers as session/new. Safe in reader handlers (startSession). *)
+(* Sends session/load with the session's own listed cwd (unchanged: OpenCode requires its exact directory; Sessions.wl
+   only writes Antigravity's /C:/... as a Windows path) and the same MCP servers and instructions as session/new. A
+   response without "sessionId" (Codex) is the requested session (sessionLoaded). Safe in reader handlers
+   (startSession). *)
 sendSessionLoad // beginDefinition;
 
 sendSessionLoad[ nbo_NotebookObject, conn_, sid_String, cwd_String, mode_String, previous_ ] := Module[ { token, data, sent },
@@ -2079,7 +2125,7 @@ sendSessionLoad[ nbo_NotebookObject, conn_, sid_String, cwd_String, mode_String,
             |>
         |> &
     ];
-    sent = sendRequest[ nbo, conn, "session/load", <| "sessionId" -> sid, "cwd" -> cwd, "mcpServers" -> acpMCPServersParam @ nbo |>, "SessionLoad", data ];
+    sent = sendRequest[ nbo, conn, "session/load", sessionParameters[ acpWindowGet @ nbo, <| "sessionId" -> sid, "cwd" -> cwd |> ], "SessionLoad", data ];
     If[ FailureQ @ sent,
         sessionLoadFailed[ nbo, conn, data, acpErrorInfo[ "SendFailed", None, None, <| "Agent" -> agentDisplayName @ acpWindowGet @ nbo |> ] ]
     ];
@@ -2950,8 +2996,9 @@ acpRegisterHousekeeping[ "ACPConnectionSweep", connectionSweep       , 50 ];
      * acpErrorInfo[failure] (ACPLink loading, agent lookup, agent exit, ssh not found, invalid SSH settings), or
      * acpErrorInfo[code, message, data, context]: code is a JSON-RPC error code (with the agent's message and error
        data) or one of our codes ("ConnectFailed", "InitFailed", the SSH and Remote kinds of SSH.wl, ...); context may
-       give "Agent", "Model", "Default" (the code to use if the error is not recognized), "ExitCode",
-       "StandardErrorTail", "Path", "InstallURL", and for remote windows "Host", "Command", "Example", "Windows",
+       give "Agent" (the display name), "SignIn" (the agent's sign-in command), "Model", "Default" (the code to use if
+       the error is not recognized), "ExitCode", "StandardErrorTail", "Path", "InstallURL", and for remote windows
+       "Host", "Command", "Example", "Windows",
        "Output" (ssh's or the remote side's text, neutralized), "Hints" (keys of additional advice), "HintKey" (replaces
        the kind's own advice; None for none), "Detail" (of invalid SSH settings).
    "Message" is our sentence, "Hint" our advice, "Output" what the agent, ssh or the remote side said (neutralized), and
@@ -2980,7 +3027,7 @@ acpErrorInfo[ code_, message_, data_ ] := acpErrorInfo[ code, message, data, <| 
 
 acpErrorInfo[ code_, message_, data_, context_Association ] := Module[ { kind, agent, model, text, hint, output, detail },
     kind   = classifyError[ code, message, data, Lookup[ context, "Default", "AgentError" ] ];
-    agent  = Replace[ Lookup[ context, "Agent", "OpenCode" ], Except[ _String ] -> "OpenCode" ];
+    agent  = Replace[ Lookup[ context, "Agent", None ], Except[ _String ] :> acpAgentDisplayName @ $acpDefaultAgent ];
     model  = Lookup[ context, "Model", None ];
     text   = errorText[ kind, agent, model, context ];
     hint   = errorHint[ kind, agent, context ];
@@ -3133,6 +3180,10 @@ errorText[ "ModelUnavailable", _, _, _ ] :=
 errorText[ kind: "AuthRequired" | "NoModels", agent_, _, context_ ] /; StringQ @ Lookup[ context, "Host", None ] :=
     acpConnectionLabel[ "Error" <> kind <> "Remote", errorParameters[ agent, context ] ];
 
+(* The agent's sign-in command (context "SignIn", the registry's "SignInCommand"), or generic advice without one *)
+errorText[ kind: "AuthRequired" | "NoModels", agent_, _, context_ ] :=
+    acpConnectionLabel[ "Error" <> kind <> signInSuffix @ context, errorParameters[ agent, context ] ];
+
 (* An "Executable" of the "SSHSettings" that was not found is named (SSH.wl's acpFindSSH gives it as "Path"), so that a
    typo in it is not mistaken for a missing OpenSSH client *)
 errorText[ "SSHNotFound", agent_, _, context_ ] /; StringQ @ Lookup[ context, "Path", None ] :=
@@ -3155,10 +3206,17 @@ errorParameters[ agent_, context_Association ] := <|
     "command" -> parameterText @ Lookup[ context, "Command", None ],
     "url"     -> parameterText @ Lookup[ context, "InstallURL", None ],
     "example" -> parameterText @ Lookup[ context, "Example", None ],
+    "signin"  -> parameterText @ Lookup[ context, "SignIn", None ],
     "code"    -> Replace[ Lookup[ context, "ExitCode", None ], Except[ _Integer ] -> "" ]
 |>;
 
 errorParameters // endDefinition;
+
+
+(* The texts of agents without a sign-in command are the "Generic" ones *)
+signInSuffix // beginDefinition;
+signInSuffix[ context_Association ] := If[ StringQ @ Lookup[ context, "SignIn", None ], "", "Generic" ];
+signInSuffix // endDefinition;
 
 
 parameterText // beginDefinition;
@@ -3196,6 +3254,7 @@ errorHint[ kind_String, agent_, context_ ] /; remoteErrorKindQ @ kind := Module[
         kind === "RemoteAgentExited", If[ IntegerQ @ Lookup[ context, "ExitCode", None ], "ErrorAgentExitedDetail", None ],
         kind === "SSHNotFound" && StringQ @ Lookup[ context, "Path", None ], "ErrorSSHNotFoundPathDetail",
         kind === "SSHNotFound" && TrueQ @ Lookup[ context, "Windows", False ], "ErrorSSHNotFoundDetailWindows",
+        kind === "RemoteAgentNotFound" && ! StringQ @ Lookup[ context, "InstallURL", None ], "ErrorRemoteAgentNotFoundDetailNoURL",
         True, "Error" <> kind <> "Detail"
     ];
     keys = Select[
@@ -3209,7 +3268,7 @@ errorHint[ kind_String, agent_, context_ ] /; remoteErrorKindQ @ kind := Module[
 (* A remote agent's sign-in runs on its host: the message stays short, and the advice is the instruction with the ssh
    command for a terminal (the toolbar shows it in the details, with "Copy") *)
 errorHint[ kind: "AuthRequired" | "NoModels", agent_, context_ ] /; StringQ @ Lookup[ context, "Host", None ] :=
-    acpConnectionLabel[ "Error" <> kind <> "RemoteDetail", errorParameters[ agent, context ] ];
+    acpConnectionLabel[ "Error" <> kind <> "RemoteDetail" <> signInSuffix @ context, errorParameters[ agent, context ] ];
 
 errorHint[ _, _, _ ] := None;
 
@@ -3271,6 +3330,7 @@ responseError[ window_, resp_Association, default_String ] := acpErrorInfo[
     resp[ "Data" ],
     <|
         "Agent"   -> agentDisplayName @ window,
+        "SignIn"  -> acpAgentProperty[ Lookup[ window, "Agent", None ], "SignInCommand" ],
         "Model"   -> currentModel @ window,
         "Default" -> default,
         If[ AssociationQ @ acpWindowSSH @ window,
@@ -3412,22 +3472,19 @@ currentModel // endDefinition;
 
 agentDisplayName // beginDefinition;
 
-agentDisplayName[ window_Association ] := Replace[
-    Lookup[ Replace[ Lookup[ window, "AgentInfo", None ], Except[ _Association ] -> <| |> ], "Name", Lookup[ window, "Agent", "OpenCode" ] ],
-    Except[ _String? (StringLength[ # ] > 0 &) ] :> Replace[ Lookup[ window, "Agent", "OpenCode" ], Except[ _String ] -> "OpenCode" ]
-];
-
-agentDisplayName[ _ ] := "OpenCode";
+agentDisplayName[ window_ ] := acpWindowAgentName @ window;
 
 agentDisplayName // endDefinition;
 
 
-(* The agent's name and version from its initialize response: text the agent chose, shown in labels, the toolbar and
-   error messages, so it is neutralized here, once (acpNeutralizeLinearSyntax) *)
+(* The agent's name and version: the name is the registry's (stored when the window connected; not the title the agent
+   gives itself, such as "Claude Agent"), the version is from its initialize response. Both are shown in labels, the
+   toolbar and error messages, so they are neutralized here, once (acpNeutralizeLinearSyntax): the version is the
+   agent's text, and a custom agent's name the user's. *)
 agentInfoOf // beginDefinition;
 
 agentInfoOf[ info_Association, window_ ] := <|
-    "Name"    -> agentText @ Replace[ Lookup[ info, "title", None ], Except[ _String ] :> Replace[ Lookup[ info, "name", None ], Except[ _String ] :> agentDisplayName @ window ] ],
+    "Name"    -> agentText @ agentDisplayName @ window,
     "Version" -> agentText @ Replace[ Lookup[ info, "version", "" ], Except[ _String ] -> "" ]
 |>;
 

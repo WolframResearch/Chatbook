@@ -2203,10 +2203,10 @@ toolIconName[ tool_Association ] := Module[ { name, kind },
 toolIconName // endDefinition;
 
 
-(* The icon of an MCP tool, "Server.Tool" (code mode) or "Server_Tool" (OpenCode's name of a direct call): a tool of the
-   window's server has its own, as in Chatbook's tool calls (serverToolInfo: e.g. the notebook tools share the notebook
-   icon), and the Wolfram MCP server's evaluator, Wolfram|Alpha and documentation tools have those of Chatbook's tools
-   of the same kind *)
+(* The icon of an MCP tool, "Server.Tool" (code mode), "Server_Tool" (OpenCode's name of a direct call) or
+   "mcp__Server__Tool" (Claude's): a tool of the window's server has its own, as in Chatbook's tool calls
+   (serverToolInfo: e.g. the notebook tools share the notebook icon), and the Wolfram MCP server's evaluator,
+   Wolfram|Alpha and documentation tools have those of Chatbook's tools of the same kind *)
 mcpToolIconName // beginDefinition;
 
 mcpToolIconName[ name_String ] := Module[ { serverTool },
@@ -4151,8 +4151,13 @@ permissionCard[ nbo_, window_Association, reqID_, info_Association, i_Integer, n
     full     = permissionFullKind @ tool;
     options  = Replace[ Lookup[ params, "options", { } ], Except[ _List ] -> { } ];
     armAt    = AbsoluteTime[ ] + $permissionArmDelay;
-    (* once per card: the text below the buttons and the tooltip of "Always allow" *)
-    scope    = If[ MemberQ[ options, KeyValuePattern[ "kind" -> "allow_always" ] ], acpSafeText @ alwaysScopeText[ tool, agent, project, paths ], None ];
+    (* once per card: the text below the buttons and the tooltip of "Always allow", which says what OpenCode's rule
+       allows: only for agents whose definition has "AlwaysScopeHint" (the others decide on their own what to allow) *)
+    scope    = If[
+        MemberQ[ options, KeyValuePattern[ "kind" -> "allow_always" ] ] && TrueQ @ acpAgentProperty[ Lookup[ window, "Agent", $acpDefaultAgent ], "AlwaysScopeHint" ],
+        acpSafeText @ alwaysScopeText[ tool, agent, project, paths ],
+        None
+    ];
     buttons  = permissionButton[ nbo, reqID, #, armAt, scope ] & /@ options;
 
     Framed[
@@ -4407,9 +4412,9 @@ permissionTool[ info_Association, toolCall_Association ] := Module[ { turn, key,
     If[ MatchQ[ entity, KeyValuePattern[ "Type" -> "Tool" ] ],
         entity,
         <|
-            "Type"       -> If[ StringQ @ Lookup[ toolCall, "name", None ], "Tool", "Permission" ],
-            "Name"       -> acpCanonicalToolName @ Lookup[ toolCall, "name", None ],
-            "RawName"    -> Replace[ Lookup[ toolCall, "name", None ], Except[ _String ] -> None ],
+            "Type"       -> If[ StringQ @ acpToolCallName @ toolCall, "Tool", "Permission" ],
+            "Name"       -> acpCanonicalToolName @ acpToolCallName @ toolCall,
+            "RawName"    -> acpToolCallName @ toolCall,
             "Kind"       -> Replace[ Lookup[ toolCall, "kind", None ], Except[ _String ] -> None ],
             "Title"      -> Replace[ Lookup[ toolCall, "title", None ], Except[ _String ] -> None ],
             "RawInput"   -> Lookup[ toolCall, "rawInput", None ],
@@ -4429,11 +4434,7 @@ permissionTool // endDefinition;
 
 
 windowAgentName // beginDefinition;
-windowAgentName[ window_Association ] := Replace[
-    Lookup[ Replace[ Lookup[ window, "AgentInfo", None ], Except[ _Association ] -> <| |> ], "Name", Lookup[ window, "Agent", "OpenCode" ] ],
-    Except[ _String ] -> "OpenCode"
-];
-windowAgentName[ _ ] := "OpenCode";
+windowAgentName[ window_ ] := acpWindowAgentName @ window;
 windowAgentName // endDefinition;
 
 
@@ -5607,13 +5608,14 @@ errorMessage[ error_Association ] := Replace[ Lookup[ error, "Message", None ], 
 errorMessage // endDefinition;
 
 
-(* The action buttons of an error (none without a window to act on) *)
+(* The action buttons of an error (none without a window to act on), which name the window's agent ("Locate Claude...") *)
 errorButtons // beginDefinition;
 
-errorButtons[ error_Association, nbo_NotebookObject ] := Module[ { actions },
+errorButtons[ error_Association, nbo_NotebookObject ] := Module[ { actions, agent },
     actions = Select[ Replace[ Lookup[ error, "Actions", { } ], Except[ _List ] -> { } ], StringQ ];
     If[ acpRemoteQ @ nbo, actions = DeleteCases[ actions, "LocateAgent" ] ];
-    actionButton[ nbo, #, "OpenCode" ] & /@ actions
+    agent = acpSafeText @ windowAgentName @ acpWindowGet @ nbo;
+    actionButton[ nbo, #, agent ] & /@ actions
 ];
 
 errorButtons[ _, _ ] := { };

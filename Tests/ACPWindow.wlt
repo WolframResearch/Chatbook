@@ -456,7 +456,7 @@ VerificationTest[
 
 VerificationTest[
     Block[ { Wolfram`Chatbook`Common`showACPWindow = ({ ## } &) },
-        ShowNotebookAssistance[ None, "ACPWindow", "ChatNotebookSettings" -> <| "ACPAgent" -> "SomethingElse" |> ]
+        ShowNotebookAssistance[ None, "ACPWindow", "ChatNotebookSettings" -> <| "ACPAgent" -> 42 |> ]
     ],
     _Failure,
     { ShowNotebookAssistance::InvalidACPWindowSettings },
@@ -667,6 +667,7 @@ VerificationTest[
         { { "DismissNotice"      , $testNB                     }, Wolfram`Chatbook`ACP`Common`acpSetNotice                     , { $testNB, None } },
         { { "CancelQueuedPrompt" , $testNB                     }, Wolfram`Chatbook`ACP`UI`Private`acpCancelQueuedPrompt        , { $testNB } },
         { { "SetAgentExecutable" , $testNB, "/opt/opencode"    }, Wolfram`Chatbook`ACP`UI`Private`acpSetAgentExecutableAction  , { $testNB, "/opt/opencode" } },
+        { { "SwitchAgent"        , $testNB, "Claude"           }, Wolfram`Chatbook`ACP`Common`acpSwitchAgent                   , { $testNB, "Claude" } },
         { { "ChooseModel"        , $testNB                     }, Wolfram`Chatbook`ACP`UI`Private`acpErrorAction               , { $testNB, "ChooseModel" } },
         { { "SignIn"             , $testNB                     }, Wolfram`Chatbook`ACP`UI`Private`acpErrorAction               , { $testNB, "SignIn" } },
         { { "LocateAgent"        , $testNB                     }, Wolfram`Chatbook`ACP`UI`Private`acpErrorAction               , { $testNB, "LocateAgent" } },
@@ -4343,8 +4344,8 @@ VerificationTest[
 
 (* "Sign in..." of a remote window: the sign-in runs on the host, so the notice says so and gives the terminal command
    that connects there (shown as typed in the code font, with "Copy command", whose button carries no text); a local
-   window keeps the local instruction. "Copy command" gives the command of the window's notice (without a front end
-   nothing is copied), and nothing for a notice without one. *)
+   window's notice gives the agent's sign-in command ("SignInCommand"). "Copy command" gives the command of the
+   window's notice (without a front end nothing is copied). *)
 VerificationTest[
     withACPMocks[
         Module[ { remote, local, view, copied },
@@ -4371,12 +4372,12 @@ VerificationTest[
             "Text"    -> "The sign-in runs on u@devbox: connect with this command in a terminal, run \"opencode auth login\" there, then reconnect.",
             "Command" -> "ssh -l u devbox"
         |>,
-        "Run \"opencode auth login\" in a terminal to sign in, then reconnect.",
+        <| "Text" -> "Run this command in a terminal to sign in to OpenCode, then reconnect.", "Command" -> "opencode auth login" |>,
         { "ssh -l u devbox" },
         { "CopyNoticeCommand", "DismissNotice" },
         True,
         "ssh -l u devbox",
-        Missing[ "NoCommand" ]
+        "opencode auth login"
     },
     SameTest -> MatchQ,
     TestID   -> "ACPWindow-SignIn-Remote"

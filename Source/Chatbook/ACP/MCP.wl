@@ -20,9 +20,10 @@ Needs[ "Wolfram`Chatbook`ACP`Common`"       ];
      StartMCPSocketServer is loaded. Its symbols are only referenced through agentTools["name"] once it is loaded, so
      neither this kernel nor the MX file gets them otherwise. Without such an AgentTools the sessions get no MCP servers
      ("MCPServerUnavailable", logged once).
-   * A window offers the server (acpMCPEnabledQ) with "ACPMCPServer" -> True, or with Automatic when Chatbook starts the
-     agent's own program, which gets OPENCODE_CONFIG_CONTENT and so its "ask" rule for the evaluator ($acpMCPAskTools);
-     a command line that runs another program (docker, env, ssh, a wrapper) may not pass that on.
+   * A window offers the server (acpMCPEnabledQ) with "ACPMCPServer" -> True, or with Automatic for every agent but
+     OpenCode, and for OpenCode when Chatbook starts its own program, which gets OPENCODE_CONFIG_CONTENT and so its
+     "ask" rule for the evaluator ($acpMCPAskTools); a command line that runs another program (docker, env, ssh, a
+     wrapper) may not pass that on. The other agents gate the evaluator with their own permission modes.
    * Tokens: every connection of such a window gets a random 256-bit token (acpMCPConnectionStarted, right after acpConnect
      claimed the connection, before "initialize" is sent). A token is valid while its window's "Connection" is still that
      connection and the window still offers the server, so every way a connection ends (failConnection, onAgentExited,
@@ -497,15 +498,16 @@ acpMCPServer // endDefinition;
 (* ::Subsection::Closed:: *)
 (*acpMCPEnabledQ*)
 
-(* Whether the window settings offer the server to the agent (the registry's name): "ACPMCPServer" -> True does, False
-   doesn't, and Automatic does when Chatbook starts the agent's own program (acpOwnAgentCommandQ). The evaluator asks
-   only because of the "ask" rule in OPENCODE_CONFIG_CONTENT, which reaches the agent's own program, but not
-   necessarily an agent that a command line such as docker, env or ssh starts. Pure (the handler uses it). *)
+(* Whether the window settings offer the server to the agent (its ID): "ACPMCPServer" -> True does, False doesn't, and
+   Automatic does for every agent but OpenCode, and for OpenCode when Chatbook starts its own program
+   (acpOwnAgentCommandQ): OpenCode's evaluator asks only because of the "ask" rule in OPENCODE_CONFIG_CONTENT, which
+   reaches OpenCode's own program, but not necessarily one that a command line such as docker, env or ssh starts. The
+   other agents ask (or not) according to their own permission modes. Pure (the handler uses it). *)
 acpMCPEnabledQ // beginDefinition;
 
 acpMCPEnabledQ[ agent_, settings_Association ] := Replace[
     Lookup[ settings, "ACPMCPServer", Automatic ],
-    { True -> True, False -> False, _ :> acpOwnAgentCommandQ[ agent, settings ] }
+    { True -> True, False -> False, _ :> agent =!= "OpenCode" || acpOwnAgentCommandQ[ agent, settings ] }
 ];
 
 acpMCPEnabledQ[ agent_, _ ] := acpMCPEnabledQ[ agent, <| |> ];
@@ -518,7 +520,7 @@ acpMCPEnabledQ // endDefinition;
 mcpWindowQ // beginDefinition;
 
 mcpWindowQ[ window_Association ] :=
-    ! acpRemoteQ @ window && acpMCPEnabledQ[ Lookup[ window, "Agent", "OpenCode" ], Lookup[ window, "Settings", <| |> ] ];
+    ! acpRemoteQ @ window && acpMCPEnabledQ[ Lookup[ window, "Agent", $acpDefaultAgent ], Lookup[ window, "Settings", <| |> ] ];
 
 mcpWindowQ[ _ ] := False;
 

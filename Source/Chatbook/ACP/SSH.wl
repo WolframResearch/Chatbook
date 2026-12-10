@@ -102,15 +102,23 @@ $acpRemoteMaxPathLength = 4096;
 $acpRemoteClassifyBytes = 65536;
 
 (* Where the launch script looks for a program given by name after the remote PATH (as acpFindProgram does locally:
-   $acpProgramHomeDirectories and $acpProgramSystemDirectories of Agents.wl) *)
+   $acpProgramHomeDirectories and $acpProgramSystemDirectories of Agents.wl), also the global bin folders of npm's
+   usual prefixes (npm's own default is /usr/local, Volta's ~/.volta) for the ACP adapters of Claude and Codex. Node
+   version managers that keep a bin folder per version (nvm, fnm) are not searched: their folder is in PATH only in
+   interactive shells, so such an adapter needs its path in "ACPAgentCommandLine". *)
 $launchSearchDirectories = {
     "\"$HOME/.opencode/bin\"",
     "\"$HOME/.local/bin\"",
     "\"$HOME/.bun/bin\"",
     "\"$HOME/.npm-global/bin\"",
+    "\"$HOME/.volta/bin\"",
     "/opt/homebrew/bin",
     "/usr/local/bin"
 };
+
+(* The variables of OpenCode's launch script (Agents.wl's acpOpenCodeVariables); the other variables that a launch
+   exports are named by its "VariableNames" (Agents.wl's remoteAgentSpec) *)
+$launchVariableNames = { "LLMKIT_API_KEY", "OPENCODE_CONFIG_CONTENT" };
 
 (* Where ssh is looked for when "Executable" is Automatic (besides PATH) *)
 $sshSystemDirectories = { "/usr/bin", "/usr/local/bin", "/opt/homebrew/bin" };
@@ -1550,8 +1558,9 @@ hostKeyChangedQ // endDefinition;
    the end of the text (the last $acpStderrLines lines without markers and secrets, neutralized); "Hints", the keys of
    additional advice; "Path", the folder of an error marker or the window's. Pure (safe in reader handlers).
    context: "Setup", "Nonce", "Agent", "Host", "Command", "Example", "InstallURL", "Windows", "RecentAuthFailure",
-   "Path" (the window's folder), "RemoteHome", and "SSH" (the canonical settings, for "Host" and "Command" if they are
-   not given). *)
+   "Path" (the window's folder), "RemoteHome", "OwnCommand" (the agent's own command line on the host, for "Example"
+   if it is not given), "VariableNames" (the variables that the launch exported), and "SSH" (the canonical settings, for
+   "Host" and "Command" if they are not given). *)
 acpSSHExitError // beginDefinition;
 
 acpSSHExitError[ exitCode_, stderr_, context_Association ] :=
@@ -1588,7 +1597,7 @@ sshErrorInfo[ analysis_Association, context_Association ] := Module[ { kind, ssh
     home    = Replace[ markers[ "Home" ], None :> Replace[ Lookup[ context, "RemoteHome", None ], Except[ _String? acpRemoteAbsolutePathQ ] -> None ] ];
     output  = If[ MemberQ[ { "RemoteFolderMissing", "RemoteAgentNotFound" }, kind ],
         None,
-        sshOutput[ textLines[ analysis[ "Tail" ], analysis[ "Nonce" ] ], kind ]
+        sshOutput[ textLines[ analysis[ "Tail" ], analysis[ "Nonce" ] ], kind, Lookup[ context, "VariableNames", { } ] ]
     ];
     hints   = sshHints[ kind, analysis, context ];
     path    = Replace[ markers[ "Error" ], { { _, p_String } /; p =!= "" :> p, _ :> Lookup[ context, "Path", None ] } ];
@@ -1600,7 +1609,7 @@ sshErrorInfo[ analysis_Association, context_Association ] := Module[ { kind, ssh
             context,
             "Host"     -> Lookup[ context, "Host", acpSSHHostLabel @ ssh ],
             "Command"  -> Lookup[ context, "Command", acpSSHTerminalCommand @ ssh ],
-            "Example"  -> Lookup[ context, "Example", If[ StringQ @ home, acpRemoteChild[ home, ".opencode/bin/opencode" ], "~/.opencode/bin/opencode" ] ],
+            "Example"  -> Lookup[ context, "Example", remoteExample[ home, Lookup[ context, "OwnCommand", None ] ] ],
             "Output"   -> output,
             "Hints"    -> hints,
             "Path"     -> path,
@@ -1610,6 +1619,21 @@ sshErrorInfo[ analysis_Association, context_Association ] := Module[ { kind, ssh
 ];
 
 sshErrorInfo // endDefinition;
+
+
+(* The example command line of RemoteAgentNotFound's advice: the agent's program in its usual install folder on the
+   host (OpenCode's installer: ~/.opencode/bin, else ~/.local/bin), with its arguments, as a Wolfram Language list *)
+remoteExample // beginDefinition;
+
+remoteExample[ home_, { program_String, args___String } ] := Module[ { name, file },
+    name = Last[ StringSplit[ program, "/" ], program ];
+    file = If[ name === "opencode", ".opencode/bin/", ".local/bin/" ] <> name;
+    ToString[ { If[ StringQ @ home, acpRemoteChild[ home, file ], "~/" <> file ], args }, InputForm ]
+];
+
+remoteExample[ home_, _ ] := remoteExample[ home, { "opencode", "acp" } ];
+
+remoteExample // endDefinition;
 
 
 (* The keys of the advice added to the kind's own (Connection.wl's errorHint makes paragraphs of them) *)
@@ -1639,12 +1663,12 @@ signalExitQ // endDefinition;
 
 
 (* What ssh or the remote side said: the last $acpStderrLines lines of the text, without lines that name the launch
-   script's variables (an inherited trace before the bootstrap could still print them) and, for SSHBadArguments,
-   without ssh's usage text; neutralized; None if empty *)
+   script's variables (an inherited trace before the bootstrap could still print them: OpenCode's and names, the other
+   exported ones) and, for SSHBadArguments, without ssh's usage text; neutralized; None if empty *)
 sshOutput // beginDefinition;
 
-sshOutput[ lines0_List, kind_String ] := Module[ { lines, text },
-    lines = Pick[ lines0, StringContainsQ[ lines0, "LLMKIT_API_KEY" | "OPENCODE_CONFIG_CONTENT" ], False ];
+sshOutput[ lines0_List, kind_String, names_List ] := Module[ { lines, text },
+    lines = Pick[ lines0, StringContainsQ[ lines0, Alternatives @@ Union[ $launchVariableNames, Select[ names, StringQ ] ] ], False ];
     If[ kind === "SSHBadArguments", lines = dropUsage @ lines ];
     lines = Take[ lines, -Min[ Length @ lines, $acpStderrLines ] ];
     text  = StringTrim @ StringRiffle[ lines, "\n" ];
