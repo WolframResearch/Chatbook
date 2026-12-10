@@ -10,7 +10,7 @@ OpenCode, and how to test and debug.
 
 | Repository | Branch | What it has |
 |---|---|---|
-| Chatbook | `feature/acp-integration` | The ACP window (`Source/Chatbook/ACP/`); the notebook tools (`NotebookTools.wl`) and their MCP server (`MCP.wl`) |
+| Chatbook | `feature/acp-integration` | The ACP window (`Source/Chatbook/ACP/`) and its MCP server (`MCP.wl`), which now offers the Notebook Assistant's tools (the window's own notebook tools, `NotebookTools.wl`, were removed in December 2026) |
 | AgentTools | `feature/local-socket-server` | `StartMCPSocketServer` / `MCPSocketServerObject` (`Kernel/Server/Socket.wl`, `HTTP.wl`), see its `docs/socket-server.md` |
 | ACPLink | `feature/chatbook-fixes` | The ACP client used by the window. The MCP work only added tests: the mock agent's `mcp_request` step and a mock MCP server (`Tests/MockAgent/`, `Tests/ACP/MockMCP1.wlt`) |
 
@@ -33,9 +33,9 @@ OpenCode, and how to test and debug.
   `AGENTTOOLS_DIRECTORY` (e.g. `~/AgentTools`). The ACP test files default to those locations when the variables are
   not set.
 * **Release dependency.** Neither the installed AgentTools (2.2.0) nor the one that comes with Wolfram 15.0 has
-  `StartMCPSocketServer`. Until an AgentTools release has it, ACP windows offer no notebook tools unless
-  `AGENTTOOLS_DIRECTORY` is set. Chatbook checks the paclet's `PacletInfo.wl` `"Symbols"` for the function, so a
-  release needs nothing else on Chatbook's side.
+  `StartMCPSocketServer`. Until an AgentTools release has it, ACP windows offer the agent no MCP server (no
+  Chatbook tools) unless `AGENTTOOLS_DIRECTORY` is set. Chatbook checks the paclet's `PacletInfo.wl` `"Symbols"` for
+  the function, so a release needs nothing else on Chatbook's side.
 
 ## Decisions
 
@@ -48,9 +48,12 @@ These are binding unless the user says otherwise:
   `Developer/FrontEndServer`). The handler and the pump are preemptive evaluations, which must stay short.
 * AgentTools got a **new exported function** (`StartMCPSocketServer`), not an option of `StartMCPServer`. Its
   `"EvaluationFunction"` option is how the caller chooses where calls are evaluated.
-* **Tools:** ListNotebooks, ReadNotebook, CreateNotebook, InsertCells, ReplaceCells, DeleteCells. The three edit tools
-  need the user's approval through OpenCode's `"ask"` permission rules. There is no tool that evaluates code in the
-  user's session.
+* **Tools:** the server offers the tools of a Notebook Assistant chat (main's notebook tools, `create_notebook`, the
+  evaluator in the user's kernel session, documentation, ...), not tools of its own (December 2026; until then the
+  window had six notebook tools of its own and none that evaluated code). The tools that change open notebooks and the
+  evaluator (`$acpMCPAskTools`: `edit_in_cell`, `write_cells`, `wolfram_language_evaluator`) need the user's approval
+  through OpenCode's `"ask"` permission rules.
+* **Thoughts** in the window look as in main's chats (main's thoughts templates), not as the window's own design.
 * **Remote (SSH) windows** get no MCP server (`mcpServers -> {}`): their agent can't reach this computer's 127.0.0.1.
 * Real OpenCode sessions in the test project folder (`~/TestProject`) may be used for testing, as long as usage isn't
   extreme.
@@ -65,7 +68,7 @@ These can be revisited:
   rules (`OPENCODE_CONFIG_CONTENT`).
 * `"ACPMCPServer" -> Automatic` offers the server only when Chatbook starts the agent's own program. A command line
   that runs a wrapper (docker, env, ssh, ...) may not pass `OPENCODE_CONFIG_CONTENT` on, so its agent could edit
-  notebooks without asking; it gets the server only with `True`.
+  notebooks or evaluate code without asking; it gets the server only with `True`.
 * **An AgentTools that is already loaded is never reloaded**, with one exception: if it has no `StartMCPSocketServer`
   (it is too old, e.g. the installed 2.2.0 that the front end preloads), and `AGENTTOOLS_DIRECTORY` names an AgentTools
   that has the function and is the one `Needs` would load, that one is loaded with `Get` instead. An AgentTools that
@@ -135,9 +138,8 @@ Measured with experiments; the design depends on them.
   string box with `"\!" <> ...` (typed backslash) or with linear syntax, a `ChatbookWLTemplate`'s input, a video's or
   audio's interpretation, `DynamicBox[ToBoxes[If[$OperatingSystem === ..., code, ...]]]` and a `RawData` cell all ran
   `CreateFile` (Serialization.wl). So Attachments.wl reads notebooks as text, makes every symbol that is not inert
-  `inertSymbol[name]` before anything is evaluated, and defuses those strings and boxes ("Reading Notebooks"). The
-  notebook tools' ReadNotebook now defuses the same strings and boxes before CellToString (the shared
-  `acpDefusedCells`, see Open issues); `NotebookRead`'s own evaluation of the cells' option values is not yet addressed.
+  `inertSymbol[name]` before anything is evaluated, and defuses those strings and boxes ("Reading Notebooks",
+  `acpDefusedCells`).
 * **Graphics boxes hold their arguments.** `GraphicsBox`, `RasterBox` and other boxes are `HoldAll`: a `:>` replacement
   in them is inserted unevaluated (`decompressedData[...]` stayed in a `LineBox`, and the front end drew an error), so
   replacements in boxes use `RuleCondition`; a `Sequence[]` in their options stays (use `DeleteCases`). A 15.0 plot is
@@ -184,10 +186,10 @@ Measured with experiments; the design depends on them.
   Its HTTP client (Bun) drops a request that gets no bytes for about 5-6 minutes, so a pending call's event stream
   needs keep-alive comments (AgentTools sends one every 15 s).
 * **Code Mode** (the default): the model calls the tools from JavaScript in OpenCode's `execute` tool, e.g.
-  `return await tools.WolframNotebooks.InsertCells({notebook: "c6d32676", markdown: "..."});`. The script runs in a
+  `return await tools.WolframNotebooks.write_cells({notebook: "c6d32676", cells: "..."});`. The script runs in a
   restricted interpreter (acorn-based) where the `tools` identifier is the only way to reach a tool: no `eval`,
   `Function` constructor, `globalThis`, getters or `with`.
-* **Permissions.** OpenCode checks the permission `<server>_<tool>` (e.g. `WolframNotebooks_InsertCells`) before it
+* **Permissions.** OpenCode checks the permission `<server>_<tool>` (e.g. `WolframNotebooks_write_cells`) before it
   calls an MCP tool, and allows MCP tools by default. A Code Mode permission request names neither the tool nor its
   input: its `toolCall` is `{name: "execute", rawInput: {code}}`, checked in OpenCode's bundled code. That is why the
   permission panel parses the script (`acpExecuteScript` in `Transcript.wl`). The parse is best effort, and the panel
@@ -216,7 +218,7 @@ Measured with experiments; the design depends on them.
   * `makeToolCallOutputSection` (`Formatting.wl`): tool formatters other than `toolAutoFormatter` get results that are
     not neutralized.
   * `insertSelectionMarkers0` (`ChatModes/Context.wl`): the left selection marker is dropped before an inline cell
-    with no string right before it. ReadNotebook works around it.
+    with no string right before it.
 * **AgentTools' internal failures** redact secrets before anything reaches a message, a bug report or a log file:
   the values of secret keys, `Authorization` header lines, `Bearer` tokens, and every occurrence of secrets registered
   with `` Wolfram`AgentTools`Common`withFailureSecrets `` (the socket server registers its tokens and each request's
@@ -268,7 +270,7 @@ Measured with experiments; the design depends on them.
 Use the drive-frontend skill (`Developer/FrontEndServer/fe.py`). Run one front end at a time, and stop it afterwards.
 `fe.py` opens a new socket connection for every request and ping, and each one leaks file descriptors in the front
 end's kernel. A long `fe.py` session (e.g. a long `fe.py wait`) can therefore trip the MCP server's file descriptor
-guard, which turns the notebook tools off for the kernel session (`"MCPServerFdLimit"`). Keep waits short, check
+guard, which turns the MCP server off for the kernel session (`"MCPServerFdLimit"`). Keep waits short, check
 `ls /proc/<kernel pid>/fd | wc -l`, and restart the front end well before 768. `~/TestProject` has saved "always"
 grants for edits and some shell commands, but none for the `WolframNotebooks_*` tools, so it works for approval tests.
 
@@ -284,15 +286,22 @@ grants for edits and some shell commands, but none for the `WolframNotebooks_*` 
 3. The debug log (`` Internal`BagPart[Wolfram`Chatbook`ACP`Common`$acpDebugLog, All] ``) should show
    `"MCPAgentToolsReloaded"` (version of the checkout) and `"MCPServerStarted"`.
 4. Send a prompt with `ShowNotebookAssistance[None, "ACPWindow", "Input" -> "...", "EvaluateInput" -> True]`, for
-   example asking it to append a paragraph to `OrbitNotes` with InsertCells.
-5. The permission panel shows the tool, the notebook's title and id, the markdown, and the script. Take a screenshot
+   example asking it to append a paragraph to `OrbitNotes` with write_cells.
+5. The permission panel shows the tool, the notebook's title and id, the cells, and the script. Take a screenshot
    and click "Allow once" (`fe.py click --image U,V`).
-6. Expect `"MCPToolCall"` with `"Mode" -> "MainLink"`, and the new cell in the notebook.
+6. Expect `"MCPToolCall"` with `"Mode" -> "MainLink"`, and the new cell in the notebook, with its edit shown as in a
+   Notebook Assistant chat.
 7. Close the window. About 30 s later, expect `"MCPServerStopped"` (`"Reason" -> "Idle"`) and no `opencode` process.
 
 This passed near the end of the work, before the last review round's smaller fixes to the script parser and the
 formatter. An earlier run also checked a call waiting behind the user's `Pause[40]` and recovery with Alt+. Abort and
-wait behaviour can only be checked in a real front end.
+wait behaviour can only be checked in a real front end. Those runs used the window's own notebook tools
+(InsertCells). With the Notebook Assistant's tools, steps 4 to 6 were run on 2026-12-09 in a source-built 16.0 front
+end with OpenCode 2.5 (GPT-6.2 Sol and Sonnet 5.5): list_notebooks, read_cells (also "selection"), get_outline,
+search_notebook, write_cells (insert, replace, evaluate), edit_in_cell, open_notebook, the evaluator, web_fetcher and a
+rejected edit; the edits were shown as diffs in the notebook. The idle stop and the abort were not rerun. The notebook
+tools need a 16.0 front end that makes snapshots (the stock 16.0.0 one does not); otherwise the server offers
+notebook_reader instead.
 
 ## Open issues and ideas
 
@@ -306,19 +315,6 @@ wait behaviour can only be checked in a real front end.
 * The 15.0.1 SocketListen file descriptor leak should be reported against the kernel.
 * An abort in the last few evaluation steps of `StartMCPSocketServer`'s return can still leave a server running.
   This is documented in AgentTools.
-* **ReadNotebook still gets a crafted notebook's cells from `NotebookRead`.** The CellToString half of the old problem
-  is fixed: `readCells` now runs the cells through the shared `acpDefusedCells` (NotebookTools.wl, also the attachment
-  reader's) before CellToString, so an inline WL code template, a video or audio box, a box with an inline
-  `InterpretationFunction`, a string with linear syntax and a raw data cell no longer run code, also nested in one
-  another (the rules are applied until nothing changes) (see "Reading notebooks
-  evaluates them" above). Two vectors remain: (1) `NotebookRead` returns a cell whose stored option values (e.g.
-  `Background -> (CreateFile[...]; Red)`) the kernel evaluates on receipt because `Cell` is not held — this is shared
-  with the Notebook Assistant's own context reading (`insertSelectionMarkers` reads selected cells with `NotebookRead`
-  too), so it was left unchanged; reading open notebooks as text (`` FrontEnd`ExportPacket[nbo, "NotebookString"] ``,
-  like the attachment reader) would close it for both. (2) Any `DynamicBox` in a read cell is evaluated by CellToString's
-  box fallback (the OS-display construct `DynamicBox[ToBoxes[If[$OperatingSystem === ...]]]` is one case;
-  `acpDefusedCells` does not strip dynamic boxes). Reading open notebooks as text would close this one too. Chatbook's other users of
-  CellToString on notebooks that came from elsewhere have the same exposure.
 * Remote windows would need ssh reverse forwarding to offer the server.
 * Switching `"ACPMCPServer"` between `Automatic` and `True` reconnects a local window even when what is offered stays
   the same.
