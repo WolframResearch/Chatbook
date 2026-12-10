@@ -205,3 +205,26 @@ VerificationTest[
     TestID   -> "AutoMaxContextTokens-OllamaAutomaticModel-GH#1750"
 ]
 (* :!CodeAnalysis::EndBlock:: *)
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*MaxToolResponses*)
+(* An Automatic "MaxToolResponses" is 25 with prompt cache optimization and 5 without. An Automatic
+   "PromptCacheOptimization" is resolved first (True for OpenAI models, False for Anthropic models). An explicit
+   "MaxToolResponses" is kept: *)
+VerificationTest[
+    Function[
+        Wolfram`Chatbook`Common`resolveAutoSettings[
+            <| Wolfram`Chatbook`Common`$defaultChatSettings, # |>
+        ][ "MaxToolResponses" ]
+    ] /@ {
+        <| "Model" -> { "OpenAI", "gpt-4o" } |>,
+        <| "Model" -> { "Anthropic", "claude-sonnet-4-5" } |>,
+        <| "Model" -> { "Anthropic", "claude-sonnet-4-5" }, "PromptCacheOptimization" -> True |>,
+        <| "Model" -> { "OpenAI", "gpt-4o" }, "PromptCacheOptimization" -> False |>,
+        <| "Model" -> { "OpenAI", "gpt-4o" }, "MaxToolResponses" -> 7 |>
+    },
+    { 25, 5, 25, 5, 7 },
+    SameTest -> SameQ,
+    TestID   -> "ResolveAutoSettings-MaxToolResponses"
+]

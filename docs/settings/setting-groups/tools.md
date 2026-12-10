@@ -678,7 +678,7 @@ Maximum number of tool responses allowed per chat turn before the tool-calling l
 
 ### Default Value
 
-`5` (fixed numeric value, not `Automatic`).
+`Automatic`, which `autoMaxToolResponses` (`Settings.wl`) resolves to `25` when `"PromptCacheOptimization"` is `True` and to `5` otherwise. With prompt cache optimization, the request after each tool call can reuse the cached prompt prefix of the one before it, which makes more tool calls per turn affordable.
 
 ### Implementation
 
@@ -688,17 +688,13 @@ Note: the comparison uses `>` (not `>=`), so the LLM can make up to `n + 1` tool
 
 With the responses endpoint (`"RequestMethod" -> "Responses"`), the response to the `n`-th tool call is therefore followed by a hint that tells the model to answer with the results it has instead of calling another tool (`lastToolResponseMessage` in `SendChat.wl`, a user role message that is only part of that request). Other endpoints don't get the hint, since services differ in which messages they accept after a tool's output.
 
-### Model-Specific Overrides
-
-- **`3`**: O1, O3, O4-Mini (OpenAI reasoning models)
-
 ### Chat Mode Overrides
 
-NotebookAssistance mode explicitly sets this to `5` in `$notebookAssistanceBaseSettings`. When any of the [notebook tools](#notebook-tools) is selected, `resolveTools` raises it to at least `20` (`$notebookToolResponses` in `Tools/Common.wl`), since one notebook edit takes several tool calls; a larger value is kept.
+When any of the [notebook tools](#notebook-tools) is selected, `resolveTools` raises it to at least `20` (`$notebookToolResponses` in `Tools/Common.wl`), since one notebook edit takes several tool calls; a larger value is kept.
 
 ### Integration Points
 
-- **Dependencies**: None in `$autoSettingKeyDependencies`.
+- **Dependencies**: `"PromptCacheOptimization"` in `$autoSettingKeyDependencies`.
 - **LLM passthrough**: Not in `$llmConfigPassedKeys` (used internally to control the tool-calling loop).
 - **Persona inheritance**: Not listed in `$nonInheritedPersonaValues`, so it is inherited from persona configurations.
 - **Notebook conversion**: Listed in `$popOutSettings` (`ConvertChatNotebook.wl`).

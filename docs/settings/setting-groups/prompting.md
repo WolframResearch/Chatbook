@@ -226,6 +226,7 @@ When `False`, prompt generator results are inserted at `"PromptGeneratorMessageP
 ### Integration Points
 
 - **Dependencies**: None in `$autoSettingKeyDependencies`.
+- **Dependent settings**: An `Automatic` [`"MaxToolResponses"`](tools.md#maxtoolresponses) resolves to `25` when this is `True` and to `5` otherwise.
 - **Model-specific overrides**: Global default `True` in `$modelAutoSettings[Automatic, Automatic]`; `False` for the Anthropic and MistralAI services and the models listed above.
 - **LLM passthrough**: Not in `$llmConfigPassedKeys`.
 

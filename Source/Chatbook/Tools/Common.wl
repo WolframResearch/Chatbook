@@ -116,7 +116,8 @@ $defaultToolOrder = {
 $notebookTools := Keys @ Wolfram`Chatbook`Tools`NotebookTools`$notebookToolSpecs;
 
 (* One notebook edit takes several tool calls (read, edit, fix), so a chat that has the notebook
-   tools allows at least this many tool responses per turn (the AI Assistant allows 5): *)
+   tools allows at least this many tool responses per turn (an Automatic "MaxToolResponses" is 5 without prompt cache
+   optimization): *)
 $notebookToolResponses = 20;
 
 $toolNameAliases = <|

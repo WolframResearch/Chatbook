@@ -21,7 +21,6 @@ $notebookAssistanceBaseSettings = <|
     "AppName"                   -> "NotebookAssistance",
     "LLMEvaluator"              -> "WolframAIAssistant",
     "MaxContextTokens"          -> 2^18,
-    "MaxToolResponses"          -> 5,
     "Model"                     -> <| "Service" -> "LLMKit", "Name" -> Automatic |>,
     "PromptGenerators"          -> { "RelatedDocumentationList" },
     (* The notebook tools (Tools/NotebookTools.wl) are enabled only where they are supported (their "Enabled"). A chat
