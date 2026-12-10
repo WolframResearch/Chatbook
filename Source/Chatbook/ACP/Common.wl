@@ -153,6 +153,13 @@ HoldComplete[
     `acpSetPersistedSetting,
 
     (* ::**************************************************************************************************************:: *)
+    (* AgentIcons.wl (the "icons" part of the agents change) *)
+    `acpAgentConfigEntry, (* defined by AgentConfig.wl; AgentIcons.wl reads a custom agent's "Icon" from it *)
+    `acpAgentIcon,
+    `acpAgentIconBoxes,
+    `acpImportAgentIcon,
+
+    (* ::**************************************************************************************************************:: *)
     (* SSH.wl *)
     `$acpRemoteClassifyBytes,
     `$acpRemoteMaxPathLength,

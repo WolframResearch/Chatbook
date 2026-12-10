@@ -166,7 +166,7 @@ Notebook[
   ],
   Cell[
    StyleData["ACPChatStyleSheetInformation"],
-   TaggingRules -> <|"ACPChatStyleSheetVersion" -> "2.7.258.4005840437"|>
+   TaggingRules -> <|"ACPChatStyleSheetVersion" -> "2.7.258.4005911166"|>
   ],
   Cell[
    StyleData["ChatInput"],
@@ -178,30 +178,24 @@ Notebook[
    TemplateBoxOptions -> {
     DisplayFunction ->
      (Function[
-      GraphicsBox[
-       {
-        LightDarkSwitched[
-         RGBColor[0.823529, 0.823529, 0.823529],
-         RGBColor[0.294118, 0.294118, 0.294118]
+      DynamicBox[
+       FEPrivate`If[
+        FEPrivate`SameQ[
+         CurrentValue[
+          FrontEnd`EvaluationNotebook[],
+          {TaggingRules, "ACP", "AgentIcon"}
+         ],
+         Inherited
         ],
-        RectangleBox[{60, 60}, {180, 180}],
-        LightDarkSwitched[
-         RGBColor[0.121569, 0.121569, 0.121569],
-         RGBColor[0.933333, 0.933333, 0.933333]
+        FEPrivate`FrontEndResource["ChatbookExpressions", "ACPAgentIconOpenCode"][
+         16
         ],
-        FilledCurveBox[
-         {
-          {Line[{{0, 0}, {240, 0}, {240, 300}, {0, 300}}]},
-          {Line[{{60, 60}, {180, 60}, {180, 240}, {60, 240}}]}
-         }
+        CurrentValue[
+         FrontEnd`EvaluationNotebook[],
+         {TaggingRules, "ACP", "AgentIcon"}
         ]
-       },
-       AspectRatio -> Automatic,
-       BaselinePosition -> Center -> Center,
-       ImagePadding -> None,
-       ImageSize -> {16, 20},
-       PlotRange -> {{0, 240}, {0, 300}},
-       PlotRangePadding -> None
+       ],
+       Evaluator -> None
       ]
      ])
    }
