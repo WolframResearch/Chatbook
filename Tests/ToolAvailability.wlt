@@ -265,7 +265,8 @@ VerificationTest[
 (*Notebook Tools*)
 
 (* The number of notebook tools selected with the given settings, and the resolved "MaxToolResponses", where the
-   front end does or doesn't support the tools: *)
+   front end does or doesn't support the tools. Prompt cache optimization is off unless the settings turn it on, since
+   it raises the automatic "MaxToolResponses" above 20: *)
 VerificationTest[
     notebookToolSelection[ settings_Association, supported_ ] := Block[
         {
@@ -278,7 +279,7 @@ VerificationTest[
         With[
             {
                 resolved = Wolfram`Chatbook`Common`withChatState @ Wolfram`Chatbook`Common`resolveAutoSettings[
-                    <| Wolfram`Chatbook`Common`$defaultChatSettings, settings |>
+                    <| Wolfram`Chatbook`Common`$defaultChatSettings, "PromptCacheOptimization" -> False, settings |>
                 ]
             },
             {
@@ -327,6 +328,21 @@ VerificationTest[
     { 8, 30 },
     SameTest -> SameQ,
     TestID   -> "NotebookTools-MaxToolResponses-Larger"
+]
+
+(* With prompt cache optimization, the Notebook Assistant window allows 25 tool responses, with or without the notebook
+   tools: *)
+VerificationTest[
+    notebookToolSelection[
+        <|
+            Wolfram`Chatbook`ChatModes`Common`$notebookAssistanceWorkspaceSettings,
+            "PromptCacheOptimization" -> True
+        |>,
+        #
+    ] & /@ { True, False },
+    { { 8, 25 }, { 0, 25 } },
+    SameTest -> SameQ,
+    TestID   -> "NotebookTools-MaxToolResponses-PromptCache"
 ]
 
 (* One reader per chat: the "Tools" setting of the Notebook Assistant window and the sidebar names NotebookReader and
