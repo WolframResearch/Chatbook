@@ -1225,4 +1225,80 @@ VerificationTest[
     TestID   -> "ToolLoop-NoNoteWithoutNotebookContext-GH#1916"
 ]
 
+(* ::**************************************************************************************************************:: *)
+(* ::Section::Closed:: *)
+(*Anthropic Cache Control*)
+
+(* Anthropic only caches prompts when the request has a "cache_control" parameter. These send real chats through
+   LLMServices and LLMConnections, and capture the HTTP requests instead of sending them: *)
+VerificationTest[
+    capturedRequestBody[ model_Association ] := Module[ { requests = Internal`Bag[ ] },
+        Internal`InheritedBlock[ { URLRead, URLSubmit },
+            Unprotect[ URLRead, URLSubmit ];
+            PrependTo[
+                DownValues @ URLSubmit,
+                HoldPattern[ URLSubmit[ request_HTTPRequest, ___ ] ] :> (Internal`StuffBag[ requests, request ]; $Failed)
+            ];
+            PrependTo[
+                DownValues @ URLRead,
+                HoldPattern[ URLRead[ request_HTTPRequest, ___ ] ] :> (Internal`StuffBag[ requests, request ]; $Failed)
+            ];
+            Quiet @ Wolfram`Chatbook`AgentEvaluate[
+                "Hello",
+                <|
+                    "Model"            -> model,
+                    "Authentication"   -> <| "APIKey" -> "test" |>,
+                    "LLMEvaluator"     -> "PlainChat",
+                    "PromptGenerators" -> { },
+                    "ToolsEnabled"     -> False
+                |>
+            ]
+        ];
+        Replace[
+            Select[ Internal`BagPart[ requests, All ], StringEndsQ[ #[ "URL" ], "/messages" | "/chat/completions" ] & ],
+            { { ___, request_ } :> Developer`ReadRawJSONString @ request[ "Body" ], _ :> $Failed }
+        ]
+    ],
+    Null,
+    SameTest -> MatchQ,
+    TestID   -> "CacheControl-Definitions"
+]
+
+VerificationTest[
+    capturedRequestBody @ <| "Service" -> "Anthropic", "Name" -> "claude-sonnet-5-5" |>,
+    KeyValuePattern @ {
+        "cache_control" -> <| "type" -> "ephemeral" |>,
+        "model"         -> "claude-sonnet-5-5",
+        "stream"        -> True
+    },
+    SameTest -> MatchQ,
+    TestID   -> "CacheControl-Anthropic"
+]
+
+VerificationTest[
+    KeyExistsQ[ capturedRequestBody @ <| "Service" -> "OpenAI", "Name" -> "gpt-4.1" |>, "cache_control" ],
+    False,
+    SameTest -> MatchQ,
+    TestID   -> "CacheControl-OtherServices"
+]
+
+(* The parameters that make ServiceFramework send "cache_control" are only set during the request: *)
+VerificationTest[
+    { ServiceFramework`$AllowAnyParameter, ServiceFramework`$AdditionalParametersDestination },
+    { Automatic, Automatic },
+    SameTest -> MatchQ,
+    TestID   -> "CacheControl-ParametersRestored"
+]
+
+(* A configuration that is used outside of a chat request would fail without them: *)
+VerificationTest[
+    KeyExistsQ[
+        GenerateLLMConfiguration[ <| "Model" -> <| "Service" -> "Anthropic", "Name" -> "claude-sonnet-5-5" |> |> ][ "Data" ],
+        "RawParameters"
+    ],
+    False,
+    SameTest -> MatchQ,
+    TestID   -> "CacheControl-NotInGeneratedConfiguration"
+]
+
 (* :!CodeAnalysis::EndBlock:: *)
