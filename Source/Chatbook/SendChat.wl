@@ -874,15 +874,30 @@ toolStringSplit // beginDefinition;
 (* Creating the request and the response of a tool call takes several milliseconds, and every request needs the ones of
    all earlier tool calls in the chat again, so they are kept. Their text doesn't change, and the settings only matter
    for the conversions below. The response's tool is the one that was available when it was created; services only get
-   its request and output. *)
+   its request and output.
+
+   A call that can't be rebuilt, because its tool isn't available for this request or its arguments aren't valid JSON, is
+   kept as text, as the text-based tool methods send it (GH#2075). The text isn't cached, so the call is rebuilt once its
+   tool is available again. A call that was already rebuilt in this session stays rebuilt, since the key doesn't include
+   which tools are available. *)
 toolStringSplit[ settings_, custom_, req_String, result_String, id_String ] :=
     With[ { key = { custom, TrueQ @ settings[ "ReplaceUnicodeCharacters" ], req, result, id } },
         Lookup[
             $toolStringSplitCache,
             Key @ key,
-            cacheToolStringSplit[ key, toolStringSplit[ settings, toolRequestParser @ req, result, id ] ]
+            Replace[
+                toolStringSplit[ settings, toolRequestParser @ req, result, id ],
+                {
+                    split_List :> cacheToolStringSplit[ key, split ],
+                    None       :> req <> "\nENDTOOLCALL\nRESULT\n" <> result <> "\nENDRESULT"
+                }
+            ]
         ]
     ];
+
+(* Arguments that aren't valid JSON: *)
+toolStringSplit[ settings_, { _, _Failure }, result_String, id_String ] :=
+    None;
 
 (* Results written without an ID, or with a 5 character ID from before 3eee65a8 (MistralAI only accepts 9 characters),
    get one from the request.
@@ -910,6 +925,10 @@ toolStringSplit[
 
 toolStringSplit[ settings_, req: HoldPattern[ _LLMToolRequest ], result_String ] :=
     toolStringSplit[ settings, req, getToolByName @ req[ "Name" ], result ];
+
+(* A tool that isn't available, such as a tool that only the persona of an earlier turn had: *)
+toolStringSplit[ settings_, HoldPattern[ _LLMToolRequest ], _Missing, result_String ] :=
+    None;
 
 toolStringSplit[ settings_, req: HoldPattern[ _LLMToolRequest ], tool: HoldPattern[ _LLMTool ], result_String ] :=
     {
