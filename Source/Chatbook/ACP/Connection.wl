@@ -128,8 +128,8 @@ acpEnsureConnected // endDefinition;
    the folder is persisted (per host) only once the launch has entered it.
    A local window that offers the MCP server of the notebook tools (acpMCPEnabledQ: "ACPMCPServer", and with Automatic
    the agent's own program) makes sure that the kernel's server runs (MCP.wl: the Notebook Assistant's tools) and gets
-   a token for the new connection, which its sessions offer to the agent (acpMCPServersParam); the agent then runs
-   without the user's own Wolfram MCP server ($acpMCPServerOffered).
+   a token for the new connection, which its sessions offer to the agent (acpMCPServersParam), and starts the agent
+   with $acpMCPServerOffered (see Agents.wl's $conflictingWolframMCPTools).
    Keys of remote windows' records set here and in remoteLaunched: "LaunchNonce" (per launch), "Remote" (the spec's:
    host, host key, canonical settings, the agent's command line there, install URL; no secrets), "RemoteHome",
    "RemoteAgentPath", "RemoteVerified" (the launch reached the host), "LaunchMarkers" (the launch's marker lines); every
@@ -184,10 +184,9 @@ acpConnect[ nbo_NotebookObject, token_String ] := Catch @ Module[
     If[ ! currentTokenQ[ acpWindowGet @ nbo, token ], Throw @ Null ];
 
     before = acpLinkConnections[ ];
-    (* With the server running, the agent's inline OpenCode config turns off the user's own Wolfram MCP servers, whose
-       place the window's server takes (Agents.wl's openCodeConfig). Should the server stop while connected (e.g. at
-       the file descriptor limit), or the agent not take HTTP MCP servers, or no token be issued, the sessions of this
-       connection get neither. *)
+    (* With the server running, the agent's inline OpenCode config denies Agents.wl's $conflictingWolframMCPTools.
+       Should the server stop while connected (e.g. at the file descriptor limit), or the agent not take HTTP MCP
+       servers, or no token be issued, the sessions of this connection get neither the server nor those tools. *)
     conn   = Block[ { $acpMCPServerOffered = AssociationQ @ server }, openConnection[ nbo, spec, dir ] ];
     If[ ! acpConnectionQ @ conn,
         closeStrayConnections[ before, Lookup[ spec, "Command" ] ];

@@ -1,6 +1,7 @@
 BeginPackage[ "Wolfram`Chatbook`Common`" ];
 
 `$$attachmentURI;
+`$$expressionScheme;
 `$$generatedCellStyle;
 `$$ignoredBox;
 `$$plainStringStyle;
@@ -317,6 +318,7 @@ BeginPackage[ "Wolfram`Chatbook`Common`" ];
 `initializeToolCallLabels;
 `initTools;
 `inlineExpressionURIs;
+`inlineExpressionURIStrings;
 `insertCodeBelow;
 `insertFunctionInputBox;
 `insertFunctionTemplate;

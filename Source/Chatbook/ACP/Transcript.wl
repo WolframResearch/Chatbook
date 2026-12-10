@@ -2765,15 +2765,13 @@ $serverToolDisplayNames := $serverToolDisplayNames = Association @ Cases[
 
 
 (* The name of a tool of the window's own server ($acpMCPServerName, see MCP.wl: Chatbook's tools, by their machine
-   names) without the server, from "Wolfram.write_cells" (code mode) or "Wolfram_write_cells" (OpenCode's name of the
-   MCP tool, which a direct call has); None for any other name. The user's own Wolfram MCP server has the same name (in
-   a remote window), but its tools are CamelCase ("Wolfram_WolframLanguageEvaluator"), and Chatbook's machine names are
-   lower case (toMachineToolName). *)
+   names) without the server, from "WolframFrontend.write_cells" (code mode) or "WolframFrontend_write_cells"
+   (OpenCode's name of the MCP tool, which a direct call has); None for any other name *)
 acpNotebookToolName // beginDefinition;
 
-acpNotebookToolName[ name_String ] := Replace[
+acpNotebookToolName[ name_String ] := First[
     StringCases[ name, StartOfString ~~ $acpMCPServerName ~~ ("." | "_") ~~ tool: Except[ "." ].. ~~ EndOfString :> tool, 1 ],
-    { { tool_String } /; StringMatchQ[ tool, RegularExpression[ "[a-z0-9_]+" ] ] :> tool, _ -> None }
+    None
 ];
 
 acpNotebookToolName[ _ ] := None;
@@ -2782,7 +2780,7 @@ acpNotebookToolName // endDefinition;
 
 
 (* The notebook arguments (string literals, as the agent wrote them) of the calls of the window's server's tools in a
-   permission request: the direct call of a tool (toolCall name "Wolfram_write_cells", rawInput its input) or
+   permission request: the direct call of a tool (toolCall name "WolframFrontend_write_cells", rawInput its input) or
    the calls of an execute script. The permission panel shows the notebooks' window titles, which the pump resolves
    when the request arrives (see Connection.wl, onPermissionRequest). *)
 acpPermissionNotebooks // beginDefinition;
@@ -2948,10 +2946,9 @@ $toolsAlias = RegularExpression[
 (* The start of such a declaration, with the alias in group 1 *)
 $aliasDeclaration = RegularExpression[ "^(?:const|let|var)" <> $jsLineSpace <> "+(" <> $jsName <> ")" ];
 
-(* Names as words: "tools", the name of the window's server, the names of its tools that OpenCode asks about. The
-   server's name is a common word ("Wolfram"), so a script that uses it outside a reference, a comment or a plain
-   string (e.g. in a template literal) is not "Complete": the panel then says "and other tools", which errs on the
-   cautious side. *)
+(* Names as words: "tools", the name of the window's server, the names of its tools that OpenCode asks about. A script
+   that uses the server's name outside a reference, a comment or a plain string (e.g. in a template literal) is not
+   "Complete": the panel then says "and other tools", which errs on the cautious side. *)
 $toolsWord    = RegularExpression[ "(?<![\\w$])tools(?![\\w$])" ];
 $serverWord  := RegularExpression[ "(?<![\\w$])" <> $acpMCPServerName <> "(?![\\w$])" ];
 $askToolWord := RegularExpression[ "(?<![\\w$])(?:" <> StringRiffle[ $acpMCPAskTools, "|" ] <> ")(?![\\w$])" ];

@@ -55,10 +55,18 @@ These are binding unless the user says otherwise:
   OpenCode's `"ask"` permission rule. The notebook edit tools (`edit_in_cell`, `write_cells`) don't ask: the diff that
   the user accepts or rejects after each edit is their gate, as in a Notebook Assistant chat. Known and accepted: code
   that their `evaluate` runs runs without asking, before the user accepts the edit.
-* **The server is named `Wolfram`**, and the agent of a local window that gets it runs without the user's own Wolfram
-  MCP servers (turned off in the inline config only, `disabledWolframMCPServers`).
-* **Images** in the agent's text whose URL is an expression URI of this kernel (`attachment://`, `expression://`) show
-  the expression from `$attachments`, as in a Notebook Assistant chat.
+* **The server is named `WolframFrontend`**, not `Wolfram`: OpenCode would replace the user's own Wolfram MCP servers
+  (AgentTools adds them under `Wolfram`) with a session server of that name. The agent of a local window that gets the
+  server keeps the user's Wolfram MCP servers, except for their tools that conflict with the server's
+  (`$conflictingWolframMCPTools`: WolframLanguageEvaluator, ReadNotebook, WriteNotebook), which the inline config
+  denies (`conflictingToolPermissions`). Their other tools (TestReport, CodeInspector, SymbolDefinition, the paclet
+  tools, ...) can take long, and run in the servers' own kernel. Until December 2026 the server was named `Wolfram`
+  and the user's Wolfram MCP servers were turned off for the agent.
+* **Images** in the agent's text whose URL is an expression URI of this kernel (`attachment://`, `expression://`,
+  `audio://`, `video://`, `dynamic://`) show the expression from `$attachments`, as in a Notebook Assistant chat.
+* **Expression URIs in the agent's code** (`<!attachment://...!>`, which the evaluator's hints ask for) show their
+  expressions, as in the Notebook Assistant, and the evaluator has the Notebook Assistant's options (session mode, the
+  expression URI prompt). The rest of the code is shown as written.
 * **Thoughts** in the window look as in main's chats (main's thoughts templates), not as the window's own design.
 * **Remote (SSH) windows** get no MCP server (`mcpServers -> {}`): their agent can't reach this computer's 127.0.0.1.
 * Real OpenCode sessions in the test project folder (`~/TestProject`) may be used for testing, as long as usage isn't
@@ -187,10 +195,17 @@ Measured with experiments; the design depends on them.
   `{"type": "http", "name", "url", "headers": [{"name", "value"}]}` in `session/new`, `session/load` and
   `session/resume`.
 * It registers an ACP session's MCP servers per project folder, by name. With a config server of the same name, OpenCode
-  2.5 starts that one at launch and again for the session, then replaces the session's copy with the ACP one. The
-  window's server is named `Wolfram`, the name of the user's own Wolfram MCP server, which the inline config turns off
-  for the agent; so it also takes the place of a `Wolfram` server that a project's `opencode.json` starts.
-* **Inline config and MCP servers** (verified with OpenCode 2.5): an inline (`OPENCODE_CONFIG_CONTENT`) entry with only
+  2.5 starts that one at launch and again for the session, then replaces the session's copy with the ACP one. So the
+  window's server is named `WolframFrontend`, not `Wolfram`, the name of the user's own Wolfram MCP servers, which the
+  agent keeps.
+* **Denied tools** (verified with OpenCode 2.5 and a fake OpenAI-compatible model server that logs the requests): a
+  `"deny"` permission rule for an MCP tool, by its exact name or by a wildcard such as `"*_WolframLanguageEvaluator"`,
+  leaves the tool out of the tools that the model gets (the Code Mode catalog had "Wolfram (7 tools)", then
+  "(4 tools)"). The wildcard matches the tool under any server name; the window's server's lower case tools
+  (`wolfram_language_evaluator`) are not matched. Chatbook denies the conflicting tools this way
+  (`conflictingToolPermissions`).
+* **Inline config and MCP servers** (verified with OpenCode 2.5; Chatbook turned the user's Wolfram MCP servers off
+  this way before it denied only their conflicting tools): an inline (`OPENCODE_CONFIG_CONTENT`) entry with only
   `{"enabled": false}` is ignored; a whole entry, `{"type": "local", "command": [...], "enabled": false}`, turns the
   server off. An entry in the project folder's `opencode.json` takes precedence over the inline config. An ACP
   `session/new` server named `Wolfram` still starts when the inline config turns `Wolfram` off.
@@ -198,14 +213,14 @@ Measured with experiments; the design depends on them.
   Its HTTP client (Bun) drops a request that gets no bytes for about 5-6 minutes, so a pending call's event stream
   needs keep-alive comments (AgentTools sends one every 15 s).
 * **Code Mode** (the default): the model calls the tools from JavaScript in OpenCode's `execute` tool, e.g.
-  `return await tools.Wolfram.write_cells({notebook: "c6d32676", cells: "..."});`. The script runs in a
+  `return await tools.WolframFrontend.write_cells({notebook: "c6d32676", cells: "..."});`. The script runs in a
   restricted interpreter (acorn-based) where the `tools` identifier is the only way to reach a tool: no `eval`,
   `Function` constructor, `globalThis`, getters or `with`.
-* **Permissions.** OpenCode checks the permission `<server>_<tool>` (e.g. `Wolfram_wolfram_language_evaluator`) before it
-  calls an MCP tool, and allows MCP tools by default. A Code Mode permission request names neither the tool nor its
-  input: its `toolCall` is `{name: "execute", rawInput: {code}}`, checked in OpenCode's bundled code. That is why the
-  permission panel parses the script (`acpExecuteScript` in `Transcript.wl`). The parse is best effort, and the panel
-  always shows the script itself.
+* **Permissions.** OpenCode checks the permission `<server>_<tool>` (e.g. `WolframFrontend_wolfram_language_evaluator`)
+  before it calls an MCP tool, and allows MCP tools by default. A Code Mode permission request names neither the tool
+  nor its input: its `toolCall` is `{name: "execute", rawInput: {code}}`, checked in OpenCode's bundled code. That is
+  why the permission panel parses the script (`acpExecuteScript` in `Transcript.wl`). The parse is best effort, and the
+  panel always shows the script itself.
 * "Always allow" is saved in OpenCode's database (`~/.local/share/opencode/opencode.db`), and saved rules take
   precedence over the config's `"ask"` rules (the last matching rule wins). Never modify that database. To test
   approval prompts, use a project folder without saved grants for the tool, and click "Allow once" only.
@@ -221,8 +236,8 @@ Measured with experiments; the design depends on them.
   write a token to a file or to output while debugging, not even to a scratch file.
 * **Untrusted text.** Everything the agent, a tool result or a web page says is untrusted. The ACP window formats it
   under `withUntrustedContent`: no image imports (an image whose URL is an expression URI of this kernel,
-  `attachment://` or `expression://`, shows the expression that `$attachments` holds, or the "image not found"
-  placeholder), no special forms that evaluate or look things up online, no entity decoding. `neutralizeLinearSyntax` replaces linear-syntax characters with U+FFFD in text, code, the characters that
+  `attachment://`, `expression://`, `audio://`, `video://` or `dynamic://`, shows the expression that `$attachments`
+  holds, or the "image not found" placeholder), no special forms that evaluate or look things up online, no entity decoding. `neutralizeLinearSyntax` replaces linear-syntax characters with U+FFFD in text, code, the characters that
   formatting creates (HTML entities, TeX `\char`) and tool-call views. Both are defined in `Formatting.wl`.
   `withUntrustedContent` alone does not stop linear syntax.
 * **Known gaps that were left alone** (out of scope; each has a `FIXME` comment):
@@ -286,7 +301,7 @@ end's kernel. A long `fe.py` session (e.g. a long `fe.py wait`) can therefore tr
 guard, which turns the MCP server off for the kernel session (`"MCPServerFdLimit"`). Keep waits short, check
 `ls /proc/<kernel pid>/fd | wc -l`, and restart the front end well before 768. `~/TestProject` has saved "always"
 grants for edits and some shell commands; for approval tests it must have none for the server's evaluator
-(`Wolfram_wolfram_language_evaluator`, the only tool of the server that asks).
+(`WolframFrontend_wolfram_language_evaluator`, the only tool of the server that asks).
 
 1. `fe.py launch --chatbook`, then in its kernel:
 
@@ -336,6 +351,7 @@ notebook_reader instead.
 * Switching `"ACPMCPServer"` between `Automatic` and `True` reconnects a local window even when what is offered stays
   the same.
 * The localized `.tr` files hold English text for the ACP strings.
+* Images shown by expression URI are embedded at full resolution, as on main (#2093).
 
 ## Fixed bugs that also exist on main
 

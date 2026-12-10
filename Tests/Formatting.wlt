@@ -1651,12 +1651,14 @@ VerificationTest[
     TestID   -> "UntrustedContent-Switch-Disables-Effects"
 ]
 
-(* Under the switch, a markdown image whose URL is an expression URI of this kernel (attachment:// or expression://, as
-   tool results have) is shown as in a chat answer: the same cells, with the expression that $attachments holds, finished
-   and streaming, in prose, in a code block that is only the image and as <!...!>. A key that $attachments does not hold
-   (e.g. in a session restored after a kernel restart) shows the "image not found" placeholder, with the markdown as it
-   was written. None of these is a link, and nothing is imported, also when the rest of the URL is a file that exists
-   (which a chat answer would import). A URL of another scheme is still a link, also when it contains the key. Each call has a streaming cache of its own, since that cache is keyed by the text alone. *)
+(* Under the switch, a markdown image whose URL is an expression URI of this kernel (a scheme of MakeExpressionURI's:
+   attachment://, expression://, dynamic://, audio:// or video://, as tool results have) is shown as in a chat answer:
+   the same cells, with the expression that $attachments holds, finished and streaming, in prose, in a code block that
+   is only the image and as <!...!>. A key that $attachments does not hold (e.g. in a session restored after a kernel
+   restart) shows the "image not found" placeholder, with the markdown as it was written. None of these is a link, and
+   nothing is imported, also when the rest of the URL is a file that exists (which a chat answer would import). A URL of
+   another scheme is still a link, also when it contains the key. Each call has a streaming cache of its own, since that
+   cache is keyed by the text alone. *)
 VerificationTest[
     Block[ { Wolfram`Chatbook`Common`$attachments = <| |> },
         Module[ { importCalls = { }, key, texts, format, untrusted, notFound, statuses = { "Finished", "Streaming" } },
@@ -1667,6 +1669,9 @@ VerificationTest[
             texts = {
                 "Here is the plot:\n\n![Spiral](attachment://" <> key <> ")\n\nDone.",
                 "![Spiral](expression://" <> key <> ")",
+                "![Spiral](dynamic://" <> key <> ")",
+                "![Spiral](audio://" <> key <> ")",
+                "![Spiral](video://" <> key <> ")",
                 "```\n![Spiral](attachment://" <> key <> ")\n```",
                 "<!attachment://" <> key <> "!>"
             };
@@ -1698,7 +1703,7 @@ VerificationTest[
                         With[ { md = "![alt](" <> #1 <> "://content-zzz99)" },
                             With[ { result = untrusted[ md, #2 ] }, ! FreeQ[ result, notFound @ md ] && FreeQ[ result, _ButtonBox ] ]
                         ] &,
-                        { "attachment", "expression" },
+                        { "attachment", "expression", "dynamic", "audio", "video" },
                         statuses
                     ],
                     With[ { md = "![alt](attachment://" <> StringReplace[ FindFile[ "Wolfram`Chatbook`" ], "\\" -> "/" ] <> ")" },
@@ -1713,7 +1718,7 @@ VerificationTest[
             ]
         ]
     ],
-    { ConstantArray[ { True, True, True }, { 4, 2 } ], { { True, True }, { True, True } }, True, True, { } },
+    { ConstantArray[ { True, True, True }, { 7, 2 } ], ConstantArray[ True, { 5, 2 } ], True, True, { } },
     SameTest -> MatchQ,
     TestID   -> "UntrustedContent-ExpressionURI-Shown"
 ]

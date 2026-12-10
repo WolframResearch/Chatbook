@@ -60,10 +60,10 @@ Needs[ "Wolfram`Chatbook`ACP`Common`"       ];
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
 (*Configuration*)
-(* "Wolfram", the name of the user's own Wolfram MCP server, which the agent then runs without (Agents.wl's
-   disabledWolframMCPServers): OpenCode registers MCP servers by name, so this one also takes the place of a Wolfram
-   server that a project's opencode.json starts *)
-$acpMCPServerName     = "Wolfram";
+(* Not "Wolfram": OpenCode registers MCP servers by name, and this one would replace the user's own Wolfram MCP server
+   (AgentTools adds every server under that name), whose other tools the agent keeps (Agents.wl's
+   $conflictingWolframMCPTools) *)
+$acpMCPServerName     = "WolframFrontend";
 $mcpPath              = "/mcp";
 $mcpRetriggerDelay    = 3;  (* seconds since the last trigger after which waiting calls trigger the drain again *)
 $mcpHousekeepingTicks = 5;  (* publication ticks (0.2 s each) between housekeeping runs *)
@@ -530,17 +530,15 @@ mcpWindowQ // endDefinition;
 
 (* The tools that the server offers: the Notebook Assistant's, as its chat settings resolve them (selectTools), with the
    user's tool selections and tool options (ToolSelections, ToolSelectionType and ToolOptions, which the tool manager
-   keeps for the front end) except $mcpLeftOutTools, and the evaluator in session mode (in the user's kernel session)
-   without the expression URI prompt: that prompt asks the model to write <!expression://...!> in place of a result in
-   later evaluator inputs and Wolfram Language code blocks, which Chatbook's chats show with the expression put in, but
-   the window shows the agent's code as written (Rendering.wl's withCodeAsWritten), so the user would see and copy the
-   placeholder. Gives <| "Tools" -> $selectedTools without $mcpLeftOutTools (name -> LLMTool), "ToolOptions" ->
-   $toolOptions, "Settings" -> the resolved chat settings |>, read inside the chat evaluation block that resolved them;
-   the tools read them at call time (withToolState). Resolved once per server start (in the pump, by acpConnect, never
-   while it interrupts a Chatbook evaluation: chatbookEvaluationQ), so the tool list is fixed while the server runs: a
-   change of the user's tool selections takes effect when the server starts again. The tools do not depend on the
-   model, so it is given (LLMKit's fallback model) and marked as resolved: LLMKit's default model takes a network
-   request to look up the first time (seconds, in a kernel with a front end).
+   keeps for the front end) except $mcpLeftOutTools, and the evaluator's options of the Notebook Assistant (in session
+   mode, in the user's kernel session, with the expression URI prompt: the window shows the expressions of expression
+   URIs in the agent's answers and in its code, see Rendering.wl's withCodeAsWritten). Gives <| "Tools" -> $selectedTools without $mcpLeftOutTools
+   (name -> LLMTool), "ToolOptions" -> $toolOptions, "Settings" -> the resolved chat settings |>, read inside the chat
+   evaluation block that resolved them; the tools read them at call time (withToolState). Resolved once per server start
+   (in the pump, by acpConnect, never while it interrupts a Chatbook evaluation: chatbookEvaluationQ), so the tool list
+   is fixed while the server runs: a change of the user's tool selections takes effect when the server starts again.
+   The tools do not depend on the model, so it is given (LLMKit's fallback model) and marked as resolved: LLMKit's
+   default model takes a network request to look up the first time (seconds, in a kernel with a front end).
    Below 16.0, or in a front end without the snapshot packet, the notebook tools are not enabled
    (notebookToolsSupportedQ): the server then offers the other tools, NotebookReader among them. *)
 resolveToolState // beginDefinition;
@@ -563,9 +561,6 @@ resolveToolState[ ] := acpIsolated @ ChatEvaluationBlock[
                 "Service"       -> "LLMKit",
                 "Name"          -> Wolfram`Chatbook`Models`Private`$fallbackLLMKitModelName,
                 "ResolvedModel" -> True
-            |>,
-            "ToolOptions"   -> <|
-                "WolframLanguageEvaluator" -> <| "AppendURIPrompt" -> False, "Method" -> "Session" |>
             |>
         |>
     }
@@ -1391,8 +1386,8 @@ responseStatus // endDefinition;
 
 (* "ask" rules for the tools that OpenCode asks the user about ($acpMCPAskTools: the evaluator), for Chatbook's inline
    OpenCode config (Agents.wl). OpenCode checks the permission <server>_<tool> before it calls an MCP tool, with the
-   characters outside [a-zA-Z0-9_-] replaced by "_", e.g. "Wolfram_wolfram_language_evaluator"; for MCP tools its
-   default is "allow". *)
+   characters outside [a-zA-Z0-9_-] replaced by "_", e.g. "WolframFrontend_wolfram_language_evaluator"; for MCP tools
+   its default is "allow". *)
 acpMCPToolPermissions // beginDefinition;
 
 acpMCPToolPermissions[ ] := AssociationMap[

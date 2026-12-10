@@ -81,7 +81,7 @@ VerificationTest[
     (* The "mcpServers" of a local window's sessions: the notebook tools' server if an AgentTools with
        StartMCPSocketServer can be loaded (see Tests/ACPMCP.wlt), else none (CI) *)
     mcpServersExpected[ ] := If[ TrueQ @ acpMCPAvailableQ[ ],
-        { KeyValuePattern @ { "type" -> "http", "name" -> "Wolfram", "url" -> _String, "headers" -> { KeyValuePattern[ "name" -> "Authorization" ] } } },
+        { KeyValuePattern @ { "type" -> "http", "name" -> "WolframFrontend", "url" -> _String, "headers" -> { KeyValuePattern[ "name" -> "Authorization" ] } } },
         { }
     ];
 
@@ -319,9 +319,9 @@ VerificationTest[
     <|
         "$schema"    -> "https://opencode.ai/config.json",
         "permission" -> <|
-            "edit"                               -> "ask",
-            "bash"                               -> "ask",
-            "Wolfram_wolfram_language_evaluator" -> "ask"
+            "edit"                                       -> "ask",
+            "bash"                                       -> "ask",
+            "WolframFrontend_wolfram_language_evaluator" -> "ask"
         |>
     |>,
     SameTest -> MatchQ,
@@ -344,9 +344,9 @@ VerificationTest[
     ],
     {
         <|
-            "edit"                               -> "ask",
-            "bash"                               -> "ask",
-            "Wolfram_wolfram_language_evaluator" -> "ask"
+            "edit"                                       -> "ask",
+            "bash"                                       -> "ask",
+            "WolframFrontend_wolfram_language_evaluator" -> "ask"
         |>,
         "@ai-sdk/openai-compatible",
         "https://services.wolfram.com/api/llmkit/v1",
@@ -391,19 +391,31 @@ VerificationTest[
 
 VerificationTest[
     (* While the agent's sessions get the MCP server of the notebook tools ($acpMCPServerOffered, set by acpConnect), the
-       inline config turns off the user's Wolfram MCP servers with whole entries (OpenCode ignores an inline entry with
-       only "enabled"); otherwise it has no "mcp" key *)
-    Module[ { disabled, on, off },
-        disabled = <| "type" -> "local", "command" -> { _String }, "enabled" -> False |>;
+       inline config denies the tools of the user's Wolfram MCP servers that conflict with the server's, under any server
+       name, after the other rules; the servers themselves and their other tools are kept (no "mcp" key) *)
+    Module[ { on, off },
         on  = Block[ { $acpMCPServerOffered = True }, Developer`ReadRawJSONString @ acpOpenCodeVariables[ None ][ "OPENCODE_CONFIG_CONTENT" ] ];
         off = Developer`ReadRawJSONString @ acpOpenCodeVariables[ None ][ "OPENCODE_CONFIG_CONTENT" ];
         {
-            MatchQ[ on[ "mcp" ], <| "Wolfram" -> disabled, "WolframAlpha" -> disabled, "WolframLanguage" -> disabled, "WolframPacletDevelopment" -> disabled |> ],
-            KeyDrop[ on, "mcp" ] === off,
-            KeyExistsQ[ off, "mcp" ]
+            Normal @ on[ "permission" ],
+            KeyDrop[ on, "permission" ] === KeyDrop[ off, "permission" ],
+            Normal @ off[ "permission" ],
+            KeyExistsQ[ on, "mcp" ]
         }
     ],
-    { True, True, False },
+    {
+        {
+            "edit"                                       -> "ask",
+            "bash"                                       -> "ask",
+            "WolframFrontend_wolfram_language_evaluator" -> "ask",
+            "*_WolframLanguageEvaluator"                 -> "deny",
+            "*_ReadNotebook"                             -> "deny",
+            "*_WriteNotebook"                            -> "deny"
+        },
+        True,
+        { "edit" -> "ask", "bash" -> "ask", "WolframFrontend_wolfram_language_evaluator" -> "ask" },
+        False
+    },
     SameTest -> MatchQ,
     TestID   -> "OpenCodeConfigJSON-MCPServerOffered"
 ]
@@ -1020,9 +1032,9 @@ VerificationTest[
 ]
 
 VerificationTest[
-    (* acpConnect starts the agent with $acpMCPServerOffered (the inline config turns off the user's Wolfram MCP server)
-       only for a local window that offers the MCP server when the server runs: not when it failed to start, not with
-       the setting off, and never for a remote window. openConnection only records the flag and fails, so no agent is
+    (* acpConnect starts the agent with $acpMCPServerOffered (the inline config denies the conflicting tools of the
+       user's Wolfram MCP servers) only for a local window that offers the MCP server when the server runs: not when it
+       failed to start, not with the setting off, and never for a remote window. openConnection only records the flag and fails, so no agent is
        started (the windows end in "Error"). *)
     Module[ { token = "acp-mcp-offered-test", running = <| "URL" -> "http://127.0.0.1:1/mcp" |>, connectFlag },
         connectFlag[ dir_, settings_, enabled_, server_ ] := Module[ { nbo = newWindow[ dir, settings ], flag = "NotStarted" },

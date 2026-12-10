@@ -75,10 +75,11 @@ untrustedImageLink[ markdown_String ] := Replace[
     { { link_Cell } :> link, _ :> markdown }
 ];
 
-(* An expression URI of this kernel (the attachment or expression scheme, as tool results have) is not a link: it shows
-   the expression that $attachments holds, as `image` does, and nothing is imported. A key that $attachments does not
-   hold (e.g. in a session restored after a kernel restart) shows the "image not found" placeholder, as a missing image
-   file does. This definition comes before the link's, which has the same pattern without the condition: *)
+(* An expression URI of this kernel (a scheme of MakeExpressionURI's, as tool results have: attachment, expression,
+   and audio, video and dynamic for Audio, Video and dynamic content) is not a link: it shows the expression that
+   $attachments holds, as `image` does (so dynamic content is live, as in the Notebook Assistant), and nothing is
+   imported. A key that $attachments does not hold (e.g. in a session restored after a kernel restart) shows the "image
+   not found" placeholder, as a missing image file does. This definition comes before the link's, which has the same pattern without the condition: *)
 untrustedImageLink[ alt_String, url_String ] /; StringStartsQ[ url, $$kernelURIScheme, IgnoreCase -> True ] := Replace[
     heldAttachmentImage[ alt, url ],
     None :> Cell[ BoxData @ markdownImageBoxes[ StringTrim @ alt, url, $missingImage ], Background -> None ]
@@ -98,7 +99,7 @@ untrustedImageLink[ alt_, url_String ] := Cell[
 
 untrustedImageLink // endDefinition;
 
-$$kernelURIScheme = ("attachment"|"expression") ~~ "://";
+$$kernelURIScheme := $$expressionScheme ~~ "://";
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)

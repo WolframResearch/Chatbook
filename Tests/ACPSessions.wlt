@@ -78,7 +78,7 @@ VerificationTest[
     (* The "mcpServers" of session/new and session/load: the notebook tools' server if an AgentTools with
        StartMCPSocketServer can be loaded (see Tests/ACPMCP.wlt), else none (CI) *)
     mcpServersExpected[ ] := If[ TrueQ @ acpMCPAvailableQ[ ],
-        { KeyValuePattern @ { "type" -> "http", "name" -> "Wolfram", "url" -> _String, "headers" -> { KeyValuePattern[ "name" -> "Authorization" ] } } },
+        { KeyValuePattern @ { "type" -> "http", "name" -> "WolframFrontend", "url" -> _String, "headers" -> { KeyValuePattern[ "name" -> "Authorization" ] } } },
         { }
     ];
 

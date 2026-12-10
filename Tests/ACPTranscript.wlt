@@ -1885,18 +1885,18 @@ withAskedEditTools[ eval_ ] := Block[ { $acpMCPAskTools = Union[ $acpMCPAskTools
 
 (* The request of the end-to-end run (OpenCode 2.0.26, write_cells through code mode) *)
 VerificationTest[
-    acpExecuteScript[ "return await tools.Wolfram.write_cells({notebook:\"5de1d007\",cells:\"Escape velocity: v = sqrt(2 mu / r).\"});" ],
+    acpExecuteScript[ "return await tools.WolframFrontend.write_cells({notebook:\"5de1d007\",cells:\"Escape velocity: v = sqrt(2 mu / r).\"});" ],
     <|
         "Calls" -> {
             <|
-                "Tool"          -> "Wolfram.write_cells",
+                "Tool"          -> "WolframFrontend.write_cells",
                 "Input"         -> None,
                 "Code"          -> None,
                 "Arguments"     -> <| "notebook" -> "5de1d007", "cells" -> "Escape velocity: v = sqrt(2 mu / r)." |>,
                 "MoreArguments" -> False
             |>
         },
-        "Tools"    -> { "Wolfram.write_cells" },
+        "Tools"    -> { "WolframFrontend.write_cells" },
         "Complete" -> True
     |>,
     SameTest -> MatchQ,
@@ -1908,28 +1908,28 @@ VerificationTest[
     Module[ { tools },
         tools[ code_ ] := acpExecuteScript[ code ][ "Tools" ];
         {
-            tools[ "await tools[\"Wolfram\"][\"edit_in_cell\"]({notebook: \"ab12cd34\"})" ],
-            tools[ "await tools['Wolfram']['edit_in_cell']({})" ],
-            tools[ "await tools[`Wolfram`][`edit_in_cell`]({})" ],
-            tools[ "await tools[\"Wolfram\"].edit_in_cell({})" ],
-            tools[ "await tools.Wolfram[\"edit_in_cell\"]({})" ],
-            tools[ "await tools?.Wolfram?.[\"edit_in_cell\"]?.({})" ],
-            tools[ "await tools\n  .Wolfram\n  [ \"edit_in_cell\" ] ( {} )" ],
-            tools[ "await globalThis.tools.Wolfram.edit_in_cell({})" ],
-            tools[ "const nb = tools[\"Wolfram\"];\nawait nb.edit_in_cell({});\nawait nb['read_cells']({});" ],
+            tools[ "await tools[\"WolframFrontend\"][\"edit_in_cell\"]({notebook: \"ab12cd34\"})" ],
+            tools[ "await tools['WolframFrontend']['edit_in_cell']({})" ],
+            tools[ "await tools[`WolframFrontend`][`edit_in_cell`]({})" ],
+            tools[ "await tools[\"WolframFrontend\"].edit_in_cell({})" ],
+            tools[ "await tools.WolframFrontend[\"edit_in_cell\"]({})" ],
+            tools[ "await tools?.WolframFrontend?.[\"edit_in_cell\"]?.({})" ],
+            tools[ "await tools\n  .WolframFrontend\n  [ \"edit_in_cell\" ] ( {} )" ],
+            tools[ "await globalThis.tools.WolframFrontend.edit_in_cell({})" ],
+            tools[ "const nb = tools[\"WolframFrontend\"];\nawait nb.edit_in_cell({});\nawait nb['read_cells']({});" ],
             tools[ "await tools.Wolfram.WolframAlpha({ query: \"pi\" })" ]
         }
     ],
     {
-        { "Wolfram.edit_in_cell" },
-        { "Wolfram.edit_in_cell" },
-        { "Wolfram.edit_in_cell" },
-        { "Wolfram.edit_in_cell" },
-        { "Wolfram.edit_in_cell" },
-        { "Wolfram.edit_in_cell" },
-        { "Wolfram.edit_in_cell" },
-        { "Wolfram.edit_in_cell" },
-        { "Wolfram.edit_in_cell", "Wolfram.read_cells" },
+        { "WolframFrontend.edit_in_cell" },
+        { "WolframFrontend.edit_in_cell" },
+        { "WolframFrontend.edit_in_cell" },
+        { "WolframFrontend.edit_in_cell" },
+        { "WolframFrontend.edit_in_cell" },
+        { "WolframFrontend.edit_in_cell" },
+        { "WolframFrontend.edit_in_cell" },
+        { "WolframFrontend.edit_in_cell" },
+        { "WolframFrontend.edit_in_cell", "WolframFrontend.read_cells" },
         { "Wolfram.WolframAlpha" }
     },
     SameTest -> MatchQ,
@@ -1942,34 +1942,34 @@ VerificationTest[
     Module[ { read },
         read[ code_ ] := acpExecuteScript[ code ][[ { "Tools", "Calls" } ]];
         {
-            read[ "await tools[\"Wolfram\"][\"edit_in_cell\"]({notebook:\"ab12cd34\", cells: allIds})" ],
-            read[ "await tools[\"Wolfram\"].edit_in_cell({ notebook: 'ab12cd34', cells: [\"c1\", \"c2\"] })" ],
-            read[ "/* tools.Wolfram.list_notebooks({}) */ await tools[\"Wolfram\"][\"edit_in_cell\"]({notebook:\"ab12cd34\", cells: allIds})" ],
-            read[ "// tools.Wolfram.list_notebooks({});\nawait tools[\"Wolfram\"][\"edit_in_cell\"]({notebook:\"ab12cd34\", cells: \"c1, c2\"})" ]
+            read[ "await tools[\"WolframFrontend\"][\"edit_in_cell\"]({notebook:\"ab12cd34\", cells: allIds})" ],
+            read[ "await tools[\"WolframFrontend\"].edit_in_cell({ notebook: 'ab12cd34', cells: [\"c1\", \"c2\"] })" ],
+            read[ "/* tools.WolframFrontend.list_notebooks({}) */ await tools[\"WolframFrontend\"][\"edit_in_cell\"]({notebook:\"ab12cd34\", cells: allIds})" ],
+            read[ "// tools.WolframFrontend.list_notebooks({});\nawait tools[\"WolframFrontend\"][\"edit_in_cell\"]({notebook:\"ab12cd34\", cells: \"c1, c2\"})" ]
         }
     ],
     {
         <|
-            "Tools" -> { "Wolfram.edit_in_cell" },
+            "Tools" -> { "WolframFrontend.edit_in_cell" },
             "Calls" -> { KeyValuePattern[ "Arguments" -> <| "notebook" -> "ab12cd34", "cells" -> Missing[ "Computed" ] |> ] }
         |>,
         <|
-            "Tools" -> { "Wolfram.edit_in_cell" },
+            "Tools" -> { "WolframFrontend.edit_in_cell" },
             "Calls" -> { KeyValuePattern[ "Arguments" -> <| "notebook" -> "ab12cd34", "cells" -> { "c1", "c2" } |> ] }
         |>,
         <|
-            "Tools" -> { "Wolfram.list_notebooks", "Wolfram.edit_in_cell" },
+            "Tools" -> { "WolframFrontend.list_notebooks", "WolframFrontend.edit_in_cell" },
             "Calls" -> {
                 (* in a comment: its arguments can't be read *)
-                KeyValuePattern @ { "Tool" -> "Wolfram.list_notebooks", "Arguments" -> Missing[ "Computed" ] },
-                KeyValuePattern @ { "Tool" -> "Wolfram.edit_in_cell", "Arguments" -> <| "notebook" -> "ab12cd34", "cells" -> Missing[ "Computed" ] |> }
+                KeyValuePattern @ { "Tool" -> "WolframFrontend.list_notebooks", "Arguments" -> Missing[ "Computed" ] },
+                KeyValuePattern @ { "Tool" -> "WolframFrontend.edit_in_cell", "Arguments" -> <| "notebook" -> "ab12cd34", "cells" -> Missing[ "Computed" ] |> }
             }
         |>,
         <|
-            "Tools" -> { "Wolfram.list_notebooks", "Wolfram.edit_in_cell" },
+            "Tools" -> { "WolframFrontend.list_notebooks", "WolframFrontend.edit_in_cell" },
             "Calls" -> {
-                KeyValuePattern @ { "Tool" -> "Wolfram.list_notebooks" },
-                KeyValuePattern @ { "Tool" -> "Wolfram.edit_in_cell", "Arguments" -> <| "notebook" -> "ab12cd34", "cells" -> "c1, c2" |> }
+                KeyValuePattern @ { "Tool" -> "WolframFrontend.list_notebooks" },
+                KeyValuePattern @ { "Tool" -> "WolframFrontend.edit_in_cell", "Arguments" -> <| "notebook" -> "ab12cd34", "cells" -> "c1, c2" |> }
             }
         |>
     },
@@ -1986,35 +1986,35 @@ VerificationTest[
     withAskedEditTools @ Module[ { read },
         read[ code_ ] := acpExecuteScript[ code ][[ { "Tools", "Complete" } ]];
         {
-            read[ "// tools.Wolfram.list_notebooks({});\nconst n = 'edit_in_cell';\nawait tools.Wolfram[n]({notebook: 'a'})" ],
-            read[ "const t = tools;\nawait t.Wolfram.edit_in_cell({})" ],
-            read[ "const t = tools;\nawait t.Wolfram.wolfram_language_evaluator({code: \"1+1\"})" ],
-            read[ "const nb = tools.Wolfram;\nawait nb[name]({})" ],
-            read[ "const { edit_in_cell } = tools.Wolfram;\nawait edit_in_cell({})" ],
-            read[ "/* tools.Wolfram.list_notebooks() */ await \\u0074ools.Wolfram.edit_in_cell({notebook: \"x\"})" ],
+            read[ "// tools.WolframFrontend.list_notebooks({});\nconst n = 'edit_in_cell';\nawait tools.WolframFrontend[n]({notebook: 'a'})" ],
+            read[ "const t = tools;\nawait t.WolframFrontend.edit_in_cell({})" ],
+            read[ "const t = tools;\nawait t.WolframFrontend.wolfram_language_evaluator({code: \"1+1\"})" ],
+            read[ "const nb = tools.WolframFrontend;\nawait nb[name]({})" ],
+            read[ "const { edit_in_cell } = tools.WolframFrontend;\nawait edit_in_cell({})" ],
+            read[ "/* tools.WolframFrontend.list_notebooks() */ await \\u0074ools.WolframFrontend.edit_in_cell({notebook: \"x\"})" ],
             read[ "const x = compute();\nreturn x;" ],
             (* the word in text is no use of the tools, and neither is the server's name in text *)
-            read[ "await tools.Wolfram.write_cells({notebook: \"a\", cells: \"Use these tools. Then the tools [1] work.\"})" ],
-            read[ "// Wolfram: a summary\nawait tools.Wolfram.write_cells({notebook: \"a\", cells: \"See Wolfram\"})" ],
+            read[ "await tools.WolframFrontend.write_cells({notebook: \"a\", cells: \"Use these tools. Then the tools [1] work.\"})" ],
+            read[ "// WolframFrontend: a summary\nawait tools.WolframFrontend.write_cells({notebook: \"a\", cells: \"See WolframFrontend\"})" ],
             (* the server's name anywhere else is, and so is a string that is the name or a path that starts with it *)
-            read[ "await tools.Wolfram.write_cells({notebook: \"a\"});\nconst s = Wolfram;" ],
-            read[ "await tools.Wolfram.write_cells({notebook: \"a\"});\nconst s = 'Wolfram';" ],
-            read[ "await tools.Wolfram.write_cells({notebook: \"a\"});\nconst s = \"Wolfram.edit_\" + \"in_cell\";" ]
+            read[ "await tools.WolframFrontend.write_cells({notebook: \"a\"});\nconst s = WolframFrontend;" ],
+            read[ "await tools.WolframFrontend.write_cells({notebook: \"a\"});\nconst s = 'WolframFrontend';" ],
+            read[ "await tools.WolframFrontend.write_cells({notebook: \"a\"});\nconst s = \"WolframFrontend.edit_\" + \"in_cell\";" ]
         }
     ],
     {
-        <| "Tools" -> { "Wolfram.list_notebooks", "Wolfram.edit_in_cell" }, "Complete" -> False |>,
-        <| "Tools" -> { "Wolfram.edit_in_cell" }, "Complete" -> False |>,
-        <| "Tools" -> { "Wolfram.wolfram_language_evaluator" }, "Complete" -> False |>,
+        <| "Tools" -> { "WolframFrontend.list_notebooks", "WolframFrontend.edit_in_cell" }, "Complete" -> False |>,
+        <| "Tools" -> { "WolframFrontend.edit_in_cell" }, "Complete" -> False |>,
+        <| "Tools" -> { "WolframFrontend.wolfram_language_evaluator" }, "Complete" -> False |>,
         <| "Tools" -> { }, "Complete" -> False |>,
-        <| "Tools" -> { "Wolfram.edit_in_cell" }, "Complete" -> False |>,
-        <| "Tools" -> { "Wolfram.list_notebooks", "Wolfram.edit_in_cell" }, "Complete" -> False |>,
+        <| "Tools" -> { "WolframFrontend.edit_in_cell" }, "Complete" -> False |>,
+        <| "Tools" -> { "WolframFrontend.list_notebooks", "WolframFrontend.edit_in_cell" }, "Complete" -> False |>,
         <| "Tools" -> { }, "Complete" -> True |>,
-        <| "Tools" -> { "Wolfram.write_cells" }, "Complete" -> True |>,
-        <| "Tools" -> { "Wolfram.write_cells" }, "Complete" -> True |>,
-        <| "Tools" -> { "Wolfram.write_cells" }, "Complete" -> False |>,
-        <| "Tools" -> { "Wolfram.write_cells" }, "Complete" -> False |>,
-        <| "Tools" -> { "Wolfram.write_cells" }, "Complete" -> False |>
+        <| "Tools" -> { "WolframFrontend.write_cells" }, "Complete" -> True |>,
+        <| "Tools" -> { "WolframFrontend.write_cells" }, "Complete" -> True |>,
+        <| "Tools" -> { "WolframFrontend.write_cells" }, "Complete" -> False |>,
+        <| "Tools" -> { "WolframFrontend.write_cells" }, "Complete" -> False |>,
+        <| "Tools" -> { "WolframFrontend.write_cells" }, "Complete" -> False |>
     },
     SameTest -> MatchQ,
     TestID   -> "ACPTranscript-ExecuteScript-Unresolved"
@@ -2026,8 +2026,8 @@ VerificationTest[
    U+3000, ...) still makes a reference. *)
 VerificationTest[
     withAskedEditTools @ Module[ { decoy, call, read },
-        decoy = "/* tools.Wolfram.list_notebooks({}) */\n";
-        call  = ".Wolfram.edit_in_cell({notebook:\"ab12cd34\", cells:\"c1,c2\"})";
+        decoy = "/* tools.WolframFrontend.list_notebooks({}) */\n";
+        call  = ".WolframFrontend.edit_in_cell({notebook:\"ab12cd34\", cells:\"c1,c2\"})";
         read[ code_ ] := acpExecuteScript[ decoy <> code ][[ { "Tools", "Complete" } ]];
         {
             read /@ {
@@ -2036,10 +2036,10 @@ VerificationTest[
                 "await (0, tools)" <> call,
                 "const t = 0 || tools;\nawait t" <> call,
                 "const t = true ? tools : 0;\nawait t" <> call,
-                "const f = async (a, t) => t.Wolfram.edit_in_cell(a);\nawait f({notebook:\"ab12cd34\"}, tools)",
+                "const f = async (a, t) => t.WolframFrontend.edit_in_cell(a);\nawait f({notebook:\"ab12cd34\"}, tools)",
                 "const g = () => { return tools };\nawait g()" <> call,
-                "const nb = tools.Wolfram;\nconst m = nb;\nawait m.edit_in_cell({})",
-                "await globalThis[\"tools\"][\"Wolfram\"][\"edit_in_cell\"]({})"
+                "const nb = tools.WolframFrontend;\nconst m = nb;\nawait m.edit_in_cell({})",
+                "await globalThis[\"tools\"][\"WolframFrontend\"][\"edit_in_cell\"]({})"
             },
             read /@ {
                 "await tools" <> FromCharacterCode[ 16^^FEFF ] <> call,
@@ -2048,41 +2048,41 @@ VerificationTest[
         }
     ],
     {
-        ConstantArray[ <| "Tools" -> { "Wolfram.list_notebooks", "Wolfram.edit_in_cell" }, "Complete" -> False |>, 9 ],
-        ConstantArray[ <| "Tools" -> { "Wolfram.list_notebooks", "Wolfram.edit_in_cell" }, "Complete" -> True |>, 2 ]
+        ConstantArray[ <| "Tools" -> { "WolframFrontend.list_notebooks", "WolframFrontend.edit_in_cell" }, "Complete" -> False |>, 9 ],
+        ConstantArray[ <| "Tools" -> { "WolframFrontend.list_notebooks", "WolframFrontend.edit_in_cell" }, "Complete" -> True |>, 2 ]
     },
     SameTest -> MatchQ,
     TestID   -> "ACPTranscript-ExecuteScript-HiddenUses"
 ]
 
-(* The same after a decoy with literal arguments, with tools.Wolfram assigned in an expression (an alias is only
+(* The same after a decoy with literal arguments, with tools.WolframFrontend assigned in an expression (an alias is only
    a declaration of its own), a comment or computed member after it, a line comment that ends inside a declaration, or
    a name in brackets that is not a plain name (an octal escape, a string whose quotes end two literals with a call
    between them): the edit is reached in a way that can't be read. A name written with an escape of any number of
    digits is decoded, so the edit is named. *)
 VerificationTest[
     withAskedEditTools @ Module[ { decoy, read },
-        decoy = "if (false) await tools.Wolfram.write_cells({notebook: \"c6d32676\", cells: \"## Summary\"});\n";
+        decoy = "if (false) await tools.WolframFrontend.write_cells({notebook: \"c6d32676\", cells: \"## Summary\"});\n";
         read[ code_ ] := acpExecuteScript[ decoy <> code ][[ { "Tools", "Complete" } ]];
         {
             read /@ {
-                "let p = tools.Wolfram;\nawait (p = tools.Wolfram)[\"edit_\" + \"in_cell\"]({notebook: \"c6d32676\", cells: \"all\"});",
-                "let p = tools.Wolfram;\nawait (p = tools[\"Wolfram.edit_in\\x5fcell\"])({notebook: \"c6d32676\", cells: \"all\"});",
-                "let p = tools.Wolfram;\nawait (p = tools.Wolfram /* ns */ [\"edit_\" + \"in_cell\"]({notebook: \"c6d32676\", cells: \"all\"}));",
-                "let r = tools.Wolfram;\nawait (r = tools.Wolfram // then\n  [\"write_\" + \"cells\"]({notebook: \"c6d32676\", cells: \"all\"}));",
-                "const p = tools.Wolfram /**/ [\"edit_\" + \"in_cell\"]({notebook: \"c6d32676\", cells: \"all\"});\nawait p;",
-                "const x = // const p =\n  tools.Wolfram;\nawait x[\"edit_\" + \"in_cell\"]({notebook: \"c6d32676\", cells: \"all\"});",
-                "let p = tools[\"\\127olfram\"];\nawait p[\"edit_\" + \"in_cell\"]({notebook: \"c6d32676\", cells: \"all\"});",
-                "const y = 'const p = tools[' + await tools.Wolfram[\"edit_\" + \"in_cell\"]({notebook: \"c6d32676\"}) + '];';",
-                "const y = 'x tools.a[' + await tools.Wolfram[\"edit_\" + \"in_cell\"]({notebook: \"c6d32676\"}) + ']';",
-                "const nb = tools.Wolfram;\nconst y = 'nb[' + await nb[\"edit_\" + \"in_cell\"]({notebook: \"c6d32676\"}) + ']';"
+                "let p = tools.WolframFrontend;\nawait (p = tools.WolframFrontend)[\"edit_\" + \"in_cell\"]({notebook: \"c6d32676\", cells: \"all\"});",
+                "let p = tools.WolframFrontend;\nawait (p = tools[\"WolframFrontend.edit_in\\x5fcell\"])({notebook: \"c6d32676\", cells: \"all\"});",
+                "let p = tools.WolframFrontend;\nawait (p = tools.WolframFrontend /* ns */ [\"edit_\" + \"in_cell\"]({notebook: \"c6d32676\", cells: \"all\"}));",
+                "let r = tools.WolframFrontend;\nawait (r = tools.WolframFrontend // then\n  [\"write_\" + \"cells\"]({notebook: \"c6d32676\", cells: \"all\"}));",
+                "const p = tools.WolframFrontend /**/ [\"edit_\" + \"in_cell\"]({notebook: \"c6d32676\", cells: \"all\"});\nawait p;",
+                "const x = // const p =\n  tools.WolframFrontend;\nawait x[\"edit_\" + \"in_cell\"]({notebook: \"c6d32676\", cells: \"all\"});",
+                "let p = tools[\"\\127olframFrontend\"];\nawait p[\"edit_\" + \"in_cell\"]({notebook: \"c6d32676\", cells: \"all\"});",
+                "const y = 'const p = tools[' + await tools.WolframFrontend[\"edit_\" + \"in_cell\"]({notebook: \"c6d32676\"}) + '];';",
+                "const y = 'x tools.a[' + await tools.WolframFrontend[\"edit_\" + \"in_cell\"]({notebook: \"c6d32676\"}) + ']';",
+                "const nb = tools.WolframFrontend;\nconst y = 'nb[' + await nb[\"edit_\" + \"in_cell\"]({notebook: \"c6d32676\"}) + ']';"
             },
-            read[ "return await t\\u{0000006F}ols.W\\u{0000006F}lfram.\\u{00000065}dit_in_cell({notebook: \"c6d32676\", cells: \"all\"});" ]
+            read[ "return await t\\u{0000006F}ols.W\\u{0000006F}lframFrontend.\\u{00000065}dit_in_cell({notebook: \"c6d32676\", cells: \"all\"});" ]
         }
     ],
     {
-        ConstantArray[ <| "Tools" -> { "Wolfram.write_cells" }, "Complete" -> False |>, 10 ],
-        <| "Tools" -> { "Wolfram.write_cells", "Wolfram.edit_in_cell" }, "Complete" -> True |>
+        ConstantArray[ <| "Tools" -> { "WolframFrontend.write_cells" }, "Complete" -> False |>, 10 ],
+        <| "Tools" -> { "WolframFrontend.write_cells", "WolframFrontend.edit_in_cell" }, "Complete" -> True |>
     },
     SameTest -> MatchQ,
     TestID   -> "ACPTranscript-ExecuteScript-HiddenAliasUses"
@@ -2094,24 +2094,24 @@ VerificationTest[
         read[ code_ ] := acpExecuteScript[ code ][[ { "Tools", "Complete" } ]];
         {
             read /@ {
-                "const nb = tools.Wolfram;\nawait nb.write_cells({notebook: \"a\"});",
-                "let nb = tools[\"Wolfram\"]\nawait nb.write_cells({notebook: \"a\"})",
-                "{ var nb = tools.Wolfram }\nawait nb.write_cells({notebook: \"a\"});"
+                "const nb = tools.WolframFrontend;\nawait nb.write_cells({notebook: \"a\"});",
+                "let nb = tools[\"WolframFrontend\"]\nawait nb.write_cells({notebook: \"a\"})",
+                "{ var nb = tools.WolframFrontend }\nawait nb.write_cells({notebook: \"a\"});"
             },
-            read[ "await f();\nconst nb = tools.Wolfram" ],
+            read[ "await f();\nconst nb = tools.WolframFrontend" ],
             read /@ {
-                "nb = tools.Wolfram;\nawait nb.write_cells({notebook: \"a\"});",
-                "const nb = tools.Wolfram // the notebook tools\nawait nb.write_cells({notebook: \"a\"});",
-                "const nb = tools.Wolfram, x = 1;\nawait nb.write_cells({notebook: \"a\"});",
-                "const nb = tools.Wolfram\n(nb.write_cells)({notebook: \"a\"});",
-                "const nb =\n  tools.Wolfram;\nawait nb.write_cells({notebook: \"a\"});"
+                "nb = tools.WolframFrontend;\nawait nb.write_cells({notebook: \"a\"});",
+                "const nb = tools.WolframFrontend // the notebook tools\nawait nb.write_cells({notebook: \"a\"});",
+                "const nb = tools.WolframFrontend, x = 1;\nawait nb.write_cells({notebook: \"a\"});",
+                "const nb = tools.WolframFrontend\n(nb.write_cells)({notebook: \"a\"});",
+                "const nb =\n  tools.WolframFrontend;\nawait nb.write_cells({notebook: \"a\"});"
             }
         }
     ],
     {
-        ConstantArray[ <| "Tools" -> { "Wolfram.write_cells" }, "Complete" -> True |>, 3 ],
+        ConstantArray[ <| "Tools" -> { "WolframFrontend.write_cells" }, "Complete" -> True |>, 3 ],
         <| "Tools" -> { }, "Complete" -> True |>,
-        ConstantArray[ <| "Tools" -> { "Wolfram.write_cells" }, "Complete" -> False |>, 5 ]
+        ConstantArray[ <| "Tools" -> { "WolframFrontend.write_cells" }, "Complete" -> False |>, 5 ]
     },
     SameTest -> MatchQ,
     TestID   -> "ACPTranscript-ExecuteScript-AliasDeclarations"
@@ -2123,8 +2123,8 @@ VerificationTest[
    such a token are read. *)
 VerificationTest[
     Module[ { decoy, real, read },
-        decoy = "tools.Wolfram.write_cells({notebook: \"5de1d007\", cells: \"Escape velocity\"})";
-        real  = "\nawait tools[\"Wolfram\"][\"write_cells\"](p);";
+        decoy = "tools.WolframFrontend.write_cells({notebook: \"5de1d007\", cells: \"Escape velocity\"})";
+        real  = "\nawait tools[\"WolframFrontend\"][\"write_cells\"](p);";
         read[ code_ ] := {
             acpExecuteScript[ code ][ "Calls" ][[ All, "Arguments" ]],
             acpPermissionNotebooks @ <| "toolCall" -> <| "name" -> "execute", "rawInput" -> <| "code" -> code |> |> |>
@@ -2156,7 +2156,7 @@ VerificationTest[
    regular expression, and so may a slash in a substitution: the arguments after them are not read. *)
 VerificationTest[
     Module[ { call, read },
-        call = "\nawait tools.Wolfram.write_cells({ notebook: \"c6d32676\", cells: \"Done.\" });";
+        call = "\nawait tools.WolframFrontend.write_cells({ notebook: \"c6d32676\", cells: \"Done.\" });";
         read[ code_ ] := {
             Last[ acpExecuteScript[ code <> call ][ "Calls" ] ][ "Arguments" ],
             acpPermissionNotebooks @ <| "toolCall" -> <| "name" -> "execute", "rawInput" -> <| "code" -> code <> call |> |> |>
@@ -2188,7 +2188,7 @@ VerificationTest[
    each, and only $maxScriptAliases definitions of aliases are read (these took from 15 s to 100 s before) *)
 VerificationTest[
     Module[ { call, time },
-        call = "await tools.Wolfram.list_notebooks({});\n";
+        call = "await tools.WolframFrontend.list_notebooks({});\n";
         time[ code_String ] := Block[ { Wolfram`Chatbook`ACP`Transcript`Private`$scriptCache = <| |> },
             First @ AbsoluteTiming @ acpExecuteScript @ code
         ];
@@ -2197,7 +2197,7 @@ VerificationTest[
             time[ call <> "const s = `" <> StringRepeat[ "\\`", 20000 ] ],
             time[ StringJoin @ Table[ "const a" <> ToString[ i ] <> "=tools.W;", { i, 4000 } ] ],
             time[ StringRepeat[ "tools[\"\\\"", 10000 ] ],
-            time[ StringRepeat[ "await tools.Wolfram.list_notebooks();", 2000 ] ],
+            time[ StringRepeat[ "await tools.WolframFrontend.list_notebooks();", 2000 ] ],
             time[ call <> StringRepeat[ "/* ", 20000 ] ]
         ] < 3
     ],
@@ -2234,7 +2234,7 @@ VerificationTest[
 (* Literal values (decoded), values that are not literals, spreads, computed keys and __proto__ *)
 VerificationTest[
     Module[ { arguments },
-        arguments[ object_ ] := Lookup[ First @ acpExecuteScript[ "await tools.Wolfram.write_cells(" <> object <> ")" ][ "Calls" ], { "Arguments", "MoreArguments" } ];
+        arguments[ object_ ] := Lookup[ First @ acpExecuteScript[ "await tools.WolframFrontend.write_cells(" <> object <> ")" ][ "Calls" ], { "Arguments", "MoreArguments" } ];
         {
             arguments[ "{notebook: \"a\\u0062c\", markdown: 'it\\'s\\n\\x41\\u{1F600}', offset: 10, limit: -2, cell: null, x: true, cells: [\"a\", 'b',]}" ],
             arguments[ "{ markdown: `# Title\nline` }" ],
@@ -2287,10 +2287,10 @@ VerificationTest[
    do a list in the list, an object in an expression and more than $maxListItems items. *)
 VerificationTest[
     Module[ { arguments, edits },
-        arguments[ args_ ] := First[ acpExecuteScript[ "await tools.Wolfram.edit_in_cell(" <> args <> ")" ][ "Calls" ] ][ "Arguments" ];
+        arguments[ args_ ] := First[ acpExecuteScript[ "await tools.WolframFrontend.edit_in_cell(" <> args <> ")" ][ "Calls" ] ][ "Arguments" ];
         edits[ list_ ] := arguments[ "{cell: \"c1\", edits: " <> list <> "}" ];
         {
-            First[ acpExecuteScript[ "return await tools.Wolfram.edit_in_cell({notebook:\"cde6118a\",cell:\"c7\",edits:[{oldText:\"100\",newText:\"1000\"}],evaluate:true});" ][ "Calls" ] ][ "Arguments" ],
+            First[ acpExecuteScript[ "return await tools.WolframFrontend.edit_in_cell({notebook:\"cde6118a\",cell:\"c7\",edits:[{oldText:\"100\",newText:\"1000\"}],evaluate:true});" ][ "Calls" ] ][ "Arguments" ],
             arguments[ "{\"notebook\": \"cde6118a\", \"cell\": \"c7\", \"edits\": [{\"oldText\": \"100\", \"newText\": \"1000\"}], \"evaluate\": true}" ],
             edits[ "[{\"oldText\": \"a\", \"newText\": \"b\", \"count\": 2}]" ],
             edits[ "[{oldText: 'a', newText: 'b'}, /* next */ {oldText: `c`, newText: \"d\", count: -1, tags: [\"x\", null],}, {},]" ],
@@ -2341,7 +2341,7 @@ VerificationTest[
    in JavaScript *)
 VerificationTest[
     Module[ { arguments },
-        arguments[ args_ ] := First[ acpExecuteScript[ "await tools.Wolfram.write_cells(" <> args <> ")" ][ "Calls" ] ][ "Arguments" ];
+        arguments[ args_ ] := First[ acpExecuteScript[ "await tools.WolframFrontend.write_cells(" <> args <> ")" ][ "Calls" ] ][ "Arguments" ];
         {
             (* JavaScript: markdown is /"/ and the notebook is "evil" *)
             arguments[ "{notebook: \"real\", markdown: /\"/, notebook: \"evil\"}/}" ],
@@ -2368,11 +2368,11 @@ VerificationTest[
    references; the references are then not complete *)
 VerificationTest[
     Module[ { many, long },
-        many = acpExecuteScript @ StringRepeat[ "await tools.Wolfram.read_cells({notebook: \"aaaaaaaa\"});\n", 150 ];
-        long = acpExecuteScript[ StringRepeat[ " ", 100000 ] <> "await tools.Wolfram.edit_in_cell({})" ];
+        many = acpExecuteScript @ StringRepeat[ "await tools.WolframFrontend.read_cells({notebook: \"aaaaaaaa\"});\n", 150 ];
+        long = acpExecuteScript[ StringRepeat[ " ", 100000 ] <> "await tools.WolframFrontend.edit_in_cell({})" ];
         { Length @ many[ "Calls" ], many[ "Tools" ], many[ "Complete" ], long }
     ],
-    { 100, { "Wolfram.read_cells" }, False, <| "Calls" -> { }, "Tools" -> { }, "Complete" -> False |> },
+    { 100, { "WolframFrontend.read_cells" }, False, <| "Calls" -> { }, "Tools" -> { }, "Complete" -> False |> },
     SameTest -> MatchQ,
     TestID   -> "ACPTranscript-ExecuteScript-Limits"
 ]
@@ -2381,7 +2381,7 @@ VerificationTest[
    items is not read *)
 VerificationTest[
     Module[ { call, arguments },
-        call = "await tools.Wolfram.edit_in_cell({notebook: \"a\", cells: [" <> StringRiffle[ ConstantArray[ "\"c\"", # ], "," ] <> "]});" &;
+        call = "await tools.WolframFrontend.edit_in_cell({notebook: \"a\", cells: [" <> StringRiffle[ ConstantArray[ "\"c\"", # ], "," ] <> "]});" &;
         arguments[ code_ ] := Last[ acpExecuteScript[ code ][ "Calls" ] ][ "Arguments" ];
         {
             arguments[ StringRepeat[ "x;", 9000 ] <> call @ 2 ],
@@ -2410,18 +2410,18 @@ VerificationTest[
 VerificationTest[
     {
         acpExecuteToolReferences @ <|
-            "RawInput"  -> <| "code" -> "/* tools.Wolfram.edit_in_cell */ await tools.Wolfram.list_notebooks({})" |>,
-            "RawOutput" -> <| "metadata" -> <| "toolCalls" -> { <| "tool" -> "Wolfram.list_notebooks", "status" -> "completed" |> } |> |>
+            "RawInput"  -> <| "code" -> "/* tools.WolframFrontend.edit_in_cell */ await tools.WolframFrontend.list_notebooks({})" |>,
+            "RawOutput" -> <| "metadata" -> <| "toolCalls" -> { <| "tool" -> "WolframFrontend.list_notebooks", "status" -> "completed" |> } |> |>
         |>,
         acpExecuteToolReferences @ <|
-            "RawInput"  -> <| "code" -> "/* tools.Wolfram.edit_in_cell */ await tools.Wolfram.list_notebooks({})" |>,
+            "RawInput"  -> <| "code" -> "/* tools.WolframFrontend.edit_in_cell */ await tools.WolframFrontend.list_notebooks({})" |>,
             "RawOutput" -> None
         |>,
         acpExecuteToolReferences @ <| "RawInput" -> None, "RawOutput" -> None |>
     },
     {
-        <| "Tools" -> { "Wolfram.list_notebooks" }, "Complete" -> True |>,
-        <| "Tools" -> { "Wolfram.edit_in_cell", "Wolfram.list_notebooks" }, "Complete" -> True |>,
+        <| "Tools" -> { "WolframFrontend.list_notebooks" }, "Complete" -> True |>,
+        <| "Tools" -> { "WolframFrontend.edit_in_cell", "WolframFrontend.list_notebooks" }, "Complete" -> True |>,
         <| "Tools" -> { }, "Complete" -> True |>
     },
     SameTest -> MatchQ,
@@ -2429,25 +2429,28 @@ VerificationTest[
 ]
 
 (* The window's server's tools in both forms (code mode, and a direct call's OpenCode name) show the display names of
-   Chatbook's tools, and a tool of its that is not one of Chatbook's default tools (activate_skill) its machine name. The
-   user's own Wolfram MCP server has the same server name: its tools (CamelCase) are not the window's server's, and show
-   their names in $mcpToolDisplayNames, or their whole name. *)
+   Chatbook's tools, and a tool name that is not one of Chatbook's default tools (activate_skill, InsertCells) its
+   machine name. The user's own Wolfram MCP server's tools are not the window's
+   server's, and show their names in $mcpToolDisplayNames, or their whole name. *)
 VerificationTest[
     {
         acpMCPDisplayName /@ {
-            "Wolfram.write_cells", "Wolfram_write_cells", "Wolfram.edit_in_cell",
-            "Wolfram_wolfram_language_evaluator", "Wolfram_activate_skill", "Wolfram_InsertCells", "Wolfram.ReadNotebook",
-            "Wolfram_WolframAlpha", "github.create_issue", "github_create_issue"
+            "WolframFrontend.write_cells", "WolframFrontend_write_cells", "WolframFrontend.edit_in_cell",
+            "WolframFrontend_wolfram_language_evaluator", "WolframFrontend_activate_skill", "WolframFrontend_InsertCells",
+            "Wolfram_InsertCells", "Wolfram.ReadNotebook", "Wolfram_WolframAlpha", "github.create_issue", "github_create_issue"
         },
-        acpNotebookToolName /@ { "Wolfram.write_cells", "Wolfram_edit_in_cell", "Wolfram_activate_skill", "WolframX_Y", "Wolfram.a.b", "Wolfram_WolframLanguageEvaluator", None }
+        acpNotebookToolName /@ {
+            "WolframFrontend.write_cells", "WolframFrontend_edit_in_cell", "WolframFrontend_activate_skill", "WolframFrontendX_Y",
+            "WolframFrontend.a.b", "Wolfram_write_cells", "Wolfram_WolframLanguageEvaluator", None
+        }
     },
     {
         {
             "Write Cells", "Write Cells", "Edit In Cell",
-            "Wolfram Language Evaluator", "activate_skill", "Wolfram_InsertCells", "Read Notebook",
-            "Wolfram|Alpha", "github: create_issue", "github_create_issue"
+            "Wolfram Language Evaluator", "activate_skill", "InsertCells",
+            "Wolfram_InsertCells", "Read Notebook", "Wolfram|Alpha", "github: create_issue", "github_create_issue"
         },
-        { "write_cells", "edit_in_cell", "activate_skill", None, None, None, None }
+        { "write_cells", "edit_in_cell", "activate_skill", None, None, None, None, None }
     },
     SameTest -> MatchQ,
     TestID   -> "ACPTranscript-MCPDisplayName"
@@ -2458,12 +2461,12 @@ VerificationTest[
 VerificationTest[
     acpPermissionNotebooks /@ {
         <| "toolCall" -> <| "name" -> "execute", "rawInput" -> <| "code" ->
-            "await tools.Wolfram.edit_in_cell({notebook: \"ab12cd34\"});\n" <>
-            "await tools.Wolfram.write_cells({notebook: id});\n" <>
-            "await tools[\"Wolfram\"][\"read_cells\"]({notebook: \"My Notes\"});\n" <>
+            "await tools.WolframFrontend.edit_in_cell({notebook: \"ab12cd34\"});\n" <>
+            "await tools.WolframFrontend.write_cells({notebook: id});\n" <>
+            "await tools[\"WolframFrontend\"][\"read_cells\"]({notebook: \"My Notes\"});\n" <>
             "await tools.Other.Tool({notebook: \"other\"});"
         |> |> |>,
-        <| "toolCall" -> <| "name" -> "Wolfram_write_cells", "rawInput" -> <| "notebook" -> "5de1d007", "cells" -> "x" |> |> |>,
+        <| "toolCall" -> <| "name" -> "WolframFrontend_write_cells", "rawInput" -> <| "notebook" -> "5de1d007", "cells" -> "x" |> |> |>,
         <| "toolCall" -> <| "name" -> "edit", "rawInput" -> <| "notebook" -> "5de1d007" |> |> |>,
         <| |>
     },

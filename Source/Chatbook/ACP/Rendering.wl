@@ -1226,7 +1226,9 @@ codeBlock[ code_String, _String ] /; TrueQ @ $plainCodeBlocks := plainCodeBoxes 
    and the bidi controls are shown as markers (acpSafeText: code can't look different from what it is; Copy and Insert
    take the markers too).
    Finished Wolfram Language formatting evaluates special boxes (DateObject options, Wolfram|Alpha and resource
-   lookups), so it runs with no effects (withUntrustedContent). The streaming form makes no such evaluations. *)
+   lookups), so it runs with no effects (withUntrustedContent). The streaming form makes no such evaluations.
+   A finished cell with a Failure in it (an expression URI that this kernel doesn't hold, see withCodeAsWritten) is not
+   used: the code block then has the streaming form, so the turn's final cell stays valid (validFinalCellQ). *)
 codeBlock[ code0_String, lang_String ] := Module[ { code, finished, cell },
     code     = acpSafeText @ code0;
     finished = $renderMode === "Final" && (! wolframLanguageQ @ lang || frontEndFormattingQ[ ]);
@@ -1234,7 +1236,7 @@ codeBlock[ code0_String, lang_String ] := Module[ { code, finished, cell },
         Catch[ withUntrustedContent @ withCodeAsWritten @ Block[ { $dynamicText = False }, makeInteractiveCodeCell[ lang, code ] ], _, $Failed & ],
         $Failed
     ];
-    If[ MatchQ[ cell, _Cell ],
+    If[ MatchQ[ cell, _Cell ] && FreeQ[ cell, _Failure ],
         cell,
         Block[ { $dynamicText = True }, makeInteractiveCodeCell[ lang, code ] ]
     ]
@@ -1246,21 +1248,23 @@ codeBlock // endDefinition;
 $plainCodeBlocks = False;
 
 
-(* The agent's code is shown as it was written (and ran), and Copy and Insert take it as it is. Chatbook's own chats
-   correct a model's Wolfram Language code before they show it: CodeCheckFix (my_var becomes myVar, a missing bracket is
-   added), the sandbox's preprocessing (e.g. Import["<!...!>"] becomes InlinedExpression[...]), attachments put in place
-   of expression URIs, code with In[n]:= / Out[n]= labels shown as a grid of cells, and the spaces around operators
-   removed. None of that is right for an agent's tool input, and it takes seconds for large inputs (CodeCheckFix 27 s
-   for 96 KB, the spacing 20 s for 126 KB, while the front end parses that in under a second) and keeps every input in
-   memory. *)
+(* The agent's code is shown as it was written (and ran), except that expression URIs show their expressions, and Copy
+   and Insert take it as it is shown. Chatbook's own chats correct a model's Wolfram Language code before they show it: CodeCheckFix (my_var becomes myVar, a missing bracket is
+   added), the sandbox's preprocessing (e.g. a \[FreeformPrompt] query gets quotes), code with In[n]:= / Out[n]= labels
+   shown as a grid of cells, and the spaces around operators removed. None of that is right for an agent's tool input,
+   and it takes seconds for large inputs (CodeCheckFix 27 s for 96 KB, the spacing 20 s for 126 KB, while the front end
+   parses that in under a second) and keeps every input in memory.
+   Expression URIs (<!attachment://...!>, which the evaluator's hints ask the agent to write in later inputs to use a
+   result) are shown as in the Notebook Assistant (inlineExpressionURIStrings, inlineExpressionURIs), the way the
+   evaluator puts them in. Code with a URI whose expression this kernel no longer holds (a session restored after a
+   kernel restart) gets the Failure that says so, and codeBlock then shows the code as written. *)
 withCodeAsWritten // beginDefinition;
 withCodeAsWritten // Attributes = { HoldFirst };
 
 withCodeAsWritten[ eval_ ] := Block[
     {
-        preprocessSandboxString = Identity,
+        preprocessSandboxString = inlineExpressionURIStrings,
         autoCorrectWLCodeBlock  = Identity,
-        inlineExpressionURIs    = Identity,
         parseCellGroupBlock     = Identity,
         adjustBoxSpacing        = Identity
     },
@@ -2345,9 +2349,9 @@ inputSection // endDefinition;
 
 
 (* Whether a call is one of a Wolfram Language evaluator with its code: the window's server's (a direct call
-   "Wolfram_wolfram_language_evaluator", "Wolfram.wolfram_language_evaluator" in a script) or that of the user's own
-   Wolfram MCP server (e.g. "Wolfram_WolframLanguageEvaluator"). name: the tool's name as the agent gave it (a tool
-   entity's "RawName", a script call's "Tool"). *)
+   "WolframFrontend_wolfram_language_evaluator", "WolframFrontend.wolfram_language_evaluator" in a script) or that of
+   the user's own Wolfram MCP server (e.g. "Wolfram_WolframLanguageEvaluator"). name: the tool's name as the agent gave
+   it (a tool entity's "RawName", a script call's "Tool"). *)
 wolframEvaluatorCallQ // beginDefinition;
 
 wolframEvaluatorCallQ[ name_String, input_Association ] := StringQ @ Lookup[ input, "code", None ] && Or[

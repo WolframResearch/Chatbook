@@ -265,12 +265,13 @@ $linearSyntaxCharacters = Characters @ FromCharacterCode @ Range[ 63424, 63437 ]
    special forms of Wolfram Language code (formatSpecialBoxes, for code blocks and inline code) query Wolfram|Alpha,
    the resource system and the paclet repository, and evaluate DateObject expressions (whose options can be any code).
    Under this switch, none of that happens: markdown images become links to their sources (untrustedImageLink), except
-   expression URIs of this kernel (attachment:// or expression://, as tool results have), which show the expression
-   that $attachments holds, as a chat answer does; code is kept as it is written, nothing is imported or looked up
-   online, and HTML entities are not decoded. The caches of formatted parts are keyed by the text, not by where it comes
-   from: the static code block cache of a response is not used here, and a caller that streams untrusted text gives the
-   streaming cache ($resultCellCache) a cache of its own (see formatStreaming in ACP/Rendering.wl). Callers outside the
-   Formatting files reach this through `Wolfram`Chatbook`Common`` (see ACP/Rendering.wl and ACP/MCP.wl). *)
+   expression URIs of this kernel (attachment://, expression://, audio://, video:// or dynamic://, as tool results
+   have), which show the expression that $attachments holds, as a chat answer does; code is kept as it is written,
+   nothing is imported or looked up online, and HTML entities are not decoded. The caches of formatted parts are keyed
+   by the text, not by where it comes from: the static code block cache of a response is not used here, and a caller
+   that streams untrusted text gives the streaming cache ($resultCellCache) a cache of its own (see formatStreaming in
+   ACP/Rendering.wl). Callers outside the Formatting files reach this through `Wolfram`Chatbook`Common`` (see
+   ACP/Rendering.wl and ACP/MCP.wl). *)
 withUntrustedContent // beginDefinition;
 withUntrustedContent // Attributes = { HoldFirst };
 

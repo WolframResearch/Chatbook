@@ -52,15 +52,16 @@ $llmKitModels = <|
 (* Set to False to never look for (or create) an LLMKit key, e.g. in tests. *)
 If[ ! BooleanQ @ $acpLLMKitEnabled, $acpLLMKitEnabled = True ];
 
-(* True while acpConnect starts an agent whose sessions will get the MCP server of the notebook tools (MCP.wl): the
-   inline OpenCode config then turns off the user's own Wolfram MCP servers, whose place it takes (openCodeConfig). Their
-   tools that Chatbook's server lacks (such as TestReport or the paclet tools) are then not available to the agent. *)
+(* True while acpConnect starts an agent whose sessions will get the window's MCP server (MCP.wl): its inline OpenCode
+   config then denies $conflictingWolframMCPTools (openCodeConfig). *)
 $acpMCPServerOffered = False;
 
-(* The names under which AgentTools' InstallMCPServer adds its servers to OpenCode's config: every server under
-   "Wolfram" (its "MCPServerName"), older AgentTools versions under the server's own name (AgentTools'
-   Kernel/DefaultServers.wl). An entry for a name the user doesn't have is harmless: a disabled server is never started. *)
-$userWolframMCPServerNames = { "Wolfram", "WolframAlpha", "WolframLanguage", "WolframPacletDevelopment" };
+(* Tools of AgentTools' MCP servers (Kernel/DefaultServers.wl) that conflict with the window's server's: the evaluator,
+   whose kernel is not the user's session, and the notebook file tools, which read a notebook's saved file instead of
+   the open notebook and write it without a diff. Their other tools (TestReport, CodeInspector, SymbolDefinition, the
+   paclet tools, ...) keep running in the server's own kernel, so that long runs don't hold up the user's kernel; this
+   includes the ones that the window's server also has (WolframAlpha, the context tools). *)
+$conflictingWolframMCPTools = { "WolframLanguageEvaluator", "ReadNotebook", "WriteNotebook" };
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
@@ -578,34 +579,35 @@ acpOpenCodeConfigJSON // endDefinition;
 
 
 (* Edits, shell commands, and the MCP server's evaluator (MCP.wl's acpMCPToolPermissions:
-   "Wolfram_wolfram_language_evaluator") ask for permission. These rules only reach an agent that
-   gets the environment: see acpOwnAgentCommandQ. While $acpMCPServerOffered, the user's Wolfram MCP servers are
-   turned off for this agent only (the user's config files are not changed). *)
+   "WolframFrontend_wolfram_language_evaluator") ask for permission. These rules only reach an agent that gets the
+   environment: see acpOwnAgentCommandQ. While $acpMCPServerOffered, $conflictingWolframMCPTools are denied
+   (conflictingToolPermissions), for this agent only: the user's config files are not changed. *)
 openCodeConfig // beginDefinition;
 
 openCodeConfig[ llmKit_ ] := Join[
     <|
         "$schema"    -> $openCodeConfigSchema,
-        "permission" -> <| "edit" -> "ask", "bash" -> "ask", acpMCPToolPermissions[ ] |>
+        "permission" -> <| "edit" -> "ask", "bash" -> "ask", acpMCPToolPermissions[ ], conflictingToolPermissions[ ] |>
     |>,
-    If[ TrueQ @ llmKit, <| "provider" -> <| "llmkit" -> $llmKitProvider |> |>, <| |> ],
-    If[ TrueQ @ $acpMCPServerOffered, <| "mcp" -> disabledWolframMCPServers[ ] |>, <| |> ]
+    If[ TrueQ @ llmKit, <| "provider" -> <| "llmkit" -> $llmKitProvider |> |>, <| |> ]
 ];
 
 openCodeConfig // endDefinition;
 
 
-(* OpenCode ignores an inline entry with only "enabled": false, so each entry is a whole local server whose command is
-   never run. An entry in the project folder's opencode.json takes precedence over the inline config, so a Wolfram
-   server configured there still starts. *)
-disabledWolframMCPServers // beginDefinition;
+(* "deny" rules for $conflictingWolframMCPTools while $acpMCPServerOffered: OpenCode leaves a denied tool out of the
+   tools it gives the model. OpenCode's name of an MCP tool is <server>_<tool>, and AgentTools adds its servers under
+   "Wolfram" (older versions under the server's own name), so the rules match the tool under any server name
+   ("*_WolframLanguageEvaluator"), also in a server that the user made with these tools. The window's server's tools
+   have lower case names, which these don't match. *)
+conflictingToolPermissions // beginDefinition;
 
-disabledWolframMCPServers[ ] := AssociationMap[
-    <| "type" -> "local", "command" -> { "wolfram-mcp-disabled" }, "enabled" -> False |> &,
-    $userWolframMCPServerNames
+conflictingToolPermissions[ ] := If[ TrueQ @ $acpMCPServerOffered,
+    AssociationMap[ "deny" &, ("*_" <> # &) /@ $conflictingWolframMCPTools ],
+    <| |>
 ];
 
-disabledWolframMCPServers // endDefinition;
+conflictingToolPermissions // endDefinition;
 
 
 $llmKitProvider := <|

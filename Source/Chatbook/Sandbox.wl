@@ -2274,28 +2274,47 @@ preprocessSandboxString[ s_String ] := StringReplace[
                 "\[FreeformPrompt][\"" <> query <> "\"]",
         "\[FreeformPrompt]\"" ~~ query: Except[ "\"" ].. ~~ "\"" /; StringFreeQ[ query, "[" | "]" ] :>
             "\[FreeformPrompt][\"" <> query <> "\"]",
-        ("Import"|"Get") ~~ "[\"<!" ~~ uri: Except[ "!" ].. ~~ "!>\"]" :>
-            "InlinedExpression[\"" <> uri <> "\"]",
-        (* Code can hold several image links, and each one is its own: the label of a link is the shortest that
-           gives a link and has no "![" ($$linkLabel), and its address has no ")": *)
-        ("Import"|"Get") ~~ "[\"![" ~~ $$linkLabel ~~ "](" ~~ uri: (Except[ ")" ].. ~~ "://" ~~ key: Except[ ")" ]..) ~~ ")\"]" /;
-            expressionURIKeyQ @ key :>
-                "InlinedExpression[\"" <> uri <> "\"]",
-        ("Import"|"Get") ~~ "[\"" ~~ key__ ~~ "\"]" /; expressionURIKeyQ @ key :>
-            "InlinedExpression[\"attachment://" <> key <> "\"]",
-        "\"![" ~~ $$linkLabel ~~ "](" ~~ uri: (Except[ ")" ].. ~~ "://" ~~ key: Except[ ")" ]..) ~~ ")\"" /;
-            expressionURIKeyQ @ key :>
-                "InlinedExpression[\"" <> uri <> "\"]",
-        "![" ~~ $$linkLabel ~~ "](" ~~ uri: (Except[ ")" ].. ~~ "://" ~~ key: Except[ ")" ]..) ~~ ")" /;
-            expressionURIKeyQ @ key :>
-                "InlinedExpression[\"" <> uri <> "\"]",
-        "<!" ~~ uri: Except[ "!" ].. ~~ "!>" :>
-            "InlinedExpression[\"" <> uri <> "\"]",
+        Sequence @@ $expressionURIStringRules,
         "\n/"~~EndOfString :> ""
     }
 ];
 
 preprocessSandboxString // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*inlineExpressionURIStrings*)
+
+(* Only the expression URIs of preprocessSandboxString: code that shows the expressions of the expression URIs that it
+   holds (inlineExpressionURIs) and is otherwise left as it is written (the ACP window's code, see ACP/Rendering.wl).
+   Without autoCorrect, the forms that it turns into <!...!> first (<attachment://...>, !<attachment://...!>) are shown
+   as written, though the evaluator inlines them. *)
+inlineExpressionURIStrings // beginDefinition;
+inlineExpressionURIStrings[ s_String ] := StringReplace[ s, $expressionURIStringRules ];
+inlineExpressionURIStrings // endDefinition;
+
+(* Expression URIs in code (as the evaluator's hints ask the model to write them, and the forms models also use) as
+   InlinedExpression calls, which evaluate to the expression and show it (inlineExpressionURIs) *)
+$expressionURIStringRules = {
+    ("Import"|"Get") ~~ "[\"<!" ~~ uri: Except[ "!" ].. ~~ "!>\"]" :>
+        "InlinedExpression[\"" <> uri <> "\"]",
+    (* Code can hold several image links, and each one is its own: the label of a link is the shortest that gives a link
+       and has no "![" ($$linkLabel), and its address has no ")": *)
+    ("Import"|"Get") ~~ "[\"![" ~~ $$linkLabel ~~ "](" ~~ uri: (Except[ ")" ].. ~~ "://" ~~ key: Except[ ")" ]..) ~~ ")\"]" /;
+        expressionURIKeyQ @ key :>
+            "InlinedExpression[\"" <> uri <> "\"]",
+    (* a key has no quote, and with key__ the condition would be tried for every later "] *)
+    ("Import"|"Get") ~~ "[\"" ~~ key: Except[ "\"" ].. ~~ "\"]" /; expressionURIKeyQ @ key :>
+        "InlinedExpression[\"attachment://" <> key <> "\"]",
+    "\"![" ~~ $$linkLabel ~~ "](" ~~ uri: (Except[ ")" ].. ~~ "://" ~~ key: Except[ ")" ]..) ~~ ")\"" /;
+        expressionURIKeyQ @ key :>
+            "InlinedExpression[\"" <> uri <> "\"]",
+    "![" ~~ $$linkLabel ~~ "](" ~~ uri: (Except[ ")" ].. ~~ "://" ~~ key: Except[ ")" ]..) ~~ ")" /;
+        expressionURIKeyQ @ key :>
+            "InlinedExpression[\"" <> uri <> "\"]",
+    "<!" ~~ uri: Except[ "!" ].. ~~ "!>" :>
+        "InlinedExpression[\"" <> uri <> "\"]"
+};
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)

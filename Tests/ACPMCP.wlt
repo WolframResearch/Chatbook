@@ -301,7 +301,7 @@ VerificationTest[
 
     $mcpEntryPattern = KeyValuePattern @ {
         "type"    -> "http",
-        "name"    -> "Wolfram",
+        "name"    -> "WolframFrontend",
         "url"     -> _String? (StringMatchQ[ "http://127.0.0.1:" ~~ DigitCharacter.. ~~ "/mcp" ]),
         "headers" -> { KeyValuePattern @ { "name" -> "Authorization", "value" -> _String? (StringMatchQ[ RegularExpression[ "Bearer [0-9a-f]{64}" ] ]) } }
     };
@@ -369,13 +369,13 @@ VerificationTest[
         Developer`ReadRawJSONString[ acpOpenCodeConfigJSON[ ] ][ "permission" ]
     },
     {
-        "Wolfram",
-        <| "Wolfram_wolfram_language_evaluator" -> "ask" |>,
+        "WolframFrontend",
+        <| "WolframFrontend_wolfram_language_evaluator" -> "ask" |>,
         "My_server_v2_a_b_tool",
         <|
-            "edit"                               -> "ask",
-            "bash"                               -> "ask",
-            "Wolfram_wolfram_language_evaluator" -> "ask"
+            "edit"                                       -> "ask",
+            "bash"                                       -> "ask",
+            "WolframFrontend_wolfram_language_evaluator" -> "ask"
         |>
     },
     SameTest -> MatchQ,
@@ -422,7 +422,7 @@ VerificationTest[
         {
             <|
                 "type"    -> "http",
-                "name"    -> "Wolfram",
+                "name"    -> "WolframFrontend",
                 "url"     -> "http://127.0.0.1:1234/mcp",
                 "headers" -> { <| "name" -> "Authorization", "value" -> "Bearer <t1>" |> }
             |>
@@ -972,9 +972,9 @@ VerificationTest[
 
 (* The Notebook Assistant's tools, resolved as its chats resolve them: the notebook tools where they are supported (else
    notebook_reader), the user's tool selections for the Notebook Assistant's persona, the evaluator in session mode
-   without the expression URI prompt; the settings are a chat's (the model is not resolved). Of the tools that the
-   Notebook Assistant selects by default, only web_fetcher is left out (OpenCode has its own), so web_searcher's results
-   don't ask for it; file_reader is kept (it needs 15.1, so it is enabled here). *)
+   with the expression URI prompt, as in the Notebook Assistant; the settings are a chat's (the model is not resolved).
+   Of the tools that the Notebook Assistant selects by default, only web_fetcher is left out (OpenCode has its own), so
+   web_searcher's results don't ask for it; file_reader is kept (it needs 15.1, so it is enabled here). *)
 VerificationTest[
     Module[ { resolve, names, fetchHintQ, full, unfiltered, selected, plain },
         resolve    = Wolfram`Chatbook`ACP`MCP`Private`resolveToolState;
@@ -1023,7 +1023,7 @@ VerificationTest[
         True,
         { "web_fetcher" },
         { True, False },
-        <| "Method" -> "Session", "AppendURIPrompt" -> False |>,
+        <| "Method" -> "Session", "AppendURIPrompt" -> True |>,
         True,
         "WolframAIAssistant",
         True,
@@ -1747,7 +1747,7 @@ VerificationTest[
         <| "URL" -> _String? (StringMatchQ[ "http://127.0.0.1:" ~~ DigitCharacter.. ~~ "/mcp" ]), "Port" -> _Integer, "StartedAt" -> _Real |>,
         $mcpToolNames,
         True,
-        <| "Name" -> "Wolfram", "Path" -> "/mcp", "Token" -> None, "Running" -> True |>,
+        <| "Name" -> "WolframFrontend", "Path" -> "/mcp", "Token" -> None, "Running" -> True |>,
         True,
         { <| "Port" -> _Integer, "Tools" -> _Integer, "ToolSeconds" -> _? NumberQ |> }
     },
@@ -1806,7 +1806,7 @@ VerificationTest[
     Missing[ "TestSkipped" ] | {
         200,
         <|
-            "serverInfo"   -> <| "name" -> "Wolfram", "version" -> Wolfram`Chatbook`Common`$thisPaclet[ "Version" ] |>,
+            "serverInfo"   -> <| "name" -> "WolframFrontend", "version" -> Wolfram`Chatbook`Common`$thisPaclet[ "Version" ] |>,
             "instructions" -> _String? (StringContainsQ[ #, "list_notebooks" ] && StringContainsQ[ #, "<cell id=" ] &)
         |>,
         200,
@@ -1910,7 +1910,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | {
         { 200, 200, 200, 401, 401 },
-        "Wolfram",
+        "WolframFrontend",
         202,
         $mcpToolNames,
         <| "content" -> { <| "type" -> "text", "text" -> <| "notebooks" -> { }, "snapshots" -> { } |> |> }, "isError" -> False |>,
