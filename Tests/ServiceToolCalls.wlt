@@ -475,6 +475,81 @@ VerificationTest[
     TestID   -> "ServiceToolCalls-ConstructMessages-KeepsIDs"
 ]
 
+(* A call of a tool that isn't available for this request, such as a tool that only the persona of an earlier turn had,
+   is kept as text instead of failing the request. It isn't cached, so the call is rebuilt once its tool is available
+   again (GH#2075): *)
+VerificationTest[
+    Module[ { tool, messages },
+        tool = LLMTool[ { "probe_tool", "A probe tool." }, { "code" -> "String" }, "result" & ];
+        messages = {
+            $userMessage,
+            <|
+                "Role"    -> "Assistant",
+                "Content" -> "Searching.\n" <> StringReplace[
+                    toolCallWithResult[ "x", "result", "abc123456" ],
+                    "wolfram_language_evaluator" -> "probe_tool"
+                ] <> "Done."
+            |>
+        };
+        Block[ { Wolfram`Chatbook`SendChat`Private`$toolStringSplitCache = <| |> },
+            {
+                Block[ { Wolfram`Chatbook`Common`$selectedTools = <| |> },
+                    summarize @ prepareMessages[ "Service", messages ]
+                ],
+                Block[ { Wolfram`Chatbook`Common`$selectedTools = <| "ProbeTool" -> tool |> },
+                    summarize @ prepareMessages[ "Service", messages ]
+                ]
+            }
+        ]
+    ],
+    {
+        {
+            { "User", "Hello", { }, { } },
+            {
+                "Assistant",
+                "Searching.\nTOOLCALL: probe_tool\n{\"code\":\"x\"}\nENDARGUMENTS\nENDTOOLCALL\nRESULT\nresult\nENDRESULT\n\nDone.",
+                { },
+                { }
+            }
+        },
+        {
+            { "User"     , "Hello"     , { }                     , { }                           },
+            { "Assistant", "Searching.", { { "abc123456", "x" } }, { }                           },
+            { "Tool"     , ""          , { }                     , { { "abc123456", "result" } } },
+            { "Assistant", "Done."     , { }                     , { }                           }
+        }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "ServiceToolCalls-History-UnavailableTool-GH#2075"
+]
+
+(* A call whose arguments aren't valid JSON, e.g. one written with a text-based tool method, is also kept as text: *)
+VerificationTest[
+    Block[ { Wolfram`Chatbook`SendChat`Private`$toolStringSplitCache = <| |> },
+        summarize @ prepareMessages[
+            "Service",
+            {
+                $userMessage,
+                <|
+                    "Role"    -> "Assistant",
+                    "Content" -> "TOOLCALL: web_fetcher\n{\"url\": \nENDARGUMENTS\nENDTOOLCALL\nRESULT\nfailed\nENDRESULT(abc123456)\n\nDone."
+                |>
+            }
+        ]
+    ],
+    {
+        { "User", "Hello", { }, { } },
+        {
+            "Assistant",
+            "TOOLCALL: web_fetcher\n{\"url\": \nENDARGUMENTS\nENDTOOLCALL\nRESULT\nfailed\nENDRESULT\n\nDone.",
+            { },
+            { }
+        }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "ServiceToolCalls-History-InvalidJSON-GH#2075"
+]
+
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
 (*Other Tool Methods*)
