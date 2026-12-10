@@ -5321,8 +5321,8 @@ projectLabel // endDefinition;
 (*acpToolbarStatusView*)
 
 (* Connection status for the toolbar: "Connecting to OpenCode...", errors with action buttons, etc. While the window
-   is connected (status "Ready" or "Running") it is empty: the agent's name and version are then in the folder row, next
-   to the agent's logo (acpAgentVersionLabel). There is deliberately no "MCP starting" indicator: OpenCode often never
+   is connected (status "Ready" or "Running") it is empty: the folder row's agent menu names the agent, with its version
+   in the menu's tooltip (acpAgentVersionLabel). There is deliberately no "MCP starting" indicator: OpenCode often never
    sends the second available_commands_update that lists the MCP prompts (the MCP server's prompt listing can time out)
    even though its tools work; while a turn waits, the Working header says "Waiting for OpenCode... (MCP servers may
    still be starting)" instead. *)
@@ -5411,8 +5411,8 @@ statusContent0 // endDefinition;
 (*acpAgentVersionLabel*)
 
 (* The agent's name and version ("OpenCode 2.5.0") while the window is connected (status "Ready" or "Running"), else
-   None. UI.wl's folder row shows it before the agent's logo, and the status row is then empty. A remote window's host
-   is not named here: the folder row shows it already. *)
+   None. The tooltip of UI.wl's agent menu (in the folder row) shows it, and the status row is then empty. A remote
+   window's host is not named here: the folder row shows it already. *)
 acpAgentVersionLabel // beginDefinition;
 
 acpAgentVersionLabel[ window_Association ] /; MatchQ[ Lookup[ window, "Status", None ], "Ready" | "Running" ] := With[

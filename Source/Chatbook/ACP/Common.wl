@@ -94,7 +94,7 @@ HoldComplete[
 
     (* ::**************************************************************************************************************:: *)
     (* Rendering.wl *)
-    `acpAgentVersionLabel, (* used by UI.wl (the folder row) *)
+    `acpAgentVersionLabel, (* used by UI.wl (the agent menu's tooltip) *)
     `acpBadge,
     `acpColor,
     `acpDiffRows, (* used by PermissionDetails.wl *)
@@ -580,6 +580,7 @@ HoldComplete[
     `acpSendPreparedMessage, (* used by PromptNotebook.wl (a prompt notebook's message) *)
     `acpSendQueuedPrompt,
     `acpSetNotice,
+    `acpShowAgentsWindow, (* defined by AgentsWindow.wl *)
     `acpRenderView,
     `acpSyncDerivedView,
     `acpToolbarButtonLabel, (* also used by Sessions.wl (the Sessions button) *)

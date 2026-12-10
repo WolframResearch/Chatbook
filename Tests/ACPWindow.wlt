@@ -117,6 +117,11 @@ VerificationTest[
             Wolfram`Chatbook`ACP`State`Private`$frozenTurns   = <| |>,
             Wolfram`Chatbook`ACP`UI`Private`$derivedSignatures = <| |>,
             Wolfram`Chatbook`ACP`UI`Private`$windowTitles     = <| |>,
+            (* the agents of this computer: none configured (a file that doesn't exist, not the developer's), and a
+               status cache of the tests' own *)
+            Wolfram`Chatbook`ACP`Common`$acpAgentsFile              = FileNameJoin @ { $TemporaryDirectory, "acp-window-tests-no-agents.wl" },
+            Wolfram`Chatbook`ACP`AgentConfig`Private`$configCache  = None,
+            Wolfram`Chatbook`ACP`AgentConfig`Private`$statusCache  = <| |>,
             Wolfram`Chatbook`ACP`UI`Private`acpPreference     = Missing[ "NotSet" ] &,
             Wolfram`Chatbook`ACP`UI`Private`acpSetPreference  = logCall[ "SetPreference", ## ] &,
             Wolfram`Chatbook`ACP`Common`acpEnsurePublisher    = Null &,
@@ -668,6 +673,7 @@ VerificationTest[
         { { "CancelQueuedPrompt" , $testNB                     }, Wolfram`Chatbook`ACP`UI`Private`acpCancelQueuedPrompt        , { $testNB } },
         { { "SetAgentExecutable" , $testNB, "/opt/opencode"    }, Wolfram`Chatbook`ACP`UI`Private`acpSetAgentExecutableAction  , { $testNB, "/opt/opencode" } },
         { { "SwitchAgent"        , $testNB, "Claude"           }, Wolfram`Chatbook`ACP`Common`acpSwitchAgent                   , { $testNB, "Claude" } },
+        { { "ShowAgentsWindow"   , $testNB, None               }, Wolfram`Chatbook`ACP`Common`acpShowAgentsWindow              , { $testNB, None } },
         { { "ChooseModel"        , $testNB                     }, Wolfram`Chatbook`ACP`UI`Private`acpErrorAction               , { $testNB, "ChooseModel" } },
         { { "SignIn"             , $testNB                     }, Wolfram`Chatbook`ACP`UI`Private`acpErrorAction               , { $testNB, "SignIn" } },
         { { "LocateAgent"        , $testNB                     }, Wolfram`Chatbook`ACP`UI`Private`acpErrorAction               , { $testNB, "LocateAgent" } },
@@ -3260,7 +3266,8 @@ VerificationTest[
    choose another folder", or why the folder can't be changed now; disabled, the label has no hover look (one copy) *)
 VerificationTest[
     withACPMocks @ Module[ { tooltip, ready, running, restoring },
-        tooltip = Cases[ #, Tooltip[ _FileNameSetter | _Button, t_ ] :> viewTexts @ t, Infinity ] &;
+        (* the folder control's tooltip (not the gear's) *)
+        tooltip = Cases[ #, Tooltip[ c: _FileNameSetter | _Button, t_ ] /; FreeQ[ c, "ACPAgentsButton" ] :> viewTexts @ t, Infinity ] &;
         ready     = Wolfram`Chatbook`ACP`UI`Private`acpDirectoryRowView[ $testNB, testWindow[ $testNB, "ProjectDirectory" -> "/srv/app" ] ];
         running   = Wolfram`Chatbook`ACP`UI`Private`acpDirectoryRowView[ $testNB, testWindow[ $testNB, "ProjectDirectory" -> "/srv/app", "CurrentTurn" -> "t1", "Status" -> "Running" ] ];
         restoring = Wolfram`Chatbook`ACP`UI`Private`acpDirectoryRowView[ $testNB, testWindow[ $testNB, "ProjectDirectory" -> "/srv/app", "Status" -> "Restoring" ] ];
@@ -3302,33 +3309,70 @@ VerificationTest[
     TestID   -> "DirectoryRow-NoFolder"
 ]
 
-(* The row ends with the agent's logo, after the agent's name and version while the window is connected (the text of
-   acpAgentVersionLabel, whose labels the mocks leave as keys; see ACPWindow-StatusView-Remote for the text): a front
-   end switch that drops the version in a narrow window (the version only in its wide branch); the version is part of
-   the row's signature *)
+(* The row ends with the agent menu and the gear that opens the Agents window. The menu's label is the agent's icon, its
+   name in a front end switch that drops it in a narrow window (the name only in the wide branch, connected or not),
+   and a chevron; the tooltip names the agent with its version while it is connected (the text of acpAgentVersionLabel,
+   whose labels the mocks leave as keys; see ACPWindow-StatusView-Remote for the text), the version is nowhere else.
+   While a turn runs or a session loads, the menu is disabled (in the disabled frame: one copy of the label) and the
+   tooltip says why; the gear stays enabled. The agent and the version are part of the row's signature, and the view
+   tracks the agents (acpAgentsSymbol) besides its signature. *)
 VerificationTest[
-    withACPMocks @ Module[ { window, row, signature, label },
+    withACPMocks @ Module[ { window, row, signature, label, menu, names },
         window    = testWindow[ $testNB, "AgentInfo" -> <| "Name" -> "OpenCode", "Version" -> "1.2.3" |>, ## ] &;
         row       = Wolfram`Chatbook`ACP`UI`Private`acpDirectoryRowView[ $testNB, window[ ## ] ] &;
-        signature = Last @ Wolfram`Chatbook`ACP`UI`Private`acpDirectoryRowSignature @ window[ ## ] &;
+        signature = Wolfram`Chatbook`ACP`UI`Private`acpDirectoryRowSignature @ window[ ## ] &;
         label     = Wolfram`Chatbook`ACP`Common`acpAgentVersionLabel @ window[ ];
+        (* the menu: { enabled, the copies of its label, its tooltip's texts } *)
+        menu = First @ Cases[
+            row[ ## ],
+            Tooltip[ ActionMenu[ l_, _List, ___, HoldPattern[ BoxID -> "ACPAgentMenu" ], ___, HoldPattern[ Enabled -> e_ ], ___ ], t_ ] :>
+                { e, Length @ Cases[ ToBoxes @ l, DynamicBox[ HoldPattern[ FEPrivate`If ][ ___ ], ___ ], Infinity ], viewTexts @ t },
+            Infinity
+        ] &;
+        (* the name in the switches of the menu's label: { in the narrow branch, in the wide branch } *)
+        names = DeleteDuplicates @ Cases[
+            row[ ## ],
+            DynamicBox[ HoldPattern[ FEPrivate`If ][ _, narrow_, wide_ ], ___ ] /; MemberQ[ viewTexts @ wide, "OpenCode" ] :>
+                { MemberQ[ viewTexts @ narrow, "OpenCode" ], True },
+            Infinity
+        ] &;
         {
             StringQ @ label,
-            Count[ #, TemplateBox[ { }, "ACPAgentIcon" ], Infinity ] & /@ { row[ ], row[ "Status" -> "Connecting" ] },
-            Cases[
-                row[ ],
-                DynamicBox[ HoldPattern[ FEPrivate`If ][ _, narrow_, wide_ ], ___ ] /; MemberQ[ viewTexts @ wide, label ] :>
-                    FreeQ[ narrow, s_String /; StringContainsQ[ s, label ] ],
-                Infinity
-            ],
-            MemberQ[ viewTexts @ row[ "Status" -> "Running", "CurrentTurn" -> "t1" ], label ],
-            FreeQ[ row[ "Status" -> "Connecting" ], s_String /; StringContainsQ[ s, label ] ],
-            { signature[ ], signature[ "Status" -> "Connecting" ] } === { label, None }
+            Cases[ row[ ], HoldPattern[ BoxID -> id_String ] :> id, Infinity ],
+            names[ ],
+            names[ "Status" -> "Connecting" ],
+            menu[ ],
+            menu[ "Status" -> "Running", "CurrentTurn" -> "t1" ],
+            menu[ "Status" -> "Restoring" ],
+            FreeQ[ Cases[ row[ ], Tooltip[ m_ActionMenu, _ ] :> m, Infinity ], s_String /; StringContainsQ[ s, label ] ],
+            ! FreeQ[ row[ ], HoldPattern[ _[ "ACP", "ShowAgentsWindow", _NotebookObject, None ] ] ],
+            Cases[ row[ "Status" -> "Running", "CurrentTurn" -> "t1" ], Button[ ___, HoldPattern[ BoxID -> "ACPAgentsButton" ], ___ ], Infinity ] =!= { } &&
+                FreeQ[ row[ "Status" -> "Running", "CurrentTurn" -> "t1" ], Button[ ___, HoldPattern[ BoxID -> "ACPAgentsButton" ], ___, HoldPattern[ Enabled -> False ], ___ ] ],
+            { Last @ signature[ ], Last @ signature[ "Status" -> "Connecting" ] } === { label, None },
+            signature[ ] =!= signature[ "Agent" -> "Claude" ],
+            ! FreeQ[
+                Wolfram`Chatbook`ACP`UI`Private`acpDirectoryRow @ $testNB,
+                HoldPattern[ TrackedSymbols :> { _, Wolfram`Chatbook`ACP`AgentConfig`Private`$acpAgentsChange } ]
+            ]
         }
     ],
-    { True, { 1, 1 }, { True }, True, True, True },
+    {
+        True,
+        { "ACPChooseDirectory", "ACPAgentMenu", "ACPAgentsButton" } | { "ACPAgentMenu", "ACPAgentsButton" },
+        { { False, True } },
+        { { False, True } },
+        { True, 3, { "ToolbarReady \[CenterDot] Switch agent" } },
+        { False, 1, { "ToolbarReady", "The agent can't be changed while it is working." } },
+        { False, 1, { "OpenCode", "The agent can't be changed while a session is loading." } },
+        True,
+        True,
+        True,
+        True,
+        True,
+        True
+    },
     SameTest -> MatchQ,
-    TestID   -> "DirectoryRow-AgentVersion"
+    TestID   -> "DirectoryRow-AgentMenu"
 ]
 
 VerificationTest[
@@ -4266,7 +4310,7 @@ VerificationTest[
                         (* the label is the button (at its natural width), with the tooltip outside it *)
                         DeleteDuplicates @ folderLabelTexts @ Cases[ v, Button[ a_, ___ ] :> a, Infinity ],
                         Cases[ v, Button[ ___, ImageSize -> s_, ___ ] :> s, Infinity ],
-                        Cases[ v, Tooltip[ _Button, t_ ] :> Last @ viewTexts @ t, Infinity ]
+                        Cases[ v, Tooltip[ b_Button, t_ ] /; FreeQ[ b, "ACPAgentsButton" ] :> Last @ viewTexts @ t, Infinity ]
                     }
                 ],
                 (* disabled while the agent works *)
@@ -4495,25 +4539,25 @@ VerificationTest[
 ]
 
 (* The width of the label: the room that the folder icon, a warning, the Review button (its label and counts, measured
-   in their fonts), the agent's version (measured in its font) and the agent's logo leave, all front-end side
-   (acpFitWidth) *)
+   in their fonts), the agent menu (with the agent's name, measured in its font, unless it is dropped) and the gear
+   leave, all front-end side (acpFitWidth) *)
 VerificationTest[
-    withACPMocks @ Module[ { width, plain, warning, review, agent, logo },
+    withACPMocks @ Module[ { width, plain, warning, review, agent, menu },
         width   = Wolfram`Chatbook`ACP`UI`Private`folderLabelWidth;
         plain   = width[ False, None, None ];
         warning = width[ True, None, None ];
         review  = width[ False, <| "Status" -> "Changes", "FileCount" -> 2, "Added" -> 40, "Deleted" -> 2 |>, None ];
-        agent   = width[ False, None, "OpenCode 2.5.0" ];
-        logo    = Last @ Wolfram`Chatbook`ACP`UI`Private`$folderRowReserve + Wolfram`Chatbook`ACP`UI`Private`$agentLogoReserve;
+        agent   = width[ False, None, "OpenCode" ];
+        menu    = Last @ Wolfram`Chatbook`ACP`UI`Private`$folderRowReserve + Wolfram`Chatbook`ACP`UI`Private`$agentMenuReserve;
         {
             Head /@ { plain, warning, review, agent },
             ! FreeQ[ plain, FrontEnd`AbsoluteCurrentValue[ "ViewSize" ] ],
             (* { screen points, points at magnification 1 }: the screen points (and the safety margin) are not scaled *)
             ! FreeQ[ plain, N[ First @ Wolfram`Chatbook`ACP`UI`Private`$folderRowReserve + Wolfram`Chatbook`ACP`Rendering`Private`$fitSafetyMargin ] ] &&
-                ! FreeQ[ plain, N @ logo ],
-            ! FreeQ[ warning, N[ logo + Wolfram`Chatbook`ACP`UI`Private`$folderWarningReserve ] ],
+                ! FreeQ[ plain, N @ menu ],
+            ! FreeQ[ warning, N[ menu + Wolfram`Chatbook`ACP`UI`Private`$folderWarningReserve ] ],
             Cases[ review, HoldPattern[ FEPrivate`StringWidth ][ s_String, ___ ] :> s, Infinity ],
-            ! FreeQ[ agent, N[ logo + Wolfram`Chatbook`ACP`UI`Private`$agentVersionReserve ] ],
+            ! FreeQ[ agent, N[ menu + Wolfram`Chatbook`ACP`UI`Private`$agentNameReserve ] ],
             Cases[ agent, HoldPattern[ FEPrivate`StringWidth ][ s_String, ___ ] :> s, Infinity ]
         }
     ],
@@ -4524,7 +4568,7 @@ VerificationTest[
         True,
         { "ReviewChangesButton", "+40", "\[Minus]2" },
         True,
-        { "OpenCode 2.5.0" }
+        { "OpenCode" }
     },
     SameTest -> MatchQ,
     TestID   -> "ACPWindow-FolderRow-Width"
