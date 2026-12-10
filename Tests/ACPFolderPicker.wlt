@@ -1404,7 +1404,7 @@ VerificationTest[
         |>;
         results = Map[ view, states, { 2 } ];
         window = <| Wolfram`Chatbook`ACP`UI`Private`acpInitialWindowRecord[ nbo, "/home/u/other", "OpenCode", <| "SSHSettings" -> remoteSSH[ ] |> ], "FolderPicker" -> ready |>;
-        sigs = { fpStatusSig @ #, fpButtonsSig @ #, fpListSig @ # } &;
+        sigs = With[ { store = acpFolderPickerOf @ # }, { fpStatusSig[ store, # ], fpButtonsSig[ store, # ], fpListSig[ store, # ] } ] &;
         {
             Select[ results, AnyTrue[ #, TrueQ @ #[ "Failed" ] & ] & ],
             MemberQ[ results[ "NoStore", "Status", "Strings" ], "Connecting to testhost\[Ellipsis]" ],
@@ -1760,6 +1760,251 @@ VerificationTest[
     { { True, True, True, { "ChooseDirectory" }, True }, True, True, True, True, { }, { False, { "SetProjectDirectory" } } },
     SameTest -> MatchQ,
     TestID   -> "FolderRow"
+]
+
+(* ::**************************************************************************************************************:: *)
+(* ::Section::Closed:: *)
+(*File Mode*)
+
+(* The file mode (acpFolderPickerOpenFile) over a notebook that is no ACP window: its store is not in a window record and
+   no record is made for its owner. These tests run everywhere: acpRemoteRun is replaced by a recorder (no ssh), and the
+   listings are synthetic (nonce "N"), applied with acpFolderPickerOnResult as the runner would. *)
+VerificationTest[
+    fileOwner    = NotebookObject[ "acp-file-picker-owner" ];
+    fileID       = "ACPFilePicker-" <> IntegerString[ Hash @ fileOwner, 36 ];
+    $fileChosen  = { };
+    fileOnChoose = Function[ path, AppendTo[ $fileChosen, path ] ];
+    filePickers[ ] := Symbol[ $fpContext <> "$filePickers" ];
+    fileListing[ fields_String ] := StringToByteArray[ "v:1:N\000h:/home/u\000" <> fields <> "e:\000", "UTF-8" ];
+    (* ~/bin/tool is a file: list.sh's fallback lists its folder *)
+    $toolListing = fileListing @ StringJoin[
+        "q:/home/u/bin/tool\000s:notdir\000a:/home/u/bin\000s:ok\000p:/home/u/bin\000r:/home/u/bin\000",
+        "d:sub\000f:README\000fe:tool\000fle:linked\000b:broken\000o:fifo\000c:1 0 5 0\000"
+    ];
+    (* Evaluates eval with acpRemoteRun recorded in $fileRuns instead of run *)
+    withRecordedRuns // Attributes = { HoldFirst };
+    withRecordedRuns[ eval_ ] := Block[ { acpRemoteRun = (AppendTo[ $fileRuns, { ## } ]; "recorded") & }, eval ];
+    $fileRuns = { };
+    fileKeys[ ] := With[ { e = acpFolderPickerOf[ fileOwner ][ "Entries" ] }, AssociationThread[ Lookup[ e, "Name" ] -> Lookup[ e, "Key" ] ] ];
+    ,
+    Null,
+    SameTest -> MatchQ,
+    TestID   -> "File-Definitions"
+]
+
+(* Opening: the store (file mode, the host and the continuation fixed), the first listing at the start path with fallback,
+   a run without "Owner" (its owner has no window record), and no window record for the owner *)
+VerificationTest[
+    headless @ withRecordedRuns @ Module[ { opened, store },
+        $fileRuns = { };
+        opened = acpFolderPickerOpenFile[ fileOwner, remoteSSH[ ], "~/bin/tool", fileOnChoose ];
+        store  = acpFolderPickerOf @ fileOwner;
+        waitUntil[ Length @ $fileRuns > 0, 5 ];
+        {
+            opened,
+            Lookup[ store, { "Mode", "Status", "HostKey", "OnChoose" } ],
+            Lookup[ store[ "Request" ], { "Path", "Kind", "Fallback", "Automatic" } ],
+            Length @ $fileRuns,
+            First[ $fileRuns ][[ 1 ]] === remoteSSH[ ],
+            Lookup[ First[ $fileRuns ][[ 4 ]], { "Owner", "Request", "Label" } ],
+            KeyExistsQ[ filePickers[ ], fileOwner ],
+            acpWindowGet @ fileOwner
+        }
+    ],
+    {
+        "Opened",
+        { "File", "Loading", "testhost", fileOnChoose },
+        { "~/bin/tool", "Open", True, False },
+        1,
+        True,
+        { None, { { "FolderPicker", fileOwner }, _String }, "FolderList" },
+        True,
+        Missing[ "NotFound" ]
+    },
+    SameTest -> MatchQ,
+    TestID   -> "File-Open"
+]
+
+(* The listing of a file path: its folder, with the file selected and its path in the path field (no fallback notice).
+   Executables come first and are marked; files that can be chosen select, folders still enter, a broken link and a fifo
+   do nothing; Choose names the file. The window: its title, the file mode's header and the continuation in the
+   TaggingRules (for a recovery). *)
+VerificationTest[
+    headless @ Module[ { kind, store, keys, names, list, buttons, status, nb, options },
+        kind    = acpFolderPickerOnResult[ fileOwner, acpFolderPickerOf[ fileOwner ][ "Request", "Token" ], "N", listResult @ $toolListing ];
+        store   = acpFolderPickerOf @ fileOwner;
+        keys    = fileKeys[ ];
+        names   = Normal @ AssociationMap[ Reverse, keys ];
+        list    = fpListView @ fileOwner;
+        buttons = fpButtonsView @ fileOwner;
+        status  = fpStatusView @ fileOwner;
+        nb      = acpFolderPickerNotebook[ fileOwner, <| |>, remoteSSH[ ], fileOnChoose ];
+        options = Association @ Cases[ List @@ Rest @ nb, _Rule ];
+        {
+            kind,
+            Lookup[ store, { "Status", "Path", "Home", "InputShown", "Notice", "Error" } ],
+            store[ "Selected" ] === keys[ "tool" ],
+            Lookup[ SelectFirst[ store[ "Entries" ], #[ "Name" ] === "tool" &, <| |> ], { "Kind", "Executable" } ],
+            StringReplace[ Cases[ list, (BoxID -> id_String) /; StringStartsQ[ id, "ACPFolderPickerEnter-" | "ACPFolderPickerSelect-" ] :> id, Infinity ], names ],
+            textQ[ list, "Executable" ],
+            Sort @ actionsIn @ buttons,
+            MemberQ[ stringsIn @ buttons, "Choose /home/u/bin/tool" ],
+            { MemberQ[ stringsIn @ status, "The folder shown: ~/bin" ], textQ[ status, "doesn't exist" ] },
+            options[ WindowTitle ],
+            KeyTake[ options[ TaggingRules ][ "ACPFolderPicker" ], { "Owner", "Mode", "SSH", "OnChoose" } ],
+            { textQ[ options[ DockedCells ], "Choose a program" ], textQ[ options[ DockedCells ], "Folder or file path, e.g. ~/.local/bin" ] },
+            acpWindowGet @ fileOwner
+        }
+    ],
+    {
+        "Listing",
+        { "Ready", "/home/u/bin", "/home/u", "~/bin/tool", None, None },
+        True,
+        { "File", True },
+        { "ACPFolderPickerEnter-sub", "ACPFolderPickerSelect-linked", "ACPFolderPickerSelect-tool", "ACPFolderPickerSelect-README" },
+        True,
+        { "FolderPickerCancel", "FolderPickerChoose" },
+        True,
+        { True, False },
+        "Choose a program on testhost",
+        <| "Owner" -> fileOwner, "Mode" -> "File", "SSH" -> remoteSSH[ ], "OnChoose" -> fileOnChoose |>,
+        { True, True },
+        Missing[ "NotFound" ]
+    },
+    SameTest -> MatchQ,
+    TestID   -> "File-Listing"
+]
+
+(* A file's row (Enter, as a folder's) selects it and puts its path in the path field; a broken link and a fifo can't be
+   selected. Return with that path (Go with the unchanged text) chooses it: the picker closes, its change symbols and
+   the signatures of its views go with it (made here as the views would), and the continuation gets the absolute path,
+   scheduled (it has not run when the click returns) *)
+VerificationTest[
+    headless @ withRecordedRuns @ Module[ { keys, symbolsOf, signaturesOf, count, selected, others, made, chosen, chosenAtOnce },
+        $fileRuns    = { };
+        keys         = fileKeys[ ];
+        symbolsOf   = Select[ Keys @ Wolfram`Chatbook`ACP`State`Private`$symbols, MatchQ @ { "Entity", fileID, _ } ] &;
+        signaturesOf = Select[ Keys @ fpSymbol[ "$pickerSignatures" ], First @ # === fileOwner & ] &;
+        selected = { pickerAction[ "FolderPickerEnter", fileOwner, keys[ "README" ] ], Lookup[ acpFolderPickerOf @ fileOwner, { "Selected", "InputShown" } ] };
+        others   = pickerAction[ "FolderPickerEnter", fileOwner, keys[ # ] ] & /@ { "broken", "fifo" };
+        fpSymbol[ "pickerStoreSymbol" ][ fileOwner ];
+        fpSymbol[ "pickerSyncView" ][ fileOwner, "List", fpListSig, HoldComplete[ count ] ];
+        made = { symbolsOf[ ], signaturesOf[ ] };
+        $fileChosen  = { };
+        chosen       = pickerAction[ "FolderPickerGo", fileOwner, "~/bin/README" ];
+        chosenAtOnce = $fileChosen;
+        waitUntil[ $fileChosen =!= { }, 5 ];
+        {
+            selected === { keys[ "README" ], { keys[ "README" ], "~/bin/README" } },
+            others,
+            made,
+            chosen,
+            chosenAtOnce,
+            $fileChosen,
+            acpFolderPickerOf @ fileOwner,
+            KeyExistsQ[ filePickers[ ], fileOwner ],
+            symbolsOf[ ],
+            signaturesOf[ ],
+            $fileRuns,
+            acpWindowGet @ fileOwner
+        }
+    ],
+    {
+        True,
+        { Missing[ "NotFound" ], Missing[ "NotFound" ] },
+        { { { "Entity", fileID, _String } .. }, { { fileOwner, "List" } } },
+        "/home/u/bin/README",
+        { },
+        { "/home/u/bin/README" },
+        None,
+        False,
+        { },
+        { },
+        { },
+        Missing[ "NotFound" ]
+    },
+    SameTest -> MatchQ,
+    TestID   -> "File-SelectAndChoose"
+]
+
+(* The owner's open picker is raised by the same request (host and continuation) and replaced by another one. Choose
+   needs a selected file. A file picker's Go lists with fallback: a file's path lists its folder, any other fallback (a
+   path that doesn't exist) is a navigation error that keeps the listing. Cancel closes it. *)
+VerificationTest[
+    headless @ withRecordedRuns @ Module[ { first, raised, other, replaced, store, listed, blocked, reason, go, nav, cancelled },
+        $fileRuns = { };
+        first    = { acpFolderPickerOpenFile[ fileOwner, remoteSSH[ ], None, fileOnChoose ], acpFolderPickerOf[ fileOwner ][ "Request" ] };
+        waitUntil[ Length @ $fileRuns === 1, 5 ];
+        raised   = acpFolderPickerOpenFile[ fileOwner, remoteSSH[ ], "~/elsewhere", fileOnChoose ];
+        other    = Function[ path, Null ];
+        replaced = acpFolderPickerOpenFile[ fileOwner, remoteSSH[ ], None, other ];
+        waitUntil[ Length @ $fileRuns === 2, 5 ];
+        store    = acpFolderPickerOf @ fileOwner;
+        listed   = acpFolderPickerOnResult[
+            fileOwner,
+            store[ "Request", "Token" ],
+            "N",
+            listResult @ fileListing[ "q:/home/u/bin\000s:ok\000p:/home/u/bin\000r:/home/u/bin\000fe:tool\000c:0 0 1 0\000" ]
+        ];
+        blocked = { acpFolderPickerChoose @ fileOwner, acpFolderPickerOf[ fileOwner ][ "Selected" ] };
+        reason  = Cases[ fpButtonsView @ fileOwner, Tooltip[ _, r_String ] :> r, Infinity ];
+        go      = { StringQ @ pickerAction[ "FolderPickerGo", fileOwner, "nope" ], Lookup[ acpFolderPickerOf[ fileOwner ][ "Request" ], { "Path", "Base", "Kind", "Fallback" } ] };
+        waitUntil[ Length @ $fileRuns === 3, 5 ];
+        nav = {
+            acpFolderPickerOnResult[
+                fileOwner,
+                acpFolderPickerOf[ fileOwner ][ "Request", "Token" ],
+                "N",
+                listResult @ fileListing[ "q:/home/u/bin/nope\000s:missing\000a:/home/u/bin\000s:ok\000p:/home/u/bin\000r:/home/u/bin\000c:0 0 0 0\000" ]
+            ],
+            Lookup[ acpFolderPickerOf @ fileOwner, { "Status", "Path", "Version", "Request" } ],
+            Lookup[ acpFolderPickerOf[ fileOwner ][ "Error" ], { "Code", "Message", "Navigation" } ]
+        };
+        cancelled = { pickerAction[ "FolderPickerCancel", fileOwner ], KeyExistsQ[ filePickers[ ], fileOwner ] };
+        {
+            first[[ 1 ]], Lookup[ first[[ 2 ]], { "Path", "Fallback" } ],
+            raised,
+            replaced, store[ "OnChoose" ] === other, store[ "Request", "Token" ] =!= first[[ 2, "Token" ]],
+            listed, blocked, reason,
+            go, nav, cancelled,
+            acpWindowGet @ fileOwner
+        }
+    ],
+    {
+        "Opened", { "~", True },
+        "Raised",
+        "Opened", True, True,
+        "Listing", { Missing[ "NotChoosable" ], None }, { "Select a file in the list first." },
+        { True, { "nope", "/home/u/bin", "Go", True } },
+        {
+            "Navigation",
+            { "Ready", "/home/u/bin", 1, None },
+            { "Missing", "~/bin/nope doesn't exist.", True }
+        },
+        { "Cancelled", False },
+        Missing[ "NotFound" ]
+    },
+    SameTest -> MatchQ,
+    TestID   -> "File-RaiseReplaceAndGo"
+]
+
+(* A file picker's listing whose continuation was lost ends with the timeout error (the housekeeping covers file
+   pickers too) *)
+VerificationTest[
+    headless @ Module[ { lost, result },
+        lost = <|
+            fpDefaults, "Mode" -> "File", "Open" -> True, "SSH" -> remoteSSH[ ], "HostKey" -> "testhost", "Status" -> "Loading",
+            "Request" -> <| "Token" -> "lost", "Path" -> "~", "Kind" -> "Open", "StartedAt" -> AbsoluteTime[ ] - fpLostAfter[ ] - 1 |>
+        |>;
+        Wolfram`Chatbook`ACP`FolderPicker`Private`$filePickers[ fileOwner ] = lost;
+        fpHousekeeping[ ];
+        result = Append[ Lookup[ acpFolderPickerOf @ fileOwner, { "Status", "Request" } ], acpFolderPickerOf[ fileOwner ][ "Error", "Code" ] ];
+        acpFolderPickerCloseWindow @ fileOwner;
+        { result, KeyExistsQ[ filePickers[ ], fileOwner ] }
+    ],
+    { { "Error", None, "Timeout" }, False },
+    SameTest -> MatchQ,
+    TestID   -> "File-LostContinuation"
 ]
 
 (* ::**************************************************************************************************************:: *)

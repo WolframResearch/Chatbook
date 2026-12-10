@@ -428,6 +428,8 @@ HoldComplete[
     `acpFolderPickerRecover,     (* used by UI.wl (kernel restarts) *)
     `acpFolderPickerStart,
     `acpFolderPickerWindowOf,
+    (* FolderPicker.wl's file mode (part "picker" of more agents in the ACP window) *)
+    `acpFolderPickerOpenFile,    (* used by the Agents window (choosing an agent's program on a remote host) *)
 
     (* ::**************************************************************************************************************:: *)
     (* MCP.wl *)

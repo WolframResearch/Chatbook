@@ -13,20 +13,24 @@ Needs[ "Wolfram`Chatbook`ACP`Common`"       ];
    Choose, the host and "Show hidden", the path row with Up, Home, the path field, Go and Refresh, and the status line)
    and one list cell (the folders, then the files).
 
+   File mode (acpFolderPickerOpenFile): the same picker chooses a file (an agent's program) on a host given by SSH
+   settings, over any notebook (e.g. the Agents window), and gives its path to a continuation. Files can be selected,
+   folders still navigate; its store is not in an ACP window record (see "Store"). Everything else is shared.
+
    Every listing is one ssh connection (Remote.wl's acpRemoteRun, list.sh's cb_ls); entering, Up, Home, Go and Refresh
    start a new one, debounced. How this follows the runtime rules (R1-R8 in docs/acp-window.md, "Threading rules"):
    * Nothing blocks (R1): clicks only change the store and schedule the listing (acpSchedule); ssh runs in the runner,
      polled by the pump; its result is applied by the runner's continuation in the pump (acpFolderPickerOnResult), which
      may write to the front end (it is not a reader handler, R2).
-   * The picker's state is the window record's "FolderPicker" store, changed with acpWindowUpdate (R4). Housekeeping
-     ("ACPFolderPicker") ends a listing whose continuation was lost (R5); the pump keeps running while a picker lists
-     (State.wl's publisherNeededQ).
+   * The picker's state is its store (the window record's "FolderPicker", or a file picker's in $filePickers), changed
+     with pickerUpdate under PreemptProtect (R4). Housekeeping ("ACPFolderPicker") ends a listing whose continuation was
+     lost (R5); the pump keeps running while a folder picker lists (State.wl's publisherNeededQ).
    * The path field is an InputField bound to the picker's TaggingRules in the front end (no kernel call per keystroke)
      and never inside a Dynamic that re-renders; the status, the buttons and the list are derived views that re-render
      only when the part of the store they show changes (R6). The typed text and the listed path are in the TaggingRules,
      so the picker is rebuilt after a kernel restart (acpFolderPickerRecover, R8).
    * Remote text (names, paths, the home folder, ssh's errors) reaches boxes only through acpRemoteDisplayName or
-     acpErrorView, is never interpreted (no ToExpression), and buttons name folders by a hashed key, never by name. *)
+     acpErrorView, is never interpreted (no ToExpression), and buttons name entries by a hashed key, never by name. *)
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
@@ -106,18 +110,32 @@ $acpFolderPickerStrings = <|
     "FolderPickerCopyCommandTooltip" -> "Copy the ssh command to run in a terminal",
     "FolderPickerChooseControl"    -> "A folder whose path contains line breaks or other control characters can't be a project folder.",
     "FolderPickerChooseUnreadable" -> "The agent can't work in a folder it can't list.",
-    "FolderPickerChooseWait"       -> "Wait until the folder is listed."
+    "FolderPickerChooseWait"       -> "Wait until the folder is listed.",
+    (* file mode *)
+    "FolderPickerFileWindowTitle"   -> "Choose a program on `host`",
+    "FolderPickerFileTitle"         -> "Choose a program",
+    "FolderPickerFilePathHint"      -> "Folder or file path, e.g. ~/.local/bin",
+    "FolderPickerChooseFileTooltip" -> "Choose `path`",
+    "FolderPickerChooseFileSelect"  -> "Select a file in the list first.",
+    "FolderPickerChooseFileControl" -> "A file whose path contains line breaks or other control characters can't be chosen.",
+    "FolderPickerExecutable"        -> "Executable",
+    "FolderPickerShowMoreFiles"     -> "Show `n` more files",
+    "FolderPickerShowMoreFilesOne"  -> "Show `n` more file",
+    "FolderPickerTooManyFilesListed" -> "Only the first `n` files are listed. Type a path to choose another one.",
+    "FolderPickerFileErrorMissing"  -> "`path` doesn't exist."
 |>;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
 (*Store*)
 
-(* The window record's "FolderPicker" key: None, or while a picker is open (acpFolderPickerOf fills in the defaults):
+(* A picker's store: None, or while a picker is open (acpFolderPickerOf fills in the defaults):
+     "Mode"          -> "Folder" (an ACP window's project folder) | "File" (acpFolderPickerOpenFile)
      "Open"          -> True
      "Notebook"      -> the picker window (None without a front end)
-     "SSH", "HostKey"-> the canonical SSH settings of the last listing (each listing takes the window's current ones)
-                        and the host key the picker lists on (a host change closes the picker)
+     "SSH", "HostKey"-> the canonical SSH settings of the last listing (each listing of a folder picker takes the window's
+                        current ones; a file picker's are fixed) and the host key the picker lists on (a host change
+                        closes a folder picker)
      "Status"        -> "Loading" (a listing runs) | "Ready" (a listing is shown) | "Error" (nothing listed, an error)
      "Request"       -> the running request: <| "Token", "Path", "Base", "Kind" -> "Open" | "Enter" | "Up" | "Home" | "Go" |
                         "Refresh", "StartedAt", "Fallback", "Automatic" |>, or None; "LastRequest": the last one
@@ -132,8 +150,13 @@ $acpFolderPickerStrings = <|
      "Shown"         -> how many folders are shown
      "InputShown"    -> the path field's text as the last listing set it (Go with that text lists the path again)
      "Version"       -> counts the listings (the list view's signature)
-     "Automatic"     -> True if Chatbook opened the picker by itself (its first listing respects the host latch) *)
+     "Automatic"     -> True if Chatbook opened the picker by itself (its first listing respects the host latch)
+   and in file mode:
+     "Selected"      -> the "Key" of the selected file of the listing | None (each listing clears it)
+     "FilesShown"    -> how many files are shown
+     "OnChoose"      -> the continuation: OnChoose[path] is evaluated (in the pump) with the chosen file's path *)
 $pickerDefaults = <|
+    "Mode"          -> "Folder",
     "Open"          -> False,
     "Notebook"      -> None,
     "SSH"           -> None,
@@ -155,27 +178,92 @@ $pickerDefaults = <|
     "Shown"         -> $acpFolderPickerPageSize,
     "InputShown"    -> "",
     "Version"       -> 0,
-    "Automatic"     -> False
+    "Automatic"     -> False,
+    "Selected"      -> None,
+    "FilesShown"    -> $acpFolderPickerPageSize,
+    "OnChoose"      -> None
 |>;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*Where stores live*)
+
+(* A folder picker's store is its ACP window record's "FolderPicker": its views also show the window's state, and
+   State.wl's pump (publisherNeededQ) and the record's housekeeping see it there. A file picker has no ACP window: its
+   store is here, keyed by its owner (any notebook but an ACP window). Both are read with acpFolderPickerOf[owner] and
+   changed with pickerUpdate; one picker per owner. Not reset when this file is reloaded (as State.wl's stores). *)
+If[ ! AssociationQ @ $filePickers, $filePickers = <| |> ];
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
 (*acpFolderPickerOf*)
 
-(* The picker store of a window record (with the defaults filled in), or None if no picker is open *)
+(* The picker store of an owner or of a window record (with the defaults filled in), or None if no picker is open *)
 acpFolderPickerOf // beginDefinition;
 acpFolderPickerOf[ window_Association ] := Replace[ Lookup[ window, "FolderPicker", None ], { s_Association :> Join[ $pickerDefaults, s ], _ -> None } ];
-acpFolderPickerOf[ nbo_NotebookObject ] := acpFolderPickerOf @ acpWindowGet @ nbo;
+
+acpFolderPickerOf[ owner_NotebookObject ] := Replace[
+    Lookup[ $filePickers, owner, None ],
+    { s_Association :> Join[ $pickerDefaults, s ], _ :> acpFolderPickerOf @ acpWindowGet @ owner }
+];
+
 acpFolderPickerOf[ _ ] := None;
 acpFolderPickerOf // endDefinition;
+
+
+(* The ACP window record that a picker's views show besides its store: the owner's (a folder picker), None for a file
+   picker *)
+pickerWindow // beginDefinition;
+pickerWindow[ owner_NotebookObject ] := If[ KeyExistsQ[ $filePickers, owner ], None, acpWindowGet @ owner ];
+pickerWindow // endDefinition;
+
+
+pickerFileModeQ // beginDefinition;
+pickerFileModeQ[ store_Association ] := store[ "Mode" ] === "File";
+pickerFileModeQ[ _ ] := False;
+pickerFileModeQ // endDefinition;
+
+
+(* The change symbols of a picker: a folder picker's are its ACP window's (the window symbol, and derived view symbols
+   under acpWindowKey, dropped with the window); a file picker's are its own, under an ID of its own, dropped when it
+   closes (pickerClosed), since the owner's views may use the owner's symbols. pickerStoreSymbol: the symbol bumped when
+   the store changes, which the views' watchers track. *)
+pickerSymbolID // beginDefinition;
+pickerSymbolID[ owner_NotebookObject ] := If[ KeyExistsQ[ $filePickers, owner ], "ACPFilePicker-" <> IntegerString[ Hash @ owner, 36 ], acpWindowKey @ owner ];
+pickerSymbolID // endDefinition;
+
+
+pickerStoreSymbol // beginDefinition;
+
+pickerStoreSymbol[ owner_NotebookObject ] := If[ KeyExistsQ[ $filePickers, owner ],
+    acpEntitySymbol[ pickerSymbolID @ owner, "FolderPickerStore" ],
+    acpWindowSymbol @ owner
+];
+
+pickerStoreSymbol // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
 (*pickerUpdate*)
 
-(* Applies f[store, window] to the store of an existing window record with an open picker; f gives the new store.
-   Anything else leaves the record unchanged. *)
+(* Applies f[store, window] to the store of an open picker (window: the ACP window record, None for a file picker); f
+   gives the new store. Anything else leaves the store unchanged. Gives the new window record or file store, or a
+   Missing. *)
 pickerUpdate // beginDefinition;
+
+pickerUpdate[ owner_NotebookObject, f_ ] /; KeyExistsQ[ $filePickers, owner ] := Module[ { result },
+    result = PreemptProtect @ Replace[
+        Lookup[ $filePickers, owner, None ],
+        {
+            old_Association :> With[ { new = f[ Join[ $pickerDefaults, old ], None ] },
+                If[ AssociationQ @ new, $filePickers[ owner ] = new, Missing[ "Unchanged" ] ]
+            ],
+            _ :> Missing[ "NotFound" ]
+        }
+    ];
+    If[ AssociationQ @ result, acpMarkDirty[ pickerSymbolID @ owner, { "FolderPickerStore" } ] ];
+    result
+];
 
 pickerUpdate[ owner_NotebookObject, f_ ] := acpWindowUpdate[
     owner,
@@ -238,6 +326,31 @@ pickerInitStore[ owner_NotebookObject, ssh_Association, notebook_, automatic_ ] 
 ];
 
 pickerInitStore // endDefinition;
+
+
+(* A new store for a file picker (acpFolderPickerOpenFile, acpFolderPickerRecover): its host and its continuation are
+   fixed. The home folder comes with the first listing. *)
+pickerInitFileStore // beginDefinition;
+
+pickerInitFileStore[ owner_NotebookObject, ssh_Association, notebook_, onChoose_ ] := With[
+    { showHidden = TrueQ @ acpPersistedSetting[ { "FolderPickerShowHidden" }, False ] },
+    PreemptProtect[
+        $filePickers[ owner ] = <|
+            $pickerDefaults,
+            "Mode"       -> "File",
+            "Open"       -> True,
+            "Notebook"   -> notebook,
+            "SSH"        -> ssh,
+            "HostKey"    -> acpSSHHostKey @ ssh,
+            "ShowHidden" -> showHidden,
+            "OnChoose"   -> onChoose
+        |>
+    ];
+    acpMarkDirty[ pickerSymbolID @ owner, { "FolderPickerStore" } ];
+    Null
+];
+
+pickerInitFileStore // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
@@ -326,17 +439,60 @@ pickerStartPath[ window_Association, ssh_ ] := FirstCase[
 
 pickerStartPath // endDefinition;
 
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*acpFolderPickerOpenFile*)
+
+(* The picker in file mode, over any notebook but an ACP window (e.g. the Agents window): lists on the host of ssh
+   (canonical "SSHSettings"), starting at startDir (a folder, or a file: its folder is listed with the file selected;
+   else the home folder), and once a file is chosen evaluates onChoose[path] in the pump with the file's absolute
+   remote path (the logical path: links are not resolved). onChoose is kept in the picker's TaggingRules for a recovery
+   after a kernel restart, so it must only use symbols that exist once Chatbook is loaded. A user action: clears the
+   host's failure latch. The owner's open picker is raised if it is the same (host and continuation), else replaced.
+   Gives the picker window ("Opened" without a front end) or "Raised". *)
+acpFolderPickerOpenFile // beginDefinition;
+
+acpFolderPickerOpenFile[ owner_NotebookObject, ssh_Association, startDir_, onChoose_ ] := Catch @ Module[
+    { key, store, existing, start, notebook },
+
+    key      = acpSSHHostKey @ ssh;
+    store    = acpFolderPickerOf @ owner;
+    existing = acpFolderPickerWindowOf @ owner;
+    acpRemoteClearHostError @ key;
+    If[ pickerFileModeQ @ store && store[ "HostKey" ] === key && store[ "OnChoose" ] === onChoose && store[ "Notebook" ] === existing,
+        If[ MatchQ[ existing, _NotebookObject ], pickerRaise @ existing ];
+        Throw @ "Raised"
+    ];
+    If[ AssociationQ @ store || MatchQ[ existing, _NotebookObject ], acpFolderPickerCloseWindow @ owner ];
+
+    start = Replace[ Replace[ startDir, File[ p_String ] :> p ], Except[ _String? pickerPathQ ] -> "~" ];
+    pickerInitFileStore[ owner, ssh, None, onChoose ];
+    notebook = pickerShowWindow[ owner, ssh ];
+    If[ MatchQ[ notebook, _NotebookObject ], pickerUpdate[ owner, <| #1, "Notebook" -> notebook |> & ] ];
+    pickerStart[ owner, start, None, "Open", True, False ];
+    acpPublish[ ];
+    If[ MatchQ[ notebook, _NotebookObject ], notebook, "Opened" ]
+];
+
+acpFolderPickerOpenFile // endDefinition;
+
 
 (* The picker window (front end calls, as the Sessions window's): the change symbols its views track are created first
-   (a symbol first made while the front end evaluates a Dynamic would not be tracked) *)
+   (a symbol first made while the front end evaluates a Dynamic would not be tracked). With full context names
+   (contextBlock): a file picker's TaggingRules hold its continuation. *)
 pickerShowWindow // beginDefinition;
 
 pickerShowWindow[ owner_NotebookObject, ssh_Association ] := If[ $FrontEnd === Null,
     None,
-    Module[ { notebook },
+    Module[ { store, nb, notebook },
+        store = acpFolderPickerOf @ owner;
         pickerEnsureSymbols @ owner;
         acpFileIcon @ { "Directory" }; (* loads the icons once, here rather than in the view's first rendering *)
-        notebook = NotebookPut @ acpFolderPickerNotebook[ owner, acpFolderPickerGeometry @ owner, ssh ];
+        nb = If[ pickerFileModeQ @ store,
+            acpFolderPickerNotebook[ owner, acpFolderPickerGeometry @ owner, ssh, store[ "OnChoose" ] ],
+            acpFolderPickerNotebook[ owner, acpFolderPickerGeometry @ owner, ssh ]
+        ];
+        notebook = contextBlock @ NotebookPut @ nb;
         If[ MatchQ[ notebook, _NotebookObject ],
             sessionsMoveToActiveDesktop @ notebook;
             Quiet @ SetSelectedNotebook @ notebook;
@@ -366,8 +522,8 @@ $pickerViewNames = { "FolderPickerStatus", "FolderPickerButtons", "FolderPickerL
 pickerEnsureSymbols // beginDefinition;
 
 pickerEnsureSymbols[ owner_NotebookObject ] := (
-    acpWindowSymbol @ owner;
-    Scan[ acpEntitySymbol[ acpWindowKey @ owner, # ] &, $pickerViewNames ];
+    pickerStoreSymbol @ owner;
+    Scan[ acpEntitySymbol[ pickerSymbolID @ owner, # ] &, $pickerViewNames ];
     Null
 );
 
@@ -396,9 +552,10 @@ acpFolderPickerAutoOpen // endDefinition;
 (* ::Subsection::Closed:: *)
 (*acpFolderPickerCloseWindow*)
 
-(* Closes the picker of the ACP window (Choose, Cancel, a host switch, the ACP window closed): the window, the store, and
-   the running listing (a fresh request token: the runner ends it at its next poll). Closing from the kernel does not run
-   the picker's "WindowClose" event, so the store is told here. *)
+(* Closes the picker of the owner (Choose, Cancel, a host switch, the owner closed: an ACP window does it itself, the
+   owner of a file picker must): the window, the store, and the running listing (a fresh request token: the runner ends
+   it at its next poll). Closing from the kernel does not run the picker's "WindowClose" event, so the store is told
+   here. *)
 acpFolderPickerCloseWindow // beginDefinition;
 
 acpFolderPickerCloseWindow[ owner_NotebookObject ] := With[ { picker = acpFolderPickerWindowOf @ owner },
@@ -409,20 +566,28 @@ acpFolderPickerCloseWindow[ owner_NotebookObject ] := With[ { picker = acpFolder
 acpFolderPickerCloseWindow // endDefinition;
 
 
-(* The picker is gone: no store, and no current request *)
+(* The picker is gone: no store, no current request, and no signatures of its views; a file picker's change symbols go
+   with it (pickerSymbolID) *)
 pickerClosed // beginDefinition;
 
 pickerClosed[ owner_NotebookObject ] := (
     acpSetCurrentRequest[ { "FolderPicker", owner }, CreateUUID[ "fp-closed-" ] ];
-    acpWindowUpdate[
-        owner,
-        Function[ w,
-            If[ KeyExistsQ[ w, "Status" ] && Lookup[ w, "FolderPicker", None ] =!= None,
-                <| w, "FolderPicker" -> None |>,
-                Missing[ "Unchanged" ]
+    If[ KeyExistsQ[ $filePickers, owner ],
+        With[ { id = pickerSymbolID @ owner },
+            PreemptProtect @ KeyDropFrom[ $filePickers, owner ];
+            acpTurnDrop @ id
+        ],
+        acpWindowUpdate[
+            owner,
+            Function[ w,
+                If[ KeyExistsQ[ w, "Status" ] && Lookup[ w, "FolderPicker", None ] =!= None,
+                    <| w, "FolderPicker" -> None |>,
+                    Missing[ "Unchanged" ]
+                ]
             ]
         ]
     ];
+    PreemptProtect[ $pickerSignatures = KeySelect[ $pickerSignatures, First @ # =!= owner & ] ];
     Null
 );
 
@@ -432,39 +597,48 @@ pickerClosed // endDefinition;
 (* ::Subsection::Closed:: *)
 (*acpFolderPickerRecover*)
 
-(* After a kernel restart (scheduled by UI.wl's acpRefreshWindowUI, and on a click into the picker): the picker window
-   survived, its store did not. A picker of another host (or of a window that is no longer remote) is closed; otherwise
-   the store is made again (from the picker's TaggingRules and the preferences), the docked cell and the list cell are
+(* After a kernel restart (scheduled by UI.wl's acpRefreshWindowUI for a folder picker, by the owner for a file picker,
+   and on a click into the picker): the picker window survived, its store did not. A folder picker of another host (or
+   of a window that is no longer remote) is closed; otherwise the store is made again (from the picker's TaggingRules:
+   a file picker's mode, host and continuation are there; and the preferences), the docked cell and the list cell are
    replaced (their views tracked symbols of the old kernel), and the listed folder is listed again (with fallback).
-   Gives "Recovered", "Closed", or None (no picker, or already recovered). *)
+   Only a folder picker's owner is an ACP window whose record is rebuilt. Gives "Recovered", "Closed", or None (no
+   picker, or already recovered). *)
 acpFolderPickerRecover // beginDefinition;
 
-acpFolderPickerRecover[ owner_NotebookObject ] := Catch @ Module[ { picker, window, ssh, store, path },
+acpFolderPickerRecover[ owner_NotebookObject ] := Catch @ Module[ { picker, file, window, ssh, store, path },
     picker = acpFolderPickerWindowOf @ owner;
     If[ ! MatchQ[ picker, _NotebookObject ], Throw @ None ];
-    window = acpEnsureWindowRecord @ owner;
-    ssh    = acpWindowSSH @ window;
-    If[ ! AssociationQ @ ssh || acpSSHHostKey @ ssh =!= Quiet @ CurrentValue[ picker, { TaggingRules, "ACPFolderPicker", "HostKey" } ],
+    file = pickerTag[ picker, "Mode" ] === "File";
+    If[ file,
+        window = None;
+        ssh    = Replace[ acpSSHSettings @ pickerTag[ picker, "SSH" ], Except[ _Association ] -> None ],
+        window = acpEnsureWindowRecord @ owner;
+        ssh    = acpWindowSSH @ window
+    ];
+    If[ ! AssociationQ @ ssh || acpSSHHostKey @ ssh =!= pickerTag[ picker, "HostKey" ],
         Quiet @ NotebookClose @ picker;
         pickerClosed @ owner;
         Throw @ "Closed"
     ];
-    store = acpFolderPickerOf @ window;
+    store = acpFolderPickerOf @ owner;
     If[ AssociationQ @ store && store[ "Notebook" ] === picker, Throw @ None ];
 
-    path = Replace[
-        Quiet @ CurrentValue[ picker, { TaggingRules, "ACPFolderPicker", "Path" } ],
-        Except[ _String? pickerPathQ ] :> pickerStartPath[ window, ssh ]
-    ];
-    pickerInitStore[ owner, ssh, picker, True ];
+    path = Replace[ pickerTag[ picker, "Path" ], Except[ _String? pickerPathQ ] :> If[ file, "~", pickerStartPath[ window, ssh ] ] ];
+    If[ file, pickerInitFileStore[ owner, ssh, picker, pickerTag[ picker, "OnChoose" ] ], pickerInitStore[ owner, ssh, picker, True ] ];
     pickerEnsureSymbols @ owner;
-    Quiet @ SetOptions[ picker, DockedCells -> { pickerDockedCell[ owner, ssh ] } ];
+    Quiet @ SetOptions[ picker, DockedCells -> { pickerDockedCell[ owner, ssh, If[ file, "File", "Folder" ] ] } ];
     pickerReplaceListCell[ picker, owner ];
     pickerStart[ owner, path, None, "Refresh", True, True ];
     "Recovered"
 ];
 
 acpFolderPickerRecover // endDefinition;
+
+
+pickerTag // beginDefinition;
+pickerTag[ picker_NotebookObject, key_String ] := Quiet @ CurrentValue[ picker, { TaggingRules, "ACPFolderPicker", key } ];
+pickerTag // endDefinition;
 
 
 pickerReplaceListCell // beginDefinition;
@@ -543,26 +717,41 @@ acpFolderPickerGeometry // endDefinition;
 (*acpFolderPickerNotebook*)
 
 (* The picker window (pure): the docked cell and the list cell; the options of the Sessions window (a deployed window
-   that is never saved, excluded from the Notebook Assistant's notebook context, with the ACP window's kernel), plus the
+   that is never saved, excluded from the Notebook Assistant's notebook context, with the owner's kernel), plus the
    owner and the host key in the TaggingRules (found again after a kernel restart), the path field's text ("Input", bound
-   to the field in the front end) and the listed folder ("Path"). The notebook is not selectable, the docked cell is (its
-   path field takes typing). geometry: acpFolderPickerGeometry. *)
+   to the field in the front end) and the listed folder ("Path"); a file picker's (with onChoose) also its mode, its SSH
+   settings and its continuation. The notebook is not selectable, the docked cell is (its path field takes typing).
+   geometry: acpFolderPickerGeometry. *)
 acpFolderPickerNotebook // beginDefinition;
 
-acpFolderPickerNotebook[ owner_NotebookObject, geometry_Association, ssh_Association ] := Notebook[
+acpFolderPickerNotebook[ owner_NotebookObject, geometry_Association, ssh_Association ] :=
+    pickerNotebook[ owner, geometry, ssh, "Folder", <| |> ];
+
+acpFolderPickerNotebook[ owner_NotebookObject, geometry_Association, ssh_Association, onChoose_ ] :=
+    pickerNotebook[ owner, geometry, ssh, "File", <| "Mode" -> "File", "SSH" -> ssh, "OnChoose" -> onChoose |> ];
+
+acpFolderPickerNotebook // endDefinition;
+
+
+pickerNotebook // beginDefinition;
+
+pickerNotebook[ owner_NotebookObject, geometry_Association, ssh_Association, mode_String, tags_Association ] := Notebook[
     { pickerListCell @ owner },
     Sequence @@ {
         If[ MatchQ[ geometry[ "WindowMargins" ], { { _, _ }, { _, _ } } ], WindowMargins -> geometry[ "WindowMargins" ], Nothing ],
         WindowSize              -> Replace[ geometry[ "WindowSize" ], Except[ { _, _ } ] -> { $acpFolderPickerWidth, $acpFolderPickerHeight } ],
         Magnification           -> Replace[ geometry[ "Magnification" ], Except[ _? NumberQ ] -> 0.85 ],
-        WindowTitle             -> acpLabel[ "FolderPickerWindowTitle", <| "host" -> acpRemoteDisplayName @ pickerText @ acpSSHShortHost @ ssh |> ],
+        WindowTitle             -> acpLabel[
+            If[ mode === "File", "FolderPickerFileWindowTitle", "FolderPickerWindowTitle" ],
+            <| "host" -> acpRemoteDisplayName @ pickerText @ acpSSHShortHost @ ssh |>
+        ],
         Evaluator               -> sessionsEvaluator @ owner,
         TaggingRules            -> <|
-            "ACPFolderPicker"      -> <| "Owner" -> owner, "HostKey" -> acpSSHHostKey @ ssh, "Input" -> "", "Path" -> None |>,
+            "ACPFolderPicker"      -> <| "Owner" -> owner, "HostKey" -> acpSSHHostKey @ ssh, "Input" -> "", "Path" -> None, tags |>,
             "ChatNotebookSettings" -> <| "ExcludeFromChat" -> True |>
         |>,
         Background              -> $sessionsBackground,
-        DockedCells             -> { pickerDockedCell[ owner, ssh ] },
+        DockedCells             -> { pickerDockedCell[ owner, ssh, mode ] },
         CellInsertionPointCell  -> None,
         CellInsertionPointColor -> $sessionsBackground,
         ClosingAutoSave         -> False,
@@ -580,7 +769,7 @@ acpFolderPickerNotebook[ owner_NotebookObject, geometry_Association, ssh_Associa
     }
 ];
 
-acpFolderPickerNotebook // endDefinition;
+pickerNotebook // endDefinition;
 
 
 (* Escape cancels; closing the window tells the store *)
@@ -602,15 +791,20 @@ pickerEventActions // endDefinition;
    buttons and the status line re-render (derived views); the path field never does. Lines wrap at the window's width:
    a docked cell gets LineBreakWithin -> False from the "DockedCell" style, which would let a long message or path (an
    ssh error, the fallback notice) widen the header past the window and push the buttons out of it. Wrapped lines start
-   at the left edge (LineIndent -> 0). *)
+   at the left edge (LineIndent -> 0). mode: "Folder" | "File" (the title and the path field's hint). *)
 pickerDockedCell // beginDefinition;
 
-pickerDockedCell[ owner_NotebookObject, ssh_Association ] := Cell[
+pickerDockedCell[ owner_NotebookObject, ssh_Association, mode_String ] := Cell[
     BoxData @ pickerBoxes @ Column[
         {
             Grid[
                 { {
-                    Style[ acpLabel[ "FolderPickerTitle" ], FontSize -> 14, FontWeight -> "DemiBold", FontColor -> $sessionsFont ],
+                    Style[
+                        acpLabel[ If[ mode === "File", "FolderPickerFileTitle", "FolderPickerTitle" ] ],
+                        FontSize   -> 14,
+                        FontWeight -> "DemiBold",
+                        FontColor  -> $sessionsFont
+                    ],
                     Item[ "", ItemSize -> Fit ],
                     pickerDynamic[ owner, "FolderPickerButtons", pickerButtonsSignature, pickerButtonsView ]
                 } },
@@ -639,7 +833,7 @@ pickerDockedCell[ owner_NotebookObject, ssh_Association ] := Cell[
                         { "FolderPickerHome", owner },
                         "ACPFolderPickerHome"
                     ],
-                    Item[ pickerPathField @ owner, ItemSize -> Fit ],
+                    Item[ pickerPathField[ owner, mode ], ItemSize -> Fit ],
                     pickerGoButton @ owner,
                     pickerIconButton[ $sessionsRefreshIcon, acpLabel[ "FolderPickerRefresh" ], { "FolderPickerRefresh", owner }, "ACPFolderPickerRefresh" ]
                 } },
@@ -675,10 +869,11 @@ pickerDockedCell // endDefinition;
 
 (* The path field: bound to the picker's TaggingRules in the front end (no kernel call per keystroke; the text survives
    kernel restarts). Return is Go, Escape is Cancel. Go is given the picker window, whose field it reads. It stays one
-   line (the header wraps lines, a field would grow with a long path), and its hint has no spacing around "/". *)
+   line (the header wraps lines, a field would grow with a long path), and its hint has no spacing around "/". In a
+   file picker, Return with a selected file's path in the field chooses it (pickerGo). *)
 pickerPathField // beginDefinition;
 
-pickerPathField[ owner_NotebookObject ] := Replace[
+pickerPathField[ owner_NotebookObject, mode_String ] := Replace[
     { acpActionCode[ "FolderPickerGo", owner, EvaluationNotebook[ ] ], acpActionCode[ "FolderPickerCancel", owner ] },
     { Hold[ go_ ], Hold[ cancel_ ] } :> EventHandler[
         InputField[
@@ -687,7 +882,7 @@ pickerPathField[ owner_NotebookObject ] := Replace[
             BaseStyle        -> { FontFamily -> "Source Sans Pro", FontSize -> 13, LineBreakWithin -> False, AutoSpacing -> False },
             BoxID            -> "ACPFolderPickerPath",
             ContinuousAction -> True,
-            FieldHint        -> acpLabel[ "FolderPickerPathHint" ],
+            FieldHint        -> acpLabel[ If[ mode === "File", "FolderPickerFilePathHint", "FolderPickerPathHint" ] ],
             ImageSize        -> { Full, Automatic }
         ],
         { "ReturnKeyDown" :> go, "EscapeKeyDown" :> cancel },
@@ -782,7 +977,7 @@ pickerStart // beginDefinition;
 
 pickerStart[ owner_NotebookObject, path0_, base0_, kind_String, fallback_, automatic_ ] := Catch @ Module[
     { store, path, base, token, request },
-    store = acpFolderPickerOf @ acpWindowGet @ owner;
+    store = acpFolderPickerOf @ owner;
     If[ ! AssociationQ @ store, Throw @ Missing[ "NoPicker" ] ];
     path = Replace[ path0, File[ p_String ] :> p ];
     base = Replace[ base0, Except[ _String? pickerPathQ ] -> None ];
@@ -837,17 +1032,20 @@ pickerPathQ // endDefinition;
    switch, so the picker stayed open), and "Try again" must use the fix. They are written back to the store, so that its
    result (the home key, the host in messages) sees the same settings. Settings of another host (or none) mean that the
    host changed under the picker: it closes, as on a host switch. The latch (B5.6) applies only to the listing of an
-   automatic open; every click is a user action, which clears it. *)
+   automatic open; every click is a user action, which clears it. A file picker lists with its own fixed settings, and
+   its run has no "Owner" (Git.wl would cancel a run whose owner has no ACP window record): closing it replaces the
+   request instead. *)
 pickerRun // beginDefinition;
 
-pickerRun[ owner_NotebookObject, token_String ] := Catch @ Module[ { window, store, request, ssh, lnonce, body },
-    window  = acpWindowGet @ owner;
-    store   = acpFolderPickerOf @ window;
-    request = If[ AssociationQ @ store, store[ "Request" ], None ];
-    If[ ! AssociationQ @ request || request[ "Token" ] =!= token || acpRunCancelledQ[ owner, { { "FolderPicker", owner }, token } ],
+pickerRun[ owner_NotebookObject, token_String ] := Catch @ Module[ { store, file, runOwner, request, ssh, lnonce, body },
+    store    = acpFolderPickerOf @ owner;
+    file     = pickerFileModeQ @ store;
+    runOwner = If[ file, None, owner ];
+    request  = If[ AssociationQ @ store, store[ "Request" ], None ];
+    If[ ! AssociationQ @ request || request[ "Token" ] =!= token || acpRunCancelledQ[ runOwner, { { "FolderPicker", owner }, token } ],
         Throw @ Missing[ "Superseded" ]
     ];
-    ssh = acpWindowSSH @ window;
+    ssh = If[ file, store[ "SSH" ], acpWindowSSH @ acpWindowGet @ owner ];
     If[ ! AssociationQ @ ssh || acpSSHHostKey @ ssh =!= store[ "HostKey" ],
         acpFolderPickerCloseWindow @ owner;
         Throw @ Missing[ "HostChanged" ]
@@ -855,7 +1053,7 @@ pickerRun[ owner_NotebookObject, token_String ] := Catch @ Module[ { window, sto
     If[ ssh =!= store[ "SSH" ], pickerUpdate[ owner, <| #1, "SSH" -> ssh |> & ] ];
     lnonce = "L" <> StringDelete[ CreateUUID[ ], "-" ];
     body   = acpRemoteListBody[ lnonce, request[ "Path" ], request[ "Base" ], request[ "Fallback" ] ];
-    With[ { o = owner, t = token, n = lnonce },
+    With[ { o = owner, ro = runOwner, t = token, n = lnonce },
         acpRemoteRun[
             ssh,
             body,
@@ -864,7 +1062,7 @@ pickerRun[ owner_NotebookObject, token_String ] := Catch @ Module[ { window, sto
                 "Timeout"   -> $acpFolderPickerTimeout,
                 "MaxOutput" -> $acpFolderPickerMaxOutput,
                 "Automatic" -> TrueQ @ request[ "Automatic" ],
-                "Owner"     -> o,
+                "Owner"     -> ro,
                 "Request"   -> { { "FolderPicker", o }, t },
                 "Label"     -> "FolderList"
             |>
@@ -893,7 +1091,7 @@ acpFolderPickerOnResult // beginDefinition;
 
 acpFolderPickerOnResult[ owner_NotebookObject, token_String, lnonce_String, result_Association ] := Catch @ Module[
     { store, outcome },
-    store = acpFolderPickerOf @ acpWindowGet @ owner;
+    store = acpFolderPickerOf @ owner;
     If[ Lookup[ result, "Status", None ] === "Cancelled" || ! requestTokenQ[ store, token ], Throw @ Missing[ "Stale" ] ];
     outcome = pickerOutcome[ store, result, lnonce ];
     Switch[ outcome[ "Kind" ],
@@ -910,7 +1108,9 @@ acpFolderPickerOnResult[ owner_NotebookObject, token_String, lnonce_String, resu
 acpFolderPickerOnResult // endDefinition;
 
 
-(* What a result means for the picker (pure): <| "Kind" -> "Listing" | "Navigation" | "Error", "Listing", "Error" |> *)
+(* What a result means for the picker (pure): <| "Kind" -> "Listing" | "Navigation" | "Error", "Listing", "Error" |>. A
+   file picker's Go lists with fallback, so that a typed file path lists its folder (pickerGo); a fallback for another
+   reason (the path doesn't exist or can't be opened) is the navigation error that a folder picker's Go gets. *)
 pickerOutcome // beginDefinition;
 
 pickerOutcome[ store_Association, result_Association, lnonce_String ] := Module[ { status, frame, listing },
@@ -926,6 +1126,8 @@ pickerOutcome[ store_Association, result_Association, lnonce_String ] := Module[
             frame   = Replace[ Lookup[ Replace[ Lookup[ result, "Frames", <| |> ], Except[ _Association ] -> <| |> ], "list", None ], Except[ _Association ] -> <| |> ];
             listing = acpRemoteListingParse[ Lookup[ frame, "Output", ByteArray[ { } ] ], lnonce ];
             Which[
+                pickerFileGoFallbackQ[ store, listing ],
+                    <| "Kind" -> "Navigation", "Error" -> pickerError[ listing[ "RequestedStatus" ], listing[ "Requested" ], store ] |>,
                 MemberQ[ { "OK", "Unreadable" }, listing[ "Status" ] ] && StringQ @ listing[ "Path" ],
                     <| "Kind" -> "Listing", "Listing" -> listing |>,
                 MemberQ[ { "Missing", "NotFolder", "NoAccess", "BadPath" }, listing[ "Status" ] ],
@@ -937,6 +1139,18 @@ pickerOutcome[ store_Association, result_Association, lnonce_String ] := Module[
 ];
 
 pickerOutcome // endDefinition;
+
+
+pickerFileGoFallbackQ // beginDefinition;
+
+pickerFileGoFallbackQ[ store_Association, listing_Association ] := And[
+    pickerFileModeQ @ store,
+    Lookup[ Replace[ store[ "Request" ], Except[ _Association ] -> <| |> ], "Kind", None ] === "Go",
+    StringQ @ listing[ "Fallback" ],
+    MemberQ[ { "Missing", "NoAccess", "BadPath" }, listing[ "RequestedStatus" ] ]
+];
+
+pickerFileGoFallbackQ // endDefinition;
 
 
 (* The standard error of the listing frame (the detail of "Failed"), shortened and made display-safe *)
@@ -975,6 +1189,10 @@ pickerError // endDefinition;
 
 
 pickerErrorMessage // beginDefinition;
+
+(* A file picker's paths may be files: "doesn't exist" without "folder" *)
+pickerErrorMessage[ "Missing", path_, store_ ] /; pickerFileModeQ @ store :=
+    acpLabel[ "FolderPickerFileErrorMissing", <| "path" -> pickerPathText[ path, store ] |> ];
 
 pickerErrorMessage[ code: "Missing" | "NotFolder" | "NoAccess", path_, store_ ] :=
     acpLabel[ "FolderPickerError" <> code, <| "path" -> pickerPathText[ path, store ] |> ];
@@ -1046,17 +1264,25 @@ pickerApplyError[ owner_NotebookObject, token_String, error_Association ] := (
 pickerApplyError // endDefinition;
 
 
-(* A listing: the store shows it; the path field shows its folder; the home folder is kept *)
+(* A listing: the store shows it; the path field shows its folder; the home folder is kept. A file picker that listed the
+   folder of a file path (list.sh's fallback for "notdir") selects the file, and the path field shows the file's path,
+   without the fallback notice. *)
 pickerApplyListing // beginDefinition;
 
 pickerApplyListing[ owner_NotebookObject, token_String, store_Association, listing_Association, result_Association ] := Module[
-    { home, path, entries, shown, notice, applied },
+    { home, path, entries, fileQ, selected, shown, notice, applied },
 
-    home    = Replace[ listing[ "Home" ], Except[ _String ] :> store[ "Home" ] ];
-    path    = listing[ "Path" ];
-    entries = pickerEntries @ listing;
-    shown   = acpRemoteDisplayName @ acpRemoteAbbreviate[ path, home ];
-    notice  = If[ StringQ @ listing[ "Fallback" ] && listing[ "RequestedStatus" ] =!= "OK",
+    home     = Replace[ listing[ "Home" ], Except[ _String ] :> store[ "Home" ] ];
+    path     = listing[ "Path" ];
+    entries  = pickerEntries @ listing;
+    fileQ    = pickerFileModeQ @ store && listing[ "RequestedStatus" ] === "NotFolder" && StringQ @ listing[ "Requested" ] &&
+               path === acpRemoteParent @ listing[ "Requested" ];
+    selected = If[ fileQ,
+        SelectFirst[ entries, pickerChoosableQ[ # ] && #[ "Name" ] === acpRemotePathName @ listing[ "Requested" ] &, None ],
+        None
+    ];
+    shown   = acpRemoteDisplayName @ acpRemoteAbbreviate[ If[ AssociationQ @ selected, acpRemoteChild[ path, selected[ "Name" ] ], path ], home ];
+    notice  = If[ StringQ @ listing[ "Fallback" ] && listing[ "RequestedStatus" ] =!= "OK" && ! fileQ,
         acpLabel[
             "FolderPickerFallback",
             <| "requested" -> pickerPathText[ listing[ "Requested" ], <| "Home" -> home |> ], "shown" -> shown |>
@@ -1083,7 +1309,9 @@ pickerApplyListing[ owner_NotebookObject, token_String, store_Association, listi
             "Error"         -> None,
             "Shown"         -> $acpFolderPickerPageSize,
             "InputShown"    -> shown,
-            "Version"       -> #1[ "Version" ] + 1
+            "Version"       -> #1[ "Version" ] + 1,
+            "Selected"      -> If[ AssociationQ @ selected, selected[ "Key" ], None ],
+            "FilesShown"    -> $acpFolderPickerPageSize
         |> &
     ];
     If[ ! AssociationQ @ applied, Return[ Missing[ "Stale" ], Module ] ];
@@ -1138,7 +1366,7 @@ pickerLogFailure // endDefinition;
 (* The path field shows the listed folder again (after an error) *)
 pickerShowPath // beginDefinition;
 
-pickerShowPath[ owner_NotebookObject ] := With[ { store = acpFolderPickerOf @ acpWindowGet @ owner },
+pickerShowPath[ owner_NotebookObject ] := With[ { store = acpFolderPickerOf @ owner },
     If[ AssociationQ @ store && StringQ @ store[ "Path" ], pickerSetInput[ owner, store[ "InputShown" ], store[ "Path" ] ] ];
     Null
 ];
@@ -1150,7 +1378,7 @@ pickerShowPath // endDefinition;
 pickerSetInput // beginDefinition;
 
 pickerSetInput[ owner_NotebookObject, text_String, path_String ] := With[
-    { picker = Lookup[ Replace[ acpFolderPickerOf @ acpWindowGet @ owner, None -> <| |> ], "Notebook", None ] },
+    { picker = Lookup[ Replace[ acpFolderPickerOf @ owner, None -> <| |> ], "Notebook", None ] },
     If[ $FrontEnd =!= Null && MatchQ[ picker, _NotebookObject ],
         Quiet[ CurrentValue[ picker, { TaggingRules, "ACPFolderPicker", "Input" } ] = text ];
         Quiet[ CurrentValue[ picker, { TaggingRules, "ACPFolderPicker", "Path" } ] = path ]
@@ -1211,16 +1439,19 @@ uniqueKeys // endDefinition;
 (*acpFolderPickerAction*)
 
 (* The picker's buttons and keys (ChatbookAction["ACP", name, owner, args...], preemptive, isolated by acpAction). Each
-   first checks the kernel session (a click after a kernel restart recovers the ACP window); without a store (a kernel
-   restart) the picker is recovered and the click is ignored. *)
+   first checks the kernel session of an ACP window (a click after a kernel restart recovers the ACP window; a file
+   picker's owner is left alone); without a store (a kernel restart) the picker is recovered and the click is
+   ignored. *)
 acpFolderPickerAction // beginDefinition;
 
 acpFolderPickerAction[ name_String, owner_NotebookObject, args___ ] := (
-    acpCheckSession @ owner;
-    acpEnsureWindowRecord @ owner;
+    If[ pickerACPWindowQ @ owner,
+        acpCheckSession @ owner;
+        acpEnsureWindowRecord @ owner
+    ];
     With[
         {
-            result = If[ MemberQ[ { "FolderPickerCancel", "FolderPickerClosed" }, name ] || AssociationQ @ acpFolderPickerOf @ acpWindowGet @ owner,
+            result = If[ MemberQ[ { "FolderPickerCancel", "FolderPickerClosed" }, name ] || AssociationQ @ acpFolderPickerOf @ owner,
                 pickerAction[ name, owner, args ],
                 acpFolderPickerRecover @ owner;
                 Missing[ "NoPicker" ]
@@ -1234,6 +1465,19 @@ acpFolderPickerAction[ name_String, owner_NotebookObject, args___ ] := (
 acpFolderPickerAction // endDefinition;
 
 
+(* Whether a picker's owner is an ACP window: it has a window record and no file picker, or (after a kernel restart,
+   without a record) its TaggingRules say so (a front end call: only from a click) *)
+pickerACPWindowQ // beginDefinition;
+
+pickerACPWindowQ[ owner_NotebookObject ] := Which[
+    KeyExistsQ[ $filePickers, owner ], False,
+    AssociationQ @ acpWindowGet @ owner, True,
+    True, TrueQ @ acpWindowQ @ owner
+];
+
+pickerACPWindowQ // endDefinition;
+
+
 pickerAction // beginDefinition;
 
 (* Cancel and Close need no store (the others are only called with one) *)
@@ -1241,13 +1485,20 @@ pickerAction[ "FolderPickerCancel", owner_ ] := (acpFolderPickerCloseWindow @ ow
 
 pickerAction[ "FolderPickerClosed", owner_ ] := (pickerClosed @ owner; "Closed");
 
-(* A folder of the listing (only one that can be opened) *)
-pickerAction[ "FolderPickerEnter", owner_, key_String ] := With[ { store = acpFolderPickerOf @ acpWindowGet @ owner },
+(* An entry of the listing (keys are unique): a folder (only one that can be opened) is entered; a file picker's file
+   (only one that can be chosen) is selected, and its path put in the path field (Return then chooses it, pickerGo) *)
+pickerAction[ "FolderPickerEnter", owner_, key_String ] := With[ { store = acpFolderPickerOf @ owner },
     Replace[
-        SelectFirst[ store[ "Entries" ], #[ "Key" ] === key && #[ "Kind" ] === "Folder" &, None ],
+        SelectFirst[ store[ "Entries" ], #[ "Key" ] === key &, None ],
         {
-            entry_Association /; TrueQ @ entry[ "Usable" ] && ! TrueQ @ entry[ "Locked" ] && StringQ @ store[ "Path" ] :>
+            entry_Association /; entry[ "Kind" ] === "Folder" && TrueQ @ entry[ "Usable" ] && ! TrueQ @ entry[ "Locked" ] && StringQ @ store[ "Path" ] :>
                 pickerStart[ owner, acpRemoteChild[ store[ "Path" ], entry[ "Name" ] ], None, "Enter", False, False ],
+            entry_Association /; pickerFileModeQ @ store && pickerChoosableQ @ entry && StringQ @ store[ "Path" ] :> With[
+                { shown = acpRemoteDisplayName @ acpRemoteAbbreviate[ acpRemoteChild[ store[ "Path" ], entry[ "Name" ] ], store[ "Home" ] ] },
+                pickerUpdate[ owner, <| #1, "Selected" -> key, "InputShown" -> shown |> & ];
+                pickerSetInput[ owner, shown, store[ "Path" ] ];
+                key
+            ],
             _ :> Missing[ "NotFound" ]
         }
     ]
@@ -1256,7 +1507,7 @@ pickerAction[ "FolderPickerEnter", owner_, key_String ] := With[ { store = acpFo
 (* Up from the listed folder, or from the folder a running request lists (Up, Up, Up within the debounce delay goes up
    three levels with one connection) *)
 pickerAction[ "FolderPickerUp", owner_ ] := Replace[
-    pickerCurrentTarget @ acpFolderPickerOf @ acpWindowGet @ owner,
+    pickerCurrentTarget @ acpFolderPickerOf @ owner,
     {
         "/" :> Missing[ "Root" ],
         path_String :> pickerStart[ owner, acpRemoteParent @ path, None, "Up", False, False ],
@@ -1273,7 +1524,7 @@ pickerAction[ "FolderPickerGo", owner_, picker_NotebookObject ] :=
 pickerAction[ "FolderPickerGo", owner_, text_String ] := pickerGo[ owner, text ];
 
 (* The listed folder again; without a listing the last request (with its fallback) *)
-pickerAction[ "FolderPickerRefresh", owner_ ] := With[ { store = acpFolderPickerOf @ acpWindowGet @ owner },
+pickerAction[ "FolderPickerRefresh", owner_ ] := With[ { store = acpFolderPickerOf @ owner },
     Which[
         StringQ @ store[ "Path" ],
             pickerStart[ owner, store[ "Path" ], None, "Refresh", False, False ],
@@ -1286,15 +1537,21 @@ pickerAction[ "FolderPickerRefresh", owner_ ] := With[ { store = acpFolderPicker
 
 (* Hidden entries are always listed: "Show hidden" only filters the view (persisted, written by the pump) *)
 pickerAction[ "FolderPickerToggleHidden", owner_ ] := Module[ { new },
-    new = ! TrueQ @ acpFolderPickerOf[ acpWindowGet @ owner ][ "ShowHidden" ];
-    pickerUpdate[ owner, <| #1, "ShowHidden" -> new, "Shown" -> $acpFolderPickerPageSize |> & ];
+    new = ! TrueQ @ acpFolderPickerOf[ owner ][ "ShowHidden" ];
+    pickerUpdate[ owner, <| #1, "ShowHidden" -> new, "Shown" -> $acpFolderPickerPageSize, "FilesShown" -> $acpFolderPickerPageSize |> & ];
     With[ { v = new }, acpSchedule @ acpSetPersistedSetting[ { "FolderPickerShowHidden" }, v ] ];
     new
 ];
 
 pickerAction[ "FolderPickerShowMore", owner_ ] := (
     pickerUpdate[ owner, <| #1, "Shown" -> Replace[ #1[ "Shown" ], Except[ _Integer ] -> $acpFolderPickerPageSize ] + $acpFolderPickerPageSize |> & ];
-    acpFolderPickerOf[ acpWindowGet @ owner ][ "Shown" ]
+    acpFolderPickerOf[ owner ][ "Shown" ]
+);
+
+(* More files (file mode) *)
+pickerAction[ "FolderPickerShowMore", owner_, "Files" ] := (
+    pickerUpdate[ owner, <| #1, "FilesShown" -> Replace[ #1[ "FilesShown" ], Except[ _Integer ] -> $acpFolderPickerPageSize ] + $acpFolderPickerPageSize |> & ];
+    acpFolderPickerOf[ owner ][ "FilesShown" ]
 );
 
 pickerAction[ "FolderPickerChoose", owner_ ] := acpFolderPickerChoose @ owner;
@@ -1302,10 +1559,10 @@ pickerAction[ "FolderPickerChoose", owner_ ] := acpFolderPickerChoose @ owner;
 (* "Copy" of an ssh error: the hint and ssh's text, as the toolbar's "Copy" gives them (acpErrorParts); "Copy command": the
    terminal command for the SSH settings of the listing (the command that the hint of an unknown host key names) *)
 pickerAction[ "FolderPickerCopyError", owner_ ] := pickerCopy @ acpErrorParts[
-    Replace[ acpFolderPickerOf[ acpWindowGet @ owner ][ "Error" ], Except[ _Association ] -> <| |> ]
+    Replace[ acpFolderPickerOf[ owner ][ "Error" ], Except[ _Association ] -> <| |> ]
 ][ "Details" ];
 
-pickerAction[ "FolderPickerCopyCommand", owner_ ] := pickerCopy @ acpSSHTerminalCommand @ acpFolderPickerOf[ acpWindowGet @ owner ][ "SSH" ];
+pickerAction[ "FolderPickerCopyCommand", owner_ ] := pickerCopy @ acpSSHTerminalCommand @ acpFolderPickerOf[ owner ][ "SSH" ];
 
 pickerAction[ name_, _, ___ ] := Missing[ "UnknownAction", name ];
 
@@ -1323,19 +1580,22 @@ pickerCopy // endDefinition;
    (it shows the path made display-safe, so the raw path is used); that text with more path components after it (the
    user appended "/sub") is the raw path with those components, since a folder whose name was made display-safe exists
    only under its raw name; otherwise the text as a path, relative to the listed folder. The raw part is not trimmed (a
-   folder name may end in a space). *)
+   folder name may end in a space). In a file picker, the text of a selected file chooses it, and Go lists with
+   fallback: a file's path lists its folder with the file selected (pickerApplyListing). *)
 pickerGo // beginDefinition;
 
-pickerGo[ owner_NotebookObject, text_String ] := With[ { store = acpFolderPickerOf @ acpWindowGet @ owner },
+pickerGo[ owner_NotebookObject, text_String ] := With[ { store = acpFolderPickerOf @ owner },
     Which[
         StringTrim @ text === "",
             Missing[ "Empty" ],
+        text === store[ "InputShown" ] && StringQ @ store[ "Selected" ],
+            acpFolderPickerChoose @ owner,
         text === store[ "InputShown" ] && StringQ @ store[ "Path" ],
             pickerStart[ owner, store[ "Path" ], None, "Refresh", False, False ],
         shownPrefixQ[ text, store ],
-            pickerStart[ owner, store[ "Path" ] <> StringTrim @ StringDrop[ text, StringLength @ store[ "InputShown" ] ], None, "Go", False, False ],
+            pickerStart[ owner, store[ "Path" ] <> StringTrim @ StringDrop[ text, StringLength @ store[ "InputShown" ] ], None, "Go", pickerFileModeQ @ store, False ],
         True,
-            pickerStart[ owner, StringTrim @ text, store[ "Path" ], "Go", False, False ]
+            pickerStart[ owner, StringTrim @ text, store[ "Path" ], "Go", pickerFileModeQ @ store, False ]
     ]
 ];
 
@@ -1345,11 +1605,11 @@ pickerGo // endDefinition;
 
 
 (* Whether text is the path field's text of the last listing followed by "/" (a component boundary: text that changes
-   the last name, such as "~/proj/a" -> "~/proj/ab", is not) *)
+   the last name, such as "~/proj/a" -> "~/proj/ab", is not); not the path of a selected file *)
 shownPrefixQ // beginDefinition;
 
 shownPrefixQ[ text_String, store_Association ] := With[ { shown = store[ "InputShown" ] },
-    StringQ @ store[ "Path" ] && StringQ @ shown && shown =!= "" && StringStartsQ[ text, shown <> "/" ]
+    StringQ @ store[ "Path" ] && StringQ @ shown && shown =!= "" && store[ "Selected" ] === None && StringStartsQ[ text, shown <> "/" ]
 ];
 
 shownPrefixQ[ _, _ ] := False;
@@ -1397,8 +1657,12 @@ pickerTargetPath // endDefinition;
    on the window's host and can be a project folder (no control characters), and not while the agent works or a session
    loads (a notice says so). The same folder again reconnects a window in "Error" (e.g. a RemoteFolderAccess that was
    fixed meanwhile). Chosen paths are logical paths ($PWD after cd -L, like local folders) and are taken as they are
-   ("Raw": a folder name may end in a space). Gives the folder, Null, or a Missing. *)
+   ("Raw": a folder name may end in a space). A file picker chooses its selected file (pickerChooseFile). Gives the
+   folder or file, Null, or a Missing. *)
 acpFolderPickerChoose // beginDefinition;
+
+acpFolderPickerChoose[ owner_NotebookObject ] /; pickerFileModeQ @ acpFolderPickerOf @ owner :=
+    pickerChooseFile[ owner, acpFolderPickerOf @ owner ];
 
 acpFolderPickerChoose[ owner_NotebookObject ] := Catch @ Module[ { window, store, path },
     window = acpWindowGet @ owner;
@@ -1428,6 +1692,58 @@ acpFolderPickerChoose[ owner_NotebookObject ] := Catch @ Module[ { window, store
 acpFolderPickerChoose // endDefinition;
 
 
+(* Choose in a file picker: the selected file's path (absolute: the listed folder's logical path and the name, taken as
+   they are) goes to the continuation, scheduled (it runs in the pump, never inside a Dynamic or this click); the picker
+   closes and the owner is raised. Only for a selected file that can be chosen (pickerChooseFileBlocked). *)
+pickerChooseFile // beginDefinition;
+
+pickerChooseFile[ owner_NotebookObject, store_Association ] := Catch @ Module[ { path },
+    If[ StringQ @ pickerChooseFileBlocked @ store, Throw @ Missing[ "NotChoosable" ] ];
+    path = pickerSelectedPath @ store;
+    acpFolderPickerCloseWindow @ owner;
+    With[ { f = store[ "OnChoose" ], p = path }, acpSchedule @ f @ p ];
+    If[ $FrontEnd =!= Null, Quiet @ SetSelectedNotebook @ owner ];
+    path
+];
+
+pickerChooseFile // endDefinition;
+
+
+(* Why a file picker's Choose is disabled (pure), or None *)
+pickerChooseFileBlocked // beginDefinition;
+
+pickerChooseFileBlocked[ store_Association ] := Which[
+    store[ "Status" ] =!= "Ready" || ! StringQ @ store[ "Path" ], acpLabel[ "FolderPickerChooseWait" ],
+    ! StringQ @ pickerSelectedPath @ store, acpLabel[ "FolderPickerChooseFileSelect" ],
+    ! acpRemoteAbsolutePathQ @ pickerSelectedPath @ store, acpLabel[ "FolderPickerChooseFileControl" ],
+    True, None
+];
+
+pickerChooseFileBlocked[ _ ] := acpLabel[ "FolderPickerChooseWait" ];
+
+pickerChooseFileBlocked // endDefinition;
+
+
+(* The path of the selected file of the listing, or None *)
+pickerSelectedPath // beginDefinition;
+
+pickerSelectedPath[ store_Association ] := Replace[
+    If[ StringQ @ store[ "Path" ] && StringQ @ store[ "Selected" ],
+        SelectFirst[ store[ "Entries" ], #[ "Key" ] === store[ "Selected" ] && pickerChoosableQ @ # &, None ],
+        None
+    ],
+    { entry_Association :> acpRemoteChild[ store[ "Path" ], entry[ "Name" ] ], _ -> None }
+];
+
+pickerSelectedPath // endDefinition;
+
+
+(* An entry that a file picker can choose: a file (or a link to one) whose name can be put into a path *)
+pickerChoosableQ // beginDefinition;
+pickerChoosableQ[ entry_Association ] := entry[ "Kind" ] === "File" && TrueQ @ entry[ "Usable" ];
+pickerChoosableQ // endDefinition;
+
+
 (* Whether a turn runs in the window (as UI.wl's acpRunningQ) *)
 pickerRunningQ // beginDefinition;
 pickerRunningQ[ window_Association ] := StringQ @ Lookup[ window, "CurrentTurn", None ];
@@ -1442,21 +1758,21 @@ pickerRunningQ // endDefinition;
 (* ::Subsection::Closed:: *)
 (*Dynamic Views*)
 
-(* A derived view of the owner's window record (as the Sessions window's sessionsDynamic): an invisible watcher tracks the
-   window symbol and bumps the view's symbol when the signature changes; the view tracks only that symbol. Both load
-   Chatbook first: after a kernel restart the picker is still open and its Dynamics are evaluated by a kernel that may
-   not have loaded Chatbook yet (the views then show the state without a store until acpFolderPickerRecover rebuilds the
-   cells). *)
+(* A derived view of the picker's store (as the Sessions window's sessionsDynamic): an invisible watcher tracks the store's
+   symbol (pickerStoreSymbol) and bumps the view's symbol when the signature changes; the view tracks only that symbol.
+   Both load Chatbook first: after a kernel restart the picker is still open and its Dynamics are evaluated by a kernel
+   that may not have loaded Chatbook yet (the views then show the state without a store until acpFolderPickerRecover
+   rebuilds the cells). *)
 pickerDynamic // beginDefinition;
 
 pickerDynamic[ owner_NotebookObject, name_String, signature_, view_ ] :=
-    pickerDynamic[ acpWindowSymbol @ owner, acpEntitySymbol[ acpWindowKey @ owner, name ], owner, name, signature, view ];
+    pickerDynamic[ pickerStoreSymbol @ owner, acpEntitySymbol[ pickerSymbolID @ owner, name ], owner, name, signature, view ];
 
 pickerDynamic[ HoldComplete[ w_Symbol ], HoldComplete[ d_Symbol ], owner_, name_, signature_, view_ ] := Row @ {
     Dynamic[
         w;
         Needs[ "Wolfram`Chatbook`" -> None ];
-        acpSyncDerivedView[ owner, name, signature ];
+        pickerSyncView[ owner, name, signature, HoldComplete @ d ];
         Spacer[ { 0, 0 } ],
         TrackedSymbols :> { w }
     ],
@@ -1471,10 +1787,28 @@ pickerDynamic[ HoldComplete[ w_Symbol ], HoldComplete[ d_Symbol ], owner_, name_
 pickerDynamic // endDefinition;
 
 
+(* The watcher's work (as UI.wl's acpSyncDerivedView, for a store that may not be in a window record): the view's symbol
+   is bumped when signature[store, window] changes. The signatures of a picker are dropped when it closes. *)
+If[ ! AssociationQ @ $pickerSignatures, $pickerSignatures = <| |> ];
+
+pickerSyncView // beginDefinition;
+
+pickerSyncView[ owner_NotebookObject, name_String, signature_, HoldComplete[ d_Symbol ] ] := acpIsolated @ With[
+    { sig = signature[ acpFolderPickerOf @ owner, pickerWindow @ owner ] },
+    If[ Lookup[ $pickerSignatures, Key @ { owner, name }, Missing[ "NoSignature" ] ] =!= sig,
+        $pickerSignatures[ { owner, name } ] = sig;
+        d = If[ IntegerQ @ d, d + 1, 1 ]
+    ];
+    Null
+];
+
+pickerSyncView // endDefinition;
+
+
 (* A second view of a derived view's state (it re-renders with it; the watcher is the other one's) *)
 pickerViewDynamic // beginDefinition;
 
-pickerViewDynamic[ owner_NotebookObject, name_String, view_ ] := pickerViewDynamic[ acpEntitySymbol[ acpWindowKey @ owner, name ], owner, view ];
+pickerViewDynamic[ owner_NotebookObject, name_String, view_ ] := pickerViewDynamic[ acpEntitySymbol[ pickerSymbolID @ owner, name ], owner, view ];
 
 pickerViewDynamic[ HoldComplete[ d_Symbol ], owner_, view_ ] := Dynamic[
     d;
@@ -1496,58 +1830,53 @@ pickerBoxes // endDefinition;
 (* ::Subsection::Closed:: *)
 (*Signatures*)
 
-(* The parts of the window record each view shows (R6): the status line, the buttons, the list. The entries are not part
-   of the list's signature: "Version" changes with them. *)
+(* The parts of the store (and of the ACP window record: window, None for a file picker) each view shows (R6): the status
+   line, the buttons, the list. The entries are not part of the list's signature: "Version" changes with them. *)
 pickerStatusSignature // beginDefinition;
 
-pickerStatusSignature[ window_Association ] := With[ { store = acpFolderPickerOf @ window },
-    If[ AssociationQ @ store,
-        {
-            Lookup[ store, { "Status", "Error", "Notice", "Path", "RealPath", "Home", "ListingStatus", "Warning", "Capped" } ],
-            If[ store[ "Status" ] === "Loading", Lookup[ Replace[ store[ "Request" ], Except[ _Association ] -> <| |> ], { "Kind", "Path", "Base" }, None ], None ],
-            StringQ @ store[ "Path" ] && store[ "Path" ] === Lookup[ window, "ProjectDirectory", None ]
-        },
-        { None, acpWindowHostLabel @ window }
-    ]
-];
+pickerStatusSignature[ store_Association, window_ ] := {
+    Lookup[ store, { "Status", "Error", "Notice", "Path", "RealPath", "Home", "ListingStatus", "Warning", "Capped" } ],
+    If[ store[ "Status" ] === "Loading", Lookup[ Replace[ store[ "Request" ], Except[ _Association ] -> <| |> ], { "Kind", "Path", "Base" }, None ], None ],
+    pickerCurrentQ[ store, window ]
+};
 
-pickerStatusSignature[ _ ] := None;
+pickerStatusSignature[ _, window_ ] := { None, acpWindowHostLabel @ window };
 
 pickerStatusSignature // endDefinition;
 
 
 pickerButtonsSignature // beginDefinition;
 
-pickerButtonsSignature[ window_Association ] := With[ { store = acpFolderPickerOf @ window },
-    If[ AssociationQ @ store,
-        {
-            Lookup[ store, { "Status", "Path", "ListingStatus", "Warning", "ShowHidden", "HostKey" } ],
-            acpRemoteProjectDirectoryQ @ store[ "Path" ],
-            acpRestoringQ @ window,
-            pickerRunningQ @ window,
-            acpWindowHostKey @ window
-        },
-        None
-    ]
-];
+pickerButtonsSignature[ store_Association, window_ ] := {
+    Lookup[ store, { "Status", "Path", "ListingStatus", "Warning", "ShowHidden", "HostKey", "Selected" } ],
+    acpRemoteProjectDirectoryQ @ store[ "Path" ],
+    If[ AssociationQ @ window, { acpRestoringQ @ window, pickerRunningQ @ window, acpWindowHostKey @ window }, None ]
+};
 
-pickerButtonsSignature[ _ ] := None;
+pickerButtonsSignature[ _, _ ] := None;
 
 pickerButtonsSignature // endDefinition;
 
 
 pickerListSignature // beginDefinition;
 
-pickerListSignature[ window_Association ] := With[ { store = acpFolderPickerOf @ window },
-    If[ AssociationQ @ store,
-        { Lookup[ store, { "Version", "ShowHidden", "Shown" } ], store[ "Status" ] === "Loading" },
-        None
-    ]
-];
+pickerListSignature[ store_Association, _ ] :=
+    { Lookup[ store, { "Version", "ShowHidden", "Shown", "Selected", "FilesShown" } ], store[ "Status" ] === "Loading" };
 
-pickerListSignature[ _ ] := None;
+pickerListSignature[ _, _ ] := None;
 
 pickerListSignature // endDefinition;
+
+
+(* Whether the listed folder is the ACP window's project folder (the "Current folder" badge) *)
+pickerCurrentQ // beginDefinition;
+
+pickerCurrentQ[ store_Association, window_Association ] :=
+    StringQ @ store[ "Path" ] && store[ "Path" ] === Lookup[ window, "ProjectDirectory", None ];
+
+pickerCurrentQ[ _, _ ] := False;
+
+pickerCurrentQ // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
@@ -1566,14 +1895,13 @@ $pickerTextStyle := {
 (* The status line: connecting / listing (with a spinner), an error (with "Try again" unless it is a navigation error), the
    fallback notice, or "Link to ..." for a folder whose physical path differs, with a "Current folder" badge when the
    listed folder is the window's. A navigation error keeps the previous listing, so the name of its folder stays above
-   the red line (the list below is still that folder's). *)
+   the red line (the list below is still that folder's). Views take the store and the ACP window record (None for a file
+   picker). *)
 pickerStatusView // beginDefinition;
 
-pickerStatusView[ owner_NotebookObject ] := pickerStatusView[ owner, acpWindowGet @ owner ];
+pickerStatusView[ owner_NotebookObject ] := pickerStatusView[ owner, acpFolderPickerOf @ owner, pickerWindow @ owner ];
 
-pickerStatusView[ owner_NotebookObject, window_ ] := Module[ { store, host },
-    store = If[ AssociationQ @ window, acpFolderPickerOf @ window, None ];
-    host  = acpRemoteDisplayName @ pickerText @ If[ AssociationQ @ window, acpWindowHostLabel @ window, None ];
+pickerStatusView[ owner_NotebookObject, store_, window_ ] := With[ { host = pickerHostLabel[ store, window ] },
     Which[
         ! AssociationQ @ store,
             pickerSpinnerLine @ acpLabel[ "FolderPickerConnecting", <| "host" -> host |> ],
@@ -1592,6 +1920,18 @@ pickerStatusView[ owner_NotebookObject, window_ ] := Module[ { store, host },
 ];
 
 pickerStatusView // endDefinition;
+
+
+(* The host for the status line (display-safe): the ACP window's, a file picker's own *)
+pickerHostLabel // beginDefinition;
+
+pickerHostLabel[ store_, window_ ] := acpRemoteDisplayName @ pickerText @ Which[
+    AssociationQ @ window, acpWindowHostLabel @ window,
+    AssociationQ @ store, acpSSHHostLabel @ store[ "SSH" ],
+    True, None
+];
+
+pickerHostLabel // endDefinition;
 
 
 pickerSpinnerLine // beginDefinition;
@@ -1686,7 +2026,7 @@ pickerRetryButton // endDefinition;
    there) with the "Current folder" badge, then the fallback notice or "Link to ..." *)
 pickerReadyLine // beginDefinition;
 
-pickerReadyLine[ store_Association, window_Association ] := Column[
+pickerReadyLine[ store_Association, window_ ] := Column[
     {
         pickerListedLine[ store, window ],
         Which[
@@ -1711,10 +2051,10 @@ pickerReadyLine // endDefinition;
 
 pickerListedLine // beginDefinition;
 
-pickerListedLine[ store_Association, window_Association ] := Row[
+pickerListedLine[ store_Association, window_ ] := Row[
     {
         pickerListedName @ store,
-        If[ StringQ @ store[ "Path" ] && store[ "Path" ] === Lookup[ window, "ProjectDirectory", None ], pickerCurrentBadge[ ], Nothing ]
+        If[ pickerCurrentQ[ store, window ], pickerCurrentBadge[ ], Nothing ]
     },
     Spacer[ 6 ]
 ];
@@ -1756,14 +2096,15 @@ pickerCurrentBadge // endDefinition;
 (*Buttons*)
 
 (* Cancel and Choose. Choose is disabled (its tooltip says why) until a folder is listed, for a folder that can't be
-   listed or can't be a project folder, and while the agent works or a session loads. *)
+   listed or can't be a project folder, and while the agent works or a session loads; in a file picker until a file
+   that can be chosen is selected. *)
 pickerButtonsView // beginDefinition;
 
-pickerButtonsView[ owner_NotebookObject ] := pickerButtonsView[ owner, acpWindowGet @ owner ];
+pickerButtonsView[ owner_NotebookObject ] := pickerButtonsView[ owner, acpFolderPickerOf @ owner, pickerWindow @ owner ];
 
-pickerButtonsView[ owner_NotebookObject, window_ ] := Module[ { store, reason },
-    store  = If[ AssociationQ @ window, acpFolderPickerOf @ window, None ];
-    reason = pickerChooseBlocked[ window, store ];
+pickerButtonsView[ owner_NotebookObject, store_, window_ ] := Module[ { file, reason },
+    file   = pickerFileModeQ @ store;
+    reason = If[ file, pickerChooseFileBlocked @ store, pickerChooseBlocked[ window, store ] ];
     Row[
         {
             acpActionButton[ sessionsButtonLabel[ acpLabel[ "FolderPickerCancel" ], "Secondary" ], { "FolderPickerCancel", owner }, BoxID -> "ACPFolderPickerCancel" ],
@@ -1775,7 +2116,10 @@ pickerButtonsView[ owner_NotebookObject, window_ ] := Module[ { store, reason },
                         { "FolderPickerChoose", owner },
                         BoxID -> "ACPFolderPickerChoose"
                     ],
-                    acpLabel[ "FolderPickerChooseTooltip", <| "path" -> acpRemoteDisplayName @ store[ "Path" ] |> ]
+                    If[ file,
+                        acpLabel[ "FolderPickerChooseFileTooltip", <| "path" -> acpRemoteDisplayName @ pickerSelectedPath @ store |> ],
+                        acpLabel[ "FolderPickerChooseTooltip", <| "path" -> acpRemoteDisplayName @ store[ "Path" ] |> ]
+                    ]
                 ]
             ]
         },
@@ -1821,25 +2165,20 @@ pickerDisabledButton // endDefinition;
 (* "Show hidden": a check box and its label (the buttons view's state) *)
 pickerToggleView // beginDefinition;
 
-pickerToggleView[ owner_NotebookObject ] := pickerToggleView[ owner, acpWindowGet @ owner ];
+pickerToggleView[ owner_NotebookObject ] := pickerToggleView[ owner, acpFolderPickerOf @ owner ];
 
-pickerToggleView[ owner_NotebookObject, window_ ] := With[
-    {
-        store = If[ AssociationQ @ window, acpFolderPickerOf @ window, None ]
-    },
-    acpActionButton[
-        Row[
-            {
-                pickerCheckBox @ TrueQ @ Lookup[ Replace[ store, None -> <| |> ], "ShowHidden", False ],
-                Style[ acpLabel[ "FolderPickerShowHidden" ], FontSize -> 12, FontColor -> $sessionsFont ]
-            },
-            Spacer[ 4 ]
-        ],
-        { "FolderPickerToggleHidden", owner },
-        BaseStyle -> $pickerTextStyle,
-        BoxID     -> "ACPFolderPickerShowHidden",
-        Enabled   -> AssociationQ @ store
-    ]
+pickerToggleView[ owner_NotebookObject, store_ ] := acpActionButton[
+    Row[
+        {
+            pickerCheckBox @ TrueQ @ Lookup[ Replace[ store, Except[ _Association ] -> <| |> ], "ShowHidden", False ],
+            Style[ acpLabel[ "FolderPickerShowHidden" ], FontSize -> 12, FontColor -> $sessionsFont ]
+        },
+        Spacer[ 4 ]
+    ],
+    { "FolderPickerToggleHidden", owner },
+    BaseStyle -> $pickerTextStyle,
+    BoxID     -> "ACPFolderPickerShowHidden",
+    Enabled   -> AssociationQ @ store
 ];
 
 pickerToggleView // endDefinition;
@@ -1850,14 +2189,15 @@ pickerToggleView // endDefinition;
 
 (* The listing: the folders (a page of them, then "Show 50 more folders"), the other entries (muted, the first 20, then
    "and N more files"), the caps of the script, and the counts. While a listing runs the previous one is muted and its
-   rows do nothing. Hidden entries are filtered here ("Show hidden"). *)
+   rows do nothing. Hidden entries are filtered here ("Show hidden"). A file picker lists the files as rows that select
+   them (pickerFileList). *)
 pickerListView // beginDefinition;
 
-pickerListView[ owner_NotebookObject ] := pickerListView[ owner, acpWindowGet @ owner ];
+pickerListView[ owner_NotebookObject ] := pickerListView[ owner, acpFolderPickerOf @ owner ];
 
-pickerListView[ owner_NotebookObject, window_ ] := Module[ { store, loading, entries, folders, others, shown, lines },
-    store = If[ AssociationQ @ window, acpFolderPickerOf @ window, None ];
+pickerListView[ owner_NotebookObject, store_ ] := Module[ { file, loading, entries, folders, others, shown, lines },
     If[ ! AssociationQ @ store || ! StringQ @ store[ "Path" ], Return[ Pane[ "", ImageSize -> { Full, 40 } ], Module ] ];
+    file    = pickerFileModeQ @ store;
     loading = store[ "Status" ] === "Loading";
     entries = If[ TrueQ @ store[ "ShowHidden" ], store[ "Entries" ], Select[ store[ "Entries" ], ! TrueQ @ #[ "Hidden" ] & ] ];
     folders = Select[ entries, #[ "Kind" ] === "Folder" & ];
@@ -1874,13 +2214,19 @@ pickerListView[ owner_NotebookObject, window_ ] := Module[ { store, loading, ent
             { pickerEmptyLine @ acpLabel[ "FolderPickerHiddenOnly" ] },
         True,
             Flatten @ {
-                If[ folders === { },
-                    pickerEmptyLine @ acpLabel[ "FolderPickerNoFolders" ],
-                    pickerFolderRow[ owner, #, loading ] & /@ Take[ folders, UpTo[ shown ] ]
+                Which[
+                    folders =!= { }, pickerFolderRow[ owner, #, loading ] & /@ Take[ folders, UpTo[ shown ] ],
+                    file, Nothing,
+                    True, pickerEmptyLine @ acpLabel[ "FolderPickerNoFolders" ]
                 ],
-                If[ Length @ folders > shown, pickerShowMoreRow[ owner, Min[ $acpFolderPickerPageSize, Length @ folders - shown ], loading ], Nothing ],
-                pickerFileRow[ #, loading ] & /@ Take[ others, UpTo[ $acpFolderPickerFilesShown ] ],
-                pickerMoreFilesLine[ store, Length @ others ],
+                If[ Length @ folders > shown, pickerShowMoreRow[ owner, Min[ $acpFolderPickerPageSize, Length @ folders - shown ], loading, "Folders" ], Nothing ],
+                If[ file,
+                    pickerFileList[ owner, store, others, loading ],
+                    {
+                        pickerFileRow[ #, loading ] & /@ Take[ others, UpTo[ $acpFolderPickerFilesShown ] ],
+                        pickerMoreFilesLine[ store, Length @ others ]
+                    }
+                ],
                 pickerCapLines @ store,
                 pickerSummaryLine @ store
             }
@@ -1952,6 +2298,76 @@ pickerFileRow[ entry_Association, _ ] := With[
 pickerFileRow // endDefinition;
 
 
+(* A file picker's files: executables first (an agent's program usually is one), a page of them, then "Show 50 more
+   files"; "Only the first 200 files are listed" when the folder has more than list.sh lists *)
+pickerFileList // beginDefinition;
+
+pickerFileList[ owner_NotebookObject, store_Association, others_List, loading_ ] := Module[ { sorted, shown, counts },
+    sorted = Join[ Select[ others, TrueQ @ #[ "Executable" ] & ], Select[ others, ! TrueQ @ #[ "Executable" ] & ] ];
+    shown  = Replace[ store[ "FilesShown" ], Except[ _Integer? Positive ] -> $acpFolderPickerPageSize ];
+    counts = Replace[ store[ "Counts" ], Except[ _Association ] -> <| |> ];
+    {
+        pickerSelectableRow[ owner, #, loading, store[ "Selected" ] ] & /@ Take[ sorted, UpTo[ shown ] ],
+        If[ Length @ sorted > shown,
+            pickerShowMoreRow[ owner, Min[ $acpFolderPickerPageSize, Length @ sorted - shown ], loading, "Files" ],
+            Nothing
+        ],
+        If[ Lookup[ counts, "Files", 0 ] > $acpRemoteListMaxFiles || TrueQ @ store[ "ShowHidden" ] && Lookup[ counts, "HiddenFiles", 0 ] > $acpRemoteListMaxFiles,
+            pickerMutedLine @ acpLabel[ "FolderPickerTooManyFilesListed", <| "n" -> $acpRemoteListMaxFiles |> ],
+            Nothing
+        ]
+    }
+];
+
+pickerFileList // endDefinition;
+
+
+(* A file of a file picker: a button that selects it (the selected file highlighted), with a mark for an executable;
+   without a button while a listing runs; an entry that can't be chosen (not a file, or a name that can't be a path) is
+   a folder picker's muted row *)
+pickerSelectableRow // beginDefinition;
+
+pickerSelectableRow[ owner_NotebookObject, entry_Association, loading_, selected_ ] := Module[ { active, background, label, frame },
+    active     = ! TrueQ @ loading;
+    background = If[ entry[ "Key" ] === selected, $sessionsCurrent, None ];
+    label      = pickerRowLabel[
+        RawBoxes @ acpFileIcon @ entry[ "Name" ],
+        acpRemoteDisplayName @ entry[ "Name" ],
+        If[ active, $sessionsFont, $sessionsMuted ],
+        pickerExecutableMark @ entry,
+        pickerLinkMark @ entry
+    ];
+    frame = sessionsRowFrame[ { { label, "" } }, #, $pickerRowIndent ] &;
+    Which[
+        ! pickerChoosableQ @ entry,
+            pickerFileRow[ entry, loading ],
+        ! active,
+            frame @ background,
+        True,
+            acpActionButton[
+                Mouseover[ frame @ background, frame @ Replace[ background, None -> $sessionsHover ] ],
+                { "FolderPickerEnter", owner, entry[ "Key" ] },
+                Alignment -> Left,
+                BaseStyle -> $pickerTextStyle,
+                BoxID     -> "ACPFolderPickerSelect-" <> entry[ "Key" ],
+                ImageSize -> Full
+            ]
+    ]
+];
+
+pickerSelectableRow // endDefinition;
+
+
+pickerExecutableMark // beginDefinition;
+
+pickerExecutableMark[ entry_Association ] := If[ TrueQ @ entry[ "Executable" ],
+    Tooltip[ Style[ ">_", FontFamily -> "Source Code Pro", FontSize -> 10, FontColor -> $sessionsMuted ], acpLabel[ "FolderPickerExecutable" ] ],
+    Nothing
+];
+
+pickerExecutableMark // endDefinition;
+
+
 (* Icon, name (one line, shortened, the whole name in a tooltip), and marks *)
 pickerRowLabel // beginDefinition;
 
@@ -1977,15 +2393,20 @@ pickerLinkMark[ entry_Association ] := If[ TrueQ @ entry[ "Link" ] && entry[ "Ki
 pickerLinkMark // endDefinition;
 
 
+(* "Show 50 more folders", or (a file picker) "Show 50 more files" *)
 pickerShowMoreRow // beginDefinition;
 
-pickerShowMoreRow[ owner_NotebookObject, n_Integer, loading_ ] := Pane[
+pickerShowMoreRow[ owner_NotebookObject, n_Integer, loading_, what: "Folders" | "Files" ] := Pane[
     acpActionButton[
-        Style[ pickerCountLabel[ "FolderPickerShowMore", n ], FontSize -> 12, FontColor -> If[ TrueQ @ loading, $sessionsMuted, $sessionsAccent ] ],
-        { "FolderPickerShowMore", owner },
+        Style[
+            pickerCountLabel[ If[ what === "Files", "FolderPickerShowMoreFiles", "FolderPickerShowMore" ], n ],
+            FontSize  -> 12,
+            FontColor -> If[ TrueQ @ loading, $sessionsMuted, $sessionsAccent ]
+        ],
+        If[ what === "Files", { "FolderPickerShowMore", owner, "Files" }, { "FolderPickerShowMore", owner } ],
         Alignment -> Left,
         BaseStyle -> $pickerTextStyle,
-        BoxID     -> "ACPFolderPickerShowMore",
+        BoxID     -> If[ what === "Files", "ACPFolderPickerShowMoreFiles", "ACPFolderPickerShowMore" ],
         Enabled   -> ! TrueQ @ loading
     ],
     Alignment    -> Left,
@@ -2183,22 +2604,22 @@ pickerCheckBox // endDefinition;
 
 (* A listing whose continuation was lost (the store stays "Loading" for longer than pickerLostAfter[] seconds, which a
    live listing never takes) ends with FolderPickerErrorTimeout, and its run is replaced. The pump keeps running while a
-   picker lists (State.wl's publisherNeededQ), so this fallback always runs. *)
+   folder picker lists (State.wl's publisherNeededQ), so this fallback always runs for it; for a file picker it runs
+   whenever the pump does. *)
 pickerHousekeeping // beginDefinition;
 
 pickerHousekeeping[ ] := With[ { now = AbsoluteTime[ ] },
-    KeyValueMap[ pickerWindowHousekeeping[ #1, #2, now ] &, $acpWindows ];
+    KeyValueMap[ pickerStoreHousekeeping[ #1, acpFolderPickerOf @ #2, now ] &, $acpWindows ];
+    KeyValueMap[ pickerStoreHousekeeping[ #1, acpFolderPickerOf @ #1, now ] &, $filePickers ];
     Null
 ];
 
 pickerHousekeeping // endDefinition;
 
 
-pickerWindowHousekeeping // beginDefinition;
+pickerStoreHousekeeping // beginDefinition;
 
-pickerWindowHousekeeping[ owner_NotebookObject, window_Association, now_ ] := Module[ { store, request },
-    store   = acpFolderPickerOf @ window;
-    request = If[ AssociationQ @ store, store[ "Request" ], None ];
+pickerStoreHousekeeping[ owner_NotebookObject, store_, now_ ] := With[ { request = If[ AssociationQ @ store, store[ "Request" ], None ] },
     If[ AssociationQ @ store && store[ "Status" ] === "Loading" && AssociationQ @ request &&
         now - Replace[ request[ "StartedAt" ], Except[ _? NumberQ ] -> now ] > pickerLostAfter[ ],
         acpIsolated[
@@ -2209,9 +2630,7 @@ pickerWindowHousekeeping[ owner_NotebookObject, window_Association, now_ ] := Mo
     ]
 ];
 
-pickerWindowHousekeeping[ _, _, _ ] := Null;
-
-pickerWindowHousekeeping // endDefinition;
+pickerStoreHousekeeping // endDefinition;
 
 
 (* Seconds after its start (pickerStart's "StartedAt") after which a listing counts as lost. acpRemoteRun bounds the
