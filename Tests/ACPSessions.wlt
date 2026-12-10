@@ -271,7 +271,7 @@ VerificationTest[
         ];
         keys = Join[
             $acpSessionsStrings,
-            KeyTake[ $acpStrings, { "WorkedReplayed", "ThoughtReplayed", "ReplayNoReply", "ToolbarRestoring" } ],
+            KeyTake[ $acpStrings, { "ThoughtReplayed", "ReplayNoReply", "ToolbarRestoring" } ],
             KeyTake[ $acpUIStrings, { "QueuedPromptRestoring", "MenusDisabledRestoring", "NoticeDirectoryWhileRestoring" } ],
             KeyTake[ $acpConnectionStrings, { "NoticeSessionLoadFailed", "NoticeSessionLoadUnsupported", "SessionsListFailed", "SessionsDeleteFailed" } ]
         ];
@@ -286,7 +286,7 @@ VerificationTest[
             Select[ Keys @ keys, english[ "ACP" <> # ] =!= keys[ # ] & ]
         }
     ],
-    { 7, 49, True, { } },
+    { 7, 48, True, { } },
     SameTest -> MatchQ,
     TestID   -> "SessionsStrings-TextResources"
 ]
@@ -499,7 +499,7 @@ VerificationTest[
             Length /@ Lookup[ turns, "Order" ],
             Lookup[ turns[[ 4 ]][ "Entities" ][ { "Tool", "call_2" } ], { "Status", "ClientOutcome" } ],
             Lookup[ turns[[ 1 ]][ "Entities" ][ { "Tool", "call_1" } ], { "Status", "ClientOutcome" } ],
-            acpWorkedForLabel /@ turns,
+            acpWorkedSeconds /@ turns,
             AllTrue[ turns, AssociationQ[ # ] && ! KeyExistsQ[ $acpTurns, #[ "ID" ] ] & ]
         }
     ],
@@ -510,15 +510,15 @@ VerificationTest[
         { 2, 2, 0, 2 },
         { "failed", "Declined" },
         { "completed", None },
-        { "Worked", "Worked", "Worked", "Worked" },
+        { None, None, None, None },
         True
     },
     SameTest -> MatchQ,
     TestID   -> "ReplayTurn"
 ]
 
-(* Final cells of replayed turns have no timing ("Worked", "Thoughts"), and a turn without output says "No reply." A
-   thought is a closed ThoughtsOpener that shows its first line as its preview *)
+(* Final cells of replayed turns have no timing ("Worked": the header template without seconds, and "Thoughts"), and a
+   turn without output says "No reply." A thought is a closed ThoughtsOpener that shows its first line as its preview *)
 VerificationTest[
     Module[ { ranges, cells },
         ranges = acpReplayRanges @ $historyA;
@@ -528,7 +528,7 @@ VerificationTest[
         ];
         Scan[ acpDropRenderCache[ "replay-cell-" <> ToString @ # ] &, Range @ 4 ];
         {
-            containsTextQ[ cells[[ 1 ]], "Worked" ] && ! containsTextQ[ cells, "Worked for" ],
+            ! FreeQ[ cells[[ 1 ]], TemplateBox[ { None }, "ChatWorkGroupHeader" ] ] && FreeQ[ cells, TemplateBox[ { _Integer }, "ChatWorkGroupHeader" ] ],
             Cases[ cells[[ 2 ]], TemplateBox[ { _, label_, _, preview_ }, "ThoughtsOpener" ] :> StringTrim[ { label, preview }, "\"" ], Infinity ] ===
                 { { "Thoughts", "Thinking about it" } } && ! containsTextQ[ cells, "Thought for" ],
             containsTextQ[ cells[[ 2 ]], "Second answer" ],
@@ -622,12 +622,12 @@ VerificationTest[
 (* Live turns keep their timing labels *)
 VerificationTest[
     {
-        acpWorkedForLabel[ <| acpNewTurn @ <| "StartTime" -> 0.0 |>, "EndTime" -> 5.0 |>, 10.0 ],
+        acpWorkedSeconds[ <| acpNewTurn @ <| "StartTime" -> 0.0 |>, "EndTime" -> 5.0 |>, 10.0 ],
         Block[ { Wolfram`Chatbook`ACP`Rendering`Private`$replayedTurn = False },
             Wolfram`Chatbook`ACP`Rendering`Private`thoughtLabel @ <| "FirstTime" -> 0.0, "LastTime" -> 4.0 |>
         ]
     },
-    { "Worked for 5s", "Thought for 4 seconds" },
+    { 5, "Thought for 4 seconds" },
     SameTest -> MatchQ,
     TestID   -> "ReplayLabels-LiveUnchanged"
 ]
@@ -2209,11 +2209,11 @@ VerificationTest[
             #[[ 2 ]] & /@ cells,
             containsTextQ[ cells[[ 1 ]], "First question" ],
             containsTextQ[ cells[[ 3 ]], "Second question" ] && containsTextQ[ cells[[ 3 ]], "notes.md" ],
-            containsTextQ[ cells[[ 2 ]], "Worked" ] && containsTextQ[ cells[[ 2 ]], "First answer" ],
+            ! FreeQ[ cells[[ 2 ]], TemplateBox[ { None }, "ChatWorkGroupHeader" ] ] && containsTextQ[ cells[[ 2 ]], "First answer" ],
             ! FreeQ[ cells[[ 4 ]], TemplateBox[ _, "ThoughtsOpener" ] ] && containsTextQ[ cells[[ 4 ]], "Thinking about it" ],
             containsTextQ[ cells[[ 6 ]], "No reply." ],
             containsTextQ[ cells[[ 8 ]], "Declined" ],
-            containsTextQ[ cells, "Worked for" ] || containsTextQ[ cells, "Thought for" ],
+            ! FreeQ[ cells, TemplateBox[ { _Integer }, "ChatWorkGroupHeader" ] ] || containsTextQ[ cells, "Thought for" ],
             (* the replay never went to a (missing) current turn *)
             Select[ Internal`BagPart[ $acpDebugLog, All ], #[ "Time" ] >= $acpLogStart && #[ "Where" ] === "UpdateWithoutTurn" && #[ "Data", "SessionID" ] === "ses_a1" & ]
         }

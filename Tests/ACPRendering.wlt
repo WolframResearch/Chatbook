@@ -100,8 +100,7 @@ VerificationTest[
     ];
     acpContainsTextQ[ boxes_, text_String ] := AnyTrue[ acpBoxStrings @ boxes, StringContainsQ[ #, text ] & ];
 
-    (* the items of the final cell's content cell (the AssistantMessageBox's; the "Worked for" opener's content is an
-       editable TextData cell too) *)
+    (* the items of the final cell's content cell (the AssistantMessageBox's) *)
     acpFinalItems[ cell_Cell ] := First @ Cases[ cell, TemplateBox[ { Cell[ TextData[ items_List ], ___, Editable -> True, ___ ] }, "AssistantMessageBox", ___ ] :> items, Infinity, 1 ];
 
     (* The tool cards of a final cell (staticOpener): a DynamicModule over the card's pane, whose grid has the clickable
@@ -136,16 +135,11 @@ VerificationTest[
         Infinity
     ];
 
-    (* The final cell's "Worked for" opener (Rendering.wl's workOpenerBoxes): the inline cell, its label's boxes and its
-       content cell *)
-    acpWorkOpener[ boxes_ ] := FirstCase[
-        boxes,
-        c: Cell[ BoxData[ DynamicModuleBox[ { Typeset`workOpen$$ = False }, ___ ] ], "ThoughtsOpener", ___ ] :> c,
-        None,
-        Infinity
-    ];
-    acpWorkOpenerLabel[ opener_ ] := FirstCase[ opener, StyleBox[ l_, FontSlant -> "Italic" ] :> l, None, Infinity ];
-    acpWorkOpenerContent[ opener_ ] := FirstCase[ opener, PaneBox[ Cell[ TextData[ { inner_ } ], "Text", ___ ], ___ ] :> inner, None, Infinity ];
+    (* The final cell's "Worked for" fold (Rendering.wl's workedForOpenerCell: Chatbook's work group cell): the inline
+       cell, its header (the "ChatWorkGroupHeader" template, or a tooltip around it) and its content cell *)
+    acpWorkOpener[ boxes_ ] := FirstCase[ boxes, c: Cell[ _, "ChatWorkGroup", ___ ] :> c, None, Infinity ];
+    acpWorkOpenerHeader[ Cell[ BoxData[ GridBox[ { { header_ }, _ }, ___ ] ], ___ ] ] := header;
+    acpWorkOpenerContent[ opener_ ] := FirstCase[ opener, c: Cell[ _, "ChatWorkGroupContent", ___ ] :> c, None, Infinity ];
 
     acpFakeNotebook = NotebookObject[ "ACPRenderingTest", 1 ];
 
@@ -172,14 +166,7 @@ VerificationTest[
        allowed for Chatbook's own formatter output (TextRefLink templates, math). Returns the offending cells. *)
     acpInlineCellViolations[ boxes_ ] := Join[
         Cases[ boxes, c: Cell[ BoxData[ b_ ], "Text", ___ ] /; ! MatchQ[ b, StyleBox[ _, "Text", ___ ] ] :> c, Infinity ],
-        (* the "Worked for" opener's content frame (workOpenerContent) is the inline cell of Chatbook's former thoughts
-           content, built in: a grid whose one item is a "Text" cell, no strings of its own *)
-        Cases[
-            boxes,
-            c: Cell[ BoxData[ Except[ _TemplateBox | _FormBox ] ], Except[ _String ], ___ ] /;
-                ! MatchQ[ c, Cell[ BoxData[ GridBox[ { { PaneBox[ Cell[ _TextData, "Text", ___ ], ___ ] } }, ___ ] ], Background -> None ] ] :> c,
-            Infinity
-        ],
+        Cases[ boxes, c: Cell[ BoxData[ Except[ _TemplateBox | _FormBox ] ], Except[ _String ], ___ ] :> c, Infinity ],
         Cases[ boxes, c: Cell[ BoxData[ Except[ _TemplateBox | _FormBox ] ] ] :> c, Infinity ],
         Cases[ boxes, c: Cell[ _TextData, Except[ _String ], ___ ] :> c, Infinity ],
         Cases[ boxes, c: Cell[ _TextData ] :> c, Infinity ]
@@ -306,7 +293,7 @@ VerificationTest[
                 {
                     acpEntityDynamics @ boxes,
                     acpHasToggleQ[ boxes, id, "Work", False ],
-                    acpContainsTextQ[ boxes, "\:f442" ] && ! acpContainsTextQ[ boxes, "\:f443" ],
+                    ! FreeQ[ boxes, acpChevron[ "Right" ] ] && FreeQ[ boxes, acpChevron[ "Down" ] ],
                     acpTrackedDynamicBoxQ[ boxes, acpEntitySymbol[ id, "Clock" ], Wolfram`Chatbook`ACP`Rendering`Private`workingLabel ],
                     acpTurnSplit[ turnW ][ "Answer" ] =!= { } && acpTurnSplit[ turnW ][ "Answer" ] === Take[ turnW[ "Order" ], -1 ],
                     acpEntityDynamics @ acpLayoutBoxes @ turnW[ "ID" ]
@@ -1837,25 +1824,34 @@ VerificationTest[
     TestID   -> "ACPRendering-FinalCell-Structure"
 ]
 
+(* The work is in Chatbook's work group fold, closed: the "ChatWorkGroupHeader" template with the seconds worked, and the
+   content (the cards) in the output's text style, as in Chatbook's own output; the answer follows it *)
 VerificationTest[
     Module[ { items = acpFinalItems @ finalA, opener },
         opener = First @ items;
         {
-            opener === acpWorkOpener @ items && MatchQ[ opener, Cell[ _, "ThoughtsOpener", ___, TaggingRules -> <| "ACPWork" -> <| "Duration" -> _? NumberQ |> |>, ___ ] ],
-            StringStartsQ[ StringTrim[ acpWorkOpenerLabel @ opener, "\"" ], "Worked for " ],
-            (* work content overrides the gray, small text of the content pane *)
-            MatchQ[ acpWorkOpenerContent @ opener, Cell[ TextData[ _List ], ___, FontColor -> _, ___, FontSize -> _, ___ ] ],
-            (* the answer follows the opener *)
+            opener === acpWorkOpener @ items,
+            MatchQ[
+                opener,
+                Cell[
+                    BoxData @ GridBox[ { { _ }, { PaneBox[ GridBox[ { { _Cell }, { TemplateBox[ { }, "ChatWorkGroupHide" ] } }, ___ ], ___ ] } }, ___ ],
+                    "ChatWorkGroup",
+                    Background -> None
+                ]
+            ],
+            acpWorkOpenerHeader @ opener,
+            MatchQ[ acpWorkOpenerContent @ opener, Cell[ TextData[ _List ], "ChatWorkGroupContent", Background -> None ] ],
             acpContainsTextQ[ Rest @ items, "Here are the results" ]
         }
     ],
-    { True, True, True, True },
+    { True, True, TemplateBox[ { _Integer? Positive }, "ChatWorkGroupHeader" ], True, True },
     SameTest -> MatchQ,
     TestID   -> "ACPRendering-FinalCell-WorkedForOpener"
 ]
 
-(* The time spent waiting for approval (12 s of 30 s) is not in the "Worked for" label but in its tooltip: built-in
-   boxes only (TooltipBox), so copied or saved cells render anywhere. A turn that waited less has the plain label. *)
+(* The time spent waiting for approval (12 s of 30 s) is not in the "Worked for" header's seconds but in its tooltip:
+   built-in boxes only (TooltipBox), so copied or saved cells render anywhere. A turn that waited less has the plain
+   header. *)
 VerificationTest[
     Module[ { turn, label },
         turn = acpApplyUpdate[
@@ -1868,7 +1864,7 @@ VerificationTest[
         turn = acpApplyUpdate[ turn, <| "sessionUpdate" -> "tool_call_update", "toolCallId" -> "t1", "status" -> "completed" |>, $acpBaseTime + 23 ][ "Turn" ];
         turn = acpApplyUpdate[ turn, <| "sessionUpdate" -> "agent_message_chunk", "messageId" -> "m1", "content" -> <| "type" -> "text", "text" -> "Done." |> |>, $acpBaseTime + 24 ][ "Turn" ];
         turn = acpApplyTurnEnd[ turn, <| "StopReason" -> "end_turn" |>, $acpBaseTime + 30 ][ "Turn" ];
-        label = Function[ t, acpWorkOpenerLabel @ acpWorkOpener @ acpFinalCell @ t ];
+        label = Function[ t, acpWorkOpenerHeader @ acpWorkOpener @ acpFinalCell @ t ];
         {
             label @ turn,
             FreeQ[ label @ turn, s_Symbol /; Context @ s =!= "System`", Heads -> True ],
@@ -1876,20 +1872,18 @@ VerificationTest[
         }
     ],
     {
-        TagBox[ TooltipBox[ "\"Worked for 18s\"", "\"Plus 12s waiting for your approval\"", ___ ], ___ ],
+        TagBox[ TooltipBox[ TemplateBox[ { 18 }, "ChatWorkGroupHeader" ], "\"Plus 12s waiting for your approval\"", ___ ], ___ ],
         True,
-        "\"Worked for 29s\""
+        TemplateBox[ { 29 }, "ChatWorkGroupHeader" ]
     },
     SameTest -> MatchQ,
     TestID   -> "ACPRendering-FinalCell-WorkedForWaitingTooltip"
 ]
 
-(* The "Worked for" opener is front-end-only, like the tool cards, in the look of Chatbook's former thoughts opener
-   (workOpenerBoxes): its state is a DynamicModule variable of its own that is not saved (DynamicModuleValues :> { }),
-   toggled by the header (closed and open) and the "Hide" line with the front end's own functions; besides its content
-   (the cards and thoughts, with their own templates) it has no template, and only front-end-only Dynamics. The
-   template needed a kernel in copies, and a copy with many cards in its open view hung a paste into a notebook without
-   a kernel (docs/acp-window.md, "Copies and pastes"). *)
+(* The "Worked for" fold is front-end-only, like the tool cards: besides its content (the cards and thoughts), it is
+   Chatbook's templates for the header and the "Hide" line (from the stylesheet, which toggle the cell's
+   "WorkGroupOpen" in the front end) and a front-end-only Dynamic (the size of the content's pane), so copied and saved
+   cells render and open anywhere *)
 VerificationTest[
     Module[ { cell, opener, outer, contexts },
         cell   = acpFinalCell @ acpReplay[ "exp5_C_writes" ];
@@ -1897,28 +1891,32 @@ VerificationTest[
         outer  = opener /. acpWorkOpenerContent @ opener -> "content";
         contexts = DeleteDuplicates @ Cases[ outer, s_Symbol :> Context @ Unevaluated @ s, { 0, Infinity }, Heads -> True ];
         {
-            MatchQ[ opener, Cell[ BoxData[ DynamicModuleBox[ { Typeset`workOpen$$ = False }, _, DynamicModuleValues :> { } ] ], ___ ] ],
-            Union @ Cases[ outer, HoldPattern[ "MouseClicked" :> e_ ] :> HoldComplete[ e ], Infinity ],
-            Length @ Cases[ outer, HoldPattern[ "MouseClicked" :> _ ], Infinity ],
-            FreeQ[ outer, _TemplateBox ],
-            Union @ Cases[ outer, _DynamicBox, Infinity ],
-            Union @ Cases[ outer, PaneSelectorBox[ _, d_Dynamic, ___ ] :> d, Infinity ],
-            Count[ cell, TemplateBox[ { _, _, KeyValuePattern[ "Type" -> "ACPWork" ] }, ___ ], Infinity ],
-            Complement[ contexts, { "System`", "FrontEnd`", "FEPrivate`", "Typeset`" } ]
+            Union @ Cases[ outer, TemplateBox[ _, name_String, ___ ] :> name, Infinity ],
+            Cases[ outer, _Dynamic | _DynamicBox | _DynamicModuleBox, Infinity ],
+            Complement[ contexts, { "System`", "FrontEnd`", "FEPrivate`" } ]
         }
     ],
     {
-        True,
-        { HoldComplete @ FEPrivate`Set[ Typeset`workOpen$$, FEPrivate`If[ Typeset`workOpen$$, False, True ] ] },
-        3,
-        True,
-        { DynamicBox[ FEPrivate`FrontEndResource[ "ChatbookStrings", "FormattingHide" ] ] },
-        Union @ { Dynamic[ CurrentValue[ "MouseOver" ] ], Dynamic[ Typeset`workOpen$$ ] },
-        0,
+        { "ChatWorkGroupHeader", "ChatWorkGroupHide" },
+        { Dynamic[ _, Evaluator -> None ] },
         { }
     },
     SameTest -> MatchQ,
     TestID   -> "ACPRendering-FinalCell-WorkOpenerFrontEndOnly"
+]
+
+(* The fold is open in the final cell if the live view's "Working" opener was open when the turn was finalized, as
+   Chatbook keeps a work group open that was opened while the response streamed *)
+VerificationTest[
+    Module[ { turn = acpReplay[ "exp5_C_writes" ], opened },
+        opened = Function[ open,
+            Block[ { $acpOpen = <| { turn[ "ID" ], "Work" } -> open |> }, Last @ acpWorkOpener @ acpFinalCell @ turn ]
+        ];
+        { opened @ True, opened @ False }
+    ],
+    { TaggingRules -> <| "WorkGroupOpen" -> True |>, Background -> None },
+    SameTest -> MatchQ,
+    TestID   -> "ACPRendering-FinalCell-WorkOpenerKeepsOpenState"
 ]
 
 VerificationTest[
@@ -2128,14 +2126,13 @@ VerificationTest[
     TestID   -> "ACPRendering-FinalCell-ClosedToolCardHeight-FEOnly"
 ]
 
-(* FE-only: the "Worked for" opener opens (a DynamicModule value of True, as a copy of an open one has); skipped
-   without a front end *)
+(* FE-only: the "Worked for" fold opens (its "WorkGroupOpen", which its header sets); skipped without a front end *)
 VerificationTest[
     If[ $FrontEnd === Null,
         Missing[ "TestSkipped" ],
         Module[ { opener, open, size },
             opener = acpWorkOpener @ acpFinalCell @ acpReplay[ "exp5_C_writes" ];
-            open   = opener /. HoldPattern[ DynamicModuleBox[ { Typeset`workOpen$$ = False }, rest___ ] ] :> DynamicModuleBox[ { Typeset`workOpen$$ = True }, rest ];
+            open   = Append[ opener, TaggingRules -> <| "WorkGroupOpen" -> True |> ];
             size   = ImageDimensions @ Rasterize[ Cell[ TextData @ { # }, "Text" ], ImageResolution -> 72 ] &;
             Last @ size @ open > Last @ size @ opener + 50
         ]
@@ -2145,18 +2142,19 @@ VerificationTest[
     TestID   -> "ACPRendering-FinalCell-WorkOpenerSize-FEOnly"
 ]
 
+(* Work that was only thinking is folded too, as Chatbook folds a run of thoughts *)
 VerificationTest[
     Module[ { items = acpFinalItems @ acpFinalCell @ acpReplay[ "exp2_thought_only" ] },
         {
+            First @ items === acpWorkOpener @ items,
             MatchQ[
-                First @ items,
-                Cell[ BoxData[ TemplateBox[ { _TextData, "\"Thought for a second\"", <| "Type" -> "Literal" |>, _String }, "ThoughtsOpener" ] ], "ThoughtsOpener", ___ ]
+                acpWorkOpenerContent @ First @ items,
+                Cell[ TextData[ { Cell[ BoxData[ TemplateBox[ { _TextData, "\"Thought for a second\"", <| "Type" -> "Literal" |>, _String }, "ThoughtsOpener" ] ], "ThoughtsOpener", ___ ] } ], ___ ]
             ],
-            acpThoughtPreviews @ First @ items,
-            FreeQ[ items, s_String /; StringContainsQ[ s, "Worked for" ] ]
+            acpThoughtPreviews @ First @ items
         }
     ],
-    { True, { "The user is asking me to \"Say hello\[Ellipsis]" }, True },
+    { True, True, { "The user is asking me to \"Say hello\[Ellipsis]" } },
     SameTest -> MatchQ,
     TestID   -> "ACPRendering-FinalCell-ThoughtOnly"
 ]
@@ -2191,7 +2189,7 @@ VerificationTest[
     TestID   -> "ACPRendering-FinalCell-ThoughtPreviews"
 ]
 
-(* When the work was only thinking, the thoughts are at the top of the cell *)
+(* When the work was only thinking, the thoughts are in the fold at the top of the cell *)
 VerificationTest[
     Module[ { fx = acpLoadFixture[ "synthetic_openai_summaries" ], turn },
         turn = Fold[
@@ -2199,12 +2197,14 @@ VerificationTest[
             acpNewTurn @ <| "ID" -> "render-short-only", "Prompt" -> fx[ "Prompt" ], "StartTime" -> $acpBaseTime |>,
             Select[ fx[ "Events" ], ! MatchQ[ #, KeyValuePattern[ "Update" -> KeyValuePattern[ "sessionUpdate" -> "tool_call" | "tool_call_update" ] ] ] & ]
         ];
-        Cases[
-            acpFinalItems @ acpFinalCell @ turn,
-            Cell[ BoxData[ TemplateBox[ _, name_String ] ], "ThoughtsOpener", ___ ] :> name
+        With[ { items = acpFinalItems @ acpFinalCell @ turn },
+            {
+                First @ items === acpWorkOpener @ items,
+                Cases[ acpWorkOpenerContent @ First @ items, Cell[ BoxData[ TemplateBox[ _, name_String ] ], "ThoughtsOpener", ___ ] :> name, Infinity ]
+            }
         ]
     ],
-    ConstantArray[ "ThoughtsOpener", 6 ],
+    { True, ConstantArray[ "ThoughtsOpener", 6 ] },
     SameTest -> MatchQ,
     TestID   -> "ACPRendering-FinalCell-ThoughtsOnly"
 ]
@@ -4436,15 +4436,17 @@ VerificationTest[
 ]
 
 (* The width of a title against the room that its line got in a real front end (Linux, 96 dpi, the ACPChat stylesheet;
-   measured by drawing the title's line as a long red bar in its clipping pane): a "Read ... 1 line" card in the "Worked
-   for" opener and in a live view, windows of 360, 480 and 600 points (a "ViewSize" 15 points narrower: the scroll bar),
-   magnifications 0.85 to 2 (not 360 points at 2 in the opener, where the card is wider than the window). The front end's
-   text widths are those measured there at magnification 1, scaled. A cut title ends inside its room (else its ellipsis
-   is clipped) and at most 8 points before its end (else it is cut with room left): treating the screen points as scaled
-   ones broke both (clipped at 0.85, cut short at 2). Measured for the cards of Chatbook's tool call design (no frame, a
-   chevron before the icon, no check mark after the summary). *)
+   measured by drawing the title's line as a long red bar in its clipping pane): a "Read ... 1 line" card in a live
+   view, windows of 360, 480 and 600 points (a "ViewSize" 15 points narrower: the scroll bar), magnifications 0.85 to 2.
+   In the final cell's "Worked for" fold (Chatbook's work group cell), a card has 1 point (at magnification 1) less room
+   than in a live view: measured relative to the live view, with a Full-width bar in both places (Linux at
+   magnifications 1, 1.5 and 2, and Windows), so its rooms are those of the live view less 1 point per magnification.
+   The front end's text widths are those measured there at magnification 1, scaled. A cut title ends inside its room
+   (else its ellipsis is clipped) and at most 8 points before its end (else it is cut with room left): treating the
+   screen points as scaled ones broke both (clipped at 0.85, cut short at 2). Measured for the cards of Chatbook's tool
+   call design (no frame, a chevron before the icon, no check mark after the summary). *)
 VerificationTest[
-    Module[ { tool, widthOf, evaluate, rooms },
+    Module[ { tool, widthOf, evaluate, live, rooms },
         tool = acpFitTool[ "read", <| "filePath" -> "/project/main.py" |>, "completed",
             "Content" -> { <| "type" -> "content", "content" -> <| "type" -> "text", "text" -> "1: x" |> |> }
         ];
@@ -4463,15 +4465,14 @@ VerificationTest[
                 }
             ]
         ];
-        (* { context, window width, magnification, room in drawn points } *)
-        rooms = {
-            { "Work", 360, 0.85, 204 }, { "Work", 360, 1, 182.25 }, { "Work", 360, 1.25, 146.25 }, { "Work", 360, 1.5, 110.25 },
-            { "Work", 480, 0.85, 324 }, { "Work", 480, 1, 302.25 }, { "Work", 480, 1.25, 266.25 }, { "Work", 480, 1.5, 230.25 }, { "Work", 480, 2, 156.75 },
-            { "Work", 600, 0.85, 444 }, { "Work", 600, 1, 422.25 }, { "Work", 600, 1.25, 386.25 }, { "Work", 600, 1.5, 350.25 }, { "Work", 600, 2, 276.75 },
-            { "Live", 360, 0.85, 222.75 }, { "Live", 360, 1, 204.75 }, { "Live", 360, 1.5, 142.5 }, { "Live", 360, 2, 80.25 },
-            { "Live", 480, 0.85, 342.75 }, { "Live", 480, 1, 324.75 }, { "Live", 480, 1.25, 294 }, { "Live", 480, 2, 200.25 },
-            { "Live", 600, 1, 444.75 }, { "Live", 600, 1.5, 382.5 }
+        (* { window width, magnification, room in drawn points } in a live view *)
+        live = {
+            { 360, 0.85, 222.75 }, { 360, 1, 204.75 }, { 360, 1.5, 142.5 }, { 360, 2, 80.25 },
+            { 480, 0.85, 342.75 }, { 480, 1, 324.75 }, { 480, 1.25, 294 }, { 480, 2, 200.25 },
+            { 600, 1, 444.75 }, { 600, 1.5, 382.5 }
         };
+        (* { context, window width, magnification, room in drawn points } *)
+        rooms = Join[ { "Live", #1, #2, #3 } & @@@ live, { "Work", #1, #2, #3 - #2 } & @@@ live ];
         Select[
             { #1, #2, #3, #4 - evaluate[ widthOf[ If[ #1 === "Live", "Live", "Final" ], #1 ], #2, #3 ] } & @@@ rooms,
             ! TrueQ[ 0 < Last @ # <= 8 ] &
@@ -4538,11 +4539,10 @@ VerificationTest[
     TestID   -> "ACPRendering-Fit-PrefixDropped"
 ]
 
-(* The openers of final tool cards (their header toggles, and the divider and the "Hide" line close), of the "Worked for"
-   opener and of the review window's cards toggle in the front end with its own functions only (FEPrivate`Set and
-   FEPrivate`If, no kernel Set and no Not, and the divider's button has no evaluator), so that they open in a saved copy
-   without a running kernel. (The per-thought openers are still Chatbook's ThoughtsOpener template, which needs a kernel
-   there.) *)
+(* The openers of final tool cards (their header toggles, and the divider and the "Hide" line close) and of the review
+   window's cards toggle in the front end with its own functions only (FEPrivate`Set and FEPrivate`If, no kernel Set and
+   no Not, and the divider's button has no evaluator), so that they open in a saved copy without a running kernel. (The
+   "Worked for" fold and the per-thought openers are Chatbook's templates.) *)
 VerificationTest[
     Module[ { card, toggles },
         card    = ToBoxes @ Wolfram`Chatbook`ACP`Rendering`Private`staticOpener[ "header", "body", False ];
@@ -4553,11 +4553,6 @@ VerificationTest[
         ];
         {
             Union @ toggles,
-            Union @ Cases[
-                Wolfram`Chatbook`ACP`Rendering`Private`workOpenerBoxes[ Cell[ "work", "Text" ], "\"Worked for 1s\"" ],
-                HoldPattern[ "MouseClicked" :> e_ ] :> HoldComplete[ e ],
-                Infinity
-            ],
             FreeQ[ DownValues @ Wolfram`Chatbook`ACP`Review`Private`reviewOpenerHeader, HoldPattern @ Not[ Typeset`open ] ],
             (* the divider's button *)
             Cases[ card, ButtonBox[ ___, Evaluator -> e_, ___ ] :> e, Infinity ]
@@ -4565,7 +4560,6 @@ VerificationTest[
     ],
     {
         Union @ { HoldComplete @ FEPrivate`Set[ Typeset`open$$, FEPrivate`If[ Typeset`open$$, False, True ] ], HoldComplete @ FEPrivate`Set[ Typeset`open$$, False ] },
-        { HoldComplete @ FEPrivate`Set[ Typeset`workOpen$$, FEPrivate`If[ Typeset`workOpen$$, False, True ] ] },
         True,
         { None }
     },
@@ -4623,7 +4617,7 @@ VerificationTest[
             <| "t" -> 2, "Type" -> "Update", "Update" -> <| "sessionUpdate" -> "agent_message_chunk", "messageId" -> "m0", "content" -> <| "type" -> "text", "text" -> "Yes: 2^10 = 1024." |> |> |>
         };
         turn[ replayed_ ] := Fold[ acpApplyEvent, acpNewTurn @ <| "ID" -> "render-replay-empty", "Prompt" -> "?", "StartTime" -> $acpBaseTime, "Replayed" -> replayed |>, events ];
-        templates[ t_ ] := Cases[ acpFinalItems @ acpFinalCell @ t, Cell[ BoxData[ TemplateBox[ _, name_String ] ], "ThoughtsOpener", ___ ] :> name ];
+        templates[ t_ ] := Cases[ acpFinalItems @ acpFinalCell @ t, Cell[ BoxData[ TemplateBox[ _, name_String ] ], "ThoughtsOpener", ___ ] :> name, Infinity ];
         {
             Count[ Values @ turn[ True ][ "Entities" ], KeyValuePattern[ "Type" -> "Thought" ] ],
             templates @ turn @ True,

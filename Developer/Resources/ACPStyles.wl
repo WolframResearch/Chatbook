@@ -5,8 +5,8 @@ Begin[ "Wolfram`ChatbookStylesheetBuilder`Private`" ];
 (* Styles for agent (ACP) windows: Wolfram/ACPChat.nb inherits Wolfram/WorkspaceChat.nb and only replaces the
    notebook-level setup (docked cells, settings, event actions), makes ChatInput cells inert, and gives agent messages
    and code blocks the ACP window's buttons and agent messages the agent's logo. ACP cells use the standard templates
-   (UserMessageBox, AssistantMessageBox[Active], the thoughts templates, ChatCodeBlockTemplate), so copied/converted
-   cells render anywhere (with the other notebook's templates). *)
+   (UserMessageBox, AssistantMessageBox[Active], the work group fold, the thoughts templates, ChatCodeBlockTemplate),
+   so copied/converted cells render anywhere (with the other notebook's templates). *)
 
 color = Wolfram`Chatbook`Common`color;
 

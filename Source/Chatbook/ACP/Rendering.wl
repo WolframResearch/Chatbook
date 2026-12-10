@@ -17,8 +17,8 @@ Needs[ "Wolfram`Chatbook`ACP`Common`" ];
    Live views contain no scroll panes and no DynamicModule-state openers. Everything the front end evaluates runs inside
    acpIsolated and renders a harmless placeholder when the kernel-side state is missing (e.g. after a kernel restart).
 
-   The final output cell (acpFinalCell) is static and uses Chatbook's own templates (AssistantMessageBox, ThoughtsOpener,
-   ChatCodeBlockTemplate) plus front-end-only DynamicModule openers for tool cards. *)
+   The final output cell (acpFinalCell) is static and uses Chatbook's own templates and boxes (AssistantMessageBox, the
+   work group fold, ThoughtsOpener, ChatCodeBlockTemplate) plus front-end-only DynamicModule openers for tool cards. *)
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
@@ -53,15 +53,10 @@ $workOpenDefault     = False; (* the live "Working" opener starts closed: its he
 $cacheSweepTicks     = 50;
 $codeFont            = "Source Code Pro";
 
-(* Text color for "Worked for" content, overriding the gray, small text of the content pane (workOpenerContent): *)
-$workContentFontColor = ThemeColor[ "Foreground" ];
-$workContentFontSize  = 14;
-
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
 (*Colors*)
 $labelColor        := color @ "Gray47_78";
-$labelHoverColor   := color @ "Gray39_83";
 $toolLabelColor    := color @ "Blue_3383AC_58BBEA";
 $cardBackground    := LightDarkSwitched[ RGBColor[ 0.8980392, 0.9686274, 1. ], RGBColor[ 0.1215686, 0.1490196, 0.1803921 ] ];
 $cardFrame         := LightDarkSwitched[ RGBColor[ 0.6117647, 0.7960784, 0.890196 ], RGBColor[ 0.172549, 0.2392156, 0.3137254 ] ];
@@ -486,8 +481,8 @@ fitDynamic // endDefinition;
    magnifications 1 and 2: the room is room = ViewSize - screen - scaled * magnification, checked at 0.85 to 2.
    A safety margin of a few screen points ($fitSafetyMargin) takes up the rounding of each part to whole pixels; when
    the width is still too large (e.g. a copied cell in another notebook's stylesheet), the clipping panes of acpFitText
-   clip the line. The width of the cell (FEPrivate`CellDisplayWidth) was not used: it is 0 for the inline cells that
-   hold cards in the "Worked for" opener, and for a top-level cell it differs from the width its content gets. *)
+   clip the line. The width of the cell (FEPrivate`CellDisplayWidth) was not used: it is 0 for inline cells (e.g. those
+   that hold the cards in the "Worked for" fold), and for a top-level cell it differs from the width its content gets. *)
 acpFitWidth // beginDefinition;
 
 acpFitWidth[ reserve_ ] := acpFitWidth[ reserve, { } ];
@@ -686,7 +681,7 @@ liveLayout0[ id_String ] := Module[ { turn, open, frozen, items, boxes },
     If[ ! AssociationQ @ turn, Return[ unavailableBoxes[ ], Module ] ];
     open   = workOpenQ @ id;
     frozen = acpTurnViewsFrozenQ @ id;
-    items  = If[ open, liveEntityItems[ id, turn, frozen ], { } ];
+    items  = If[ open, Append[ liveEntityItems[ id, turn, frozen ], workingHideCell @ id ], { } ];
     boxes  = RawBoxes @ Cell[
         TextData @ Riffle[ Prepend[ items, workingHeaderCell[ id, open, frozen ] ], "\n" ],
         "Text",
@@ -774,14 +769,22 @@ unavailableBoxes // endDefinition;
 (* ::Subsection::Closed:: *)
 (*Working header*)
 
-(* Kernel-built opener header: chevron, "Working - 1m 5s - <activity>", and an FE-animated progress glyph. The label
-   is its own small Dynamic tracking the turn's "Clock" symbol (bumped once a second by housekeeping), so updating it
-   never rebuilds entity views. The opener starts closed (workOpenQ). *)
+(* Kernel-built opener header in the look of Chatbook's work groups (the "ChatWorkGroupActiveHeader" template in
+   Developer/Resources/Styles.wl): the chevron, "Working \[FilledVerySmallSquare] 1m 5s \[FilledVerySmallSquare] <icon>
+   <activity>" and an FE-animated progress glyph, in the gray of Chatbook's thoughts rows ($openerKind "Thoughts"). The
+   label is its own small Dynamic tracking the turn's "Clock" symbol (bumped once a second by housekeeping), so updating
+   it never rebuilds entity views. The opener starts closed (workOpenQ); while it is open, a "Hide" line follows the
+   entities (workingHideCell), as in Chatbook's work groups. *)
 workingHeaderCell // beginDefinition;
 
 workingHeaderCell[ id_String, open_, frozen_ ] := boxCell @ workingHeader[ id, open, frozen ];
 
 workingHeaderCell // endDefinition;
+
+
+workingHideCell // beginDefinition;
+workingHideCell[ id_String ] := Block[ { $openerKind = "Thoughts" }, boxCell @ cardPane @ hideLine @ { id, "Work" } ];
+workingHideCell // endDefinition;
 
 
 workingHeader // beginDefinition;
@@ -794,23 +797,22 @@ workingHeader[ id_String, open_, frozen_ ] := With[
             With[ { sym = acpEntitySymbol[ id, "Clock" ] }, acpTrackedDynamic[ sym, workingLabel @ id ] ]
         ]
     },
-    toggleHandler[
-        Grid[
-            {
-                {
-                    label,
-                    Style[ If[ TrueQ @ open, "\:f443", "\:f442" ], FontColor -> $labelColor ],
-                    chatbookIcon[ "PercolateProgressAnimation", False ]
-                }
-            },
-            Alignment        -> { Left, Baseline },
-            BaselinePosition -> { 1, 1 },
-            Spacings         -> { 0.4, 0 },
-            BaseStyle        -> { FontColor -> $labelColor, FontFamily -> "Source Sans Pro", FontSize -> 13.5 }
-        ],
-        id,
-        "Work",
-        $workOpenDefault
+    Block[ { $openerKind = "Thoughts" },
+        cardPane @ toggleHandler[
+            cardHeaderGrid[
+                (* the progress glyph as in Chatbook's ($thoughtsProgress in Styles.wl): 0.2 em and a margin of 0.7 em *)
+                Grid[
+                    { { label, RawBoxes @ AdjustmentBox[ ToBoxes @ chatbookIcon[ "PercolateProgressAnimation", False ], BoxMargins -> { { 0.7, 0 }, { 0, 0 } } ] } },
+                    Alignment        -> { Left, Baseline },
+                    BaselinePosition -> { 1, 1 },
+                    Spacings         -> { 0.2, 0 }
+                ],
+                open
+            ],
+            id,
+            "Work",
+            $workOpenDefault
+        ]
     ]
 ];
 
@@ -819,24 +821,35 @@ workingHeader // endDefinition;
 
 workingLabel // beginDefinition;
 
-(* "Working - 12s - <activity>": the activity (e.g. the running tool's title) takes the rest of the line, cut in the
-   front end like a tool card's title *)
+(* "Working \[FilledVerySmallSquare] 12s \[FilledVerySmallSquare] <icon> <activity>", as in Chatbook's work groups
+   ($workGroupActiveLabel and workLabelBoxes): the icon of the tool or thought that the activity is about (none for the
+   agent's own states, e.g. "Waiting for your approval"), and the activity (e.g. the running tool's title), which takes
+   the rest of the line, cut in the front end like a tool card's title *)
 workingLabel[ id_String ] := Replace[
-    acpIsolated @ withRenderContext @ Module[ { turn, now, working, time, activity },
+    acpIsolated @ withRenderContext @ Module[ { turn, now, working, time, activity, entity, icon },
         turn = acpTurnGet @ id;
         now  = AbsoluteTime[ ];
         If[ ! AssociationQ @ turn,
-            RawBoxes @ ToBoxes @ Style[ acpLabel[ "Working" ], FontSlant -> Italic ],
+            RawBoxes @ ToBoxes @ acpLabel[ "Working" ],
             working  = acpLabel[ "Working" ];
-            time     = " \[CenterDot] " <> acpFormatDuration[ now - turn[ "StartTime" ] ] <> " \[CenterDot] ";
-            activity = Replace[ acpTurnActivity[ turn, now ], s_String :> <| "Prefix" -> "", "Object" -> s, "Kind" -> "Text", "Suffix" -> "", "Truncated" -> False, "Tooltip" -> s |> ];
+            time     = $workingSeparator <> acpFormatDuration[ now - turn[ "StartTime" ] ] <> $workingSeparator;
+            { activity, entity } = acpTurnActivity[ turn, now ];
+            activity = Replace[ activity, s_String :> <| "Prefix" -> "", "Object" -> s, "Kind" -> "Text", "Suffix" -> "", "Truncated" -> False, "Tooltip" -> s |> ];
+            icon     = activityIcon @ entity;
             (* a Grid, not a Row: the activity's clipping pane takes the rest of the line, not all of it *)
             RawBoxes @ ToBoxes @ Grid[
                 {
                     {
-                        Style[ working, FontSlant -> Italic ],
+                        working,
                         time,
-                        titleView[ activity, acpFitWidth[ $workingReserve, { { working, { FontSlant -> Italic } }, { time, { } } } ] ]
+                        Sequence @@ icon,
+                        titleView[
+                            activity,
+                            acpFitWidth[
+                                If[ icon === { }, $workingReserve, $workingReserve + { 0, $iconPaneWidth } ],
+                                { { working, { } }, { time, { } }, If[ icon === { }, Nothing, { "\[MediumSpace]", { } } ] }
+                            ]
+                        ]
                     }
                 },
                 Alignment        -> { Left, Baseline },
@@ -850,6 +863,22 @@ workingLabel[ id_String ] := Replace[
 ];
 
 workingLabel // endDefinition;
+
+
+(* The separator of the Working header's label, as in Chatbook's work groups ($workGroupSeparator in Styles.wl): *)
+$workingSeparator = "\[MediumSpace]\[FilledVerySmallSquare]\[MediumSpace]";
+
+(* The room of iconPane: its image size and its margin at the right *)
+$iconPaneWidth = 22;
+
+
+(* The icon of the tool or thought that the Working header's activity is about, and the space after it, as in Chatbook's
+   work groups (workLabelBoxes): { } if there is none *)
+activityIcon // beginDefinition;
+activityIcon[ tool: KeyValuePattern[ "Type" -> "Tool" ] ] := { iconPane @ toolIcon @ tool, "\[MediumSpace]" };
+activityIcon[ KeyValuePattern[ "Type" -> "Thought" ] ] := { iconPane @ resourceIconView[ "ThoughtsIcon" ], "\[MediumSpace]" };
+activityIcon[ _ ] := { };
+activityIcon // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
@@ -1636,8 +1665,8 @@ dividerButton[ { id_String, key_ } ] := With[ { k = key },
 dividerButton // endDefinition;
 
 
-(* The "Hide" line below the body, in the colors of a header (openerStyle; its label is a front end resource, as the
-   "Worked for" opener's: workOpenerHide) *)
+(* The "Hide" line below the body, in the colors of a header (openerStyle; its label is a front end resource, as in
+   Chatbook's $toolCallHideLabel). Also the last line of the live view's open "Working" opener (workingHideCell). *)
 hideLine // beginDefinition;
 
 hideLine[ close_ ] := closeHandler[
@@ -1954,8 +1983,9 @@ glyphTexts // endDefinition;
 (* The layout around titles, measured in a real front end with the ACPChat stylesheet (see acpFitWidth and
    docs/acp-window.md, "Tool cards"). $contextReserve is what a place takes from the window's content width outside a
    card, as { screen points, points at magnification 1 } (see acpFitWidth): the cell's margins, the template's frame
-   and margins, the "Worked for" opener's indentation, and the screen points of the cells around the card (each
-   reserves some at its right) and of frame lines. Inside a card everything scales, so these are in points at
+   and margins, the "Worked for" fold's (Chatbook's work group cell, measured relative to the live view), and the
+   screen points of the cells around the card (each reserves some at its right) and of frame lines. Inside a card
+   everything scales, so these are in points at
    magnification 1: $cardReserve is what a card takes besides its title and the parts that headerTitleWidth adds (the
    chevron, the icon and the spaces after them: a card has no frame, see cardHeaderGrid; with the room of a "Read ...
    1 line" title measured in the "Worked for" opener and in a live view at 360, 480 and 600 points and magnifications
@@ -1964,14 +1994,15 @@ glyphTexts // endDefinition;
    (permissionEntityCell: the room of a chevron, no opener) takes 35.5: its title's room, measured the same way in a
    live view, leaves 2.75 to 6.55 drawn points unused),
    $headerGap the space between two parts of a header, $badgeChrome a badge's frame. $workingReserve is what the
-   Working header takes besides its label's text (the template, the opener's chevron, the progress animation, which
-   magnification does not scale), as { screen points, points at magnification 1 } *)
-$contextReserve    = <| "Live" -> { 17, 52.5 }, "Work" -> { 16.5, 75 }, "Tail" -> { 9.75, 50.25 } |>;
+   Working header takes besides its label's text (the template, the chevron, the progress animation and its margin;
+   the activity's icon adds $iconPaneWidth), as { screen points, points at magnification 1 }, measured relative to
+   the earlier header's (see docs/acp-window.md, "How the reserves were measured") *)
+$contextReserve    = <| "Live" -> { 17, 52.5 }, "Work" -> { 17, 53.5 }, "Tail" -> { 9.75, 50.25 } |>;
 $cardReserve       = <| "Tool" -> 38.5, "Permission" -> 35.5 |>;
 $headerGap         = 5.2;
 $badgeChrome       = 11;
 $progressIconWidth = 20;
-$workingReserve    = { 13.25, 93 };
+$workingReserve    = { 13.25, 95.5 };
 
 (* Where tool cards are rendered: "Live", "Work" (in the final cell's "Worked for" opener) or "Tail" (below it) *)
 $cardContext = "Live";
@@ -3624,8 +3655,8 @@ planCell // endDefinition;
 (*acpFinalCell*)
 
 (* The static output cell that replaces the live view when a turn is finalized:
-     * a closed "Worked for ..." opener (Chatbook's ThoughtsOpener template, with normally-styled content) holding the
-       work items, or plain ThoughtsOpeners if the work was only thinking;
+     * a "Worked for ..." fold holding the work items, as Chatbook folds a chat's work (workedForOpenerCell), closed
+       unless the live view's "Working" opener was open;
      * for turns that did not end normally, the last step's items (expanded) and a status line;
      * the answer, formatted with FormatChatOutput "Finished" (falls back to front-end-free formatting);
      * an error box for failed turns.
@@ -3676,7 +3707,7 @@ finalCell[ turn_Association, noFE_ ] := Block[
            the live turn did not show, which would be a "Thoughts" label with nothing in it) *)
         work = If[ TrueQ @ $replayedTurn, Select[ split[ "Work" ], ! emptyThoughtQ @ entities[ # ] & ], split[ "Work" ] ];
         If[ work =!= { },
-            items = Join[ items, workItems[ turn, work ] ]
+            items = Join[ items, { workedForOpenerCell[ turn, work ], "\n" } ]
         ];
 
         (* Last step of an interrupted turn, expanded (its diffs as short as in live cards, see changesSection): *)
@@ -3737,20 +3768,11 @@ emptyThoughtQ[ _ ] := False;
 emptyThoughtQ // endDefinition;
 
 
-(* Work items: one closed "Worked for" opener, or plain ThoughtsOpeners if the work was only thinking. *)
-workItems // beginDefinition;
-
-workItems[ turn_Association, keys_List ] := Module[ { entities },
-    entities = turn[ "Entities" ];
-    If[ AllTrue[ keys, entities[ #, "Type" ] === "Thought" & ],
-        Flatten[ { thoughtsOpenerCell @ entities[ # ], "\n" } & /@ keys ],
-        { workedForOpenerCell[ turn, keys ], "\n" }
-    ]
-];
-
-workItems // endDefinition;
-
-
+(* The "Worked for" fold of the final cell: Chatbook's work group cell (workGroupCell, Formatting/WorkGroups.wl) with its
+   "ChatWorkGroupHeader" template (workedForHeaderBoxes), so that it looks and works as in Chatbook's own output, also
+   when the work was only thinking. Its content is the cards and thoughts of the work (in Chatbook's output, a fold only
+   holds tool calls and thoughts; here it also holds the agent's messages between them). It is open if the live view's
+   "Working" opener was ("WorkGroupOpen", the fold's open state, which the front end toggles by itself). *)
 workedForOpenerCell // beginDefinition;
 
 workedForOpenerCell[ turn_Association, keys_List ] := Block[ { $cardContext = "Work" }, workedForOpenerCell0[ turn, keys ] ];
@@ -3760,7 +3782,7 @@ workedForOpenerCell // endDefinition;
 
 workedForOpenerCell0 // beginDefinition;
 
-workedForOpenerCell0[ turn_Association, keys_List ] := Module[ { entities, seen = { }, content = { }, child },
+workedForOpenerCell0[ turn_Association, keys_List ] := Module[ { entities, seen = { }, content = { }, child, cell },
     entities = turn[ "Entities" ];
     Do[
         child = Lookup[ entities[ key ], "Child", None ];
@@ -3771,193 +3793,24 @@ workedForOpenerCell0[ turn_Association, keys_List ] := Module[ { entities, seen 
         content = Join[ content, { finalEntityCell[ entities[ key ], key, turn, False ], "\n" } ],
         { key, keys }
     ];
-    Cell[
-        BoxData @ workOpenerBoxes[
-            Cell[
-                TextData @ trimItems @ content,
-                "Text",
-                FontColor  -> $workContentFontColor,
-                FontSize   -> $workContentFontSize,
-                Background -> None
-            ],
-            workedForLabelBoxes @ turn
-        ],
-        "ThoughtsOpener",
-        Background   -> None,
-        TaggingRules -> <|
-            "ACPWork" -> <| "Duration" -> Replace[ Lookup[ turn, "EndTime" ], Except[ _? NumberQ ] -> AbsoluteTime[ ] ] - turn[ "StartTime" ] |>
-        |>
-    ]
+    cell = workGroupCell[ workedForHeaderBoxes @ turn, Cell[ TextData @ trimItems @ content, "ChatWorkGroupContent", Background -> None ] ];
+    If[ StringQ @ $turnID && workOpenQ @ $turnID, Append[ cell, TaggingRules -> <| "WorkGroupOpen" -> True |> ], cell ]
 ];
 
 workedForOpenerCell0 // endDefinition;
 
-(* ::**************************************************************************************************************:: *)
-(* ::Subsubsection::Closed:: *)
-(*workOpenerBoxes*)
+(* The header of the "Worked for" fold: Chatbook's "ChatWorkGroupHeader" template, { seconds } (acpWorkedSeconds),
+   with the time spent waiting for approval in a tooltip (acpWorkedForTooltip). A TooltipBox is a built-in box: copied or
+   saved cells still render anywhere. *)
+workedForHeaderBoxes // beginDefinition;
 
-(* The "Worked for" opener of the final cell: the boxes of Chatbook's former thoughts opener (before Chatbook drew
-   thoughts like tool calls: the closed and the open view in a PaneSelector, the header's italic label and chevron that
-   darken on hover, the content in a gray pane with a divider at its left, the "Hide" footer), front-end-only, like the
-   tool cards (staticOpener): a click toggles the DynamicModule variable (its own name: the cards inside have theirs)
-   with the front end's own functions (FEPrivate`Set / FEPrivate`If), the "Hide" label is a DynamicBox of a front end
-   resource (not one of ToBoxes, which the template's needed the kernel for), the content pane is built-in boxes, and
-   DynamicModuleValues :> { } (the template's Automatic needed the kernel). The template version made a pasted copy
-   wait for a kernel, and with many tool cards in its open view, a paste into a notebook without a kernel never
-   finished (see docs/acp-window.md, "Copies and pastes"). inner: the content cell; label: the label's boxes. *)
-workOpenerBoxes // beginDefinition;
-
-workOpenerBoxes[ inner_Cell, label_ ] := With[
-    {
-        closed = workOpenerGrid @ { { workOpenerToggle @ workOpenerLabel[ label, "\:f442", "\:f43b" ] } },
-        open   = workOpenerGrid @ {
-            { workOpenerToggle @ workOpenerLabel[ label, "\:f443", "\:f449" ] },
-            { workOpenerContent @ inner },
-            { workOpenerToggle @ workOpenerHide[ ] }
-        }
-    },
-    (* DynamicModuleBox holds its arguments: the boxes are made first *)
-    DynamicModuleBox[
-        { Typeset`workOpen$$ = False },
-        StyleBox[
-            PaneSelectorBox[
-                { False -> closed, True -> open },
-                Dynamic @ Typeset`workOpen$$,
-                Alignment        -> Automatic,
-                ImageSize        -> Automatic,
-                ImageMargins     -> { { 0, 0 }, { 10, 10 } },
-                BaseStyle        -> { },
-                DefaultBaseStyle -> "OpenerView",
-                BaselinePosition -> Baseline
-            ],
-            Deployed     -> False,
-            StripOnInput -> False
-        ],
-        DynamicModuleValues :> { }
+workedForHeaderBoxes[ turn_Association ] := With[ { now = AbsoluteTime[ ] },
+    With[ { header = TemplateBox[ { acpWorkedSeconds[ turn, now ] }, "ChatWorkGroupHeader" ], tooltip = acpWorkedForTooltip[ turn, now ] },
+        If[ StringQ @ tooltip, ToBoxes @ Tooltip[ RawBoxes @ header, tooltip ], header ]
     ]
 ];
 
-workOpenerBoxes // endDefinition;
-
-
-workOpenerGrid // beginDefinition;
-
-workOpenerGrid[ rows_List ] := GridBox[
-    rows,
-    GridBoxAlignment  -> { "Columns" -> { { Left } } },
-    AutoDelete        -> False,
-    GridBoxBackground -> { "Columns" -> { { Automatic } } },
-    GridBoxItemSize   -> { "Columns" -> { { Automatic } }, "Rows" -> { { Automatic } } },
-    GridBoxSpacings   -> { "Columns" -> { { 0.2 } }, "Rows" -> { { 0.5 } } },
-    BaselinePosition  -> { 1, 1 }
-];
-
-workOpenerGrid // endDefinition;
-
-
-(* The header or footer line, darker under the pointer, which toggles the opener when clicked *)
-workOpenerToggle // beginDefinition;
-
-workOpenerToggle[ { normal_, hover_ } ] := TagBox[
-    TagBox[
-        PaneSelectorBox[
-            { False -> normal, True -> hover },
-            Dynamic @ CurrentValue[ "MouseOver" ],
-            BaseStyle    -> { FontColor -> $labelColor, FontFamily -> "Source Sans Pro", FontSize -> 13.5, ShowStringCharacters -> False },
-            ImageSize    -> Automatic,
-            FrameMargins -> 0
-        ],
-        MouseAppearanceTag[ "Arrow" ]
-    ],
-    EventHandlerTag @ {
-        "MouseClicked"  :> FEPrivate`Set[ Typeset`workOpen$$, FEPrivate`If[ Typeset`workOpen$$, False, True ] ],
-        Method          -> "Preemptive",
-        PassEventsDown  -> Automatic,
-        PassEventsUp    -> True
-    }
-];
-
-workOpenerToggle // endDefinition;
-
-
-(* { normal, hover } views of a line of the opener: *)
-workOpenerLabel // beginDefinition;
-
-workOpenerLabel[ label_, chevron_String, hoverChevron_String ] := {
-    GridBox[ { { StyleBox[ label, FontSlant -> "Italic" ], chevron } }, $workOpenerItemSize ],
-    GridBox[ { { StyleBox[ label, FontSlant -> "Italic" ], hoverChevron } }, $workOpenerItemSize, BaseStyle -> { FontColor -> $labelHoverColor } ]
-};
-
-workOpenerLabel // endDefinition;
-
-
-workOpenerHide // beginDefinition;
-
-workOpenerHide[ ] := With[
-    { hide = StyleBox[ DynamicBox @ FEPrivate`FrontEndResource[ "ChatbookStrings", "FormattingHide" ], FontSlant -> "Italic" ] },
-    {
-        GridBox[ { { AdjustmentBox[ RotationBox[ "\:f443", BoxRotation -> 3.14159 ], BoxBaselineShift -> -0.2 ], hide } }, $workOpenerItemSize ],
-        GridBox[
-            { { AdjustmentBox[ RotationBox[ "\:f449", BoxRotation -> 3.14159 ], BoxBaselineShift -> -0.2 ], hide } },
-            $workOpenerItemSize,
-            BaseStyle -> { FontColor -> $labelHoverColor }
-        ]
-    }
-];
-
-workOpenerHide // endDefinition;
-
-
-$workOpenerItemSize = GridBoxItemSize -> { "Columns" -> { { Automatic } }, "Rows" -> { { Automatic } } };
-
-
-(* The content, as the former thoughts opener showed it (a background and a divider at the left) *)
-workOpenerContent // beginDefinition;
-
-workOpenerContent[ inner_Cell ] := PaneBox[
-    Cell[
-        BoxData @ GridBox[
-            {
-                {
-                    PaneBox[
-                        Cell[ TextData @ { inner }, "Text", FontColor -> color @ "Gray35_86", FontSize -> 12, Background -> None, Editable -> True ],
-                        Alignment    -> Left,
-                        ImageMargins -> { { 5, 5 }, { 5, 5 } },
-                        ImageSize    -> { Scaled[ 1 ], Automatic }
-                    ]
-                }
-            },
-            AutoDelete        -> False,
-            GridBoxBackground -> { "Columns" -> { { color @ "Gray100_26" } } },
-            GridBoxItemSize   -> { "Columns" -> { { Automatic } }, "Rows" -> { { Automatic } } },
-            GridBoxDividers   -> {
-                "ColumnsIndexed" -> { 1 -> Directive[ color @ "Gray82_46", AbsoluteThickness[ 2 ] ] },
-                "Rows"           -> { { False } }
-            }
-        ],
-        Background -> None
-    ],
-    Alignment    -> Left,
-    ImageMargins -> { { 5, 0 }, { 0, 0 } }
-];
-
-workOpenerContent // endDefinition;
-
-
-(* The label of the "Worked for" opener, with the time spent waiting for approval in a tooltip (acpWorkedForTooltip;
-   the label is just the string otherwise). The ThoughtsOpener template shows the label in both panes of its hover
-   PaneSelector (pointer outside or over the label), so both panes have the tooltip, whichever of them is shown.
-   Wrapping the whole opener in a Tooltip instead would also show it over the opened content. A TooltipBox is a
-   built-in box: copied or saved cells still render anywhere. *)
-workedForLabelBoxes // beginDefinition;
-
-workedForLabelBoxes[ turn_Association ] := With[ { now = AbsoluteTime[ ] },
-    With[ { label = acpWorkedForLabel[ turn, now ], tooltip = acpWorkedForTooltip[ turn, now ] },
-        ToBoxes @ If[ StringQ @ tooltip, Tooltip[ label, tooltip ], label ]
-    ]
-];
-
-workedForLabelBoxes // endDefinition;
+workedForHeaderBoxes // endDefinition;
 
 
 finalEntityCell // beginDefinition;

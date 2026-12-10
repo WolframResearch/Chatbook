@@ -24,7 +24,7 @@ Needs[ "Wolfram`Chatbook`ACP`Common`" ];
 (*Configuration*)
 $unfinishedToolStatus        = "pending" | "in_progress";
 $terminalToolStatus          = "completed" | "failed";
-$significantWaitingTime      = 5;   (* seconds of waiting for approval before "Worked for" labels mention it (in a tooltip) *)
+$significantWaitingTime      = 5;   (* seconds of waiting for approval before the "Worked for" header mentions it (in a tooltip) *)
 $silenceThreshold            = 5;   (* seconds without events before the activity label says we're waiting for the agent *)
 (* The object of a tool title (a command, pattern, path, ...): the views cut it to the width of the line in the front end
    (titleView in Rendering.wl), so this only keeps titles of pathological length out of the boxes. Its tooltip shows the
@@ -124,15 +124,11 @@ $acpStrings = <|
 
     (* Turn labels *)
     "Working"                      -> "Working",
-    "WorkedFor"                    -> "Worked for `time`",
     "WorkedForWaitingTooltip"      -> "Plus `waiting` waiting for your approval",
-    "StoppedAfter"                 -> "Stopped after `time`",
-    "FailedAfter"                  -> "Failed after `time`",
     "Thinking"                     -> "Thinking\[Ellipsis]",
     "ThoughtForSeconds"            -> "Thought for `n` seconds",
     "ThoughtForOneSecond"          -> "Thought for a second",
     "Thought"                      -> "Thought",
-    "WorkedReplayed"               -> "Worked",
     "ThoughtReplayed"              -> "Thoughts",
     "ReplayNoReply"                -> "No reply.",
     "SubagentHeader"               -> "Subagent: `title`",
@@ -1874,55 +1870,42 @@ acpFormatDuration // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
-(*acpWorkedForLabel*)
+(*acpWorkedSeconds*)
 
-(* "Worked for 2m 13s" (the time spent waiting for approval is not counted, see acpWorkedForTooltip), "Stopped after
-   45s", "Failed after 12s". *)
-acpWorkedForLabel // beginDefinition;
+(* The whole seconds of work in the "Worked for 2m 13s" header of a finished turn (Chatbook's "ChatWorkGroupHeader"
+   template, which formats them): at least one, as Chatbook's work groups have, and without the time spent waiting for
+   approval (see acpWorkedForTooltip). A stopped or failed turn says so in its status line or error box, below the
+   header. Replayed turns (restored sessions, see Sessions.wl) have no timing: None, which the template shows as
+   "Worked". *)
+acpWorkedSeconds // beginDefinition;
 
-acpWorkedForLabel[ turn_Association ] := acpWorkedForLabel[ turn, AbsoluteTime[ ] ];
+acpWorkedSeconds[ turn_Association ] := acpWorkedSeconds[ turn, AbsoluteTime[ ] ];
 
-(* Replayed turns (restored sessions, see Sessions.wl) have no timing: just "Worked" *)
-acpWorkedForLabel[ turn_Association, now_? NumberQ ] := Module[ { total, work },
-    total = turnDuration[ turn, now ];
-    work  = Max[ 0, total - waitingDuration[ turn, now ] ];
-    Switch[ workedForKind @ turn,
-        "Replayed", acpLabel[ "WorkedReplayed" ],
-        "Failed"  , acpLabel[ "FailedAfter" , <| "time" -> acpFormatDuration @ total |> ],
-        "Stopped" , acpLabel[ "StoppedAfter", <| "time" -> acpFormatDuration @ total |> ],
-        "Worked"  , acpLabel[ "WorkedFor"   , <| "time" -> acpFormatDuration @ work  |> ]
-    ]
-];
+acpWorkedSeconds[ turn_Association, now_? NumberQ ] :=
+    If[ replayedTurnQ @ turn,
+        None,
+        Max[ 1, Round[ turnDuration[ turn, now ] - waitingDuration[ turn, now ] ] ]
+    ];
 
-acpWorkedForLabel // endDefinition;
+acpWorkedSeconds // endDefinition;
 
 
-(* Which label a turn gets: "Replayed", "Failed", "Stopped" or "Worked" (the "Worked for" label, the only one with a
-   tooltip). acpWorkedForLabel and acpWorkedForTooltip both use it, so they can't disagree. *)
-workedForKind // beginDefinition;
-
-workedForKind[ turn_Association ] := Which[
-    TrueQ @ Lookup[ turn, "Replayed", False ], "Replayed",
-    turn[ "Error" ] =!= None                 , "Failed",
-    stoppedQ @ turn                          , "Stopped",
-    True                                     , "Worked"
-];
-
-workedForKind // endDefinition;
+replayedTurnQ // beginDefinition;
+replayedTurnQ[ turn_Association ] := TrueQ @ Lookup[ turn, "Replayed", False ];
+replayedTurnQ // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
 (*acpWorkedForTooltip*)
 
-(* The tooltip of a "Worked for" label: "Plus 11m 3s waiting for your approval" when the turn waited for approval at
-   least $significantWaitingTime, otherwise None (also for the labels of stopped, failed and replayed turns, which
-   are not "Worked for" labels, see workedForKind). *)
+(* The tooltip of a "Worked for" header: "Plus 11m 3s waiting for your approval" when the turn waited for approval at
+   least $significantWaitingTime, otherwise None (also for replayed turns, which have no timing). *)
 acpWorkedForTooltip // beginDefinition;
 
 acpWorkedForTooltip[ turn_Association ] := acpWorkedForTooltip[ turn, AbsoluteTime[ ] ];
 
 acpWorkedForTooltip[ turn_Association, now_? NumberQ ] := With[ { waiting = waitingDuration[ turn, now ] },
-    If[ workedForKind @ turn === "Worked" && waiting >= $significantWaitingTime,
+    If[ ! replayedTurnQ @ turn && waiting >= $significantWaitingTime,
         acpLabel[ "WorkedForWaitingTooltip", <| "waiting" -> acpFormatDuration @ waiting |> ],
         None
     ]
@@ -1943,10 +1926,6 @@ waitingDuration[ turn_Association, now_ ] := turn[ "WaitingTime" ] + If[ NumberQ
 ];
 waitingDuration // endDefinition;
 
-
-stoppedQ // beginDefinition;
-stoppedQ[ turn_Association ] := turn[ "ClientCancel" ] === "Stop" || (turn[ "StopReason" ] === "cancelled" && turn[ "ClientCancel" ] === None);
-stoppedQ // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
@@ -2055,16 +2034,17 @@ acpTurnActivityLabel // beginDefinition;
 
 acpTurnActivityLabel[ turn_Association ] := acpTurnActivityLabel[ turn, AbsoluteTime[ ] ];
 
-acpTurnActivityLabel[ turn_Association, now_? NumberQ ] := Replace[ acpTurnActivity[ turn, now ], parts_Association :> titleString @ parts ];
+acpTurnActivityLabel[ turn_Association, now_? NumberQ ] := Replace[ First @ acpTurnActivity[ turn, now ], parts_Association :> titleString @ parts ];
 
 acpTurnActivityLabel // endDefinition;
 
 
-(* The same, with the title of a tool in parts (see acpToolTitleParts), which the Working header fits on its line: a
-   string or an association of parts *)
+(* The same as { activity, entity }, with the title of a tool in parts (see acpToolTitleParts), which the Working header
+   fits on its line: the activity is a string or an association of parts, and the entity is the tool or thought it is
+   about (the header shows its icon, as Chatbook's work groups do), or None *)
 acpTurnActivity // beginDefinition;
 
-acpTurnActivity[ turn_Association, now_? NumberQ ] := Replace[ turnActivity[ turn, now ], s_String :> acpNeutralizeLinearSyntax @ s ];
+acpTurnActivity[ turn_Association, now_? NumberQ ] := Replace[ turnActivity[ turn, now ], { s_String, e_ } :> { acpNeutralizeLinearSyntax @ s, e } ];
 
 acpTurnActivity // endDefinition;
 
@@ -2079,26 +2059,30 @@ turnActivity[ turn_Association, now_ ] := Module[ { agent, retry, running, last,
     silence = now - Replace[ turn[ "LastEventTime" ], Except[ _? NumberQ ] -> now ];
     Which[
         acpTurnEndedQ @ turn,
-            acpLabel[ "ActivityFinishing" ],
+            { acpLabel[ "ActivityFinishing" ], None },
         turn[ "ClientCancel" ] === "Stop",
-            acpLabel[ "ActivityStopping" ],
+            { acpLabel[ "ActivityStopping" ], None },
         turn[ "PendingPermissions" ] =!= { },
-            acpLabel[ "ActivityWaitingForApproval" ],
+            { acpLabel[ "ActivityWaitingForApproval" ], None },
         AssociationQ @ retry,
-            retryActivityLabel[ retry, now ],
+            { retryActivityLabel[ retry, now ], None },
         running =!= None,
-            acpToolTitleParts[ turn[ "Entities", running ], Automatic, turn ],
+            { acpToolTitleParts[ turn[ "Entities", running ], Automatic, turn ], turn[ "Entities", running ] },
         silence >= $silenceThreshold,
-            acpLabel[
-                If[ turn[ "FirstEventTime" ] === None, "ActivityWaitingForAgentMCP", "ActivityWaitingForAgent" ],
-                <| "agent" -> agent, "time" -> acpFormatDuration @ silence |>
-            ],
+            {
+                acpLabel[
+                    If[ turn[ "FirstEventTime" ] === None, "ActivityWaitingForAgentMCP", "ActivityWaitingForAgent" ],
+                    <| "agent" -> agent, "time" -> acpFormatDuration @ silence |>
+                ],
+                None
+            },
         MatchQ[ last, KeyValuePattern[ "Type" -> "Message" ] ],
-            acpLabel[ "ActivityWritingAnswer" ],
+            { acpLabel[ "ActivityWritingAnswer" ], None },
         MatchQ[ last, KeyValuePattern[ "Type" -> "Tool" ] ],
-            acpToolTitleParts[ last, Automatic, turn ],
+            { acpToolTitleParts[ last, Automatic, turn ], last },
         True,
-            acpLabel[ "ActivityThinking" ]
+            (* the thought bubble only for a thought, as Chatbook shows "Thinking" without an icon before its first block *)
+            { acpLabel[ "ActivityThinking" ], If[ MatchQ[ last, KeyValuePattern[ "Type" -> "Thought" ] ], last, None ] }
     ]
 ];
 

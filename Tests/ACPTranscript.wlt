@@ -448,8 +448,8 @@ VerificationTest[
 (* ::Section::Closed:: *)
 (*Labels*)
 VerificationTest[
-    { acpLabel[ "WorkedFor", <| "time" -> "5s" |> ], acpLabel[ "Working" ], acpLabel[ "NoSuchACPLabelKey" ] },
-    { "Worked for 5s", "Working", "NoSuchACPLabelKey" },
+    { acpLabel[ "WorkedForWaitingTooltip", <| "waiting" -> "5s" |> ], acpLabel[ "Working" ], acpLabel[ "NoSuchACPLabelKey" ] },
+    { "Plus 5s waiting for your approval", "Working", "NoSuchACPLabelKey" },
     SameTest -> MatchQ,
     TestID   -> "ACPTranscript-Label-Defaults"
 ]
@@ -488,7 +488,7 @@ VerificationTest[
    doesn't know (or errors) fall back to the tables, and nothing is thrown. *)
 VerificationTest[
     Module[ { calls = 0, resources, labels },
-        resources = <| "ACPWorking" -> "Arbeitet", "ACPWorkedFor" -> "Gearbeitet: `time`" |>;
+        resources = <| "ACPWorking" -> "Arbeitet", "ACPWorkedForWaitingTooltip" -> "Gewartet: `waiting`" |>;
         Block[
             {
                 Wolfram`Chatbook`ACP`Transcript`Private`$acpNoFrontEndLabels = False,
@@ -499,17 +499,17 @@ VerificationTest[
             },
             labels = {
                 acpLabel[ "Working" ],
-                acpLabel[ "WorkedFor", <| "time" -> "5s" |> ],
+                acpLabel[ "WorkedForWaitingTooltip", <| "waiting" -> "5s" |> ],
                 acpLabel[ "Thinking" ],
                 acpLabel[ "DoneNoReply" ],
                 acpLabel[ "SubagentHeader", <| "title" -> "x" |> ]
             };
             (* memoized: no more front end calls *)
-            labels = Append[ labels, { calls, acpLabel[ "Working" ], acpLabel[ "WorkedFor", <| "time" -> "6s" |> ], calls } ]
+            labels = Append[ labels, { calls, acpLabel[ "Working" ], acpLabel[ "WorkedForWaitingTooltip", <| "waiting" -> "6s" |> ], calls } ]
         ];
         labels
     ],
-    { "Arbeitet", "Gearbeitet: 5s", "Thinking\[Ellipsis]", "Done.", "Subagent: x", { 5, "Arbeitet", "Gearbeitet: 6s", 5 } },
+    { "Arbeitet", "Gewartet: 5s", "Thinking\[Ellipsis]", "Done.", "Subagent: x", { 5, "Arbeitet", "Gewartet: 6s", 5 } },
     SameTest -> MatchQ,
     TestID   -> "ACPTranscript-Label-FrontEndResources"
 ]
@@ -621,8 +621,8 @@ VerificationTest[
 ]
 
 VerificationTest[
-    { turnA[ "WaitingSince" ], Round[ turnA[ "WaitingTime" ], 0.01 ], acpWorkedForLabel @ turnA, acpTurnStatusLine @ turnA },
-    { None, 1.03, "Worked for 23s", None },
+    { turnA[ "WaitingSince" ], Round[ turnA[ "WaitingTime" ], 0.01 ], acpWorkedSeconds @ turnA, acpTurnStatusLine @ turnA },
+    { None, 1.03, 23, None },
     SameTest -> MatchQ,
     TestID   -> "ACPTranscript-exp5A-Labels"
 ]
@@ -803,8 +803,8 @@ VerificationTest[
 ]
 
 VerificationTest[
-    { acpTurnStatusLine @ turnR1, acpWorkedForLabel @ turnR1 },
-    { "You declined: edit hello.txt. Tell OpenCode what to do instead.", _String? (StringStartsQ[ "Worked for " ]) },
+    { acpTurnStatusLine @ turnR1, acpWorkedSeconds @ turnR1 },
+    { "You declined: edit hello.txt. Tell OpenCode what to do instead.", _Integer? Positive },
     SameTest -> MatchQ,
     TestID   -> "ACPTranscript-exp4b-StatusLine"
 ]
@@ -861,8 +861,8 @@ VerificationTest[
 ]
 
 VerificationTest[
-    { acpWorkedForLabel @ turnS, acpTurnStatusLine @ turnS },
-    { _String? (StringStartsQ[ "Stopped after " ]), _String? (StringStartsQ[ "Stopped by you after " ]) },
+    { acpWorkedSeconds @ turnS, acpTurnStatusLine @ turnS },
+    { _Integer? Positive, _String? (StringStartsQ[ "Stopped by you after " ]) },
     SameTest -> MatchQ,
     TestID   -> "ACPTranscript-exp6-Labels"
 ]
@@ -957,8 +957,8 @@ VerificationTest[
 ]
 
 VerificationTest[
-    { acpTurnSplit[ turnRetry ][ "Work" ][[ All, 1 ]], acpWorkedForLabel @ turnRetry },
-    { { "Notice", "Thought" }, "Worked for 48s" },
+    { acpTurnSplit[ turnRetry ][ "Work" ][[ All, 1 ]], acpWorkedSeconds @ turnRetry },
+    { { "Notice", "Thought" }, 48 },
     SameTest -> MatchQ,
     TestID   -> "ACPTranscript-exp2-RetryWork"
 ]
@@ -981,7 +981,7 @@ VerificationTest[
             acpTurnEndedQ @ turn,
             turn[ "StopReason" ],
             turn[ "Error" ],
-            acpWorkedForLabel @ turn,
+            acpWorkedSeconds @ turn,
             acpTurnStatusLine @ turn,
             acpTurnToMarkdown @ turn
         }
@@ -990,7 +990,7 @@ VerificationTest[
         True,
         None,
         KeyValuePattern @ { "Code" -> -32603, "Message" -> "Internal error: Model exo-free has been deprecated." },
-        _String? (StringStartsQ[ "Failed after " ]),
+        _Integer? Positive,
         "Failed: Internal error: Model exo-free has been deprecated.",
         "_Failed: Internal error: Model exo-free has been deprecated._"
     },
@@ -1564,13 +1564,14 @@ VerificationTest[
         turn = acpApplyTurnEnd[ turn, <| "StopReason" -> "end_turn" |>, 1030. ][ "Turn" ];
         {
             turn[ "WaitingTime" ],
-            (* the label doesn't count the waiting; its tooltip says how long it was (from 5 s on) *)
-            acpWorkedForLabel @ turn,
+            (* the header's seconds don't count the waiting; its tooltip says how long it was (from 5 s on) *)
+            acpWorkedSeconds @ turn,
             acpWorkedForTooltip @ turn,
             acpWorkedForTooltip @ <| turn, "WaitingTime" -> 4.9 |>,
-            (* only "Worked for" labels have it: not those of stopped, failed and replayed turns *)
+            (* stopped and failed turns have the same header (their status line or error box says how they ended);
+               replayed turns have no timing *)
             Map[
-                { acpWorkedForLabel @ #, acpWorkedForTooltip @ # } &,
+                { acpWorkedSeconds @ #, acpWorkedForTooltip @ # } &,
                 {
                     <| turn, "ClientCancel" -> "Stop" |>,
                     <| turn, "Error" -> <| "Code" -> -32603, "Message" -> "Internal error" |> |>,
@@ -1582,10 +1583,10 @@ VerificationTest[
     ],
     {
         12.,
-        "Worked for 18s",
+        18,
         "Plus 12s waiting for your approval",
         None,
-        { { "Stopped after 30s", None }, { "Failed after 30s", None }, { "Worked", None } },
+        { { 18, "Plus 12s waiting for your approval" }, { 18, "Plus 12s waiting for your approval" }, { None, None } },
         "/project/a.txt"
     },
     SameTest -> MatchQ,

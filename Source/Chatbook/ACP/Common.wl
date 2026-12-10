@@ -87,7 +87,7 @@ HoldComplete[
     `acpTurnSplit,
     `acpTurnStatusLine,
     `acpTurnToMarkdown,
-    `acpWorkedForLabel,
+    `acpWorkedSeconds,
     `acpWorkedForTooltip,
 
     (* ::**************************************************************************************************************:: *)

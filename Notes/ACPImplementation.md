@@ -68,6 +68,11 @@ These are binding unless the user says otherwise:
   expressions, as in the Notebook Assistant, and the evaluator has the Notebook Assistant's options (session mode, the
   expression URI prompt). The rest of the code is shown as written.
 * **Thoughts** in the window look as in main's chats (main's thoughts templates), not as the window's own design.
+* **The "Working" and "Worked for" openers** look as main's work group folds (December 2026). The live header has
+  their look (the chevron before the label, gray, "Working ▪ 12s ▪ <icon> <activity>", a "Hide" line) with the
+  kernel's open state. The final cell uses main's work group cell and its "Worked for 12s" header, also for stopped
+  and failed turns (the reason stays in the status line or error box below) and for turns of only thoughts. The time
+  spent waiting for approval stays a tooltip on the header. Main's stylesheet is unchanged.
 * **The agent's logo** (December 2026) shows that an external agent answers, not a Wolfram assistant: it replaces
   Chatbook's assistant icon on the agent's messages, and is at the right end of the toolbar's folder row (under the
   menus) rather than in the input field, with the agent's name and version before it (they were the status row's).
