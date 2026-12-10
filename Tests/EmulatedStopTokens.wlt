@@ -1065,7 +1065,7 @@ VerificationTest[
         "GPT5"
     },
     SameTest -> MatchQ,
-    TestID   -> "ChooseModelFamily-GPT6@@Tests/EmulatedStopTokens.wlt:839,1-860,2"
+    TestID   -> "ChooseModelFamily-GPT6"
 ]
 
 VerificationTest[
@@ -1079,7 +1079,7 @@ VerificationTest[
     ] /@ { "gpt-6", "gpt-6.0", "gpt-5.6" },
     ConstantArray[ Missing[ "NotSupported" ], { 3, 3 } ],
     SameTest -> MatchQ,
-    TestID   -> "AutoModelSetting-GPT6-UnsupportedParameters@@Tests/EmulatedStopTokens.wlt:862,1-874,2"
+    TestID   -> "AutoModelSetting-GPT6-UnsupportedParameters"
 ]
 
 VerificationTest[
@@ -1089,7 +1089,7 @@ VerificationTest[
     },
     { False, False },
     SameTest -> MatchQ,
-    TestID   -> "StopTokensSupportedQ-GPT6@@Tests/EmulatedStopTokens.wlt:876,1-884,2"
+    TestID   -> "StopTokensSupportedQ-GPT6"
 ]
 
 (* No "stop" parameter is sent for gpt-6, so the stop tokens of prompt-based tool calls are emulated instead. The
@@ -1110,7 +1110,7 @@ VerificationTest[
     ],
     { { _Missing, { "\n/exec" } }, { _Missing, None } },
     SameTest -> MatchQ,
-    TestID   -> "StopTokens-GPT6-NotSent@@Tests/EmulatedStopTokens.wlt:887,1-903,2"
+    TestID   -> "StopTokens-GPT6-NotSent"
 ]
 
 VerificationTest[
@@ -1125,7 +1125,7 @@ VerificationTest[
     ],
     <| "Model" -> <| "Service" -> "OpenAI", "Name" -> "gpt-6.0" |>, "MaxTokens" -> 250 |>,
     SameTest -> MatchQ,
-    TestID   -> "DropModelUnsupportedParameters-GPT6@@Tests/EmulatedStopTokens.wlt:905,1-918,2"
+    TestID   -> "DropModelUnsupportedParameters-GPT6"
 ]
 
 (* :!CodeAnalysis::EndBlock:: *)

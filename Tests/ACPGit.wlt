@@ -5,21 +5,21 @@ VerificationTest[
     Needs[ "Wolfram`ChatbookTests`", FileNameJoin @ { DirectoryName @ $TestFileName, "Common.wl" } ],
     Null,
     SameTest -> MatchQ,
-    TestID   -> "GetDefinitions@@Tests/ACPGit.wlt:4,1-9,2"
+    TestID   -> "GetDefinitions"
 ]
 
 VerificationTest[
     Needs[ "Wolfram`Chatbook`" ],
     Null,
     SameTest -> MatchQ,
-    TestID   -> "LoadContext@@Tests/ACPGit.wlt:11,1-16,2"
+    TestID   -> "LoadContext"
 ]
 
 VerificationTest[
     Needs[ "Wolfram`Chatbook`ACP`Common`" ],
     Null,
     SameTest -> MatchQ,
-    TestID   -> "ACPGit-LoadACPContext@@Tests/ACPGit.wlt:18,1-23,2"
+    TestID   -> "ACPGit-LoadACPContext"
 ]
 
 (* :!CodeAnalysis::BeginBlock:: *)
@@ -147,7 +147,7 @@ VerificationTest[
     ,
     _,
     SameTest -> MatchQ,
-    TestID   -> "ACPGit-Definitions@@Tests/ACPGit.wlt:44,1-151,2"
+    TestID   -> "ACPGit-Definitions"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -197,14 +197,14 @@ VerificationTest[
     ],
     True,
     SameTest -> MatchQ,
-    TestID   -> "FindGit-InjectedEnvironment@@Tests/ACPGit.wlt:156,1-201,2"
+    TestID   -> "FindGit-InjectedEnvironment"
 ]
 
 VerificationTest[
     { acpFindGit[ ] === acpFindGit[ ], MatchQ[ acpFindGit[ ], _String | None ] },
     { True, True },
     SameTest -> MatchQ,
-    TestID   -> "FindGit-Memoized@@Tests/ACPGit.wlt:203,1-208,2"
+    TestID   -> "FindGit-Memoized"
 ]
 
 VerificationTest[
@@ -227,7 +227,7 @@ VerificationTest[
     ],
     True,
     SameTest -> MatchQ,
-    TestID   -> "WorkTreeRoot@@Tests/ACPGit.wlt:210,1-231,2"
+    TestID   -> "WorkTreeRoot"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -284,7 +284,7 @@ VerificationTest[
         }
     |>,
     SameTest -> MatchQ,
-    TestID   -> "ParseStatus-Entries@@Tests/ACPGit.wlt:240,1-288,2"
+    TestID   -> "ParseStatus-Entries"
 ]
 
 VerificationTest[
@@ -301,7 +301,7 @@ VerificationTest[
         <| "Branch" -> _Association, "Entries" -> { } |>
     },
     SameTest -> MatchQ,
-    TestID   -> "ParseStatus-Headers@@Tests/ACPGit.wlt:290,1-305,2"
+    TestID   -> "ParseStatus-Headers"
 ]
 
 (* The original path of a rename is never an entry, also when it looks like one ("2 ..."), and the entry after it is
@@ -332,7 +332,7 @@ VerificationTest[
         { "new.txt"   , None             , "??", "Untracked" }
     },
     SameTest -> MatchQ,
-    TestID   -> "ParseStatus-OriginalPaths@@Tests/ACPGit.wlt:310,1-336,2"
+    TestID   -> "ParseStatus-OriginalPaths"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -364,7 +364,7 @@ VerificationTest[
         { }
     },
     SameTest -> MatchQ,
-    TestID   -> "ParseNumstat@@Tests/ACPGit.wlt:341,1-368,2"
+    TestID   -> "ParseNumstat"
 ]
 
 (* A path field after a rename that looks like an entry itself is still a path *)
@@ -375,7 +375,7 @@ VerificationTest[
         <| "Path" -> "x"  , "OrigPath" -> None          , "Added" -> 3, "Deleted" -> 4, "Binary" -> False |>
     },
     SameTest -> MatchQ,
-    TestID   -> "ParseNumstat-RenamePaths@@Tests/ACPGit.wlt:371,1-379,2"
+    TestID   -> "ParseNumstat-RenamePaths"
 ]
 
 (* Many renames (e.g. git mv of a large folder) are parsed in linear time: 20,000 take well under a second *)
@@ -387,7 +387,7 @@ VerificationTest[
     ],
     { 20000, { 0, 0, "old/f20000" }, True },
     SameTest -> MatchQ,
-    TestID   -> "ParseNumstat-ManyRenames@@Tests/ACPGit.wlt:382,1-391,2"
+    TestID   -> "ParseNumstat-ManyRenames"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -407,7 +407,7 @@ VerificationTest[
         <| "Root" -> None, "Prefix" -> "", "ObjectFormat" -> "sha1" |>
     },
     SameTest -> MatchQ,
-    TestID   -> "ParseRevParse@@Tests/ACPGit.wlt:396,1-411,2"
+    TestID   -> "ParseRevParse"
 ]
 
 VerificationTest[
@@ -424,7 +424,7 @@ VerificationTest[
     },
     { { 2, 53, 0 }, { 2, 39, 5 }, { 2, 45, 1 }, { 3, 0 }, None, True, False, True, False },
     SameTest -> MatchQ,
-    TestID   -> "ParseVersion@@Tests/ACPGit.wlt:413,1-428,2"
+    TestID   -> "ParseVersion"
 ]
 
 VerificationTest[
@@ -449,7 +449,7 @@ VerificationTest[
         }
     },
     SameTest -> MatchQ,
-    TestID   -> "ParseFilterDrivers@@Tests/ACPGit.wlt:430,1-453,2"
+    TestID   -> "ParseFilterDrivers"
 ]
 
 VerificationTest[
@@ -463,7 +463,7 @@ VerificationTest[
     },
     { "plain name.txt", "quo\"te.txt", "tab\there\nnewline\\backslash", "\:00fcn\:00ef.txt", "a\\101", "" },
     SameTest -> MatchQ,
-    TestID   -> "UnquotePath@@Tests/ACPGit.wlt:455,1-467,2"
+    TestID   -> "UnquotePath"
 ]
 
 VerificationTest[
@@ -475,7 +475,7 @@ VerificationTest[
     },
     { "line 1\nl\:00efne 2\n", "ab\:00ffc", "", "" },
     SameTest -> MatchQ,
-    TestID   -> "Decode@@Tests/ACPGit.wlt:469,1-479,2"
+    TestID   -> "Decode"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -584,7 +584,7 @@ VerificationTest[
         <| "OldPath" -> None           , "NewPath" -> "empty.txt"    , "Binary" -> False, "NewFile" -> True , "DeletedFile" -> False, "Rename" -> False, "Similarity" -> None, "OldMode" -> None    , "NewMode" -> "100644", "Submodule" -> False |>
     },
     SameTest -> MatchQ,
-    TestID   -> "SplitPatch-Paths@@Tests/ACPGit.wlt:484,1-588,2"
+    TestID   -> "SplitPatch-Paths"
 ]
 
 VerificationTest[
@@ -607,7 +607,7 @@ VerificationTest[
         { }
     },
     SameTest -> MatchQ,
-    TestID   -> "SplitPatch-Hunks@@Tests/ACPGit.wlt:590,1-611,2"
+    TestID   -> "SplitPatch-Hunks"
 ]
 
 (* Splitting is linear in the size of the patch: one file with 50,000 changed lines, or 20,000 small files *)
@@ -636,7 +636,7 @@ VerificationTest[
     ],
     { 1, 100000, True, 20000, "d/f20000.js", "@@ -1,3 +1,3 @@\n a\n-b\n+c\n d", True },
     SameTest -> MatchQ,
-    TestID   -> "SplitPatch-Cost@@Tests/ACPGit.wlt:614,1-640,2"
+    TestID   -> "SplitPatch-Cost"
 ]
 
 (* Paths of "diff --git" lines (used when a chunk has no ---/+++ or rename lines) *)
@@ -650,7 +650,7 @@ VerificationTest[
     },
     { { "x b/y", "x b/y" }, { "plain.txt", "plain.txt" }, { "tab\there", "tab\there" }, { "old", "new\"name" }, { "one", "two" } },
     SameTest -> MatchQ,
-    TestID   -> "SplitPatch-HeaderPaths@@Tests/ACPGit.wlt:643,1-654,2"
+    TestID   -> "SplitPatch-HeaderPaths"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -719,7 +719,7 @@ VerificationTest[
         "Remote"         -> None
     |>,
     SameTest -> MatchQ,
-    TestID   -> "ChangeSet-Summary@@Tests/ACPGit.wlt:659,1-723,2"
+    TestID   -> "ChangeSet-Summary"
 ]
 
 VerificationTest[
@@ -746,7 +746,7 @@ VerificationTest[
         "zz-unread.txt"  -> { "Untracked"  , "??", None, None, False, False, "NotRead"     }
     |>,
     SameTest -> (KeySort[ #1 ] === KeySort[ #2 ] &),
-    TestID   -> "ChangeSet-Files@@Tests/ACPGit.wlt:725,1-750,2"
+    TestID   -> "ChangeSet-Files"
 ]
 
 VerificationTest[
@@ -782,7 +782,7 @@ VerificationTest[
         "@@ -1 +1,2 @@\n x\n+y"
     },
     SameTest -> MatchQ,
-    TestID   -> "ChangeSet-Patches@@Tests/ACPGit.wlt:752,1-786,2"
+    TestID   -> "ChangeSet-Patches"
 ]
 
 (* Files are listed in natural path order: folder by folder (the files of a folder stay together, also folders whose
@@ -820,7 +820,7 @@ VerificationTest[
         True
     },
     SameTest -> MatchQ,
-    TestID   -> "ChangeSet-NaturalOrder@@Tests/ACPGit.wlt:791,1-824,2"
+    TestID   -> "ChangeSet-NaturalOrder"
 ]
 
 (* Ordering the listed files is cheap: 500 files with long paths take well under a second *)
@@ -831,7 +831,7 @@ VerificationTest[
     ],
     { True, _? (# < 0.5 &) },
     SameTest -> MatchQ,
-    TestID   -> "ChangeSet-NaturalOrderCost@@Tests/ACPGit.wlt:827,1-835,2"
+    TestID   -> "ChangeSet-NaturalOrderCost"
 ]
 
 (* The project directory is a subdirectory of the repository: paths are relative to it *)
@@ -867,7 +867,7 @@ VerificationTest[
         }
     },
     SameTest -> MatchQ,
-    TestID   -> "ChangeSet-Prefix@@Tests/ACPGit.wlt:838,1-871,2"
+    TestID   -> "ChangeSet-Prefix"
 ]
 
 VerificationTest[
@@ -881,7 +881,7 @@ VerificationTest[
     },
     { "a.txt", "../lib/x.txt", "../src2/x", "../y/z", "a", "b/" },
     SameTest -> MatchQ,
-    TestID   -> "ChangeSet-ProjectPath@@Tests/ACPGit.wlt:873,1-885,2"
+    TestID   -> "ChangeSet-ProjectPath"
 ]
 
 VerificationTest[
@@ -892,7 +892,7 @@ VerificationTest[
     ],
     { 16, 13, 3, 7, 4 }, (* notes.md is not listed, so its lines are not counted *)
     SameTest -> MatchQ,
-    TestID   -> "ChangeSet-MaxFiles@@Tests/ACPGit.wlt:887,1-896,2"
+    TestID   -> "ChangeSet-MaxFiles"
 ]
 
 VerificationTest[
@@ -917,7 +917,7 @@ VerificationTest[
         { "NoDiff", None }
     },
     SameTest -> MatchQ,
-    TestID   -> "ChangeSet-CleanAndIncomplete@@Tests/ACPGit.wlt:898,1-921,2"
+    TestID   -> "ChangeSet-CleanAndIncomplete"
 ]
 
 (* After git rm --cached, a path is both a deleted and an untracked file: the untracked one shows its own content, not
@@ -941,7 +941,7 @@ VerificationTest[
         }
     },
     SameTest -> MatchQ,
-    TestID   -> "ChangeSet-RemovedFromIndex@@Tests/ACPGit.wlt:925,1-945,2"
+    TestID   -> "ChangeSet-RemovedFromIndex"
 ]
 
 (* git status (HEAD and index) and git diff -M (HEAD and working tree) can see renames differently: a rename only the
@@ -980,7 +980,7 @@ VerificationTest[
         { 3, 2 }
     },
     SameTest -> MatchQ,
-    TestID   -> "ChangeSet-RenamesDisagree@@Tests/ACPGit.wlt:949,1-984,2"
+    TestID   -> "ChangeSet-RenamesDisagree"
 ]
 
 (* Many untracked files (e.g. a generated directory that is not ignored): only the first $acpGitMaxFiles are listed *)
@@ -1002,7 +1002,7 @@ VerificationTest[
     ],
     { { 20001, 19501, 1, 0 }, 500, { "b.txt", "gen/f00001.js", "gen/f00499.js" }, True },
     SameTest -> MatchQ,
-    TestID   -> "ChangeSet-ManyUntrackedFiles@@Tests/ACPGit.wlt:987,1-1006,2"
+    TestID   -> "ChangeSet-ManyUntrackedFiles"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -1022,7 +1022,7 @@ VerificationTest[
         KeyValuePattern @ { "Directory" -> None, "Status" -> "Unknown" }
     },
     SameTest -> MatchQ,
-    TestID   -> "Summary-Defaults@@Tests/ACPGit.wlt:1011,1-1026,2"
+    TestID   -> "Summary-Defaults"
 ]
 
 (* Which housekeeping action each window state leads to (the actions are replaced by recorders) *)
@@ -1077,7 +1077,7 @@ VerificationTest[
         { }
     },
     SameTest -> MatchQ,
-    TestID   -> "Summary-HousekeepingDecisions@@Tests/ACPGit.wlt:1029,1-1081,2"
+    TestID   -> "Summary-HousekeepingDecisions"
 ]
 
 (* Completed tool calls that may have changed files mark the summary stale (reader handler: kernel state only) *)
@@ -1116,7 +1116,7 @@ VerificationTest[
     ],
     { { False, False, False, False, True }, _Missing, { True, False, True, True, True } },
     SameTest -> MatchQ,
-    TestID   -> "Summary-ToolCallsMarkStale@@Tests/ACPGit.wlt:1084,1-1120,2"
+    TestID   -> "Summary-ToolCallsMarkStale"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -1142,7 +1142,7 @@ VerificationTest[
         "Arguments"   -> { "-c", _String }
     |>,
     SameTest -> MatchQ,
-    TestID   -> "Run-OutputAndExitCode@@Tests/ACPGit.wlt:1125,1-1146,2"
+    TestID   -> "Run-OutputAndExitCode"
 ]
 
 VerificationTest[
@@ -1161,7 +1161,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { { None, True, False }, True, { None, False, True }, True, { None, True, "" }, <| |> },
     SameTest -> MatchQ,
-    TestID   -> "Run-TimeoutTooLargeStartFailed@@Tests/ACPGit.wlt:1148,1-1165,2"
+    TestID   -> "Run-TimeoutTooLargeStartFailed"
 ]
 
 (* A fast writer: each poll reads a bounded amount, so the output cap and the timeout hold (a read of everything that is
@@ -1181,7 +1181,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { { True, False }, 1048576, True, { False, True }, True, True },
     SameTest -> MatchQ,
-    TestID   -> "Run-FastWriterBounded@@Tests/ACPGit.wlt:1169,1-1185,2"
+    TestID   -> "Run-FastWriterBounded"
 ]
 
 (* A command of a request that was superseded is killed *)
@@ -1202,7 +1202,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { { True, None }, True, True },
     SameTest -> MatchQ,
-    TestID   -> "Run-Superseded@@Tests/ACPGit.wlt:1188,1-1206,2"
+    TestID   -> "Run-Superseded"
 ]
 
 (* A command whose owner window is gone is killed *)
@@ -1222,7 +1222,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { { True, None }, True, True },
     SameTest -> MatchQ,
-    TestID   -> "Run-OwnerGone@@Tests/ACPGit.wlt:1209,1-1226,2"
+    TestID   -> "Run-OwnerGone"
 ]
 
 (* Finished processes are released (each one would otherwise leak file descriptors) *)
@@ -1238,7 +1238,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | True,
     SameTest -> MatchQ,
-    TestID   -> "Run-NoDescriptorLeak@@Tests/ACPGit.wlt:1229,1-1242,2"
+    TestID   -> "Run-NoDescriptorLeak"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -1283,7 +1283,7 @@ VerificationTest[
         |>
     },
     SameTest -> MatchQ,
-    TestID   -> "Git-CleanRepository@@Tests/ACPGit.wlt:1251,1-1287,2"
+    TestID   -> "Git-CleanRepository"
 ]
 
 VerificationTest[
@@ -1327,7 +1327,7 @@ VerificationTest[
         }
     },
     SameTest -> MatchQ,
-    TestID   -> "Git-Changes@@Tests/ACPGit.wlt:1289,1-1331,2"
+    TestID   -> "Git-Changes"
 ]
 
 VerificationTest[
@@ -1350,7 +1350,7 @@ VerificationTest[
         True
     },
     SameTest -> MatchQ,
-    TestID   -> "Git-Changes-Patches@@Tests/ACPGit.wlt:1333,1-1354,2"
+    TestID   -> "Git-Changes-Patches"
 ]
 
 (* The project directory is a subdirectory: only its changes, with paths relative to it *)
@@ -1366,7 +1366,7 @@ VerificationTest[
         { { "b.txt", "sub/b.txt", "Modified", "@@ -1 +1,2 @@\n b\n+b2" } }
     },
     SameTest -> MatchQ,
-    TestID   -> "Git-Subdirectory@@Tests/ACPGit.wlt:1357,1-1370,2"
+    TestID   -> "Git-Subdirectory"
 ]
 
 (* No commits yet: the diff is against the empty tree *)
@@ -1387,7 +1387,7 @@ VerificationTest[
         { { "a.txt", "Added", 2, "@@ -0,0 +1,2 @@\n+1\n+2", None }, { "u.txt", "Untracked", 1, None, "u\n" } }
     },
     SameTest -> MatchQ,
-    TestID   -> "Git-UnbornHead@@Tests/ACPGit.wlt:1373,1-1391,2"
+    TestID   -> "Git-UnbornHead"
 ]
 
 VerificationTest[
@@ -1402,7 +1402,7 @@ VerificationTest[
         <| "Status" -> "NotRepository", "Error" -> None |>
     },
     SameTest -> MatchQ,
-    TestID   -> "Git-NotRepository@@Tests/ACPGit.wlt:1393,1-1406,2"
+    TestID   -> "Git-NotRepository"
 ]
 
 VerificationTest[
@@ -1411,7 +1411,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | <| "Status" -> "Unavailable", "Error" -> KeyValuePattern[ "Code" -> "Disabled" ] |>,
     SameTest -> MatchQ,
-    TestID   -> "Git-Disabled@@Tests/ACPGit.wlt:1408,1-1415,2"
+    TestID   -> "Git-Disabled"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -1449,7 +1449,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { True, 1, True, { "Changes", 1, 1 }, True, False },
     SameTest -> MatchQ,
-    TestID   -> "Git-ReadOnly-IndexUnchanged@@Tests/ACPGit.wlt:1425,1-1453,2"
+    TestID   -> "Git-ReadOnly-IndexUnchanged"
 ]
 
 (* The control: the same plain git diff does write the index (so the test above is meaningful) *)
@@ -1462,7 +1462,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | True,
     SameTest -> MatchQ,
-    TestID   -> "Git-ReadOnly-Control@@Tests/ACPGit.wlt:1456,1-1466,2"
+    TestID   -> "Git-ReadOnly-Control"
 ]
 
 (* Filter drivers configured in the repository would run programs when git reads files of the working tree *)
@@ -1501,7 +1501,7 @@ VerificationTest[
         True
     },
     SameTest -> MatchQ,
-    TestID   -> "Git-FilterDriversNeutralized@@Tests/ACPGit.wlt:1469,1-1505,2"
+    TestID   -> "Git-FilterDriversNeutralized"
 ]
 
 (* A filter driver whose name contains "=" can't be turned off with -c (git splits at the first "="): the request fails
@@ -1549,7 +1549,7 @@ VerificationTest[
         True
     },
     SameTest -> MatchQ,
-    TestID   -> "Git-FilterDriversUnsafeNames@@Tests/ACPGit.wlt:1509,1-1553,2"
+    TestID   -> "Git-FilterDriversUnsafeNames"
 ]
 
 (* With a git older than 2.45 (no --no-lazy-fetch), a partial clone would fetch missing objects, running the upload-pack
@@ -1588,7 +1588,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { { "Changes", 1, False }, { "Changes", 1 }, False, True },
     SameTest -> MatchQ,
-    TestID   -> "Git-PartialCloneNoFetch@@Tests/ACPGit.wlt:1557,1-1592,2"
+    TestID   -> "Git-PartialCloneNoFetch"
 ]
 
 (* Untracked symbolic links are listed as links (one added line, like git), never read through *)
@@ -1630,7 +1630,7 @@ VerificationTest[
         True
     },
     SameTest -> MatchQ,
-    TestID   -> "Git-UntrackedLinks@@Tests/ACPGit.wlt:1595,1-1634,2"
+    TestID   -> "Git-UntrackedLinks"
 ]
 
 (* Statuses relative to HEAD with the real git: added then deleted (not listed), renamed then deleted (the original is
@@ -1680,7 +1680,7 @@ VerificationTest[
         { None, "k1\nk2\n" }
     },
     SameTest -> MatchQ,
-    TestID   -> "Git-IndexAndWorkingTree@@Tests/ACPGit.wlt:1638,1-1684,2"
+    TestID   -> "Git-IndexAndWorkingTree"
 ]
 
 (* The private-use characters of the front end's linear syntax in file names and contents are neutralized when git's
@@ -1706,7 +1706,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { { "Changes", 2, 1 }, { }, True, { { "Modified", None }, { "Untracked", "Unreadable" } } },
     SameTest -> MatchQ,
-    TestID   -> "Git-LinearSyntaxNeutralized@@Tests/ACPGit.wlt:1688,1-1710,2"
+    TestID   -> "Git-LinearSyntaxNeutralized"
 ]
 
 (* A project folder that is a symbolic link into a repository's subfolder (git works in the physical folder) *)
@@ -1731,7 +1731,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { True, { "Changes", 1, 1, "sub/" }, { "a.txt" } },
     SameTest -> MatchQ,
-    TestID   -> "Git-LinkedProjectFolder@@Tests/ACPGit.wlt:1713,1-1735,2"
+    TestID   -> "Git-LinkedProjectFolder"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -1769,7 +1769,7 @@ VerificationTest[
         True
     },
     SameTest -> MatchQ,
-    TestID   -> "Window-Check@@Tests/ACPGit.wlt:1740,1-1773,2"
+    TestID   -> "Window-Check"
 ]
 
 (* Stale: housekeeping checks again; the new counts arrive *)
@@ -1786,7 +1786,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { True, True, <| "Status" -> "Changes", "FileCount" -> 9, "Added" -> 7, "Stale" -> False |> },
     SameTest -> MatchQ,
-    TestID   -> "Window-StaleCheck@@Tests/ACPGit.wlt:1776,1-1790,2"
+    TestID   -> "Window-StaleCheck"
 ]
 
 (* A full request for a window updates its summary; a second one supersedes the first *)
@@ -1816,7 +1816,7 @@ VerificationTest[
         False
     },
     SameTest -> MatchQ,
-    TestID   -> "Window-FullRequest@@Tests/ACPGit.wlt:1793,1-1820,2"
+    TestID   -> "Window-FullRequest"
 ]
 
 (* Summary checks and full change sets read the same untracked files, so the toolbar and the review window show the
@@ -1840,7 +1840,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { 3, 3, 3, { None, "NotRead" } },
     SameTest -> MatchQ,
-    TestID   -> "Window-SameCountsBothModes@@Tests/ACPGit.wlt:1824,1-1844,2"
+    TestID   -> "Window-SameCountsBothModes"
 ]
 
 (* A new project directory: the summary follows it (results for the old one are dropped) *)
@@ -1856,7 +1856,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { True, KeyValuePattern @ { "Status" -> "Clean", "FileCount" -> 0, "Added" -> 0, "Deleted" -> 0 } },
     SameTest -> MatchQ,
-    TestID   -> "Window-DirectoryChange@@Tests/ACPGit.wlt:1847,1-1860,2"
+    TestID   -> "Window-DirectoryChange"
 ]
 
 VerificationTest[
@@ -1873,7 +1873,7 @@ VerificationTest[
     ],
     { True, True, <| "Token" -> _String, "Status" -> "NoDirectory", "Directory" -> None, "Files" -> { }, "Error" -> None |>, "Unknown", None },
     SameTest -> MatchQ,
-    TestID   -> "Window-NoDirectory@@Tests/ACPGit.wlt:1862,1-1877,2"
+    TestID   -> "Window-NoDirectory"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -1886,7 +1886,7 @@ VerificationTest[
     MemberQ[ $ContextPath, "Wolfram`ChatbookTests`ACPFakeSSH`" ],
     True,
     SameTest -> MatchQ,
-    TestID   -> "ACPGit-LoadFakeSSH@@Tests/ACPGit.wlt:1884,1-1890,2"
+    TestID   -> "ACPGit-LoadFakeSSH"
 ]
 
 (* Test repositories as in the design's experiments (setup_repos.sh): every kind of tracked change and untracked file.
@@ -2040,7 +2040,7 @@ VerificationTest[
     ifRemoteTests @ { $remoteSetup[ "ExitCode" ], $remoteSetup[ "StandardError" ] },
     Missing[ "TestSkipped" ] | { 0, _String },
     SameTest -> MatchQ,
-    TestID   -> "ACPGit-RemoteDefinitions@@Tests/ACPGit.wlt:1895,1-2044,2"
+    TestID   -> "ACPGit-RemoteDefinitions"
 ]
 
 (* Remote change sets are the local ones in both modes: tracked changes of every kind (an original named "? orig.txt"
@@ -2094,7 +2094,7 @@ VerificationTest[
         { }
     },
     SameTest -> MatchQ,
-    TestID   -> "Git-Remote-MatchesLocal@@Tests/ACPGit.wlt:2052,1-2098,2"
+    TestID   -> "Git-Remote-MatchesLocal"
 ]
 
 (* The same without a NUL-safe awk (as busybox awk or the BSD awk of macOS): the binary check runs od per file *)
@@ -2107,7 +2107,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { True, { { "Changes", { } }, { "Changes", { } } } },
     SameTest -> MatchQ,
-    TestID   -> "Git-Remote-PortableAwk@@Tests/ACPGit.wlt:2101,1-2111,2"
+    TestID   -> "Git-Remote-PortableAwk"
 ]
 
 (* Summary checks and full change sets of a remote window read the same untracked files (the counts come from the remote
@@ -2138,7 +2138,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { { "Changes", 3, "testhost" }, 3, 3, { { None, True }, { "NotRead", True } }, "testhost" },
     SameTest -> MatchQ,
-    TestID   -> "Git-Remote-SameCountsBothModes@@Tests/ACPGit.wlt:2115,1-2142,2"
+    TestID   -> "Git-Remote-SameCountsBothModes"
 ]
 
 (* Remote checks leave the index and the objects untouched (git status and diff would refresh the index of a file whose
@@ -2172,7 +2172,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { { "Changes", 1 }, True, { "Changes", 1, 1 }, True, False, True },
     SameTest -> MatchQ,
-    TestID   -> "Git-Remote-ReadOnly-IndexUnchanged@@Tests/ACPGit.wlt:2146,1-2176,2"
+    TestID   -> "Git-Remote-ReadOnly-IndexUnchanged"
 ]
 
 (* Filter drivers of the remote repository never run (the same cases as Git-FilterDriversNeutralized) *)
@@ -2208,7 +2208,7 @@ VerificationTest[
         True
     },
     SameTest -> MatchQ,
-    TestID   -> "Git-Remote-FilterDriversNeutralized@@Tests/ACPGit.wlt:2179,1-2212,2"
+    TestID   -> "Git-Remote-FilterDriversNeutralized"
 ]
 
 (* A driver whose name contains "=" can't be turned off: the remote script stops before any command that reads files
@@ -2246,7 +2246,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { { "Error", 0 }, <| "Code" -> "UnsafeConfig", "Detail" -> "filter.x=y" |>, { "Changes", 2 }, False, True },
     SameTest -> MatchQ,
-    TestID   -> "Git-Remote-UnsafeNames@@Tests/ACPGit.wlt:2216,1-2250,2"
+    TestID   -> "Git-Remote-UnsafeNames"
 ]
 
 (* A folder that is not in a repository; folders that are not absolute paths make no connection *)
@@ -2266,7 +2266,7 @@ VerificationTest[
         0
     },
     SameTest -> MatchQ,
-    TestID   -> "Git-Remote-NotRepository@@Tests/ACPGit.wlt:2253,1-2270,2"
+    TestID   -> "Git-Remote-NotRepository"
 ]
 
 VerificationTest[
@@ -2277,7 +2277,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { { "NotRepository", None }, 1, "testhost" },
     SameTest -> MatchQ,
-    TestID   -> "Git-Remote-MissingFolder@@Tests/ACPGit.wlt:2272,1-2281,2"
+    TestID   -> "Git-Remote-MissingFolder"
 ]
 
 (* No git on the remote machine (its PATH and the usual folders, here replaced by the test hook) *)
@@ -2298,7 +2298,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { True, { "Unavailable", KeyValuePattern[ "Code" -> "NotFound" ] }, "testhost", False, True },
     SameTest -> MatchQ,
-    TestID   -> "Git-Remote-GitNotFound@@Tests/ACPGit.wlt:2284,1-2302,2"
+    TestID   -> "Git-Remote-GitNotFound"
 ]
 
 (* A failed sign-in: the summary has the ssh error (its kind and the advice with ssh's text, without CR) and periodic
@@ -2331,7 +2331,7 @@ VerificationTest[
         True
     },
     SameTest -> MatchQ,
-    TestID   -> "Git-Remote-SSHFailed@@Tests/ACPGit.wlt:2306,1-2335,2"
+    TestID   -> "Git-Remote-SSHFailed"
 ]
 
 (* A host that never answers: the request times out (the connection never got to the script) *)
@@ -2344,7 +2344,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { "Error", <| "Code" -> "TimedOut", "SSHCode" -> "SSHConnectTimeout" |>, True },
     SameTest -> MatchQ,
-    TestID   -> "Git-Remote-TimedOut@@Tests/ACPGit.wlt:2338,1-2348,2"
+    TestID   -> "Git-Remote-TimedOut"
 ]
 
 (* A newer request of the same requester supersedes a running one at once (its ssh, still signing in, is left to end by
@@ -2370,7 +2370,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { True, { True, True }, { "Error", "Superseded" }, True, { "Changes", "Full" }, True },
     SameTest -> MatchQ,
-    TestID   -> "Git-Remote-Superseded@@Tests/ACPGit.wlt:2352,1-2374,2"
+    TestID   -> "Git-Remote-Superseded"
 ]
 
 (* The prelude keeps only absolute PATH entries: with an empty entry (the folder the script is in) the repository's own
@@ -2393,7 +2393,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { { { "Changes", { } }, { "Changes", { } } }, False, True },
     SameTest -> MatchQ,
-    TestID   -> "Git-Remote-PathSanitized@@Tests/ACPGit.wlt:2378,1-2397,2"
+    TestID   -> "Git-Remote-PathSanitized"
 ]
 
 (* The untracked records of the remote script are bounded on this side too: at most $acpGitMaxFiles records are split
@@ -2432,7 +2432,7 @@ VerificationTest[
     ],
     { 600, { 496, 102, 2 }, { None, "NotRead", "NotRead", "Unreadable", "Unreadable", None, None, "NotRead", "NotRead" }, { 1, 2 }, True },
     SameTest -> MatchQ,
-    TestID   -> "Git-Remote-UntrackedRecordCap@@Tests/ACPGit.wlt:2402,1-2436,2"
+    TestID   -> "Git-Remote-UntrackedRecordCap"
 ]
 
 (* The remote home folder in a run's "home" frame is kept only if it is an absolute path without control characters;
@@ -2467,7 +2467,7 @@ VerificationTest[
         True
     },
     SameTest -> MatchQ,
-    TestID   -> "Git-Remote-HomeFrameChecked@@Tests/ACPGit.wlt:2440,1-2471,2"
+    TestID   -> "Git-Remote-HomeFrameChecked"
 ]
 
 (* Housekeeping of remote windows (the actions are replaced by recorders): the summary is also for another host; the
@@ -2555,7 +2555,7 @@ VerificationTest[
         Null
     },
     SameTest -> MatchQ,
-    TestID   -> "Summary-RemoteHousekeepingDecisions@@Tests/ACPGit.wlt:2476,1-2559,2"
+    TestID   -> "Summary-RemoteHousekeepingDecisions"
 ]
 
 (* The first check of a remote window waits until the window is connected (no sign-in in parallel with the agent's
@@ -2586,7 +2586,7 @@ VerificationTest[
         1
     },
     SameTest -> MatchQ,
-    TestID   -> "Summary-RemoteWaitsForConnection@@Tests/ACPGit.wlt:2563,1-2590,2"
+    TestID   -> "Summary-RemoteWaitsForConnection"
 ]
 
 (* The same path on another host is another folder: a new check *)
@@ -2618,7 +2618,7 @@ VerificationTest[
         1
     },
     SameTest -> MatchQ,
-    TestID   -> "Window-Remote-Check@@Tests/ACPGit.wlt:2593,1-2622,2"
+    TestID   -> "Window-Remote-Check"
 ]
 
 (* After a failed sign-in the host is latched: another window's summary check makes no connection (it gets the latched
@@ -2666,7 +2666,7 @@ VerificationTest[
         { "Changes", False, "Changes" }
     },
     SameTest -> MatchQ,
-    TestID   -> "Summary-RemoteLatched@@Tests/ACPGit.wlt:2627,1-2670,2"
+    TestID   -> "Summary-RemoteLatched"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -2680,7 +2680,7 @@ VerificationTest[
     },
     { True, { } },
     SameTest -> MatchQ,
-    TestID   -> "ACPGit-NoLeftoverRuns@@Tests/ACPGit.wlt:2675,1-2684,2"
+    TestID   -> "ACPGit-NoLeftoverRuns"
 ]
 
 (* Isolated code swallows messages and failures into the debug log; nothing unexpected may have been logged *)
@@ -2691,7 +2691,7 @@ VerificationTest[
     ],
     { },
     SameTest -> MatchQ,
-    TestID   -> "ACPGit-DebugLog@@Tests/ACPGit.wlt:2687,1-2695,2"
+    TestID   -> "ACPGit-DebugLog"
 ]
 
 VerificationTest[
@@ -2709,7 +2709,7 @@ VerificationTest[
     },
     { False, True },
     SameTest -> MatchQ,
-    TestID   -> "ACPGit-Cleanup@@Tests/ACPGit.wlt:2697,1-2713,2"
+    TestID   -> "ACPGit-Cleanup"
 ]
 
 (* :!CodeAnalysis::EndBlock:: *)

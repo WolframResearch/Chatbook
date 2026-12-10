@@ -5,14 +5,14 @@ VerificationTest[
     Needs[ "Wolfram`ChatbookTests`", FileNameJoin @ { DirectoryName @ $TestFileName, "Common.wl" } ],
     Null,
     SameTest -> MatchQ,
-    TestID   -> "GetDefinitions@@Tests/ACPConnection.wlt:4,1-9,2"
+    TestID   -> "GetDefinitions"
 ]
 
 VerificationTest[
     Needs[ "Wolfram`Chatbook`" ],
     Null,
     SameTest -> MatchQ,
-    TestID   -> "LoadContext@@Tests/ACPConnection.wlt:11,1-16,2"
+    TestID   -> "LoadContext"
 ]
 
 (* :!CodeAnalysis::BeginBlock:: *)
@@ -36,7 +36,7 @@ VerificationTest[
     Needs[ "Wolfram`Chatbook`ACP`Common`" ],
     Null,
     SameTest -> MatchQ,
-    TestID   -> "ACPConnection-LoadACPContext@@Tests/ACPConnection.wlt:35,1-40,2"
+    TestID   -> "ACPConnection-LoadACPContext"
 ]
 
 VerificationTest[
@@ -189,7 +189,7 @@ VerificationTest[
     ,
     _,
     SameTest -> MatchQ,
-    TestID   -> "ACPConnection-Definitions@@Tests/ACPConnection.wlt:42,1-193,2"
+    TestID   -> "ACPConnection-Definitions"
 ]
 
 (* A test of its own, so that the tests after it are read with the fake ssh helpers' context on $ContextPath *)
@@ -198,7 +198,7 @@ VerificationTest[
     MemberQ[ $ContextPath, "Wolfram`ChatbookTests`ACPFakeSSH`" ],
     True,
     SameTest -> MatchQ,
-    TestID   -> "ACPConnection-LoadFakeSSH@@Tests/ACPConnection.wlt:196,1-202,2"
+    TestID   -> "ACPConnection-LoadFakeSSH"
 ]
 
 (* Everything the remote tests run is created here, before any agent is started: chmod (RunProcess) must not run while an
@@ -304,7 +304,7 @@ VerificationTest[
     ,
     _,
     SameTest -> MatchQ,
-    TestID   -> "ACPConnection-RemoteDefinitions@@Tests/ACPConnection.wlt:206,1-308,2"
+    TestID   -> "ACPConnection-RemoteDefinitions"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -327,7 +327,7 @@ VerificationTest[
         |>
     |>,
     SameTest -> MatchQ,
-    TestID   -> "OpenCodeConfigJSON-NoLLMKit@@Tests/ACPConnection.wlt:317,1-331,2"
+    TestID   -> "OpenCodeConfigJSON-NoLLMKit"
 ]
 
 VerificationTest[
@@ -360,7 +360,7 @@ VerificationTest[
         False
     },
     SameTest -> MatchQ,
-    TestID   -> "OpenCodeConfigJSON-LLMKit@@Tests/ACPConnection.wlt:333,1-364,2"
+    TestID   -> "OpenCodeConfigJSON-LLMKit"
 ]
 
 VerificationTest[
@@ -376,7 +376,7 @@ VerificationTest[
     ],
     { True, True, False, True, False },
     SameTest -> MatchQ,
-    TestID   -> "OpenCodeEnvironment-NoKey@@Tests/ACPConnection.wlt:366,1-380,2"
+    TestID   -> "OpenCodeEnvironment-NoKey"
 ]
 
 VerificationTest[
@@ -390,7 +390,7 @@ VerificationTest[
     ],
     { "fake-llmkit-key-for-tests", True, False },
     SameTest -> MatchQ,
-    TestID   -> "OpenCodeEnvironment-Key@@Tests/ACPConnection.wlt:382,1-394,2"
+    TestID   -> "OpenCodeEnvironment-Key"
 ]
 
 VerificationTest[
@@ -406,7 +406,7 @@ VerificationTest[
         ]
     ],
     <| "ACPTEST_EQ" -> "a=b", "ACPTEST_PLAIN%%" -> "plain" |>,
-    TestID -> "OpenCodeEnvironment-UnpassableVariables@@Tests/ACPConnection.wlt:396,1-410,2"
+    TestID -> "OpenCodeEnvironment-UnpassableVariables"
 ]
 
 VerificationTest[
@@ -414,7 +414,7 @@ VerificationTest[
     acpLLMKitAPIKey[ ],
     None,
     SameTest -> MatchQ,
-    TestID   -> "LLMKitAPIKey-Disabled@@Tests/ACPConnection.wlt:412,1-418,2"
+    TestID   -> "LLMKitAPIKey-Disabled"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -450,7 +450,7 @@ VerificationTest[
     ],
     _,
     SameTest -> MatchQ,
-    TestID   -> "LLMKitKey-Definitions@@Tests/ACPConnection.wlt:423,1-454,2"
+    TestID   -> "LLMKitKey-Definitions"
 ]
 
 VerificationTest[
@@ -467,14 +467,14 @@ VerificationTest[
     ],
     { <| "Key" -> "fake-key-c", "Status" -> "Found", "Definitive" -> True |>, { { "GET", "keys", None } } },
     SameTest -> MatchQ,
-    TestID   -> "LLMKitKey-UsesActiveKeyWithGrant@@Tests/ACPConnection.wlt:456,1-471,2"
+    TestID   -> "LLMKitKey-UsesActiveKeyWithGrant"
 ]
 
 VerificationTest[
     findKey[ <| "Keys" -> { keyRecord[ "No grant", "fake-key-a", "Active", { "MCPAPIs", "AgentOne" } ] }, "Grants" -> { "AgentOne", "MCPAPIs" } |>, (True &) ],
     { <| "Key" -> None, "Status" -> "NoPermission", "Definitive" -> True |>, { { "GET", "keys", None }, { "GET", "permissions", None } } },
     SameTest -> MatchQ,
-    TestID   -> "LLMKitKey-NeverUsesKeysWithoutGrant@@Tests/ACPConnection.wlt:473,1-478,2"
+    TestID   -> "LLMKitKey-NeverUsesKeysWithoutGrant"
 ]
 
 VerificationTest[
@@ -489,14 +489,14 @@ VerificationTest[
         }
     },
     SameTest -> MatchQ,
-    TestID   -> "LLMKitKey-CreatesKey@@Tests/ACPConnection.wlt:480,1-493,2"
+    TestID   -> "LLMKitKey-CreatesKey"
 ]
 
 VerificationTest[
     findKey[ <| "Keys" -> { }, "Grants" -> { "LLMKitAPIs" }, "CreateSucceeds" -> True |>, (False &) ],
     { <| "Key" -> None, "Status" -> "CreationNotAllowed", "Definitive" -> False |>, { { "GET", "keys", None }, { "GET", "permissions", None } } },
     SameTest -> MatchQ,
-    TestID   -> "LLMKitKey-CreationNotAllowed@@Tests/ACPConnection.wlt:495,1-500,2"
+    TestID   -> "LLMKitKey-CreationNotAllowed"
 ]
 
 VerificationTest[
@@ -506,7 +506,7 @@ VerificationTest[
     ],
     { <| "Key" -> None, "Status" -> "KeyNameTaken", "Definitive" -> True |>, { { "GET", "keys", None }, { "GET", "permissions", None } } },
     SameTest -> MatchQ,
-    TestID   -> "LLMKitKey-NoSecondKeyWithSameName@@Tests/ACPConnection.wlt:502,1-510,2"
+    TestID   -> "LLMKitKey-NoSecondKeyWithSameName"
 ]
 
 VerificationTest[
@@ -521,7 +521,7 @@ VerificationTest[
         <| "Key" -> None, "Status" -> "ListFailed", "Definitive" -> False |>
     },
     SameTest -> MatchQ,
-    TestID   -> "LLMKitKey-Failures@@Tests/ACPConnection.wlt:512,1-525,2"
+    TestID   -> "LLMKitKey-Failures"
 ]
 
 VerificationTest[
@@ -545,7 +545,7 @@ VerificationTest[
     ],
     { None, None, 1, True },
     SameTest -> MatchQ,
-    TestID   -> "LLMKitAPIKey-CreationAttemptedOnce@@Tests/ACPConnection.wlt:527,1-549,2"
+    TestID   -> "LLMKitAPIKey-CreationAttemptedOnce"
 ]
 
 VerificationTest[
@@ -574,7 +574,7 @@ VerificationTest[
     ],
     { "fake-key-c", "fake-key-c", 1, True, None, 1 },
     SameTest -> MatchQ,
-    TestID   -> "LLMKitAPIKey-Cached@@Tests/ACPConnection.wlt:551,1-578,2"
+    TestID   -> "LLMKitAPIKey-Cached"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -615,7 +615,7 @@ VerificationTest[
         "openai/gpt-6.1-sol"
     },
     SameTest -> MatchQ,
-    TestID   -> "PreferredModel@@Tests/ACPConnection.wlt:583,1-619,2"
+    TestID   -> "PreferredModel"
 ]
 
 VerificationTest[
@@ -642,7 +642,7 @@ VerificationTest[
         ""
     },
     SameTest -> MatchQ,
-    TestID   -> "BillingLabel@@Tests/ACPConnection.wlt:621,1-646,2"
+    TestID   -> "BillingLabel"
 ]
 
 VerificationTest[
@@ -654,7 +654,7 @@ VerificationTest[
     },
     { "mode", "effort", Missing[ "NotAvailable" ], { "a/b", "c/d" } },
     SameTest -> MatchQ,
-    TestID   -> "FindConfigOption@@Tests/ACPConnection.wlt:648,1-658,2"
+    TestID   -> "FindConfigOption"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -675,7 +675,7 @@ VerificationTest[
     FileExistsQ /@ { $pathExe, $homeExe },
     { True, True },
     SameTest -> MatchQ,
-    TestID   -> "FindProgram-Setup@@Tests/ACPConnection.wlt:663,1-679,2"
+    TestID   -> "FindProgram-Setup"
 ]
 
 VerificationTest[
@@ -692,7 +692,7 @@ VerificationTest[
     },
     { $pathExe, $homeExe, $homeExe, $pathExe, FileNameJoin @ { $pathDir2, "myagent" } },
     SameTest -> MatchQ,
-    TestID   -> "FindProgram-Found@@Tests/ACPConnection.wlt:681,1-696,2"
+    TestID   -> "FindProgram-Found"
 ]
 
 VerificationTest[
@@ -705,7 +705,7 @@ VerificationTest[
     },
     { None, None, None, None },
     SameTest -> MatchQ,
-    TestID   -> "FindProgram-NotFound@@Tests/ACPConnection.wlt:698,1-709,2"
+    TestID   -> "FindProgram-NotFound"
 ]
 
 VerificationTest[
@@ -720,7 +720,7 @@ VerificationTest[
     ],
     { True, True },
     SameTest -> MatchQ,
-    TestID   -> "FindProgram-Windows@@Tests/ACPConnection.wlt:711,1-724,2"
+    TestID   -> "FindProgram-Windows"
 ]
 
 (* The "ACPAgentCommandLine" setting: a program gets the agent's arguments, a list is the whole command line *)
@@ -760,7 +760,7 @@ VerificationTest[
         Failure[ "AgentNotFound", KeyValuePattern @ { "Agent" -> "OpenCode", "Path" -> None, "InstallURL" -> "https://opencode.ai" } ]
     },
     SameTest -> MatchQ,
-    TestID   -> "AgentSpec-CommandLine@@Tests/ACPConnection.wlt:727,1-764,2"
+    TestID   -> "AgentSpec-CommandLine"
 ]
 
 VerificationTest[
@@ -809,7 +809,7 @@ VerificationTest[
         Failure[ "UnknownAgent", KeyValuePattern[ "Agent" -> "NoSuchAgent" ] ]
     },
     SameTest -> MatchQ,
-    TestID   -> "AgentSpec@@Tests/ACPConnection.wlt:766,1-813,2"
+    TestID   -> "AgentSpec"
 ]
 
 VerificationTest[
@@ -836,7 +836,7 @@ VerificationTest[
         None
     },
     SameTest -> MatchQ,
-    TestID   -> "CommandLineSetting@@Tests/ACPConnection.wlt:815,1-840,2"
+    TestID   -> "CommandLineSetting"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -861,7 +861,7 @@ VerificationTest[
     ],
     { Missing[ "NotSet" ], "m2", "m2", None, Inherited, "default" },
     SameTest -> MatchQ,
-    TestID   -> "PersistedSettings-Headless@@Tests/ACPConnection.wlt:847,1-865,2"
+    TestID   -> "PersistedSettings-Headless"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -877,7 +877,7 @@ VerificationTest[
         "Data"    -> KeyValuePattern[ "ErrorCode" -> -32603 ]
     },
     SameTest -> MatchQ,
-    TestID   -> "ErrorInfo-ModelUnavailable@@Tests/ACPConnection.wlt:870,1-881,2"
+    TestID   -> "ErrorInfo-ModelUnavailable"
 ]
 
 VerificationTest[
@@ -901,7 +901,7 @@ VerificationTest[
         { "NotConnected", { "Reconnect" } }
     },
     SameTest -> MatchQ,
-    TestID   -> "ErrorInfo-Table@@Tests/ACPConnection.wlt:883,1-905,2"
+    TestID   -> "ErrorInfo-Table"
 ]
 
 VerificationTest[
@@ -918,7 +918,7 @@ VerificationTest[
         KeyValuePattern @ { "Code" -> "UnknownAgent", "Message" -> "Unknown agent: X.", "Detail" -> None }
     },
     SameTest -> MatchQ,
-    TestID   -> "ErrorInfo-Failures@@Tests/ACPConnection.wlt:907,1-922,2"
+    TestID   -> "ErrorInfo-Failures"
 ]
 
 VerificationTest[
@@ -946,7 +946,7 @@ VerificationTest[
         "ModelUnavailable"
     },
     SameTest -> MatchQ,
-    TestID   -> "ErrorInfo-ProviderErrorsAreNotModelErrors@@Tests/ACPConnection.wlt:924,1-950,2"
+    TestID   -> "ErrorInfo-ProviderErrorsAreNotModelErrors"
 ]
 
 VerificationTest[
@@ -962,7 +962,7 @@ VerificationTest[
         <| |>
     },
     SameTest -> MatchQ,
-    TestID   -> "MessageData@@Tests/ACPConnection.wlt:952,1-966,2"
+    TestID   -> "MessageData"
 ]
 
 VerificationTest[
@@ -976,7 +976,7 @@ VerificationTest[
     },
     { False, False, False, Missing[ "NotFound" ], True },
     SameTest -> MatchQ,
-    TestID   -> "ConnectionUtilities@@Tests/ACPConnection.wlt:968,1-980,2"
+    TestID   -> "ConnectionUtilities"
 ]
 
 VerificationTest[
@@ -988,7 +988,7 @@ VerificationTest[
     },
     { None, None, "m1" },
     SameTest -> MatchQ,
-    TestID   -> "CurrentModel-NoConfigOptions@@Tests/ACPConnection.wlt:982,1-992,2"
+    TestID   -> "CurrentModel-NoConfigOptions"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -1001,7 +1001,7 @@ VerificationTest[
     ],
     { "NoDirectory", "NoDirectory", None },
     SameTest -> MatchQ,
-    TestID   -> "Connect-NoDirectory@@Tests/ACPConnection.wlt:997,1-1005,2"
+    TestID   -> "Connect-NoDirectory"
 ]
 
 VerificationTest[
@@ -1017,7 +1017,7 @@ VerificationTest[
         None
     },
     SameTest -> MatchQ,
-    TestID   -> "Connect-AgentNotFound@@Tests/ACPConnection.wlt:1007,1-1021,2"
+    TestID   -> "Connect-AgentNotFound"
 ]
 
 VerificationTest[
@@ -1029,7 +1029,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { "Error", "UnknownAgent" },
     SameTest -> MatchQ,
-    TestID   -> "Connect-UnknownAgent@@Tests/ACPConnection.wlt:1023,1-1033,2"
+    TestID   -> "Connect-UnknownAgent"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -1042,7 +1042,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { "Connecting", True },
     SameTest -> MatchQ,
-    TestID   -> "Connect-Ready@@Tests/ACPConnection.wlt:1038,1-1046,2"
+    TestID   -> "Connect-Ready"
 ]
 
 VerificationTest[
@@ -1061,7 +1061,7 @@ VerificationTest[
         "Error"              -> None
     |>,
     SameTest -> MatchQ,
-    TestID   -> "Connect-WindowRecord@@Tests/ACPConnection.wlt:1048,1-1065,2"
+    TestID   -> "Connect-WindowRecord"
 ]
 
 VerificationTest[
@@ -1072,7 +1072,7 @@ VerificationTest[
     } ],
     Missing[ "TestSkipped" ] | { "m2", True, True },
     SameTest -> MatchQ,
-    TestID   -> "Connect-PreferredModelApplied@@Tests/ACPConnection.wlt:1067,1-1076,2"
+    TestID   -> "Connect-PreferredModelApplied"
 ]
 
 VerificationTest[
@@ -1086,7 +1086,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { "Ready", 1, 1, 1 },
     SameTest -> MatchQ,
-    TestID   -> "Connect-Idempotent@@Tests/ACPConnection.wlt:1078,1-1090,2"
+    TestID   -> "Connect-Idempotent"
 ]
 
 VerificationTest[
@@ -1114,7 +1114,7 @@ VerificationTest[
         { KeyValuePattern @ { "configId" -> "model", "sessionId" -> "sess-1", "value" -> "m2" } }
     },
     SameTest -> MatchQ,
-    TestID   -> "Connect-WireLog@@Tests/ACPConnection.wlt:1092,1-1118,2"
+    TestID   -> "Connect-WireLog"
 ]
 
 VerificationTest[
@@ -1122,7 +1122,7 @@ VerificationTest[
         SubsetQ[ Keys @ Wolfram`Chatbook`ACP`State`Private`$housekeeping, { "ACPConnection", "ACPConnectionSweep" } ],
     Missing[ "TestSkipped" ] | True,
     SameTest -> MatchQ,
-    TestID   -> "Connect-HousekeepingRegistered@@Tests/ACPConnection.wlt:1120,1-1126,2"
+    TestID   -> "Connect-HousekeepingRegistered"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -1147,7 +1147,7 @@ VerificationTest[
         KeyValuePattern @ { "Name" -> "write", "Permission" -> KeyValuePattern @ { "RequestID" -> $perm1, "Outcome" -> None }, "Diffs" -> { __ } }
     },
     SameTest -> MatchQ,
-    TestID   -> "Prompt-StreamingAndPermissionRequest@@Tests/ACPConnection.wlt:1131,1-1151,2"
+    TestID   -> "Prompt-StreamingAndPermissionRequest"
 ]
 
 VerificationTest[
@@ -1157,7 +1157,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { True, True },
     SameTest -> MatchQ,
-    TestID   -> "Prompt-AnswerPermissionLater@@Tests/ACPConnection.wlt:1153,1-1161,2"
+    TestID   -> "Prompt-AnswerPermissionLater"
 ]
 
 VerificationTest[
@@ -1176,7 +1176,7 @@ VerificationTest[
         { "I'll write the file.", "Done: hello.txt contains hi." }
     },
     SameTest -> MatchQ,
-    TestID   -> "Prompt-FinalTurn@@Tests/ACPConnection.wlt:1163,1-1180,2"
+    TestID   -> "Prompt-FinalTurn"
 ]
 
 VerificationTest[
@@ -1193,14 +1193,14 @@ VerificationTest[
         True
     },
     SameTest -> MatchQ,
-    TestID   -> "Prompt-WindowAfterTurn@@Tests/ACPConnection.wlt:1182,1-1197,2"
+    TestID   -> "Prompt-WindowAfterTurn"
 ]
 
 VerificationTest[
     ifConnTests @ acpAnswerPermission[ $w1, 999, "once" ],
     Missing[ "TestSkipped" ] | Missing[ "NotPending", 999 ],
     SameTest -> MatchQ,
-    TestID   -> "Prompt-AnswerUnknownPermission@@Tests/ACPConnection.wlt:1199,1-1204,2"
+    TestID   -> "Prompt-AnswerUnknownPermission"
 ]
 
 (* The content blocks the agent gets (the mock agent records them): a prompt without attachments is the one text block it
@@ -1239,7 +1239,7 @@ VerificationTest[
         "end_turn"
     },
     SameTest -> MatchQ,
-    TestID   -> "Prompt-AttachmentBlocks@@Tests/ACPConnection.wlt:1209,1-1243,2"
+    TestID   -> "Prompt-AttachmentBlocks"
 ]
 
 (* A queued message with attachments: a second one is merged into it (texts joined, attachments appended), and after the
@@ -1286,7 +1286,7 @@ VerificationTest[
         None
     },
     SameTest -> MatchQ,
-    TestID   -> "Prompt-QueuedAttachments@@Tests/ACPConnection.wlt:1247,1-1290,2"
+    TestID   -> "Prompt-QueuedAttachments"
 ]
 
 (* A prompt notebook's message (PromptNotebook.wl): Send's main link job (run by the pump here: no notebook front end)
@@ -1342,7 +1342,7 @@ VerificationTest[
         { }
     },
     SameTest -> MatchQ,
-    TestID   -> "Prompt-PromptNotebook@@Tests/ACPConnection.wlt:1296,1-1346,2"
+    TestID   -> "Prompt-PromptNotebook"
 ]
 
 VerificationTest[
@@ -1365,7 +1365,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { True, True, "end_turn", "withdrawn", "completed", { <| "outcome" -> <| "outcome" -> "cancelled" |> |> } },
     SameTest -> MatchQ,
-    TestID   -> "Prompt-CancelRequest@@Tests/ACPConnection.wlt:1348,1-1369,2"
+    TestID   -> "Prompt-CancelRequest"
 ]
 
 VerificationTest[
@@ -1397,7 +1397,7 @@ VerificationTest[
         "Ready"
     },
     SameTest -> MatchQ,
-    TestID   -> "Prompt-StopWithPendingPermission@@Tests/ACPConnection.wlt:1371,1-1401,2"
+    TestID   -> "Prompt-StopWithPendingPermission"
 ]
 
 VerificationTest[
@@ -1418,7 +1418,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { "end_turn", { <| "outcome" -> <| "outcome" -> "cancelled" |> |> }, { }, True },
     SameTest -> MatchQ,
-    TestID   -> "Prompt-BackgroundPermissionCancelled@@Tests/ACPConnection.wlt:1403,1-1422,2"
+    TestID   -> "Prompt-BackgroundPermissionCancelled"
 ]
 
 VerificationTest[
@@ -1445,7 +1445,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { "cancelled", { }, { <| "outcome" -> <| "outcome" -> "cancelled" |> |> }, "Ready", None },
     SameTest -> MatchQ,
-    TestID   -> "Prompt-PermissionAfterStop@@Tests/ACPConnection.wlt:1424,1-1449,2"
+    TestID   -> "Prompt-PermissionAfterStop"
 ]
 
 VerificationTest[
@@ -1461,7 +1461,7 @@ VerificationTest[
         "Ready"
     },
     SameTest -> MatchQ,
-    TestID   -> "Prompt-ModelUnavailable@@Tests/ACPConnection.wlt:1451,1-1465,2"
+    TestID   -> "Prompt-ModelUnavailable"
 ]
 
 VerificationTest[
@@ -1473,7 +1473,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { False, True, True },
     SameTest -> MatchQ,
-    TestID   -> "Prompt-MCPReadyDetection@@Tests/ACPConnection.wlt:1467,1-1477,2"
+    TestID   -> "Prompt-MCPReadyDetection"
 ]
 
 VerificationTest[
@@ -1489,7 +1489,7 @@ VerificationTest[
     },
     Missing[ "TestSkipped" ] | { Null, Null, Null, Null, Null, Null, "Ready" },
     SameTest -> MatchQ,
-    TestID   -> "Handlers-Isolated@@Tests/ACPConnection.wlt:1479,1-1493,2"
+    TestID   -> "Handlers-Isolated"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -1504,7 +1504,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { "Sent", True },
     SameTest -> MatchQ,
-    TestID   -> "ConfigOption-Mode@@Tests/ACPConnection.wlt:1498,1-1508,2"
+    TestID   -> "ConfigOption-Mode"
 ]
 
 VerificationTest[
@@ -1518,7 +1518,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { "Sent", True, _String? (StringStartsQ[ "Couldn't change Session Mode" ]), "plan" },
     SameTest -> MatchQ,
-    TestID   -> "ConfigOption-Error@@Tests/ACPConnection.wlt:1510,1-1522,2"
+    TestID   -> "ConfigOption-Error"
 ]
 
 (* $FrontEnd = Null: the persisted settings are the headless ones (restored afterwards) also when the tests run under a
@@ -1539,7 +1539,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { "Sent", True, "m1", "m1" },
     SameTest -> MatchQ,
-    TestID   -> "ConfigOption-ModelPersisted@@Tests/ACPConnection.wlt:1526,1-1543,2"
+    TestID   -> "ConfigOption-ModelPersisted"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -1561,7 +1561,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { "Connecting", True, "sess-2", "sess-2", { <| "sessionId" -> "sess-1" |> }, 2, "m1", "build" },
     SameTest -> MatchQ,
-    TestID   -> "Session-New@@Tests/ACPConnection.wlt:1548,1-1565,2"
+    TestID   -> "Session-New"
 ]
 
 VerificationTest[
@@ -1581,7 +1581,7 @@ VerificationTest[
         True
     },
     SameTest -> MatchQ,
-    TestID   -> "Session-Disconnect@@Tests/ACPConnection.wlt:1567,1-1585,2"
+    TestID   -> "Session-Disconnect"
 ]
 
 (* A resumed session keeps its own config: the window's preferred model (here m2, the session's is m1; m2 is no longer
@@ -1609,7 +1609,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { True, 2, { KeyValuePattern @ { "sessionId" -> "sess-2", "cwd" -> ExpandFileName @ $project1, "mcpServers" -> mcpServersExpected[ ] } }, { }, "sess-2", None, { }, "m1", "Resumed" },
     SameTest -> MatchQ,
-    TestID   -> "Session-Resume@@Tests/ACPConnection.wlt:1590,1-1613,2"
+    TestID   -> "Session-Resume"
 ]
 
 VerificationTest[
@@ -1630,7 +1630,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { True, 1, 1, "sess-1", True },
     SameTest -> MatchQ,
-    TestID   -> "Session-ResumeFallsBackToNew@@Tests/ACPConnection.wlt:1615,1-1634,2"
+    TestID   -> "Session-ResumeFallsBackToNew"
 ]
 
 VerificationTest[
@@ -1652,7 +1652,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { <| "StopReason" -> "cancelled", "ClientCancel" -> "Stop", "Error" -> None |>, "Disconnected", True, True },
     SameTest -> MatchQ,
-    TestID   -> "Session-DisconnectRunningTurn@@Tests/ACPConnection.wlt:1636,1-1656,2"
+    TestID   -> "Session-DisconnectRunningTurn"
 ]
 
 VerificationTest[
@@ -1674,7 +1674,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { True, True, <| "StopReason" -> "cancelled", "ClientCancel" -> "Stop" |>, <| |>, "Ready" },
     SameTest -> MatchQ,
-    TestID   -> "Session-StopTimeout@@Tests/ACPConnection.wlt:1658,1-1678,2"
+    TestID   -> "Session-StopTimeout"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -1699,7 +1699,7 @@ VerificationTest[
         True
     },
     SameTest -> MatchQ,
-    TestID   -> "AgentDeath-DuringTurn@@Tests/ACPConnection.wlt:1683,1-1703,2"
+    TestID   -> "AgentDeath-DuringTurn"
 ]
 
 VerificationTest[
@@ -1715,7 +1715,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { "Error", "AgentExited", None },
     SameTest -> MatchQ,
-    TestID   -> "AgentDeath-DuringSetup@@Tests/ACPConnection.wlt:1705,1-1719,2"
+    TestID   -> "AgentDeath-DuringSetup"
 ]
 
 VerificationTest[
@@ -1737,7 +1737,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { KeyValuePattern @ { "Code" -> "NoModels", "Actions" -> { "SignIn", "Reconnect" } }, None, True, "Error" },
     SameTest -> MatchQ,
-    TestID   -> "SessionError-NoModels@@Tests/ACPConnection.wlt:1721,1-1741,2"
+    TestID   -> "SessionError-NoModels"
 ]
 
 VerificationTest[
@@ -1747,7 +1747,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { True, None },
     SameTest -> MatchQ,
-    TestID   -> "Reconnect-ClearsError@@Tests/ACPConnection.wlt:1743,1-1751,2"
+    TestID   -> "Reconnect-ClearsError"
 ]
 
 VerificationTest[
@@ -1773,7 +1773,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { True, True, None, True },
     SameTest -> MatchQ,
-    TestID   -> "Reconnect-AfterCommandLineSet@@Tests/ACPConnection.wlt:1753,1-1777,2"
+    TestID   -> "Reconnect-AfterCommandLineSet"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -1786,7 +1786,7 @@ VerificationTest[
     },
     Missing[ "TestSkipped" ] | { Failure[ "InvalidDirectory", _ ], Null },
     SameTest -> MatchQ,
-    TestID   -> "ProjectDirectory-Invalid@@Tests/ACPConnection.wlt:1782,1-1790,2"
+    TestID   -> "ProjectDirectory-Invalid"
 ]
 
 VerificationTest[
@@ -1809,7 +1809,7 @@ VerificationTest[
         ExpandFileName @ $project2
     },
     SameTest -> MatchQ,
-    TestID   -> "ProjectDirectory-Change@@Tests/ACPConnection.wlt:1792,1-1813,2"
+    TestID   -> "ProjectDirectory-Change"
 ]
 
 VerificationTest[
@@ -1822,7 +1822,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { Failure[ "Running", _ ], ExpandFileName @ $project2, "cancelled" },
     SameTest -> MatchQ,
-    TestID   -> "ProjectDirectory-RefusedWhileRunning@@Tests/ACPConnection.wlt:1815,1-1826,2"
+    TestID   -> "ProjectDirectory-RefusedWhileRunning"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -1864,7 +1864,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { "m2", "plan", { "model", "effort", "mode" } },
     SameTest -> MatchQ,
-    TestID   -> "WindowUpdates-ConfigAndMode@@Tests/ACPConnection.wlt:1831,1-1868,2"
+    TestID   -> "WindowUpdates-ConfigAndMode"
 ]
 
 VerificationTest[
@@ -1881,7 +1881,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { None, True, { }, 1 },
     SameTest -> MatchQ,
-    TestID   -> "Session-NewWhileDisconnected@@Tests/ACPConnection.wlt:1870,1-1885,2"
+    TestID   -> "Session-NewWhileDisconnected"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -1896,7 +1896,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { True, None, 0 },
     SameTest -> MatchQ,
-    TestID   -> "Housekeeping-StuckConnect@@Tests/ACPConnection.wlt:1890,1-1900,2"
+    TestID   -> "Housekeeping-StuckConnect"
 ]
 
 VerificationTest[
@@ -1906,7 +1906,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | True,
     SameTest -> MatchQ,
-    TestID   -> "Housekeeping-MCPReadyTimeout@@Tests/ACPConnection.wlt:1902,1-1910,2"
+    TestID   -> "Housekeeping-MCPReadyTimeout"
 ]
 
 VerificationTest[
@@ -1926,7 +1926,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { True, "Timeout", None, True },
     SameTest -> MatchQ,
-    TestID   -> "Housekeeping-SetupTimeout@@Tests/ACPConnection.wlt:1912,1-1930,2"
+    TestID   -> "Housekeeping-SetupTimeout"
 ]
 
 (* Agents for the timeout tests: the mock, silent for $mockStartDelay seconds before it reads anything (a launcher that
@@ -1960,7 +1960,7 @@ VerificationTest[
     busyPumpItem[ ] := If[ TrueQ @ $busyPump, Pause[ 0.2 ]; acpSchedule @ busyPumpItem[ ] ];
     Null,
     Null,
-    TestID -> "Housekeeping-TimeoutDefinitions@@Tests/ACPConnection.wlt:1935,1-1964,2"
+    TestID -> "Housekeeping-TimeoutDefinitions"
 ]
 
 (* The kernel is blocked right after the agent was started (an evaluation in the pump, e.g. one that waits for the
@@ -1979,7 +1979,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { True, "Ready", None },
     SameTest -> MatchQ,
-    TestID   -> "Housekeeping-StalledKernel-NoSpuriousTimeout@@Tests/ACPConnection.wlt:1970,1-1983,2"
+    TestID   -> "Housekeeping-StalledKernel-NoSpuriousTimeout"
 ]
 
 (* A kernel that stays busy (every run of housekeeping comes late): only one run in a row decides no timeouts, so an
@@ -2017,7 +2017,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { True, "Timeout", True, True },
     SameTest -> MatchQ,
-    TestID   -> "Housekeeping-BusyKernel-TimeoutFires@@Tests/ACPConnection.wlt:1988,1-2021,2"
+    TestID   -> "Housekeeping-BusyKernel-TimeoutFires"
 ]
 
 (* An agent that never answers: the setup timeout ends its process (and the connection) *)
@@ -2040,7 +2040,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { True, "Timeout", True, True, True },
     SameTest -> MatchQ,
-    TestID   -> "Housekeeping-SetupTimeout-EndsAgent@@Tests/ACPConnection.wlt:2024,1-2044,2"
+    TestID   -> "Housekeeping-SetupTimeout-EndsAgent"
 ]
 
 VerificationTest[
@@ -2057,7 +2057,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { True, "AgentExited", None, "s-dead" },
     SameTest -> MatchQ,
-    TestID   -> "Housekeeping-DeadConnection@@Tests/ACPConnection.wlt:2046,1-2061,2"
+    TestID   -> "Housekeeping-DeadConnection"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -2108,7 +2108,7 @@ VerificationTest[
         True
     },
     SameTest -> MatchQ,
-    TestID   -> "Remote-Connect@@Tests/ACPConnection.wlt:2073,1-2112,2"
+    TestID   -> "Remote-Connect"
 ]
 
 (* A home persisted for the host that is out of date (the host name now points to another machine): a new window's ~
@@ -2141,7 +2141,7 @@ VerificationTest[
         True
     },
     SameTest -> MatchQ,
-    TestID   -> "Remote-StaleHome-TildeFolder@@Tests/ACPConnection.wlt:2117,1-2145,2"
+    TestID   -> "Remote-StaleHome-TildeFolder"
 ]
 
 (* The agent's variables reach the remote agent byte-exact (over ssh's standard input), and nothing of the local
@@ -2163,7 +2163,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { True, <| "MOCK_REMOTE_VAR" -> $remoteVarValue |>, False },
     SameTest -> MatchQ,
-    TestID   -> "Remote-Variables@@Tests/ACPConnection.wlt:2149,1-2167,2"
+    TestID   -> "Remote-Variables"
 ]
 
 (* ssh's command line: the fixed options, -l, the user's Arguments, the default options, -T, --, the host and the
@@ -2187,7 +2187,7 @@ VerificationTest[
         False
     },
     SameTest -> MatchQ,
-    TestID   -> "Remote-Argv@@Tests/ACPConnection.wlt:2172,1-2191,2"
+    TestID   -> "Remote-Argv"
 ]
 
 (* The client capabilities stay off for remote agents: the kernel never reads or writes local files for them *)
@@ -2195,7 +2195,7 @@ VerificationTest[
     ifRemoteTests @ Lookup[ First @ mockRequestsIn[ lastLog[ ], "initialize" ], "params" ][ "clientCapabilities" ],
     Missing[ "TestSkipped" ] | <| "fs" -> <| "readTextFile" -> False, "writeTextFile" -> False |>, "terminal" -> False |>,
     SameTest -> MatchQ,
-    TestID   -> "Remote-InitializeCapabilities@@Tests/ACPConnection.wlt:2194,1-2199,2"
+    TestID   -> "Remote-InitializeCapabilities"
 ]
 
 (* Nothing is written to ssh before the remote shell asks for the launch script: ACPLink holds the script and the queued
@@ -2230,7 +2230,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { True, { { True, 1 }, "Connecting", { "Initialize" }, True }, True, True, { False, 0 }, True },
     SameTest -> MatchQ,
-    TestID   -> "Remote-LaunchWaitsForTrigger@@Tests/ACPConnection.wlt:2204,1-2234,2"
+    TestID   -> "Remote-LaunchWaitsForTrigger"
 ]
 
 (* Connecting, reconnecting and changing the folder of a remote window never look at the folder on this computer (the
@@ -2265,7 +2265,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { { True, True, $remoteHome <> "/proj2", True, True }, { } },
     SameTest -> MatchQ,
-    TestID   -> "Remote-NoLocalFS@@Tests/ACPConnection.wlt:2239,1-2269,2"
+    TestID   -> "Remote-NoLocalFS"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -2298,7 +2298,7 @@ VerificationTest[
         True
     },
     SameTest -> MatchQ,
-    TestID   -> "Remote-SameHostReconnect@@Tests/ACPConnection.wlt:2276,1-2302,2"
+    TestID   -> "Remote-SameHostReconnect"
 ]
 
 (* Another host is a new chat in that host's last folder; the old connection is closed *)
@@ -2329,7 +2329,7 @@ VerificationTest[
         True
     },
     SameTest -> MatchQ,
-    TestID   -> "Remote-HostSwitch@@Tests/ACPConnection.wlt:2305,1-2333,2"
+    TestID   -> "Remote-HostSwitch"
 ]
 
 (* A host that was never reached (a typo in the user name or port) keeps its folder for the corrected host *)
@@ -2352,7 +2352,7 @@ VerificationTest[
         <| "ProjectDirectory" -> $remoteHome <> "/proj3", "RemoteVerified" -> True, "Error" -> None |>
     },
     SameTest -> MatchQ,
-    TestID   -> "Remote-HostSwitch-KeepsUnverifiedFolder@@Tests/ACPConnection.wlt:2336,1-2356,2"
+    TestID   -> "Remote-HostSwitch-KeepsUnverifiedFolder"
 ]
 
 (* A command line is for the machine that runs the agent: another host drops it (with a notice) unless the call gives one *)
@@ -2371,7 +2371,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { True, Automatic, acpLabel[ "NoticeCommandLineReset" ], $remoteHome <> "/proj4" },
     SameTest -> MatchQ,
-    TestID   -> "Remote-CommandLineReset@@Tests/ACPConnection.wlt:2359,1-2375,2"
+    TestID   -> "Remote-CommandLineReset"
 ]
 
 (* Back to this computer: a local folder, no remote state; a command line given in the same call is kept *)
@@ -2392,7 +2392,7 @@ VerificationTest[
         { KeyValuePattern[ "cwd" -> ExpandFileName @ $project1 ] }
     },
     SameTest -> MatchQ,
-    TestID   -> "Remote-RemoteToLocal@@Tests/ACPConnection.wlt:2378,1-2396,2"
+    TestID   -> "Remote-RemoteToLocal"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -2427,7 +2427,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { "NoModels", True, "AuthRequired", True, "testhost" },
     SameTest -> MatchQ,
-    TestID   -> "Remote-AuthRequiredText@@Tests/ACPConnection.wlt:2403,1-2431,2"
+    TestID   -> "Remote-AuthRequiredText"
 ]
 
 (* Invalid stored SSH settings: an error, and no ssh is started *)
@@ -2446,7 +2446,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { True, <| "Code" -> "InvalidSSHSettings", "Actions" -> { } |>, True, 0 },
     SameTest -> MatchQ,
-    TestID   -> "Remote-InvalidStoredSettings@@Tests/ACPConnection.wlt:2434,1-2450,2"
+    TestID   -> "Remote-InvalidStoredSettings"
 ]
 
 (* A folder that doesn't exist on the host: the launch script's marker names it; it is never persisted, and the host's
@@ -2475,7 +2475,7 @@ VerificationTest[
         "~/missing"
     },
     SameTest -> MatchQ,
-    TestID   -> "Remote-FolderMissing@@Tests/ACPConnection.wlt:2454,1-2479,2"
+    TestID   -> "Remote-FolderMissing"
 ]
 
 (* A launch that fails after reporting the remote home (here: a missing folder) still corrects an out-of-date home, in
@@ -2502,7 +2502,7 @@ VerificationTest[
         True
     },
     SameTest -> MatchQ,
-    TestID   -> "Remote-FailedLaunchCorrectsHome@@Tests/ACPConnection.wlt:2483,1-2506,2"
+    TestID   -> "Remote-FailedLaunchCorrectsHome"
 ]
 
 (* remoteExitError (a reader handler: kernel state only) gives the home a failed launch reported if it differs from
@@ -2546,7 +2546,7 @@ VerificationTest[
         { "SSHConnectionRefused", None, { } }
     },
     SameTest -> MatchQ,
-    TestID   -> "Remote-ExitError-Home@@Tests/ACPConnection.wlt:2511,1-2550,2"
+    TestID   -> "Remote-ExitError-Home"
 ]
 
 (* A launch whose home marker is rejected (a line break in the value) is not persisted and does not replace the
@@ -2583,7 +2583,7 @@ VerificationTest[
         <| { "SSH", "x.reject.test", "LastProjectDirectory" } -> "/home/evil/proj" |>
     },
     SameTest -> MatchQ,
-    TestID   -> "Remote-Launched-RejectedHome@@Tests/ACPConnection.wlt:2555,1-2587,2"
+    TestID   -> "Remote-Launched-RejectedHome"
 ]
 
 VerificationTest[
@@ -2600,7 +2600,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { "RemoteAgentNotFound", "OpenCode was not found on testhost.", True },
     SameTest -> MatchQ,
-    TestID   -> "Remote-AgentMissing@@Tests/ACPConnection.wlt:2589,1-2604,2"
+    TestID   -> "Remote-AgentMissing"
 ]
 
 (* An agent or ssh that exits right away: its exit (exit code, standard error) is reported, not "InitFailed", even when
@@ -2627,7 +2627,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { True, Null, "SSHHostNotFound", "SSHBadArguments", True, True },
     SameTest -> MatchQ,
-    TestID   -> "Remote-FastFail-NoInitFailed@@Tests/ACPConnection.wlt:2608,1-2631,2"
+    TestID   -> "Remote-FastFail-NoInitFailed"
 ]
 
 VerificationTest[
@@ -2646,7 +2646,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { True, Null, <| "Code" -> "AgentExited", "Hint" -> "Exit code: 3.", "Output" -> "fatal: boom" |>, True },
     SameTest -> MatchQ,
-    TestID   -> "Connection-InitSendFailed-Local@@Tests/ACPConnection.wlt:2633,1-2650,2"
+    TestID   -> "Connection-InitSendFailed-Local"
 ]
 
 (* An agent killed by a signal: the launch shell reports 128+n and its own "Killed" line; ssh's silent 255 for an agent
@@ -2670,7 +2670,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { True, "RemoteAgentExited", 137, True, True, "RemoteAgentExited", 255, True },
     SameTest -> MatchQ,
-    TestID   -> "Remote-SignalExit@@Tests/ACPConnection.wlt:2654,1-2674,2"
+    TestID   -> "Remote-SignalExit"
 ]
 
 (* ssh's own failures (OpenSSH's texts, lines ending in CR LF) *)
@@ -2701,7 +2701,7 @@ VerificationTest[
         True
     },
     SameTest -> MatchQ,
-    TestID   -> "Remote-SSHFailures@@Tests/ACPConnection.wlt:2677,1-2705,2"
+    TestID   -> "Remote-SSHFailures"
 ]
 
 (* A login that never completes ends with the setup timeout *)
@@ -2715,7 +2715,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { True, "SSHConnectTimeout", None },
     SameTest -> MatchQ,
-    TestID   -> "Remote-SetupTimeout@@Tests/ACPConnection.wlt:2708,1-2719,2"
+    TestID   -> "Remote-SetupTimeout"
 ]
 
 (* The kernel is blocked right after ssh was started, for longer than the setup timeout, and housekeeping runs right
@@ -2739,7 +2739,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { True, "Ready", None, True },
     SameTest -> MatchQ,
-    TestID   -> "Remote-StalledKernel-NoSpuriousTimeout@@Tests/ACPConnection.wlt:2725,1-2743,2"
+    TestID   -> "Remote-StalledKernel-NoSpuriousTimeout"
 ]
 
 (* A slow sign-in (the trigger line comes after 3 s) and a slow agent (another 3 s) with a setup timeout of 4 s: the
@@ -2763,7 +2763,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { True, "Ready", None },
     SameTest -> MatchQ,
-    TestID   -> "Remote-LaunchProgressRestartsTimeout@@Tests/ACPConnection.wlt:2749,1-2767,2"
+    TestID   -> "Remote-LaunchProgressRestartsTimeout"
 ]
 
 (* A sign-in that does not complete within the setup timeout: the window fails with SSHConnectTimeout and ssh is ended,
@@ -2792,7 +2792,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { True, "SSHConnectTimeout", True, True, True, False },
     SameTest -> MatchQ,
-    TestID   -> "Remote-TimeoutEndsLaunch@@Tests/ACPConnection.wlt:2771,1-2796,2"
+    TestID   -> "Remote-TimeoutEndsLaunch"
 ]
 
 (* A timeout decided while the launch completes (the decision reads ssh's standard error, which writes a launch script
@@ -2826,7 +2826,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { True, True, True, True, True, True },
     SameTest -> MatchQ,
-    TestID   -> "Remote-TimeoutWhileLaunchCompletes@@Tests/ACPConnection.wlt:2800,1-2830,2"
+    TestID   -> "Remote-TimeoutWhileLaunchCompletes"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -2849,7 +2849,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { True, True, <| "Code" -> "SSHConnectionLost", "Actions" -> { "Reconnect" } |> },
     SameTest -> MatchQ,
-    TestID   -> "Remote-Drop-Disconnected@@Tests/ACPConnection.wlt:2837,1-2853,2"
+    TestID   -> "Remote-Drop-Disconnected"
 ]
 
 (* Closing ends the remote agent: ssh's standard input ends, which the agent sees *)
@@ -2871,7 +2871,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { True, True, True, True },
     SameTest -> MatchQ,
-    TestID   -> "Remote-Close@@Tests/ACPConnection.wlt:2856,1-2875,2"
+    TestID   -> "Remote-Close"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -2887,7 +2887,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { True, True },
     SameTest -> MatchQ,
-    TestID   -> "Cleanup-OrphanConnectionSweep@@Tests/ACPConnection.wlt:2880,1-2891,2"
+    TestID   -> "Cleanup-OrphanConnectionSweep"
 ]
 
 VerificationTest[
@@ -2915,7 +2915,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { True, True, True, True, { }, <| |>, <| |> },
     SameTest -> MatchQ,
-    TestID   -> "Cleanup-NoLeftoverProcessesOrTasks@@Tests/ACPConnection.wlt:2893,1-2919,2"
+    TestID   -> "Cleanup-NoLeftoverProcessesOrTasks"
 ]
 
 (* The remote tests' agents, persisted per-host settings and fake ssh (environment variables, scratch copies) *)
@@ -2939,7 +2939,7 @@ VerificationTest[
     },
     { False, True, None, { }, { } },
     SameTest -> MatchQ,
-    TestID   -> "Cleanup-RemoteRestore@@Tests/ACPConnection.wlt:2922,1-2943,2"
+    TestID   -> "Cleanup-RemoteRestore"
 ]
 
 (* Isolated handlers and tasks swallow messages and failures into the debug log; nothing unexpected may have been logged *)
@@ -2953,7 +2953,7 @@ VerificationTest[
     ],
     { },
     SameTest -> MatchQ,
-    TestID   -> "Cleanup-DebugLog@@Tests/ACPConnection.wlt:2946,1-2957,2"
+    TestID   -> "Cleanup-DebugLog"
 ]
 
 VerificationTest[
@@ -2983,7 +2983,7 @@ VerificationTest[
     },
     { False, False, True, True, None },
     SameTest -> MatchQ,
-    TestID   -> "Cleanup-Restore@@Tests/ACPConnection.wlt:2959,1-2987,2"
+    TestID   -> "Cleanup-Restore"
 ]
 
 (* :!CodeAnalysis::EndBlock:: *)

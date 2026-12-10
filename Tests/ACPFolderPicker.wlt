@@ -5,14 +5,14 @@ VerificationTest[
     Needs[ "Wolfram`ChatbookTests`", FileNameJoin @ { DirectoryName @ $TestFileName, "Common.wl" } ],
     Null,
     SameTest -> MatchQ,
-    TestID   -> "GetDefinitions@@Tests/ACPFolderPicker.wlt:4,1-9,2"
+    TestID   -> "GetDefinitions"
 ]
 
 VerificationTest[
     Needs[ "Wolfram`Chatbook`" ],
     Null,
     SameTest -> MatchQ,
-    TestID   -> "LoadContext@@Tests/ACPFolderPicker.wlt:11,1-16,2"
+    TestID   -> "LoadContext"
 ]
 
 (* :!CodeAnalysis::BeginBlock:: *)
@@ -36,7 +36,7 @@ VerificationTest[
     Needs[ "Wolfram`Chatbook`ACP`Common`" ],
     Null,
     SameTest -> MatchQ,
-    TestID   -> "ACPFolderPicker-LoadACPContext@@Tests/ACPFolderPicker.wlt:35,1-40,2"
+    TestID   -> "ACPFolderPicker-LoadACPContext"
 ]
 
 (* A test of its own, so that the tests after it are read with the helpers' context on $ContextPath *)
@@ -45,7 +45,7 @@ VerificationTest[
     MemberQ[ $ContextPath, "Wolfram`ChatbookTests`ACPFakeSSH`" ],
     True,
     SameTest -> MatchQ,
-    TestID   -> "ACPFolderPicker-LoadFakeSSH@@Tests/ACPFolderPicker.wlt:43,1-49,2"
+    TestID   -> "ACPFolderPicker-LoadFakeSSH"
 ]
 
 (* Everything that runs processes (RunProcess) is done here, before any ACP connection *)
@@ -293,7 +293,7 @@ VerificationTest[
     ,
     Null,
     SameTest -> MatchQ,
-    TestID   -> "ACPFolderPicker-Definitions@@Tests/ACPFolderPicker.wlt:52,1-297,2"
+    TestID   -> "ACPFolderPicker-Definitions"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -363,7 +363,7 @@ VerificationTest[
         "Unlisted"
     },
     SameTest -> MatchQ,
-    TestID   -> "Parse-Fixtures@@Tests/ACPFolderPicker.wlt:307,1-367,2"
+    TestID   -> "Parse-Fixtures"
 ]
 
 (* A listing's home folder replaces the window's home when it differs (a stale persisted one, e.g. of an ssh alias that
@@ -392,7 +392,7 @@ VerificationTest[
     ],
     { "/old", "Listing", "/home/u", "/home/u", "/home/u", "Listing", "/other-home" },
     SameTest -> MatchQ,
-    TestID   -> "KeepHome-ReplacesStale@@Tests/ACPFolderPicker.wlt:371,1-396,2"
+    TestID   -> "KeepHome-ReplacesStale"
 ]
 
 (* A home folder that the parser rejects (a control character, a relative path) is never persisted and never becomes
@@ -444,7 +444,7 @@ VerificationTest[
         Inherited
     },
     SameTest -> MatchQ,
-    TestID   -> "KeepHome-Rejected@@Tests/ACPFolderPicker.wlt:402,1-448,2"
+    TestID   -> "KeepHome-Rejected"
 ]
 
 (* The listing body under every available shell, as the remote runs it (the prelude and the body on standard input of
@@ -480,7 +480,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { "Listing", True, True, True, { "bad\:00ffutf8" }, 22, True, { $names, "Missing" } },
     SameTest -> MatchQ,
-    TestID   -> "Script-Shells@@Tests/ACPFolderPicker.wlt:453,1-484,2"
+    TestID   -> "Script-Shells"
 ]
 
 (* A listing's script (prelude and body) is far below $acpRemoteMaxScript, also with the longest paths; it has no CR and
@@ -502,7 +502,7 @@ VerificationTest[
     ],
     { True, True, True, True | Missing[ "TestSkipped" ] },
     SameTest -> MatchQ,
-    TestID   -> "Script-Size@@Tests/ACPFolderPicker.wlt:488,1-506,2"
+    TestID   -> "Script-Size"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -546,7 +546,7 @@ VerificationTest[
         { "/a/c", "/home/u/proj", "/srv/sub", "/home/u/x", "/home/u", "rel" }
     },
     SameTest -> MatchQ,
-    TestID   -> "Paths@@Tests/ACPFolderPicker.wlt:513,1-550,2"
+    TestID   -> "Paths"
 ]
 
 (* Host identity: the picker's store and its preference keys use acpSSHHostKey; labels use the short host *)
@@ -572,7 +572,7 @@ VerificationTest[
         { "SSH", "me@testhost", "LastProjectDirectory" }
     },
     SameTest -> MatchQ,
-    TestID   -> "HostKey@@Tests/ACPFolderPicker.wlt:553,1-576,2"
+    TestID   -> "HostKey"
 ]
 
 (* Placement: centered on the ACP window, clamped to the display at both edges, 40 points below its top, at most as tall
@@ -609,7 +609,7 @@ VerificationTest[
         <| "Left" -> None, "Display" -> None, "Magnification" -> 0.85 |>
     },
     SameTest -> MatchQ,
-    TestID   -> "Placement@@Tests/ACPFolderPicker.wlt:580,1-613,2"
+    TestID   -> "Placement"
 ]
 
 (* With the ACP window's default width (480 points; 600 on macOS, where the picker is 520 wide) the picker is inside the
@@ -624,7 +624,7 @@ VerificationTest[
         { { 40, Automatic }, { Automatic, 70 } }
     },
     SameTest -> MatchQ,
-    TestID   -> "Placement-DefaultWidth@@Tests/ACPFolderPicker.wlt:617,1-628,2"
+    TestID   -> "Placement-DefaultWidth"
 ]
 
 (* The picker window (pure): deployed, never saved, excluded from chat, owner and host key in the TaggingRules, the owner's
@@ -677,7 +677,7 @@ VerificationTest[
         True
     },
     SameTest -> MatchQ,
-    TestID   -> "Notebook@@Tests/ACPFolderPicker.wlt:633,1-681,2"
+    TestID   -> "Notebook"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -731,7 +731,7 @@ VerificationTest[
         True
     },
     SameTest -> MatchQ,
-    TestID   -> "Start-Listing@@Tests/ACPFolderPicker.wlt:691,1-735,2"
+    TestID   -> "Start-Listing"
 ]
 
 (* Navigation: Enter (by key, never by name), Up, Home, Go (relative to the listed folder, absolute, ~, ..), Go with the
@@ -793,7 +793,7 @@ VerificationTest[
         Missing[ "Root" ]
     },
     SameTest -> MatchQ,
-    TestID   -> "Navigate@@Tests/ACPFolderPicker.wlt:739,1-797,2"
+    TestID   -> "Navigate"
 ]
 
 (* Folders that can't be listed: an error for the request; the previous listing stays (with the path field's text);
@@ -823,7 +823,7 @@ VerificationTest[
         True
     },
     SameTest -> MatchQ,
-    TestID   -> "Navigate-Errors@@Tests/ACPFolderPicker.wlt:801,1-827,2"
+    TestID   -> "Navigate-Errors"
 ]
 
 (* The path field shows a folder with a tab or a bidi character display-safe (U+2409, [[U+202E]]); Go with that text
@@ -859,7 +859,7 @@ VerificationTest[
         }
     },
     SameTest -> MatchQ,
-    TestID   -> "Go-DisplaySafePrefix@@Tests/ACPFolderPicker.wlt:832,1-863,2"
+    TestID   -> "Go-DisplaySafePrefix"
 ]
 
 (* Navigation is debounced: three Up clicks 80 ms apart make one ssh connection, for the last target (three levels up:
@@ -887,7 +887,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { { 3, 1, $home <> "/deep/a", "Up" }, { True, True, $home <> "/deep/a" } },
     SameTest -> MatchQ,
-    TestID   -> "Debounce@@Tests/ACPFolderPicker.wlt:869,1-891,2"
+    TestID   -> "Debounce"
 ]
 
 (* "Show hidden" only filters the view (no ssh call) and is persisted (written by the pump); "Show more" pages *)
@@ -906,7 +906,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { { 100, 100 }, { True, { True, 50, "Ready" }, True }, False, False, 0 },
     SameTest -> MatchQ,
-    TestID   -> "ShowHidden-ShowMore@@Tests/ACPFolderPicker.wlt:894,1-910,2"
+    TestID   -> "ShowHidden-ShowMore"
 ]
 
 (* The automatic open (a new remote window without a folder) does nothing while the host is latched (sshd's
@@ -952,7 +952,7 @@ VerificationTest[
         Missing[ "NotRemote" ]
     },
     SameTest -> MatchQ,
-    TestID   -> "AutoOpenLatched@@Tests/ACPFolderPicker.wlt:915,1-956,2"
+    TestID   -> "AutoOpenLatched"
 ]
 
 (* The first listing starts at the window's folder: if it is gone, the nearest folder above it is listed, with a notice *)
@@ -973,7 +973,7 @@ VerificationTest[
         None
     },
     SameTest -> MatchQ,
-    TestID   -> "Fallback@@Tests/ACPFolderPicker.wlt:959,1-977,2"
+    TestID   -> "Fallback"
 ]
 
 (* A newer request replaces a running one: with a host that signs in slowly (x.slow.test), the first listing is
@@ -1002,7 +1002,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { { "Ready", $home <> "/other", None }, 1, { "Cancelled", "OK" }, True },
     SameTest -> MatchQ,
-    TestID   -> "Supersede@@Tests/ACPFolderPicker.wlt:981,1-1006,2"
+    TestID   -> "Supersede"
 ]
 
 (* ssh failures: the store shows the error info of the run (the toolbar's messages and hints, no CR, no buttons of its
@@ -1039,7 +1039,7 @@ VerificationTest[
         { { "Error", None }, { "SSHHostNotFound", { } }, True, True, { "FolderPickerRefresh", "FolderPickerCopyError" }, Missing[ "NotReady" ] }
     },
     SameTest -> MatchQ,
-    TestID   -> "SSH-Errors@@Tests/ACPFolderPicker.wlt:1011,1-1043,2"
+    TestID   -> "SSH-Errors"
 ]
 
 (* A listing that takes too long *)
@@ -1061,7 +1061,7 @@ VerificationTest[
         { "FolderPickerRefresh" }
     },
     SameTest -> MatchQ,
-    TestID   -> "Timeout@@Tests/ACPFolderPicker.wlt:1046,1-1065,2"
+    TestID   -> "Timeout"
 ]
 
 (* A listing whose run waits for a host slot is not lost: acpRemoteRun bounds the slot wait and the ssh run separately,
@@ -1097,7 +1097,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { True, { "Ready", $home, None }, { }, True, { "OK" }, True },
     SameTest -> MatchQ,
-    TestID   -> "SlotWait-NotLost@@Tests/ACPFolderPicker.wlt:1071,1-1101,2"
+    TestID   -> "SlotWait-NotLost"
 ]
 
 (* The picker lists with the window's current SSH settings: fixing "Executable" or "Arguments" for the same host
@@ -1149,7 +1149,7 @@ VerificationTest[
         True
     },
     SameTest -> MatchQ,
-    TestID   -> "SameHostSettings@@Tests/ACPFolderPicker.wlt:1107,1-1153,2"
+    TestID   -> "SameHostSettings"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -1210,7 +1210,7 @@ VerificationTest[
         $home <> "/proj"
     },
     SameTest -> MatchQ,
-    TestID   -> "Choose@@Tests/ACPFolderPicker.wlt:1163,1-1214,2"
+    TestID   -> "Choose"
 ]
 
 (* A folder that can be entered but not listed (mode 111) can't be chosen *)
@@ -1223,7 +1223,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { { "Ready", "Unreadable", $home <> "/perm/xonly", { } }, Missing[ "Unreadable" ], True },
     SameTest -> MatchQ,
-    TestID   -> "Choose-Unreadable@@Tests/ACPFolderPicker.wlt:1217,1-1227,2"
+    TestID   -> "Choose-Unreadable"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -1263,7 +1263,7 @@ VerificationTest[
     ],
     { None, "~/x", "~", "/srv/app", "~/x", "/srv/b", "/srv/app", "/srv/current", None, "~", { } },
     SameTest -> MatchQ,
-    TestID   -> "Defaults@@Tests/ACPFolderPicker.wlt:1237,1-1267,2"
+    TestID   -> "Defaults"
 ]
 
 (* A host switch closes the picker of the old host; a remote host without a last folder leaves the window without one
@@ -1307,7 +1307,7 @@ VerificationTest[
         { $home <> "/proj", None }
     },
     SameTest -> MatchQ,
-    TestID   -> "HostSwitch@@Tests/ACPFolderPicker.wlt:1272,1-1311,2"
+    TestID   -> "HostSwitch"
 ]
 
 (* The record of a remote window rebuilt after a kernel restart (from its TaggingRules): the folder is a remote path
@@ -1339,7 +1339,7 @@ VerificationTest[
     ],
     { { "~/proj", "Disconnected", "/home/rebuild", Missing[ "KeyAbsent", "FolderPicker" ] }, { }, None, Inherited },
     SameTest -> MatchQ,
-    TestID   -> "Rebuild@@Tests/ACPFolderPicker.wlt:1316,1-1343,2"
+    TestID   -> "Rebuild"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -1488,7 +1488,7 @@ VerificationTest[
         True
     },
     SameTest -> MatchQ,
-    TestID   -> "Views@@Tests/ACPFolderPicker.wlt:1354,1-1492,2"
+    TestID   -> "Views"
 ]
 
 (* Counts in the singular and the plural (templates "...One" for 1 in the text resources): the counts line, "and 1 more
@@ -1552,7 +1552,7 @@ VerificationTest[
         True
     },
     SameTest -> MatchQ,
-    TestID   -> "Views-CountsAndName@@Tests/ACPFolderPicker.wlt:1497,1-1556,2"
+    TestID   -> "Views-CountsAndName"
 ]
 
 (* A navigation error (a typed folder that doesn't exist) keeps the previous listing: the status line still names the
@@ -1585,7 +1585,7 @@ VerificationTest[
     ],
     { True, { True, True, True }, { False, True } },
     SameTest -> MatchQ,
-    TestID   -> "Views-NavigationErrorKeepsName@@Tests/ACPFolderPicker.wlt:1560,1-1589,2"
+    TestID   -> "Views-NavigationErrorKeepsName"
 ]
 
 (* An ssh error in the picker: the full error view with "Try again" and a copy button that carries no text: "Copy
@@ -1627,7 +1627,7 @@ VerificationTest[
         True
     },
     SameTest -> MatchQ,
-    TestID   -> "Views-SSHErrorCopy@@Tests/ACPFolderPicker.wlt:1595,1-1631,2"
+    TestID   -> "Views-SSHErrorCopy"
 ]
 
 (* The header (a docked cell) wraps its lines: the "DockedCell" style turns line breaking off, the cell turns it on, so
@@ -1652,7 +1652,7 @@ VerificationTest[
     ],
     { { Automatic, 0 }, { False }, { True } },
     SameTest -> MatchQ,
-    TestID   -> "Header-Layout@@Tests/ACPFolderPicker.wlt:1636,1-1656,2"
+    TestID   -> "Header-Layout"
 ]
 
 (* FE-only: in the picker's header (a docked cell, with its own options) a long fallback notice wraps at the window's
@@ -1685,7 +1685,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { True, True },
     SameTest -> MatchQ,
-    TestID   -> "Header-Wraps-FEOnly@@Tests/ACPFolderPicker.wlt:1661,1-1689,2"
+    TestID   -> "Header-Wraps-FEOnly"
 ]
 
 (* A listing whose result never arrives (a lost continuation): the store stays "Loading" with nothing scheduled, yet the
@@ -1718,7 +1718,7 @@ VerificationTest[
     ],
     { True, True, True, { "Error", None }, { "Timeout", "Listing the folder on testhost took too long." }, False },
     SameTest -> MatchQ,
-    TestID   -> "LostContinuation@@Tests/ACPFolderPicker.wlt:1694,1-1722,2"
+    TestID   -> "LostContinuation"
 ]
 
 (* The folder row of a remote window (UI.wl): host:path with the remote home abbreviated (strings in the label's boxes
@@ -1759,7 +1759,7 @@ VerificationTest[
     ],
     { { True, True, True, { "ChooseDirectory" }, True }, True, True, True, True, { }, { False, { "SetProjectDirectory" } } },
     SameTest -> MatchQ,
-    TestID   -> "FolderRow@@Tests/ACPFolderPicker.wlt:1728,1-1763,2"
+    TestID   -> "FolderRow"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -1785,7 +1785,7 @@ VerificationTest[
     ],
     { Missing[ "TestSkipped" ] | { Null, None, True }, True, Missing[ "TestSkipped" ] | True, { } },
     SameTest -> MatchQ,
-    TestID   -> "Cleanup-NoLeftovers@@Tests/ACPFolderPicker.wlt:1770,1-1789,2"
+    TestID   -> "Cleanup-NoLeftovers"
 ]
 
 (* Isolated handlers and tasks swallow messages and failures into the debug log; nothing unexpected may have been logged *)
@@ -1799,7 +1799,7 @@ VerificationTest[
     ],
     { },
     SameTest -> MatchQ,
-    TestID   -> "Cleanup-DebugLog@@Tests/ACPFolderPicker.wlt:1792,1-1803,2"
+    TestID   -> "Cleanup-DebugLog"
 ]
 
 VerificationTest[
@@ -1821,7 +1821,7 @@ VerificationTest[
     ,
     { False, None, False, <| |> },
     SameTest -> MatchQ,
-    TestID   -> "Cleanup-Restore@@Tests/ACPFolderPicker.wlt:1805,1-1825,2"
+    TestID   -> "Cleanup-Restore"
 ]
 
 (* With a front end (CI's UsingFrontEnd, a notebook), no test wrote the front end's ACP preferences: every persisted
@@ -1835,7 +1835,7 @@ VerificationTest[
     ],
     $fePreferences0,
     SameTest -> SameQ,
-    TestID   -> "Cleanup-FrontEndPreferences@@Tests/ACPFolderPicker.wlt:1830,1-1839,2"
+    TestID   -> "Cleanup-FrontEndPreferences"
 ]
 
 (* :!CodeAnalysis::EndBlock:: *)

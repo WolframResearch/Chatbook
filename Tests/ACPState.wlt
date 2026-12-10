@@ -5,14 +5,14 @@ VerificationTest[
     Needs[ "Wolfram`ChatbookTests`", FileNameJoin @ { DirectoryName @ $TestFileName, "Common.wl" } ],
     Null,
     SameTest -> MatchQ,
-    TestID   -> "GetDefinitions@@Tests/ACPState.wlt:4,1-9,2"
+    TestID   -> "GetDefinitions"
 ]
 
 VerificationTest[
     Needs[ "Wolfram`Chatbook`" ],
     Null,
     SameTest -> MatchQ,
-    TestID   -> "LoadContext@@Tests/ACPState.wlt:11,1-16,2"
+    TestID   -> "LoadContext"
 ]
 
 (* :!CodeAnalysis::BeginBlock:: *)
@@ -28,34 +28,34 @@ VerificationTest[
     Catch[ Wolfram`Chatbook`ACP`Common`acpIsolated[ Throw[ 1, "tag" ] ], _, "escaped" & ],
     Failure[ "ACPInternal", KeyValuePattern @ { "Value" -> 1, "Tag" -> "tag" } ],
     SameTest -> MatchQ,
-    TestID   -> "ACPState-Isolated-TaggedThrow@@Tests/ACPState.wlt:27,1-32,2"
+    TestID   -> "ACPState-Isolated-TaggedThrow"
 ]
 
 VerificationTest[
     Catch[ Wolfram`Chatbook`ACP`Common`acpIsolated[ Throw[ 2 ] ] ],
     Failure[ "ACPInternal", KeyValuePattern @ { "Value" -> 2, "Tag" -> None } ],
     SameTest -> MatchQ,
-    TestID   -> "ACPState-Isolated-UntaggedThrow@@Tests/ACPState.wlt:34,1-39,2"
+    TestID   -> "ACPState-Isolated-UntaggedThrow"
 ]
 
 VerificationTest[
     Wolfram`Chatbook`ACP`Common`acpIsolated[ Wolfram`Chatbook`Common`throwInternalFailure[ foo[ 1 ] ] ],
     _Failure,
     SameTest -> MatchQ,
-    TestID   -> "ACPState-Isolated-InternalFailure@@Tests/ACPState.wlt:41,1-46,2"
+    TestID   -> "ACPState-Isolated-InternalFailure"
 ]
 
 VerificationTest[
     Wolfram`Chatbook`ACP`Common`acpIsolated[ 1 + 1 ],
     2,
-    TestID -> "ACPState-Isolated-NormalResult@@Tests/ACPState.wlt:48,1-52,2"
+    TestID -> "ACPState-Isolated-NormalResult"
 ]
 
 (* A Throw that is caught inside the isolated evaluation is not affected: *)
 VerificationTest[
     Wolfram`Chatbook`ACP`Common`acpIsolated[ Catch[ Throw[ 3 ]; 4 ] ],
     3,
-    TestID -> "ACPState-Isolated-InnerCatch@@Tests/ACPState.wlt:55,1-59,2"
+    TestID -> "ACPState-Isolated-InnerCatch"
 ]
 
 (* Messages are vetoed and only messages that would have been printed are logged: *)
@@ -71,7 +71,7 @@ VerificationTest[
         { result, Internal`BagLength @ Wolfram`Chatbook`ACP`Common`$acpDebugLog - before }
     ],
     { 5, 1 },
-    TestID -> "ACPState-Isolated-Messages@@Tests/ACPState.wlt:62,1-75,2"
+    TestID -> "ACPState-Isolated-Messages"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -93,7 +93,7 @@ VerificationTest[
     ];
     Null,
     Null,
-    TestID -> "ACPState-Schedule-Definitions@@Tests/ACPState.wlt:83,1-97,2"
+    TestID -> "ACPState-Schedule-Definitions"
 ]
 
 VerificationTest[
@@ -106,7 +106,7 @@ VerificationTest[
     ],
     { True, True, 1, True },
     SameTest -> MatchQ,
-    TestID   -> "ACPState-Schedule-Burst@@Tests/ACPState.wlt:99,1-110,2"
+    TestID   -> "ACPState-Schedule-Burst"
 ]
 
 VerificationTest[
@@ -120,7 +120,7 @@ VerificationTest[
     ],
     { { "default", "seconds", "late" }, True, True, True },
     SameTest -> MatchQ,
-    TestID   -> "ACPState-Schedule-Delay@@Tests/ACPState.wlt:112,1-124,2"
+    TestID   -> "ACPState-Schedule-Delay"
 ]
 
 (* A scheduled evaluation that throws does not stop the others; one that schedules more work runs it later *)
@@ -137,7 +137,7 @@ VerificationTest[
         results
     ],
     { 1, 2, 3, 4 },
-    TestID -> "ACPState-Schedule-Isolated@@Tests/ACPState.wlt:127,1-141,2"
+    TestID -> "ACPState-Schedule-Isolated"
 ]
 
 (* The pump removes itself once it has had nothing to do for a while, and is created again on demand *)
@@ -150,7 +150,7 @@ VerificationTest[
     ],
     { True, 1, True, True },
     SameTest -> MatchQ,
-    TestID   -> "ACPState-Schedule-PumpStops@@Tests/ACPState.wlt:144,1-154,2"
+    TestID   -> "ACPState-Schedule-PumpStops"
 ]
 
 (* Everything logged after this point is unexpected (checked by ACPState-DebugLog at the end): *)
@@ -158,7 +158,7 @@ VerificationTest[
     $acpLogStart = AbsoluteTime[ ];
     NumberQ @ $acpLogStart,
     True,
-    TestID -> "ACPState-DebugLog-Start@@Tests/ACPState.wlt:157,1-162,2"
+    TestID -> "ACPState-DebugLog-Start"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -182,7 +182,7 @@ VerificationTest[
     },
     { 2, $Failed, $Failed, { 1, None }, { 1, "tag" }, $Failed, 3, $Failed },
     SameTest -> MatchQ,
-    TestID   -> "ACPState-CatchAll@@Tests/ACPState.wlt:169,1-186,2"
+    TestID   -> "ACPState-CatchAll"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -209,14 +209,14 @@ VerificationTest[
     ],
     { { _String? (StringMatchQ[ "acpChangeSymbol" ~~ Repeated[ LetterCharacter | DigitCharacter, { 6 } ] ~~ "n" ~~ DigitCharacter.. ]), _String }, True, True },
     SameTest -> MatchQ,
-    TestID   -> "ACPState-ChangeSymbol-Named@@Tests/ACPState.wlt:196,1-213,2"
+    TestID   -> "ACPState-ChangeSymbol-Named"
 ]
 
 VerificationTest[
     Wolfram`Chatbook`ACP`Common`acpEntitySymbol[ "acp-state-test", { "Message", "m1" } ] ===
         Wolfram`Chatbook`ACP`Common`acpEntitySymbol[ "acp-state-test", { "Message", "m1" } ],
     True,
-    TestID -> "ACPState-ChangeSymbol-Stable@@Tests/ACPState.wlt:215,1-220,2"
+    TestID -> "ACPState-ChangeSymbol-Stable"
 ]
 
 VerificationTest[
@@ -229,7 +229,7 @@ VerificationTest[
         after - before
     ],
     1,
-    TestID -> "ACPState-ChangeSymbol-Publish@@Tests/ACPState.wlt:222,1-233,2"
+    TestID -> "ACPState-ChangeSymbol-Publish"
 ]
 
 VerificationTest[
@@ -242,7 +242,7 @@ VerificationTest[
         TrackedSymbols :> { Wolfram`ChatbookTests`Private`x }
     ],
     SameTest -> MatchQ,
-    TestID   -> "ACPState-TrackedDynamic@@Tests/ACPState.wlt:235,1-246,2"
+    TestID   -> "ACPState-TrackedDynamic"
 ]
 
 VerificationTest[
@@ -267,7 +267,7 @@ VerificationTest[
     ],
     { True, { }, { }, { }, { } },
     SameTest -> MatchQ,
-    TestID   -> "ACPState-TurnDrop-Symbols@@Tests/ACPState.wlt:248,1-271,2"
+    TestID   -> "ACPState-TurnDrop-Symbols"
 ]
 
 (* Publishing a dirty spec whose symbol was dropped does not create the symbol again *)
@@ -278,7 +278,7 @@ VerificationTest[
         Length @ Wolfram`Chatbook`ACP`State`Private`$symbols - count
     ],
     0,
-    TestID -> "ACPState-Publish-NoResurrection@@Tests/ACPState.wlt:274,1-282,2"
+    TestID -> "ACPState-Publish-NoResurrection"
 ]
 
 (* A turn's views are frozen while it is finalized (acpFreezeTurnViews): its layout symbol is bumped once more (the
@@ -315,7 +315,7 @@ VerificationTest[
     ],
     { { 1, 0, 0 }, { 1, 0, 1 }, True, False },
     SameTest -> MatchQ,
-    TestID   -> "ACPState-FreezeTurnViews@@Tests/ACPState.wlt:287,1-319,2"
+    TestID   -> "ACPState-FreezeTurnViews"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -335,7 +335,7 @@ VerificationTest[
     ],
     { { True, True, True }, 0 },
     SameTest -> MatchQ,
-    TestID   -> "ACPState-LoadACPLink-Cached@@Tests/ACPState.wlt:326,1-339,2"
+    TestID   -> "ACPState-LoadACPLink-Cached"
 ]
 
 VerificationTest[
@@ -348,7 +348,7 @@ VerificationTest[
     ],
     Failure[ "ACPLinkMissing", _ ],
     SameTest -> MatchQ,
-    TestID   -> "ACPState-LoadACPLink-Missing@@Tests/ACPState.wlt:341,1-352,2"
+    TestID   -> "ACPState-LoadACPLink-Missing"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -379,7 +379,7 @@ VerificationTest[
     );
     Null,
     Null,
-    TestID -> "ACPState-Restart-Definitions@@Tests/ACPState.wlt:363,1-383,2"
+    TestID -> "ACPState-Restart-Definitions"
 ]
 
 (* A window this kernel does not know (a new kernel after a restart): the toolbar's Dynamic shows a placeholder whose
@@ -401,7 +401,7 @@ VerificationTest[
     ],
     { Framed, 0, { False, False }, True, True },
     SameTest -> MatchQ,
-    TestID   -> "ACPState-Restart-PlaceholderToolbar@@Tests/ACPState.wlt:387,1-405,2"
+    TestID   -> "ACPState-Restart-PlaceholderToolbar"
 ]
 
 (* A window this kernel knows (created in this session): the toolbar is built in the Dynamic from the symbols that
@@ -423,7 +423,7 @@ VerificationTest[
     ],
     { Framed, 0, False, True },
     SameTest -> MatchQ,
-    TestID   -> "ACPState-Restart-KnownWindowToolbar@@Tests/ACPState.wlt:409,1-427,2"
+    TestID   -> "ACPState-Restart-KnownWindowToolbar"
 ]
 
 (* acpCheckSession after a kernel restart (the TaggingRules name another kernel session): the record and its change
@@ -447,7 +447,7 @@ VerificationTest[
     ],
     { False, { { True, True } }, True, False, "NoDirectory" },
     SameTest -> MatchQ,
-    TestID   -> "ACPState-Restart-RecordBeforeUI@@Tests/ACPState.wlt:431,1-451,2"
+    TestID   -> "ACPState-Restart-RecordBeforeUI"
 ]
 
 (* The placeholder's Initialization (acpInitializeWindow, in the pump) without a kernel restart (e.g. a window whose
@@ -480,7 +480,7 @@ VerificationTest[
     ],
     { { { True, True } }, False },
     SameTest -> MatchQ,
-    TestID   -> "ACPState-Restart-PlaceholderReplaced@@Tests/ACPState.wlt:455,1-484,2"
+    TestID   -> "ACPState-Restart-PlaceholderReplaced"
 ]
 
 (* A window closed while it still shows the placeholder is forgotten with its placeholder note *)
@@ -496,7 +496,7 @@ VerificationTest[
     ],
     { True, False },
     SameTest -> MatchQ,
-    TestID   -> "ACPState-Restart-ForgetDropsPlaceholder@@Tests/ACPState.wlt:487,1-500,2"
+    TestID   -> "ACPState-Restart-ForgetDropsPlaceholder"
 ]
 
 (* A kernel restart is logged ("KernelRestart"), so that a rebuild that went wrong can be told from one that never ran *)
@@ -524,7 +524,7 @@ VerificationTest[
     ],
     { True },
     SameTest -> MatchQ,
-    TestID   -> "ACPState-Restart-Logged@@Tests/ACPState.wlt:503,1-528,2"
+    TestID   -> "ACPState-Restart-Logged"
 ]
 
 (* acpRefreshToolbar replaces the toolbar cell among the window's docked cells (also with its tag given in a list, and a
@@ -562,7 +562,7 @@ VerificationTest[
     ],
     { { "Strip", "New" }, { "New" }, None, { { 1, { "Strip" } } } },
     SameTest -> MatchQ,
-    TestID   -> "ACPState-Restart-RefreshToolbar@@Tests/ACPState.wlt:532,1-566,2"
+    TestID   -> "ACPState-Restart-RefreshToolbar"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -577,7 +577,7 @@ VerificationTest[
     ],
     { },
     SameTest -> MatchQ,
-    TestID   -> "ACPState-DebugLog@@Tests/ACPState.wlt:573,1-581,2"
+    TestID   -> "ACPState-DebugLog"
 ]
 
 (* :!CodeAnalysis::EndBlock:: *)

@@ -5,21 +5,21 @@ VerificationTest[
     Needs[ "Wolfram`ChatbookTests`", FileNameJoin @ { DirectoryName @ $TestFileName, "Common.wl" } ],
     Null,
     SameTest -> MatchQ,
-    TestID   -> "GetDefinitions@@Tests/ACPMCP.wlt:4,1-9,2"
+    TestID   -> "GetDefinitions"
 ]
 
 VerificationTest[
     Needs[ "Wolfram`Chatbook`" ],
     Null,
     SameTest -> MatchQ,
-    TestID   -> "LoadContext@@Tests/ACPMCP.wlt:11,1-16,2"
+    TestID   -> "LoadContext"
 ]
 
 VerificationTest[
     Needs[ "Wolfram`Chatbook`ACP`Common`" ],
     Null,
     SameTest -> MatchQ,
-    TestID   -> "ACPMCP-LoadACPContext@@Tests/ACPMCP.wlt:18,1-23,2"
+    TestID   -> "ACPMCP-LoadACPContext"
 ]
 
 (* :!CodeAnalysis::BeginBlock:: *)
@@ -281,7 +281,7 @@ VerificationTest[
     Null,
     Null,
     SameTest -> MatchQ,
-    TestID   -> "ACPMCP-Definitions@@Tests/ACPMCP.wlt:44,1-285,2"
+    TestID   -> "ACPMCP-Definitions"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -329,7 +329,7 @@ VerificationTest[
         { True, False }
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPMCP-EnabledQ@@Tests/ACPMCP.wlt:294,1-333,2"
+    TestID   -> "ACPMCP-EnabledQ"
 ]
 
 (* OpenCode asks before the tools that change open notebooks: its permission names are <server>_<tool>, with characters
@@ -354,14 +354,14 @@ VerificationTest[
         |>
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPMCP-ToolPermissions@@Tests/ACPMCP.wlt:337,1-358,2"
+    TestID   -> "ACPMCP-ToolPermissions"
 ]
 
 VerificationTest[
     Keys @ acpMCPToolPermissions[ ] === ("WolframNotebooks_" <> # & /@ $acpNotebookEditTools),
     True,
     SameTest -> MatchQ,
-    TestID   -> "ACPMCP-ToolPermissions-EditTools@@Tests/ACPMCP.wlt:360,1-365,2"
+    TestID   -> "ACPMCP-ToolPermissions-EditTools"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -401,7 +401,7 @@ VerificationTest[
         True
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPMCP-ServersParam-Entry@@Tests/ACPMCP.wlt:373,1-405,2"
+    TestID   -> "ACPMCP-ServersParam-Entry"
 ]
 
 (* No entry: the agent does not support HTTP MCP servers (or did not say), a remote window (its agent can't reach this
@@ -437,7 +437,7 @@ VerificationTest[
     ],
     { { { }, { }, { }, { }, { } }, { }, { }, { }, { 1, { } }, { }, { } },
     SameTest -> MatchQ,
-    TestID   -> "ACPMCP-ServersParam-None@@Tests/ACPMCP.wlt:409,1-441,2"
+    TestID   -> "ACPMCP-ServersParam-None"
 ]
 
 (* A command line that runs another program than the agent's (here env, which could drop OPENCODE_CONFIG_CONTENT and
@@ -462,7 +462,7 @@ VerificationTest[
     ],
     { None, { }, True, { $mcpEntryPattern } },
     SameTest -> MatchQ,
-    TestID   -> "ACPMCP-ServersParam-CommandLine@@Tests/ACPMCP.wlt:446,1-466,2"
+    TestID   -> "ACPMCP-ServersParam-CommandLine"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -491,7 +491,7 @@ VerificationTest[
     ],
     { True, { None, None, None }, True, 1, 20 },
     SameTest -> MatchQ,
-    TestID   -> "ACPMCP-Token-Issue@@Tests/ACPMCP.wlt:473,1-495,2"
+    TestID   -> "ACPMCP-Token-Issue"
 ]
 
 (* Only a valid token's connection is authorized; the handler also calls the function with None (no header) *)
@@ -499,7 +499,7 @@ VerificationTest[
     withMCPState[ acpMCPAuthorizedQ /@ { None, "", "abc", 42, Missing[ ] } ],
     { False, False, False, False, False },
     SameTest -> MatchQ,
-    TestID   -> "ACPMCP-Token-Unknown@@Tests/ACPMCP.wlt:498,1-503,2"
+    TestID   -> "ACPMCP-Token-Unknown"
 ]
 
 (* Every way a connection ends revokes its token: another connection, a failed connection (connectionFailedRecord),
@@ -525,7 +525,7 @@ VerificationTest[
     ],
     { { True, True, True, True, True }, { False, False, False, False, True }, True, None },
     SameTest -> MatchQ,
-    TestID   -> "ACPMCP-Token-Revoked@@Tests/ACPMCP.wlt:508,1-529,2"
+    TestID   -> "ACPMCP-Token-Revoked"
 ]
 
 (* Turning "ACPMCPServer" off revokes the connection's token at once (the window only reconnects after a running turn):
@@ -566,7 +566,7 @@ VerificationTest[
         "off-1"
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPMCP-Token-SettingOffRevokes@@Tests/ACPMCP.wlt:534,1-570,2"
+    TestID   -> "ACPMCP-Token-SettingOffRevokes"
 ]
 
 (* The token is a secret: it is in no window record (nor the parameter's result anywhere but the request) *)
@@ -583,7 +583,7 @@ VerificationTest[
     ],
     { True, True, True },
     SameTest -> MatchQ,
-    TestID   -> "ACPMCP-Token-NotInRecord@@Tests/ACPMCP.wlt:573,1-587,2"
+    TestID   -> "ACPMCP-Token-NotInRecord"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -617,7 +617,7 @@ VerificationTest[
         { <| "Tool" -> "ListNotebooks", "Mode" -> "Pump", "Status" -> "OK", "Waited" -> _? NumberQ, "Seconds" -> _? NumberQ |> }
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPMCP-Queue-Drain@@Tests/ACPMCP.wlt:595,1-621,2"
+    TestID   -> "ACPMCP-Queue-Drain"
 ]
 
 (* Calls run in the order they were queued, one after the other, and the status says what the response function gave
@@ -638,7 +638,7 @@ VerificationTest[
     ],
     { { "A", "B", "C", "D" }, { { "A", "OK" }, { "B", "Error" }, { "C", "Error" }, { "D", "NotSent" } } },
     SameTest -> MatchQ,
-    TestID   -> "ACPMCP-Queue-Order@@Tests/ACPMCP.wlt:625,1-642,2"
+    TestID   -> "ACPMCP-Queue-Order"
 ]
 
 (* Other main link jobs (acpMainLinkRun: the preparation of a message's attachments) are run by the same drain, after the
@@ -664,7 +664,7 @@ VerificationTest[
     ],
     { True, True, { { "J1", { "A" }, 1 }, { "J2", { "A" }, 0 } }, { { "TestJob", "Pump" }, { "Job", "Pump" } }, False },
     SameTest -> MatchQ,
-    TestID   -> "ACPMCP-Queue-MainLinkJobs@@Tests/ACPMCP.wlt:646,1-668,2"
+    TestID   -> "ACPMCP-Queue-MainLinkJobs"
 ]
 
 (* A call whose connection has ended is rejected without running it; one that is no longer active (answered,
@@ -693,7 +693,7 @@ VerificationTest[
         { <| "Tool" -> "Inactive" |> }
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPMCP-Queue-RejectAndSkip@@Tests/ACPMCP.wlt:672,1-697,2"
+    TestID   -> "ACPMCP-Queue-RejectAndSkip"
 ]
 
 (* An internal error never leaves the agent waiting: the call is answered with an error, and the drain goes on *)
@@ -715,7 +715,7 @@ VerificationTest[
     ],
     { { "After" }, { { "Throws", "The tool call failed because of an internal error in Chatbook." } }, 1 },
     SameTest -> MatchQ,
-    TestID   -> "ACPMCP-Queue-InternalError@@Tests/ACPMCP.wlt:700,1-719,2"
+    TestID   -> "ACPMCP-Queue-InternalError"
 ]
 
 (* The response function gives a Failure for an internal error in AgentTools while it claimed or answered the call: a
@@ -741,7 +741,7 @@ VerificationTest[
         { { "Active", "Error" }, { "Answered", "Error" } }
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPMCP-Queue-RunFailure@@Tests/ACPMCP.wlt:723,1-745,2"
+    TestID   -> "ACPMCP-Queue-RunFailure"
 ]
 
 (* An abort (Alt+.) of a running call gives $Aborted to its response function (AgentTools answers it "The tool call was
@@ -760,7 +760,7 @@ VerificationTest[
     ],
     { { "After" }, { { "Aborted", $Aborted }, { "After", "After" } }, { } },
     SameTest -> MatchQ,
-    TestID   -> "ACPMCP-Queue-Abort@@Tests/ACPMCP.wlt:749,1-764,2"
+    TestID   -> "ACPMCP-Queue-Abort"
 ]
 
 (* An abort that comes after the tool ran but before the response function claimed the call (here: the response
@@ -796,7 +796,7 @@ VerificationTest[
         <| |>
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPMCP-Queue-AbortBeforeAnswer@@Tests/ACPMCP.wlt:770,1-800,2"
+    TestID   -> "ACPMCP-Queue-AbortBeforeAnswer"
 ]
 
 (* The queue never holds the bearer token, although the call's response and Reject functions do (as AgentTools' own): a
@@ -839,7 +839,7 @@ VerificationTest[
     ],
     { { "ReadNotebook" }, True, True, True, { True, True } },
     SameTest -> MatchQ,
-    TestID   -> "ACPMCP-Queue-TokenNotInStack@@Tests/ACPMCP.wlt:807,1-843,2"
+    TestID   -> "ACPMCP-Queue-TokenNotInStack"
 ]
 
 (* The pump keeps running while calls wait (only they decide it here: no dirty symbols, background runs, windows or
@@ -869,7 +869,7 @@ VerificationTest[
     ],
     { True, True, Null, Null, 1, { }, False, True },
     SameTest -> MatchQ,
-    TestID   -> "ACPMCP-Queue-PumpAlive@@Tests/ACPMCP.wlt:847,1-873,2"
+    TestID   -> "ACPMCP-Queue-PumpAlive"
 ]
 
 (* An abort (Alt+.) at any point of a drain never leaves it claimed, which would stop every later drain: the claim is
@@ -892,7 +892,7 @@ VerificationTest[
     ],
     { 0, { } },
     SameTest -> MatchQ,
-    TestID   -> "ACPMCP-Queue-DrainAbortReleases@@Tests/ACPMCP.wlt:878,1-896,2"
+    TestID   -> "ACPMCP-Queue-DrainAbortReleases"
 ]
 
 (* The watchdog: calls that wait with no drain running are drained again once the last trigger is older than
@@ -916,7 +916,7 @@ VerificationTest[
     ],
     { { }, { "Stranded" } },
     SameTest -> MatchQ,
-    TestID   -> "ACPMCP-Queue-Watchdog@@Tests/ACPMCP.wlt:901,1-920,2"
+    TestID   -> "ACPMCP-Queue-Watchdog"
 ]
 
 (* Only a notebook front end's kernel fires the pump button: a plain kernel has no front end, and UsingFrontEnd's
@@ -932,7 +932,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { False, Missing[ "NoFrontEnd" ] } | { False, { True, True, False } },
     SameTest -> MatchQ,
-    TestID   -> "ACPMCP-NotebookFrontEndQ@@Tests/ACPMCP.wlt:924,1-936,2"
+    TestID   -> "ACPMCP-NotebookFrontEndQ"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -964,7 +964,7 @@ VerificationTest[
         TaggingRules -> <| "ACPMCPPump" -> <| "KernelSessionID" -> $SessionID |>, "ChatNotebookSettings" -> <| "ExcludeFromChat" -> True |> |>
     ],
     SameTest -> MatchQ,
-    TestID   -> "ACPMCP-PumpNotebook-Expression@@Tests/ACPMCP.wlt:944,1-968,2"
+    TestID   -> "ACPMCP-PumpNotebook-Expression"
 ]
 
 (* In a front end (the button is never fired here): the notebook is made with its button's BoxObject; it is invisible,
@@ -1012,7 +1012,7 @@ VerificationTest[
         False
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPMCP-PumpNotebook-FrontEnd@@Tests/ACPMCP.wlt:973,1-1016,2"
+    TestID   -> "ACPMCP-PumpNotebook-FrontEnd"
 ]
 
 (* The pump button's kernel is never guessed: in a notebook front end's kernel, the first window that gets a token
@@ -1067,7 +1067,7 @@ VerificationTest[
         { "Pump", "Pump" }
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPMCP-PumpNotebook-Evaluator@@Tests/ACPMCP.wlt:1022,1-1071,2"
+    TestID   -> "ACPMCP-PumpNotebook-Evaluator"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -1109,7 +1109,7 @@ VerificationTest[
         { <| "Reason" -> "Idle" |> }
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPMCP-Server-IdleStop@@Tests/ACPMCP.wlt:1080,1-1113,2"
+    TestID   -> "ACPMCP-Server-IdleStop"
 ]
 
 (* The file descriptor guard: the limit is the soft limit of open files, at most select()'s FD_SETSIZE (1024). Above 75%
@@ -1158,7 +1158,7 @@ VerificationTest[
         { <| "FileDescriptors" -> 800, "Limit" -> 1024 |>, <| "FileDescriptors" -> 800, "Limit" -> 1024 |> }
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPMCP-Server-FdGuard@@Tests/ACPMCP.wlt:1118,1-1162,2"
+    TestID   -> "ACPMCP-Server-FdGuard"
 ]
 
 (* The kernel's file descriptors are counted where /proc/self/fd exists (Linux), and nowhere else *)
@@ -1172,7 +1172,7 @@ VerificationTest[
         { None, 1024 }
     ],
     SameTest -> MatchQ,
-    TestID   -> "ACPMCP-Server-FdCount@@Tests/ACPMCP.wlt:1165,1-1176,2"
+    TestID   -> "ACPMCP-Server-FdCount"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -1189,7 +1189,7 @@ VerificationTest[
     },
     Missing[ "TestSkipped" ] | { True, True, True, True },
     SameTest -> MatchQ,
-    TestID   -> "ACPMCP-AgentTools@@Tests/ACPMCP.wlt:1183,1-1193,2"
+    TestID   -> "ACPMCP-AgentTools"
 ]
 
 (* A loaded AgentTools that is too old (e.g. the installed one, which a front end's kernel loads at startup) is replaced
@@ -1246,7 +1246,7 @@ VerificationTest[
         { <| "Version" -> None |> }
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPMCP-AgentTools-Reload@@Tests/ACPMCP.wlt:1198,1-1250,2"
+    TestID   -> "ACPMCP-AgentTools-Reload"
 ]
 
 (* One server per kernel: started once, then reused; its start logs only the port *)
@@ -1271,7 +1271,7 @@ VerificationTest[
         { <| "Port" -> _Integer |> }
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPMCP-Server-Start@@Tests/ACPMCP.wlt:1253,1-1275,2"
+    TestID   -> "ACPMCP-Server-Start"
 ]
 
 (* A server that stopped running (e.g. deleted by hand) is replaced at the next connect *)
@@ -1283,7 +1283,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { False, True, True },
     SameTest -> MatchQ,
-    TestID   -> "ACPMCP-Server-Restart@@Tests/ACPMCP.wlt:1278,1-1287,2"
+    TestID   -> "ACPMCP-Server-Restart"
 ]
 
 (* Over HTTP: initialize (instructions, Chatbook's version), the six tools, a tool call through the queue, and 401s for
@@ -1335,7 +1335,7 @@ VerificationTest[
         { 401, 401, 401, 401 }
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPMCP-Server-HTTP@@Tests/ACPMCP.wlt:1291,1-1339,2"
+    TestID   -> "ACPMCP-Server-HTTP"
 ]
 
 (* An idle server is stopped (its listener closes) and the next connect starts a new one *)
@@ -1349,7 +1349,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { False, None, True, True },
     SameTest -> MatchQ,
-    TestID   -> "ACPMCP-Server-IdleStopRestart@@Tests/ACPMCP.wlt:1342,1-1353,2"
+    TestID   -> "ACPMCP-Server-IdleStopRestart"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -1393,7 +1393,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { "Ready", 1, { $mcpEntryPattern }, True, True, True, True },
     SameTest -> MatchQ,
-    TestID   -> "ACPMCP-Agent-SessionNew@@Tests/ACPMCP.wlt:1362,1-1397,2"
+    TestID   -> "ACPMCP-Agent-SessionNew"
 ]
 
 (* The agent calls the server like OpenCode: initialize (then notifications/initialized), tools/list, a tool call
@@ -1436,7 +1436,7 @@ VerificationTest[
         { }
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPMCP-Agent-Tools@@Tests/ACPMCP.wlt:1401,1-1440,2"
+    TestID   -> "ACPMCP-Agent-Tools"
 ]
 
 (* A reconnect resumes the session with the new connection's token; the old one is revoked *)
@@ -1458,7 +1458,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { { $mcpEntryPattern }, True, { False, True }, True, 401 },
     SameTest -> MatchQ,
-    TestID   -> "ACPMCP-Agent-Resume@@Tests/ACPMCP.wlt:1443,1-1462,2"
+    TestID   -> "ACPMCP-Agent-Resume"
 ]
 
 (* The agent exits: its connection's token is revoked *)
@@ -1473,7 +1473,7 @@ VerificationTest[
     ),
     Missing[ "TestSkipped" ] | { True, False },
     SameTest -> MatchQ,
-    TestID   -> "ACPMCP-Agent-ExitRevokes@@Tests/ACPMCP.wlt:1465,1-1477,2"
+    TestID   -> "ACPMCP-Agent-ExitRevokes"
 ]
 
 (* No server: the setting is off (no token either), or the agent does not support HTTP MCP servers *)
@@ -1506,7 +1506,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { "Ready", { { } }, { }, "Ready", { { } } },
     SameTest -> MatchQ,
-    TestID   -> "ACPMCP-Agent-NoServer@@Tests/ACPMCP.wlt:1480,1-1510,2"
+    TestID   -> "ACPMCP-Agent-NoServer"
 ]
 
 (* A command line that runs another program than the agent's (here env, starting the mock agent) gets no server and no
@@ -1542,7 +1542,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | Missing[ "NoEnv" ] | { "Ready", { { } }, { }, "Ready", { { $mcpEntryPattern } }, 1 },
     SameTest -> MatchQ,
-    TestID   -> "ACPMCP-Agent-CommandLine@@Tests/ACPMCP.wlt:1515,1-1546,2"
+    TestID   -> "ACPMCP-Agent-CommandLine"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -1572,7 +1572,7 @@ VerificationTest[
     },
     { None, <| |>, { }, True },
     SameTest -> MatchQ,
-    TestID   -> "ACPMCP-Cleanup@@Tests/ACPMCP.wlt:1551,1-1576,2"
+    TestID   -> "ACPMCP-Cleanup"
 ]
 
 (* Isolated code swallows messages and failures into the debug log: nothing unexpected may have been logged (the
@@ -1590,7 +1590,7 @@ VerificationTest[
     ],
     { },
     SameTest -> MatchQ,
-    TestID   -> "ACPMCP-DebugLog@@Tests/ACPMCP.wlt:1581,1-1594,2"
+    TestID   -> "ACPMCP-DebugLog"
 ]
 
 (* :!CodeAnalysis::EndBlock:: *)

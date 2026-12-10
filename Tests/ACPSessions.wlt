@@ -5,14 +5,14 @@ VerificationTest[
     Needs[ "Wolfram`ChatbookTests`", FileNameJoin @ { DirectoryName @ $TestFileName, "Common.wl" } ],
     Null,
     SameTest -> MatchQ,
-    TestID   -> "GetDefinitions@@Tests/ACPSessions.wlt:4,1-9,2"
+    TestID   -> "GetDefinitions"
 ]
 
 VerificationTest[
     Needs[ "Wolfram`Chatbook`" ],
     Null,
     SameTest -> MatchQ,
-    TestID   -> "LoadContext@@Tests/ACPSessions.wlt:11,1-16,2"
+    TestID   -> "LoadContext"
 ]
 
 (* :!CodeAnalysis::BeginBlock:: *)
@@ -36,7 +36,7 @@ VerificationTest[
     Needs[ "Wolfram`Chatbook`ACP`Common`" ],
     Null,
     SameTest -> MatchQ,
-    TestID   -> "ACPSessions-LoadACPContext@@Tests/ACPSessions.wlt:35,1-40,2"
+    TestID   -> "ACPSessions-LoadACPContext"
 ]
 
 VerificationTest[
@@ -235,7 +235,7 @@ VerificationTest[
     ,
     _,
     SameTest -> MatchQ,
-    TestID   -> "ACPSessions-Definitions@@Tests/ACPSessions.wlt:42,1-239,2"
+    TestID   -> "ACPSessions-Definitions"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -245,7 +245,7 @@ VerificationTest[
     Select[ $acpSessionsStrings, ! StringQ @ # || StringLength @ # === 0 & ],
     <| |>,
     SameTest -> MatchQ,
-    TestID   -> "SessionsStrings@@Tests/ACPSessions.wlt:244,1-249,2"
+    TestID   -> "SessionsStrings"
 ]
 
 (* Every acpLabel key used in Sessions.wl has an English default (in any of the tables) *)
@@ -259,7 +259,7 @@ VerificationTest[
     ],
     { },
     SameTest -> MatchQ,
-    TestID   -> "SessionsStrings-Coverage@@Tests/ACPSessions.wlt:252,1-263,2"
+    TestID   -> "SessionsStrings-Coverage"
 ]
 
 (* The keys added for sessions are text resources in all seven .tr files, with the English text in ChatbookStrings.tr *)
@@ -288,7 +288,7 @@ VerificationTest[
     ],
     { 7, 49, True, { } },
     SameTest -> MatchQ,
-    TestID   -> "SessionsStrings-TextResources@@Tests/ACPSessions.wlt:266,1-292,2"
+    TestID   -> "SessionsStrings-TextResources"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -310,7 +310,7 @@ VerificationTest[
     },
     { True, True, True, True, None, None, None },
     SameTest -> MatchQ,
-    TestID   -> "SessionTime@@Tests/ACPSessions.wlt:301,1-314,2"
+    TestID   -> "SessionTime"
 ]
 
 VerificationTest[
@@ -324,7 +324,7 @@ VerificationTest[
     },
     { True, True, True, False, False, False },
     SameTest -> MatchQ,
-    TestID   -> "SessionHiddenTitle@@Tests/ACPSessions.wlt:316,1-328,2"
+    TestID   -> "SessionHiddenTitle"
 ]
 
 (* The fallback title (shown for the window's own session before its first prompt) is shown without its time *)
@@ -338,7 +338,7 @@ VerificationTest[
     },
     { "New session", "New session - ideas for the parser", "Add stdev to stats.py", "Untitled session", "Untitled session" },
     SameTest -> MatchQ,
-    TestID   -> "SessionsTitle-FallbackTitle@@Tests/ACPSessions.wlt:331,1-342,2"
+    TestID   -> "SessionsTitle-FallbackTitle"
 ]
 
 (* The fallback title alone does not hide a session that was updated long after its creation (it was used, but OpenCode
@@ -357,7 +357,7 @@ VerificationTest[
     (* newest first *)
     { { "used", False }, { "child", True }, { "setup", True }, { "slow", True }, { "notime", True } },
     SameTest -> MatchQ,
-    TestID   -> "SessionItems-UsedFallbackTitle@@Tests/ACPSessions.wlt:346,1-361,2"
+    TestID   -> "SessionItems-UsedFallbackTitle"
 ]
 
 VerificationTest[
@@ -378,7 +378,7 @@ VerificationTest[
         <| "SessionID" -> "s-notime", "Cwd" -> "/q", "Title" -> None, "UpdatedAt" -> None, "Hidden" -> False |>
     },
     SameTest -> MatchQ,
-    TestID   -> "SessionItems@@Tests/ACPSessions.wlt:363,1-382,2"
+    TestID   -> "SessionItems"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -416,7 +416,7 @@ VerificationTest[
         { }
     },
     SameTest -> MatchQ,
-    TestID   -> "SessionsProjects@@Tests/ACPSessions.wlt:387,1-420,2"
+    TestID   -> "SessionsProjects"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -442,7 +442,7 @@ VerificationTest[
         { }
     },
     SameTest -> MatchQ,
-    TestID   -> "ReplayRanges@@Tests/ACPSessions.wlt:425,1-446,2"
+    TestID   -> "ReplayRanges"
 ]
 
 VerificationTest[
@@ -457,7 +457,7 @@ VerificationTest[
     ],
     { 13, 13, 0, 4, True, True, 1000.0 },
     SameTest -> MatchQ,
-    TestID   -> "ReplayAppend@@Tests/ACPSessions.wlt:448,1-461,2"
+    TestID   -> "ReplayAppend"
 ]
 
 (* Past the caps the oldest chunks are dropped; the job drops the partial turn at the start and counts the turns that are
@@ -482,7 +482,7 @@ VerificationTest[
     ],
     { 16, True, True, 8, True, "user_message_chunk", 8 },
     SameTest -> MatchQ,
-    TestID   -> "ReplayAppend-Caps@@Tests/ACPSessions.wlt:465,1-486,2"
+    TestID   -> "ReplayAppend-Caps"
 ]
 
 VerificationTest[
@@ -514,7 +514,7 @@ VerificationTest[
         True
     },
     SameTest -> MatchQ,
-    TestID   -> "ReplayTurn@@Tests/ACPSessions.wlt:488,1-518,2"
+    TestID   -> "ReplayTurn"
 ]
 
 (* Final cells of replayed turns have no timing ("Worked", "Thoughts"), and a turn without output says "No reply." The
@@ -539,7 +539,7 @@ VerificationTest[
     ],
     { True, True, True, True, True, { True, True, True, True } },
     SameTest -> MatchQ,
-    TestID   -> "ReplayTurn-FinalCells@@Tests/ACPSessions.wlt:522,1-543,2"
+    TestID   -> "ReplayTurn-FinalCells"
 ]
 
 (* A replayed thought that is not a single short line keeps its opener, labeled "Thoughts" *)
@@ -556,7 +556,7 @@ VerificationTest[
     ],
     { { "ThoughtsOpener", "Thoughts" } },
     SameTest -> MatchQ,
-    TestID   -> "ReplayTurn-FinalCells-LongThought@@Tests/ACPSessions.wlt:546,1-560,2"
+    TestID   -> "ReplayTurn-FinalCells-LongThought"
 ]
 
 (* The attachments of a replayed message become chips of its user cell: the <attachment> blocks of a message sent from
@@ -608,7 +608,7 @@ VerificationTest[
         True
     },
     SameTest -> MatchQ,
-    TestID   -> "ReplayTurn-AttachmentChips@@Tests/ACPSessions.wlt:566,1-612,2"
+    TestID   -> "ReplayTurn-AttachmentChips"
 ]
 
 (* Content blocks of a message that was not sent from the window are chips too (instead of "[name]" lines) *)
@@ -616,7 +616,7 @@ VerificationTest[
     Lookup[ acpReplayTurn[ Take[ $historyA, acpReplayRanges[ $historyA ][[ 2 ]] ], <| "ID" -> "replay-att-3", "StartTime" -> 1.0 |> ], { "Prompt", "Attachments" } ],
     { "Second question", { <| "Kind" -> "File", "Name" -> "notes.md" |> } },
     SameTest -> MatchQ,
-    TestID   -> "ReplayTurn-ContentBlockChips@@Tests/ACPSessions.wlt:615,1-620,2"
+    TestID   -> "ReplayTurn-ContentBlockChips"
 ]
 
 (* Live turns keep their timing labels *)
@@ -629,7 +629,7 @@ VerificationTest[
     },
     { "Worked for 5s", "Thought for 4 seconds" },
     SameTest -> MatchQ,
-    TestID   -> "ReplayLabels-LiveUnchanged@@Tests/ACPSessions.wlt:623,1-633,2"
+    TestID   -> "ReplayLabels-LiveUnchanged"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -653,7 +653,7 @@ VerificationTest[
     ],
     { None, "Running", "Permission", "Connecting", "Connecting", "Restoring", "Restoring", "Wait for the current turn to finish", "Restoring\[Ellipsis]", None },
     SameTest -> MatchQ,
-    TestID   -> "BusyState@@Tests/ACPSessions.wlt:638,1-657,2"
+    TestID   -> "BusyState"
 ]
 
 (* Restore and new session are refused while the window is busy; the current session is a no-op *)
@@ -685,7 +685,7 @@ VerificationTest[
         Missing[ "NotFound" ]
     },
     SameTest -> MatchQ,
-    TestID   -> "Restore-Preconditions@@Tests/ACPSessions.wlt:660,1-689,2"
+    TestID   -> "Restore-Preconditions"
 ]
 
 (* A session restored from the same folder is another chat, as one of another folder is: the message whose attachments
@@ -746,7 +746,7 @@ VerificationTest[
         }
     },
     SameTest -> MatchQ,
-    TestID   -> "Restore-SameFolderReturnsPending@@Tests/ACPSessions.wlt:695,1-750,2"
+    TestID   -> "Restore-SameFolderReturnsPending"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -783,7 +783,7 @@ VerificationTest[
     ],
     { { "ACPNewChatButton", False }, { False }, True, { False }, True, True, True, { True } },
     SameTest -> MatchQ,
-    TestID   -> "Restoring-Toolbar@@Tests/ACPSessions.wlt:755,1-787,2"
+    TestID   -> "Restoring-Toolbar"
 ]
 
 VerificationTest[
@@ -794,7 +794,7 @@ VerificationTest[
     ],
     True,
     SameTest -> MatchQ,
-    TestID   -> "Restoring-ToolbarStatus@@Tests/ACPSessions.wlt:789,1-798,2"
+    TestID   -> "Restoring-ToolbarStatus"
 ]
 
 (* Send queues the prompt while a session is restored (its user cell must come after the restored transcript), and the
@@ -839,7 +839,7 @@ VerificationTest[
         { { "FESet", "QueuedPrompt", <| "Text" -> "hello", "Attachments" -> { } |> }, { "FESet", "Input", "" } }
     },
     SameTest -> MatchQ,
-    TestID   -> "Restoring-SendQueues@@Tests/ACPSessions.wlt:802,1-843,2"
+    TestID   -> "Restoring-SendQueues"
 ]
 
 (* A config change (e.g. ShowNotebookAssistance with "ACPModel") waits while the restored session loads (it is applied to
@@ -876,7 +876,7 @@ VerificationTest[
         { <| "sessionId" -> "s-new", "configId" -> "model", "value" -> "m2" |> }
     },
     SameTest -> MatchQ,
-    TestID   -> "Restoring-ConfigWhileWriting@@Tests/ACPSessions.wlt:847,1-880,2"
+    TestID   -> "Restoring-ConfigWhileWriting"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -923,7 +923,7 @@ VerificationTest[
         False
     },
     SameTest -> MatchQ,
-    TestID   -> "RestoreWrite-Steps@@Tests/ACPSessions.wlt:888,1-927,2"
+    TestID   -> "RestoreWrite-Steps"
 ]
 
 (* A newer restore (another token) or a window without the restore ends the job *)
@@ -941,7 +941,7 @@ VerificationTest[
     ],
     { Null, 0, "new" },
     SameTest -> MatchQ,
-    TestID   -> "RestoreWrite-Superseded@@Tests/ACPSessions.wlt:930,1-945,2"
+    TestID   -> "RestoreWrite-Superseded"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -969,7 +969,7 @@ VerificationTest[
         <| "Status" -> "Error", "Restore" -> None, "PendingRestore" -> None |>
     },
     SameTest -> MatchQ,
-    TestID   -> "Housekeeping-RestoreFallbacks@@Tests/ACPSessions.wlt:950,1-973,2"
+    TestID   -> "Housekeeping-RestoreFallbacks"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -999,7 +999,7 @@ VerificationTest[
     ],
     { True, True },
     SameTest -> MatchQ,
-    TestID   -> "WindowHooks-Scheduled@@Tests/ACPSessions.wlt:980,1-1003,2"
+    TestID   -> "WindowHooks-Scheduled"
 ]
 
 VerificationTest[
@@ -1032,7 +1032,7 @@ VerificationTest[
         }
     },
     SameTest -> MatchQ,
-    TestID   -> "WindowHooks-RecoverAndClose@@Tests/ACPSessions.wlt:1005,1-1036,2"
+    TestID   -> "WindowHooks-RecoverAndClose"
 ]
 
 VerificationTest[
@@ -1044,7 +1044,7 @@ VerificationTest[
     },
     { None, Cell[ _BoxData, ___, CellTags -> "ACPSessions", ___ ], Missing[ "NotFound" ], Missing[ "NotFound" ] },
     SameTest -> MatchQ,
-    TestID   -> "WindowHooks-Headless@@Tests/ACPSessions.wlt:1038,1-1048,2"
+    TestID   -> "WindowHooks-Headless"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -1096,7 +1096,7 @@ VerificationTest[
     ,
     Null,
     SameTest -> MatchQ,
-    TestID   -> "SessionsWindow-Definitions@@Tests/ACPSessions.wlt:1056,1-1100,2"
+    TestID   -> "SessionsWindow-Definitions"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -1121,7 +1121,7 @@ VerificationTest[
     ],
     { "now", "now", "now", "1m", "3m", "2h", "23h", "5d", "Oct 4", "Mar 4", "2025-12-01", "" },
     SameTest -> MatchQ,
-    TestID   -> "ShortRelativeTime@@Tests/ACPSessions.wlt:1105,1-1125,2"
+    TestID   -> "ShortRelativeTime"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -1157,7 +1157,7 @@ VerificationTest[
         "SlideOwner"
     },
     SameTest -> MatchQ,
-    TestID   -> "Placement@@Tests/ACPSessions.wlt:1130,1-1161,2"
+    TestID   -> "Placement"
 ]
 
 (* With the ACP window's height and frame width (as measured in a Linux front end with a window manager): the same top
@@ -1191,7 +1191,7 @@ VerificationTest[
         0
     },
     SameTest -> MatchQ,
-    TestID   -> "Placement-HeightAndFrame@@Tests/ACPSessions.wlt:1165,1-1195,2"
+    TestID   -> "Placement-HeightAndFrame"
 ]
 
 (* With the ACP window's default width (480 points, at the display's left edge, where attachToLeft puts it next to a
@@ -1217,7 +1217,7 @@ VerificationTest[
         { { 591, Automatic }, { Automatic, 30 } }
     },
     SameTest -> MatchQ,
-    TestID   -> "Placement-DefaultWidth@@Tests/ACPSessions.wlt:1200,1-1221,2"
+    TestID   -> "Placement-DefaultWidth"
 ]
 
 (* Without a front end: the default size, no margins, the ACP window is not moved *)
@@ -1231,7 +1231,7 @@ VerificationTest[
         "Magnification"      -> 0.85
     |>,
     SameTest -> MatchQ,
-    TestID   -> "Placement-Headless@@Tests/ACPSessions.wlt:1224,1-1235,2"
+    TestID   -> "Placement-Headless"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -1274,7 +1274,7 @@ VerificationTest[
         False
     },
     SameTest -> MatchQ,
-    TestID   -> "SessionsNotebook-Options@@Tests/ACPSessions.wlt:1240,1-1278,2"
+    TestID   -> "SessionsNotebook-Options"
 ]
 
 (* One self-contained cell: no style name, every option inline, the owner in its own TaggingRules, the cell tag that
@@ -1311,7 +1311,7 @@ VerificationTest[
         True
     },
     SameTest -> MatchQ,
-    TestID   -> "SessionsCell-Structure@@Tests/ACPSessions.wlt:1282,1-1315,2"
+    TestID   -> "SessionsCell-Structure"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -1356,7 +1356,7 @@ VerificationTest[
     ],
     { True, True, True, True, True, True, True, True, False, False, True, True, True, True, False, False, True, True, True },
     SameTest -> MatchQ,
-    TestID   -> "SessionsView-Rows@@Tests/ACPSessions.wlt:1324,1-1360,2"
+    TestID   -> "SessionsView-Rows"
 ]
 
 (* Opened and closed projects are kept in the store; the window's own folder without visible sessions: "No sessions yet" *)
@@ -1377,7 +1377,7 @@ VerificationTest[
     ],
     { True, False, False, True, True, True },
     SameTest -> MatchQ,
-    TestID   -> "SessionsView-Projects@@Tests/ACPSessions.wlt:1363,1-1381,2"
+    TestID   -> "SessionsView-Projects"
 ]
 
 (* A project shows its newest 25 sessions (and the window's own one, wherever it is) and "Show 4 more" (the window's own
@@ -1405,7 +1405,7 @@ VerificationTest[
     ],
     { 50, Missing[ "NotFound" ], 25, True, False, True, True, 29, False },
     SameTest -> MatchQ,
-    TestID   -> "SessionsView-ShowMore@@Tests/ACPSessions.wlt:1385,1-1409,2"
+    TestID   -> "SessionsView-ShowMore"
 ]
 
 (* The window's own session past the first page is shown and not counted: with 26 sessions and the own one last, there
@@ -1423,7 +1423,7 @@ VerificationTest[
     ],
     { { }, True, { "Show 24 more" }, { "Show 5 more" } },
     SameTest -> MatchQ,
-    TestID   -> "SessionsView-ShowMore-OwnSession@@Tests/ACPSessions.wlt:1413,1-1427,2"
+    TestID   -> "SessionsView-ShowMore-OwnSession"
 ]
 
 (* A disconnected window's own (resumable) session is shown even if it was never used; without it, it is hidden *)
@@ -1445,7 +1445,7 @@ VerificationTest[
     ],
     { True, False, True, False, True },
     SameTest -> MatchQ,
-    TestID   -> "SessionsView-ResumableShown@@Tests/ACPSessions.wlt:1430,1-1449,2"
+    TestID   -> "SessionsView-ResumableShown"
 ]
 
 (* An agent that can delete sessions but not load them: the rows can't be opened but have the trash button *)
@@ -1465,7 +1465,7 @@ VerificationTest[
     ],
     { { }, { "ACPSessionsDelete-" <> sessionsKey[ "v2" ], "ACPSessionsDelete-" <> sessionsKey[ "v4" ] }, True, { }, True },
     SameTest -> MatchQ,
-    TestID   -> "SessionsView-DeleteWithoutLoad@@Tests/ACPSessions.wlt:1452,1-1469,2"
+    TestID   -> "SessionsView-DeleteWithoutLoad"
 ]
 
 (* Text the agent chose never reaches boxes with the front end's linear syntax characters: its name (initialize
@@ -1494,7 +1494,7 @@ VerificationTest[
     ],
     { False, False, False, False, False, False, False, True },
     SameTest -> MatchQ,
-    TestID   -> "AgentTextNeutralized@@Tests/ACPSessions.wlt:1474,1-1498,2"
+    TestID   -> "AgentTextNeutralized"
 ]
 
 (* The trash button asks first: "Delete this session?" with Delete and Cancel (Cancel last, where the trash was) *)
@@ -1517,7 +1517,7 @@ VerificationTest[
         False
     },
     SameTest -> MatchQ,
-    TestID   -> "SessionsView-Confirm@@Tests/ACPSessions.wlt:1501,1-1521,2"
+    TestID   -> "SessionsView-Confirm"
 ]
 
 (* While the ACP window is busy, sessions can't be opened or deleted and "+" is disabled; the tooltip says why *)
@@ -1540,7 +1540,7 @@ VerificationTest[
     ],
     { { }, False, True, True, True, { }, True, True },
     SameTest -> MatchQ,
-    TestID   -> "SessionsView-Busy@@Tests/ACPSessions.wlt:1524,1-1544,2"
+    TestID   -> "SessionsView-Busy"
 ]
 
 (* Status lines; a session being deleted; the notice of a failed delete *)
@@ -1589,7 +1589,7 @@ VerificationTest[
         True
     },
     SameTest -> MatchQ,
-    TestID   -> "SessionsView-Status@@Tests/ACPSessions.wlt:1547,1-1593,2"
+    TestID   -> "SessionsView-Status"
 ]
 
 (* The view re-renders when what it shows changes, not on listing steps that change nothing *)
@@ -1607,7 +1607,7 @@ VerificationTest[
     ],
     { True, False, False, False, False, True, None },
     SameTest -> MatchQ,
-    TestID   -> "SessionsView-Signature@@Tests/ACPSessions.wlt:1596,1-1611,2"
+    TestID   -> "SessionsView-Signature"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -1684,7 +1684,7 @@ VerificationTest[
         }
     },
     SameTest -> MatchQ,
-    TestID   -> "SessionsWindow-Actions@@Tests/ACPSessions.wlt:1616,1-1688,2"
+    TestID   -> "SessionsWindow-Actions"
 ]
 
 (* Delete is refused while the window is busy; a refusal of the backend becomes the window's notice *)
@@ -1716,7 +1716,7 @@ VerificationTest[
         None
     },
     SameTest -> MatchQ,
-    TestID   -> "SessionsWindow-DeleteRefused@@Tests/ACPSessions.wlt:1691,1-1720,2"
+    TestID   -> "SessionsWindow-DeleteRefused"
 ]
 
 (* The toolbar button opens the window (placed, with the owner in its TaggingRules) and lists; again, it closes it *)
@@ -1761,7 +1761,7 @@ VerificationTest[
         { "Close", NotebookObject[ "acp-sessions-window-2" ] }
     },
     SameTest -> MatchQ,
-    TestID   -> "ToggleSessions@@Tests/ACPSessions.wlt:1723,1-1765,2"
+    TestID   -> "ToggleSessions"
 ]
 
 (* Whether the open Sessions window is hidden by the windows in front of it (front to back, as Notebooks[] lists them) *)
@@ -1789,7 +1789,7 @@ VerificationTest[
     ],
     { False, True, True, False, False, False, False, False, False, False },
     SameTest -> MatchQ,
-    TestID   -> "SessionsCoveredQ@@Tests/ACPSessions.wlt:1768,1-1793,2"
+    TestID   -> "SessionsCoveredQ"
 ]
 
 (* A hidden Sessions window is brought back (placed and selected, and it lists) instead of being closed *)
@@ -1812,7 +1812,7 @@ VerificationTest[
     ],
     { "Raised", { { "Select", NotebookObject[ "acp-sessions-window-3" ] }, { "List", $viewNB } }, True },
     SameTest -> MatchQ,
-    TestID   -> "ToggleSessions-Covered@@Tests/ACPSessions.wlt:1796,1-1816,2"
+    TestID   -> "ToggleSessions-Covered"
 ]
 
 (* The toolbar has the Sessions button: the Notebook Assistant's History icon and the label "Sessions" (like New), with a
@@ -1842,7 +1842,7 @@ VerificationTest[
         { { "NotebookAssistant`Sidebar`ToolbarButtonLabel", "Browse saved sessions", { True, True }, { True, True } } }
     },
     SameTest -> MatchQ,
-    TestID   -> "SessionsButton@@Tests/ACPSessions.wlt:1820,1-1846,2"
+    TestID   -> "SessionsButton"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -1876,7 +1876,7 @@ VerificationTest[
     ,
     Null,
     SameTest -> MatchQ,
-    TestID   -> "ACPSessions-Remote-Definitions@@Tests/ACPSessions.wlt:1853,1-1880,2"
+    TestID   -> "ACPSessions-Remote-Definitions"
 ]
 
 (* Grouping: "/home/u/p/" and "/home/u/p" are one project, named with POSIX names; the root is "/" *)
@@ -1912,7 +1912,7 @@ VerificationTest[
         { }
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPSessions-Remote-Grouping@@Tests/ACPSessions.wlt:1883,1-1916,2"
+    TestID   -> "ACPSessions-Remote-Grouping"
 ]
 
 (* The view of a remote window: no folder is "missing" (none is looked at on this computer), "+" works everywhere, the
@@ -1932,7 +1932,7 @@ VerificationTest[
     ],
     { { True, False, True, True, True, True, True }, { } },
     SameTest -> MatchQ,
-    TestID   -> "ACPSessions-Remote-NoMissing@@Tests/ACPSessions.wlt:1920,1-1936,2"
+    TestID   -> "ACPSessions-Remote-NoMissing"
 ]
 
 (* No "open folder" for a remote window's folders (not on this computer): no button, and the action does nothing *)
@@ -1957,7 +1957,7 @@ VerificationTest[
     ],
     { { }, True, Missing[ "Remote" ], { } },
     SameTest -> MatchQ,
-    TestID   -> "ACPSessions-Remote-NoOpenFolder@@Tests/ACPSessions.wlt:1939,1-1961,2"
+    TestID   -> "ACPSessions-Remote-NoOpenFolder"
 ]
 
 (* The header names the host; the view's signature follows the host and the remote home *)
@@ -1973,7 +1973,7 @@ VerificationTest[
     ],
     { True, True, True, True, True },
     SameTest -> MatchQ,
-    TestID   -> "ACPSessions-Remote-Header@@Tests/ACPSessions.wlt:1964,1-1977,2"
+    TestID   -> "ACPSessions-Remote-Header"
 ]
 
 (* Restoring a session (or "+") in another folder of a remote window: the listed cwd is kept exactly ("Raw": a folder
@@ -2029,7 +2029,7 @@ VerificationTest[
         { }
     },
     SameTest -> MatchQ,
-    TestID   -> "ACPSessions-Remote-Restore@@Tests/ACPSessions.wlt:1982,1-2033,2"
+    TestID   -> "ACPSessions-Remote-Restore"
 ]
 
 (* Replayed turns of a remote window carry its host ("Remote"): a file link of the agent is shown with its path on the
@@ -2060,7 +2060,7 @@ VerificationTest[
     ],
     { <| "Host" -> "u@devbox.example.com", "Short" -> "devbox", "Home" -> "/home/u" |>, True, True, None },
     SameTest -> MatchQ,
-    TestID   -> "ACPSessions-Remote-ReplayTurn@@Tests/ACPSessions.wlt:2037,1-2064,2"
+    TestID   -> "ACPSessions-Remote-ReplayTurn"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -2078,7 +2078,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { True, "sess-1", "m2", "Idle" },
     SameTest -> MatchQ,
-    TestID   -> "List-Connect@@Tests/ACPSessions.wlt:2073,1-2082,2"
+    TestID   -> "List-Connect"
 ]
 
 (* Opening the Sessions window lists every folder's sessions: no cwd, pages followed by their cursor until an empty page
@@ -2110,7 +2110,7 @@ VerificationTest[
         True
     },
     SameTest -> MatchQ,
-    TestID   -> "List-Paging@@Tests/ACPSessions.wlt:2086,1-2114,2"
+    TestID   -> "List-Paging"
 ]
 
 VerificationTest[
@@ -2130,7 +2130,7 @@ VerificationTest[
         True
     },
     SameTest -> MatchQ,
-    TestID   -> "List-Projects@@Tests/ACPSessions.wlt:2116,1-2134,2"
+    TestID   -> "List-Projects"
 ]
 
 (* Listings only happen while the Sessions window is open; a turn's end lists now and once more later *)
@@ -2154,7 +2154,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { 0, 1, 2, True, None },
     SameTest -> MatchQ,
-    TestID   -> "List-Triggers@@Tests/ACPSessions.wlt:2137,1-2158,2"
+    TestID   -> "List-Triggers"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -2199,7 +2199,7 @@ VerificationTest[
         "Loaded"
     },
     SameTest -> MatchQ,
-    TestID   -> "Restore-SameFolder@@Tests/ACPSessions.wlt:2167,1-2203,2"
+    TestID   -> "Restore-SameFolder"
 ]
 
 VerificationTest[
@@ -2226,7 +2226,7 @@ VerificationTest[
         { }
     },
     SameTest -> MatchQ,
-    TestID   -> "Restore-SameFolder-Cells@@Tests/ACPSessions.wlt:2205,1-2230,2"
+    TestID   -> "Restore-SameFolder-Cells"
 ]
 
 (* After the restore the list is fetched again; explicit model changes work as before *)
@@ -2241,7 +2241,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { True, KeyValuePattern @ { "sessionId" -> "ses_a1", "configId" -> "model", "value" -> "m2" }, True },
     SameTest -> MatchQ,
-    TestID   -> "Restore-SameFolder-AfterRestore@@Tests/ACPSessions.wlt:2233,1-2245,2"
+    TestID   -> "Restore-SameFolder-AfterRestore"
 ]
 
 (* A failed load leaves the window with its session and transcript and shows the error *)
@@ -2259,7 +2259,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { True, "ses_a1", 0, 0, _String? (StringStartsQ[ #, "Couldn't open the session: " ] && StringContainsQ[ #, "session not found: ses_ghost" ] &) },
     SameTest -> MatchQ,
-    TestID   -> "Restore-SameFolder-Failure@@Tests/ACPSessions.wlt:2248,1-2263,2"
+    TestID   -> "Restore-SameFolder-Failure"
 ]
 
 (* Restoring the current session does nothing *)
@@ -2267,7 +2267,7 @@ VerificationTest[
     ifConnTests @ { acpRestoreSession[ $w1, "ses_a1", $project1 ], acpWindowGet[ $w1, "Status" ] },
     Missing[ "TestSkipped" ] | { "Current", "Ready" },
     SameTest -> MatchQ,
-    TestID   -> "Restore-Current@@Tests/ACPSessions.wlt:2266,1-2271,2"
+    TestID   -> "Restore-Current"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -2292,7 +2292,7 @@ VerificationTest[
         None
     },
     SameTest -> MatchQ,
-    TestID   -> "Delete-CurrentAndUnknown@@Tests/ACPSessions.wlt:2276,1-2296,2"
+    TestID   -> "Delete-CurrentAndUnknown"
 ]
 
 VerificationTest[
@@ -2310,7 +2310,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { "Deleting", True, True, False, True },
     SameTest -> MatchQ,
-    TestID   -> "Delete-Listed@@Tests/ACPSessions.wlt:2298,1-2314,2"
+    TestID   -> "Delete-Listed"
 ]
 
 (* An error response becomes the store's notice *)
@@ -2325,7 +2325,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | <| "Deleting" -> <| |>, "Notice" -> "Couldn't delete the session: Internal error" |>,
     SameTest -> MatchQ,
-    TestID   -> "Delete-Error@@Tests/ACPSessions.wlt:2317,1-2329,2"
+    TestID   -> "Delete-Error"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -2365,7 +2365,7 @@ VerificationTest[
         True
     },
     SameTest -> MatchQ,
-    TestID   -> "Restore-OtherFolder@@Tests/ACPSessions.wlt:2336,1-2369,2"
+    TestID   -> "Restore-OtherFolder"
 ]
 
 (* If the load fails there, the window falls back to a new session in that folder and shows the error *)
@@ -2392,7 +2392,7 @@ VerificationTest[
         _String? (StringContainsQ[ "session not found: ses_ghost" ])
     },
     SameTest -> MatchQ,
-    TestID   -> "Restore-OtherFolder-Failure@@Tests/ACPSessions.wlt:2372,1-2396,2"
+    TestID   -> "Restore-OtherFolder-Failure"
 ]
 
 (* A session whose folder no longer exists can't be restored *)
@@ -2404,7 +2404,7 @@ VerificationTest[
     },
     Missing[ "TestSkipped" ] | { Failure[ "FolderMissing", _ ], $project1, True },
     SameTest -> MatchQ,
-    TestID   -> "Restore-FolderMissing@@Tests/ACPSessions.wlt:2399,1-2408,2"
+    TestID   -> "Restore-FolderMissing"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -2434,7 +2434,7 @@ VerificationTest[
         $project2
     },
     SameTest -> MatchQ,
-    TestID   -> "NewSessionIn@@Tests/ACPSessions.wlt:2413,1-2438,2"
+    TestID   -> "NewSessionIn"
 ]
 
 VerificationTest[
@@ -2449,7 +2449,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { True, True, "NotConnected" },
     SameTest -> MatchQ,
-    TestID   -> "List-NotConnected@@Tests/ACPSessions.wlt:2440,1-2453,2"
+    TestID   -> "List-NotConnected"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -2495,7 +2495,7 @@ VerificationTest[
         4
     },
     SameTest -> MatchQ,
-    TestID   -> "SlowLoad-Restoring@@Tests/ACPSessions.wlt:2460,1-2499,2"
+    TestID   -> "SlowLoad-Restoring"
 ]
 
 (* The load timeout counts from the last replayed update: a long replay is not cut off, a load that stalls after it is *)
@@ -2523,7 +2523,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { True, True, True, "ses_s1", "Ready", "Couldn't open the session: Mock ACP Agent didn't respond in time." },
     SameTest -> MatchQ,
-    TestID   -> "SlowLoad-TimeoutFromLastUpdate@@Tests/ACPSessions.wlt:2502,1-2527,2"
+    TestID   -> "SlowLoad-TimeoutFromLastUpdate"
 ]
 
 (* The load that timed out gets its response late: the agent attached the session after all, so it is closed again
@@ -2542,7 +2542,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { True, "ses_s1", 0, True, True, None },
     SameTest -> MatchQ,
-    TestID   -> "SlowLoad-AbandonedClosed@@Tests/ACPSessions.wlt:2531,1-2546,2"
+    TestID   -> "SlowLoad-AbandonedClosed"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -2603,7 +2603,7 @@ VerificationTest[
         "sess-1"
     },
     SameTest -> MatchQ,
-    TestID   -> "SetupLoad-TimeoutFallsBack@@Tests/ACPSessions.wlt:2554,1-2607,2"
+    TestID   -> "SetupLoad-TimeoutFallsBack"
 ]
 
 (* session/list and session/delete that get no response in time: the listing fails with a timeout error, the delete
@@ -2636,7 +2636,7 @@ VerificationTest[
         "Couldn't delete the session: Mock ACP Agent didn't respond in time."
     },
     SameTest -> MatchQ,
-    TestID   -> "ListAndDelete-Timeouts@@Tests/ACPSessions.wlt:2611,1-2640,2"
+    TestID   -> "ListAndDelete-Timeouts"
 ]
 
 (* A delete whose connection goes away before the response (here: Reconnect) is forgotten, so the session doesn't stay
@@ -2662,7 +2662,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { "Deleting", { "ses_a1" }, True, True, True, "Deleting", True, True, None },
     SameTest -> MatchQ,
-    TestID   -> "Delete-ConnectionReplaced@@Tests/ACPSessions.wlt:2644,1-2666,2"
+    TestID   -> "Delete-ConnectionReplaced"
 ]
 
 VerificationTest[
@@ -2673,7 +2673,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | True,
     SameTest -> MatchQ,
-    TestID   -> "TimeoutsAndRaces-Disconnect@@Tests/ACPSessions.wlt:2668,1-2677,2"
+    TestID   -> "TimeoutsAndRaces-Disconnect"
 ]
 
 (* A model change for the session that is left, still waiting for its response when a restore starts, is neither
@@ -2737,7 +2737,7 @@ VerificationTest[
         True
     },
     SameTest -> MatchQ,
-    TestID   -> "Restore-PendingConfigOfLeftSession@@Tests/ACPSessions.wlt:2684,1-2741,2"
+    TestID   -> "Restore-PendingConfigOfLeftSession"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -2775,7 +2775,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { True, 20, 20, "ses_m25", True },
     SameTest -> MatchQ,
-    TestID   -> "List-PageCap@@Tests/ACPSessions.wlt:2748,1-2779,2"
+    TestID   -> "List-PageCap"
 ]
 
 (* An empty page ends the listing even with a cursor; an error response sets "Error" *)
@@ -2817,7 +2817,7 @@ VerificationTest[
         Null
     },
     SameTest -> MatchQ,
-    TestID   -> "List-EmptyCursorAndError@@Tests/ACPSessions.wlt:2782,1-2821,2"
+    TestID   -> "List-EmptyCursorAndError"
 ]
 
 (* An agent that advertises neither list, load nor delete *)
@@ -2852,7 +2852,7 @@ VerificationTest[
         { }
     },
     SameTest -> MatchQ,
-    TestID   -> "Unsupported@@Tests/ACPSessions.wlt:2824,1-2856,2"
+    TestID   -> "Unsupported"
 ]
 
 (* A pending restore of a window whose agent can't load sessions continues with a new session and says so *)
@@ -2875,7 +2875,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { True, { }, 1, None, "Mock ACP Agent can't open saved sessions, so a new session was started." },
     SameTest -> MatchQ,
-    TestID   -> "PendingRestore-Unsupported@@Tests/ACPSessions.wlt:2859,1-2879,2"
+    TestID   -> "PendingRestore-Unsupported"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -2897,7 +2897,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { True, True, <| |>, <| |> },
     SameTest -> MatchQ,
-    TestID   -> "Cleanup-NoLeftovers@@Tests/ACPSessions.wlt:2884,1-2901,2"
+    TestID   -> "Cleanup-NoLeftovers"
 ]
 
 (* Isolated handlers and tasks swallow messages and failures into the debug log; nothing unexpected may have been logged *)
@@ -2911,7 +2911,7 @@ VerificationTest[
     ],
     { },
     SameTest -> MatchQ,
-    TestID   -> "Cleanup-DebugLog@@Tests/ACPSessions.wlt:2904,1-2915,2"
+    TestID   -> "Cleanup-DebugLog"
 ]
 
 VerificationTest[
@@ -2943,7 +2943,7 @@ VerificationTest[
     },
     { False, False, True, None },
     SameTest -> MatchQ,
-    TestID   -> "Cleanup-Restore@@Tests/ACPSessions.wlt:2917,1-2947,2"
+    TestID   -> "Cleanup-Restore"
 ]
 
 (* :!CodeAnalysis::EndBlock:: *)

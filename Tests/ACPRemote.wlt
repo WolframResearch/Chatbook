@@ -5,14 +5,14 @@ VerificationTest[
     Needs[ "Wolfram`ChatbookTests`", FileNameJoin @ { DirectoryName @ $TestFileName, "Common.wl" } ],
     Null,
     SameTest -> MatchQ,
-    TestID   -> "GetDefinitions@@Tests/ACPRemote.wlt:4,1-9,2"
+    TestID   -> "GetDefinitions"
 ]
 
 VerificationTest[
     Needs[ "Wolfram`Chatbook`" ],
     Null,
     SameTest -> MatchQ,
-    TestID   -> "LoadContext@@Tests/ACPRemote.wlt:11,1-16,2"
+    TestID   -> "LoadContext"
 ]
 
 (* :!CodeAnalysis::BeginBlock:: *)
@@ -34,7 +34,7 @@ VerificationTest[
     Needs[ "Wolfram`Chatbook`ACP`Common`" ],
     Null,
     SameTest -> MatchQ,
-    TestID   -> "ACPRemote-LoadACPContext@@Tests/ACPRemote.wlt:33,1-38,2"
+    TestID   -> "ACPRemote-LoadACPContext"
 ]
 
 (* A test of its own, so that the tests after it are read with the helpers' context on $ContextPath *)
@@ -43,7 +43,7 @@ VerificationTest[
     MemberQ[ $ContextPath, "Wolfram`ChatbookTests`ACPFakeSSH`" ],
     True,
     SameTest -> MatchQ,
-    TestID   -> "ACPRemote-LoadFakeSSH@@Tests/ACPRemote.wlt:41,1-47,2"
+    TestID   -> "ACPRemote-LoadFakeSSH"
 ]
 
 VerificationTest[
@@ -132,7 +132,7 @@ VerificationTest[
     ,
     Null,
     SameTest -> MatchQ,
-    TestID   -> "ACPRemote-Definitions@@Tests/ACPRemote.wlt:49,1-136,2"
+    TestID   -> "ACPRemote-Definitions"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -181,7 +181,7 @@ VerificationTest[
         { "MachineName", "Username", "Arguments", "Executable" }
     },
     SameTest -> MatchQ,
-    TestID   -> "Remote-Settings-Valid@@Tests/ACPRemote.wlt:141,1-185,2"
+    TestID   -> "Remote-Settings-Valid"
 ]
 
 VerificationTest[
@@ -245,7 +245,7 @@ VerificationTest[
         "Chatbook sets the ssh option NoHostAuthenticationForLocalhost itself: it always checks host keys and never changes known_hosts"
     },
     SameTest -> MatchQ,
-    TestID   -> "Remote-Settings-Invalid@@Tests/ACPRemote.wlt:187,1-249,2"
+    TestID   -> "Remote-Settings-Invalid"
 ]
 
 VerificationTest[
@@ -286,7 +286,7 @@ VerificationTest[
         { "-E", "C:/Users/me/ssh.log", "-y" }
     },
     SameTest -> MatchQ,
-    TestID   -> "Remote-Settings-AllowedArguments@@Tests/ACPRemote.wlt:251,1-290,2"
+    TestID   -> "Remote-Settings-AllowedArguments"
 ]
 
 (* "@" is a string-pattern metacharacter: (LetterCharacter | "@").. matches "a b" *)
@@ -302,7 +302,7 @@ VerificationTest[
         True
     },
     SameTest -> MatchQ,
-    TestID   -> "Remote-Settings-AtPitfall@@Tests/ACPRemote.wlt:293,1-306,2"
+    TestID   -> "Remote-Settings-AtPitfall"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -350,7 +350,7 @@ VerificationTest[
         "devbox"
     },
     SameTest -> MatchQ,
-    TestID   -> "Remote-HostKey@@Tests/ACPRemote.wlt:311,1-354,2"
+    TestID   -> "Remote-HostKey"
 ]
 
 VerificationTest[
@@ -361,7 +361,7 @@ VerificationTest[
     },
     { "ubuntu@EC2.Example.com", "Devbox", { None, None } },
     SameTest -> MatchQ,
-    TestID   -> "Remote-HostLabel@@Tests/ACPRemote.wlt:356,1-365,2"
+    TestID   -> "Remote-HostLabel"
 ]
 
 VerificationTest[
@@ -374,7 +374,7 @@ VerificationTest[
     },
     { { "ec2-203-0-113-100", "203.0.113.100", "devbox", "fe80::1", "[::1]", "fe80::1%eth0", "build" }, None },
     SameTest -> MatchQ,
-    TestID   -> "Remote-ShortHost@@Tests/ACPRemote.wlt:367,1-378,2"
+    TestID   -> "Remote-ShortHost"
 ]
 
 VerificationTest[
@@ -401,7 +401,7 @@ VerificationTest[
         { None, None }
     },
     SameTest -> MatchQ,
-    TestID   -> "Remote-PreferenceKey@@Tests/ACPRemote.wlt:380,1-405,2"
+    TestID   -> "Remote-PreferenceKey"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -465,7 +465,7 @@ VerificationTest[
         "/home/u/x"
     },
     SameTest -> MatchQ,
-    TestID   -> "Remote-Accessors@@Tests/ACPRemote.wlt:410,1-469,2"
+    TestID   -> "Remote-Accessors"
 ]
 
 (* Local folders must exist; remote ones are only checked for their form, never on the local disk *)
@@ -498,7 +498,7 @@ VerificationTest[
         { True, { } }
     },
     SameTest -> MatchQ,
-    TestID   -> "Remote-ProjectDirectoryQ@@Tests/ACPRemote.wlt:472,1-502,2"
+    TestID   -> "Remote-ProjectDirectoryQ"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -555,7 +555,7 @@ VerificationTest[
         { True, True, True, True, True, True, False, False, False, False, False, False, False, False, False, False, False }
     },
     SameTest -> MatchQ,
-    TestID   -> "Remote-Paths@@Tests/ACPRemote.wlt:507,1-559,2"
+    TestID   -> "Remote-Paths"
 ]
 
 (* The folder row's label (and the review window's header): the folder's own name is never cut: "\[Ellipsis]/" and as many
@@ -596,7 +596,7 @@ VerificationTest[
         True
     },
     SameTest -> MatchQ,
-    TestID   -> "Remote-FolderLabel@@Tests/ACPRemote.wlt:564,1-600,2"
+    TestID   -> "Remote-FolderLabel"
 ]
 
 VerificationTest[
@@ -624,7 +624,7 @@ VerificationTest[
         True
     },
     SameTest -> MatchQ,
-    TestID   -> "Remote-DisplayName@@Tests/ACPRemote.wlt:602,1-628,2"
+    TestID   -> "Remote-DisplayName"
 ]
 
 (* Every code point of Unicode's Default_Ignorable_Code_Point property (DerivedCoreProperties.txt: 4174 code points,
@@ -680,7 +680,7 @@ VerificationTest[
         True
     },
     SameTest -> MatchQ,
-    TestID   -> "Remote-DisplayName-DefaultIgnorable@@Tests/ACPRemote.wlt:634,1-684,2"
+    TestID   -> "Remote-DisplayName-DefaultIgnorable"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -705,7 +705,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { { }, "'it'\\''s'", "''", True, "'a b' 'c'\\''d'", True },
     SameTest -> MatchQ,
-    TestID   -> "Remote-Quote@@Tests/ACPRemote.wlt:689,1-709,2"
+    TestID   -> "Remote-Quote"
 ]
 
 VerificationTest[
@@ -726,7 +726,7 @@ VerificationTest[
         True
     },
     SameTest -> MatchQ,
-    TestID   -> "Remote-PathWord@@Tests/ACPRemote.wlt:711,1-730,2"
+    TestID   -> "Remote-PathWord"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -774,7 +774,7 @@ VerificationTest[
         True
     },
     SameTest -> MatchQ,
-    TestID   -> "Remote-SSHCommand@@Tests/ACPRemote.wlt:735,1-778,2"
+    TestID   -> "Remote-SSHCommand"
 ]
 
 (* What the real ssh makes of the command (ssh -G prints the options it would use, without connecting): the fixed options
@@ -824,7 +824,7 @@ VerificationTest[
         }
     },
     SameTest -> MatchQ,
-    TestID   -> "Remote-SSHCommand-ConfigOverride@@Tests/ACPRemote.wlt:784,1-828,2"
+    TestID   -> "Remote-SSHCommand-ConfigOverride"
 ]
 
 VerificationTest[
@@ -839,7 +839,7 @@ VerificationTest[
     ],
     { "never", True, True, { }, True },
     SameTest -> MatchQ,
-    TestID   -> "Remote-SSHEnvironment@@Tests/ACPRemote.wlt:830,1-843,2"
+    TestID   -> "Remote-SSHEnvironment"
 ]
 
 VerificationTest[
@@ -877,7 +877,7 @@ VerificationTest[
         Failure[ "SSHNotFound", _ ]
     },
     SameTest -> MatchQ,
-    TestID   -> "Remote-FindSSH@@Tests/ACPRemote.wlt:845,1-881,2"
+    TestID   -> "Remote-FindSSH"
 ]
 
 (* An "Executable" that is not found is named in the error (display-safe), so that a typo in it does not read as a missing
@@ -915,7 +915,7 @@ VerificationTest[
         |>
     },
     SameTest -> MatchQ,
-    TestID   -> "Remote-FindSSH-ExecutableNamed@@Tests/ACPRemote.wlt:886,1-919,2"
+    TestID   -> "Remote-FindSSH-ExecutableNamed"
 ]
 
 (* Error texts of remote windows: the advice for a refused connection names no particular port; a remote agent's
@@ -956,7 +956,7 @@ VerificationTest[
         None
     },
     SameTest -> MatchQ,
-    TestID   -> "Remote-ErrorTexts@@Tests/ACPRemote.wlt:925,1-960,2"
+    TestID   -> "Remote-ErrorTexts"
 ]
 
 (* The terminal command of the host key and sign-in instructions: "Executable" (else ssh), each word quoted for the
@@ -997,7 +997,7 @@ VerificationTest[
         None
     },
     SameTest -> MatchQ,
-    TestID   -> "Remote-TerminalCommand@@Tests/ACPRemote.wlt:965,1-1001,2"
+    TestID   -> "Remote-TerminalCommand"
 ]
 
 (* The quoted words come back as the arguments ssh gets: Windows' through the C runtime's rules (CommandLineToArgvW,
@@ -1060,7 +1060,7 @@ VerificationTest[
         Missing[ "TestSkipped" ] | Append[ Join[ { "ssh" }, { "plain", "", "a b", "say \"hi\"", "a\\\"b", "C:\\dir with space\\", "C:\\x\\y", "tab\there", "'single'", "a,b", "$HOME", "ProxyCommand=\"C:\\Program Files\\Git\\usr\\bin\\connect.exe\" -S proxy:1080 %h %p", "=x", "\[Alpha] \:4e2d" }, { "h" } ], "" ]
     },
     SameTest -> MatchQ,
-    TestID   -> "Remote-TerminalCommand-RoundTrip@@Tests/ACPRemote.wlt:1005,1-1064,2"
+    TestID   -> "Remote-TerminalCommand-RoundTrip"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -1096,7 +1096,7 @@ VerificationTest[
     ],
     { 1, True, True, True, True, True, True, True, True, True },
     SameTest -> MatchQ,
-    TestID   -> "Remote-LaunchScript@@Tests/ACPRemote.wlt:1069,1-1100,2"
+    TestID   -> "Remote-LaunchScript"
 ]
 
 (* The script under each available shell, through the bootstrap's body (as the remote login shell runs it) *)
@@ -1163,7 +1163,7 @@ VerificationTest[
         }
     },
     SameTest -> MatchQ,
-    TestID   -> "Remote-LaunchScript-Shells@@Tests/ACPRemote.wlt:1103,1-1167,2"
+    TestID   -> "Remote-LaunchScript-Shells"
 ]
 
 (* With bash as sh and SHELLOPTS=xtrace:verbose, the bootstrap's "set +xv" keeps the launch line (and its secret) off
@@ -1192,7 +1192,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { 0, True, True, True, True },
     SameTest -> MatchQ,
-    TestID   -> "Remote-LaunchScript-NoTrace@@Tests/ACPRemote.wlt:1171,1-1196,2"
+    TestID   -> "Remote-LaunchScript-NoTrace"
 ]
 
 (* The bootstrap through the fake ssh, the way ACPLink runs it (no ACPLink, no python: this runs in CI): the trigger
@@ -1267,7 +1267,7 @@ VerificationTest[
     },
     SameTest       -> MatchQ,
     TimeConstraint -> 180,
-    TestID         -> "Remote-LaunchBootstrap@@Tests/ACPRemote.wlt:1200,1-1271,2"
+    TestID         -> "Remote-LaunchBootstrap"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -1302,7 +1302,7 @@ VerificationTest[
         { "", "" }
     },
     SameTest -> MatchQ,
-    TestID   -> "Remote-LaunchMarkers@@Tests/ACPRemote.wlt:1276,1-1306,2"
+    TestID   -> "Remote-LaunchMarkers"
 ]
 
 (* A home or folder from a marker that is not an absolute path without control characters, of at most 4096
@@ -1335,7 +1335,7 @@ VerificationTest[
         { "/ok", None, None, None }
     },
     SameTest -> MatchQ,
-    TestID   -> "Remote-RemoteValues@@Tests/ACPRemote.wlt:1310,1-1339,2"
+    TestID   -> "Remote-RemoteValues"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -1393,7 +1393,7 @@ VerificationTest[
     ],
     { },
     SameTest -> MatchQ,
-    TestID   -> "Remote-ExitKind@@Tests/ACPRemote.wlt:1346,1-1397,2"
+    TestID   -> "Remote-ExitKind"
 ]
 
 VerificationTest[
@@ -1435,7 +1435,7 @@ VerificationTest[
         "RemoteAgentExited"
     },
     SameTest -> MatchQ,
-    TestID   -> "Remote-ExitKind-Edges@@Tests/ACPRemote.wlt:1399,1-1439,2"
+    TestID   -> "Remote-ExitKind-Edges"
 ]
 
 (* ssh's TCP connect failure ("ssh: connect to host <h> port <p>: <error>") is SSHUnreachable whatever the error's
@@ -1490,7 +1490,7 @@ VerificationTest[
         { "RemoteAgentExited", "RemoteAgentExited" }
     },
     SameTest -> MatchQ,
-    TestID   -> "Remote-ExitKind-ConnectFailure@@Tests/ACPRemote.wlt:1447,1-1494,2"
+    TestID   -> "Remote-ExitKind-ConnectFailure"
 ]
 
 (* Hostile output: only the end of the text is matched, with linear-time patterns *)
@@ -1512,7 +1512,7 @@ VerificationTest[
     ],
     { 262144, 67108864, "SSHFailed", "SSHAuthFailed", True, True, True, True },
     SameTest -> MatchQ,
-    TestID   -> "Remote-ExitKind-LongLine@@Tests/ACPRemote.wlt:1497,1-1516,2"
+    TestID   -> "Remote-ExitKind-LongLine"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -1637,7 +1637,7 @@ VerificationTest[
         }
     },
     SameTest -> MatchQ,
-    TestID   -> "Remote-HintOutput@@Tests/ACPRemote.wlt:1521,1-1641,2"
+    TestID   -> "Remote-HintOutput"
 ]
 
 (* A traced launch line (bash as sh with an inherited xtrace, before the bootstrap could turn it off) never reaches the
@@ -1675,7 +1675,7 @@ VerificationTest[
         True
     },
     SameTest -> MatchQ,
-    TestID   -> "Remote-OutputDropsSecrets@@Tests/ACPRemote.wlt:1645,1-1679,2"
+    TestID   -> "Remote-OutputDropsSecrets"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -1701,7 +1701,7 @@ VerificationTest[
         { "-p", "2222", "-vqlcarol", "-o", "", "--", "testhost", "printf", "%s,", "a b", "" }
     },
     SameTest -> MatchQ,
-    TestID   -> "Remote-FakeSSH-ArgvLog@@Tests/ACPRemote.wlt:1686,1-1705,2"
+    TestID   -> "Remote-FakeSSH-ArgvLog"
 ]
 
 VerificationTest[
@@ -1731,7 +1731,7 @@ VerificationTest[
         255
     },
     SameTest -> MatchQ,
-    TestID   -> "Remote-FakeSSH-FailureHosts@@Tests/ACPRemote.wlt:1707,1-1735,2"
+    TestID   -> "Remote-FakeSSH-FailureHosts"
 ]
 
 VerificationTest[
@@ -1761,7 +1761,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { 0, True, { "HOME", "LOGNAME", "PATH", "SHELL", "TMPDIR", "USER" }, True, True, True },
     SameTest -> MatchQ,
-    TestID   -> "Remote-FakeSSH-CleanEnvironment@@Tests/ACPRemote.wlt:1737,1-1765,2"
+    TestID   -> "Remote-FakeSSH-CleanEnvironment"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -1867,7 +1867,7 @@ VerificationTest[
     ,
     Null,
     SameTest -> MatchQ,
-    TestID   -> "ACPRemote-RunnerDefinitions@@Tests/ACPRemote.wlt:1776,1-1871,2"
+    TestID   -> "ACPRemote-RunnerDefinitions"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -1902,7 +1902,7 @@ VerificationTest[
         Missing[ "TestSkipped" ] | { "OK", 1, { "-T", "--", "testhost", "exec /bin/sh -s" }, True, True }
     },
     SameTest -> MatchQ,
-    TestID   -> "Remote-ScriptCommand@@Tests/ACPRemote.wlt:1878,1-1906,2"
+    TestID   -> "Remote-ScriptCommand"
 ]
 
 (* Every generated script is under $acpRemoteMaxScript, also with the longest paths; the first write (READY) is short *)
@@ -1944,7 +1944,7 @@ VerificationTest[
         Failure[ "InvalidRemoteScript", _ ]
     },
     SameTest -> MatchQ,
-    TestID   -> "Remote-ScriptSize@@Tests/ACPRemote.wlt:1909,1-1948,2"
+    TestID   -> "Remote-ScriptSize"
 ]
 
 (* Every generated script passes dash -n (sh -n without dash) and has no CR *)
@@ -1965,7 +1965,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { { 0, 0, 0, 0 }, { True, True, True, True }, { True, True, True } },
     SameTest -> MatchQ,
-    TestID   -> "Remote-ScriptSyntax@@Tests/ACPRemote.wlt:1951,1-1969,2"
+    TestID   -> "Remote-ScriptSyntax"
 ]
 
 (* Values are inserted after the templates were minified, with one StringReplace: lines inside a value are never
@@ -1996,7 +1996,7 @@ VerificationTest[
         Missing[ "TestSkipped" ] | { "OK", { "a\n  b", "a\n\nb", "a\n# b'", "x@FULL@y", "@NONCE@ @DEADLINE@ @DIR@", $tricky } }
     },
     SameTest -> MatchQ,
-    TestID   -> "Remote-ScriptValues@@Tests/ACPRemote.wlt:1973,1-2000,2"
+    TestID   -> "Remote-ScriptValues"
 ]
 
 (* A template read with CRLF line ends (a Windows checkout without .gitattributes) gives the same script *)
@@ -2014,7 +2014,7 @@ VerificationTest[
     ],
     { True, { True, True, True }, "a=1\nb=2 # not a comment line\n'\nkept'\n" },
     SameTest -> MatchQ,
-    TestID   -> "Remote-TemplateCRLF@@Tests/ACPRemote.wlt:2003,1-2018,2"
+    TestID   -> "Remote-TemplateCRLF"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -2085,7 +2085,7 @@ VerificationTest[
         True
     },
     SameTest -> MatchQ,
-    TestID   -> "Remote-ParseFrames@@Tests/ACPRemote.wlt:2023,1-2089,2"
+    TestID   -> "Remote-ParseFrames"
 ]
 
 (* Hostile output: parsing stops after maxFrames frames, at once, and an S record (the script's early stop) must be
@@ -2131,7 +2131,7 @@ VerificationTest[
         { True, "late", False, False, 16 }
     },
     SameTest -> MatchQ,
-    TestID   -> "Remote-ParseFrames-RecordCap@@Tests/ACPRemote.wlt:2093,1-2135,2"
+    TestID   -> "Remote-ParseFrames-RecordCap"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -2220,7 +2220,7 @@ VerificationTest[
         True
     },
     SameTest -> MatchQ,
-    TestID   -> "Remote-ErrorInfo@@Tests/ACPRemote.wlt:2142,1-2224,2"
+    TestID   -> "Remote-ErrorInfo"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -2245,7 +2245,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { { "OK", None, 0, None, "testhost" }, { "a", "home" }, True, True, True },
     SameTest -> MatchQ,
-    TestID   -> "Remote-Run-OK@@Tests/ACPRemote.wlt:2229,1-2249,2"
+    TestID   -> "Remote-Run-OK"
 ]
 
 (* Exit codes of commands, early stops, and scripts that end without END *)
@@ -2281,7 +2281,7 @@ VerificationTest[
         "RemoteOperationTimedOut"
     },
     SameTest -> MatchQ,
-    TestID   -> "Remote-Run-ExitCodes@@Tests/ACPRemote.wlt:2252,1-2285,2"
+    TestID   -> "Remote-Run-ExitCodes"
 ]
 
 (* Frames are cut at their caps (the command stops early); a run whose output passes "MaxOutput" is "TooLarge" *)
@@ -2299,7 +2299,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { "OK", { True, True }, { 1000, 100 }, { "TooLarge", <| |> }, { "RemoteScriptFailed", None, { } } },
     SameTest -> MatchQ,
-    TestID   -> "Remote-Run-Truncation@@Tests/ACPRemote.wlt:2288,1-2303,2"
+    TestID   -> "Remote-Run-Truncation"
 ]
 
 (* The READY handshake: with a host that reads nothing for 3 s (like ssh before it has signed in), starting a run with
@@ -2317,7 +2317,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { True, True, "OK", "ok", True },
     SameTest -> MatchQ,
-    TestID   -> "Remote-Run-Handshake@@Tests/ACPRemote.wlt:2307,1-2321,2"
+    TestID   -> "Remote-Run-Handshake"
 ]
 
 (* The local timeout: after BEGIN the operation took too long, before it the connection did *)
@@ -2343,7 +2343,7 @@ VerificationTest[
         True
     },
     SameTest -> MatchQ,
-    TestID   -> "Remote-Run-Timeout@@Tests/ACPRemote.wlt:2324,1-2347,2"
+    TestID   -> "Remote-Run-Timeout"
 ]
 
 (* The remote watchdog (a backstop: normally the local timeout fires first) ends the remote script and everything it
@@ -2362,7 +2362,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { { "RemoteTimedOut", 143 }, "RemoteOperationTimedOut", True, True },
     SameTest -> MatchQ,
-    TestID   -> "Remote-Run-Watchdog@@Tests/ACPRemote.wlt:2351,1-2366,2"
+    TestID   -> "Remote-Run-Watchdog"
 ]
 
 (* A run is cancelled when its owner window is gone or its request is superseded; after READY it is killed at once;
@@ -2399,7 +2399,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { { "Cancelled", None }, { "Cancelled", None }, True, True, { "Cancelled", None }, 0 },
     SameTest -> MatchQ,
-    TestID   -> "Remote-Run-Cancelled@@Tests/ACPRemote.wlt:2370,1-2403,2"
+    TestID   -> "Remote-Run-Cancelled"
 ]
 
 (* Superseded before READY (ssh may still be signing in): the continuation gets "Cancelled" at once, but ssh is not
@@ -2435,7 +2435,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { { "Cancelled", None }, True, 1, True, { { "Finished", 0 } }, True, 0, False },
     SameTest -> MatchQ,
-    TestID   -> "Remote-Run-CancelBeforeReady@@Tests/ACPRemote.wlt:2407,1-2439,2"
+    TestID   -> "Remote-Run-CancelBeforeReady"
 ]
 
 (* Runs that can't start: ssh not found, invalid settings, a script that can't be made *)
@@ -2473,7 +2473,7 @@ VerificationTest[
         Missing[ "TestSkipped" ] | { { "StartFailed", "testhost" }, "RemoteScriptFailed", { "StartFailed" }, "RemoteScriptFailed", 0 }
     },
     SameTest -> MatchQ,
-    TestID   -> "Remote-Run-StartFailed@@Tests/ACPRemote.wlt:2442,1-2477,2"
+    TestID   -> "Remote-Run-StartFailed"
 ]
 
 (* ssh's failures give the connection errors' kinds, hints and texts (without CR); a host that never answers times out *)
@@ -2511,7 +2511,7 @@ VerificationTest[
         "SSHConnectTimeout"
     },
     SameTest -> MatchQ,
-    TestID   -> "Remote-Run-SSHErrors@@Tests/ACPRemote.wlt:2480,1-2515,2"
+    TestID   -> "Remote-Run-SSHErrors"
 ]
 
 (* A login shell that prints a banner and a decoy marker on standard output *)
@@ -2521,7 +2521,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { "OK", "ok", { "x" } },
     SameTest -> MatchQ,
-    TestID   -> "Remote-Run-Noise@@Tests/ACPRemote.wlt:2518,1-2525,2"
+    TestID   -> "Remote-Run-Noise"
 ]
 
 (* A login shell that prints more than 64 KB before READY: the run ends "NoReady", and no poll takes long (each poll
@@ -2553,7 +2553,7 @@ VerificationTest[
         { True, True }
     },
     SameTest -> MatchQ,
-    TestID   -> "Remote-Run-NoiseBeforeReady@@Tests/ACPRemote.wlt:2530,1-2557,2"
+    TestID   -> "Remote-Run-NoiseBeforeReady"
 ]
 
 (* The READY marker split across reads (gitAwaitMarker): the end of the earlier output ("ReadyTail", shorter than the
@@ -2605,7 +2605,7 @@ VerificationTest[
         1
     },
     SameTest -> MatchQ,
-    TestID   -> "Remote-AwaitMarker-Split@@Tests/ACPRemote.wlt:2562,1-2609,2"
+    TestID   -> "Remote-AwaitMarker-Split"
 ]
 
 (* A flood of "S" records after BEGIN (something on the remote writes to the script's output): the parse stops at the
@@ -2624,7 +2624,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { { "Incomplete", "x", <| |> }, "RemoteScriptFailed", True, True },
     SameTest -> MatchQ,
-    TestID   -> "Remote-Run-StopFlood@@Tests/ACPRemote.wlt:2613,1-2628,2"
+    TestID   -> "Remote-Run-StopFlood"
 ]
 
 (* Only the end of standard error is kept (ssh's message is at the end); it still counts toward the output cap *)
@@ -2659,7 +2659,7 @@ VerificationTest[
         { "SSHConnectionLost", "last line" }
     },
     SameTest -> MatchQ,
-    TestID   -> "Remote-Run-ErrorKeep@@Tests/ACPRemote.wlt:2631,1-2663,2"
+    TestID   -> "Remote-Run-ErrorKeep"
 ]
 
 (* After an authentication failure the host is latched: automatic runs make no connection ("Latched", with the cached
@@ -2706,7 +2706,7 @@ VerificationTest[
         Null
     },
     SameTest -> MatchQ,
-    TestID   -> "Remote-Run-Latch@@Tests/ACPRemote.wlt:2667,1-2710,2"
+    TestID   -> "Remote-Run-Latch"
 ]
 
 (* Within $acpRemoteLatchMemory of an authentication failure, a host that can't be reached may be enforcing sshd's
@@ -2729,7 +2729,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { "SSHUnreachable", True, "SSHUnreachable", False },
     SameTest -> MatchQ,
-    TestID   -> "Remote-Run-PenaltyHint@@Tests/ACPRemote.wlt:2714,1-2733,2"
+    TestID   -> "Remote-Run-PenaltyHint"
 ]
 
 (* At most $acpRemoteMaxRuns runs at once per host; the others wait for a slot (through the pump), and every
@@ -2751,7 +2751,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { { 1, 1, 1, 1, 1, 1 }, { "OK", "OK", "OK", "OK", "OK", "OK" }, True, 3 },
     SameTest -> MatchQ,
-    TestID   -> "Remote-Run-Cap@@Tests/ACPRemote.wlt:2737,1-2755,2"
+    TestID   -> "Remote-Run-Cap"
 ]
 
 (* Finished runs release their processes (each one would otherwise leak file descriptors) *)
@@ -2767,7 +2767,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | True,
     SameTest -> MatchQ,
-    TestID   -> "Remote-Run-NoDescriptorLeak@@Tests/ACPRemote.wlt:2758,1-2771,2"
+    TestID   -> "Remote-Run-NoDescriptorLeak"
 ]
 
 (* The prelude removes its temporary folder (in TMPDIR) after a complete run, an early stop and the watchdog *)
@@ -2791,7 +2791,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { True, { "OK", "OK", "RemoteTimedOut" }, "early", { } },
     SameTest -> MatchQ,
-    TestID   -> "Remote-Run-TempCleanup@@Tests/ACPRemote.wlt:2774,1-2795,2"
+    TestID   -> "Remote-Run-TempCleanup"
 ]
 
 (* The prelude keeps only absolute PATH entries: an empty or relative entry would run a program of the folder the
@@ -2828,7 +2828,7 @@ VerificationTest[
         False
     },
     SameTest -> MatchQ,
-    TestID   -> "Remote-Run-PathFilter@@Tests/ACPRemote.wlt:2799,1-2832,2"
+    TestID   -> "Remote-Run-PathFilter"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -2923,7 +2923,7 @@ VerificationTest[
         "Malformed"
     },
     SameTest -> MatchQ,
-    TestID   -> "Remote-ListingParse@@Tests/ACPRemote.wlt:2837,1-2927,2"
+    TestID   -> "Remote-ListingParse"
 ]
 
 (* The listing script under every available shell, as the remote runs it (the prelude and the body on standard input
@@ -2981,7 +2981,7 @@ VerificationTest[
     ],
     Missing[ "TestSkipped" ] | { True, 33, True, { "bad\:00ff\:00feutf8" }, True, 28, True, True, { "Missing", None } },
     SameTest -> MatchQ,
-    TestID   -> "Remote-ListingShells@@Tests/ACPRemote.wlt:2931,1-2985,2"
+    TestID   -> "Remote-ListingShells"
 ]
 
 (* A listing's home folder is kept only if it is an absolute path without control characters, of at most 4096
@@ -3006,7 +3006,7 @@ VerificationTest[
         True
     },
     SameTest -> MatchQ,
-    TestID   -> "Remote-RemoteValues-Listing@@Tests/ACPRemote.wlt:2990,1-3010,2"
+    TestID   -> "Remote-RemoteValues-Listing"
 ]
 
 (* No run, slot or poll is left; the remote processes the tests started are gone (the watchdog of the timed-out run
@@ -3029,7 +3029,7 @@ VerificationTest[
     },
     { True, <| |>, { }, True, <| |> },
     SameTest -> MatchQ,
-    TestID   -> "Remote-Run-NoLeftoverRuns@@Tests/ACPRemote.wlt:3014,1-3033,2"
+    TestID   -> "Remote-Run-NoLeftoverRuns"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -3047,7 +3047,7 @@ VerificationTest[
     ],
     { },
     SameTest -> MatchQ,
-    TestID   -> "Cleanup-DebugLog@@Tests/ACPRemote.wlt:3040,1-3051,2"
+    TestID   -> "Cleanup-DebugLog"
 ]
 
 VerificationTest[
@@ -3060,7 +3060,7 @@ VerificationTest[
     },
     { False, None, True },
     SameTest -> MatchQ,
-    TestID   -> "Cleanup-Restore@@Tests/ACPRemote.wlt:3053,1-3064,2"
+    TestID   -> "Cleanup-Restore"
 ]
 
 (* :!CodeAnalysis::EndBlock:: *)
