@@ -678,6 +678,7 @@ VerificationTest[
         { { "SignIn"             , $testNB                     }, Wolfram`Chatbook`ACP`UI`Private`acpErrorAction               , { $testNB, "SignIn" } },
         { { "LocateAgent"        , $testNB                     }, Wolfram`Chatbook`ACP`UI`Private`acpErrorAction               , { $testNB, "LocateAgent" } },
         { { "ChooseDirectory"    , $testNB                     }, Wolfram`Chatbook`ACP`UI`Private`acpErrorAction               , { $testNB, "ChooseDirectory" } },
+        { { "InstallRemoteAgent" , $testNB                     }, Wolfram`Chatbook`ACP`UI`Private`acpErrorAction               , { $testNB, "InstallRemoteAgent" } },
         { { "ToggleErrorDetail"  , $testNB                     }, Wolfram`Chatbook`ACP`UI`Private`acpToggleErrorDetail         , { $testNB } },
         { { "CopyErrorDetail"    , $testNB                     }, Wolfram`Chatbook`ACP`UI`Private`acpCopyErrorDetail           , { $testNB } },
         { { "CopyNoticeCommand"  , $testNB                     }, Wolfram`Chatbook`ACP`UI`Private`acpCopyNoticeCommand         , { $testNB } },

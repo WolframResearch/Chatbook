@@ -1955,15 +1955,16 @@ VerificationTest[
             gitTestBody[ "~/odd dir's", False ],
             gitTestBody[ "/srv/a\n  b", True ],
             acpRemoteListBody[ "N", "a\n# b'", "/srv/x@FULL@y", True ],
+            acpRemoteInstallBody @ <| "Package" -> "@scope/pkg'x", "Bin" -> "a b" |>,
             "cb_end\n"
         };
         {
             runShell[ { checker }, { "-n" }, #, $scratch ][ "ExitCode" ] & /@ scripts,
             StringFreeQ[ #, "\r" ] & /@ scripts,
-            StringFreeQ[ acpRemoteTemplate[ # ], "\r" ] & /@ { "prelude", "git", "list" }
+            StringFreeQ[ acpRemoteTemplate[ # ], "\r" ] & /@ { "prelude", "git", "list", "install" }
         }
     ],
-    Missing[ "TestSkipped" ] | { { 0, 0, 0, 0 }, { True, True, True, True }, { True, True, True } },
+    Missing[ "TestSkipped" ] | { { 0, 0, 0, 0, 0 }, { True, True, True, True, True }, { True, True, True, True } },
     SameTest -> MatchQ,
     TestID   -> "Remote-ScriptSyntax"
 ]
@@ -2004,7 +2005,7 @@ VerificationTest[
     Module[ { crlf },
         crlf = AssociationMap[
             StringReplace[ ByteArrayToString[ readFileBytes @ FileNameJoin @ { $remoteScriptsDirectory, # <> ".sh" }, "UTF-8" ], "\n" -> "\r\n" ] &,
-            { "prelude", "git", "list" }
+            { "prelude", "git", "list", "install" }
         ];
         {
             AllTrue[ crlf, StringContainsQ[ "\r\n" ] ],
@@ -2012,7 +2013,7 @@ VerificationTest[
             acpRemoteMinify[ "# comment\n  a=1\n\n\tb=2 # not a comment line\n    # indented comment\n'\n  kept'\n" ]
         }
     ],
-    { True, { True, True, True }, "a=1\nb=2 # not a comment line\n'\nkept'\n" },
+    { True, { True, True, True, True }, "a=1\nb=2 # not a comment line\n'\nkept'\n" },
     SameTest -> MatchQ,
     TestID   -> "Remote-TemplateCRLF"
 ]

@@ -58,7 +58,7 @@ acpAgentIDs // beginDefinition;
 
 acpAgentIDs[ ] := Join[
     Select[ $acpBuiltInAgents, KeyExistsQ[ $acpAgents, # ] & ],
-    SortBy[ Select[ Keys @ agentsConfig[ ], customIDQ ], { ToLowerCase @ acpAgentDisplayName @ #, # } & ]
+    SortBy[ Select[ Keys @ agentsConfig[ ], acpCustomAgentQ ], { ToLowerCase @ acpAgentDisplayName @ #, # } & ]
 ];
 
 acpAgentIDs // endDefinition;
@@ -77,7 +77,7 @@ acpAgentDefinition[ id_String ] := Module[ { entry, base },
     entry = acpAgentConfigEntry @ id;
     base  = Lookup[ $acpAgents, id, None ];
     Which[
-        customIDQ @ id && AssociationQ @ entry, customDefinition @ entry,
+        acpCustomAgentQ @ id && AssociationQ @ entry, customDefinition @ entry,
         AssociationQ @ base, applyOverride[ base, entry ],
         True, unknownAgent @ id
     ]
@@ -186,7 +186,7 @@ acpWindowAgentName // endDefinition;
 (* The SSH settings (canonical) of a remote custom agent; None for built-in agents and local custom agents *)
 acpAgentRemoteSSH // beginDefinition;
 
-acpAgentRemoteSSH[ id_String ] /; customIDQ @ id := Replace[
+acpAgentRemoteSSH[ id_String ] /; acpCustomAgentQ @ id := Replace[
     Lookup[ Replace[ acpAgentConfigEntry @ id, Except[ _Association ] -> <| |> ], "Remote", None ],
     Except[ _Association ] -> None
 ];
@@ -203,10 +203,11 @@ acpNewCustomAgentID[ ] := "Custom-" <> StringTake[ StringDelete[ CreateUUID[ ], 
 acpNewCustomAgentID // endDefinition;
 
 
-customIDQ // beginDefinition;
-customIDQ[ id_String ] := StringMatchQ[ id, $customIDPattern ];
-customIDQ[ _ ] := False;
-customIDQ // endDefinition;
+(* Whether an agent ID is a custom agent's (also used by Connection.wl: the advice of a custom agent's timeout) *)
+acpCustomAgentQ // beginDefinition;
+acpCustomAgentQ[ id_String ] := StringMatchQ[ id, $customIDPattern ];
+acpCustomAgentQ[ _ ] := False;
+acpCustomAgentQ // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
@@ -335,7 +336,7 @@ acpRemoveAgentConfigEntry // endDefinition;
 acpValidAgentEntryQ // beginDefinition;
 
 acpValidAgentEntryQ[ id_String, entry_Association ] := Which[
-    customIDQ @ id,
+    acpCustomAgentQ @ id,
         And[
             SubsetQ[ { "Name", "Icon", "Remote", "Command", "Environment" }, Keys @ entry ],
             agentNameQ @ Lookup[ entry, "Name", None ],
