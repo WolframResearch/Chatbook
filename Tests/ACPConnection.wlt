@@ -69,10 +69,14 @@ VerificationTest[
         $setAgentToolsEnv = True
     ];
     (* Persisted choices that connecting and the tests change (with a front end they are the developer's real front end
-       preferences); restored by Cleanup-Restore *)
+       preferences); restored by Cleanup-Restore. A connect saves its agent's folder, so every mock agent's is listed. *)
+    $mockAgentIDs = { "MockACPAgent", "MockACPAgentSlowStart", "MockACPAgentVars", "MockKiller" };
     $savedPersisted = AssociationMap[
         acpPersistedSetting,
-        { { "LastProjectDirectory" }, { "LastModel", "MockACPAgent" }, { "LastEffort", "MockACPAgent" } }
+        Join[
+            { { "LastProjectDirectory" }, { "LastModel", "MockACPAgent" }, { "LastEffort", "MockACPAgent" } },
+            { "AgentProjectDirectories", # } & /@ $mockAgentIDs
+        ]
     ];
     (* Anything logged as a message or failure after this point is unexpected (Cleanup-DebugLog) *)
     $acpLogStart = AbsoluteTime[ ];
@@ -218,11 +222,17 @@ VerificationTest[
     (* The value of a variable that the launch script exports remotely (quotes, $, backquotes, backslash, UTF-8) *)
     $remoteVarValue = "it's \"q\" $HOME `x` \\ \[Alpha]";
     (* Hosts whose persisted settings ({"SSH", host, ...}) the tests change; restored by Cleanup-RemoteRestore *)
-    $remoteHostKeys = { "testhost", "otherhost", "tester@testhost", "x.fail-auth.test", "x.slow.test", "x.drop.test", "x.signal.test" };
+    $remoteHostKeys = { "testhost", "otherhost", "tester@testhost", "x.fail-auth.test", "x.slow.test", "x.drop.test", "x.signal.test", "x.reject.test" };
     $savedRemotePersisted = Block[ { $FrontEnd = Null },
         AssociationMap[
             acpPersistedSetting,
-            Catenate @ Table[ { { "SSH", host, "LastProjectDirectory" }, { "SSH", host, "Home" } }, { host, $remoteHostKeys } ]
+            Catenate @ Table[
+                Join[
+                    { { "SSH", host, "LastProjectDirectory" }, { "SSH", host, "Home" } },
+                    { "SSH", host, "AgentProjectDirectories", # } & /@ $mockAgentIDs
+                ],
+                { host, $remoteHostKeys }
+            ]
         ]
     ];
     (* Hosts whose failure latch and sign-in failure times (Remote.wl) the tests may set; cleared by Cleanup-RemoteRestore *)
@@ -1919,7 +1929,9 @@ VerificationTest[
             waitUntil[ acpWindowGet[ $w1, "Status" ] === "Ready" ],
             Lookup[ mockRequestsIn[ lastLog[ ], "session/new" ], "params" ],
             mockRequestsIn[ lastLog[ ], "session/resume" ],
-            acpPersistedSetting[ "LastProjectDirectory" ]
+            acpPersistedSetting[ "LastProjectDirectory" ],
+            (* the agent's last folder on this computer too (a switch from a remote window to the agent opens it) *)
+            acpPersistedSetting[ { "AgentProjectDirectories", "MockACPAgent" } ]
         }
     ],
     Missing[ "TestSkipped" ] | {
@@ -1928,6 +1940,7 @@ VerificationTest[
         True,
         { KeyValuePattern @ { "cwd" -> ExpandFileName @ $project2, "mcpServers" -> mcpServersExpected[ ] } },
         { },
+        ExpandFileName @ $project2,
         ExpandFileName @ $project2
     },
     SameTest -> MatchQ,
@@ -2572,10 +2585,11 @@ VerificationTest[
 ]
 
 (* A folder that doesn't exist on the host: the launch script's marker names it; it is never persisted, and the host's
-   persisted last folder is forgotten if it was that folder *)
+   persisted last folder, and the agent's on the host, are forgotten if they were that folder *)
 VerificationTest[
     ifRemoteTests @ Module[ { nbo, missing = $remoteHome <> "/missing" },
         acpSetPersistedSetting[ { "SSH", "testhost", "LastProjectDirectory" }, missing ];
+        acpSetPersistedSetting[ { "SSH", "testhost", "AgentProjectDirectories", "MockACPAgent" }, missing ];
         $localLastDirectory = acpPersistedSetting[ { "LastProjectDirectory" } ];
         nbo = newRemoteWindow[ "~/missing", remoteSSH[ ] ];
         acpEnsureConnected @ nbo;
@@ -2584,6 +2598,7 @@ VerificationTest[
             KeyTake[ errorOf @ nbo, { "Code", "Actions" } ],
             StringContainsQ[ errorOf[ nbo ][ "Message" ], missing ] && StringContainsQ[ errorOf[ nbo ][ "Message" ], "testhost" ],
             waitUntil[ MissingQ @ acpPersistedSetting[ { "SSH", "testhost", "LastProjectDirectory" } ] ],
+            waitUntil[ MissingQ @ acpPersistedSetting[ { "SSH", "testhost", "AgentProjectDirectories", "MockACPAgent" } ] ],
             acpPersistedSetting[ { "LastProjectDirectory" } ] === $localLastDirectory,
             acpWindowGet[ nbo, "ProjectDirectory" ]
         }
@@ -2591,6 +2606,7 @@ VerificationTest[
     Missing[ "TestSkipped" ] | {
         True,
         <| "Code" -> "RemoteFolderMissing", "Actions" -> { "ChooseDirectory", "Reconnect" } |>,
+        True,
         True,
         True,
         True,
@@ -2702,7 +2718,10 @@ VerificationTest[
         True,
         { "/home/evil/proj", "/home/evil/proj", None, True },
         True,
-        <| { "SSH", "x.reject.test", "LastProjectDirectory" } -> "/home/evil/proj" |>
+        <|
+            { "SSH", "x.reject.test", "LastProjectDirectory" } -> "/home/evil/proj",
+            { "SSH", "x.reject.test", "AgentProjectDirectories", "MockACPAgent" } -> "/home/evil/proj"
+        |>
     },
     SameTest -> MatchQ,
     TestID   -> "Remote-Launched-RejectedHome"

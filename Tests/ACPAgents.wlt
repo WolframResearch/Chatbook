@@ -870,8 +870,8 @@ VerificationTest[
 (* ::Section::Closed:: *)
 (*Switching*)
 
-(* The agent of a new window: "ACPAgent", else the last agent if it is still known, else OpenCode; a custom agent
-   brings its host unless the settings give one *)
+(* The agent of a new window: "ACPAgent", else the last agent if it is still known, else OpenCode; the agent brings
+   its host unless the settings give one (this computer for a built-in agent) *)
 VerificationTest[
     Block[ { $FrontEnd = Null, Wolfram`Chatbook`ACP`Agents`Private`$headlessSettings = <| |> },
         acpSetAgentConfigEntry[ $customID2, <| "Name" -> "Remote", "Command" -> { "agent" }, "Remote" -> $agentsSSH |> ];
@@ -893,7 +893,7 @@ VerificationTest[
         "OpenCode",
         "Claude",
         "OpenCode",
-        <| "ProjectDirectory" -> "~/p" |>,
+        <| "ProjectDirectory" -> "~/p", "SSHSettings" -> None |>,
         True,
         <| "SSHSettings" -> None |>,
         <| "SSHSettings" -> None |>
@@ -958,7 +958,7 @@ VerificationTest[
     {
         {
             { "Claude", None },
-            <| "ACPAgent" -> "Claude", "ACPAgentCommandLine" -> Automatic, "ACPModel" -> Automatic |>,
+            <| "ACPAgent" -> "Claude", "ACPAgentCommandLine" -> Automatic, "ACPModel" -> Automatic, "SSHSettings" -> None |>,
             {
                 { "FESet", "Settings", _ },
                 { "FESet", "Agent", "Claude" },
@@ -1026,6 +1026,64 @@ VerificationTest[
     TestID   -> "ACPAgents-ReusePlan"
 ]
 
+(* A built-in agent runs on this computer unless the call gives "SSHSettings": in a remote window it is a switch to
+   this computer, into the agent's last folder there if it still exists, else this computer's default folder (None
+   here: the tests have no front end preferences and no source notebook). A switch of host opens the agent's last
+   folder on the new host (also a switch by "SSHSettings": the window's agent's); the same host keeps the window's
+   folder. *)
+VerificationTest[
+    Block[ { $FrontEnd = Null, Wolfram`Chatbook`ACP`Agents`Private`$headlessSettings = <| |> },
+        Module[ { plan, remote, codexDir, customKey },
+            plan      = KeyTake[ Wolfram`Chatbook`ACP`UI`Private`acpReusePlan[ None, ##2 ], { "Switch", "Directory" } ] &;
+            remote    = switchWindow[ "ProjectDirectory" -> "/srv/p", "Settings" -> <| "SSHSettings" -> $agentsSSH |> ];
+            codexDir  = CreateDirectory @ FileNameJoin @ { $agentsScratch, "codex-folder" };
+            customKey = acpLastProjectDirectoryKey[ $agentsSSH, $customID2 ];
+            acpSetAgentConfigEntry[ $customID2, <| "Name" -> "Remote", "Command" -> { "agent" }, "Remote" -> $agentsSSH |> ];
+            {
+                plan[ None, remote, <| "ACPAgent" -> "Codex" |> ],
+                acpSetPersistedSetting[ acpLastProjectDirectoryKey[ None, "Codex" ], codexDir ];
+                plan[ None, remote, <| "ACPAgent" -> "Codex" |> ],
+                acpSetPersistedSetting[ acpLastProjectDirectoryKey[ None, "Codex" ], FileNameJoin @ { $agentsScratch, "gone" } ];
+                plan[ None, remote, <| "ACPAgent" -> "Codex" |> ],
+                (* explicit "SSHSettings" keep a built-in agent on the host *)
+                plan[ None, remote, <| "ACPAgent" -> "Codex", "SSHSettings" -> $agentsSSH |> ],
+                (* a custom agent of the window's host: the same folder *)
+                acpSetPersistedSetting[ customKey, "/srv/custom" ];
+                plan[ None, remote, <| "ACPAgent" -> $customID2 |> ],
+                (* to its host from this computer: its last folder there *)
+                plan[ None, switchWindow[ ], <| "ACPAgent" -> $customID2 |> ],
+                (* from another host that was never reached: also its last folder (the old host's folder is only kept
+                   for a host that the call gives) *)
+                plan[
+                    None,
+                    switchWindow[
+                        "ProjectDirectory" -> "/srv/p",
+                        "Settings"         -> <| "SSHSettings" -> Wolfram`Chatbook`Common`acpSSHSettings[ "u@otherbox" ] |>
+                    ],
+                    <| "ACPAgent" -> $customID2 |>
+                ],
+                (* a switch of host by the call: the window's agent's last folder on the new host *)
+                acpSetPersistedSetting[ acpLastProjectDirectoryKey[ None, "OpenCode" ], codexDir ];
+                plan[ None, remote, <| "SSHSettings" -> None |> ],
+                customKey
+            }
+        ]
+    ],
+    {
+        <| "Switch" -> True, "Directory" -> None |>,
+        <| "Switch" -> True, "Directory" -> _String? (FileNameTake[ # ] === "codex-folder" &) |>,
+        <| "Switch" -> True, "Directory" -> None |>,
+        <| "Switch" -> False, "Directory" -> "/srv/p" |>,
+        <| "Switch" -> False, "Directory" -> "/srv/p" |>,
+        <| "Switch" -> True, "Directory" -> "/srv/custom" |>,
+        <| "Switch" -> True, "Directory" -> "/srv/custom" |>,
+        <| "Switch" -> True, "Directory" -> _String? (FileNameTake[ # ] === "codex-folder" &) |>,
+        { "SSH", "u@devbox", "AgentProjectDirectories", $customID2 }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "ACPAgents-ReusePlan-AgentHost"
+]
+
 (* An unknown agent is an invalid setting of ShowNotebookAssistance (custom agents are this computer's configuration) *)
 VerificationTest[
     ShowNotebookAssistance[ None, "ACPWindow", "ChatNotebookSettings" -> <| "ACPAgent" -> "Custom-000000000000" |> ],
@@ -1070,8 +1128,9 @@ VerificationTest[
 
 (* Every agent with its icon and name, the window's agent checked, then "Configure agents...". An agent that is set up
    switches the window to it; one that is not is muted and opens the Agents window at it; the remote custom agent says
-   where it runs and switches. A remote window offers the built-in agents whatever their status here (they run on the
-   host), but not a local custom agent that is not set up. *)
+   where it runs and switches. In a remote window, the agents of this computer that are set up say "on this computer"
+   (choosing one switches the window back to this computer); the window's own agent is offered whatever its status here
+   (it runs on the window's host). *)
 VerificationTest[
     withMenuStatus @ Module[ { items, local, remote },
         items  = Wolfram`Chatbook`ACP`UI`Private`agentMenuItems[ $agentsNB, # ] &;
@@ -1096,9 +1155,9 @@ VerificationTest[
             { { "Configure agents\[Ellipsis]" }, False, { }, { "ShowAgentsWindow", $agentsNB, None } }
         },
         {
-            { { "OpenCode" }, False, { }, { "SwitchAgent", $agentsNB, "OpenCode" } },
-            { { "Antigravity" }, False, { }, { "SwitchAgent", $agentsNB, "Antigravity" } },
-            { { "Claude" }, False, { }, { "SwitchAgent", $agentsNB, "Claude" } },
+            { { "OpenCode", "on this computer" }, False, { "on this computer" }, { "SwitchAgent", $agentsNB, "OpenCode" } },
+            { { "Antigravity", "on this computer" }, False, { "on this computer" }, { "SwitchAgent", $agentsNB, "Antigravity" } },
+            { { "Claude", "Not set up" }, False, { "Claude", "Not set up" }, { "ShowAgentsWindow", $agentsNB, "Claude" } },
             { { "Codex" }, True, { }, { "SwitchAgent", $agentsNB, "Codex" } },
             { { "Remote zeta", "on devbox" }, False, { "on devbox" }, { "SwitchAgent", $agentsNB, $customID2 } },
             { { "Zeta", "Not set up" }, False, { "Zeta", "Not set up" }, { "ShowAgentsWindow", $agentsNB, $customID } },

@@ -741,6 +741,7 @@
 "ACPAgentMenuTooltip" -> "`agent` \[CenterDot] Switch agent",
 "ACPAgentMenuNotSetUp" -> "Not set up",
 "ACPAgentMenuRemote" -> "on `host`",
+"ACPAgentMenuLocal" -> "on this computer",
 "ACPAgentMenuConfigure" -> "Configure agents\[Ellipsis]",
 "ACPAgentsButtonTooltip" -> "Configure agents",
 "ACPNoticeAgentExecutableMissing" -> "The file `path` does not exist.",

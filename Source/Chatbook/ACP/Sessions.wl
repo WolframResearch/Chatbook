@@ -1111,11 +1111,14 @@ acpReplayTurn // endDefinition;
 
 
 (* { "Text", text } | { "Attachment", <| "Kind", "Name" |> } | None for an ACP content block of a user message. Text with
-   an audience (OpenCode's synthetic parts, such as embedded context for the model) is not the user's text. A name from a
-   URI is its last part, percent-decoded; "Kind" is "Image" for image blocks, else "File". *)
+   an audience (OpenCode's synthetic parts, such as embedded context for the model) is not the user's text, and neither
+   is a block that is all <system-update> (the documentation catalog of a message, MCP.wl): Claude and Codex keep it as a
+   text block of the user's message and replay it without its audience (known gap: a message typed as nothing but a
+   <system-update> block is dropped too). A name from a URI is its last part, percent-decoded; "Kind" is "Image" for
+   image blocks, else "File". *)
 replayPromptPart // beginDefinition;
 replayPromptPart[ KeyValuePattern @ { "type" -> "text", "annotations" -> KeyValuePattern[ "audience" -> _ ] } ] := None;
-replayPromptPart[ KeyValuePattern @ { "type" -> "text", "text" -> s_String } ] := { "Text", s };
+replayPromptPart[ KeyValuePattern @ { "type" -> "text", "text" -> s_String } ] := If[ systemUpdateQ @ s, None, { "Text", s } ];
 replayPromptPart[ c: KeyValuePattern[ "type" -> type_String ] ] := Replace[
     SelectFirst[
         {
@@ -1134,6 +1137,11 @@ replayPromptPart[ c: KeyValuePattern[ "type" -> type_String ] ] := Replace[
 ];
 replayPromptPart[ _ ] := None;
 replayPromptPart // endDefinition;
+
+
+systemUpdateQ // beginDefinition;
+systemUpdateQ[ s_String ] := StringMatchQ[ StringTrim @ s, "<system-update>" ~~ ___ ~~ "</system-update>" ];
+systemUpdateQ // endDefinition;
 
 
 replayAttachmentName // beginDefinition;

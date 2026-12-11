@@ -172,7 +172,10 @@ acpConnect[ nbo_NotebookObject, token_String ] := Catch @ Module[
        and a mistyped one would become the default of every new window for the host. The instructions that sessions may
        get as their system prompt (sessionParameters) are read here once, not in a handler. *)
     prefs = agentPreferences @ agent;
-    If[ ! remote, acpSetPersistedSetting[ "LastProjectDirectory", dir ] ];
+    If[ ! remote,
+        acpSetPersistedSetting[ "LastProjectDirectory", dir ];
+        acpSetPersistedSetting[ acpLastProjectDirectoryKey[ None, agent ], dir ]
+    ];
     acpInstructionsText[ ];
 
     (* The MCP server of the notebook tools (MCP.wl; the first time, this loads AgentTools and resolves the tools), for
@@ -1000,6 +1003,10 @@ remoteLaunched[ nbo_NotebookObject, conn_, window_Association ] := Module[ { std
     With[ { key = acpLastProjectDirectoryKey @ ssh },
         If[ ListQ @ key && AssociationQ @ ssh, acpSchedule @ acpSetPersistedSetting[ key, cwd ] ]
     ];
+    (* also the agent's last folder on the host (a switch of agent to this host opens it) *)
+    With[ { key = acpLastProjectDirectoryKey[ ssh, Lookup[ window, "Agent", None ] ] },
+        If[ ListQ @ key, acpSchedule @ acpSetPersistedSetting[ key, cwd ] ]
+    ];
     With[ { key = acpRemoteHomeKey @ ssh },
         If[ ListQ @ key && StringQ @ home, acpSchedule @ acpSetPersistedSetting[ key, home ] ]
     ];
@@ -1613,7 +1620,9 @@ remoteExitError[ window_Association, exitCode_, tail0_, setupQ_ ] := Module[ { n
             },
             StringQ
         ];
-        With[ { ssh = acpWindowSSH @ window, paths = missing }, acpSchedule @ acpClearPersistedLastFolder[ ssh, paths ] ]
+        With[ { ssh = acpWindowSSH @ window, paths = missing, agent = Lookup[ window, "Agent", None ] },
+            acpSchedule @ acpClearPersistedLastFolder[ ssh, paths, agent ]
+        ]
     ];
     (* acpSSHLaunchMarkers keeps only a home that passes acpRemoteAbsolutePathQ (and is followed by another marker) *)
     home = Replace[ Lookup[ markers, "Home", None ], Except[ _String ] -> None ];

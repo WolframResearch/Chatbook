@@ -720,11 +720,16 @@ acpSSHPreferenceKey[ _ ] := None;
 acpSSHPreferenceKey // endDefinition;
 
 
-(* The preference that holds the last project folder: the local one for local windows, the host's for remote ones *)
+(* The preference that holds the last project folder: the local one for local windows, the host's for remote ones.
+   With an agent: that agent's last folder on the host, for switches of agent that change the host (UI.wl's
+   acpReusePlan). *)
 acpLastProjectDirectoryKey // beginDefinition;
 acpLastProjectDirectoryKey[ None ] := { "LastProjectDirectory" };
 acpLastProjectDirectoryKey[ ssh_Association ] := Append[ acpSSHPreferenceKey @ ssh, "LastProjectDirectory" ];
 acpLastProjectDirectoryKey[ _ ] := None;
+acpLastProjectDirectoryKey[ None, agent_String ] := { "AgentProjectDirectories", agent };
+acpLastProjectDirectoryKey[ ssh_Association, agent_String ] := Join[ acpSSHPreferenceKey @ ssh, { "AgentProjectDirectories", agent } ];
+acpLastProjectDirectoryKey[ _, _ ] := None;
 acpLastProjectDirectoryKey // endDefinition;
 
 

@@ -260,7 +260,7 @@ VerificationTest[
     mcpLastLog[ ] := Last[ $mcpMockLogs, None ];
     $mcpSavedPersisted = AssociationMap[
         acpPersistedSetting,
-        { { "LastProjectDirectory" }, { "LastModel", "MockMCPAgent" }, { "LastEffort", "MockMCPAgent" } }
+        { { "LastProjectDirectory" }, { "AgentProjectDirectories", "MockMCPAgent" }, { "LastModel", "MockMCPAgent" }, { "LastEffort", "MockMCPAgent" } }
     ];
 
     (* One read of the wire log's current contents (an unterminated last line is left for later) *)

@@ -106,6 +106,7 @@ $acpUIStrings = <|
     "AgentMenuTooltip"               -> "`agent` \[CenterDot] Switch agent",
     "AgentMenuNotSetUp"              -> "Not set up",
     "AgentMenuRemote"                -> "on `host`",
+    "AgentMenuLocal"                 -> "on this computer",
     "AgentMenuConfigure"             -> "Configure agents\[Ellipsis]",
     "AgentsButtonTooltip"            -> "Configure agents",
     "InputFieldHint"                 -> "Ask `agent` to do something\[Ellipsis]",
@@ -588,13 +589,14 @@ acpSettingsAgent[ settings_Association ] := Replace[
 acpSettingsAgent // endDefinition;
 
 
-(* A custom agent runs on the computer that it was registered for (AgentConfig.wl): its window gets that host's
-   "SSHSettings" (None for this computer) unless the settings give some, which then run its command on that host.
-   The built-in agents run on whatever host the window has. *)
+(* A custom agent runs on the computer that it was registered for (AgentConfig.wl), a built-in agent on this computer:
+   its window gets that host's "SSHSettings" (None for this computer) unless the settings give some, which then run its
+   command on that host. Explicit "SSHSettings" are the only way to run a built-in agent on another computer, so
+   switching a remote window to a built-in agent in the agent menu brings the window back to this computer. *)
 agentHostSettings // beginDefinition;
 
 agentHostSettings[ settings_Association, agent_String ] :=
-    If[ KeyExistsQ[ $acpAgents, agent ] || KeyExistsQ[ settings, "SSHSettings" ],
+    If[ KeyExistsQ[ settings, "SSHSettings" ],
         settings,
         <| settings, "SSHSettings" -> acpAgentRemoteSSH @ agent |>
     ];
@@ -915,8 +917,9 @@ acpNewChatIn // endDefinition;
 (*acpSwitchAgent*)
 
 (* The "SwitchAgent" action (the agent menu): the window switches to another agent as ShowNotebookAssistance with its
-   "ACPAgent" would (acpReusePlan): a new chat in the same folder, or on the agent's own host for a custom agent of
-   another host; refused with a notice while the agent works or a session loads. The window's own agent (checked in
+   "ACPAgent" would (acpReusePlan): a new chat in the same folder if the agent runs on the window's host, else on the
+   agent's host (this computer for a built-in agent, a custom agent's registered host) in the agent's last folder
+   there; refused with a notice while the agent works or a session loads. The window's own agent (checked in
    the menu) changes no settings, also in a window without an explicit "ACPAgent" setting: it only makes sure the
    window is connected (a window in error reconnects). An unknown agent (e.g. removed in the meantime) is ignored. *)
 acpSwitchAgent // beginDefinition;
@@ -944,7 +947,8 @@ acpSwitchAgent // endDefinition;
                     window's folder (or the call's). Refused while the agent works or a session loads: then "ACPAgent",
                     "ACPAgentCommandLine" and "ACPModel" (which were for the new agent) are dropped, with a notice. A
                     new agent resets "ACPAgentCommandLine" and "ACPModel" (the old agent's) to Automatic unless the call
-                    gives them, and a custom agent brings its own host (agentHostSettings), which may be a switch;
+                    gives them, and the agent brings its own host unless the call gives one (agentHostSettings: this
+                    computer for a built-in agent, a custom agent's registered host), which may be a switch;
      "Switch"    -> True if the window moves to another host ("SSHSettings" with another host key; local is a host
                     too). Refused while the agent works or a session loads: then "SSHSettings", "ProjectDirectory" and
                     "ACPAgentCommandLine" are dropped, with a notice. A switch resets "ACPAgentCommandLine" (a path on
@@ -952,8 +956,10 @@ acpSwitchAgent // endDefinition;
                     was dropped;
      "Directory" -> the call's folder normalized for the window's (new) host (a remote ~ folder: expanded with the
                     window's home on the same host, kept for another host), or None. With a switch: the call's
-                    folder, else the window's folder if the old host was never reached (a typo in the user name or port
-                    must not lose it), else the new host's default (acpDefaultProjectDirectory), which may be None;
+                    folder, else the window's folder if the call gives the new host and the old host was never
+                    reached (a typo in the user name or port must not lose it), else the agent's last folder on the
+                    new host (agentLastFolder: the new agent's, or the window's agent's), else the new host's default
+                    (acpDefaultProjectDirectory), which may be None;
                     with a new chat: the call's folder, else the window's;
      "Notices"   -> notices to show, e.g. for a folder that can't be used (it is ignored). *)
 acpReusePlan // beginDefinition;
@@ -1019,10 +1025,13 @@ acpReusePlan[ source_, window_Association, settings0_Association ] := Module[
         dir = Which[
             StringQ @ dir,
                 dir,
-            keepFolderQ[ window, oldSSH, newSSH ],
+            KeyExistsQ[ settings0, "SSHSettings" ] && keepFolderQ[ window, oldSSH, newSSH ],
                 window[ "ProjectDirectory" ],
             True,
-                acpDefaultProjectDirectory[ source, <| "SSHSettings" -> newSSH, "ProjectDirectory" -> Automatic |> ]
+                Replace[
+                    agentLastFolder[ newSSH, If[ agentQ, agent, windowAgentID @ window ] ],
+                    None :> acpDefaultProjectDirectory[ source, <| "SSHSettings" -> newSSH, "ProjectDirectory" -> Automatic |> ]
+                ]
         ]
     ];
     If[ agentQ && ! switchQ && ! StringQ @ dir, dir = Lookup[ window, "ProjectDirectory", None ] ];
@@ -1047,6 +1056,27 @@ sameRemoteFolderQ[ _, _, _ ] := False;
 sameRemoteFolderQ // endDefinition;
 
 
+(* The agent's persisted last folder on a host (acpLastProjectDirectoryKey, written when it connects there) if it can
+   still be used: a local folder that exists, or a remote folder of the right form (the launch checks that it exists);
+   else None. A front end read. *)
+agentLastFolder // beginDefinition;
+
+agentLastFolder[ ssh_, agent_String ] := With[ { key = acpLastProjectDirectoryKey[ ssh, agent ] },
+    Replace[
+        If[ ListQ @ key, acpPersistedSetting[ key, None ], None ],
+        {
+            dir_String /; ssh === None && DirectoryQ @ dir :> dir,
+            dir_String /; AssociationQ @ ssh && acpRemoteProjectDirectoryQ @ dir :> dir,
+            _ -> None
+        }
+    ]
+];
+
+agentLastFolder[ _, _ ] := None;
+
+agentLastFolder // endDefinition;
+
+
 (* The host of SSH settings for host switches: None (local), "?" (invalid settings) or the host key *)
 reuseHostKey // beginDefinition;
 reuseHostKey[ None ] := None;
@@ -1055,7 +1085,9 @@ reuseHostKey[ ssh_ ] := acpSSHHostKey @ ssh;
 reuseHostKey // endDefinition;
 
 
-(* A remote window's folder is kept for another host when the old host was never reached (RemoteVerified) *)
+(* A remote window's folder is kept for another host given by the call when the old host was never reached
+   (RemoteVerified): the call may only fix a typo in the user name or port. Not for the host of a new agent (a custom
+   agent's registered host), which is another computer. *)
 keepFolderQ // beginDefinition;
 
 keepFolderQ[ window_Association, oldSSH_, newSSH_ ] := And[
@@ -2351,14 +2383,14 @@ windowAgentID // endDefinition;
    "Configure agents..." (the Agents window, acpShowAgentsWindow). Choosing an agent switches the window to it
    ("SwitchAgent"); an agent that is not set up (acpAgentStatus, cached: no file checks after the first) is muted and
    opens the Agents window at it instead. A remote custom agent says on which host it runs (choosing it switches the
-   window to that host). A remote window offers the built-in agents whatever their status here: they run on the host
-   (from its PATH), so this computer's status says nothing about them. *)
+   window to that host). In a remote window, the other agents (built-in agents and local custom agents) say "on this
+   computer": choosing one switches the window to this computer (agentHostSettings). *)
 agentMenuItems // beginDefinition;
 
 agentMenuItems[ nbo_NotebookObject, window_Association ] := With[
     { current = windowAgentID @ window, remote = acpRemoteQ @ window },
     Flatten @ {
-        agentMenuItem[ nbo, #, # === current, agentMenuState[ #, remote ] ] & /@ acpAgentIDs[ ],
+        agentMenuItem[ nbo, #, # === current, agentMenuState[ #, remote, # === current ] ] & /@ acpAgentIDs[ ],
         Delimiter,
         acpActionMenuItem[
             Row @ { Style[ "\[Checkmark]", ShowContents -> False ], " ", acpLabel[ "AgentMenuConfigure" ] },
@@ -2370,14 +2402,22 @@ agentMenuItems[ nbo_NotebookObject, window_Association ] := With[
 agentMenuItems // endDefinition;
 
 
-(* "Ready", "NotSetUp" or "Remote" (acpAgentStatus), for a window that is remote (remote: True) or not *)
+(* "Ready", "NotSetUp" or "Remote" (acpAgentStatus), for a window that is remote (remote: True) or not, and the
+   window's own agent (current: True) or another one. In a remote window, an agent of this computer that is ready is
+   "Local" (choosing it switches the window to this computer), and the window's own agent is "Ready" whatever its status
+   here, unless it is a remote custom agent: it runs on the window's host (a built-in agent through explicit
+   "SSHSettings"). *)
 agentMenuState // beginDefinition;
 
-agentMenuState[ id_String, remote_ ] :=
-    If[ TrueQ @ remote && KeyExistsQ[ $acpAgents, id ],
-        "Ready",
-        Replace[ Lookup[ acpAgentStatus @ id, "State", None ], Except[ "Ready" | "Remote" ] -> "NotSetUp" ]
-    ];
+agentMenuState[ id_String, remote_, current_ ] := With[
+    { state = Replace[ Lookup[ acpAgentStatus @ id, "State", None ], Except[ "Ready" | "Remote" ] -> "NotSetUp" ] },
+    Which[
+        ! TrueQ @ remote || state === "Remote", state,
+        TrueQ @ current, "Ready",
+        state === "Ready", "Local",
+        True, state
+    ]
+];
 
 agentMenuState // endDefinition;
 
@@ -2393,7 +2433,8 @@ agentMenuItem // endDefinition;
 
 
 (* The check mark (shown on the window's agent), the icon, the name (display-safe; muted if the agent is not set up),
-   and a muted note: "Not set up", or the host of a remote custom agent ("on devbox") *)
+   and a muted note: "Not set up", the host of a remote custom agent ("on devbox"), or "on this computer" in a remote
+   window *)
 agentMenuItemLabel // beginDefinition;
 
 agentMenuItemLabel[ id_String, checked_, state_String ] := Row @ {
@@ -2410,6 +2451,7 @@ agentMenuItemLabel[ id_String, checked_, state_String ] := Row @ {
     Switch[ state,
         "NotSetUp", agentMenuNote @ acpLabel[ "AgentMenuNotSetUp" ],
         "Remote"  , agentMenuNote @ acpLabel[ "AgentMenuRemote", <| "host" -> acpRemoteDisplayName @ remoteShortHost @ acpAgentRemoteSSH @ id |> ],
+        "Local"   , agentMenuNote @ acpLabel[ "AgentMenuLocal" ],
         _         , Nothing
     ]
 };

@@ -1252,24 +1252,37 @@ acpPersistedRemoteHome[ ssh_ ] := With[ { key = acpRemoteHomeKey @ ssh },
 acpPersistedRemoteHome // endDefinition;
 
 
-(* Forgets the persisted last folder of a remote host ({"SSH", hostKey, "LastProjectDirectory"}) if it is one of paths,
-   e.g. a folder that no longer exists (RemoteFolderMissing). Writes nothing if it was changed meanwhile. A front end
-   call: scheduled from reader handlers. *)
+(* Forgets the persisted last folder of a remote host ({"SSH", hostKey, "LastProjectDirectory"}), and of the agent on
+   that host, if it is one of paths, e.g. a folder that no longer exists (RemoteFolderMissing). Writes nothing if it was
+   changed meanwhile. Gives whether one was forgotten. A front end call: scheduled from reader handlers. *)
 acpClearPersistedLastFolder // beginDefinition;
 
-acpClearPersistedLastFolder[ ssh_, path_String ] := acpClearPersistedLastFolder[ ssh, { path } ];
+acpClearPersistedLastFolder[ ssh_, path_String ] := acpClearPersistedLastFolder[ ssh, { path }, None ];
 
-acpClearPersistedLastFolder[ ssh_Association, paths_List ] := With[ { key = acpLastProjectDirectoryKey @ ssh },
-    If[ ListQ @ key && MemberQ[ Select[ paths, StringQ ], acpPersistedSetting[ key, None ] ],
+acpClearPersistedLastFolder[ ssh_, paths_List ] := acpClearPersistedLastFolder[ ssh, paths, None ];
+
+acpClearPersistedLastFolder[ ssh_Association, paths_List, agent_ ] := Or @@ Map[
+    clearPersistedFolder[ #, Select[ paths, StringQ ] ] &,
+    { acpLastProjectDirectoryKey @ ssh, acpLastProjectDirectoryKey[ ssh, agent ] }
+];
+
+acpClearPersistedLastFolder[ _, _, _ ] := False;
+
+acpClearPersistedLastFolder // endDefinition;
+
+
+clearPersistedFolder // beginDefinition;
+
+clearPersistedFolder[ key_List, paths_List ] :=
+    If[ MemberQ[ paths, acpPersistedSetting[ key, None ] ],
         acpSetPersistedSetting[ key, Inherited ];
         True,
         False
-    ]
-];
+    ];
 
-acpClearPersistedLastFolder[ _, _ ] := False;
+clearPersistedFolder[ None, _ ] := False;
 
-acpClearPersistedLastFolder // endDefinition;
+clearPersistedFolder // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)

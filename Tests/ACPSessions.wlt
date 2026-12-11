@@ -71,7 +71,7 @@ VerificationTest[
     ];
     $savedPersisted = AssociationMap[
         acpPersistedSetting,
-        { { "LastProjectDirectory" }, { "LastModel", "MockACPAgent" }, { "LastEffort", "MockACPAgent" } }
+        { { "LastProjectDirectory" }, { "AgentProjectDirectories", "MockACPAgent" }, { "LastModel", "MockACPAgent" }, { "LastEffort", "MockACPAgent" } }
     ];
     $acpLogStart   = AbsoluteTime[ ];
     $acpConnTestsQ = TrueQ[ StringQ @ $python && FileExistsQ @ $mockScript && acpLinkAvailableQ[ ] && acpLoadACPLink[ ] === True ];
@@ -609,6 +609,22 @@ VerificationTest[
     },
     SameTest -> MatchQ,
     TestID   -> "ReplayTurn-AttachmentChips"
+]
+
+(* Claude and Codex replay the documentation catalog of a message (MCP.wl) as a plain text block of the user's message,
+   without its audience: it is not the user's text. Typed text that only mentions the tags is kept. *)
+VerificationTest[
+    Module[ { catalog },
+        catalog = "<system-update>\nHere are Wolfram documentation snippets ...\n\npaclet:ref/Plot#1 - Plot a function\n</system-update>";
+        {
+            acpReplayTurn[ { userChunk[ "m1", catalog ], userChunk[ "m1", "Plot a sine" ], agentChunk[ "a1", "Done." ] }, <| "ID" -> "replay-doc-1", "StartTime" -> 1.0 |> ][ "Prompt" ],
+            acpReplayTurn[ { userChunk[ "m2", "Plot a sine" ], userChunk[ "m2", catalog <> "\n" ], agentChunk[ "a2", "Done." ] }, <| "ID" -> "replay-doc-2", "StartTime" -> 2.0 |> ][ "Prompt" ],
+            acpReplayTurn[ { userChunk[ "m3", "What do <system-update> tags do?" ], agentChunk[ "a3", "Done." ] }, <| "ID" -> "replay-doc-3", "StartTime" -> 3.0 |> ][ "Prompt" ]
+        }
+    ],
+    { "Plot a sine", "Plot a sine", "What do <system-update> tags do?" },
+    SameTest -> MatchQ,
+    TestID   -> "ReplayTurn-DocumentationCatalog"
 ]
 
 (* Content blocks of a message that was not sent from the window are chips too (instead of "[name]" lines) *)

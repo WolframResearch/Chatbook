@@ -387,7 +387,12 @@ VerificationTest[
             FailureQ @ bad,
             acpSSHPreferenceKey /@ { bad, None },
             acpLastProjectDirectoryKey @ bad,
-            acpRemoteHomeKey /@ { bad, None }
+            acpRemoteHomeKey /@ { bad, None },
+            (* an agent's last folder on a host *)
+            acpLastProjectDirectoryKey[ ssh, "Claude" ],
+            acpLastProjectDirectoryKey[ None, "Claude" ],
+            acpLastProjectDirectoryKey[ #, "Claude" ] & /@ { bad, ssh -> None },
+            acpLastProjectDirectoryKey[ ssh, None ]
         }
     ],
     {
@@ -398,7 +403,11 @@ VerificationTest[
         True,
         { None, None },
         None,
-        { None, None }
+        { None, None },
+        { "SSH", "u@host.example.com:2222", "AgentProjectDirectories", "Claude" },
+        { "AgentProjectDirectories", "Claude" },
+        { None, None },
+        None
     },
     SameTest -> MatchQ,
     TestID   -> "Remote-PreferenceKey"
