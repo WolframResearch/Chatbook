@@ -22,7 +22,8 @@ VerificationTest[
 (* Tests for the setup of the Claude and Codex adapters (ACP/AgentSetup.wl; see docs/acp-window.md, "Setting up Claude
    and Codex"): the pure parts (the Node.js archive of a system, SHASUMS256.txt, versions, the npm command line), the
    files it finds (Chatbook's Node.js, the system's, the adapter's entry), and the state machine with fake downloads and
-   processes: nothing here downloads or runs anything. Each test uses its own folder as $acpAgentSetupRoot. *)
+   processes: nothing here downloads or runs anything. Each test uses its own folder as $acpAgentSetupRoot, with its own
+   agents' configuration file in it. *)
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
@@ -42,6 +43,9 @@ VerificationTest[
     asSymbol[ name_String ] := Symbol[ $asContext <> name ];
     $asLogStart = AbsoluteTime[ ];
     $asTemp     = CreateDirectory[ ];
+    (* The configuration of the tests, not the developer's; restored by ACPAgentSetup-Cleanup *)
+    $asSavedAgentsFile = $acpAgentsFile;
+    $acpAgentsFile     = FileNameJoin @ { $asTemp, "Agents.wl" };
     $asRootCount = 0;
     asNewRoot[ ] := CreateDirectory @ FileNameJoin @ { $asTemp, "root" <> ToString[ ++$asRootCount ] };
     asResetStore[ ] := ToExpression[ $asContext <> "$setups = <| |>" ];
@@ -91,23 +95,19 @@ VerificationTest[
         TrueQ @ cond
     ];
 
-    (* Evaluates eval with the fakes, the agents' configuration in $asConfig, and root as the setup's folder *)
+    (* Evaluates eval with the fakes, root as the setup's folder, and the agents' configuration in root/Agents.wl *)
     withSetupMocks // Attributes = { HoldRest };
     withSetupMocks[ root_String, eval_ ] := With[ { submit = asSymbol[ "submitDownload" ] },
         asRuns = { };
         asDownloads = { };
-        $asConfig = <| |>;
-        $asChanged = 0;
         asResetStore[ ];
         Block[
             {
-                $acpAgentSetupRoot     = root,
-                acpProcessRun          = asFakeRun,
-                acpFindProgram         = asFindProgram,
-                submit                 = asFakeDownload,
-                acpAgentConfigEntry    = Lookup[ $asConfig, #, Missing[ "NotFound" ] ] &,
-                acpSetAgentConfigEntry = ($asConfig[ #1 ] = #2; Null) &,
-                acpAgentsChanged       = ($asChanged++) &
+                $acpAgentSetupRoot = root,
+                $acpAgentsFile     = FileNameJoin @ { root, "Agents.wl" },
+                acpProcessRun      = asFakeRun,
+                acpFindProgram     = asFindProgram,
+                submit             = asFakeDownload
             },
             eval
         ]
@@ -189,16 +189,26 @@ VerificationTest[
     TestID   -> "ACPAgentSetup-NpmCommand"
 ]
 
-(* The agents' packages: the built-in table's values unless $acpAgents has a "Setup" *)
+(* The agents' packages: the "Setup" of their definition in $acpAgents (without "DiskSpace"); None without one, or with
+   one that has no "Bin" *)
 VerificationTest[
-    Block[ { $acpAgents = <| $acpAgents, "Custom-0123456789ab" -> <| "Name" -> "Mine", "Setup" -> <| "Package" -> "@me/acp", "Bin" -> "me-acp" |> |> |> },
-        asSymbol[ "agentSetupSpec" ] /@ { "Claude", "Codex", "OpenCode", "Custom-0123456789ab" }
+    Block[
+        {
+            $acpAgents = <|
+                $acpAgents,
+                "Custom-0123456789ab" -> <| "Name" -> "Mine", "Setup" -> <| "Package" -> "@me/acp", "Bin" -> "me-acp" |> |>,
+                "Custom-ba9876543210" -> <| "Name" -> "Half", "Setup" -> <| "Package" -> "@me/half" |> |>
+            |>
+        },
+        asSymbol[ "agentSetupSpec" ] /@ { "Claude", "Codex", "OpenCode", "Custom-0123456789ab", "Custom-ba9876543210", "NoSuchAgent" }
     ],
     {
         <| "Package" -> "@agentclientprotocol/claude-agent-acp", "Bin" -> "claude-agent-acp" |>,
         <| "Package" -> "@agentclientprotocol/codex-acp", "Bin" -> "codex-acp" |>,
         None,
-        <| "Package" -> "@me/acp", "Bin" -> "me-acp" |>
+        <| "Package" -> "@me/acp", "Bin" -> "me-acp" |>,
+        None,
+        None
     },
     SameTest -> MatchQ,
     TestID   -> "ACPAgentSetup-SetupSpec"
@@ -310,12 +320,13 @@ VerificationTest[
 (*Setup*)
 
 (* With Chatbook's Node.js the install starts at once; npm runs in the agent's prefix with node's folder first in PATH;
-   success saves the command line (keeping the agent's environment) and tells the Agents window *)
+   success saves the command line in the agents' configuration (keeping the agent's environment), whose write tells
+   the views that list agents (acpAgentsSymbol[] is bumped once) *)
 VerificationTest[
-    Module[ { root = asNewRoot[ ], node, state, run, package, entry, path },
+    Module[ { root = asNewRoot[ ], node, state, run, package, entry, path, before },
         node = asMakeNodeFolder @ FileNameJoin @ { root, "Node", "node-v24.24.0-" <> StringDelete[ $asPlatform, ".zip" | ".tar.gz" ] };
         withSetupMocks[ root,
-            $asConfig[ "Claude" ] = <| "Environment" -> <| "ANTHROPIC_LOG" -> "debug" |> |>;
+            acpSetAgentConfigEntry[ "Claude", <| "Environment" -> <| "ANTHROPIC_LOG" -> "debug" |> |> ];
             state = acpStartAgentSetup[ "Claude" ];
             run = asLastRun[ ];
             path = SelectFirst[ Normal @ run[ "Options", "Environment" ], ToUpperCase @ First @ # === "PATH" & ];
@@ -324,6 +335,7 @@ VerificationTest[
             entry = FileNameJoin @ { package, "dist", "index.js" };
             Export[ entry, "", "String" ];
             Developer`WriteRawJSONFile[ FileNameJoin @ { package, "package.json" }, <| "bin" -> <| "claude-agent-acp" -> "dist/index.js" |> |> ];
+            before = ReleaseHold @ acpAgentsSymbol[ ];
             run[ "Continuation" ][ asResult[ 0, "added 125 packages in 27s" ] ];
             {
                 state[ "State" ],
@@ -336,9 +348,8 @@ VerificationTest[
                 run[ "Options", "Request" ],
                 acpAgentSetupState[ "Claude" ][ "State" ],
                 acpAgentSetupState[ "Claude" ][ "Command" ] === { node[ "Node" ], entry },
-                $asConfig[ "Claude" ] === <| "Environment" -> <| "ANTHROPIC_LOG" -> "debug" |>, "Command" -> { node[ "Node" ], entry } |>,
-                $asChanged,
-                acpManagedAdapterCommand[ "Claude" ] === { node[ "Node" ], entry },
+                acpAgentConfigEntry[ "Claude" ] === <| "Environment" -> <| "ANTHROPIC_LOG" -> "debug" |>, "Command" -> { node[ "Node" ], entry } |>,
+                ReleaseHold @ acpAgentsSymbol[ ] === before + 1,
                 acpAgentSetupStatusText[ "Claude" ],
                 (* the install's npm cache is removed afterwards, by node, without waiting *)
                 MatchQ[ asLastRun[ ][ "Command" ], { node[ "Node" ], "-e", _String, FileNameJoin @ { root, "Adapters", "Claude", ".npm-cache" } } ]
@@ -346,7 +357,7 @@ VerificationTest[
         ]
     ],
     {
-        "Installing", True, True, True, { { "ACPAgentSetup", "Claude" }, _String }, "Done", True, True, 1, True,
+        "Installing", True, True, True, { { "ACPAgentSetup", "Claude" }, _String }, "Done", True, True, True,
         "The Claude adapter is installed.", True
     },
     SameTest -> MatchQ,
@@ -372,7 +383,7 @@ VerificationTest[
                 outcome @ asResult[ None, "", "", <| "TimedOut" -> True |> ],
                 outcome @ asResult[ None, "", "", <| "StartFailed" -> True |> ],
                 outcome @ asResult[ 0, "up to date" ],
-                Length @ $asConfig
+                acpAgentConfigEntry[ "Codex" ]
             }
         ]
     ],
@@ -385,7 +396,7 @@ VerificationTest[
         KeyValuePattern @ { "Error" -> "InstallTimeout", "Text" -> _String? (StringContainsQ[ "longer than 20 minutes" ]) },
         KeyValuePattern @ { "Error" -> "NodeStart", "ErrorParameters" -> <| "path" -> _String? (StringContainsQ[ "node-v24.24.0-" ]) |> },
         KeyValuePattern @ { "Error" -> "NoEntry", "Text" -> _String? (StringContainsQ[ "Adapters" ]) },
-        0
+        None
     },
     SameTest -> MatchQ,
     TestID   -> "ACPAgentSetup-Install-Failures"
@@ -488,6 +499,25 @@ VerificationTest[
     TestID   -> "ACPAgentSetup-NodeDownload-Failures"
 ]
 
+(* A Node.js question answered after another setup downloaded Node.js (here: its folder appears meanwhile) installs
+   with that Node.js at once and downloads nothing *)
+VerificationTest[
+    Module[ { root = asNewRoot[ ], node, results = <| |> },
+        withSetupMocks[ root,
+            results[ "Start" ] = acpStartAgentSetup[ "Claude" ][ "State" ];
+            node = asMakeNodeFolder @ FileNameJoin @ { root, "Node", "node-v24.24.0-" <> StringDelete[ $asPlatform, ".zip" | ".tar.gz" ] };
+            results[ "Confirm" ] = acpConfirmNodeInstall[ "Claude" ][ "State" ];
+            results[ "Downloads" ] = Length @ asDownloads;
+            results[ "Install" ] = Take[ asLastRun[ ][ "Command" ], 3 ] === { node[ "Node" ], node[ "NpmCli" ], "install" };
+            results[ "Managed" ] = acpAgentSetupState[ "Claude" ][ "Node", "Managed" ];
+            results
+        ]
+    ],
+    <| "Start" -> "NeedsNode", "Confirm" -> "Installing", "Downloads" -> 0, "Install" -> True, "Managed" -> True |>,
+    SameTest -> MatchQ,
+    TestID   -> "ACPAgentSetup-ConfirmNodeInstall-NodeAppeared"
+]
+
 (* Cancel: the runner's request token no longer matches (the runner kills the process at its next poll), and steps of
    the cancelled attempt that arrive later change nothing; a second Start while one runs starts nothing *)
 VerificationTest[
@@ -503,7 +533,7 @@ VerificationTest[
             results[ "Killed" ] = acpRunCancelledQ[ None, run[ "Options", "Request" ] ];
             run[ "Continuation" ][ asResult[ 0, "added 1 package" ] ];
             results[ "AfterLate" ] = acpAgentSetupState[ "Claude" ][ "State" ];
-            results[ "Saved" ] = Length @ $asConfig;
+            results[ "Saved" ] = acpAgentConfigEntry[ "Claude" ];
             results[ "Text" ] = acpAgentSetupStatusText[ "Claude" ];
 
             (* during a download *)
@@ -526,7 +556,7 @@ VerificationTest[
         "Cancel"      -> "Cancelled",
         "Killed"      -> True,
         "AfterLate"   -> "Cancelled",
-        "Saved"       -> 0,
+        "Saved"       -> None,
         "Text"        -> "Setup was cancelled.",
         "StagingLeft" -> { },
         "Downloads"   -> 1,
@@ -587,6 +617,7 @@ VerificationTest[
 
 VerificationTest[
     asResetStore[ ];
+    $acpAgentsFile = $asSavedAgentsFile;
     DeleteDirectory[ $asTemp, DeleteContents -> True ];
     DirectoryQ @ $asTemp,
     False,

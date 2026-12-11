@@ -311,7 +311,6 @@ HoldComplete[
     `acpCancelAgentSetup,
     `acpConfirmNodeInstall,
     `acpFindNode,
-    `acpManagedAdapterCommand,
     `acpManagedNode,
     `acpStartAgentSetup,
 

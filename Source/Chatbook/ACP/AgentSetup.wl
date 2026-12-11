@@ -20,7 +20,10 @@ Needs[ "Wolfram`Chatbook`ACP`Common`" ];
    * Nothing blocks (R1): downloads are URLDownloadSubmit tasks; node --version, tar and npm run in Git.wl's process
      runner (acpProcessRun), polled by the pump. Two steps run in the kernel: the SHA-256 of the Node.js archive
      (FileHash of the 38 MB archive: 0.6 s on Windows here, 1.2 s right after the download, which the virus scanner
-     reads too) and moving the extracted folder into place (a rename), once per Node.js download, in the pump.
+     reads too) and moving the extracted folder into place (a rename), once per Node.js download, in the pump. Not
+     avoided, since it is rare: when two setups download Node.js at once (both confirmed before either finished), the
+     second deletes its extracted copy (about 2,000 files, about 1 s) in the pump, and Cancel during the extraction
+     deletes the partial copy in its button's evaluation.
    * The download handlers are interrupts (R2, R3): isolated, they only note progress or schedule the next step
      (acpSchedule). The steps and the runner's continuations run isolated in the pump.
    * Every step belongs to one attempt (its "Token"): a step of an attempt that was cancelled or replaced does nothing,
@@ -46,12 +49,6 @@ $detailLength     = 4000;      (* characters of a failure's details (the end of 
 
 (* Connecting is bounded; reading is bounded only generously (a slow connection), since Cancel stops a stalled one *)
 $downloadTimeConstraint = <| "Connecting" -> 30, "Reading" -> 1800 |>;
-
-(* The agents' "Setup" if their definition in $acpAgents has none (the registry's values, see DESIGN.md) *)
-$defaultAgentSetups = <|
-    "Claude" -> <| "Package" -> "@agentclientprotocol/claude-agent-acp", "Bin" -> "claude-agent-acp" |>,
-    "Codex"  -> <| "Package" -> "@agentclientprotocol/codex-acp"       , "Bin" -> "codex-acp"        |>
-|>;
 
 (* The Node.js archive of each system: nodejs.org's platform name and the archive's extension *)
 $nodeArchivePlatforms = <|
@@ -360,23 +357,18 @@ parseNodeChecksums // endDefinition;
 (* ::Section::Closed:: *)
 (*Adapters*)
 
-(* <| "Package", "Bin" |> of an agent that is set up with npm, or None *)
+(* <| "Package", "Bin" |> of an agent that is set up with npm (the "Setup" of its definition in $acpAgents), or None *)
 agentSetupSpec // beginDefinition;
 
 agentSetupSpec[ id_String ] := Replace[
     Lookup[ Replace[ Lookup[ $acpAgents, id, <| |> ], Except[ _Association ] -> <| |> ], "Setup", None ],
     {
         spec: KeyValuePattern @ { "Package" -> _String, "Bin" -> _String } :> KeyTake[ spec, { "Package", "Bin" } ],
-        _ :> Lookup[ $defaultAgentSetups, id, None ]
+        _ -> None
     }
 ];
 
 agentSetupSpec // endDefinition;
-
-
-agentName // beginDefinition;
-agentName[ id_String ] := Replace[ Lookup[ Replace[ Lookup[ $acpAgents, id, <| |> ], Except[ _Association ] -> <| |> ], "Name", id ], Except[ _String ] -> id ];
-agentName // endDefinition;
 
 
 (* The npm install of a package into a prefix (npm-cli.js run by node itself, see acpFindNode), with npm's cache in the
@@ -469,22 +461,6 @@ adapterEntry[ dir_String, spec_Association ] := Module[ { packageDir, json, bin,
 adapterEntry // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
-(* ::Subsection::Closed:: *)
-(*acpManagedAdapterCommand*)
-
-(* {node, entry} of an agent installed with Chatbook's own Node.js, or None (file checks only). After a setup with the
-   system's Node.js the command line is in the agent's configuration (acpSetAgentConfigEntry) instead. *)
-acpManagedAdapterCommand // beginDefinition;
-
-acpManagedAdapterCommand[ id_String ] := Module[ { node, entry },
-    node  = acpManagedNode[ ];
-    entry = If[ AssociationQ @ node, acpAdapterEntry @ id, None ];
-    If[ StringQ @ entry, { node[ "Node" ], entry }, None ]
-];
-
-acpManagedAdapterCommand // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
 (*Setup*)
 
@@ -525,13 +501,16 @@ nodeFound // endDefinition;
 (*acpConfirmNodeInstall*)
 
 (* The user agreed to download Node.js (state "NeedsNode"): SHASUMS256.txt of the latest Node.js 24, then this system's
-   archive, into a staging folder of the attempt (<root>/Node/.download-<token>; two setups may download at once) *)
+   archive, into a staging folder of the attempt (<root>/Node/.download-<token>; two setups may download at once). If
+   another setup has downloaded Node.js since the question was asked, the install starts with that one instead. *)
 acpConfirmNodeInstall // beginDefinition;
 
-acpConfirmNodeInstall[ id_String ] := Module[ { record, s, platform, staging },
+acpConfirmNodeInstall[ id_String ] := Module[ { record, s, node, platform, staging },
     record = acpAgentSetupState @ id;
     If[ record[ "State" ] =!= "NeedsNode", Return[ record, Module ] ];
     s = <| "Agent" -> id, "Token" -> record[ "Token" ], "Spec" -> record[ "Spec" ] |>;
+    node = acpManagedNode[ ];
+    If[ AssociationQ @ node, startInstall[ s, node ]; Return[ acpAgentSetupState @ id, Module ] ];
     platform = nodeArchivePlatform @ $SystemID;
     If[ platform === None, Return[ setupFailed[ s, "NoArchive", <| "system" -> $SystemID |>, None ], Module ] ];
     removeStaleStaging[ ];
@@ -692,13 +671,13 @@ installFinished[ s_Association, result_Association ] := Module[ { entry, command
     entry = adapterEntry[ s[ "Directory" ], s[ "Spec" ] ];
     If[ ! StringQ @ entry, Return[ setupFailed[ s, "NoEntry", <| "folder" -> s[ "Directory" ] |>, processDetail @ result ], Module ] ];
     command = { s[ "Node", "Node" ], entry };
-    (* The command replaces an earlier one; the user's "Environment" for the agent is kept *)
+    (* The command replaces an earlier one; the user's "Environment" for the agent is kept. The write bumps
+       acpAgentsSymbol[], which the views that list agents track. *)
     saved = acpSetAgentConfigEntry[
         s[ "Agent" ],
         <| Replace[ acpAgentConfigEntry @ s[ "Agent" ], Except[ _Association ] -> <| |> ], "Command" -> command |>
     ];
     If[ FailureQ @ saved, Return[ setupFailed[ s, "Config", <| |>, ToString[ saved, InputForm ] ], Module ] ];
-    acpAgentsChanged[ ];
     setupSet[ s, <| "State" -> "Done", "Command" -> command |> ];
     acpLog[ "AgentSetupDone", <| "Agent" -> s[ "Agent" ], "Command" -> command, "Seconds" -> result[ "Duration" ] |> ]
 ];
@@ -860,7 +839,7 @@ downloadDetail // endDefinition;
    this is not for handlers *)
 acpAgentSetupStatusText // beginDefinition;
 
-acpAgentSetupStatusText[ id_String ] := With[ { record = acpAgentSetupState @ id, agent = <| "agent" -> agentName @ id |> },
+acpAgentSetupStatusText[ id_String ] := With[ { record = acpAgentSetupState @ id, agent = <| "agent" -> acpAgentDisplayName @ id |> },
     Switch[ record[ "State" ],
         "CheckingNode"   , acpLabel[ "AgentSetupCheckingNode" ],
         "NeedsNode"      , acpLabel[ "AgentSetupNeedsNode" ],
