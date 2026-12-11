@@ -1559,8 +1559,9 @@ hostKeyChangedQ // endDefinition;
    additional advice; "Path", the folder of an error marker or the window's. Pure (safe in reader handlers).
    context: "Setup", "Nonce", "Agent", "Host", "Command", "Example", "InstallURL", "Windows", "RecentAuthFailure",
    "Path" (the window's folder), "RemoteHome", "OwnCommand" (the agent's own command line on the host, for "Example"
-   if it is not given), "VariableNames" (the variables that the launch exported), and "SSH" (the canonical settings, for
-   "Host" and "Command" if they are not given). *)
+   if it is not given), "VariableNames" (the variables that the launch exported), "SSH" (the canonical settings, for
+   "Host" and "Command" if they are not given), "AgentSetup" (the agent's ACP adapter: Connection.wl's texts of
+   RemoteAgentNotFound offer its install) and "CustomAgent" (a custom agent: RemoteTimeout's advice). *)
 acpSSHExitError // beginDefinition;
 
 acpSSHExitError[ exitCode_, stderr_, context_Association ] :=
@@ -1636,7 +1637,8 @@ remoteExample[ home_, _ ] := remoteExample[ home, { "opencode", "acp" } ];
 remoteExample // endDefinition;
 
 
-(* The keys of the advice added to the kind's own (Connection.wl's errorHint makes paragraphs of them) *)
+(* The keys of the advice added to the kind's own (Connection.wl's errorHint makes paragraphs of them). A custom agent
+   that never answers (RemoteTimeout: the launch reached the host) may be a program that doesn't speak ACP. *)
 sshHints // beginDefinition;
 
 sshHints[ kind_String, analysis_Association, context_Association ] := With[ { text = analysis[ "Text" ] },
@@ -1647,7 +1649,8 @@ sshHints[ kind_String, analysis_Association, context_Association ] := With[ { te
             { "ErrorRemoteAgentSignalDetail" },
             { }
         ],
-        If[ kind === "SSHUnreachable" && TrueQ @ Lookup[ context, "RecentAuthFailure", False ], { "ErrorSSHPenaltyDetail" }, { } ]
+        If[ kind === "SSHUnreachable" && TrueQ @ Lookup[ context, "RecentAuthFailure", False ], { "ErrorSSHPenaltyDetail" }, { } ],
+        If[ kind === "RemoteTimeout" && TrueQ @ Lookup[ context, "CustomAgent", False ], { "ErrorCustomAgentTimeoutDetail" }, { } ]
     ]
 ];
 

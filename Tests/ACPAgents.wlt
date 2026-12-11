@@ -457,6 +457,33 @@ VerificationTest[
     TestID   -> "ACPAgents-Spec-Custom"
 ]
 
+(* A remote window of an agent with an ACP adapter (Claude, Codex) that runs the agent's own command line gets the
+   adapter's npm package and program ("AgentSetup", for "Install on <host>"); a window whose command line replaces the
+   adapter, OpenCode and custom agents get None *)
+VerificationTest[
+    Module[ { bin, setup },
+        bin = FileNameJoin @ { $agentsScratch, "path" };
+        makeProgram @ FileNameJoin @ { bin, "ssh.exe" };
+        setup = acpAgentSpec[ #1, <| "SSHSettings" -> $agentsSSH, #2 |>, agentsEnv @ bin ][ "Remote", "AgentSetup" ] &;
+        {
+            setup[ "Claude", <| |> ],
+            setup[ "Codex", <| |> ],
+            setup[ "Codex", <| "ACPAgentCommandLine" -> { "/srv/codex-acp" } |> ],
+            setup[ "OpenCode", <| |> ],
+            setup[ $customID2, <| |> ]
+        }
+    ],
+    {
+        <| "Package" -> "@agentclientprotocol/claude-agent-acp", "Bin" -> "claude-agent-acp" |>,
+        <| "Package" -> "@agentclientprotocol/codex-acp", "Bin" -> "codex-acp" |>,
+        None,
+        None,
+        None
+    },
+    SameTest -> MatchQ,
+    TestID   -> "ACPAgents-Spec-RemoteSetup"
+]
+
 (* The example command line of the advice of a remote AgentNotFound: the agent's own program in its usual install
    folder on the host (the remote spec's "OwnCommand", not the window's command line that was not found) *)
 VerificationTest[
@@ -728,6 +755,106 @@ VerificationTest[
     },
     SameTest -> MatchQ,
     TestID   -> "ACPAgents-Notices"
+]
+
+(* A remote window's sign-in texts (the error of an error response, the "Sign in" notice) give the agent's
+   "RemoteSignInCommand" (Codex's sign-in without a browser), else its "SignInCommand" *)
+VerificationTest[
+    With[ { remote = <| "Agent" -> #, "Settings" -> <| "SSHSettings" -> $agentsSSH |> |> & },
+        {
+            acpWindowSignInCommand @ <| "Agent" -> "Codex" |>,
+            acpWindowSignInCommand @ remote[ "Codex" ],
+            acpWindowSignInCommand @ remote[ "Claude" ],
+            acpWindowSignInCommand @ remote[ $customID2 ],
+            Wolfram`Chatbook`ACP`UI`Private`signInRemoteNotice @ remote[ "Codex" ],
+            Wolfram`Chatbook`ACP`Connection`Private`responseError[
+                remote[ "Codex" ],
+                <| "Code" -> -32000, "Message" -> "Authentication required", "Data" -> None |>,
+                "AgentError"
+            ][ "Hint" ]
+        }
+    ],
+    {
+        "codex login",
+        "codex login --device-auth",
+        "claude",
+        None,
+        <|
+            "Text"    -> "The sign-in runs on u@devbox: connect with this command in a terminal, run \"codex login --device-auth\" there, then reconnect.",
+            "Command" -> "ssh -l u devbox"
+        |>,
+        "The sign-in runs on u@devbox: connect with ssh -l u devbox in a terminal, run \"codex login --device-auth\" there, then reconnect."
+    },
+    SameTest -> MatchQ,
+    TestID   -> "ACPAgents-SignInRemote"
+]
+
+(* A remote window whose ACP adapter is missing on the host (Claude, Codex with their own command line: the context's
+   "AgentSetup") names the adapter and offers its install, with the npm command for a manual install; OpenCode's error
+   is unchanged *)
+VerificationTest[
+    Module[ { nonce, stderr, context, error },
+        nonce   = "0123456789abcdef";
+        stderr  = StringJoin[ "chatbook-acp:", nonce, ":home:/home/u\nchatbook-acp:", nonce, ":error:no-agent:codex-acp\n" ];
+        context = <| "Agent" -> "Codex", "SSH" -> $agentsSSH, "Nonce" -> nonce, "Setup" -> True, "OwnCommand" -> { "codex-acp" } |>;
+        error   = KeyTake[ acpSSHExitError[ 127, stderr, # ], { "Code", "Message", "Hint", "Actions" } ] &;
+        {
+            error @ <| context, "AgentSetup" -> <| "Package" -> "@agentclientprotocol/codex-acp", "Bin" -> "codex-acp" |> |>,
+            error @ <| context, "Agent" -> "OpenCode", "InstallURL" -> "https://opencode.ai", "OwnCommand" -> { "opencode", "acp" } |>
+        }
+    ],
+    {
+        <|
+            "Code"    -> "RemoteAgentNotFound",
+            "Message" -> "Codex's ACP adapter (codex-acp) is not installed on u@devbox.",
+            "Hint"    -> StringJoin[
+                "Chatbook can install it into ~/.local on u@devbox with npm (Node.js 22 or newer and npm are needed there).\n\n",
+                "To install it yourself, run this on u@devbox: npm install -g --prefix ~/.local @agentclientprotocol/codex-acp"
+            ],
+            "Actions" -> { "InstallRemoteAgent", "Reconnect" }
+        |>,
+        <|
+            "Code"    -> "RemoteAgentNotFound",
+            "Message" -> "OpenCode was not found on u@devbox.",
+            "Hint"    -> _String? (StringContainsQ[ "\"ACPAgentCommandLine\" setting, for example {\"/home/u/.opencode/bin/opencode\", \"acp\"}" ]),
+            "Actions" -> { "Reconnect" }
+        |>
+    },
+    SameTest -> MatchQ,
+    TestID   -> "ACPAgents-RemoteAdapterNotFound"
+]
+
+(* A custom agent that never answers the connection setup may be a program that doesn't speak ACP: the advice of its
+   timeout (a local window's "Timeout", a remote window's RemoteTimeout) says so; a built-in agent's doesn't. The
+   context of a remote window's errors tells which it is. *)
+VerificationTest[
+    Module[ { nonce, stderr, timeout },
+        nonce   = "0123456789abcdef";
+        stderr  = "chatbook-acp:" <> nonce <> ":home:/home/u\n";
+        timeout = Lookup[ acpSSHTimeoutError[ stderr, <| "Agent" -> #1, "SSH" -> $agentsSSH, "Nonce" -> nonce, "CustomAgent" -> #2 |> ], { "Code", "Hint" } ] &;
+        {
+            acpErrorInfo[ "Timeout", None, None, <| "Agent" -> "Zeta", "CustomAgent" -> True |> ][ "Hint" ],
+            acpErrorInfo[ "Timeout", None, None, <| "Agent" -> "Codex", "CustomAgent" -> False |> ][ "Hint" ],
+            timeout[ "Zeta", True ],
+            timeout[ "Codex", False ],
+            Lookup[
+                Wolfram`Chatbook`ACP`Connection`Private`remoteErrorContext[
+                    <| "Agent" -> $customID2, "Settings" -> <| "SSHSettings" -> $agentsSSH |>, "Remote" -> <| "AgentSetup" -> None |> |>,
+                    True
+                ],
+                { "CustomAgent", "AgentSetup" }
+            ]
+        }
+    ],
+    {
+        "Check that the program speaks ACP (the Agent Client Protocol): a program that isn't an ACP agent never answers.",
+        None,
+        { "RemoteTimeout", "Check that the program speaks ACP (the Agent Client Protocol): a program that isn't an ACP agent never answers." },
+        { "RemoteTimeout", None },
+        { True, None }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "ACPAgents-CustomAgentTimeout"
 ]
 
 (* ::**************************************************************************************************************:: *)

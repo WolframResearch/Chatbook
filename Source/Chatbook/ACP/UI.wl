@@ -57,6 +57,8 @@ $acpPrepareTimeout    = 180;  (* seconds after which housekeeping cancels a prep
      "Preparing"    -> None | <| "Token", "StartedAt", "Input", "Text", "Attachments" (references) |>: a message whose
                        attachments a main link job prepares (Attachments.wl); also in the TaggingRules
                        ({"ACP", "PreparingPrompt"}, without the token)
+     "RemoteInstall" -> None | <| "Agent", "HostKey", "Bin" |>: "Install on <host>" runs (acpInstallRemoteAgent); kernel
+                       state only
    UI-owned keys in turn records:
      "Attachments"       -> the prepared attachments of the message (Attachments.wl's acpPromptBlocks sends them)
      "FinalizeClaimed"   -> True once acpFinalizeTurn has started writing the final cell
@@ -239,7 +241,7 @@ acpAction // endDefinition;
 
 
 (* Error view buttons (Rendering.wl) call ChatbookAction["ACP", action, nbo] directly *)
-$$errorAction = "ChooseModel" | "SignIn" | "LocateAgent" | "ChooseDirectory";
+$$errorAction = "ChooseModel" | "SignIn" | "LocateAgent" | "ChooseDirectory" | "InstallRemoteAgent";
 
 (* Buttons of the Sessions window (Sessions.wl) *)
 $$sessionsWindowAction = Alternatives[
@@ -355,6 +357,7 @@ $acpActionNames = {
     "FolderPickerToggleHidden",
     "FolderPickerUp",
     "InitializeWindow",
+    "InstallRemoteAgent",
     "LocateAgent",
     "NewChat",
     "NewSessionIn",
@@ -4700,6 +4703,7 @@ acpErrorAction[ nbo_NotebookObject, "ChooseDirectory" ] := With[ { window = acpE
         acpSetNotice[ nbo, acpLabel[ "NoticeNoDirectory" ] ]
     ]
 ];
+acpErrorAction[ nbo_NotebookObject, "InstallRemoteAgent" ] := acpInstallRemoteAgent @ nbo;
 acpErrorAction[ nbo_NotebookObject, "Dismiss"         ] := acpSetNotice[ nbo, None ];
 acpErrorAction[ _NotebookObject  , action_           ] := (acpLog[ "UnknownErrorAction", action ]; Null);
 
@@ -4737,7 +4741,7 @@ locateAgentRemoteNotice // endDefinition;
 signInNotice // beginDefinition;
 
 signInNotice[ window_ ] := With[
-    { command = windowAgentProperty[ window, "SignInCommand" ], agent = acpWindowAgentName @ window },
+    { command = acpWindowSignInCommand @ window, agent = acpWindowAgentName @ window },
     If[ StringQ @ command,
         <| "Text" -> acpLabel[ "NoticeSignIn", <| "agent" -> agent |> ], "Command" -> command |>,
         acpLabel[ "NoticeSignInGeneric", <| "agent" -> agent |> ]
@@ -4748,12 +4752,12 @@ signInNotice // endDefinition;
 
 
 (* A remote agent's sign-in runs on its host: the notice gives the terminal command that connects there (as the host key
-   advice does), with "Copy command", and the sign-in command to run there; invalid stored settings have no command, so
-   the text alone *)
+   advice does), with "Copy command", and the sign-in command to run there (the agent's "RemoteSignInCommand" if it has
+   one, acpWindowSignInCommand); invalid stored settings have no command, so the text alone *)
 signInRemoteNotice // beginDefinition;
 
 signInRemoteNotice[ window_ ] := Module[ { signIn, text, command },
-    signIn  = windowAgentProperty[ window, "SignInCommand" ];
+    signIn  = acpWindowSignInCommand @ window;
     text    = acpLabel[
         If[ StringQ @ signIn, "NoticeSignInRemote", "NoticeSignInRemoteGeneric" ],
         <|
@@ -4783,6 +4787,94 @@ windowAgentProperty[ window_Association, key_String ] := With[ { agent = Lookup[
 windowAgentProperty[ _, _ ] := None;
 
 windowAgentProperty // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*acpInstallRemoteAgent*)
+
+(* "Install on <host>" (the button of a remote window's RemoteAgentNotFound, and of a failed install): installs the ACP
+   adapter of the window's agent (Claude, Codex: the remote spec's "AgentSetup", which a window whose
+   "ACPAgentCommandLine" replaces the adapter doesn't have) into ~/.local on the host with npm, in one one-shot run
+   (Remote.wl's acpRemoteRun of acpRemoteInstallBody, up to $acpRemoteInstallTimeout), then reconnects. Nothing blocks:
+   the run is polled by the pump, and its continuation (remoteInstallDone) runs there. The window stays in "Error"
+   meanwhile, so nothing reconnects it (acpEnsureConnected), and its "RemoteInstall" (<| "Agent", "HostKey", "Bin" |>)
+   makes the toolbar's status row show "Installing claude-agent-acp on host..." instead of the error. A second click
+   while it runs does nothing; closing the window cancels the run ("Owner"). After a kernel restart the run and its
+   state are gone (the error is shown again by the next connect). *)
+acpInstallRemoteAgent // beginDefinition;
+
+acpInstallRemoteAgent[ nbo_NotebookObject ] := Catch @ Module[ { window, ssh, setup, claim, claimed = False },
+    acpCheckSession @ nbo;
+    window = acpEnsureWindowRecord @ nbo;
+    ssh    = acpWindowSSH @ window;
+    setup  = Lookup[ Replace[ Lookup[ window, "Remote", None ], Except[ _Association ] -> <| |> ], "AgentSetup", None ];
+    If[ ! AssociationQ @ ssh || ! AssociationQ @ setup, Throw @ Null ];
+    claim = <| "Agent" -> Lookup[ window, "Agent", None ], "HostKey" -> acpWindowHostKey @ window, "Bin" -> setup[ "Bin" ] |>;
+    acpWindowUpdate[
+        nbo,
+        Function[ w,
+            Which[
+                ! KeyExistsQ[ w, "Status" ], Missing[ "NotFound" ], (* never create a partial record *)
+                AssociationQ @ Lookup[ w, "RemoteInstall", None ], w,
+                True, claimed = True; <| w, "RemoteInstall" -> claim |>
+            ]
+        ]
+    ];
+    If[ ! claimed, Throw @ Null ];
+    acpLog[ "RemoteInstallStarted", claim ];
+    With[ { c = claim, s = setup, h = ssh },
+        acpRemoteRun[
+            h,
+            acpRemoteInstallBody @ s,
+            remoteInstallDone[ nbo, c, s, h, # ] &,
+            <| "Timeout" -> $acpRemoteInstallTimeout, "Owner" -> nbo, "Label" -> "Install" |>
+        ]
+    ];
+    acpPublish[ ]
+];
+
+acpInstallRemoteAgent // endDefinition;
+
+
+(* The end of an install run (in the pump): the window's "RemoteInstall" is cleared; then, if the window still waits for
+   it (still in "Error", with the agent and host of the click), success reconnects (as "Reconnect" does) and a failure
+   becomes the window's error (Remote.wl's acpRemoteInstallOutcome: with "Install on <host>" and "Reconnect"). A result
+   for a window that switched agent or host, reconnected meanwhile or was closed is dropped. *)
+remoteInstallDone // beginDefinition;
+
+remoteInstallDone[ nbo_NotebookObject, claim_Association, setup_Association, ssh_Association, result_Association ] :=
+    Module[ { window, outcome },
+        window = acpWindowUpdate[
+            nbo,
+            Function[ w,
+                Which[
+                    ! KeyExistsQ[ w, "Status" ], Missing[ "NotFound" ],
+                    Lookup[ w, "RemoteInstall", None ] === claim, <| w, "RemoteInstall" -> None |>,
+                    True, w
+                ]
+            ]
+        ];
+        If[ ! AssociationQ @ window, Return[ Null, Module ] ];
+        outcome = acpRemoteInstallOutcome[ result, <| "Agent" -> acpWindowAgentName @ window, "SSH" -> ssh, "AgentSetup" -> setup |> ];
+        acpLog[ "RemoteInstall", <|
+            "Status"   -> Lookup[ result, "Status", None ],
+            "Stop"     -> Lookup[ result, "Stop", None ],
+            "Outcome"  -> Replace[ outcome, e_Association :> Lookup[ e, "Code", None ] ],
+            "Seconds"  -> Lookup[ result, "Duration", None ]
+        |> ];
+        Which[
+            Lookup[ window, "Agent", None ] =!= claim[ "Agent" ] || acpWindowHostKey @ window =!= claim[ "HostKey" ] ||
+                Lookup[ window, "Status", None ] =!= "Error",
+                acpLog[ "RemoteInstallDropped", Lookup[ window, "Status", None ] ],
+            outcome === "OK",
+                acpReconnectAction @ nbo,
+            AssociationQ @ outcome,
+                acpWindowUpdate[ nbo, Function[ w, If[ KeyExistsQ[ w, "Status" ], <| w, "Error" -> outcome |>, Missing[ "NotFound" ] ] ] ]
+        ];
+        acpPublish[ ]
+    ];
+
+remoteInstallDone // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)

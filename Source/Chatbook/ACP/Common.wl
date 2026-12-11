@@ -163,6 +163,7 @@ HoldComplete[
     `acpAgentDefinition,
     `acpAgentDisplayName,
     `acpAgentIDs,
+    `acpCustomAgentQ,         (* also used by Connection.wl (the advice of a custom agent's timeout) *)
     `acpAgentProgram,         (* Agents.wl; used by AgentConfig.wl (acpAgentStatus) *)
     `acpAgentProperty,
     `acpAgentRemoteSSH,
@@ -271,6 +272,7 @@ HoldComplete[
     `acpSetProjectDirectory,
     `acpStop,
     `acpWindowAliveQ,
+    `acpWindowSignInCommand, (* also used by UI.wl (the "Sign in..." notices) *)
 
     (* ::**************************************************************************************************************:: *)
     (* Git.wl *)
@@ -348,6 +350,12 @@ HoldComplete[
     `acpRemoteRun,
     `acpRemoteScript,
     `acpRemoteTemplate,
+    (* the install of an ACP adapter on the host (UI.wl's acpInstallRemoteAgent; the npm command also in Connection.wl's
+       error texts) *)
+    `$acpRemoteInstallTimeout,
+    `acpRemoteInstallBody,
+    `acpRemoteInstallCommand,
+    `acpRemoteInstallOutcome,
 
     (* ::**************************************************************************************************************:: *)
     (* Review.wl *)

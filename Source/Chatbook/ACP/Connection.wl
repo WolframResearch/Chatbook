@@ -1629,8 +1629,9 @@ remoteExitError // endDefinition;
 
 (* The context of a remote window's errors (acpSSHExitError, acpSSHTimeoutError): the launch's nonce, the agent, the
    canonical SSH settings (for the host label and the ssh command of the hints), the agent's install URL, own command
-   line on the host and exported variables' names, the folder, the remote home, and whether the host refused a sign-in
-   recently (sshd's PerSourcePenalties, Remote.wl) *)
+   line on the host, exported variables' names and ACP adapter (the spec's "AgentSetup": RemoteAgentNotFound then
+   offers its install), whether it is a custom agent (the advice of RemoteTimeout), the folder, the remote home, and
+   whether the host refused a sign-in recently (sshd's PerSourcePenalties, Remote.wl) *)
 remoteErrorContext // beginDefinition;
 
 remoteErrorContext[ window_Association, setupQ_ ] := With[
@@ -1643,6 +1644,8 @@ remoteErrorContext[ window_Association, setupQ_ ] := With[
         "InstallURL"        -> Lookup[ remote, "InstallURL", None ],
         "OwnCommand"        -> Lookup[ remote, "OwnCommand", None ],
         "VariableNames"     -> Lookup[ remote, "VariableNames", { } ],
+        "AgentSetup"        -> Lookup[ remote, "AgentSetup", None ],
+        "CustomAgent"       -> acpCustomAgentQ @ Lookup[ window, "Agent", None ],
         "Path"              -> Lookup[ window, "ProjectDirectory", None ],
         "RemoteHome"        -> acpWindowRemoteHome @ window,
         "RecentAuthFailure" -> TrueQ @ acpRemoteRecentAuthFailureQ @ acpWindowHostKey @ window
@@ -2788,8 +2791,19 @@ checkRequestTimeouts[ nbo_, window_, now_ ] := Module[
     deleteLate = Select[ late, #[ "Kind" ] === "SessionDelete" & ];
     abandoned  = Select[ requests, #[ "Kind" ] === "AbandonedLoad" && now - #[ "SentAt" ] > $acpAbandonedLoadExpiry & ];
     timeout    = acpErrorInfo[ "Timeout", None, None, <| "Agent" -> agentDisplayName @ window |> ];
+    (* The setup's timeout: a custom agent's gets the advice to check that its program speaks ACP (errorHint) *)
     If[ Length @ setupLate > 0 && acpConnectionQ @ conn,
-        failConnection[ nbo, conn, If[ acpRemoteQ @ window, remoteTimeoutError[ window, conn ], timeout ] ]
+        failConnection[
+            nbo,
+            conn,
+            If[ acpRemoteQ @ window,
+                remoteTimeoutError[ window, conn ],
+                acpErrorInfo[ "Timeout", None, None, <|
+                    "Agent"       -> agentDisplayName @ window,
+                    "CustomAgent" -> acpCustomAgentQ @ Lookup[ window, "Agent", None ]
+                |> ]
+            ]
+        ]
     ];
     KeyValueMap[
         Function[ { id, info },
@@ -2998,13 +3012,16 @@ acpRegisterHousekeeping[ "ACPConnectionSweep", connectionSweep       , 50 ];
      * acpErrorInfo[code, message, data, context]: code is a JSON-RPC error code (with the agent's message and error
        data) or one of our codes ("ConnectFailed", "InitFailed", the SSH and Remote kinds of SSH.wl, ...); context may
        give "Agent" (the display name), "SignIn" (the agent's sign-in command), "Model", "Default" (the code to use if
-       the error is not recognized), "ExitCode", "StandardErrorTail", "Path", "InstallURL", and for remote windows
-       "Host", "Command", "Example", "Windows",
+       the error is not recognized), "ExitCode", "StandardErrorTail", "Path", "InstallURL", "CustomAgent" (True for a
+       custom agent: the advice of "Timeout"), and for remote windows "Host", "Command", "Example", "Windows",
        "Output" (ssh's or the remote side's text, neutralized), "Hints" (keys of additional advice), "HintKey" (replaces
-       the kind's own advice; None for none), "Detail" (of invalid SSH settings).
+       the kind's own advice; None for none), "Detail" (of invalid SSH settings), "AgentSetup" (the agent's ACP adapter,
+       <| "Package", "Bin" |>: RemoteAgentNotFound and the RemoteInstall kinds name it and give its npm command),
+       "NodeVersion" (RemoteInstallOldNode).
    "Message" is our sentence, "Hint" our advice, "Output" what the agent, ssh or the remote side said (neutralized), and
    "Detail" both (for the full view, logs and copying).
-   "Actions" are the buttons of acpErrorView: "ChooseModel", "SignIn", "Reconnect", "LocateAgent", "ChooseDirectory". *)
+   "Actions" are the buttons of acpErrorView: "ChooseModel", "SignIn", "Reconnect", "LocateAgent", "ChooseDirectory",
+   "InstallRemoteAgent". *)
 acpErrorInfo // beginDefinition;
 
 acpErrorInfo[ failure: Failure[ tag_String, as_Association ] ] := acpErrorInfo[
@@ -3040,7 +3057,7 @@ acpErrorInfo[ code_, message_, data_, context_Association ] := Module[ { kind, a
         "Hint"    -> hint,
         "Output"  -> output,
         "Detail"  -> detail,
-        "Actions" -> Lookup[ $errorActions, kind, { } ],
+        "Actions" -> errorActions[ kind, context ],
         "Data"    -> <|
             "ErrorCode"    -> code,
             "ErrorMessage" -> message,
@@ -3093,8 +3110,28 @@ $errorActions = <|
     "RemoteTimeout"           -> { "Reconnect" },
     "RemoteScriptFailed"      -> { "Reconnect" },
     "RemoteOperationTimedOut" -> { },
-    "InvalidSSHSettings"      -> { }
+    "InvalidSSHSettings"      -> { },
+
+    (* The install of an ACP adapter on the host (UI.wl's acpInstallRemoteAgent, Remote.wl's acpRemoteInstallOutcome) *)
+    "RemoteInstallFailed"     -> { "InstallRemoteAgent", "Reconnect" },
+    "RemoteInstallNoNode"     -> { "InstallRemoteAgent", "Reconnect" },
+    "RemoteInstallOldNode"    -> { "InstallRemoteAgent", "Reconnect" }
 |>;
+
+
+(* The buttons of an error: the kind's; a missing ACP adapter that Chatbook can install (Claude, Codex with their own
+   command line) also offers "Install on <host>" *)
+errorActions // beginDefinition;
+errorActions[ "RemoteAgentNotFound", context_ ] /; adapterSetupQ @ context := { "InstallRemoteAgent", "Reconnect" };
+errorActions[ kind_, _ ] := Lookup[ $errorActions, kind, { } ];
+errorActions // endDefinition;
+
+
+(* Whether an error's context has the agent's ACP adapter (a remote window's "AgentSetup", see Agents.wl's
+   remoteAgentSpec) *)
+adapterSetupQ // beginDefinition;
+adapterSetupQ[ context_Association ] := MatchQ[ Lookup[ context, "AgentSetup", None ], KeyValuePattern @ { "Package" -> _String, "Bin" -> _String } ];
+adapterSetupQ // endDefinition;
 
 $errorLabels = <|
     "ACPLinkMissing"   -> "ErrorACPLinkMissing",
@@ -3134,7 +3171,10 @@ $errorLabels = <|
     "RemoteTimeout"           -> "ErrorRemoteTimeout",
     "RemoteScriptFailed"      -> "ErrorRemoteScriptFailed",
     "RemoteOperationTimedOut" -> "ErrorRemoteOperationTimedOut",
-    "InvalidSSHSettings"      -> "ErrorInvalidSSHSettings"
+    "InvalidSSHSettings"      -> "ErrorInvalidSSHSettings",
+    "RemoteInstallFailed"     -> "ErrorRemoteInstallFailed",
+    "RemoteInstallNoNode"     -> "ErrorRemoteInstallNoNode",
+    "RemoteInstallOldNode"    -> "ErrorRemoteInstallOldNode"
 |>;
 
 
@@ -3190,6 +3230,11 @@ errorText[ kind: "AuthRequired" | "NoModels", agent_, _, context_ ] :=
 errorText[ "SSHNotFound", agent_, _, context_ ] /; StringQ @ Lookup[ context, "Path", None ] :=
     acpConnectionLabel[ "ErrorSSHNotFoundPath", errorParameters[ agent, context ] ];
 
+(* What is missing on the host is the ACP adapter, not the agent: the user may well have the vendor's own program
+   (claude, codex) there *)
+errorText[ "RemoteAgentNotFound", agent_, _, context_ ] /; adapterSetupQ @ context :=
+    acpConnectionLabel[ "ErrorRemoteAdapterNotFound", errorParameters[ agent, context ] ];
+
 errorText[ kind_String, agent_, _, context_ ] :=
     acpConnectionLabel[ Lookup[ $errorLabels, kind, "ErrorAgent" ], errorParameters[ agent, context ] ];
 
@@ -3200,16 +3245,22 @@ errorText // endDefinition;
    TemplateApply silently inserts "" for a missing key. Remote paths are shown with acpRemoteDisplayName. *)
 errorParameters // beginDefinition;
 
-errorParameters[ agent_, context_Association ] := <|
-    "agent"   -> Replace[ Lookup[ context, "Agent", agent ], Except[ _String ] -> agent ],
-    "host"    -> parameterText @ Lookup[ context, "Host", None ],
-    "path"    -> parameterText @ acpRemoteDisplayName @ Lookup[ context, "Path", None ],
-    "command" -> parameterText @ Lookup[ context, "Command", None ],
-    "url"     -> parameterText @ Lookup[ context, "InstallURL", None ],
-    "example" -> parameterText @ Lookup[ context, "Example", None ],
-    "signin"  -> parameterText @ Lookup[ context, "SignIn", None ],
-    "code"    -> Replace[ Lookup[ context, "ExitCode", None ], Except[ _Integer ] -> "" ]
-|>;
+errorParameters[ agent_, context_Association ] := With[
+    { setup = If[ adapterSetupQ @ context, context[ "AgentSetup" ], <| |> ] },
+    <|
+        "agent"   -> Replace[ Lookup[ context, "Agent", agent ], Except[ _String ] -> agent ],
+        "host"    -> parameterText @ Lookup[ context, "Host", None ],
+        "path"    -> parameterText @ acpRemoteDisplayName @ Lookup[ context, "Path", None ],
+        "command" -> parameterText @ Lookup[ context, "Command", None ],
+        "url"     -> parameterText @ Lookup[ context, "InstallURL", None ],
+        "example" -> parameterText @ Lookup[ context, "Example", None ],
+        "signin"  -> parameterText @ Lookup[ context, "SignIn", None ],
+        "code"    -> Replace[ Lookup[ context, "ExitCode", None ], Except[ _Integer ] -> "" ],
+        "bin"     -> parameterText @ Lookup[ setup, "Bin", None ],
+        "install" -> If[ setup === <| |>, "", acpRemoteInstallCommand @ setup ],
+        "version" -> parameterText @ Lookup[ context, "NodeVersion", None ]
+    |>
+];
 
 errorParameters // endDefinition;
 
@@ -3247,19 +3298,32 @@ errorHint[ "InvalidSSHSettings", _, context_ ] := Replace[
     Except[ _String? (StringLength @ StringTrim @ # > 0 &) ] -> None
 ];
 
+(* A program that is not an ACP agent never answers the connection setup (e.g. a vendor's own CLI as a custom agent) *)
+errorHint[ "Timeout", _, context_ ] /; TrueQ @ Lookup[ context, "CustomAgent", False ] :=
+    acpConnectionLabel[ "ErrorCustomAgentTimeoutDetail" ];
+
 (* Remote windows: the kind's own advice ("Error" <> kind <> "Detail", the exit code for RemoteAgentExited, the Windows
-   variant for SSHNotFound, or context "HintKey"), then the context's "Hints", each a paragraph *)
+   variant for SSHNotFound, the install of a missing ACP adapter, or context "HintKey"), then the context's "Hints",
+   each a paragraph, and for a missing ACP adapter or its failed install the npm command that installs it *)
 errorHint[ kind_String, agent_, context_ ] /; remoteErrorKindQ @ kind := Module[ { base, keys, params },
     base = Which[
         KeyExistsQ[ context, "HintKey" ], context[ "HintKey" ],
         kind === "RemoteAgentExited", If[ IntegerQ @ Lookup[ context, "ExitCode", None ], "ErrorAgentExitedDetail", None ],
         kind === "SSHNotFound" && StringQ @ Lookup[ context, "Path", None ], "ErrorSSHNotFoundPathDetail",
         kind === "SSHNotFound" && TrueQ @ Lookup[ context, "Windows", False ], "ErrorSSHNotFoundDetailWindows",
+        kind === "RemoteAgentNotFound" && adapterSetupQ @ context, "ErrorRemoteAdapterNotFoundDetail",
         kind === "RemoteAgentNotFound" && ! StringQ @ Lookup[ context, "InstallURL", None ], "ErrorRemoteAgentNotFoundDetailNoURL",
         True, "Error" <> kind <> "Detail"
     ];
     keys = Select[
-        DeleteDuplicates @ Prepend[ Replace[ Lookup[ context, "Hints", { } ], Except[ { ___String } ] -> { } ], base ],
+        DeleteDuplicates @ Join[
+            { base },
+            Replace[ Lookup[ context, "Hints", { } ], Except[ { ___String } ] -> { } ],
+            If[ adapterSetupQ @ context && (kind === "RemoteAgentNotFound" || StringStartsQ[ kind, "RemoteInstall" ]),
+                { "ErrorRemoteInstallManualDetail" },
+                { }
+            ]
+        ],
         StringQ[ # ] && KeyExistsQ[ $acpConnectionStrings, # ] &
     ];
     params = errorParameters[ agent, context ];
@@ -3331,7 +3395,7 @@ responseError[ window_, resp_Association, default_String ] := acpErrorInfo[
     resp[ "Data" ],
     <|
         "Agent"   -> agentDisplayName @ window,
-        "SignIn"  -> acpAgentProperty[ Lookup[ window, "Agent", None ], "SignInCommand" ],
+        "SignIn"  -> acpWindowSignInCommand @ window,
         "Model"   -> currentModel @ window,
         "Default" -> default,
         If[ AssociationQ @ acpWindowSSH @ window,
@@ -3345,6 +3409,26 @@ responseError[ window_, resp_Association, default_String ] := acpErrorInfo[
 ];
 
 responseError // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*acpWindowSignInCommand*)
+
+(* The terminal command that signs the window's agent in (the sign-in errors here, the "Sign in..." notices of UI.wl):
+   for a remote window the agent's "RemoteSignInCommand" if it has one (it runs on the host, in an ssh terminal, e.g.
+   Codex's sign-in without a browser), else its "SignInCommand"; None for an agent without one (a custom agent) *)
+acpWindowSignInCommand // beginDefinition;
+
+acpWindowSignInCommand[ window_Association ] := With[ { agent = Lookup[ window, "Agent", None ] },
+    Replace[
+        If[ acpRemoteQ @ window, acpAgentProperty[ agent, "RemoteSignInCommand" ], None ],
+        Except[ _String ] :> Replace[ acpAgentProperty[ agent, "SignInCommand" ], Except[ _String ] -> None ]
+    ]
+];
+
+acpWindowSignInCommand[ _ ] := None;
+
+acpWindowSignInCommand // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)

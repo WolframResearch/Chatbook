@@ -95,8 +95,8 @@ $acpConnectionStrings = <|
     "ErrorServerUnavailable"       -> "The `agent` server is not available.",
     "ErrorAgent"                   -> "`agent` reported an error.",
 
-    (* Errors of remote windows (SSH.wl): `host` is the host label, `path` a folder on it, `command` the ssh command for
-       a terminal, `url` the agent's install URL, `example` the path of the agent on the host *)
+    (* Errors of remote windows (SSH.wl, Remote.wl): `host` is the host label, `path` a folder on it, `command` the ssh
+       command for a terminal, `url` the agent's install URL, `example` the path of the agent on the host *)
     "ErrorSSHNotFound"                -> "The ssh program was not found on this computer.",
     "ErrorSSHNotFoundDetail"          -> "Install the OpenSSH client, or give the path of ssh with \"Executable\" in the \"SSHSettings\" setting.",
     "ErrorSSHNotFoundDetailWindows"   -> "Install the OpenSSH Client (type Optional features in the Start menu search, then add OpenSSH Client), or give the path of ssh.exe with \"Executable\" in the \"SSHSettings\" setting.",
@@ -141,6 +141,21 @@ $acpConnectionStrings = <|
     "ErrorNoModelsRemote"             -> "`agent` on `host` has no models available.",
     "ErrorNoModelsRemoteDetail"       -> "Sign in to a provider on `host`: connect with `command` in a terminal, run \"`signin`\" there, then reconnect.",
     "ErrorNoModelsRemoteDetailGeneric" -> "Sign in to a provider on `host`: connect with `command` in a terminal, sign in to `agent` there, then reconnect.",
+    (* An ACP adapter (Claude, Codex) that is missing on the host, and its install there (UI.wl's acpInstallRemoteAgent):
+       `bin` is the adapter's program, `install` the npm command that installs it, `version` the host's Node.js
+       version; the 22 is Remote.wl's $remoteInstallMinNode *)
+    "ErrorRemoteAdapterNotFound"       -> "`agent`'s ACP adapter (`bin`) is not installed on `host`.",
+    "ErrorRemoteAdapterNotFoundDetail" -> "Chatbook can install it into ~/.local on `host` with npm (Node.js 22 or newer and npm are needed there).",
+    "ErrorRemoteInstallManualDetail"   -> "To install it yourself, run this on `host`: `install`",
+    "ErrorRemoteInstallFailed"         -> "Couldn't install `agent`'s ACP adapter (`bin`) on `host`.",
+    "ErrorRemoteInstallFailedDetail"   -> "npm reported an error; its output is below.",
+    "ErrorRemoteInstallNoBinDetail"    -> "npm finished, but ~/.local/bin/`bin` is not there.",
+    "ErrorRemoteInstallNoNode"         -> "Node.js or npm was not found on `host`.",
+    "ErrorRemoteInstallNoNodeDetail"   -> "`agent`'s ACP adapter needs Node.js 22 or newer and npm on `host`. Chatbook looks for them in the PATH of commands run over ssh, then in ~/.local/bin, /usr/local/bin and /opt/homebrew/bin. Install them there, then try again.",
+    "ErrorRemoteInstallOldNode"        -> "Node.js `version` on `host` is too old for `agent`'s ACP adapter.",
+    "ErrorRemoteInstallOldNodeDetail"  -> "It needs Node.js 22 or newer. Update Node.js on `host`, then try again.",
+    (* The advice of a custom agent's connection that timed out ("Timeout", RemoteTimeout) *)
+    "ErrorCustomAgentTimeoutDetail"    -> "Check that the program speaks ACP (the Agent Client Protocol): a program that isn't an ACP agent never answers.",
 
     (* Notices (shown above the input field) *)
     "NoticeBackgroundPermission"   -> "A background subagent asked for permission after the turn ended; the request was cancelled.",
@@ -321,9 +336,12 @@ acpAgentSpec // endDefinition;
    environment (acpSSHEnvironment); the launch script (Connection.wl, from "Remote" and "Variables") is sent over ssh's
    standard input. "Remote" holds no secrets: the host, its key, the canonical settings, the agent's command line on the
    remote machine (no local lookup: the launch script finds the program there), its own command line (without the
-   window's "ACPAgentCommandLine": for the example of the errors), its install URL and the names of the variables that
-   the launch script exports (SSH.wl's error texts leave out lines that name them). "Variables" (the LLMKit key) stays
-   unevaluated until the agent is started. *)
+   window's "ACPAgentCommandLine": for the example of the errors), its install URL, the names of the variables that
+   the launch script exports (SSH.wl's error texts leave out lines that name them), and "AgentSetup": the npm package
+   and program of an ACP adapter (the agent's "Setup": Claude, Codex) that the window runs with its own command line, for
+   the "Install on <host>" button of its RemoteAgentNotFound (UI.wl's acpInstallRemoteAgent), else None (a window
+   whose "ACPAgentCommandLine" replaces the adapter installs nothing). "Variables" (the LLMKit key) stays unevaluated
+   until the agent is started. *)
 remoteAgentSpec // beginDefinition;
 
 remoteAgentSpec[ agent_Association, display_String, ssh_Failure, _, _ ] := Failure[ "InvalidSSHSettings", <|
@@ -332,13 +350,14 @@ remoteAgentSpec[ agent_Association, display_String, ssh_Failure, _, _ ] := Failu
 |> ];
 
 remoteAgentSpec[ agent_Association, display_String, ssh_Association, settings_Association, env_Association ] :=
-    Catch @ Module[ { program, command, url },
+    Catch @ Module[ { program, command, own, url },
         url     = Lookup[ agent, "InstallURL", None ];
         program = acpFindSSH[ ssh, env ];
         If[ FailureQ @ program, Throw @ Failure[ First @ program, <| Last @ program, "Agent" -> display |> ] ];
         command = remoteAgentCommand[ agent, display, settings ];
         If[ FailureQ @ command, Throw @ command ];
         If[ ! acpRemoteCommandLineQ @ command, Throw @ invalidRemoteCommand @ display ];
+        own = remoteAgentCommand[ agent, display, <| |> ];
         With[ { a = agent },
             <|
                 "Name"        -> display,
@@ -350,9 +369,10 @@ remoteAgentSpec[ agent_Association, display_String, ssh_Association, settings_As
                     "HostKey"       -> acpSSHHostKey @ ssh,
                     "SSH"           -> ssh,
                     "AgentCommand"  -> command,
-                    "OwnCommand"    -> remoteAgentCommand[ agent, display, <| |> ],
+                    "OwnCommand"    -> own,
                     "InstallURL"    -> url,
-                    "VariableNames" -> variableNames @ agent
+                    "VariableNames" -> variableNames @ agent,
+                    "AgentSetup"    -> If[ command === own, remoteAgentSetup @ agent, None ]
                 |>,
                 "Variables"   :> Replace[ Lookup[ a, "Variables", <| |> ], Except[ _Association ] -> <| |> ]
             |>
@@ -360,6 +380,20 @@ remoteAgentSpec[ agent_Association, display_String, ssh_Association, settings_As
     ];
 
 remoteAgentSpec // endDefinition;
+
+
+(* <| "Package", "Bin" |> of an agent's "Setup" (an ACP adapter that npm installs), or None *)
+remoteAgentSetup // beginDefinition;
+
+remoteAgentSetup[ agent_Association ] := Replace[
+    Lookup[ agent, "Setup", None ],
+    {
+        KeyValuePattern @ { "Package" -> package_String, "Bin" -> bin_String } :> <| "Package" -> package, "Bin" -> bin |>,
+        _ -> None
+    }
+];
+
+remoteAgentSetup // endDefinition;
 
 
 (* The names of an agent's "Variables" given as an association (a custom agent's); delayed ones (OpenCode's, which

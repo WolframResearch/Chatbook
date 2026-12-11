@@ -5341,7 +5341,7 @@ statusSignature // beginDefinition;
 statusSignature[ nbo_NotebookObject ] := Replace[
     acpIsolated @ Replace[
         acpWindowGet @ nbo,
-        w_Association :> { KeyTake[ w, { "Status", "Error", "AgentInfo", "Agent", "ErrorDetailOpen" } ], acpWindowHostKey @ w }
+        w_Association :> { KeyTake[ w, { "Status", "Error", "AgentInfo", "Agent", "ErrorDetailOpen", "RemoteInstall" } ], acpWindowHostKey @ w }
     ],
     _Failure -> None
 ];
@@ -5356,7 +5356,8 @@ statusContent // endDefinition;
 statusContent0 // beginDefinition;
 
 (* A remote window names its host (short form) while it connects. "Disconnected" after an error (e.g. the agent exited,
-   or ssh lost the connection) shows that error, with "Reconnect". *)
+   or ssh lost the connection) shows that error, with "Reconnect". While "Install on <host>" runs (the window's
+   "RemoteInstall", UI.wl's acpInstallRemoteAgent), the window stays in "Error" and the row says so instead. *)
 statusContent0[ nbo_NotebookObject ] := Module[ { window, agent, host, error, view },
     window = acpWindowGet @ nbo;
     If[ ! AssociationQ @ window, Return[ RawBoxes[ "" ], Module ] ];
@@ -5397,7 +5398,20 @@ statusContent0[ nbo_NotebookObject ] := Module[ { window, agent, host, error, vi
                 }
             ],
         "Error",
-            acpErrorView[ Replace[ error, Except[ _Association ] -> <| "Message" -> acpLabel[ "ToolbarError" ] |> ], nbo, "Compact" ],
+            If[ AssociationQ @ Lookup[ window, "RemoteInstall", None ],
+                Row @ {
+                    chatbookIcon[ "PercolateProgressAnimation", False ],
+                    " ",
+                    Style[
+                        acpLabel[
+                            "ToolbarInstallingRemote",
+                            <| "bin" -> acpSafeText @ window[ "RemoteInstall", "Bin" ], "host" -> Replace[ host, Except[ _String ] -> "?" ] |>
+                        ],
+                        FontColor -> $mutedColor
+                    ]
+                },
+                acpErrorView[ Replace[ error, Except[ _Association ] -> <| "Message" -> acpLabel[ "ToolbarError" ] |> ], nbo, "Compact" ]
+            ],
         _,
             ""
     ];
@@ -5608,14 +5622,19 @@ errorMessage[ error_Association ] := Replace[ Lookup[ error, "Message", None ], 
 errorMessage // endDefinition;
 
 
-(* The action buttons of an error (none without a window to act on), which name the window's agent ("Locate Claude...") *)
+(* The action buttons of an error (none without a window to act on), which name the window's agent ("Locate Claude...")
+   or its host, in the short form of the toolbar ("Install on devbox") *)
 errorButtons // beginDefinition;
 
-errorButtons[ error_Association, nbo_NotebookObject ] := Module[ { actions, agent },
+errorButtons[ error_Association, nbo_NotebookObject ] := Module[ { actions, window, params },
     actions = Select[ Replace[ Lookup[ error, "Actions", { } ], Except[ _List ] -> { } ], StringQ ];
     If[ acpRemoteQ @ nbo, actions = DeleteCases[ actions, "LocateAgent" ] ];
-    agent = acpSafeText @ windowAgentName @ acpWindowGet @ nbo;
-    actionButton[ nbo, #, agent ] & /@ actions
+    window = acpWindowGet @ nbo;
+    params = <|
+        "agent" -> acpSafeText @ windowAgentName @ window,
+        "host"  -> Replace[ acpWindowShortHost @ window, { h_String :> acpRemoteDisplayName @ h, _ -> "" } ]
+    |>;
+    actionButton[ nbo, #, params ] & /@ actions
 ];
 
 errorButtons[ _, _ ] := { };
@@ -5759,11 +5778,15 @@ acpErrorKey[ _ ] := None;
 acpErrorKey // endDefinition;
 
 
+(* actionButton[nbo, action, params]: the button of an error's action; params fill its label ("agent", "host"), or a
+   string is the agent's name *)
 actionButton // beginDefinition;
+
+actionButton[ nbo_NotebookObject, action_String, agent: Except[ _Association ] ] := actionButton[ nbo, action, <| "agent" -> agent |> ];
 
 (* "Locate OpenCode...": a file chooser (the dialog is run by the front end, so no kernel evaluation waits for it); the
    chosen file becomes the program of the window's "ACPAgentCommandLine" setting. *)
-actionButton[ nbo_NotebookObject, "LocateAgent", agent_ ] := With[
+actionButton[ nbo_NotebookObject, "LocateAgent", KeyValuePattern[ "agent" -> agent_ ] ] := With[
     {
         setter = Function[
             Needs[ "Wolfram`Chatbook`" -> None ];
@@ -5779,9 +5802,9 @@ actionButton[ nbo_NotebookObject, "LocateAgent", agent_ ] := With[
     ]
 ];
 
-actionButton[ nbo_NotebookObject, action_String, agent_ ] := With[ { n = nbo, a = action },
+actionButton[ nbo_NotebookObject, action_String, params_Association ] := With[ { n = nbo, a = action },
     Button[
-        buttonLabel[ Replace[ acpLabel[ "Action" <> action, <| "agent" -> agent |> ], "Action" <> action -> action ], "Secondary" ],
+        buttonLabel[ Replace[ acpLabel[ "Action" <> action, params ], "Action" <> action -> action ], "Secondary" ],
         acpIsolated @ ChatbookAction[ "ACP", a, n ],
         Appearance -> None,
         Method     -> "Preemptive",

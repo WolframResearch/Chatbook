@@ -8,10 +8,11 @@ Needs[ "Wolfram`Chatbook`Common`"     ];
 Needs[ "Wolfram`Chatbook`ACP`Common`" ];
 
 (* One-shot remote operations of remote windows ("SSHSettings"; see docs/acp-window.md): the git checks, the Review
-   window's change sets and the remote folder picker's listings each run one sh script on the remote machine, over one
-   ssh connection of their own (acpRemoteRun). This file has the runner, the script templates (Assets/RemoteScripts),
-   the READY handshake, the parser of the scripts' framed output (protocol ACPR1), the errors of one-shot runs, the
-   folder listing (format ACPLS1) and the host failure latch.
+   window's change sets, the remote folder picker's listings and the install of an ACP adapter ("Install on <host>")
+   each run one sh script on the remote machine, over one ssh connection of their own (acpRemoteRun). This file has the
+   runner, the script templates (Assets/RemoteScripts), the READY handshake, the parser of the scripts' framed output
+   (protocol ACPR1), the errors of one-shot runs, the folder listing (format ACPLS1), the adapter's install script and
+   the meaning of its result, and the host failure latch.
 
    Rules:
    * Nothing blocks: ssh is started with StartProcess and polled from the pump (acpProcessRun, Git.wl). The runner
@@ -46,8 +47,13 @@ $acpRemoteListScanFolders = 20000;
 $acpRemoteListScanFiles   = 5000;
 $acpRemoteListOutputCap   = 2^20;
 
+(* The install of an ACP adapter (install.sh): npm may be slow on a small host; the adapters need Node.js 22 (the error
+   texts of Agents.wl say so too) *)
+$acpRemoteInstallTimeout = 600;
+$remoteInstallMinNode    = 22;
+
 (* The templates in Assets/RemoteScripts *)
-$remoteTemplateNames = { "prelude", "git", "list" };
+$remoteTemplateNames = { "prelude", "git", "list", "install" };
 
 (* Error kinds that latch a host (B5.6), and those that also start the penalty memory *)
 $latchingKinds = { "SSHAuthFailed", "SSHHostKeyUnknown", "SSHHostKeyChanged", "SSHBadArguments" };
@@ -940,6 +946,156 @@ remoteText[ s_String ] := s;
 remoteText[ Missing[ _, s_String ] ] := s;
 remoteText[ _ ] := "";
 remoteText // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Section::Closed:: *)
+(*Installing an ACP adapter*)
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*acpRemoteInstallBody*)
+
+(* The body of the install of an ACP adapter on the host (install.sh; "Install on <host>", UI.wl's
+   acpInstallRemoteAgent): setup is the agent's npm package and program (<| "Package", "Bin" |>, the remote spec's
+   "AgentSetup", Agents.wl). The script finds node and npm, checks node's major version ($remoteInstallMinNode), runs
+   npm install -g --prefix ~/.local, and checks that the program is then in ~/.local/bin, where the launch script looks
+   for it. Every value is a single-quoted word; a Failure if one can't be quoted. *)
+acpRemoteInstallBody // beginDefinition;
+
+acpRemoteInstallBody[ KeyValuePattern @ { "Package" -> package_String, "Bin" -> bin_String } ] := Module[ { words },
+    words = acpShellQuote /@ { package, bin };
+    If[ ! AllTrue[ words, StringQ ], Return[ FirstCase[ words, _Failure ], Module ] ];
+    StringReplace[
+        acpRemoteTemplate[ "install" ],
+        { "@PACKAGE@" -> words[[ 1 ]], "@BIN@" -> words[[ 2 ]], "@MINNODE@" -> ToString @ $remoteInstallMinNode }
+    ]
+];
+
+acpRemoteInstallBody // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*acpRemoteInstallCommand*)
+
+(* The command that installs the adapter, for users who would rather run it on the host themselves (the advice of the
+   errors): the script's npm install, without the options that only keep a script's output short *)
+acpRemoteInstallCommand // beginDefinition;
+acpRemoteInstallCommand[ KeyValuePattern[ "Package" -> package_String ] ] := "npm install -g --prefix ~/.local " <> package;
+acpRemoteInstallCommand // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*acpRemoteInstallOutcome*)
+
+(* What the result of an install run (acpRemoteRun's) means: "OK" (the adapter's program is in ~/.local/bin),
+   "Cancelled" (the window was closed), or the window's new error (acpErrorInfo, Connection.wl, whose advice gives the
+   npm command for a manual install) with the actions "InstallRemoteAgent" and "Reconnect":
+     the script's stop nonode or nonpm           RemoteInstallNoNode
+     oldnode                                     RemoteInstallOldNode, with node's version and path
+     npm (npm failed)                            RemoteInstallFailed, with the end of npm's output
+     nobin (no program after the install)        RemoteInstallFailed, the advice ErrorRemoteInstallNoBinDetail
+     another stop (the prelude's tmpdir)         RemoteInstallFailed without npm's advice
+     no END (ssh failed, timed out, ...)         the run's own error (acpRemoteErrorInfo)
+   context: "Agent" (the display name), "SSH" (the canonical settings: the host label and the terminal command of the
+   texts) and "AgentSetup". Pure. *)
+acpRemoteInstallOutcome // beginDefinition;
+
+acpRemoteInstallOutcome[ result_Association, context_Association ] := With[
+    { status = Lookup[ result, "Status", None ], stop = Lookup[ result, "Stop", None ] },
+    Which[
+        status === "OK" && stop === None, "OK",
+        status === "Cancelled"          , "Cancelled",
+        True                            , <| installError[ status, stop, result, context ], "Actions" -> { "InstallRemoteAgent", "Reconnect" } |>
+    ]
+];
+
+acpRemoteInstallOutcome // endDefinition;
+
+
+installError // beginDefinition;
+
+installError[ "OK", "nonode" | "nonpm", _, context_ ] := installErrorInfo[ "RemoteInstallNoNode", context, <| |> ];
+
+installError[ "OK", "oldnode", result_, context_ ] := installErrorInfo[
+    "RemoteInstallOldNode",
+    context,
+    <| "NodeVersion" -> nodeVersion @ result, "Output" -> frameString[ result, "node", "Output" ] |>
+];
+
+installError[ "OK", "npm", result_, context_ ] := installErrorInfo[ "RemoteInstallFailed", context, <| "Output" -> npmOutput @ result |> ];
+
+installError[ "OK", "nobin", result_, context_ ] := installErrorInfo[
+    "RemoteInstallFailed",
+    context,
+    <| "HintKey" -> "ErrorRemoteInstallNoBinDetail", "Output" -> npmOutput @ result |>
+];
+
+installError[ "OK", _, _, context_ ] := installErrorInfo[ "RemoteInstallFailed", context, <| "HintKey" -> None |> ];
+
+installError[ _, _, result_, context_ ] := Replace[
+    Lookup[ result, "Error", None ],
+    Except[ _Association ] :> installErrorInfo[ "RemoteInstallFailed", context, <| "HintKey" -> None |> ]
+];
+
+installError // endDefinition;
+
+
+installErrorInfo // beginDefinition;
+
+installErrorInfo[ kind_String, context_Association, extra_Association ] := With[ { ssh = Lookup[ context, "SSH", None ] },
+    acpErrorInfo[
+        kind,
+        None,
+        None,
+        <|
+            "Agent"      -> Lookup[ context, "Agent", None ],
+            "AgentSetup" -> Lookup[ context, "AgentSetup", None ],
+            "Host"       -> If[ AssociationQ @ ssh, acpSSHHostLabel @ ssh, None ],
+            "Command"    -> If[ AssociationQ @ ssh, acpSSHTerminalCommand @ ssh, None ],
+            extra
+        |>
+    ]
+];
+
+installErrorInfo // endDefinition;
+
+
+(* node's version as it printed it ("v18.19.0"): its first line, at most 40 characters; "?" without one *)
+nodeVersion // beginDefinition;
+
+nodeVersion[ result_Association ] := Replace[
+    StringTrim @ First[ StringSplit[ frameString[ result, "version", "Output" ], "\n" ], "" ],
+    { "" -> "?", s_String /; StringLength @ s > 40 :> StringTake[ s, 40 ] <> "\[Ellipsis]" }
+];
+
+nodeVersion // endDefinition;
+
+
+(* The end of npm's output (standard output, then standard error): its last $acpStderrLines lines, or None *)
+npmOutput // beginDefinition;
+
+npmOutput[ result_Association ] := Module[ { lines },
+    lines = StringSplit[ frameString[ result, "npm", "Output" ] <> "\n" <> frameString[ result, "npm", "Error" ], "\n" ];
+    lines = Select[ StringTrim /@ lines, # =!= "" & ];
+    If[ lines === { }, None, StringRiffle[ Take[ lines, -Min[ Length @ lines, $acpStderrLines ] ], "\n" ] ]
+];
+
+npmOutput // endDefinition;
+
+
+(* The text of a frame's "Output" or "Error" (UTF-8, CR removed; "" without the frame) *)
+frameString // beginDefinition;
+
+frameString[ result_Association, name_String, key_String ] := Replace[
+    result,
+    {
+        KeyValuePattern[ "Frames" -> KeyValuePattern[ name -> KeyValuePattern[ key -> bytes_ByteArray ] ] ] :>
+            Replace[ Quiet @ ByteArrayToString[ bytes, "UTF-8" ], { s_String :> StringDelete[ s, "\r" ], _ -> "" } ],
+        _ -> ""
+    }
+];
+
+frameString // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
