@@ -1074,6 +1074,8 @@
 "ACPAgentsWindowErrorEnvironmentWindows" -> "Windows can't pass `names` to the program: a value can't contain \"=\" or start or end with a space.",
 "ACPAgentsWindowErrorNotAnImage" -> "This file is not an image.",
 "ACPAgentsWindowErrorNotSaved" -> "The agents file could not be written: `file`",
+"ACPAgentsWindowErrorProgramArguments" -> "Enter only the program here, and its arguments in the Arguments field.",
+"ACPAgentsWindowErrorVendorProgram" -> "`program` is `agent`'s own program, which doesn't speak ACP. Use its ACP adapter, `adapter`.",
 "ACPSessionsListFailed" -> "Couldn't list the sessions: `message`",
 "ACPSessionsDeleteFailed" -> "Couldn't delete the session: `message`",
 "ACPReplayEarlierTurnsOne" -> "1 earlier message is not shown.",
