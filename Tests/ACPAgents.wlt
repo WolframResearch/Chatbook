@@ -481,6 +481,30 @@ VerificationTest[
     TestID   -> "ACPAgents-MCPEnabled"
 ]
 
+(* Without a window command line, the one configured on this computer (the agent's "Command", e.g. from the Agents
+   window) decides the same way: with Automatic, OpenCode's own program gets the MCP server and a wrapper (wsl, env)
+   doesn't; an entry with only an environment runs the registry's program; the window's command line comes first *)
+VerificationTest[
+    Module[ { enabled },
+        enabled[ entry_, settings_ ] := (acpSetAgentConfigEntry[ "OpenCode", entry ]; acpMCPEnabledQ[ "OpenCode", settings ]);
+        WithCleanup[
+            {
+                enabled[ <| "Command" -> { "wsl", "opencode", "acp" } |>, <| |> ],
+                enabled[ <| "Command" -> { "/usr/bin/env", "opencode", "acp" } |>, <| "ACPMCPServer" -> Automatic |> ],
+                enabled[ <| "Command" -> { "wsl", "opencode", "acp" } |>, <| "ACPMCPServer" -> True |> ],
+                enabled[ <| "Command" -> { "/opt/oc/bin/opencode", "acp", "--print-logs" } |>, <| |> ],
+                enabled[ <| "Environment" -> <| "OC_X" -> "1" |> |>, <| |> ],
+                enabled[ <| "Command" -> { "wsl", "opencode", "acp" } |>, <| "ACPAgentCommandLine" -> { "/usr/local/bin/opencode", "acp" } |> ],
+                enabled[ <| "Command" -> { "/opt/oc/bin/opencode", "acp" } |>, <| "ACPAgentCommandLine" -> { "docker", "run", "oc" } |> ]
+            },
+            acpRemoveAgentConfigEntry[ "OpenCode" ]
+        ]
+    ],
+    { False, False, True, True, True, True, False },
+    SameTest -> MatchQ,
+    TestID   -> "ACPAgents-MCPEnabled-ConfiguredCommand"
+]
+
 (* Tool names: OpenCode's "name", else the name of an MCP tool in Claude's _meta (its own tools have no name); the
    window's server's tools by Claude's name mcp__<server>__<tool> *)
 VerificationTest[

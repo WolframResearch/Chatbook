@@ -131,6 +131,10 @@ VerificationTest[
     ];
 
     $mcpScratch     = CreateDirectory[ ];
+    (* The agents' configuration of the tests (none), not the developer's: a configured command line of OpenCode
+       decides whether it gets the server (ACPMCP-EnabledQ). Restored by ACPMCP-Cleanup. *)
+    $mcpSavedAgentsFile = $acpAgentsFile;
+    $acpAgentsFile      = FileNameJoin @ { $mcpScratch, "Agents.wl" };
     $mcpScenarioDir = CreateDirectory @ FileNameJoin @ { $mcpScratch, "scenarios" };
     $mcpProject     = ExpandFileName @ CreateDirectory @ FileNameJoin @ { $mcpScratch, "project" };
 
@@ -2268,6 +2272,7 @@ VerificationTest[
     $acpAssumeWindowsOpen = $mcpSavedAssumeOpen;
     $acpLLMKitEnabled     = $mcpSavedLLMKit;
     Wolfram`Chatbook`ACP`MCP`Private`$documentationState = $mcpSavedDocumentationState;
+    $acpAgentsFile = $mcpSavedAgentsFile;
     Quiet @ DeleteDirectory[ $mcpScratch, DeleteContents -> True ];
     {
         acpMCPServer[ ],

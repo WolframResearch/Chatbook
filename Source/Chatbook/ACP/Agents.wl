@@ -523,16 +523,21 @@ acpCommandLineSetting // endDefinition;
 (* ::Subsection::Closed:: *)
 (*acpOwnAgentCommandQ*)
 
-(* Whether the window settings run the agent's own program (name: the registry's name), which gets the window's
-   environment (e.g. OPENCODE_CONFIG_CONTENT with its "ask" rules): the registry's command line, a program (with the
+(* Whether a local window runs the agent's own program (name: the registry's name), which gets the window's environment
+   (e.g. OPENCODE_CONFIG_CONTENT with its "ask" rules). The command line is the window setting "ACPAgentCommandLine",
+   else the one configured on this computer (the agent's "Command" in AgentConfig.wl's configuration, e.g. from the
+   Agents window), else the registry's. The agent's own program: the registry's command line, a program (with the
    agent's arguments: the "Locate OpenCode..." file, a path to opencode), or a whole command line whose program has the
    name of the registry's program (e.g. {"/opt/oc/bin/opencode", "acp", "--print-logs"}). Not a command line that runs
-   another program, such as docker, env, ssh or a wrapper script, which may not pass the environment on. Pure (the MCP
-   server's handler uses it through MCP.wl's acpMCPEnabledQ). *)
+   another program, such as docker, env, ssh, wsl or a wrapper script, which may not pass the environment on. No front
+   end calls, and the configuration is cached (the MCP server's handler uses it through MCP.wl's acpMCPEnabledQ). *)
 acpOwnAgentCommandQ // beginDefinition;
 
 acpOwnAgentCommandQ[ name_, settings_Association ] := Replace[
-    acpCommandLineSetting @ settings,
+    Replace[
+        acpCommandLineSetting @ settings,
+        None :> acpCommandLineSetting @ Lookup[ Replace[ acpAgentConfigEntry @ name, Except[ _Association ] -> <| |> ], "Command", Automatic ]
+    ],
     {
         None | { "Program", _ }                    -> True,
         { "CommandLine", { program_String, ___ } } :> agentProgramQ[ Lookup[ $acpAgents, name, <| |> ], program ],
