@@ -21,7 +21,8 @@ VerificationTest[
 
 (* Tests for the agents' icons (ACP/AgentIcons.wl; see docs/acp-window.md, "The agent's icon"): the built-in icons as
    the shipped front end resources (FrontEnd/TextResources/ChatbookResources.tr, read without a front end), the icon of
-   each kind of agent (built-in, custom with an image, other), importing a custom icon from a file, and ACPChat.nb's
+   each kind of agent (built-in, custom with an image, other), decoding a custom icon once, importing a custom icon
+   from a file, and ACPChat.nb's
    "ACPAgentIcon" template. No front end: the configuration entries of custom agents are mocked (acpAgentConfigEntry). *)
 
 (* ::**************************************************************************************************************:: *)
@@ -43,8 +44,10 @@ VerificationTest[
     (* a shipped front end resource ("ACPAgentIcon" <> name) *)
     iconResource[ name_String ] := Lookup[ Wolfram`Chatbook`Common`Private`getCloudChatbookExpressions[ ], "ACPAgentIcon" <> name ];
 
-    (* the boxes that refer to a resource at a size *)
-    iconResourceBoxes[ name_String, size_ ] := DynamicBox[ FEPrivate`FrontEndResource[ "ChatbookExpressions", "ACPAgentIcon" <> name ][ size ] ];
+    (* the boxes that refer to a resource at a size (with the resource's name joined: DynamicBox holds its argument) *)
+    iconResourceBoxes[ name_String, size_ ] := With[ { resource = "ACPAgentIcon" <> name },
+        DynamicBox[ FEPrivate`FrontEndResource[ "ChatbookExpressions", resource ][ size ] ]
+    ];
 
     iconTestFile[ name_String, expr_, args___ ] := Export[ FileNameJoin @ { $iconTestDirectory, name }, expr, args ];
 
@@ -115,6 +118,18 @@ VerificationTest[
     TestID   -> "ACPAgentIcons-BuiltIn"
 ]
 
+(* The boxes hold the resource's name as a string, which the front end looks up without the kernel (not an expression
+   that joins it) *)
+VerificationTest[
+    { acpAgentIconBoxes[ "Claude" ], First @ acpAgentIcon[ "NoSuchAgent", 24 ] },
+    {
+        DynamicBox[ FEPrivate`FrontEndResource[ "ChatbookExpressions", "ACPAgentIconClaude" ][ 16 ] ],
+        DynamicBox[ FEPrivate`FrontEndResource[ "ChatbookExpressions", "ACPAgentIconGeneric" ][ 24 ] ]
+    },
+    SameTest -> SameQ,
+    TestID   -> "ACPAgentIcons-ResourceName"
+]
+
 (* A definition's "Icon" names its built-in icon; a name that isn't one of them gives the generic icon *)
 VerificationTest[
     Block[
@@ -182,6 +197,33 @@ VerificationTest[
     ConstantArray[ RawBoxes @ iconResourceBoxes[ "Generic", 16 ], 4 ],
     SameTest -> MatchQ,
     TestID   -> "ACPAgentIcons-CustomInvalid"
+]
+
+(* A custom icon is decoded once, whatever the size and however often it is drawn (the agent menu draws every icon each
+   time the folder row is drawn); a new PNG is decoded again; acpPruneAgentIcons keeps only the given agents' icons *)
+VerificationTest[
+    Module[ { decoded = { }, image = Image @ ConstantArray[ { 1, 0, 0 }, { 4, 4 } ], ids = { "Custom-aaaaaaaaaaaa", "Custom-bbbbbbbbbbbb" }, kept },
+        Block[
+            {
+                Wolfram`Chatbook`ACP`AgentIcons`Private`$customIcons  = <| |>,
+                Wolfram`Chatbook`ACP`AgentIcons`Private`decodeIconPNG = (AppendTo[ decoded, # ]; image) &
+            },
+            withConfigEntries[
+                <| First @ ids -> <| "Icon" -> <| "PNG" -> "AAAA" |> |>, Last @ ids -> <| "Icon" -> <| "PNG" -> "BBBB" |> |> |>,
+                Do[ acpAgentIcon[ #, 16 ] & /@ ids; acpAgentIcon[ #, 32 ] & /@ ids; acpAgentIconBoxes /@ ids, { 3 } ]
+            ];
+            withConfigEntries[
+                <| First @ ids -> <| "Icon" -> <| "PNG" -> "CCCC" |> |>, Last @ ids -> <| "Icon" -> <| "PNG" -> "BBBB" |> |> |>,
+                Do[ acpAgentIcon[ #, 16 ] & /@ ids, { 3 } ]
+            ];
+            kept = Keys @ Wolfram`Chatbook`ACP`AgentIcons`Private`$customIcons;
+            acpPruneAgentIcons @ { "OpenCode", Last @ ids };
+            { decoded, kept, Keys @ Wolfram`Chatbook`ACP`AgentIcons`Private`$customIcons }
+        ]
+    ],
+    { { "AAAA", "BBBB", "CCCC" }, { "Custom-aaaaaaaaaaaa", "Custom-bbbbbbbbbbbb" }, { "Custom-bbbbbbbbbbbb" } },
+    SameTest -> MatchQ,
+    TestID   -> "ACPAgentIcons-CustomDecodedOnce"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -310,6 +352,7 @@ VerificationTest[
 (*Cleanup*)
 VerificationTest[
     Quiet @ DeleteDirectory[ $iconTestDirectory, DeleteContents -> True ];
+    acpPruneAgentIcons @ { }; (* the icons that the tests decoded *)
     DirectoryQ @ $iconTestDirectory,
     False,
     SameTest -> MatchQ,

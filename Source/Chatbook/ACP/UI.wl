@@ -913,14 +913,15 @@ acpNewChatIn // endDefinition;
 
 (* The "SwitchAgent" action (the agent menu): the window switches to another agent as ShowNotebookAssistance with its
    "ACPAgent" would (acpReusePlan): a new chat in the same folder, or on the agent's own host for a custom agent of
-   another host; refused with a notice while the agent works or a session loads. An unknown agent (e.g. removed in
-   the meantime) is ignored. *)
+   another host; refused with a notice while the agent works or a session loads. The window's own agent (checked in
+   the menu) changes nothing, also in a window without an explicit "ACPAgent" setting; an unknown agent (e.g. removed
+   in the meantime) is ignored. *)
 acpSwitchAgent // beginDefinition;
 
 acpSwitchAgent[ nbo_NotebookObject, id_String ] := Catch @ Module[ { window, applied },
     acpCheckSession @ nbo;
     window = acpEnsureWindowRecord @ nbo;
-    If[ ! AssociationQ @ window || FailureQ @ acpAgentDefinition @ id, Throw @ Null ];
+    If[ ! AssociationQ @ window || id === windowAgentID @ window || FailureQ @ acpAgentDefinition @ id, Throw @ Null ];
     applied = applyWindowPlan[ nbo, window, acpReusePlan[ None, window, <| "ACPAgent" -> id |> ] ];
     acpApplyWindowSettings[ nbo, applied[ "Changed" ], applied[ "DirectoryChanged" ] ];
     Null
@@ -2234,23 +2235,24 @@ directoryBusyReason // endDefinition;
    label shows it; room: the folder's label's width with the name shown (folderLabelWidth), the test of the switch. *)
 acpAgentMenu // beginDefinition;
 
-acpAgentMenu[ nbo_NotebookObject, window_Association, name_String, room_ ] := Module[ { agent, busy, blue },
-    agent = windowAgentID @ window;
-    busy  = agentBusyReason @ window;
-    blue  = color @ "Blue_128ED1_7FC7FB";
+acpAgentMenu[ nbo_NotebookObject, window_Association, name_String, room_ ] := Module[ { icon, busy, blue },
+    (* one icon for the label's three looks *)
+    icon = acpAgentIcon[ windowAgentID @ window, $agentMenuIconSize ];
+    busy = agentBusyReason @ window;
+    blue = color @ "Blue_128ED1_7FC7FB";
     Tooltip[
         ActionMenu[
             If[ busy === None,
                 blueHueButtonAppearance[
                     {
-                        agentMenuLabel[ agent, name, room, Inherited, blue ],
-                        agentMenuLabel[ agent, name, room, blue, blue ],
-                        agentMenuLabel[ agent, name, room, blue, blue ]
+                        agentMenuLabel[ icon, name, room, Inherited, blue ],
+                        agentMenuLabel[ icon, name, room, blue, blue ],
+                        agentMenuLabel[ icon, name, room, blue, blue ]
                     },
                     { Automatic, 22 },
                     { { 5, 5 }, { 0, 0 } }
                 ],
-                plainFolderFrame @ agentMenuLabel[ agent, name, room, Inherited, GrayLevel[ 0.6 ] ]
+                plainFolderFrame @ agentMenuLabel[ icon, name, room, Inherited, GrayLevel[ 0.6 ] ]
             ],
             agentMenuItems[ nbo, window ],
             Appearance -> None,
@@ -2270,8 +2272,8 @@ acpAgentMenu // endDefinition;
    mouse) and the chevron of the menus. The icon is at the window's icon's size: OpenCode's brand guide's smallest. *)
 agentMenuLabel // beginDefinition;
 
-agentMenuLabel[ agent_String, name_String, room_, nameColor_, chevronColor_ ] := Row @ {
-    acpAgentIcon[ agent, $agentMenuIconSize ],
+agentMenuLabel[ icon_RawBoxes, name_String, room_, nameColor_, chevronColor_ ] := Row @ {
+    icon,
     acpFitSwitch[
         room,
         $minFolderLabelWidth,

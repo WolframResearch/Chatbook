@@ -12,7 +12,7 @@ Needs[ "Wolfram`Chatbook`ACP`Common`" ];
      the vendors' marks, unmodified), a function of the size in points, which the front end applies;
    - a custom agent's icon is the image that the user chose, which acpImportAgentIcon sanitized (a 64 x 64 PNG in the
      agent's configuration entry), drawn as a raster: only the kernel's image boxes are ever shown, never boxes from
-     the configuration file;
+     the configuration file. Each icon is decoded once ($customIcons);
    - every other agent gets "ACPAgentIconGeneric".
    The window's icon (ACPChat.nb's "ACPAgentIcon" template, on the agent's messages and in the toolbar) is the boxes of
    acpAgentIconBoxes, which the window keeps in its TaggingRules ({"ACP", "AgentIcon"}). *)
@@ -30,6 +30,11 @@ $customIconPixels = 64;
 
 (* The formats that acpImportAgentIcon imports (raster images only): *)
 $iconImageFormats = { "PNG", "JPEG", "GIF", "BMP", "TIFF", "WebP", "ICO" };
+
+(* The decoded icons of custom agents (decoding takes about 30 ms, and the toolbar's agent menu draws every icon each
+   time the folder row is drawn): <| id -> { png, image or None } |>, at most one entry per custom agent. A new PNG is
+   decoded again; acpPruneAgentIcons drops the entries of removed agents when the configuration is written. *)
+If[ ! AssociationQ @ $customIcons, $customIcons = <| |> ];
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
@@ -97,12 +102,24 @@ customIconImage // beginDefinition;
 customIconImage[ id_String ] := Replace[
     acpAgentConfigEntry @ id,
     {
-        KeyValuePattern[ "Icon" -> KeyValuePattern[ "PNG" -> png_String ] ] :> decodeIconPNG @ png,
+        KeyValuePattern[ "Icon" -> KeyValuePattern[ "PNG" -> png_String ] ] :> cachedIconImage[ id, png ],
         _ :> None
     }
 ];
 
 customIconImage // endDefinition;
+
+
+cachedIconImage // beginDefinition;
+
+cachedIconImage[ id_String, png_String ] := With[ { cached = Lookup[ $customIcons, id, None ] },
+    If[ ListQ @ cached && First @ cached === png,
+        Last @ cached,
+        Last[ $customIcons[ id ] = { png, decodeIconPNG @ png } ]
+    ]
+];
+
+cachedIconImage // endDefinition;
 
 
 decodeIconPNG // beginDefinition;
@@ -121,11 +138,13 @@ decodeIconPNG // endDefinition;
 (* ::Subsection::Closed:: *)
 (*resourceIconBoxes*)
 
-(* The front end looks up and applies the resource (no kernel needed) *)
+(* The front end looks up and applies the resource (no kernel needed): the boxes hold the resource's name as a string
+   (DynamicBox holds its argument, so the name is joined first) *)
 resourceIconBoxes // beginDefinition;
 
-resourceIconBoxes[ name_String, size_ ] :=
-    DynamicBox[ FEPrivate`FrontEndResource[ "ChatbookExpressions", "ACPAgentIcon" <> name ][ size ] ];
+resourceIconBoxes[ name_String, size_ ] := With[ { resource = "ACPAgentIcon" <> name },
+    DynamicBox[ FEPrivate`FrontEndResource[ "ChatbookExpressions", resource ][ size ] ]
+];
 
 resourceIconBoxes // endDefinition;
 
@@ -137,6 +156,15 @@ resourceIconBoxes // endDefinition;
 rasterIconBoxes // beginDefinition;
 rasterIconBoxes[ image_? ImageQ, size_ ] := ToBoxes @ Image[ image, ImageSize -> size, BaselinePosition -> (Center -> Center) ];
 rasterIconBoxes // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Section::Closed:: *)
+(*acpPruneAgentIcons*)
+
+(* Keeps the decoded icons of the given agents only (AgentConfig.wl, when it writes the configuration) *)
+acpPruneAgentIcons // beginDefinition;
+acpPruneAgentIcons[ ids_List ] := ($customIcons = KeyTake[ $customIcons, ids ]; Null);
+acpPruneAgentIcons // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)

@@ -295,6 +295,51 @@ VerificationTest[
     TestID   -> "ACPAgents-ChangeSymbol"
 ]
 
+(* The Agents window's check (acpRefreshAgentStatus) bumps the change symbol when a status changed, e.g. a program that
+   was installed outside Chatbook, so that open toolbars rebuild their agent menus; a check that finds no change does
+   not *)
+VerificationTest[
+    Module[ { program, symbol = acpAgentsSymbol[ ], before, changes = { }, states = { } },
+        program = FileNameJoin @ { $agentsScratch, "bin", "late-acp.exe" };
+        acpSetAgentConfigEntry[ $customID, <| "Name" -> "Late", "Command" -> { program } |> ];
+        AppendTo[ states, acpAgentStatus[ $customID ][ "State" ] ];
+        before = ReleaseHold @ symbol;
+        acpRefreshAgentStatus[ ];
+        AppendTo[ changes, ReleaseHold @ symbol - before ];
+        makeProgram @ program;
+        acpRefreshAgentStatus[ ];
+        AppendTo[ changes, ReleaseHold @ symbol - before ];
+        AppendTo[ states, acpAgentStatus[ $customID ][ "State" ] ];
+        { states, changes }
+    ],
+    { { "NotSetUp", "Ready" }, { 0, 1 } },
+    SameTest -> MatchQ,
+    TestID   -> "ACPAgents-StatusRecheck"
+]
+
+(* The decoded icons of custom agents (AgentIcons.wl) are kept for the agents that exist: writing the configuration
+   drops a removed agent's icon, and a new icon is shown at once *)
+VerificationTest[
+    Block[ { Wolfram`Chatbook`ACP`AgentIcons`Private`$customIcons = <| |> },
+        Module[ { icon, color, keys = { } },
+            icon  = acpImportAgentIcon @ Export[ FileNameJoin @ { $agentsScratch, # <> ".png" }, Image @ ConstantArray[ #2, { 8, 8 } ] ] &;
+            (* the color of the icon's first pixel (RGBA bytes) *)
+            color = Most @ First @ Cases[ First @ acpAgentIcon[ #, 16 ], RasterBox[ data_, ___ ] :> Normal[ data ][[ 1, 1 ]], Infinity ] &;
+            acpSetAgentConfigEntry[ $customID, <| "Name" -> "Red", "Command" -> { "red" }, "Icon" -> icon[ "red", { 1, 0, 0 } ] |> ];
+            acpSetAgentConfigEntry[ $customID2, <| "Name" -> "Green", "Command" -> { "green" }, "Icon" -> icon[ "green", { 0, 1, 0 } ] |> ];
+            acpAgentIcon[ #, 16 ] & /@ { $customID, $customID2 };
+            AppendTo[ keys, Sort @ Keys @ Wolfram`Chatbook`ACP`AgentIcons`Private`$customIcons ];
+            acpRemoveAgentConfigEntry @ $customID;
+            AppendTo[ keys, Keys @ Wolfram`Chatbook`ACP`AgentIcons`Private`$customIcons ];
+            acpSetAgentConfigEntry[ $customID2, <| "Name" -> "Green", "Command" -> { "green" }, "Icon" -> icon[ "blue", { 0, 0, 1 } ] |> ];
+            { keys, color @ $customID2 }
+        ]
+    ],
+    { { Sort @ { $customID, $customID2 }, { $customID2 } }, { 0, 0, 255 } },
+    SameTest -> MatchQ,
+    TestID   -> "ACPAgents-IconCache"
+]
+
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
 (*Form Fields*)
@@ -763,10 +808,27 @@ VerificationTest[
             },
             "Claude"
         },
-        { { "EnsureConnected" } }
+        { }
     },
     SameTest -> MatchQ,
     TestID   -> "ACPAgents-Switch"
+]
+
+(* The window's own agent changes nothing also in a window without an explicit "ACPAgent" setting (any window opened
+   without one): the input field is not attached again, and the settings, the icon and the last agent are not written *)
+VerificationTest[
+    withSwitchMocks[
+        acpSwitchAgent[ $agentsNB, "OpenCode" ];
+        {
+            $switchLog,
+            acpWindowGet[ $agentsNB, "Settings" ],
+            Wolfram`Chatbook`ACP`Agents`Private`$headlessSettings
+        },
+        switchWindow[ ]
+    ],
+    { { }, <| "ACPAgentCommandLine" -> "/opt/oc" |>, <| |> },
+    SameTest -> MatchQ,
+    TestID   -> "ACPAgents-SwitchSameAgent"
 ]
 
 (* Refused while the agent works or a session loads: a notice, and nothing else changes *)
@@ -948,6 +1010,23 @@ VerificationTest[
     },
     SameTest -> MatchQ,
     TestID   -> "ACPAgents-Menu-Disabled"
+]
+
+(* The label's three looks (default, hover, pressed) share one icon, which is made once (a custom agent's icon is an
+   image): the window's agent's icon is made for the label and for its item, every other agent's for its item *)
+VerificationTest[
+    withMenuStatus @ Block[ { $iconLog = { }, acpAgentIcon = (AppendTo[ $iconLog, # ]; RawBoxes[ "icon:" <> # ]) & },
+        Wolfram`Chatbook`ACP`UI`Private`acpAgentMenu[
+            $agentsNB,
+            switchWindow[ "Agent" -> $customID ],
+            "Zeta",
+            Wolfram`Chatbook`ACP`UI`Private`folderLabelWidth[ False, None, "Zeta" ]
+        ];
+        { Count[ $iconLog, $customID ], Length @ $iconLog }
+    ],
+    { 2, 7 },
+    SameTest -> MatchQ,
+    TestID   -> "ACPAgents-Menu-LabelIcon"
 ]
 
 (* ::**************************************************************************************************************:: *)
