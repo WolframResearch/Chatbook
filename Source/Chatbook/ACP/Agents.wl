@@ -202,6 +202,10 @@ acpConnectionLabel // endDefinition;
                       "Home" or "LocalAppData" (Windows only). Optional.
      "Icon"        -> the name of the agent's built-in icon (front end resource "ACPAgentIcon" <> name)
      "SignInCommand" -> the terminal command that signs in, for the sign-in errors and notices (generic texts without)
+     "RemoteSignInCommand" -> the sign-in command for a remote window's agent, run on its host in an ssh terminal
+                      (e.g. without a browser there); "SignInCommand" without it. Optional.
+     "VendorCLI"   -> for an ACP adapter: the name of the vendor's own program that the adapter drives, which does not
+                      speak ACP itself (the Agents window refuses it as a program). Optional.
      "Setup"       -> for an ACP adapter that Chatbook installs with npm: <| "Package" -> npm package, "Bin" -> its
                       program, "DiskSpace" -> its size in MB once installed (the Agents window says it) |> (AgentSetup.wl)
      "AlwaysScopeHint" -> True if the permission panel says what "Always allow" allows (OpenCode's rule)
@@ -244,6 +248,7 @@ $acpAgents[ "Claude" ] = <|
     "InstallURL"    -> "https://www.npmjs.com/package/@agentclientprotocol/claude-agent-acp",
     "Icon"          -> "Claude",
     "SignInCommand" -> "claude",
+    "VendorCLI"     -> "claude",
     "Setup"         -> <| "Package" -> "@agentclientprotocol/claude-agent-acp", "Bin" -> "claude-agent-acp", "DiskSpace" -> 400 |>
 |>;
 
@@ -255,6 +260,8 @@ $acpAgents[ "Codex" ] = <|
     "InstallURL"    -> "https://www.npmjs.com/package/@agentclientprotocol/codex-acp",
     "Icon"          -> "Codex",
     "SignInCommand" -> "codex login",
+    "RemoteSignInCommand" -> "codex login --device-auth",
+    "VendorCLI"     -> "codex",
     "Setup"         -> <| "Package" -> "@agentclientprotocol/codex-acp", "Bin" -> "codex-acp", "DiskSpace" -> 550 |>
 |>;
 
