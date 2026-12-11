@@ -101,6 +101,11 @@ $acpUIStrings = <|
     "ProjectDirectoryWarningHomeRemote"    -> "This is your home folder on `host`: the agent can read and change everything in it.",
     "ProjectDirectoryWarningRootRemote"    -> "This is the root folder of `host`: the agent can read and change everything on it.",
     "ProjectDirectoryWarningMissingRemote" -> "This folder doesn't exist on `host`.",
+    "AgentMenuTooltip"               -> "`agent` \[CenterDot] Switch agent",
+    "AgentMenuNotSetUp"              -> "Not set up",
+    "AgentMenuRemote"                -> "on `host`",
+    "AgentMenuConfigure"             -> "Configure agents\[Ellipsis]",
+    "AgentsButtonTooltip"            -> "Configure agents",
     "InputFieldHint"                 -> "Ask `agent` to do something\[Ellipsis]",
     "AttachButtonTooltip"            -> "Attach notebooks or files",
     "AttachMenuNotebooks"            -> "Open notebooks",
@@ -304,6 +309,7 @@ acpAction0[ "DismissNotice"      , nbo_NotebookObject                  ] := acpS
 acpAction0[ "CancelQueuedPrompt" , nbo_NotebookObject                  ] := acpCancelQueuedPrompt @ nbo;
 acpAction0[ "SetAgentExecutable" , nbo_NotebookObject, path_           ] := acpSetAgentExecutableAction[ nbo, path ];
 acpAction0[ "SwitchAgent"        , nbo_NotebookObject, id_String       ] := acpSwitchAgent[ nbo, id ];
+acpAction0[ "ShowAgentsWindow"   , nbo_NotebookObject, id: _String|None ] := acpShowAgentsWindow[ nbo, id ];
 acpAction0[ "ReviewChanges"      , nbo_NotebookObject                  ] := acpReviewChanges @ nbo;
 acpAction0[ "ReviewRefresh"      , review_NotebookObject               ] := acpReviewRefresh @ review;
 acpAction0[ "ReviewOpenFile"     , path_String                         ] := acpReviewOpenFile @ path;
@@ -378,6 +384,7 @@ $acpActionNames = {
     "SetAgentExecutable",
     "SetConfigOption",
     "SetProjectDirectory",
+    "ShowAgentsWindow",
     "ShowAttachment",
     "SignIn",
     "Stop",
@@ -2136,19 +2143,22 @@ acpSetPreference // endDefinition;
    start by the front end (acpFitText, folderLabelWidth), so the folder's own name stays visible; a remote window's
    host stays whole. The control is in a Fit column whose pane draws a label that is still too wide smaller (the
    safety net, if a width is off), so "Review" always stays in the window. A warning about the folder sits in its own
-   column before it, so it is never shrunk or cut. The row ends with the agent's name and version while the window is
-   connected (acpAgentVersionLabel; dropped in a narrow window, see $minFolderLabelWidth) and the agent's logo. *)
+   column before it, so it is never shrunk or cut. The row ends with the agent menu (acpAgentMenu) and the gear that
+   opens the Agents window (acpAgentsButton). The view also tracks the agents (acpAgentsSymbol): the menu lists them
+   with their status, and the window's agent's name and icon come from its definition. *)
 acpDirectoryRow // beginDefinition;
 
 acpDirectoryRow[ nbo_NotebookObject ] :=
-    acpWindowDerivedDynamic[ nbo, "DirectoryRow", acpDirectoryRowSignature, acpDirectoryRowView ];
+    acpWindowDerivedDynamic[ nbo, "DirectoryRow", acpDirectoryRowSignature, acpDirectoryRowView, acpAgentsSymbol[ ] ];
 
 acpDirectoryRow // endDefinition;
 
 
 acpDirectoryRowSignature // beginDefinition;
 (* A remote window's row also shows its host and its home folder (paths are abbreviated with it), and warns about a
-   missing folder from the window's error *)
+   missing folder from the window's error. The busy reason also disables the agent menu, whose items depend on the host
+   too; the agent's name is its definition's or the one stored when it connected ("AgentInfo"), and the menu's tooltip
+   has its version while it is connected (acpAgentVersionLabel). *)
 acpDirectoryRowSignature[ window_Association ] := {
     Lookup[ window, "ProjectDirectory", None ],
     directoryBusyReason @ window,
@@ -2156,6 +2166,7 @@ acpDirectoryRowSignature[ window_Association ] := {
     acpWindowHostKey @ window,
     acpWindowRemoteHome @ window,
     windowErrorCode @ window,
+    Lookup[ window, { "Agent", "AgentInfo" }, None ],
     acpAgentVersionLabel @ window
 };
 acpDirectoryRowSignature[ _ ] := None;
@@ -2166,15 +2177,15 @@ acpDirectoryRowView // beginDefinition;
 
 acpDirectoryRowView[ nbo_NotebookObject ] := acpDirectoryRowView[ nbo, acpWindowGet @ nbo ];
 
-acpDirectoryRowView[ nbo_NotebookObject, window_Association ] := Module[ { dir, warning, review, git, agent, room, width },
+acpDirectoryRowView[ nbo_NotebookObject, window_Association ] := Module[ { dir, warning, review, git, name, room, width },
     dir     = Replace[ Lookup[ window, "ProjectDirectory", None ], Except[ _String ] -> None ];
     warning = acpDirectoryWarning[ dir, window ];
     review  = acpReviewButton[ nbo, window ];
     git     = If[ review === Nothing, None, acpGitSummary @ window ];
-    agent   = acpAgentVersionLabel @ window;
-    room    = folderLabelWidth[ StringQ @ warning, git, agent ];
-    (* the folder gets the agent's version's room where that is dropped *)
-    width   = If[ StringQ @ agent, acpFitWidthSwitch[ room, $minFolderLabelWidth, folderLabelWidth[ StringQ @ warning, git, None ], room ], room ];
+    name    = agentMenuName @ acpWindowAgentName @ window;
+    room    = folderLabelWidth[ StringQ @ warning, git, name ];
+    (* the folder gets the room of the agent's name where the agent menu drops it *)
+    width   = acpFitWidthSwitch[ room, $minFolderLabelWidth, folderLabelWidth[ StringQ @ warning, git, None ], room ];
     Grid[
         { {
             Pane[ $acpFolderIcon, ImageMargins -> { { 6, 2 }, { 0, 0 } } ],
@@ -2186,8 +2197,8 @@ acpDirectoryRowView[ nbo_NotebookObject, window_Association ] := Module[ { dir, 
                 ItemSize -> Fit
             ],
             review,
-            If[ StringQ @ agent, acpFitSwitch[ room, $minFolderLabelWidth, Spacer[ 0 ], agentVersionView @ agent ], Nothing ],
-            $acpAgentLogo
+            acpAgentMenu[ nbo, window, name, room ],
+            acpAgentsButton @ nbo
         } },
         Alignment -> { Left, Center },
         Spacings  -> { 0.25, 0 }
@@ -2198,18 +2209,6 @@ acpDirectoryRowView[ _, _ ] := Spacer[ 0 ];
 
 acpDirectoryRowView // endDefinition;
 
-(* The agent's logo at the right end of the folder row, below the menus (the ACPAgentIcon template of ACPChat.nb, see
-   Developer/Resources/ACPStyles.wl), so that the window shows at a glance that an agent answers, not a Wolfram
-   assistant. Its width with its margins and the spacing before it is $agentLogoReserve. Its left margin is the clear
-   space that OpenCode's brand guide asks for (two strokes of the logo) between it and the agent's version. *)
-$acpAgentLogo = Pane[ RawBoxes @ TemplateBox[ { }, "ACPAgentIcon" ], ImageMargins -> { { 8, 4 }, { 0, 0 } } ];
-
-
-(* The agent's name and version before its logo (acpAgentVersionLabel), small and muted *)
-agentVersionView // beginDefinition;
-agentVersionView[ label_String ] := Style[ label, FontColor -> acpColor[ "Muted" ], Sequence @@ $agentVersionFont, $pathTextOptions ];
-agentVersionView // endDefinition;
-
 
 (* None, or the key of the reason why the folder can't be changed now *)
 directoryBusyReason // beginDefinition;
@@ -2219,6 +2218,221 @@ directoryBusyReason[ window_Association ] := Which[
     True                  , None
 ];
 directoryBusyReason // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*acpAgentMenu*)
+
+(* The agent menu at the right end of the folder row (BoxID "ACPAgentMenu"), so that the window shows at a glance which
+   agent answers (not a Wolfram assistant) and switches it: the agent's icon, its name (agentMenuName; the front end
+   drops it in a narrow window, as for the folder's label, see $minFolderLabelWidth) and a chevron, with the folder
+   control's look (the toolbar buttons' hover frame). The tooltip names the agent, with its version while it is
+   connected (acpAgentVersionLabel). Disabled while a turn runs or a session loads, as acpSwitchAgent refuses then, in
+   the folder control's disabled frame; the tooltip, outside the menu, then says why. name: the agent's name as the
+   label shows it; room: the folder's label's width with the name shown (folderLabelWidth), the test of the switch. *)
+acpAgentMenu // beginDefinition;
+
+acpAgentMenu[ nbo_NotebookObject, window_Association, name_String, room_ ] := Module[ { agent, busy, blue },
+    agent = windowAgentID @ window;
+    busy  = agentBusyReason @ window;
+    blue  = color @ "Blue_128ED1_7FC7FB";
+    Tooltip[
+        ActionMenu[
+            If[ busy === None,
+                blueHueButtonAppearance[
+                    {
+                        agentMenuLabel[ agent, name, room, Inherited, blue ],
+                        agentMenuLabel[ agent, name, room, blue, blue ],
+                        agentMenuLabel[ agent, name, room, blue, blue ]
+                    },
+                    { Automatic, 22 },
+                    { { 5, 5 }, { 0, 0 } }
+                ],
+                plainFolderFrame @ agentMenuLabel[ agent, name, room, Inherited, GrayLevel[ 0.6 ] ]
+            ],
+            agentMenuItems[ nbo, window ],
+            Appearance -> None,
+            BoxID      -> "ACPAgentMenu",
+            Enabled    -> busy === None,
+            Method     -> "Preemptive"
+        ],
+        agentMenuTooltip[ window, busy ]
+    ]
+];
+
+acpAgentMenu // endDefinition;
+
+
+(* The agent's icon (acpAgentIcon, so that it follows an edit of a custom agent's icon: the view tracks the agents), its
+   name in the folder's label's font (nameColor: Inherited, the toolbar's title color, or the buttons' blue under the
+   mouse) and the chevron of the menus. The icon is at the window's icon's size: OpenCode's brand guide's smallest. *)
+agentMenuLabel // beginDefinition;
+
+agentMenuLabel[ agent_String, name_String, room_, nameColor_, chevronColor_ ] := Row @ {
+    acpAgentIcon[ agent, $agentMenuIconSize ],
+    acpFitSwitch[
+        room,
+        $minFolderLabelWidth,
+        Spacer[ 0 ],
+        Row @ {
+            Spacer[ $agentNameReserve ],
+            Style[
+                name,
+                "WorkspaceChatToolbarTitle",
+                Sequence @@ $agentNameFont,
+                Sequence @@ If[ nameColor === Inherited, { }, { FontColor -> nameColor } ],
+                $pathTextOptions
+            ]
+        }
+    ],
+    Spacer[ 3 ],
+    Style[ "\:25be", FontColor -> chevronColor, FontSize -> 9 ]
+};
+
+agentMenuLabel // endDefinition;
+
+
+(* The name of the window's agent (acpWindowAgentName) as the menu shows it: a custom agent's name (up to 80
+   characters) is cut to $agentNameMaxLength characters (the whole name is in the tooltip); display-safe *)
+agentMenuName // beginDefinition;
+
+agentMenuName[ name_String ] := acpSafeText @ If[ StringLength @ name > $agentNameMaxLength,
+    StringTake[ name, $agentNameMaxLength - 1 ] <> "\[Ellipsis]",
+    name
+];
+
+agentMenuName // endDefinition;
+
+
+(* "<name> <version> \[CenterDot] Switch agent", or the name and version and why the agent can't be changed now *)
+agentMenuTooltip // beginDefinition;
+
+agentMenuTooltip[ window_Association, busy_ ] := With[
+    { agent = acpSafeText @ Replace[ acpAgentVersionLabel @ window, Except[ _String ] :> acpWindowAgentName @ window ] },
+    Style[
+        If[ busy === None,
+            acpLabel[ "AgentMenuTooltip", <| "agent" -> agent |> ],
+            Column[ { agent, Style[ acpLabel @ busy, FontColor -> acpColor[ "Muted" ] ] }, Spacings -> 0.2 ]
+        ],
+        PrivateFontOptions -> { "OperatorSubstitution" -> False }
+    ]
+];
+
+agentMenuTooltip // endDefinition;
+
+
+(* None, or the key of the reason why the agent can't be changed now (the notice of acpSwitchAgent, acpReusePlan) *)
+agentBusyReason // beginDefinition;
+agentBusyReason[ window_Association ] := Which[
+    acpRestoringQ @ window, "NoticeAgentWhileRestoring",
+    acpRunningQ @ window  , "NoticeAgentWhileRunning",
+    True                  , None
+];
+agentBusyReason // endDefinition;
+
+
+windowAgentID // beginDefinition;
+windowAgentID[ window_Association ] := Replace[ Lookup[ window, "Agent", None ], Except[ _String ] -> $acpDefaultAgent ];
+windowAgentID // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*agentMenuItems*)
+
+(* The items of the agent menu: every agent (acpAgentIDs) with its icon and name, the window's agent checked, then
+   "Configure agents..." (the Agents window, acpShowAgentsWindow). Choosing an agent switches the window to it
+   ("SwitchAgent"); an agent that is not set up (acpAgentStatus, cached: no file checks after the first) is muted and
+   opens the Agents window at it instead. A remote custom agent says on which host it runs (choosing it switches the
+   window to that host). A remote window offers the built-in agents whatever their status here: they run on the host
+   (from its PATH), so this computer's status says nothing about them. *)
+agentMenuItems // beginDefinition;
+
+agentMenuItems[ nbo_NotebookObject, window_Association ] := With[
+    { current = windowAgentID @ window, remote = acpRemoteQ @ window },
+    Flatten @ {
+        agentMenuItem[ nbo, #, # === current, agentMenuState[ #, remote ] ] & /@ acpAgentIDs[ ],
+        Delimiter,
+        acpActionMenuItem[
+            Row @ { Style[ "\[Checkmark]", ShowContents -> False ], " ", acpLabel[ "AgentMenuConfigure" ] },
+            { "ShowAgentsWindow", nbo, None }
+        ]
+    }
+];
+
+agentMenuItems // endDefinition;
+
+
+(* "Ready", "NotSetUp" or "Remote" (acpAgentStatus), for a window that is remote (remote: True) or not *)
+agentMenuState // beginDefinition;
+
+agentMenuState[ id_String, remote_ ] :=
+    If[ TrueQ @ remote && KeyExistsQ[ $acpAgents, id ],
+        "Ready",
+        Replace[ Lookup[ acpAgentStatus @ id, "State", None ], Except[ "Ready" | "Remote" ] -> "NotSetUp" ]
+    ];
+
+agentMenuState // endDefinition;
+
+
+agentMenuItem // beginDefinition;
+
+agentMenuItem[ nbo_NotebookObject, id_String, checked_, state_String ] := acpActionMenuItem[
+    agentMenuItemLabel[ id, checked, state ],
+    If[ state === "NotSetUp", { "ShowAgentsWindow", nbo, id }, { "SwitchAgent", nbo, id } ]
+];
+
+agentMenuItem // endDefinition;
+
+
+(* The check mark (shown on the window's agent), the icon, the name (display-safe; muted if the agent is not set up),
+   and a muted note: "Not set up", or the host of a remote custom agent ("on devbox") *)
+agentMenuItemLabel // beginDefinition;
+
+agentMenuItemLabel[ id_String, checked_, state_String ] := Row @ {
+    Style[ "\[Checkmark]", ShowContents -> TrueQ @ checked ],
+    " ",
+    acpAgentIcon[ id, $agentMenuIconSize ],
+    " ",
+    Style[
+        acpSafeText @ acpAgentDisplayName @ id,
+        Sequence @@ If[ state === "NotSetUp", { FontColor -> $agentMenuMutedColor }, { } ],
+        PrivateFontOptions -> { "OperatorSubstitution" -> False }
+    ],
+    Switch[ state,
+        "NotSetUp", agentMenuNote @ acpLabel[ "AgentMenuNotSetUp" ],
+        "Remote"  , agentMenuNote @ acpLabel[ "AgentMenuRemote", <| "host" -> acpRemoteDisplayName @ remoteShortHost @ acpAgentRemoteSSH @ id |> ],
+        _         , Nothing
+    ]
+};
+
+agentMenuItemLabel // endDefinition;
+
+
+agentMenuNote // beginDefinition;
+agentMenuNote[ text_String ] := Row @ { Spacer[ 8 ], Style[ text, FontColor -> $agentMenuMutedColor, PrivateFontOptions -> { "OperatorSubstitution" -> False } ] };
+agentMenuNote // endDefinition;
+
+(* the color of acpMenuHeader's headers *)
+$agentMenuMutedColor = GrayLevel[ 0.5 ];
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*acpAgentsButton*)
+
+(* The gear right of the agent menu (BoxID "ACPAgentsButton"): opens the Agents window. Never disabled: the Agents
+   window changes the configuration, which the window's agent only uses when it connects again. *)
+acpAgentsButton // beginDefinition;
+
+acpAgentsButton[ nbo_NotebookObject ] := Tooltip[
+    acpActionButton[
+        blueHueButtonAppearance[ chatbookIcon[ "ToolManagerCog", False, color @ "Blue_128ED1_7FC7FB" ], { Automatic, 22 }, { { 4, 4 }, { 0, 0 } } ],
+        { "ShowAgentsWindow", nbo, None },
+        BoxID -> "ACPAgentsButton"
+    ],
+    acpLabel[ "AgentsButtonTooltip" ]
+];
+
+acpAgentsButton // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
@@ -2397,22 +2611,22 @@ folderLabelPieces // endDefinition;
 
 
 (* The width available to the folder's label (acpFitWidth): what the row leaves after the folder icon, a warning, the
-   Review button (with its text and counts, measured in their fonts), the agent's version (agent: its text, measured in
-   its font, or None) and logo, and the control's frame. The reserves were measured in a real front end (see
-   docs/acp-window.md, "The toolbar"). *)
+   Review button (with its text and counts, measured in their fonts), the agent menu (with the agent's name as it shows
+   it, measured in its font, or None: the name is dropped) and the gear, and the control's frame. The reserves were
+   measured in a real front end (see docs/acp-window.md, "The toolbar"). *)
 folderLabelWidth // beginDefinition;
 
-folderLabelWidth[ warning_, git_, agent_ ] := acpFitWidth[
+folderLabelWidth[ warning_, git_, name_ ] := acpFitWidth[
     $folderRowReserve + {
         0,
-        $agentLogoReserve +
+        $agentMenuReserve +
             If[ TrueQ @ warning, $folderWarningReserve, 0 ] +
             If[ AssociationQ @ git, $reviewButtonReserve, 0 ] +
-            If[ StringQ @ agent, $agentVersionReserve, 0 ]
+            If[ StringQ @ name, $agentNameReserve, 0 ]
     },
     Join[
         If[ AssociationQ @ git, acpReviewButtonTexts @ git, { } ],
-        If[ StringQ @ agent, { { agent, $agentVersionFont } }, { } ]
+        If[ StringQ @ name, { { name, $agentNameFont } }, { } ]
     ]
 ];
 
@@ -2462,17 +2676,24 @@ $pathTextOptions := Sequence[ LineBreakWithin -> False, PrivateFontOptions -> { 
    takes besides the label's text, as { screen points, points at magnification 1 } (the folder icon, the spacings, the
    control's frame, and a right margin like the menus' above it, so the label ends where the main row does),
    $folderWarningReserve a warning, $reviewButtonReserve the Review button besides its texts (its frame, the spacings
-   between its parts), $agentLogoReserve the agent's logo ($acpAgentLogo: 16 wide, its margins and the spacing before
-   it), $agentVersionReserve the spacing before the agent's version (its text is measured in $agentVersionFont), all in
-   points at magnification 1. While the folder's label would get less than $minFolderLabelWidth points with the
-   agent's version shown (a narrow or magnified window), the version is dropped. *)
+   between its parts), $agentMenuReserve the agent menu without the agent's name and the gear (estimated, to be measured
+   in a real front end: the spacing before each (3), the menu's frame (5 + 5 and its lines), the icon (16), the
+   chevron with the space before it (9), the gear's frame (4 + 4 and its lines) and its icon (15)), $agentNameReserve
+   the space before the agent's name (its text is measured in $agentNameFont, the font that agentMenuLabel gives it),
+   all in points at magnification 1. While the folder's label would get less than $minFolderLabelWidth points with the
+   agent's name shown (a narrow or magnified window), the agent menu drops the name. *)
 $folderRowReserve     = { 2.25, 35 };
 $folderWarningReserve = 12;
 $reviewButtonReserve  = 24;
-$agentLogoReserve     = 31;
-$agentVersionReserve  = 3;
-$agentVersionFont     = { FontFamily -> "Source Sans Pro", FontSize -> 11, FontWeight -> "Plain", FontSlant -> "Plain" };
+$agentMenuReserve     = 68;
+$agentNameReserve     = 4;
+$agentNameFont        = { FontFamily -> "Source Sans Pro", FontSize -> 12, FontWeight -> "DemiBold", FontSlant -> "Plain" };
 $minFolderLabelWidth  = 80;
+
+(* The agent menu's icons (points: OpenCode's brand guide's smallest size, the window's icon's), and the longest name
+   that its label shows (characters; a custom agent's name can have 80) *)
+$agentMenuIconSize    = 16;
+$agentNameMaxLength   = 24;
 
 
 remoteShortHost // beginDefinition;
@@ -2732,8 +2953,8 @@ acpInputField // endDefinition;
 
 acpInputFieldHint // beginDefinition;
 
-(* Text only: the Notebook Assistant's field has its assistant icon here, but the agent's logo is in the toolbar
-   ($acpAgentLogo), where it stays while there is text in the field *)
+(* Text only: the Notebook Assistant's field has its assistant icon here, but the agent's icon is in the toolbar (the
+   agent menu, acpAgentMenu), where it stays while there is text in the field *)
 acpInputFieldHint[ nbo_NotebookObject ] := Style[
     acpLabel[ "InputFieldHint", <| "agent" -> acpWindowAgentName @ acpWindowGet @ nbo |> ],
     "Text",
@@ -3040,25 +3261,30 @@ acpRenderView // endDefinition;
    the window symbol and compares a signature of the window record; when it changes, it bumps a separate change symbol
    that the view tracks. This keeps stateful widgets (menus, dialogs, permission buttons) stable while e.g. streaming
    updates bump the window symbol several times per second. (DynamicWrapper is not used because it does not hold its
-   update expression.) *)
+   update expression.) A view that also shows state outside the window record names that state's change symbols
+   (extra: HoldComplete[ sym... ], e.g. acpAgentsSymbol[ ] for the agent menu), which the view tracks as well. *)
 If[ ! AssociationQ @ $derivedSignatures, $derivedSignatures = <| |> ];
 
 acpWindowDerivedDynamic // beginDefinition;
 
 acpWindowDerivedDynamic[ nbo_NotebookObject, name_String, sigFunction_, viewFunction_ ] :=
+    acpWindowDerivedDynamic[ nbo, name, sigFunction, viewFunction, HoldComplete[ ] ];
+
+acpWindowDerivedDynamic[ nbo_NotebookObject, name_String, sigFunction_, viewFunction_, extra_HoldComplete ] :=
     acpWindowDerivedDynamic[
         acpWindowSymbol @ nbo,
         acpEntitySymbol[ acpWindowKey @ nbo, name ],
+        extra,
         nbo,
         name,
         sigFunction,
         viewFunction
     ];
 
-acpWindowDerivedDynamic[ HoldComplete[ w_Symbol ], HoldComplete[ d_Symbol ], nbo_, name_, sigFunction_, viewFunction_ ] :=
+acpWindowDerivedDynamic[ HoldComplete[ w_Symbol ], HoldComplete[ d_Symbol ], HoldComplete[ x___Symbol ], nbo_, name_, sigFunction_, viewFunction_ ] :=
     Row @ {
         Dynamic[ w; acpSyncDerivedView[ nbo, name, sigFunction ]; Spacer[ { 0, 0 } ], TrackedSymbols :> { w } ],
-        Dynamic[ d; acpRenderView[ viewFunction, nbo ], TrackedSymbols :> { d } ]
+        Dynamic[ CompoundExpression[ d, x, acpRenderView[ viewFunction, nbo ] ], TrackedSymbols :> { d, x } ]
     };
 
 acpWindowDerivedDynamic // endDefinition;

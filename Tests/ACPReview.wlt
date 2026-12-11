@@ -393,8 +393,8 @@ VerificationTest[
 
 (* The folder's label gets the room that the button leaves: the label has the whole path (the front end cuts it at its
    start), and its width (acpFitWidth, the first argument of its fitting DynamicBox) is less the button's text, measured
-   in the front end, and the button's reserve (and the agent's version and logo of the connected window: its text
-   "OpenCode" is measured too) *)
+   in the front end, and the button's reserve (and the agent menu and the gear: the agent's name "OpenCode" is measured
+   too) *)
 VerificationTest[
     With[ { dir = FileNameJoin @ { $TemporaryDirectory, StringRepeat[ "abcdefghij", 5 ] } },
         Module[ { args, widths },
@@ -414,7 +414,7 @@ VerificationTest[
                     widths,
                     N[
                         Last @ Wolfram`Chatbook`ACP`UI`Private`$folderRowReserve + Wolfram`Chatbook`ACP`UI`Private`$folderWarningReserve +
-                            Wolfram`Chatbook`ACP`UI`Private`$agentLogoReserve + Wolfram`Chatbook`ACP`UI`Private`$agentVersionReserve +
+                            Wolfram`Chatbook`ACP`UI`Private`$agentMenuReserve + Wolfram`Chatbook`ACP`UI`Private`$agentNameReserve +
                             If[ # === "Changes", Wolfram`Chatbook`ACP`UI`Private`$reviewButtonReserve, 0 ]
                     ]
                 ]

@@ -131,12 +131,12 @@ Cell[
 (*ACPAgentIcon*)
 
 (* The icon of the window's agent. It takes the place of Chatbook's assistant icon at the top left of the agent's
-   messages ($acpAgentMessageIcon) and is at the right of the toolbar ($acpAgentLogo in Source/Chatbook/ACP/UI.wl), so
-   that the window doesn't look like a Wolfram assistant at a glance. The icon is the boxes in the window's TaggingRules
-   ({"ACP", "AgentIcon"}), which the kernel stores when the window's agent is set (acpAgentIconBoxes in
-   Source/Chatbook/ACP/AgentIcons.wl: a built-in agent's front end resource, or a custom agent's sanitized raster), so
-   all of the window's icons follow a switch without the kernel. A window made before the icon was stored shows
-   OpenCode's logo (the only agent then). The front end evaluates it (Evaluator -> None). *)
+   messages ($acpAgentMessageIcon), so that the window doesn't look like a Wolfram assistant at a glance (the toolbar's
+   agent menu, acpAgentMenu in Source/Chatbook/ACP/UI.wl, shows the same icon with acpAgentIcon). The icon is the
+   boxes in the window's TaggingRules ({"ACP", "AgentIcon"}), which the kernel stores when the window's agent is set
+   (acpAgentIconBoxes in Source/Chatbook/ACP/AgentIcons.wl: a built-in agent's front end resource, or a custom agent's
+   sanitized raster), so all of the window's icons follow a switch without the kernel. A window made before the icon
+   was stored shows OpenCode's logo (the only agent then). The front end evaluates it (Evaluator -> None). *)
 Cell[
     StyleData[ "ACPAgentIcon" ],
     TemplateBoxOptions -> {

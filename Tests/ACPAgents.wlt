@@ -709,6 +709,145 @@ VerificationTest[
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
+(*Agent Menu*)
+
+(* The toolbar's agent menu (UI.wl, acpAgentMenu) with two custom agents: a local one and one on devbox. The status of
+   the agents is the tests' (acpAgentStatus is replaced): OpenCode and Antigravity are set up, Claude, Codex and the local
+   custom agent are not. *)
+VerificationTest[
+    ClearAll[ menuItemInfo, menuTexts, withMenuStatus ];
+    acpSetAgentConfigEntry[ $customID, <| "Name" -> "Zeta", "Command" -> { FileNameJoin @ { $agentsScratch, "no-such-zeta.exe" } } |> ];
+    acpSetAgentConfigEntry[ $customID2, <| "Name" -> "Remote zeta", "Command" -> { "/srv/zeta" }, "Remote" -> $agentsSSH |> ];
+    $menuStatus = <| "OpenCode" -> "Ready", "Antigravity" -> "Ready", $customID2 -> "Remote" |>;
+    withMenuStatus // Attributes = { HoldFirst };
+    withMenuStatus[ eval_ ] := Block[ { acpAgentStatus = <| "State" -> Lookup[ $menuStatus, #, "NotSetUp" ], "Path" -> None, "Detail" -> "Test" |> & }, eval ];
+    (* strings of a view, without its icons and font options *)
+    menuTexts[ expr_ ] := Select[
+        Cases[ DeleteCases[ expr, _RawBoxes, Infinity ] /. HoldPattern[ PrivateFontOptions -> _ ] -> Nothing, _String, Infinity ],
+        StringTrim[ # ] =!= "" && # =!= "\[Checkmark]" &
+    ];
+    (* an item of the menu: { its texts, whether its check mark is shown, its muted texts, the action it runs } *)
+    menuItemInfo[ Delimiter ] := Delimiter;
+    menuItemInfo[ RuleDelayed[ label_, code_ ] ] := {
+        menuTexts @ label,
+        FirstCase[ label, Style[ "\[Checkmark]", ShowContents -> c_ ] :> c, None, Infinity ],
+        Cases[ label, Style[ s_String, ___, FontColor -> GrayLevel[ 0.5 ], ___ ] :> s, Infinity ],
+        FirstCase[ Hold @ code, HoldPattern[ _[ "ACP", a_String, args___ ] ] :> { a, args }, None, Infinity ]
+    };
+    acpAgentIDs[ ],
+    { "OpenCode", "Antigravity", "Claude", "Codex", $customID2, $customID },
+    SameTest -> MatchQ,
+    TestID   -> "ACPAgents-Menu-Definitions"
+]
+
+(* Every agent with its icon and name, the window's agent checked, then "Configure agents...". An agent that is set up
+   switches the window to it; one that is not is muted and opens the Agents window at it; the remote custom agent says
+   where it runs and switches. A remote window offers the built-in agents whatever their status here (they run on the
+   host), but not a local custom agent that is not set up. *)
+VerificationTest[
+    withMenuStatus @ Module[ { items, local, remote },
+        items  = Wolfram`Chatbook`ACP`UI`Private`agentMenuItems[ $agentsNB, # ] &;
+        local  = items @ switchWindow[ ];
+        remote = items @ switchWindow[ "Agent" -> "Codex", "Settings" -> <| "SSHSettings" -> $agentsSSH |> ];
+        {
+            menuItemInfo /@ local,
+            menuItemInfo /@ remote,
+            (* each agent's item has its icon *)
+            Count[ local, RuleDelayed[ Row[ { _, " ", _RawBoxes, " ", __ } ], _ ] ]
+        }
+    ],
+    {
+        {
+            { { "OpenCode" }, True, { }, { "SwitchAgent", $agentsNB, "OpenCode" } },
+            { { "Antigravity" }, False, { }, { "SwitchAgent", $agentsNB, "Antigravity" } },
+            { { "Claude", "Not set up" }, False, { "Claude", "Not set up" }, { "ShowAgentsWindow", $agentsNB, "Claude" } },
+            { { "Codex", "Not set up" }, False, { "Codex", "Not set up" }, { "ShowAgentsWindow", $agentsNB, "Codex" } },
+            { { "Remote zeta", "on devbox" }, False, { "on devbox" }, { "SwitchAgent", $agentsNB, $customID2 } },
+            { { "Zeta", "Not set up" }, False, { "Zeta", "Not set up" }, { "ShowAgentsWindow", $agentsNB, $customID } },
+            Delimiter,
+            { { "Configure agents\[Ellipsis]" }, False, { }, { "ShowAgentsWindow", $agentsNB, None } }
+        },
+        {
+            { { "OpenCode" }, False, { }, { "SwitchAgent", $agentsNB, "OpenCode" } },
+            { { "Antigravity" }, False, { }, { "SwitchAgent", $agentsNB, "Antigravity" } },
+            { { "Claude" }, False, { }, { "SwitchAgent", $agentsNB, "Claude" } },
+            { { "Codex" }, True, { }, { "SwitchAgent", $agentsNB, "Codex" } },
+            { { "Remote zeta", "on devbox" }, False, { "on devbox" }, { "SwitchAgent", $agentsNB, $customID2 } },
+            { { "Zeta", "Not set up" }, False, { "Zeta", "Not set up" }, { "ShowAgentsWindow", $agentsNB, $customID } },
+            Delimiter,
+            { { "Configure agents\[Ellipsis]" }, False, { }, { "ShowAgentsWindow", $agentsNB, None } }
+        },
+        6
+    },
+    SameTest -> MatchQ,
+    TestID   -> "ACPAgents-Menu-Items"
+]
+
+(* The menu's items and the gear run their actions (as a click does): a switch (acpSwitchAgent), or the Agents window
+   at an agent or at none (acpShowAgentsWindow, AgentsWindow.wl's) *)
+VerificationTest[
+    withMenuStatus @ Block[
+        {
+            $menuLog = { },
+            acpSwitchAgent      = (AppendTo[ $menuLog, { "Switch", ## } ]; Null) &,
+            acpShowAgentsWindow = (AppendTo[ $menuLog, { "Show", ## } ]; Null) &
+        },
+        Module[ { items, gear },
+            items = Wolfram`Chatbook`ACP`UI`Private`agentMenuItems[ $agentsNB, switchWindow[ ] ];
+            gear  = Wolfram`Chatbook`ACP`UI`Private`acpAgentsButton @ $agentsNB;
+            Scan[ #[[ 2 ]] &, items[[ { 1, 3, 5, -1 } ]] ];
+            Cases[ gear, Button[ _, code_, ___ ] :> code, Infinity ];
+            {
+                $menuLog,
+                Cases[ gear, HoldPattern[ BoxID -> id_ ] :> id, Infinity ],
+                Cases[ gear, Tooltip[ _, t_String ] :> t, { 0, Infinity } ]
+            }
+        ]
+    ],
+    {
+        {
+            { "Switch", $agentsNB, "OpenCode" },
+            { "Show", $agentsNB, "Claude" },
+            { "Switch", $agentsNB, $customID2 },
+            { "Show", $agentsNB, None },
+            { "Show", $agentsNB, None }
+        },
+        { "ACPAgentsButton" },
+        { "Configure agents" }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "ACPAgents-Menu-Actions"
+]
+
+(* The menu is disabled while a turn runs or a session loads (as acpSwitchAgent refuses then), and its tooltip says why;
+   otherwise the tooltip names the agent, with its version while it is connected. The label cuts a long name. *)
+VerificationTest[
+    withMenuStatus @ Module[ { info },
+        info = Replace[
+            Wolfram`Chatbook`ACP`UI`Private`acpAgentMenu[ $agentsNB, #, "OpenCode", Wolfram`Chatbook`ACP`UI`Private`folderLabelWidth[ False, None, "OpenCode" ] ],
+            Tooltip[ ActionMenu[ _, _List, ___, HoldPattern[ BoxID -> "ACPAgentMenu" ], ___, HoldPattern[ Enabled -> e_ ], ___ ], t_ ] :> { e, menuTexts @ t }
+        ] &;
+        {
+            info @ switchWindow[ "AgentInfo" -> <| "Name" -> "OpenCode", "Version" -> "2.5.0" |> ],
+            info @ switchWindow[ "AgentInfo" -> <| "Name" -> "OpenCode", "Version" -> "2.5.0" |>, "Status" -> "Running", "CurrentTurn" -> "turn-1" ],
+            info @ switchWindow[ "Restore" -> <| "Stage" -> "Loading" |> ],
+            info @ switchWindow[ "Status" -> "Connecting" ],
+            Wolfram`Chatbook`ACP`UI`Private`agentMenuName /@ { "Zeta", StringRepeat[ "x", 30 ], "a\:202eb" }
+        }
+    ],
+    {
+        { True, { "OpenCode 2.5.0 \[CenterDot] Switch agent" } },
+        { False, { "OpenCode 2.5.0", "The agent can't be changed while it is working." } },
+        { False, { "OpenCode", "The agent can't be changed while a session is loading." } },
+        { True, { "OpenCode \[CenterDot] Switch agent" } },
+        { "Zeta", StringRepeat[ "x", 23 ] <> "\[Ellipsis]", "a\:27e6U+202E\:27e7b" }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "ACPAgents-Menu-Disabled"
+]
+
+(* ::**************************************************************************************************************:: *)
+(* ::Section::Closed:: *)
 (*Cleanup*)
 VerificationTest[
     $acpAgentsFile = Automatic;

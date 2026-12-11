@@ -1724,15 +1724,17 @@ VerificationTest[
 (* The folder row of a remote window (UI.wl): host:path with the remote home abbreviated (strings in the label's boxes
    are quoted), the host and the whole path in the tooltip, warnings for the home folder, the root and a missing folder
    (from the window's error), and the folder (the label is the button) runs "ChooseDirectory" (the picker); a local
-   window keeps the front end's directory dialog. Nothing is looked at on this computer for a remote folder. *)
+   window keeps the front end's directory dialog. Nothing is looked at on this computer for a remote folder. The
+   folder's actions only: the agent menu and the gear at the row's end are tested in ACPAgents-Menu-*. *)
 VerificationTest[
-    headless @ Module[ { nbo, remote, row, local },
+    headless @ Module[ { nbo, remote, row, local, folderActions },
         nbo    = NotebookObject[ "acp-picker-folder-row" ];
         remote = <|
             Wolfram`Chatbook`ACP`UI`Private`acpInitialWindowRecord[ nbo, "/remote/u/projects/app", "OpenCode", <| "SSHSettings" -> remoteSSH[ "ec2-203-0-113-100.compute-1.amazonaws.com", "Username" -> "ubuntu" ] |> ],
             "Status" -> "Ready", "RemoteHome" -> "/remote/u"
         |>;
         row = Block[ { $acpWindows = <| nbo -> # |> }, Wolfram`Chatbook`ACP`UI`Private`acpDirectoryRowView[ nbo, # ] ] &;
+        folderActions = DeleteCases[ actionsIn @ #, "SwitchAgent" | "ShowAgentsWindow" ] &;
         $localPathCalls = { };
         withLocalPathTrap[
             { "/remote" },
@@ -1742,7 +1744,7 @@ VerificationTest[
                         MemberQ[ StringTrim[ #, "\"" ] & /@ stringsIn @ v, "ec2-203-0-113-1\[Ellipsis]:" ],
                         MemberQ[ StringTrim[ #, "\"" ] & /@ stringsIn @ v, "~/projects/app" ],
                         MemberQ[ stringsIn @ v, "Project folder on ubuntu@ec2-203-0-113-100.compute-1.amazonaws.com: /remote/u/projects/app" ],
-                        actionsIn @ v,
+                        folderActions @ v,
                         FreeQ[ v, _FileNameSetter ]
                     }
                 ],
@@ -1754,7 +1756,7 @@ VerificationTest[
             }
         ] ~Join~ {
             local = row @ <| Wolfram`Chatbook`ACP`UI`Private`acpInitialWindowRecord[ nbo, $localProject, "OpenCode", <| |> ], "Status" -> "Ready" |>;
-            { FreeQ[ local, _FileNameSetter ], actionsIn @ local }
+            { FreeQ[ local, _FileNameSetter ], folderActions @ local }
         }
     ],
     { { True, True, True, { "ChooseDirectory" }, True }, True, True, True, True, { }, { False, { "SetProjectDirectory" } } },
