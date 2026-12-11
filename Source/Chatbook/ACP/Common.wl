@@ -484,6 +484,12 @@ HoldComplete[
     `acpFolderPickerOpenFile,    (* used by the Agents window (choosing an agent's program on a remote host) *)
 
     (* ::**************************************************************************************************************:: *)
+    (* AgentsWindow.wl *)
+    `$acpAgentsWindowStrings,
+    `acpAgentsWindowAction, (* used by UI.wl (acpAction) *)
+    `acpShowAgentsWindow,   (* used by UI.wl (the toolbar's agent menu) *)
+
+    (* ::**************************************************************************************************************:: *)
     (* MCP.wl *)
     `$acpMCPAskTools,
     `$acpMCPServerName,

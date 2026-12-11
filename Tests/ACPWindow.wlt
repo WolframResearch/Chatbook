@@ -720,7 +720,8 @@ VerificationTest[
         { { "OpenPromptNotebook"      , $testNB                }, Wolfram`Chatbook`ACP`Common`acpPromptNotebookAction, { "OpenPromptNotebook", $testNB } },
         { { "PromptNotebookSend"      , $testNB2               }, Wolfram`Chatbook`ACP`Common`acpPromptNotebookAction, { "PromptNotebookSend", $testNB2 } },
         { { "PromptNotebookCancel"    , $testNB2               }, Wolfram`Chatbook`ACP`Common`acpPromptNotebookAction, { "PromptNotebookCancel", $testNB2 } },
-        { { "PromptNotebookOpenWindow", $testNB2               }, Wolfram`Chatbook`ACP`Common`acpPromptNotebookAction, { "PromptNotebookOpenWindow", $testNB2 } }
+        { { "PromptNotebookOpenWindow", $testNB2               }, Wolfram`Chatbook`ACP`Common`acpPromptNotebookAction, { "PromptNotebookOpenWindow", $testNB2 } },
+        { { "AgentsWindow"            , "Edit", "Claude"       }, Wolfram`Chatbook`ACP`Common`acpAgentsWindowAction, { "Edit", "Claude" } }
     };
     Sort[ #[[ 1, 1 ]] & /@ $acpActionDispatch ] === Sort @ Wolfram`Chatbook`ACP`UI`Private`$acpActionNames,
     True,
@@ -5082,8 +5083,9 @@ VerificationTest[
 (*Text Resources*)
 
 (* Every acpLabel key ($acpStrings in Transcript.wl, $acpUIStrings in UI.wl, $acpConnectionStrings in Agents.wl,
-   $acpReviewStrings in Review.wl, $acpSessionsStrings in Sessions.wl, $acpFolderPickerStrings in FolderPicker.wl) is a
-   text resource "ACP" <> key in ChatbookStrings.tr and in each localized copy (English text until localized). *)
+   $acpReviewStrings in Review.wl, $acpSessionsStrings in Sessions.wl, $acpFolderPickerStrings in FolderPicker.wl,
+   $acpAgentSetupStrings in AgentSetup.wl, $acpAgentsWindowStrings in AgentsWindow.wl) is a text resource "ACP" <> key
+   in ChatbookStrings.tr and in each localized copy (English text until localized). *)
 VerificationTest[
     $acpTextResourceFiles = Prepend[
         FileNames[ "ChatbookStrings.tr", FileNameJoin @ { DirectoryName[ $TestFileName, 2 ], "FrontEnd", "TextResources" }, { 2 } ],
@@ -5104,7 +5106,8 @@ VerificationTest[
             Keys @ Wolfram`Chatbook`ACP`Common`$acpReviewStrings,
             Keys @ Wolfram`Chatbook`ACP`Common`$acpSessionsStrings,
             Keys @ Wolfram`Chatbook`ACP`Common`$acpFolderPickerStrings,
-            Keys @ Wolfram`Chatbook`ACP`Common`$acpAgentSetupStrings
+            Keys @ Wolfram`Chatbook`ACP`Common`$acpAgentSetupStrings,
+            Keys @ Wolfram`Chatbook`ACP`Common`$acpAgentsWindowStrings
         ],
         "ACPWindowTitle" (* the ACPChat.nb stylesheet's WindowTitle *)
     ];
@@ -5139,7 +5142,8 @@ VerificationTest[
             Wolfram`Chatbook`ACP`Common`$acpReviewStrings,
             Wolfram`Chatbook`ACP`Common`$acpSessionsStrings,
             Wolfram`Chatbook`ACP`Common`$acpFolderPickerStrings,
-            Wolfram`Chatbook`ACP`Common`$acpAgentSetupStrings
+            Wolfram`Chatbook`ACP`Common`$acpAgentSetupStrings,
+            Wolfram`Chatbook`ACP`Common`$acpAgentsWindowStrings
         ];
         Select[ KeyValueMap[ { #1, #2, english[ "ACP" <> #1 ] } &, tables ], #[[ 2 ]] =!= #[[ 3 ]] & ]
     ],
