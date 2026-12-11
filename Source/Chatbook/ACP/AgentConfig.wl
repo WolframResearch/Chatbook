@@ -220,7 +220,8 @@ customIDQ // endDefinition;
    window: a built-in agent is "Ready" when its configured program exists ("Detail" -> "Configured") or its program
    is found on this computer ("Detected"), else "NotSetUp" ("Missing"); a local custom agent when its program exists
    ("Configured"); a remote custom agent is always "Remote" ("Path": its program on the host, not checked). Only file
-   checks, cached for the session: acpRefreshAgentStatus[] (and every write of the configuration) clears the cache. *)
+   checks, cached for the session: every write of the configuration clears the cache, and acpRefreshAgentStatus[]
+   checks the cached agents again. *)
 acpAgentStatus // beginDefinition;
 
 acpAgentStatus[ id_String ] := Lookup[ $statusCache, id, $statusCache[ id ] = agentStatus @ id ];
@@ -248,8 +249,20 @@ agentStatus[ id_String ] := Module[ { entry, def, program },
 agentStatus // endDefinition;
 
 
+(* The Agents window's checks (when it opens, and "Check again"). A state that changed (e.g. a program installed
+   outside Chatbook) is a change of the agents (acpAgentsChanged), so that open toolbars rebuild their agent menus. The
+   statuses of a configuration that is no longer cached ($configCache None, e.g. after the tests' resets) are only
+   dropped. *)
 acpRefreshAgentStatus // beginDefinition;
-acpRefreshAgentStatus[ ] := ($statusCache = <| |>; Null);
+
+acpRefreshAgentStatus[ ] := Module[ { old = $statusCache },
+    $statusCache = <| |>;
+    If[ AssociationQ @ $configCache && AnyTrue[ Keys @ old, acpAgentStatus[ # ][ "State" ] =!= old[ # ][ "State" ] & ],
+        acpAgentsChanged[ ]
+    ];
+    Null
+];
+
 acpRefreshAgentStatus // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
@@ -257,7 +270,8 @@ acpRefreshAgentStatus // endDefinition;
 (*acpAgentsChanged*)
 
 (* The change symbol of the agents (as HoldComplete[ sym ], for acpTrackedDynamic): views that list agents or their
-   status track it. acpAgentsChanged[] bumps it: after every write of the configuration, and after a setup. *)
+   status track it. acpAgentsChanged[] bumps it: after every write of the configuration, after a setup, and when a
+   check finds a changed status (acpRefreshAgentStatus). *)
 acpAgentsSymbol // beginDefinition;
 acpAgentsSymbol[ ] := HoldComplete @ $acpAgentsChange;
 acpAgentsSymbol // endDefinition;
@@ -429,7 +443,8 @@ parseData // endDefinition;
 (*Writing*)
 
 (* Writes the entries atomically (a temporary file in the same folder, renamed over the file), then updates the cache,
-   clears the status cache and bumps the change symbol. Gives Null or Failure["AgentsFileNotWritten", ...]. *)
+   clears the status cache, drops the decoded icons of removed agents (AgentIcons.wl) and bumps the change symbol.
+   Gives Null or Failure["AgentsFileNotWritten", ...]. *)
 writeConfig // beginDefinition;
 
 writeConfig[ agents_Association ] := Module[ { file, tmp, text, written },
@@ -452,7 +467,8 @@ writeConfig[ agents_Association ] := Module[ { file, tmp, text, written },
         Return[ Failure[ "AgentsFileNotWritten", <| "File" -> file |> ], Module ]
     ];
     $configCache = <| "File" -> agentsFile[ "Read" ], "Agents" -> agents |>;
-    acpRefreshAgentStatus[ ];
+    $statusCache = <| |>;
+    acpPruneAgentIcons @ Keys @ agents;
     acpAgentsChanged[ ]
 ];
 

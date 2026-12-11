@@ -188,6 +188,7 @@ HoldComplete[
     `acpAgentIcon,
     `acpAgentIconBoxes, (* used by UI.wl (the window's TaggingRules {"ACP", "AgentIcon"}) *)
     `acpImportAgentIcon,
+    `acpPruneAgentIcons, (* used by AgentConfig.wl (writing the configuration) *)
 
     (* ::**************************************************************************************************************:: *)
     (* SSH.wl *)
