@@ -694,21 +694,23 @@ defaultPlacement // endDefinition;
 (*acpFolderPickerGeometry*)
 
 (* The placement of a new picker over the ACP window (front end calls in acpOwnerGeometry, Sessions.wl), plus the
-   "Magnification" of the ACP window; the size scales with it like the Sessions window's *)
+   "Magnification" of the ACP window; the size scales with it like the Sessions window's. size: the window's
+   { width, height } at magnification 0.85 (the picker's, or the Agents window's). Without an owner (the Agents window
+   opened from elsewhere) the front end places the window at magnification 0.85. *)
 acpFolderPickerGeometry // beginDefinition;
 
-acpFolderPickerGeometry[ owner_NotebookObject ] := Module[ { geometry, mag },
+acpFolderPickerGeometry[ owner_NotebookObject ] := acpFolderPickerGeometry[ owner, { $acpFolderPickerWidth, $acpFolderPickerHeight } ];
+
+acpFolderPickerGeometry[ owner_NotebookObject, size: { _? NumberQ, _? NumberQ } ] := Module[ { geometry, mag },
     geometry = acpOwnerGeometry @ owner;
     mag      = Replace[ Lookup[ geometry, "Magnification", 0.85 ], Except[ _? NumberQ ] -> 0.85 ];
     Append[
-        acpFolderPickerPlacement[
-            geometry,
-            Lookup[ geometry, "Display", None ],
-            Ceiling[ { $acpFolderPickerWidth, $acpFolderPickerHeight } * mag / 0.85 ]
-        ],
+        acpFolderPickerPlacement[ geometry, Lookup[ geometry, "Display", None ], Ceiling[ size * mag / 0.85 ] ],
         "Magnification" -> mag
     ]
 ];
+
+acpFolderPickerGeometry[ None, size: { _? NumberQ, _? NumberQ } ] := Append[ defaultPlacement @ size, "Magnification" -> 0.85 ];
 
 acpFolderPickerGeometry // endDefinition;
 

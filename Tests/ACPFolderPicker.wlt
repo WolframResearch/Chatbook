@@ -592,7 +592,17 @@ VerificationTest[
             acpFolderPickerPlacement[ owner[ 100, 900 ], None, { 440, 560 } ],
             (* headless: the ACP window's geometry is unknown *)
             acpFolderPickerGeometry @ NotebookObject[ "acp-picker-geometry" ],
-            KeyTake[ acpOwnerGeometry @ NotebookObject[ "acp-picker-geometry" ], { "Left", "Display", "Magnification" } ]
+            KeyTake[ acpOwnerGeometry @ NotebookObject[ "acp-picker-geometry" ], { "Left", "Display", "Magnification" } ],
+            (* another window's size (the Agents window's), scaled with the ACP window's magnification; no owner *)
+            Block[
+                {
+                    acpOwnerGeometry = <|
+                        "Left" -> 100, "Width" -> 360, "Top" -> 30, "Height" -> 900, "Display" -> { 0, 1920 }, "Magnification" -> 1.7
+                    |> &
+                },
+                acpFolderPickerGeometry[ NotebookObject[ "acp-picker-geometry" ], { 460, 560 } ]
+            ],
+            acpFolderPickerGeometry[ None, { 460, 560 } ]
         }
     ],
     {
@@ -606,7 +616,9 @@ VerificationTest[
         <| "WindowMargins" -> Automatic, "WindowSize" -> { 440, 560 } |>,
         <| "WindowMargins" -> Automatic, "WindowSize" -> { 440, 560 } |>,
         <| "WindowMargins" -> Automatic, "WindowSize" -> { 440 | 520, 560 | 600 }, "Magnification" -> 0.85 |>,
-        <| "Left" -> None, "Display" -> None, "Magnification" -> 0.85 |>
+        <| "Left" -> None, "Display" -> None, "Magnification" -> 0.85 |>,
+        <| "WindowMargins" -> { { 0, Automatic }, { Automatic, 70 } }, "WindowSize" -> { 920, 860 }, "Magnification" -> 1.7 |>,
+        <| "WindowMargins" -> Automatic, "WindowSize" -> { 460, 560 }, "Magnification" -> 0.85 |>
     },
     SameTest -> MatchQ,
     TestID   -> "Placement"

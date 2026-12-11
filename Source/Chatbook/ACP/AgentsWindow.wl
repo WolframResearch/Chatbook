@@ -113,6 +113,7 @@ $acpAgentsWindowStrings = <|
     "AgentsWindowErrorRemoteProgram"    -> "Enter a path (/\[Ellipsis] or ~/\[Ellipsis]) or a command name; it can't start with -.",
     "AgentsWindowErrorHostRequired"     -> "Enter the computer as user@host.",
     "AgentsWindowErrorHostInvalid"      -> "This is not a host that ssh can connect to (user@host).",
+    "AgentsWindowErrorEnvironmentWindows" -> "Windows can't pass `names` to the program: a value can't contain \"=\" or start or end with a space.",
     "AgentsWindowErrorNotAnImage"       -> "This file is not an image.",
     "AgentsWindowErrorNotSaved"         -> "The agents file could not be written: `file`"
 |>;
@@ -196,12 +197,12 @@ acpShowAgentsWindow[ owner: _NotebookObject | None, focus: _String | None ] := M
     acpRefreshAgentStatus[ ];
     existing = agentsWindowOf[ ];
     If[ MatchQ[ existing, _NotebookObject ], agentsRecoverWindow @ existing ];
-    agentsSetFocus @ focus;
     nb = If[ MatchQ[ existing, _NotebookObject ],
         agentsRaise @ existing;
         existing,
         agentsOpenWindow @ owner
     ];
+    agentsSetFocus @ focus; (* after the window opened: a custom agent's panel sets the form's fields in it *)
     acpMarkDirty[ "ACPAgentsWindow", { "Store" } ]; (* the statuses were cleared *)
     acpPublish[ ];
     If[ StringQ @ focus && MatchQ[ nb, _NotebookObject ], agentsScheduleFocus[ nb, focus ] ];
@@ -211,7 +212,8 @@ acpShowAgentsWindow[ owner: _NotebookObject | None, focus: _String | None ] := M
 acpShowAgentsWindow // endDefinition;
 
 
-(* The focus: highlighted, and an agent that is not set up shows its setup panel (unless its card shows a panel) *)
+(* The focus: highlighted, and an agent that is not set up shows its setup panel (unless its card shows a panel). A
+   custom agent's setup panel shows its form once its program is found (agentsPanelView): the form's fields are set. *)
 agentsSetFocus // beginDefinition;
 
 agentsSetFocus[ None ] := Null;
@@ -220,7 +222,10 @@ agentsSetFocus[ id_String ] := Which[
     ! MemberQ[ acpAgentIDs[ ], id ],
         Null,
     acpAgentStatus[ id ][ "State" ] === "NotSetUp" && ! agentsPanelAgentQ[ $agentsStore, id ],
-        agentsUpdate @ <| "Focus" -> id, "Panel" -> <| "Agent" -> id, "Mode" -> "Setup" |>, "Errors" -> <| |>, "ConfirmRemove" -> None |>,
+        If[ agentsCustomQ @ id,
+            agentsSetForm[ id, "Setup" ],
+            agentsUpdate @ <| "Focus" -> id, "Panel" -> <| "Agent" -> id, "Mode" -> "Setup" |>, "Errors" -> <| |>, "ConfirmRemove" -> None |>
+        ],
     True,
         agentsUpdate @ <| "Focus" -> id |>
 ];
@@ -273,7 +278,12 @@ agentsOpenWindow[ owner_ ] := If[ $FrontEnd === Null,
         agentsEnsureSymbols[ ];
         (* Automatic: the first rendering of the view must not take the window for one of an earlier kernel *)
         agentsUpdate @ <| "Notebook" -> Automatic |>;
-        nb = contextBlock @ NotebookPut @ acpAgentsNotebook[ owner, agentsGeometry @ owner ];
+        (* Centered over the ACP window it is opened from, like the file picker, and as large as its magnification
+           makes it *)
+        nb = contextBlock @ NotebookPut @ acpAgentsNotebook[
+            owner,
+            acpFolderPickerGeometry[ owner, { $acpAgentsWindowWidth, $acpAgentsWindowHeight } ]
+        ];
         If[ MatchQ[ nb, _NotebookObject ],
             agentsUpdate @ <| "Notebook" -> nb |>;
             agentsRaise @ nb,
@@ -295,35 +305,6 @@ agentsRaise[ nb_NotebookObject ] := (
 );
 
 agentsRaise // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsection::Closed:: *)
-(*agentsGeometry*)
-
-(* Centered over the ACP window it is opened from, like FolderPicker.wl's picker (acpFolderPickerPlacement), and as
-   large as its magnification makes it; without an owner the front end places it *)
-agentsGeometry // beginDefinition;
-
-agentsGeometry[ owner_NotebookObject ] := Module[ { geometry, mag },
-    geometry = acpOwnerGeometry @ owner;
-    mag      = Replace[ Lookup[ geometry, "Magnification", 0.85 ], Except[ _? NumberQ ] -> 0.85 ];
-    Append[
-        acpFolderPickerPlacement[
-            geometry,
-            Lookup[ geometry, "Display", None ],
-            Ceiling[ { $acpAgentsWindowWidth, $acpAgentsWindowHeight } * mag / 0.85 ]
-        ],
-        "Magnification" -> mag
-    ]
-];
-
-agentsGeometry[ _ ] := <|
-    "WindowMargins" -> Automatic,
-    "WindowSize"    -> { $acpAgentsWindowWidth, $acpAgentsWindowHeight },
-    "Magnification" -> 0.85
-|>;
-
-agentsGeometry // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
@@ -720,12 +701,17 @@ agentsClosePanel[ ] := agentsUpdate @ <| "Panel" -> None, "Errors" -> <| |>, "Fo
 agentsClosePanel // endDefinition;
 
 
-(* The agent of the open form ("New" for a new custom agent), or None *)
+(* The agent of the open form ("New" for a new custom agent; a custom agent's other panels show its form, see
+   agentsPanelView), or None *)
 agentsPanelTarget // beginDefinition;
 
 agentsPanelTarget[ store_Association ] := Replace[
     store[ "Panel" ],
-    { KeyValuePattern @ { "Agent" -> id_String, "Mode" -> "Form" } :> id, _ -> None }
+    {
+        KeyValuePattern @ { "Agent" -> id_String, "Mode" -> "Form" } :> id,
+        KeyValuePattern @ { "Agent" -> id_String? agentsCustomQ } :> id,
+        _ -> None
+    }
 ];
 
 agentsPanelTarget // endDefinition;
@@ -811,8 +797,11 @@ agentsOpenURL[ url_String ] := If[ $FrontEnd =!= Null, SystemOpen @ URL @ url ];
 agentsOpenURL // endDefinition;
 
 
-(* "Reset to default": the built-in agent's own command line and environment again *)
+(* "Reset to default": the built-in agent's own command line and environment again. A custom agent's entry is its whole
+   registration: only Remove (after its confirmation) deletes it. *)
 agentsResetCommand // beginDefinition;
+
+agentsResetCommand[ id_String ] /; agentsCustomQ @ id := Missing[ "NotBuiltIn", id ];
 
 agentsResetCommand[ id_String ] := With[ { result = acpRemoveAgentConfigEntry @ id },
     acpRefreshAgentStatus[ ];
@@ -868,20 +857,31 @@ agentsNotSavedMessage // endDefinition;
 agentsOpenForm // beginDefinition;
 
 agentsOpenForm[ target_String ] := (
-    agentsSetFormFields @ agentsInitialFields @ target;
-    agentsUpdate @ <|
-        "Panel"         -> <| "Agent" -> target, "Mode" -> "Form" |>,
-        "Focus"         -> If[ target === "New", None, target ],
-        "Errors"        -> <| |>,
-        "FormIcon"      -> If[ agentsCustomQ @ target, Lookup[ agentsEntry @ target, "Icon", None ], None ],
-        "ConfirmRemove" -> None,
-        "Notice"        -> None
-    |>;
+    agentsSetForm[ target, "Form" ];
     Replace[ agentsWindowOf[ ], nb_NotebookObject :> agentsScheduleFocus[ nb, target ] ];
     target
 );
 
 agentsOpenForm // endDefinition;
+
+
+(* The form's fields and icon, and the panel that shows them: the form, or a custom agent's setup panel (the form once
+   the agent's program is found, see agentsPanelView) *)
+agentsSetForm // beginDefinition;
+
+agentsSetForm[ target_String, mode: "Form" | "Setup" ] := (
+    agentsSetFormFields @ agentsInitialFields @ target;
+    agentsUpdate @ <|
+        "Panel"         -> <| "Agent" -> target, "Mode" -> mode |>,
+        "Focus"         -> If[ target === "New", None, target ],
+        "Errors"        -> <| |>,
+        "FormIcon"      -> If[ agentsCustomQ @ target, Lookup[ agentsEntry @ target, "Icon", None ], None ],
+        "ConfirmRemove" -> None,
+        "Notice"        -> None
+    |>
+);
+
+agentsSetForm // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
@@ -1004,6 +1004,9 @@ agentsFormEntry[ target_String, fields_Association, icon_ ] := Module[
     ];
     If[ FailureQ @ args, errors[ "Arguments" ] = agentsFailureText @ args ];
     If[ FailureQ @ env, errors[ "Environment" ] = agentsFailureText @ env ];
+    If[ AssociationQ @ env && ! remote,
+        With[ { error = agentsEnvironmentError[ env, $OperatingSystem ] }, If[ StringQ @ error, errors[ "Environment" ] = error ] ]
+    ];
 
     If[ remote,
         host = StringTrim @ agentsFieldText[ fields, "Host" ];
@@ -1039,6 +1042,22 @@ agentsFormEntry[ target_String, fields_Association, icon_ ] := Module[
 ];
 
 agentsFormEntry // endDefinition;
+
+
+(* The environment of a program on this computer that ACPLink can't pass (its splitEnvironment): on Windows, a value
+   that contains "=" or starts or ends with a space (StartProcess drops or trims it, and there is no /bin/sh to pass it
+   otherwise), which would make every start fail with only "Couldn't start". Gives the field's error, or None. A remote
+   agent's launch script exports its values. os: $OperatingSystem. *)
+agentsEnvironmentError // beginDefinition;
+
+agentsEnvironmentError[ env_Association, "Windows" ] := With[
+    { names = Keys @ Select[ env, StringContainsQ[ #, "=" ] || StringTrim @ # =!= # & ] },
+    If[ names === { }, None, acpLabel[ "AgentsWindowErrorEnvironmentWindows", <| "names" -> StringRiffle[ names, ", " ] |> ] ]
+];
+
+agentsEnvironmentError[ _Association, _String ] := None;
+
+agentsEnvironmentError // endDefinition;
 
 
 (* The SSH settings of the host field: those of a remote agent being edited if the field still names its host (they
@@ -1508,6 +1527,11 @@ agentsPanelView // beginDefinition;
 
 agentsPanelView[ info_Association, "Form", store_Association ] := agentsFormView[ info[ "ID" ], store ];
 
+(* A custom agent's setup panel (agentsSetFocus): "not found" while its program is missing, then its form (never the
+   Edit panel of a built-in agent, whose "Reset to default" would delete the custom agent) *)
+agentsPanelView[ info_Association, "Setup" | "Edit", store_Association ] /; TrueQ @ info[ "Custom" ] :=
+    If[ info[ "Status", "State" ] === "NotSetUp", agentsGetView @ info, agentsFormView[ info[ "ID" ], store ] ];
+
 agentsPanelView[ info_Association, "Setup", store_Association ] := Which[
     TrueQ @ info[ "Npm" ] && (info[ "Status", "State" ] =!= "Ready" || info[ "Setup", "State" ] =!= "Idle"),
         agentsNpmSetupView @ info,
@@ -1527,10 +1551,14 @@ agentsPanelView[ _, _, _ ] := Nothing;
 agentsPanelView // endDefinition;
 
 
-(* An npm agent's setup, by the state of AgentSetup.wl's setup *)
+(* An npm agent's setup, by the state of AgentSetup.wl's setup. A finished setup's record stays for the session: once
+   the agent is no longer ready (its command line was reset, its files are gone), the setup is offered again. *)
 agentsNpmSetupView // beginDefinition;
 
-agentsNpmSetupView[ info_Association ] := With[ { id = info[ "ID" ], state = info[ "Setup", "State" ] },
+agentsNpmSetupView[ info_Association ] := Module[ { id, state },
+    id    = info[ "ID" ];
+    state = info[ "Setup", "State" ];
+    If[ state === "Done" && info[ "Status", "State" ] =!= "Ready", state = "Idle" ];
     Switch[ state,
         "CheckingNode" | "DownloadingNode" | "Installing",
             agentsPanelColumn @ {
@@ -1566,6 +1594,7 @@ agentsNpmSetupView[ info_Association ] := With[ { id = info[ "ID" ], state = inf
                 agentsPanelText @ acpLabel[ "AgentsWindowSetupIntro", <| "agent" -> info[ "Name" ], "size" -> adapterDiskSpace @ id |> ],
                 agentsButtonRow @ {
                     agentsButton[ acpLabel[ "AgentsWindowInstall" ], "Primary", { "Install", id }, "ACPAgentsInstall-" <> id ],
+                    agentsResetButton @ info,
                     agentsButton[ acpLabel[ "AgentsWindowCancel" ], "Secondary", { "ClosePanel" }, "ACPAgentsClosePanel-" <> id ]
                 },
                 agentsLink[ acpLabel[ "AgentsWindowOwnCommand" ], { "OwnCommand", id }, "ACPAgentsOwnCommand-" <> id ]
@@ -1611,7 +1640,7 @@ agentsProgressContent[ id_String ] := With[ { record = acpAgentSetupState @ id }
 agentsProgressContent // endDefinition;
 
 
-(* OpenCode and Antigravity, not found: where to get them, how to sign in, and "Locate..." *)
+(* OpenCode, Antigravity or a custom agent, not found: where to get them, how to sign in, and "Locate..." *)
 agentsGetView // beginDefinition;
 
 agentsGetView[ info_Association ] := With[ { id = info[ "ID" ] },
@@ -1624,6 +1653,7 @@ agentsGetView[ info_Association ] := With[ { id = info[ "ID" ] },
                 Nothing
             ],
             agentsButton[ acpLabel[ "AgentsWindowLocate" ], "Secondary", { "OwnCommand", id }, "ACPAgentsLocate-" <> id ],
+            agentsResetButton @ info,
             agentsButton[ acpLabel[ "AgentsWindowCheckAgain" ], "Secondary", { "Refresh" }, "ACPAgentsRefresh-" <> id ],
             agentsButton[ acpLabel[ "AgentsWindowCancel" ], "Secondary", { "ClosePanel" }, "ACPAgentsClosePanel-" <> id ]
         }
@@ -1655,10 +1685,7 @@ agentsEditView[ info_Association ] := Module[ { id, entry, env },
         ],
         agentsButtonRow @ {
             agentsButton[ acpLabel[ "AgentsWindowOwnCommand" ], "Secondary", { "OwnCommand", id }, "ACPAgentsOwnCommand-" <> id ],
-            If[ entry =!= <| |> && ! TrueQ @ info[ "Managed" ],
-                agentsButton[ acpLabel[ "AgentsWindowResetDefault" ], "Secondary", { "ResetCommand", id }, "ACPAgentsResetCommand-" <> id ],
-                Nothing
-            ],
+            If[ entry =!= <| |> && ! TrueQ @ info[ "Managed" ] && ! TrueQ @ info[ "Custom" ], agentsResetButton @ id, Nothing ],
             (* Only for the adapter that Chatbook installed: for another command line, the setup would replace it *)
             If[ TrueQ @ info[ "Managed" ],
                 Tooltip[
@@ -1673,6 +1700,21 @@ agentsEditView[ info_Association ] := Module[ { id, entry, env },
 ];
 
 agentsEditView // endDefinition;
+
+
+(* "Reset to default" (agentsResetCommand). For a panel (info): only a built-in agent with a command line of the user's
+   own; when its program is gone, "Check again" can't help (the configured command line is used, not the one found) *)
+agentsResetButton // beginDefinition;
+
+agentsResetButton[ id_String ] :=
+    agentsButton[ acpLabel[ "AgentsWindowResetDefault" ], "Secondary", { "ResetCommand", id }, "ACPAgentsResetCommand-" <> id ];
+
+agentsResetButton[ info_Association ] := If[ ! TrueQ @ info[ "Custom" ] && ListQ @ Lookup[ info[ "Entry" ], "Command", None ],
+    agentsResetButton @ info[ "ID" ],
+    Nothing
+];
+
+agentsResetButton // endDefinition;
 
 
 (* The command line a ready built-in agent starts: its configured one, else the program found with its arguments *)

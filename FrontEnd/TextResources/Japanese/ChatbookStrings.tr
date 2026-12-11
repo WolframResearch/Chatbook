@@ -1072,6 +1072,7 @@
 "ACPAgentsWindowErrorRemoteProgram" -> "Enter a path (/\[Ellipsis] or ~/\[Ellipsis]) or a command name; it can't start with -.",
 "ACPAgentsWindowErrorHostRequired" -> "Enter the computer as user@host.",
 "ACPAgentsWindowErrorHostInvalid" -> "This is not a host that ssh can connect to (user@host).",
+"ACPAgentsWindowErrorEnvironmentWindows" -> "Windows can't pass `names` to the program: a value can't contain \"=\" or start or end with a space.",
 "ACPAgentsWindowErrorNotAnImage" -> "This file is not an image.",
 "ACPAgentsWindowErrorNotSaved" -> "The agents file could not be written: `file`",
 "ACPSessionsListFailed" -> "Couldn't list the sessions: `message`",
