@@ -251,7 +251,10 @@ VerificationTest[
                 Select[ awBoxIDs @ p, StringStartsQ[ "ACPAgents" ] ],
                 awTextQ[ p, "npm could not install the Claude adapter" ]
             } ],
-            With[ { p = panel @ <| "State" -> "Done", "Command" -> { "node", "x.js" } |> }, {
+            (* the finished setup saved its command line: the agent is ready *)
+            acpSetAgentConfigEntry[ "Claude", <| "Command" -> { $awNode, $awAdapter } |> ];
+            With[ { p = panel @ <| "State" -> "Done", "Command" -> { $awNode, $awAdapter } |> }, {
+                acpRemoveAgentConfigEntry[ "Claude" ];
                 Select[ awBoxIDs @ p, StringStartsQ[ "ACPAgents" ] ],
                 awTextQ[ p, "The Claude adapter is installed." ] && awTextQ[ p, "To sign in, run " ] && awTextQ[ p, "claude\" in a terminal" ]
             } ],
@@ -372,6 +375,109 @@ VerificationTest[
     TestID   -> "ACPAgentsWindow-EditPanel"
 ]
 
+(* A finished setup's record stays for the session: once the agent is no longer ready (here: its command line of the
+   user's own reset to default, and no adapter on PATH), its setup panel offers Install again, not "is installed" *)
+VerificationTest[
+    awWithEnv @ Block[ { Wolfram`Chatbook`ACP`Common`acpAdapterEntry = If[ # === "Claude", $awAdapter, None ] & },
+        Module[ { done, reset },
+            awReset[ ];
+            acpSetAgentConfigEntry[ "Claude", <| "Command" -> { $awNode, $awAdapter } |> ];
+            awSetSetup[ "Claude", <| "State" -> "Done", "Command" -> { $awNode, $awAdapter } |> ];
+            done = awPanel[ "Claude", "Setup" ];
+            acpSetAgentConfigEntry[ "Claude", <| "Command" -> { $awCodex } |> ];
+            awAction[ "ResetCommand", "Claude" ];
+            reset = awPanel[ "Claude", "Setup" ];
+            {
+                Select[ awBoxIDs @ done, StringStartsQ[ "ACPAgents" ] ],
+                acpAgentStatus[ "Claude" ][ "State" ],
+                awStore[ ][ "Panel" ],
+                Select[ awBoxIDs @ reset, StringStartsQ[ "ACPAgents" ] ],
+                awTextQ[ reset, "is installed" ]
+            }
+        ]
+    ],
+    {
+        { "ACPAgentsClosePanel-Claude" },
+        "NotSetUp",
+        <| "Agent" -> "Claude", "Mode" -> "Setup" |>,
+        { "ACPAgentsInstall-Claude", "ACPAgentsClosePanel-Claude", "ACPAgentsOwnCommand-Claude" },
+        False
+    },
+    SameTest -> MatchQ,
+    TestID   -> "ACPAgentsWindow-DoneNotReady"
+]
+
+(* A built-in agent whose configured program is gone: "Check again" can't help (the configured command line is used), so
+   its setup panel offers Reset to default, which brings back the program found (OpenCode on the tests' PATH); an npm
+   agent's too, next to Install. Without a command line of the user's own there is none (ACPAgentsWindow-GetPanel). *)
+VerificationTest[
+    awWithEnv @ Module[ { gone, opencode, codex },
+        awReset[ ];
+        gone = FileNameJoin @ { $awScratch, "old", "opencode.exe" };
+        acpSetAgentConfigEntry[ "OpenCode", <| "Command" -> { gone, "acp" } |> ];
+        acpSetAgentConfigEntry[ "Codex", <| "Command" -> { FileNameJoin @ { $awScratch, "old", "codex-acp.exe" } } |> ];
+        opencode = awPanel[ "OpenCode", "Setup" ];
+        codex    = awPanel[ "Codex", "Setup" ];
+        {
+            acpAgentStatus[ "OpenCode" ][ "State" ],
+            Select[ awBoxIDs @ opencode, StringStartsQ[ "ACPAgents" ] ],
+            Select[ awBoxIDs @ codex, StringStartsQ[ "ACPAgents" ] ],
+            awAction[ "ResetCommand", "OpenCode" ];
+            { acpAgentConfigEntry[ "OpenCode" ], acpAgentStatus[ "OpenCode" ][ "Detail" ], awStore[ ][ "Panel" ] }
+        }
+    ],
+    {
+        "NotSetUp",
+        { "ACPAgentsGetAgent-OpenCode", "ACPAgentsLocate-OpenCode", "ACPAgentsResetCommand-OpenCode", "ACPAgentsRefresh-OpenCode", "ACPAgentsClosePanel-OpenCode" },
+        { "ACPAgentsInstall-Codex", "ACPAgentsResetCommand-Codex", "ACPAgentsClosePanel-Codex", "ACPAgentsOwnCommand-Codex" },
+        { None, "Detected", <| "Agent" -> "OpenCode", "Mode" -> "Edit" |> }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "ACPAgentsWindow-ResetMissingCommand"
+]
+
+(* A custom agent whose program is gone (the agent menu opens the window at it): its setup panel says it was not found
+   (Locate..., Check again; no Reset to default). Once the program is back, the panel is its form (with its icon), which
+   saves the agent under its ID; never a built-in agent's Edit panel. Reset to default never deletes a custom agent. *)
+VerificationTest[
+    awWithEnv @ Module[ { program, icon, missing, found, edit, saved },
+        awReset[ ];
+        program = awMakeProgram @ FileNameJoin @ { $awScratch, "custom2", "eta-acp.exe" };
+        icon    = <| "PNG" -> "iVBORw0KGgo=" |>;
+        acpSetAgentConfigEntry[ $awLocal, <| "Name" -> "Eta", "Icon" -> icon, "Command" -> { program }, "Environment" -> <| "ETA_KEY" -> "k" |> |> ];
+        DeleteFile @ program;
+        acpShowAgentsWindow[ None, $awLocal ];
+        missing = awPanel[ $awLocal, "Setup" ];
+        awMakeProgram @ program;
+        awAction[ "Refresh" ];
+        found = awPanel[ $awLocal, "Setup" ];
+        edit  = awPanel[ $awLocal, "Edit" ];
+        {
+            KeyTake[ awStore[ ], { "Panel", "Focus", "FormIcon" } ],
+            Select[ awBoxIDs @ missing, StringStartsQ[ "ACPAgents" ] ],
+            Complement[ { "ACPAgentsFormName", "ACPAgentsFormProgram", "ACPAgentsFormSave" }, awBoxIDs @ found ],
+            Select[ Join[ awBoxIDs @ found, awBoxIDs @ edit ], StringStartsQ[ "ACPAgentsResetCommand" | "ACPAgentsOwnCommand" ] ],
+            awAction[ "ResetCommand", $awLocal ],
+            acpAgentConfigEntry[ $awLocal ][ "Name" ],
+            saved = Block[ { Wolfram`Chatbook`ACP`AgentsWindow`Private`agentsFormFields = <| "Name" -> "Eta 2", "Program" -> program |> & },
+                awAction[ "Save", None ]
+            ];
+            { saved, acpAgentConfigEntry @ $awLocal, awStore[ ][ "Panel" ] }
+        }
+    ],
+    {
+        <| "Panel" -> <| "Agent" -> $awLocal, "Mode" -> "Setup" |>, "Focus" -> $awLocal, "FormIcon" -> <| "PNG" -> "iVBORw0KGgo=" |> |>,
+        { "ACPAgentsLocate-" <> $awLocal, "ACPAgentsRefresh-" <> $awLocal, "ACPAgentsClosePanel-" <> $awLocal },
+        { },
+        { },
+        Missing[ "NotBuiltIn", $awLocal ],
+        "Eta",
+        { $awLocal, <| "Name" -> "Eta 2", "Icon" -> <| "PNG" -> "iVBORw0KGgo=" |>, "Command" -> { _String } |>, None }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "ACPAgentsWindow-CustomSetupPanel"
+]
+
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
 (*Form*)
@@ -428,6 +534,43 @@ VerificationTest[
     },
     SameTest -> MatchQ,
     TestID   -> "ACPAgentsWindow-FormValidation"
+]
+
+(* Environment values that ACPLink can't pass to a program on Windows (a value with "=", or with a space at either end):
+   the field's error names them, on Windows only. In the form: local agents (custom or built-in) on this computer's
+   system, never a remote agent (its launch script exports the values). *)
+VerificationTest[
+    Module[ { error = Wolfram`Chatbook`ACP`AgentsWindow`Private`agentsEnvironmentError, entry, windowsQ, env },
+        entry    = Wolfram`Chatbook`ACP`AgentsWindow`Private`agentsFormEntry;
+        windowsQ = $OperatingSystem === "Windows";
+        env      = <| "A" -> "x=y", "B" -> " v", "C" -> "w ", "D" -> "ok", "E" -> "" |>;
+        {
+            error[ env, "Windows" ],
+            error[ KeyTake[ env, { "D", "E" } ], "Windows" ],
+            error[ env, "Unix" ],
+            error[ env, "MacOSX" ],
+            Replace[
+                entry[ "New", <| "Name" -> "Zeta", "Program" -> $awProgram, "Environment" -> "NODE_OPTIONS=--max-old-space-size=4096\nOK=1" |>, None ],
+                { f_Failure :> f[ "Errors" ], e_Association :> e[ "Environment" ] }
+            ] === If[ windowsQ,
+                <| "Environment" -> "Windows can't pass NODE_OPTIONS to the program: a value can't contain \"=\" or start or end with a space." |>,
+                <| "NODE_OPTIONS" -> "--max-old-space-size=4096", "OK" -> "1" |>
+            ],
+            FailureQ @ entry[ "Codex", <| "Program" -> $awCodex, "Environment" -> "K=v " |>, None ] === windowsQ,
+            entry[ "New", <| "Name" -> "Zeta", "Location" -> "Remote", "Host" -> "u@devbox", "Program" -> "zeta", "Environment" -> "A=x=y" |>, None ][ "Environment" ]
+        }
+    ],
+    {
+        "Windows can't pass A, B, C to the program: a value can't contain \"=\" or start or end with a space.",
+        None,
+        None,
+        None,
+        True,
+        True,
+        <| "A" -> "x=y" |>
+    },
+    SameTest -> MatchQ,
+    TestID   -> "ACPAgentsWindow-FormEnvironmentWindows"
 ]
 
 (* Valid entries: a local and a remote custom agent (with the form's icon), and a built-in agent's own command line
@@ -757,18 +900,31 @@ VerificationTest[
     TestID   -> "ACPAgentsWindow-Escape"
 ]
 
-(* The window (pure): one per front end session, found by its TaggingRules; excluded from chat; its owner's kernel *)
+(* The window (pure): one per front end session, found by its TaggingRules; excluded from chat; its owner's kernel.
+   Without an owner it is 460x560 points at magnification 0.85 where the front end puts it (FolderPicker.wl's
+   acpFolderPickerGeometry with the window's size, as agentsOpenWindow places it). *)
 VerificationTest[
-    With[ { nb = Wolfram`Chatbook`ACP`AgentsWindow`Private`acpAgentsNotebook[ None, Wolfram`Chatbook`ACP`AgentsWindow`Private`agentsGeometry[ None ] ] },
+    With[
+        {
+            nb = Wolfram`Chatbook`ACP`AgentsWindow`Private`acpAgentsNotebook[
+                None,
+                Wolfram`Chatbook`ACP`Common`acpFolderPickerGeometry[
+                    None,
+                    { Wolfram`Chatbook`ACP`AgentsWindow`Private`$acpAgentsWindowWidth, Wolfram`Chatbook`ACP`AgentsWindow`Private`$acpAgentsWindowHeight }
+                ]
+            ]
+        },
         {
             Lookup[ Options @ nb, TaggingRules ],
-            Lookup[ Options @ nb, { WindowTitle, Evaluator, Saveable, WindowSize } ],
+            Lookup[ Options @ nb, { WindowTitle, Evaluator, Saveable, WindowSize, Magnification } ],
+            KeyExistsQ[ Association @ Options @ nb, WindowMargins ],
             Cases[ nb, Cell[ __, CellTags -> tag_, ___ ] :> tag, Infinity ]
         }
     ],
     {
         <| "ACPAgents" -> <| "Window" -> True, "Form" -> <| |> |>, "ChatNotebookSettings" -> <| "ExcludeFromChat" -> True |> |>,
-        { "Agents", "Local", False, { 460, 560 } },
+        { "Agents", "Local", False, { 460, 560 }, 0.85 },
+        False,
         { "ACPAgentsList", "ACPAgentsHeader" }
     },
     SameTest -> MatchQ,
