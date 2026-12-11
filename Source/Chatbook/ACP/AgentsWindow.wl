@@ -101,7 +101,7 @@ $acpAgentsWindowStrings = <|
     "AgentsWindowFormBrowse"            -> "Browse\[Ellipsis]",
     "AgentsWindowFormChooseProgramTitle"-> "Choose the agent's program",
     "AgentsWindowFormArguments"         -> "Arguments",
-    "AgentsWindowFormArgumentsHint"     -> "e.g. acp --verbose",
+    "AgentsWindowFormArgumentsHint"     -> "e.g. acp",
     "AgentsWindowFormEnvironment"       -> "Environment",
     "AgentsWindowFormEnvironmentHint"   -> "NAME=value, one per line",
     "AgentsWindowFormSave"              -> "Save",
@@ -1337,26 +1337,34 @@ agentsInfo // endDefinition;
 (* ::Subsection::Closed:: *)
 (*agentsRow*)
 
-(* The icon (muted if the agent is not set up), the name, the status line and, unless a panel is open below it
+(* The icon and the name (both muted if the agent is not set up), the status line and, unless a panel is open below it
    (buttons: False), the buttons *)
 agentsRow // beginDefinition;
 
-agentsRow[ info_Association, buttons_ ] := Grid[
-    { {
-        agentsIcon[ info[ "ID" ], info[ "Status", "State" ] === "NotSetUp" && ! info[ "Running" ] ],
-        Column[
-            {
-                Style[ info[ "Name" ], FontSize -> 14, FontWeight -> "DemiBold", FontColor -> $sessionsFont, LineBreakWithin -> False ],
-                agentsStatusView @ info
-            },
-            Alignment -> Left,
-            Spacings  -> 0.1
-        ],
-        Item[ "", ItemSize -> Fit ],
-        If[ TrueQ @ buttons, agentsRowButtons @ info, "" ]
-    } },
-    Alignment -> { Left, Center },
-    Spacings  -> { { 0, 0.9, 0, 0.5 }, 0 }
+agentsRow[ info_Association, buttons_ ] := With[ { muted = info[ "Status", "State" ] === "NotSetUp" && ! TrueQ @ info[ "Running" ] },
+    Grid[
+        { {
+            agentsIcon[ info[ "ID" ], muted ],
+            Column[
+                {
+                    Style[
+                        info[ "Name" ],
+                        FontSize        -> 14,
+                        FontWeight      -> "DemiBold",
+                        FontColor       -> If[ muted, $sessionsMuted, $sessionsFont ],
+                        LineBreakWithin -> False
+                    ],
+                    agentsStatusView @ info
+                },
+                Alignment -> Left,
+                Spacings  -> 0.1
+            ],
+            Item[ "", ItemSize -> Fit ],
+            If[ TrueQ @ buttons, agentsRowButtons @ info, "" ]
+        } },
+        Alignment -> { Left, Center },
+        Spacings  -> { { 0, 0.9, 0, 0.5 }, 0 }
+    ]
 ];
 
 agentsRow // endDefinition;
@@ -1773,24 +1781,7 @@ agentsFormView[ target_String, store_Association ] := Module[ { custom, errors }
                 {
                     agentsFormRow[ acpLabel[ "AgentsWindowFormName" ], agentsFormField[ "Name", "", "ACPAgentsFormName" ], None, errors[ "Name" ] ],
                     agentsFormRow[ acpLabel[ "AgentsWindowFormIcon" ], agentsIconChooser @ store[ "FormIcon" ], None, errors[ "Icon" ] ],
-                    (* One item: the hidden Host row adds no space to a local agent's form *)
-                    Column[
-                        {
-                            agentsFormRow[ acpLabel[ "AgentsWindowFormLocation" ], agentsLocationChooser[ ], None, None ],
-                            agentsWhenRemote @ Pane[
-                                agentsFormRow[
-                                    acpLabel[ "AgentsWindowFormHost" ],
-                                    agentsFormField[ "Host", acpLabel[ "AgentsWindowFormHostHint" ], "ACPAgentsFormHost" ],
-                                    None,
-                                    errors[ "Host" ]
-                                ],
-                                FrameMargins -> { { 0, 0 }, { 0, 6 } }
-                            ]
-                        },
-                        Alignment -> Left,
-                        ItemSize  -> Full,
-                        Spacings  -> 0
-                    ]
+                    agentsLocationRows @ errors[ "Host" ]
                 },
                 agentsPanelText[ acpLabel[ "AgentsWindowFormOwnHint", <| "agent" -> agentsText @ acpAgentDisplayName @ target |> ], $sessionsMuted ]
             ],
@@ -1924,17 +1915,36 @@ agentsLocationChooser[ ] := RadioButtonBar[
 agentsLocationChooser // endDefinition;
 
 
-(* Shown only while the Location field is "Remote" (front end only) *)
-agentsWhenRemote // beginDefinition;
+(* The Location row, and the Host row under it while the Location field is "Remote" (switched in the front end). One
+   selector shows either: a hidden Host row of its own would still take a line's height. *)
+agentsLocationRows // beginDefinition;
 
-agentsWhenRemote[ expr_ ] := PaneSelector[
-    { "Remote" -> expr },
-    Dynamic @ CurrentValue[ FrontEnd`EvaluationNotebook[ ], { TaggingRules, "ACPAgents", "Form", "Location" } ],
-    Spacer[ { 0, 0 } ],
-    ImageSize -> Automatic
+agentsLocationRows[ hostError_ ] := With[
+    { location = agentsFormRow[ acpLabel[ "AgentsWindowFormLocation" ], agentsLocationChooser[ ], None, None ] },
+    PaneSelector[
+        {
+            "Remote" -> Column[
+                {
+                    location,
+                    agentsFormRow[
+                        acpLabel[ "AgentsWindowFormHost" ],
+                        agentsFormField[ "Host", acpLabel[ "AgentsWindowFormHostHint" ], "ACPAgentsFormHost" ],
+                        None,
+                        hostError
+                    ]
+                },
+                Alignment -> Left,
+                ItemSize  -> Full,
+                Spacings  -> 0.55
+            ]
+        },
+        Dynamic @ CurrentValue[ FrontEnd`EvaluationNotebook[ ], { TaggingRules, "ACPAgents", "Form", "Location" } ],
+        location,
+        ImageSize -> Automatic
+    ]
 ];
 
-agentsWhenRemote // endDefinition;
+agentsLocationRows // endDefinition;
 
 
 (* Browse... of a custom agent: the front end's file dialog for a local program, the file picker for a remote one *)

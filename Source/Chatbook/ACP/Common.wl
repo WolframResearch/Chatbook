@@ -60,6 +60,7 @@ HoldComplete[
     `acpApplyUpdate,
     `acpTurnRemote,
     `acpCanonicalToolName,
+    `acpNormalizeToolCall, (* Transcript.wl; used by Connection.wl (permission requests) *)
     `acpClientInterruptionTextQ,
     `acpDiffStats,
     `acpExecuteScript,

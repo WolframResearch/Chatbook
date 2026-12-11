@@ -1690,6 +1690,7 @@ onPermissionRequest[ nbo_NotebookObject, request_ ] := Module[
     data   = messageData @ request;
     id     = Lookup[ data, "ID", None ];
     params = Replace[ Lookup[ data, "Parameters", <| |> ], Except[ _Association ] -> <| |> ];
+    If[ KeyExistsQ[ params, "toolCall" ], params[ "toolCall" ] = acpNormalizeToolCall @ params[ "toolCall" ] ];
     sid    = Lookup[ params, "sessionId", None ];
     window = acpWindowGet @ nbo;
     conn   = Replace[

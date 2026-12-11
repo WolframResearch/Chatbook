@@ -699,8 +699,12 @@ acpApplyUpdate // beginDefinition;
 acpApplyUpdate[ turn_Association, update_Association ] :=
     acpApplyUpdate[ turn, update, AbsoluteTime[ ] ];
 
-acpApplyUpdate[ turn_Association, update_Association, time_? NumberQ ] :=
-    noteEventTime[ applyUpdate[ Lookup[ update, "sessionUpdate", None ], turn, update, time ], time ];
+acpApplyUpdate[ turn_Association, update_Association, time_? NumberQ ] := With[ { type = Lookup[ update, "sessionUpdate", None ] },
+    noteEventTime[
+        applyUpdate[ type, turn, If[ MatchQ[ type, "tool_call" | "tool_call_update" ], acpNormalizeToolCall @ update, update ], time ],
+        time
+    ]
+];
 
 acpApplyUpdate // endDefinition;
 
@@ -919,11 +923,10 @@ newToolEntity // endDefinition;
    are unchanged, content and locations replace, diffs accumulate in "Diffs", titles are never downgraded. *)
 mergeToolFields // beginDefinition;
 
-mergeToolFields[ entity0_Association, update0_Association, time_ ] := Module[
-    { entity = entity0, update, name, kind, title, status, rawInput, rawOutput, content, locations, exit },
+mergeToolFields[ entity0_Association, update_Association, time_ ] := Module[
+    { entity = entity0, name, kind, title, status, rawInput, rawOutput, content, locations, exit },
 
-    name   = acpToolCallName @ update0;
-    update = codexMCPFields @ update0;
+    name   = acpToolCallName @ update;
     If[ StringQ @ name && entity[ "Name" ] === None,
         entity[ "RawName" ] = name;
         entity[ "Name"    ] = acpCanonicalToolName @ name
@@ -978,30 +981,6 @@ mergeToolFields[ entity0_Association, update0_Association, time_ ] := Module[
 mergeToolFields // endDefinition;
 
 
-(* Codex's calls of MCP tools as Claude's are read: Codex marks the call with _meta.is_mcp_tool_call and gives
-   <| "server", "tool", "arguments" |> as its rawInput (the name is acpToolCallName's), and the tool's result as
-   rawOutput.result.content (MCP content blocks; the update that brings it has no mark), whose text blocks become the
-   content. Other updates are unchanged. *)
-codexMCPFields // beginDefinition;
-
-codexMCPFields[ update0_Association ] := Module[ { update = update0 },
-    If[ MatchQ[ update, $$codexMCPCall ],
-        update[ "rawInput" ] = Replace[ update[ "rawInput", "arguments" ], Except[ _Association ] -> <| |> ]
-    ];
-    If[ ! ListQ @ Lookup[ update, "content", None ],
-        Replace[
-            Lookup[ update, "rawOutput", None ],
-            KeyValuePattern[ "result" -> KeyValuePattern[ "content" -> blocks_List ] ] :> (
-                update[ "content" ] = Cases[ blocks, b: KeyValuePattern[ "type" -> "text" ] :> <| "type" -> "content", "content" -> b |> ]
-            )
-        ]
-    ];
-    update
-];
-
-codexMCPFields // endDefinition;
-
-
 (* Codex sends a shell command's output in pieces, _meta.terminal_output_delta (its content is a "terminal" item, a
    terminal that the window does not have), and the exit code at the end, _meta.terminal_exit. The pieces are kept as
    a nested list (constant work per piece); when the command ends they become the tool's content, a text item as
@@ -1031,16 +1010,81 @@ codexTerminalFields[ entity0_Association, update_Association ] := Module[ { enti
 codexTerminalFields // endDefinition;
 
 
-$$codexMCPCall = KeyValuePattern @ {
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*acpNormalizeToolCall*)
+
+(* Agents send some tool calls in forms of their own. acpNormalizeToolCall rewrites the ones the window knows into the
+   forms that the rest of the window reads (OpenCode's "name" and inputs, the MCP name mcp__<server>__<tool> as Claude
+   gives it), once, where tool calls arrive: acpApplyUpdate (tool_call and tool_call_update) and Connection.wl's
+   onPermissionRequest (the request's toolCall). Anything else is unchanged.
+   * Codex's call of an MCP tool: _meta.is_mcp_tool_call, rawInput <| "server", "tool", "arguments" |>, and the result
+     in rawOutput.result.content (MCP content blocks; the update that brings it has no mark), whose text blocks become
+     the content
+   * Antigravity's call of an MCP tool: "name" -> "call_mcp_tool", rawInput <| "ServerName", "ToolName", "Arguments" |>
+   * shell commands as OpenCode's "bash": Codex's "exec_command" (rawInput <| "command", "cwd" |>; its output comes in
+     pieces, see codexTerminalFields) and Antigravity's "run_command" (rawInput <| "CommandLine", ... |>)
+   * Antigravity's "read_file" (rawInput <| "Path" |>) as OpenCode's "read" *)
+acpNormalizeToolCall // beginDefinition;
+acpNormalizeToolCall[ call_Association ] := normalizeToolOutput @ normalizeToolInput @ call;
+acpNormalizeToolCall[ other_ ] := other;
+acpNormalizeToolCall // endDefinition;
+
+
+normalizeToolInput // beginDefinition;
+
+normalizeToolInput[ call: KeyValuePattern @ {
     "_meta"    -> KeyValuePattern[ "is_mcp_tool_call" -> True ],
-    "rawInput" -> KeyValuePattern @ { "server" -> _String, "tool" -> _String }
-};
+    "rawInput" -> KeyValuePattern @ { "server" -> server_String, "tool" -> tool_String }
+} ] := <| call, "name" -> mcpToolName[ server, tool ], "rawInput" -> associationOrEmpty @ call[ "rawInput", "arguments" ] |>;
+
+normalizeToolInput[ call: KeyValuePattern @ {
+    "name"     -> "call_mcp_tool",
+    "rawInput" -> KeyValuePattern @ { "ServerName" -> server_String, "ToolName" -> tool_String }
+} ] := <| call, "name" -> mcpToolName[ server, tool ], "rawInput" -> associationOrEmpty @ call[ "rawInput", "Arguments" ] |>;
+
+normalizeToolInput[ call: KeyValuePattern @ { "name" -> "run_command", "rawInput" -> KeyValuePattern[ "CommandLine" -> command_String ] } ] :=
+    <| call, "name" -> "bash", "rawInput" -> <| "command" -> command |> |>;
+
+normalizeToolInput[ call: KeyValuePattern @ { "name" -> "read_file", "rawInput" -> KeyValuePattern[ "Path" -> path_String ] } ] :=
+    <| call, "name" -> "read", "rawInput" -> <| "filePath" -> path |> |>;
+
+normalizeToolInput[ call: KeyValuePattern[ "name" -> name_String /; KeyExistsQ[ $agentToolNames, name ] ] ] :=
+    <| call, "name" -> $agentToolNames @ name |>;
+
+normalizeToolInput[ call_Association ] := call;
+
+normalizeToolInput // endDefinition;
+
+(* Other agents' names of OpenCode's tools *)
+$agentToolNames = <| "exec_command" -> "bash", "run_command" -> "bash", "read_file" -> "read" |>;
 
 
-(* The tool's name in a tool call (ACP has none): OpenCode's "name", else the name of an MCP tool in Claude's
-   _meta.claudeCode.toolName (mcp__<server>__<tool>; its own tools keep the generic views: their inputs are not
-   OpenCode's), or made from the server and tool of Codex's call of an MCP tool (see codexMCPFields); None otherwise.
-   Antigravity gives only a title, so its calls of the window's server's tools show as generic tool calls. *)
+normalizeToolOutput // beginDefinition;
+
+normalizeToolOutput[ call: KeyValuePattern[ "rawOutput" -> KeyValuePattern[ "result" -> KeyValuePattern[ "content" -> blocks_List ] ] ] ] /;
+    ! ListQ @ Lookup[ call, "content", None ] :=
+        <| call, "content" -> Cases[ blocks, b: KeyValuePattern[ "type" -> "text" ] :> <| "type" -> "content", "content" -> b |> ] |>;
+
+normalizeToolOutput[ call_Association ] := call;
+
+normalizeToolOutput // endDefinition;
+
+
+mcpToolName // beginDefinition;
+mcpToolName[ server_String, tool_String ] := "mcp__" <> server <> "__" <> tool;
+mcpToolName // endDefinition;
+
+
+associationOrEmpty // beginDefinition;
+associationOrEmpty[ a_Association ] := a;
+associationOrEmpty[ _ ] := <| |>;
+associationOrEmpty // endDefinition;
+
+
+(* The tool's name in a tool call (ACP has none; see acpNormalizeToolCall for the other agents' names): OpenCode's
+   "name", else the name of an MCP tool in Claude's _meta.claudeCode.toolName (mcp__<server>__<tool>; its own tools keep
+   the generic views: their inputs are not OpenCode's); None otherwise *)
 acpToolCallName // beginDefinition;
 
 acpToolCallName[ toolCall_Association ] := Replace[
@@ -1049,7 +1093,6 @@ acpToolCallName[ toolCall_Association ] := Replace[
         toolCall,
         {
             KeyValuePattern[ "_meta" -> KeyValuePattern[ "claudeCode" -> KeyValuePattern[ "toolName" -> n_String /; StringStartsQ[ n, "mcp__" ] ] ] ] :> n,
-            call: $$codexMCPCall :> "mcp__" <> call[ "rawInput", "server" ] <> "__" <> call[ "rawInput", "tool" ],
             _ -> None
         }
     ]
@@ -2015,7 +2058,7 @@ acpCanonicalToolName // beginDefinition;
 
 acpCanonicalToolName[ name_String ] := Replace[
     ToLowerCase @ StringTrim @ name,
-    { "bash" -> "shell", "exec_command" -> "shell" (* Codex *), "task" -> "subagent", "apply_patch" -> "patch" }
+    { "bash" -> "shell", "task" -> "subagent", "apply_patch" -> "patch" }
 ];
 
 acpCanonicalToolName[ _ ] := None;

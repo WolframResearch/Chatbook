@@ -1059,7 +1059,7 @@
 "ACPAgentsWindowFormBrowse" -> "Browse\[Ellipsis]",
 "ACPAgentsWindowFormChooseProgramTitle" -> "Choose the agent's program",
 "ACPAgentsWindowFormArguments" -> "Arguments",
-"ACPAgentsWindowFormArgumentsHint" -> "e.g. acp --verbose",
+"ACPAgentsWindowFormArgumentsHint" -> "e.g. acp",
 "ACPAgentsWindowFormEnvironment" -> "Environment",
 "ACPAgentsWindowFormEnvironmentHint" -> "NAME=value, one per line",
 "ACPAgentsWindowFormSave" -> "Save",

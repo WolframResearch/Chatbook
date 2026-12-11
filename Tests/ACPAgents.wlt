@@ -528,14 +528,13 @@ VerificationTest[
             }
         ];
         tool = turn[ "Entities", { "Tool", "exec-1" } ];
-        Append[ Lookup[ tool, { "RawName", "RawInput", "Content", "Status" } ], acpCanonicalToolName[ "exec_command" ] ]
+        Lookup[ tool, { "RawName", "RawInput", "Content", "Status" } ]
     ],
     {
         "mcp__WolframFrontend__wolfram_language_evaluator",
         <| "code" -> "2^100" |>,
         { <| "type" -> "content", "content" -> <| "type" -> "text", "text" -> "Out[3]= 1267650600228229401496703205376" |> |> },
-        "completed",
-        "shell" (* Codex's shell commands *)
+        "completed"
     },
     SameTest -> MatchQ,
     TestID   -> "ACPAgents-CodexMCPToolCall"
@@ -579,6 +578,34 @@ VerificationTest[
     },
     SameTest -> MatchQ,
     TestID   -> "ACPAgents-CodexShellOutput"
+]
+
+(* Antigravity's call of an MCP tool, its shell command and its file read, in the forms that the rest of the window
+   reads; other tool calls are unchanged *)
+VerificationTest[
+    acpNormalizeToolCall /@ {
+        <|
+            "toolCallId" -> "call_1", "name" -> "call_mcp_tool", "kind" -> "execute", "title" -> "MCP Tool wolfram_language_evaluator",
+            "rawInput" -> <| "Arguments" -> <| "code" -> "Prime[1000]" |>, "ServerName" -> "WolframFrontend", "ToolName" -> "wolfram_language_evaluator" |>
+        |>,
+        <| "toolCallId" -> "call_2", "name" -> "run_command", "rawInput" -> <| "CommandLine" -> "dir", "WaitMsBeforeAsync" -> 5000, "toolSummary" -> "List directory contents" |> |>,
+        <| "toolCallId" -> "call_2", "name" -> "run_command", "status" -> "completed" |>,
+        <| "toolCallId" -> "call_3", "name" -> "read_file", "kind" -> "read", "rawInput" -> <| "Path" -> "C:\\p\\notes.md" |> |>,
+        <| "toolCallId" -> "t", "name" -> "bash", "rawInput" -> <| "command" -> "ls" |> |>,
+        None
+    },
+    {
+        <|
+            "toolCallId" -> "call_1", "name" -> "mcp__WolframFrontend__wolfram_language_evaluator", "kind" -> "execute",
+            "title" -> "MCP Tool wolfram_language_evaluator", "rawInput" -> <| "code" -> "Prime[1000]" |>
+        |>,
+        <| "toolCallId" -> "call_2", "name" -> "bash", "rawInput" -> <| "command" -> "dir" |> |>,
+        <| "toolCallId" -> "call_2", "name" -> "bash", "status" -> "completed" |>,
+        <| "toolCallId" -> "call_3", "name" -> "read", "kind" -> "read", "rawInput" -> <| "filePath" -> "C:\\p\\notes.md" |> |>,
+        <| "toolCallId" -> "t", "name" -> "bash", "rawInput" -> <| "command" -> "ls" |> |>,
+        None
+    },
+    TestID -> "ACPAgents-AntigravityToolCalls"
 ]
 
 (* Antigravity lists the sessions of a Windows folder as /C:/...: on Windows they are the folder's sessions *)
