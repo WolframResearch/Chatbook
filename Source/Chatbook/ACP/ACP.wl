@@ -26,6 +26,7 @@ $subcontexts = {
     "Wolfram`Chatbook`ACP`PermissionDetails`",
     "Wolfram`Chatbook`ACP`Sessions`",
     "Wolfram`Chatbook`ACP`FolderPicker`",
+    "Wolfram`Chatbook`ACP`AgentsWindow`",
     "Wolfram`Chatbook`ACP`MCP`",
     "Wolfram`Chatbook`ACP`Attachments`",
     "Wolfram`Chatbook`ACP`PromptNotebook`",

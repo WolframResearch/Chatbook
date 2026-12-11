@@ -318,11 +318,13 @@ acpAction0[ name: $$sessionsWindowAction, nbo_NotebookObject, args___ ] := acpSe
 acpAction0[ name: $$folderPickerAction, nbo_NotebookObject, args___ ] := acpFolderPickerAction[ name, nbo, args ];
 acpAction0[ name: $$attachmentsAction, nbo_NotebookObject, args___ ] := acpAttachmentsAction[ name, nbo, args ];
 acpAction0[ name: $$promptNotebookAction, nbo_NotebookObject ] := acpPromptNotebookAction[ name, nbo ];
+acpAction0[ "AgentsWindow"       , args___                             ] := acpAgentsWindowAction @ args;
 acpAction0[ name_, args___ ] := (acpLog[ "UnknownAction", { name, args } ]; Missing[ "UnknownAction", name ]);
 acpAction0 // endDefinition;
 
 (* The action names handled by acpAction (used by tests) *)
 $acpActionNames = {
+    "AgentsWindow",
     "AttachFiles",
     "AttachMenu",
     "AttachNotebook",
