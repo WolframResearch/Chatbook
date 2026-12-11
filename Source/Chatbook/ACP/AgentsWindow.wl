@@ -115,7 +115,9 @@ $acpAgentsWindowStrings = <|
     "AgentsWindowErrorHostInvalid"      -> "This is not a host that ssh can connect to (user@host).",
     "AgentsWindowErrorEnvironmentWindows" -> "Windows can't pass `names` to the program: a value can't contain \"=\" or start or end with a space.",
     "AgentsWindowErrorNotAnImage"       -> "This file is not an image.",
-    "AgentsWindowErrorNotSaved"         -> "The agents file could not be written: `file`"
+    "AgentsWindowErrorNotSaved"         -> "The agents file could not be written: `file`",
+    "AgentsWindowErrorProgramArguments" -> "Enter only the program here, and its arguments in the Arguments field.",
+    "AgentsWindowErrorVendorProgram"    -> "`program` is `agent`'s own program, which doesn't speak ACP. Use its ACP adapter, `adapter`."
 |>;
 
 (* ::**************************************************************************************************************:: *)
@@ -132,7 +134,9 @@ $acpAgentsWindowStrings = <|
                         "Environment", "Save")
      "FormIcon"      -> the form's icon: <| "PNG" -> base64 |> (AgentIcons.wl's acpImportAgentIcon) or None
      "ConfirmRemove" -> the custom agent whose card asks "Remove <name>?", or None
-     "Notice"        -> None | String: the error of the last removal *)
+     "Notice"        -> None | String: the error of the last removal
+     "OwnerSSH"      -> the SSH settings of the remote ACP window that the window was last shown from (a new agent's form
+                        starts on its host, see agentsInitialFields), or None (a local window, or none) *)
 $agentsDefaults = <|
     "Notebook"      -> None,
     "Panel"         -> None,
@@ -140,7 +144,8 @@ $agentsDefaults = <|
     "Errors"        -> <| |>,
     "FormIcon"      -> None,
     "ConfirmRemove" -> None,
-    "Notice"        -> None
+    "Notice"        -> None,
+    "OwnerSSH"      -> None
 |>;
 
 If[ ! AssociationQ @ $agentsStore, $agentsStore = $agentsDefaults ];
@@ -202,6 +207,8 @@ acpShowAgentsWindow[ owner: _NotebookObject | None, focus: _String | None ] := M
         existing,
         agentsOpenWindow @ owner
     ];
+    (* after a recovery, which resets the store *)
+    agentsUpdate @ <| "OwnerSSH" -> agentsOwnerSSH @ owner |>;
     agentsSetFocus @ focus; (* after the window opened: a custom agent's panel sets the form's fields in it *)
     acpMarkDirty[ "ACPAgentsWindow", { "Store" } ]; (* the statuses were cleared *)
     acpPublish[ ];
@@ -210,6 +217,14 @@ acpShowAgentsWindow[ owner: _NotebookObject | None, focus: _String | None ] := M
 ];
 
 acpShowAgentsWindow // endDefinition;
+
+
+(* The SSH settings of a remote ACP window (its record's; a kernel lookup), else None: also for invalid stored settings,
+   which name no host for the form *)
+agentsOwnerSSH // beginDefinition;
+agentsOwnerSSH[ owner_NotebookObject ] := Replace[ acpWindowSSH @ owner, Except[ _Association ] -> None ];
+agentsOwnerSSH[ None ] := None;
+agentsOwnerSSH // endDefinition;
 
 
 (* The focus: highlighted, and an agent that is not set up shows its setup panel (unless its card shows a panel). A
@@ -324,6 +339,8 @@ acpAgentsNotebook[ owner_, geometry_Association ] := Notebook[
         Magnification           -> Replace[ geometry[ "Magnification" ], Except[ _? NumberQ ] -> 0.85 ],
         WindowTitle             -> acpLabel[ "AgentsWindowTitle" ],
         Evaluator               -> If[ MatchQ[ owner, _NotebookObject ], sessionsEvaluator @ owner, "Local" ],
+        (* The default (Automatic) adds about 7/8 of the window's height of empty space below the last card *)
+        ScrollingOptions        -> { "VerticalScrollRange" -> Fit },
         TaggingRules            -> <|
             "ACPAgents"            -> <| "Window" -> True, "Form" -> <| |> |>,
             "ChatNotebookSettings" -> <| "ExcludeFromChat" -> True |>
@@ -495,12 +512,13 @@ agentsSyncView // endDefinition;
 
 
 (* What the list shows: the window's state, and per agent its name, status, configuration and setup state (not the
-   setup's progress, which has its own Dynamic) *)
+   setup's progress, which has its own Dynamic; not the owner's host, which only a new form's fields start with: showing
+   the window from another ACP window doesn't re-render the list) *)
 agentsViewSignature // beginDefinition;
 
 agentsViewSignature[ ] := With[ { ids = acpAgentIDs[ ] },
     {
-        KeyDrop[ $agentsStore, "Notebook" ],
+        KeyDrop[ $agentsStore, { "Notebook", "OwnerSSH" } ],
         {
             #,
             acpAgentDisplayName @ #,
@@ -887,19 +905,22 @@ agentsSetForm // endDefinition;
 (* ::Subsection::Closed:: *)
 (*agentsInitialFields*)
 
-(* The form's fields (strings) for a target: empty for "New"; a custom agent's registration; a built-in agent's
-   command line in use (its configured one, else the program found and its arguments) and the environment variables
-   of its configuration (only the user's own: an agent's built-in environment can hold keys) *)
+(* The form's fields (strings) for a target: empty for "New" (on the host of the remote ACP window that the window was
+   shown from, the store's "OwnerSSH", whose settings agentsFormSSH keeps); a custom agent's registration; a built-in
+   agent's command line in use (its configured one, else the program found and its arguments) and the environment
+   variables of its configuration (only the user's own: an agent's built-in environment can hold keys) *)
 agentsInitialFields // beginDefinition;
 
-agentsInitialFields[ "New" ] := <|
-    "Name"        -> "",
-    "Location"    -> "Local",
-    "Host"        -> "",
-    "Program"     -> "",
-    "Arguments"   -> "",
-    "Environment" -> ""
-|>;
+agentsInitialFields[ "New" ] := With[ { host = acpSSHHostLabel @ $agentsStore[ "OwnerSSH" ] },
+    <|
+        "Name"        -> "",
+        "Location"    -> If[ StringQ @ host, "Remote", "Local" ],
+        "Host"        -> Replace[ host, Except[ _String ] -> "" ],
+        "Program"     -> "",
+        "Arguments"   -> "",
+        "Environment" -> ""
+    |>
+];
 
 agentsInitialFields[ id_String ] /; agentsCustomQ @ id := With[ { entry = agentsEntry @ id },
     <|
@@ -980,20 +1001,23 @@ agentsFieldText // endDefinition;
 
 (* The configuration entry of the form's fields (see AgentConfig.wl's acpValidAgentEntryQ), or
    Failure["AgentsWindowInvalidForm", <| "Errors" -> <| field -> message |> |>]. target: "New", a custom agent or a
-   built-in agent; icon: the form's icon (custom agents). A local program must exist (as acpAgentStatus finds it; a
-   name is looked up in PATH and the agent's install folders); a remote one is only checked for its syntax. *)
+   built-in agent; icon: the form's icon (custom agents). Any program is refused if it is missing, has arguments in it
+   or is a built-in agent's vendor program (agentsProgramError); then a local program must exist (as acpAgentStatus
+   finds it; a name is looked up in PATH and the agent's install folders), a remote one is only checked for its
+   syntax. *)
 agentsFormEntry // beginDefinition;
 
 agentsFormEntry[ target_String, fields_Association, icon_ ] := Module[
-    { custom, remote, name, program, args, env, host, ssh, errors },
+    { custom, remote, name, program, programError, args, env, host, ssh, errors },
 
-    custom  = target === "New" || agentsCustomQ @ target;
-    remote  = custom && agentsFieldText[ fields, "Location" ] === "Remote";
-    name    = StringTrim @ agentsFieldText[ fields, "Name" ];
-    program = StringTrim @ agentsFieldText[ fields, "Program" ];
-    args    = acpParseArguments @ agentsFieldText[ fields, "Arguments" ];
-    env     = acpParseEnvironment @ agentsFieldText[ fields, "Environment" ];
-    errors  = <| |>;
+    custom       = target === "New" || agentsCustomQ @ target;
+    remote       = custom && agentsFieldText[ fields, "Location" ] === "Remote";
+    name         = StringTrim @ agentsFieldText[ fields, "Name" ];
+    program      = StringTrim @ agentsFieldText[ fields, "Program" ];
+    programError = agentsProgramError @ program;
+    args         = acpParseArguments @ agentsFieldText[ fields, "Arguments" ];
+    env          = acpParseEnvironment @ agentsFieldText[ fields, "Environment" ];
+    errors       = <| |>;
 
     If[ custom,
         Which[
@@ -1016,12 +1040,12 @@ agentsFormEntry[ target_String, fields_Association, icon_ ] := Module[
             ! AssociationQ @ ssh, errors[ "Host" ] = acpLabel[ "AgentsWindowErrorHostInvalid" ]
         ];
         Which[
-            program === "", errors[ "Program" ] = acpLabel[ "AgentsWindowErrorProgramRequired" ],
+            StringQ @ programError, errors[ "Program" ] = programError,
             ! acpRemoteCommandLineQ @ Prepend[ Replace[ args, Except[ _List ] -> { } ], program ],
                 errors[ "Program" ] = acpLabel[ "AgentsWindowErrorRemoteProgram" ]
         ],
         Which[
-            program === "", errors[ "Program" ] = acpLabel[ "AgentsWindowErrorProgramRequired" ],
+            StringQ @ programError, errors[ "Program" ] = programError,
             StringContainsQ[ program, $agentsControlCharacter ] || ! StringQ @ agentsFindProgram[ target, program ],
                 errors[ "Program" ] = acpLabel[ "AgentsWindowErrorProgramNotFound", <| "program" -> agentsText @ program |> ]
         ]
@@ -1060,11 +1084,66 @@ agentsEnvironmentError[ _Association, _String ] := None;
 agentsEnvironmentError // endDefinition;
 
 
-(* The SSH settings of the host field: those of a remote agent being edited if the field still names its host (they
-   can have options, e.g. a key file, that the field does not show), else the field's (canonical, or a Failure) *)
+(* The Program field's errors on any computer, or None: it is empty; it has arguments in it (a space before any path
+   separator: "npx -y @scope/package", "node /path/index.js"; a path with spaces, "C:\Program Files\..." or
+   "~/my agents/...", has a separator first); it is a built-in agent's vendor program (agentsVendorProgram). Before the
+   local "not found" and the remote syntax checks: these are the more specific. A path followed by arguments
+   ("/usr/bin/node index.js") is taken for a path (known gap). *)
+agentsProgramError // beginDefinition;
+
+agentsProgramError[ program_String ] := With[ { vendor = agentsVendorProgram @ program },
+    Which[
+        program === "",
+            acpLabel[ "AgentsWindowErrorProgramRequired" ],
+        StringStartsQ[ program, Except[ WhitespaceCharacter | "/" | "\\" ].. ~~ WhitespaceCharacter ],
+            acpLabel[ "AgentsWindowErrorProgramArguments" ],
+        AssociationQ @ vendor,
+            acpLabel[ "AgentsWindowErrorVendorProgram", vendor ],
+        True,
+            None
+    ]
+];
+
+agentsProgramError // endDefinition;
+
+
+(* The built-in agent (Agents.wl's $acpAgents) whose "VendorCLI" a program is, by its file name (the last part of a
+   path, without a Windows .exe, .cmd, .bat or .ps1 extension, in any case), as the error message's parameters:
+   <| "program" -> the file name, "agent" -> the agent's name, "adapter" -> its ACP adapter (its "Setup"'s "Bin") |>; or
+   None. The vendor's own program (Claude's "claude", Codex's "codex") doesn't speak ACP: started as an agent, it gives
+   only a timeout, and Claude Code even takes the JSON-RPC requests for a prompt. *)
+agentsVendorProgram // beginDefinition;
+
+agentsVendorProgram[ program_String ] := Module[ { file, name },
+    file = Last[ StringSplit[ program, "/" | "\\" ], "" ];
+    name = ToLowerCase @ StringDelete[ file, RegularExpression[ "(?i)\\.(exe|cmd|bat|ps1)$" ] ];
+    FirstCase[
+        Values @ $acpAgents,
+        def: KeyValuePattern @ {
+            "VendorCLI" -> (cli_String /; ToLowerCase @ cli === name),
+            "Setup"     -> KeyValuePattern[ "Bin" -> adapter_String ]
+        } :> <| "program" -> agentsText @ file, "agent" -> Lookup[ def, "Name", "" ], "adapter" -> adapter |>,
+        None
+    ]
+];
+
+agentsVendorProgram // endDefinition;
+
+
+(* The SSH settings of the host field: while the field still names the host of the agent being edited (a remote custom
+   agent's, or for a new agent the remote ACP window's that the Agents window was shown from, the store's "OwnerSSH"),
+   those settings (they can have options, e.g. a key file or ssh arguments, that the field does not show), else the
+   field's (canonical, or None) *)
 agentsFormSSH // beginDefinition;
 
-agentsFormSSH[ target_String, host_String ] := With[ { old = If[ agentsCustomQ @ target, acpAgentRemoteSSH @ target, None ] },
+agentsFormSSH[ target_String, host_String ] := With[
+    {
+        old = Which[
+            agentsCustomQ @ target, acpAgentRemoteSSH @ target,
+            target === "New"      , $agentsStore[ "OwnerSSH" ],
+            True                  , None
+        ]
+    },
     If[ AssociationQ @ old && acpSSHHostLabel @ old === host,
         old,
         Replace[ Quiet @ acpSSHSettings @ host, Except[ _Association ] -> None ]
@@ -1091,7 +1170,8 @@ agentsFailureText // endDefinition;
 (* ::Subsection::Closed:: *)
 (*agentsSave*)
 
-(* Save: the form's entry is stored (a new custom agent gets a new ID); else the form shows its errors *)
+(* Save: the form's entry is stored (a new custom agent gets a new ID) and the agent's card is scrolled into view (a new
+   agent's is the last, often below the window's end); else the form shows its errors *)
 agentsSave // beginDefinition;
 
 agentsSave[ None, _ ] := Missing[ "NoForm" ];
@@ -1109,6 +1189,7 @@ agentsSave[ target_String, fields_Association ] := Module[ { entry, id, result }
         Return[ result, Module ]
     ];
     agentsUpdate @ <| "Panel" -> None, "Focus" -> id, "Errors" -> <| |>, "FormIcon" -> None |>;
+    Replace[ agentsWindowOf[ ], nb_NotebookObject :> agentsScheduleFocus[ nb, id ] ];
     id
 ];
 
@@ -1942,7 +2023,9 @@ agentsEnvironmentField[ ] := Replace[
 agentsEnvironmentField // endDefinition;
 
 
-(* This computer | Another computer (SSH), bound to the Location field *)
+(* This computer | Another computer (SSH), bound to the Location field. Method -> "Active" makes each label a setter of
+   its option too (a SetterBox with Appearance -> None, bound to the same field, so a click on it is front end only):
+   without it only the radio buttons take clicks. *)
 agentsLocationChooser // beginDefinition;
 
 agentsLocationChooser[ ] := RadioButtonBar[
@@ -1951,7 +2034,8 @@ agentsLocationChooser[ ] := RadioButtonBar[
         "Local"  -> Style[ acpLabel[ "AgentsWindowFormLocal" ], FontSize -> 12, FontColor -> $sessionsFont ],
         "Remote" -> Style[ acpLabel[ "AgentsWindowFormRemote" ], FontSize -> 12, FontColor -> $sessionsFont ]
     },
-    BaseStyle -> $agentsTextStyle
+    BaseStyle -> $agentsTextStyle,
+    Method    -> "Active"
 ];
 
 agentsLocationChooser // endDefinition;

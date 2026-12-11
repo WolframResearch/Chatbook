@@ -614,6 +614,158 @@ VerificationTest[
     TestID   -> "ACPAgentsWindow-FormSSH"
 ]
 
+(* A built-in agent's vendor program ("VendorCLI": Claude's claude, Codex's codex), which doesn't speak ACP, is refused
+   by its file name (a path, a Windows extension, any case) in every form, local (before "not found") or remote, naming
+   its adapter; the adapters are programs. Data-driven: an agent added to $acpAgents is refused the same way. *)
+VerificationTest[
+    awWithEnv @ Module[ { entry = Wolfram`Chatbook`ACP`AgentsWindow`Private`agentsFormEntry, program, remote },
+        program[ target_, fields_ ] := Replace[
+            entry[ target, fields, None ],
+            { f_Failure :> f[ "Errors" ][ "Program" ], e_Association :> e[ "Command" ] }
+        ];
+        remote = <| "Name" -> "Zeta", "Location" -> "Remote", "Host" -> "u@devbox" |>;
+        {
+            program[ "New", <| "Name" -> "Zeta", "Program" -> "claude" |> ],
+            program[ "New", <| remote, "Program" -> "~/.local/bin/claude" |> ],
+            program[ $awLocal, <| "Name" -> "Zeta", "Program" -> "C:\\tools\\Claude.CMD" |> ],
+            program[ "Claude", <| "Program" -> "codex" |> ],
+            program[ "Codex", <| "Program" -> "/usr/local/bin/codex.ps1" |> ],
+            program[ "New", <| remote, "Program" -> "~/.local/bin/claude-agent-acp" |> ],
+            program[ "Codex", <| "Program" -> $awCodex |> ] === { $awCodex },
+            Block[
+                {
+                    Wolfram`Chatbook`ACP`Common`$acpAgents = Append[
+                        Wolfram`Chatbook`ACP`Common`$acpAgents,
+                        "Zed" -> <| "Name" -> "Zed", "VendorCLI" -> "zed", "Setup" -> <| "Bin" -> "zed-acp" |> |>
+                    ]
+                },
+                program[ "New", <| remote, "Program" -> "/opt/zed/bin/zed" |> ]
+            ]
+        }
+    ],
+    {
+        "claude is Claude's own program, which doesn't speak ACP. Use its ACP adapter, claude-agent-acp.",
+        "claude is Claude's own program, which doesn't speak ACP. Use its ACP adapter, claude-agent-acp.",
+        "Claude.CMD is Claude's own program, which doesn't speak ACP. Use its ACP adapter, claude-agent-acp.",
+        "codex is Codex's own program, which doesn't speak ACP. Use its ACP adapter, codex-acp.",
+        "codex.ps1 is Codex's own program, which doesn't speak ACP. Use its ACP adapter, codex-acp.",
+        { "~/.local/bin/claude-agent-acp" },
+        True,
+        "zed is Zed's own program, which doesn't speak ACP. Use its ACP adapter, zed-acp."
+    },
+    SameTest -> MatchQ,
+    TestID   -> "ACPAgentsWindow-FormVendorProgram"
+]
+
+(* Arguments typed into the Program field (a space before any path separator) are refused, remote or local (before "not
+   found"); a path with spaces is a program *)
+VerificationTest[
+    awWithEnv @ Module[ { entry = Wolfram`Chatbook`ACP`AgentsWindow`Private`agentsFormEntry, program, remote, spaced },
+        program[ target_, fields_ ] := Replace[
+            entry[ target, fields, None ],
+            { f_Failure :> f[ "Errors" ][ "Program" ], e_Association :> e[ "Command" ] }
+        ];
+        remote = <| "Name" -> "Zeta", "Location" -> "Remote", "Host" -> "u@devbox" |>;
+        spaced = awMakeProgram @ FileNameJoin @ { $awScratch, "my agents", "zeta-acp.exe" };
+        {
+            program[ "New", <| remote, "Program" -> "npx -y @agentclientprotocol/codex-acp" |> ],
+            program[ "New", <| "Name" -> "Zeta", "Program" -> "npx -y @agentclientprotocol/codex-acp" |> ],
+            program[ "Codex", <| "Program" -> "codex-acp --verbose" |> ],
+            program[ "New", <| "Name" -> "Zeta", "Program" -> spaced |> ] === { spaced },
+            program[ "New", <| remote, "Program" -> "~/my agents/zeta" |> ]
+        }
+    ],
+    {
+        "Enter only the program here, and its arguments in the Arguments field.",
+        "Enter only the program here, and its arguments in the Arguments field.",
+        "Enter only the program here, and its arguments in the Arguments field.",
+        True,
+        { "~/my agents/zeta" }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "ACPAgentsWindow-FormProgramArguments"
+]
+
+(* Shown from a remote ACP window (faked: its SSH settings have ssh arguments that the Host field doesn't show), a new
+   agent's form starts on its host, and while the Host field names it the saved agent gets the window's whole settings.
+   Shown from a local window, from one with invalid stored settings, or from none, the form starts local again. *)
+VerificationTest[
+    Block[
+        {
+            Wolfram`Chatbook`ACP`Common`acpWindowSSH = Replace[
+                #,
+                {
+                    NotebookObject[ "aw-remote" ]  -> $awSSHPort,
+                    NotebookObject[ "aw-invalid" ] -> Failure[ "InvalidSSHSettings", <| |> ],
+                    _                              -> None
+                }
+            ] &
+        },
+        Module[
+            {
+                initial = Wolfram`Chatbook`ACP`AgentsWindow`Private`agentsInitialFields,
+                ssh     = Wolfram`Chatbook`ACP`AgentsWindow`Private`agentsFormSSH,
+                fields, remote, id, saved, local
+            },
+            awReset[ ];
+            acpShowAgentsWindow[ NotebookObject[ "aw-remote" ], None ];
+            awAction[ "Register" ];
+            fields = initial[ "New" ];
+            remote = { awStore[ ][ "OwnerSSH" ], fields, ssh[ "New", "u@devbox" ], ssh[ "New", "v@devbox" ] };
+            id = Block[
+                {
+                    Wolfram`Chatbook`ACP`AgentsWindow`Private`agentsFormFields =
+                        <| fields, "Name" -> "Remote eta", "Program" -> "~/bin/eta" |> &
+                },
+                awAction[ "Save", None ]
+            ];
+            saved = acpAgentConfigEntry[ id ][ "Remote" ];
+            acpRemoveAgentConfigEntry @ id;
+            local = Table[
+                acpShowAgentsWindow[ owner, None ];
+                { awStore[ ][ "OwnerSSH" ], KeyTake[ initial[ "New" ], { "Location", "Host" } ], ssh[ "New", "u@devbox" ] },
+                { owner, { NotebookObject[ "aw-local" ], NotebookObject[ "aw-invalid" ], None } }
+            ];
+            { remote, saved, local }
+        ]
+    ],
+    {
+        {
+            $awSSHPort,
+            <| "Name" -> "", "Location" -> "Remote", "Host" -> "u@devbox", "Program" -> "", "Arguments" -> "", "Environment" -> "" |>,
+            $awSSHPort,
+            Wolfram`Chatbook`Common`acpSSHSettings[ "v@devbox" ]
+        },
+        $awSSHPort,
+        ConstantArray[ { None, <| "Location" -> "Local", "Host" -> "" |>, $awSSH }, 3 ]
+    },
+    SameTest -> MatchQ,
+    TestID   -> "ACPAgentsWindow-OwnerPrefill"
+]
+
+(* After a successful Save, the saved agent's card is scrolled into view (agentsScheduleFocus stubbed, the window faked);
+   a form with errors scrolls nowhere *)
+VerificationTest[
+    Block[
+        {
+            Wolfram`Chatbook`ACP`AgentsWindow`Private`agentsWindowOf      = NotebookObject[ "aw-test" ] &,
+            Wolfram`Chatbook`ACP`AgentsWindow`Private`agentsScheduleFocus = awLog[ "Focus" ],
+            $awLog = { }
+        },
+        Module[ { save = Wolfram`Chatbook`ACP`AgentsWindow`Private`agentsSave, bad, id, calls },
+            awReset[ ];
+            bad   = save[ "New", <| "Name" -> "" |> ];
+            id    = save[ "New", <| "Name" -> "Psi", "Program" -> $awProgram |> ];
+            calls = awCalls[ "Focus" ];
+            acpRemoveAgentConfigEntry @ id;
+            { FailureQ @ bad, calls === { { NotebookObject[ "aw-test" ], id } } }
+        ]
+    ],
+    { True, True },
+    SameTest -> MatchQ,
+    TestID   -> "ACPAgentsWindow-SaveScrollsToCard"
+]
+
 (* Register new agent..., Save (the fields are the window's TaggingRules: stubbed): a new custom agent in the tests'
    configuration file, focused; an invalid form keeps the configuration and shows its errors *)
 VerificationTest[
@@ -752,7 +904,8 @@ VerificationTest[
 ]
 
 (* The form as boxes: a custom agent's fields (name, icon, location, host), a built-in agent's (program, arguments,
-   environment), and the errors under their fields *)
+   environment), and the errors under their fields. The Location labels are setters of their options too (front end
+   only: RadioButtonBar's Method -> "Active"). *)
 VerificationTest[
     awWithEnv @ Module[ { custom, builtin },
         awReset[ ];
@@ -768,12 +921,17 @@ VerificationTest[
                 awBoxIDs @ custom
             ],
             awTextQ[ custom, "Enter the agent's program." ] && awTextQ[ custom, "Another computer (SSH)" ],
+            Union @ Cases[
+                custom,
+                SetterBox[ Dynamic[ CurrentValue[ _, { TaggingRules, "ACPAgents", "Form", "Location" } ] ], { value_String }, ___ ] :> value,
+                Infinity
+            ],
             Intersection[ awBoxIDs @ builtin, { "ACPAgentsFormName", "ACPAgentsFormHost", "ACPAgentsFormBrowseRemote" } ],
             awTextQ[ builtin, "instead of the one it finds" ],
             MemberQ[ awBoxIDs @ builtin, "ACPAgentsFormProgram" ]
         }
     ],
-    { { }, True, { }, True, True },
+    { { }, True, { "Local", "Remote" }, { }, True, True },
     SameTest -> MatchQ,
     TestID   -> "ACPAgentsWindow-FormView"
 ]
@@ -900,9 +1058,9 @@ VerificationTest[
     TestID   -> "ACPAgentsWindow-Escape"
 ]
 
-(* The window (pure): one per front end session, found by its TaggingRules; excluded from chat; its owner's kernel.
-   Without an owner it is 460x560 points at magnification 0.85 where the front end puts it (FolderPicker.wl's
-   acpFolderPickerGeometry with the window's size, as agentsOpenWindow places it). *)
+(* The window (pure): one per front end session, found by its TaggingRules; excluded from chat; its owner's kernel; no
+   empty space to scroll to below the last card. Without an owner it is 460x560 points at magnification 0.85 where the
+   front end puts it (FolderPicker.wl's acpFolderPickerGeometry with the window's size, as agentsOpenWindow places it). *)
 VerificationTest[
     With[
         {
@@ -916,14 +1074,14 @@ VerificationTest[
         },
         {
             Lookup[ Options @ nb, TaggingRules ],
-            Lookup[ Options @ nb, { WindowTitle, Evaluator, Saveable, WindowSize, Magnification } ],
+            Lookup[ Options @ nb, { WindowTitle, Evaluator, Saveable, WindowSize, Magnification, ScrollingOptions } ],
             KeyExistsQ[ Association @ Options @ nb, WindowMargins ],
             Cases[ nb, Cell[ __, CellTags -> tag_, ___ ] :> tag, Infinity ]
         }
     ],
     {
         <| "ACPAgents" -> <| "Window" -> True, "Form" -> <| |> |>, "ChatNotebookSettings" -> <| "ExcludeFromChat" -> True |> |>,
-        { "Agents", "Local", False, { 460, 560 }, 0.85 },
+        { "Agents", "Local", False, { 460, 560 }, 0.85, { "VerticalScrollRange" -> Fit } },
         False,
         { "ACPAgentsList", "ACPAgentsHeader" }
     },
