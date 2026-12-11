@@ -504,6 +504,83 @@ VerificationTest[
     TestID   -> "ACPAgents-ToolNames"
 ]
 
+(* Codex's call of an MCP tool (as codex-acp sent it, 2026-12): the name from its server and tool, the arguments as the input,
+   and the text of the result (sent without the mark) as the content *)
+VerificationTest[
+    Module[ { turn, tool },
+        turn = Fold[
+            acpApplyUpdate[ #1, #2, 1.0 ][ "Turn" ] &,
+            acpNewTurn @ <| "ID" -> "codex", "StartTime" -> 0.0 |>,
+            {
+                <|
+                    "sessionUpdate" -> "tool_call", "toolCallId" -> "exec-1", "kind" -> "execute",
+                    "title" -> "WolframFrontend: wolfram_language_evaluator", "status" -> "in_progress",
+                    "rawInput" -> <| "server" -> "WolframFrontend", "tool" -> "wolfram_language_evaluator", "arguments" -> <| "code" -> "2^100" |> |>,
+                    "_meta" -> <| "is_mcp_tool_call" -> True |>
+                |>,
+                <|
+                    "sessionUpdate" -> "tool_call_update", "toolCallId" -> "exec-1", "status" -> "completed",
+                    "rawOutput" -> <|
+                        "result" -> <| "content" -> { <| "type" -> "text", "text" -> "Out[3]= 1267650600228229401496703205376" |> }, "structuredContent" -> Null |>,
+                        "error" -> Null
+                    |>
+                |>
+            }
+        ];
+        tool = turn[ "Entities", { "Tool", "exec-1" } ];
+        Append[ Lookup[ tool, { "RawName", "RawInput", "Content", "Status" } ], acpCanonicalToolName[ "exec_command" ] ]
+    ],
+    {
+        "mcp__WolframFrontend__wolfram_language_evaluator",
+        <| "code" -> "2^100" |>,
+        { <| "type" -> "content", "content" -> <| "type" -> "text", "text" -> "Out[3]= 1267650600228229401496703205376" |> |> },
+        "completed",
+        "shell" (* Codex's shell commands *)
+    },
+    SameTest -> MatchQ,
+    TestID   -> "ACPAgents-CodexMCPToolCall"
+]
+
+(* Codex's shell command: the output pieces of _meta.terminal_output_delta become the content when the command ends
+   (_meta.terminal_exit, which also gives the exit code); the card is the shell's *)
+VerificationTest[
+    Module[ { delta, turns, tool },
+        delta[ data_ ] := <|
+            "sessionUpdate" -> "tool_call_update", "toolCallId" -> "exec-2",
+            "_meta" -> <| "terminal_output_delta" -> <| "data" -> data, "terminal_id" -> "exec-2" |> |>
+        |>;
+        turns = FoldList[
+            acpApplyUpdate[ #1, #2, 1.0 ][ "Turn" ] &,
+            acpNewTurn @ <| "ID" -> "codex", "StartTime" -> 0.0 |>,
+            {
+                <|
+                    "sessionUpdate" -> "tool_call", "toolCallId" -> "exec-2", "name" -> "exec_command", "kind" -> "execute",
+                    "title" -> "dir", "status" -> "in_progress",
+                    "content" -> { <| "type" -> "terminal", "terminalId" -> "exec-2" |> },
+                    "rawInput" -> <| "command" -> "dir", "cwd" -> "C:\\p" |>
+                |>,
+                delta[ "notes.md\r\n" ],
+                delta[ "1 File(s)\r\n" ],
+                <|
+                    "sessionUpdate" -> "tool_call_update", "toolCallId" -> "exec-2", "status" -> "completed",
+                    "_meta" -> <| "terminal_exit" -> <| "exit_code" -> 0, "signal" -> Null, "terminal_id" -> "exec-2" |> |>
+                |>
+            }
+        ];
+        tool = Last[ turns ][ "Entities", { "Tool", "exec-2" } ];
+        {
+            turns[[ 3 ]][ "Entities", { "Tool", "exec-2" }, "Content" ],
+            Lookup[ tool, { "Name", "ExitCode", "Content" } ]
+        }
+    ],
+    {
+        { <| "type" -> "terminal", "terminalId" -> "exec-2" |> },
+        { "shell", 0, { <| "type" -> "content", "content" -> <| "type" -> "text", "text" -> "notes.md\n1 File(s)\n" |> |> } }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "ACPAgents-CodexShellOutput"
+]
+
 (* Antigravity lists the sessions of a Windows folder as /C:/...: on Windows they are the folder's sessions *)
 VerificationTest[
     {
@@ -752,8 +829,8 @@ VerificationTest[
         {
             menuItemInfo /@ local,
             menuItemInfo /@ remote,
-            (* each agent's item has its icon *)
-            Count[ local, RuleDelayed[ Row[ { _, " ", _RawBoxes, " ", __ } ], _ ] ]
+            (* each agent's item has its icon, in a box of the same size *)
+            Count[ local, RuleDelayed[ Row[ { _, " ", Pane[ _RawBoxes, { 16, 20. }, ___ ], " ", __ } ], _ ] ]
         }
     ],
     {

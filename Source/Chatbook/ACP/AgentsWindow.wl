@@ -69,8 +69,8 @@ $acpAgentsWindowStrings = <|
     "AgentsWindowCancel"                -> "Cancel",
     "AgentsWindowClose"                 -> "Close",
     "AgentsWindowRegister"              -> "Register new agent\[Ellipsis]",
-    "AgentsWindowSetupIntro"            -> "Chatbook installs the `agent` adapter with npm into its own folder (about 400 MB). Nothing else on your computer is changed.",
-    "AgentsWindowSignInHint"            -> "Then sign in: run \"`command`\" in a terminal.",
+    "AgentsWindowSetupIntro"            -> "Chatbook installs the `agent` adapter with npm into its own folder (about `size` MB). Nothing else on your computer is changed.",
+    "AgentsWindowSignInHint"            -> "To sign in, run \"`command`\" in a terminal.",
     "AgentsWindowInstall"               -> "Install",
     "AgentsWindowInstallNode"           -> "Install Node.js",
     "AgentsWindowTryAgain"              -> "Try again",
@@ -1555,7 +1555,7 @@ agentsNpmSetupView[ info_Association ] := With[ { id = info[ "ID" ], state = inf
         _, (* "Idle", "Cancelled" *)
             agentsPanelColumn @ {
                 If[ state === "Cancelled", agentsPanelText[ acpAgentSetupStatusText @ id, $sessionsMuted ], Nothing ],
-                agentsPanelText @ acpLabel[ "AgentsWindowSetupIntro", <| "agent" -> info[ "Name" ] |> ],
+                agentsPanelText @ acpLabel[ "AgentsWindowSetupIntro", <| "agent" -> info[ "Name" ], "size" -> adapterDiskSpace @ id |> ],
                 agentsButtonRow @ {
                     agentsButton[ acpLabel[ "AgentsWindowInstall" ], "Primary", { "Install", id }, "ACPAgentsInstall-" <> id ],
                     agentsButton[ acpLabel[ "AgentsWindowCancel" ], "Secondary", { "ClosePanel" }, "ACPAgentsClosePanel-" <> id ]
@@ -1696,7 +1696,16 @@ agentsCommandView[ command: { __String } ] := Framed[
 agentsCommandView // endDefinition;
 
 
-(* "Then sign in: run "agy --login" in a terminal." (agents with a SignInCommand) *)
+(* "To sign in, run "agy --login" in a terminal." (agents with a SignInCommand) *)
+(* The disk space of an installed adapter in MB, with its own copy of the agent (the "DiskSpace" of its "Setup") *)
+adapterDiskSpace // beginDefinition;
+adapterDiskSpace[ id_String ] := Replace[
+    Lookup[ Replace[ acpAgentProperty[ id, "Setup" ], Except[ _Association ] -> <| |> ], "DiskSpace", None ],
+    Except[ _Integer ] -> 400
+];
+adapterDiskSpace // endDefinition;
+
+
 agentsSignInHint // beginDefinition;
 
 agentsSignInHint[ id_String ] := Replace[

@@ -253,7 +253,7 @@ VerificationTest[
             } ],
             With[ { p = panel @ <| "State" -> "Done", "Command" -> { "node", "x.js" } |> }, {
                 Select[ awBoxIDs @ p, StringStartsQ[ "ACPAgents" ] ],
-                awTextQ[ p, "The Claude adapter is installed." ] && awTextQ[ p, "Then sign in: run " ] && awTextQ[ p, "claude\" in a terminal" ]
+                awTextQ[ p, "The Claude adapter is installed." ] && awTextQ[ p, "To sign in, run " ] && awTextQ[ p, "claude\" in a terminal" ]
             } ],
             With[ { p = panel @ <| "State" -> "Cancelled" |> }, {
                 Select[ awBoxIDs @ p, StringStartsQ[ "ACPAgents" ] ],

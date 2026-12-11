@@ -37,6 +37,7 @@ $nodeDistURL        = "https://nodejs.org/dist/";
 $nodeChecksumsURL  := $nodeDistURL <> "latest-v" <> ToString @ $nodeMajorVersion <> ".x/SHASUMS256.txt";
 
 $versionTimeout   = 15;        (* seconds of node --version *)
+$cacheRemovalTimeout = 300;   (* seconds of removing an install's npm cache *)
 $extractTimeout   = 300;       (* seconds of extracting the Node.js archive *)
 $installTimeout   = 1200;      (* seconds of npm install (the Claude adapter downloads about 300 MB) *)
 $installMaxOutput = 8 * 2^20;  (* bytes of npm's output (it writes little with --loglevel=error) *)
@@ -72,7 +73,7 @@ $$runningState = "CheckingNode" | "NeedsNode" | "DownloadingNode" | "Installing"
    files as "ACP" <> key (checked by Tests/ACPWindow.wlt). *)
 $acpAgentSetupStrings = <|
     "AgentSetupCheckingNode"           -> "Looking for Node.js\[Ellipsis]",
-    "AgentSetupNeedsNode"              -> "Chatbook needs Node.js 22 or newer. Download Node.js 24 LTS from nodejs.org into Chatbook's folder (about 30 MB)? Your system Node.js is not changed.",
+    "AgentSetupNeedsNode"              -> "Chatbook needs Node.js 22 or newer. Download Node.js 24 LTS from nodejs.org into Chatbook's folder (about 110 MB)? Your system Node.js is not changed.",
     "AgentSetupDownloadingNode"        -> "Downloading Node.js\[Ellipsis]",
     "AgentSetupDownloadingNodePercent" -> "Downloading Node.js\[Ellipsis] `percent`%",
     "AgentSetupExtractingNode"         -> "Extracting Node.js\[Ellipsis]",
@@ -378,7 +379,9 @@ agentName[ id_String ] := Replace[ Lookup[ Replace[ Lookup[ $acpAgents, id, <| |
 agentName // endDefinition;
 
 
-(* The npm install of a package into a prefix (npm-cli.js run by node itself, see acpFindNode) *)
+(* The npm install of a package into a prefix (npm-cli.js run by node itself, see acpFindNode), with npm's cache in the
+   prefix too, removed when the install ends (removeNpmCache): the user's own npm cache is not changed, and the
+   downloads (about 200 MB per adapter) are not kept *)
 npmInstallCommand // beginDefinition;
 
 npmInstallCommand[ node_Association, dir_String, package_String ] := {
@@ -387,6 +390,8 @@ npmInstallCommand[ node_Association, dir_String, package_String ] := {
     "install",
     "--prefix",
     dir,
+    "--cache",
+    npmCacheDirectory @ dir,
     package <> "@latest",
     "--no-audit",
     "--no-fund",
@@ -394,6 +399,26 @@ npmInstallCommand[ node_Association, dir_String, package_String ] := {
 };
 
 npmInstallCommand // endDefinition;
+
+
+npmCacheDirectory // beginDefinition;
+npmCacheDirectory[ dir_String ] := FileNameJoin @ { dir, ".npm-cache" };
+npmCacheDirectory // endDefinition;
+
+
+(* Removes the npm cache of an install, with node (no shell, the same on every system), without waiting: the kernel
+   would block for seconds on its thousands of files. A cache that is left (a cancelled install, or a failed
+   removal) is used and removed by the next install. *)
+removeNpmCache // beginDefinition;
+
+removeNpmCache[ s_Association ] := acpProcessRun[
+    { s[ "Node", "Node" ], "-e", "require('fs').rmSync(process.argv[1], {recursive: true, force: true})", npmCacheDirectory @ s[ "Directory" ] },
+    s[ "Directory" ],
+    Null &,
+    <| "Timeout" -> $cacheRemovalTimeout |>
+];
+
+removeNpmCache // endDefinition;
 
 
 (* The environment of npm: the kernel's, with node's folder first in PATH, so that the scripts of packages run this
@@ -655,6 +680,7 @@ installFinished // beginDefinition;
 
 installFinished[ s_Association, result_Association ] := Module[ { entry, command, saved },
     If[ ! currentQ @ s || TrueQ @ result[ "Cancelled" ], Return[ Null, Module ] ];
+    removeNpmCache @ s;
     Which[
         TrueQ @ result[ "StartFailed" ],
             Return[ setupFailed[ s, "NodeStart", <| "path" -> s[ "Node", "Node" ] |>, None ], Module ],

@@ -2393,7 +2393,8 @@ agentMenuItemLabel // beginDefinition;
 agentMenuItemLabel[ id_String, checked_, state_String ] := Row @ {
     Style[ "\[Checkmark]", ShowContents -> TrueQ @ checked ],
     " ",
-    acpAgentIcon[ id, $agentMenuIconSize ],
+    (* every icon in a box of OpenCode's icon's size (16 x 20, its smallest), so that the items are equally high *)
+    Pane[ acpAgentIcon[ id, $agentMenuIconSize ], { $agentMenuIconSize, 1.25 * $agentMenuIconSize }, Alignment -> Center, BaselinePosition -> Center ],
     " ",
     Style[
         acpSafeText @ acpAgentDisplayName @ id,

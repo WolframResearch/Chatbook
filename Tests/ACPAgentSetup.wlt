@@ -182,6 +182,7 @@ VerificationTest[
     ],
     {
         "C:\\N\\node.exe", "C:\\N\\node_modules\\npm\\bin\\npm-cli.js", "install", "--prefix", "C:\\Root\\Adapters\\Claude",
+        "--cache", _String? (StringEndsQ[ "npm-cache" ]),
         "@agentclientprotocol/claude-agent-acp@latest", "--no-audit", "--no-fund", "--loglevel=error"
     },
     SameTest -> MatchQ,
@@ -327,7 +328,7 @@ VerificationTest[
             {
                 state[ "State" ],
                 run[ "Command" ] === {
-                    node[ "Node" ], node[ "NpmCli" ], "install", "--prefix", FileNameJoin @ { root, "Adapters", "Claude" },
+                    node[ "Node" ], node[ "NpmCli" ], "install", "--prefix", FileNameJoin @ { root, "Adapters", "Claude" }, "--cache", FileNameJoin @ { root, "Adapters", "Claude", ".npm-cache" },
                     "@agentclientprotocol/claude-agent-acp@latest", "--no-audit", "--no-fund", "--loglevel=error"
                 },
                 run[ "Directory" ] === FileNameJoin @ { root, "Adapters", "Claude" },
@@ -338,13 +339,15 @@ VerificationTest[
                 $asConfig[ "Claude" ] === <| "Environment" -> <| "ANTHROPIC_LOG" -> "debug" |>, "Command" -> { node[ "Node" ], entry } |>,
                 $asChanged,
                 acpManagedAdapterCommand[ "Claude" ] === { node[ "Node" ], entry },
-                acpAgentSetupStatusText[ "Claude" ]
+                acpAgentSetupStatusText[ "Claude" ],
+                (* the install's npm cache is removed afterwards, by node, without waiting *)
+                MatchQ[ asLastRun[ ][ "Command" ], { node[ "Node" ], "-e", _String, FileNameJoin @ { root, "Adapters", "Claude", ".npm-cache" } } ]
             }
         ]
     ],
     {
         "Installing", True, True, True, { { "ACPAgentSetup", "Claude" }, _String }, "Done", True, True, 1, True,
-        "The Claude adapter is installed."
+        "The Claude adapter is installed.", True
     },
     SameTest -> MatchQ,
     TestID   -> "ACPAgentSetup-Install-ManagedNode"
@@ -431,7 +434,7 @@ VerificationTest[
     {
         <|
             "Start"      -> "NeedsNode",
-            "NeedsText"  -> "Chatbook needs Node.js 22 or newer. Download Node.js 24 LTS from nodejs.org into Chatbook's folder (about 30 MB)? Your system Node.js is not changed.",
+            "NeedsText"  -> "Chatbook needs Node.js 22 or newer. Download Node.js 24 LTS from nodejs.org into Chatbook's folder (about 110 MB)? Your system Node.js is not changed.",
             "SumsURL"    -> "https://nodejs.org/dist/latest-v24.x/SHASUMS256.txt",
             "Phase1"     -> { "DownloadingNode", "Checksums" },
             "ArchiveURL" -> "https://nodejs.org/dist/v24.99.0/node-v24.99.0-" <> $asPlatform,

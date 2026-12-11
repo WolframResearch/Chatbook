@@ -586,7 +586,6 @@ HoldComplete[
     `acpSendPreparedMessage, (* used by PromptNotebook.wl (a prompt notebook's message) *)
     `acpSendQueuedPrompt,
     `acpSetNotice,
-    `acpShowAgentsWindow, (* defined by AgentsWindow.wl *)
     `acpRenderView,
     `acpSyncDerivedView,
     `acpToolbarButtonLabel, (* also used by Sessions.wl (the Sessions button) *)

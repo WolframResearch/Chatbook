@@ -203,7 +203,7 @@ acpConnectionLabel // endDefinition;
      "Icon"        -> the name of the agent's built-in icon (front end resource "ACPAgentIcon" <> name)
      "SignInCommand" -> the terminal command that signs in, for the sign-in errors and notices (generic texts without)
      "Setup"       -> for an ACP adapter that Chatbook installs with npm: <| "Package" -> npm package, "Bin" -> its
-                      program |> (AgentSetup.wl)
+                      program, "DiskSpace" -> its size in MB once installed (the Agents window says it) |> (AgentSetup.wl)
      "AlwaysScopeHint" -> True if the permission panel says what "Always allow" allows (OpenCode's rule)
    The window setting "ACPAgentCommandLine" (see acpCommandLineSetting) replaces the program (the agent's "Arguments"
    are kept) or the whole command line. The user's configuration on this computer (a command line or environment of
@@ -244,7 +244,7 @@ $acpAgents[ "Claude" ] = <|
     "InstallURL"    -> "https://www.npmjs.com/package/@agentclientprotocol/claude-agent-acp",
     "Icon"          -> "Claude",
     "SignInCommand" -> "claude",
-    "Setup"         -> <| "Package" -> "@agentclientprotocol/claude-agent-acp", "Bin" -> "claude-agent-acp" |>
+    "Setup"         -> <| "Package" -> "@agentclientprotocol/claude-agent-acp", "Bin" -> "claude-agent-acp", "DiskSpace" -> 400 |>
 |>;
 
 $acpAgents[ "Codex" ] = <|
@@ -255,7 +255,7 @@ $acpAgents[ "Codex" ] = <|
     "InstallURL"    -> "https://www.npmjs.com/package/@agentclientprotocol/codex-acp",
     "Icon"          -> "Codex",
     "SignInCommand" -> "codex login",
-    "Setup"         -> <| "Package" -> "@agentclientprotocol/codex-acp", "Bin" -> "codex-acp" |>
+    "Setup"         -> <| "Package" -> "@agentclientprotocol/codex-acp", "Bin" -> "codex-acp", "DiskSpace" -> 550 |>
 |>;
 
 (* ::**************************************************************************************************************:: *)
