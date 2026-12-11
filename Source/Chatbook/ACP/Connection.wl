@@ -1645,7 +1645,7 @@ remoteErrorContext[ window_Association, setupQ_ ] := With[
         "OwnCommand"        -> Lookup[ remote, "OwnCommand", None ],
         "VariableNames"     -> Lookup[ remote, "VariableNames", { } ],
         "AgentSetup"        -> Lookup[ remote, "AgentSetup", None ],
-        "CustomAgent"       -> acpCustomAgentQ @ Lookup[ window, "Agent", None ],
+        "CustomAgent"       -> customAgentSilentQ @ window,
         "Path"              -> Lookup[ window, "ProjectDirectory", None ],
         "RemoteHome"        -> acpWindowRemoteHome @ window,
         "RecentAuthFailure" -> TrueQ @ acpRemoteRecentAuthFailureQ @ acpWindowHostKey @ window
@@ -1653,6 +1653,14 @@ remoteErrorContext[ window_Association, setupQ_ ] := With[
 ];
 
 remoteErrorContext // endDefinition;
+
+
+(* A custom agent that has not answered initialize (its "Capabilities" are reset at each connect): its timeout gets the
+   advice to check that its program speaks ACP (ErrorCustomAgentTimeoutDetail), which would be wrong once it answered *)
+customAgentSilentQ // beginDefinition;
+customAgentSilentQ[ window_Association ] :=
+    acpCustomAgentQ @ Lookup[ window, "Agent", None ] && ! AssociationQ @ Lookup[ window, "Capabilities", None ];
+customAgentSilentQ // endDefinition;
 
 
 (* A remote window's connection setup took too long: SSHConnectTimeout (the launch script never ran: ssh was still
@@ -2800,7 +2808,7 @@ checkRequestTimeouts[ nbo_, window_, now_ ] := Module[
                 remoteTimeoutError[ window, conn ],
                 acpErrorInfo[ "Timeout", None, None, <|
                     "Agent"       -> agentDisplayName @ window,
-                    "CustomAgent" -> acpCustomAgentQ @ Lookup[ window, "Agent", None ]
+                    "CustomAgent" -> customAgentSilentQ @ window
                 |> ]
             ]
         ]

@@ -37,7 +37,6 @@ $agentsMaxNameLength   = 80;    (* characters of a custom agent's name (as Agent
 $agentsPathLength      = 54;    (* characters of a path in a status line (the tooltip has all) *)
 $agentsLabelWidth      = 84;    (* points of the form's labels *)
 $agentsFocusDelay      = Quantity[ 250, "Milliseconds" ]; (* after which a new panel's field gets the cursor *)
-$agentsCustomIDPattern = "Custom-" ~~ Repeated[ HexadecimalCharacter, { 12 } ];
 $agentsControlCharacter = RegularExpression[ "[\\x00-\\x1f\\x7f]" ];
 
 (* The images that "Choose image..." offers (AgentIcons.wl's acpImportAgentIcon imports these formats) *)
@@ -237,7 +236,7 @@ agentsSetFocus[ id_String ] := Which[
     ! MemberQ[ acpAgentIDs[ ], id ],
         Null,
     acpAgentStatus[ id ][ "State" ] === "NotSetUp" && ! agentsPanelAgentQ[ $agentsStore, id ],
-        If[ agentsCustomQ @ id,
+        If[ acpCustomAgentQ @ id,
             agentsSetForm[ id, "Setup" ],
             agentsUpdate @ <| "Focus" -> id, "Panel" -> <| "Agent" -> id, "Mode" -> "Setup" |>, "Errors" -> <| |>, "ConfirmRemove" -> None |>
         ],
@@ -563,7 +562,7 @@ agentsScheduleFocus // endDefinition;
 agentsFocus // beginDefinition;
 
 agentsFocus[ nb_NotebookObject, id_String ] := Quiet @ If[ agentsPanelModeQ[ $agentsStore, id, "Form" ],
-    FrontEnd`MoveCursorToInputField[ nb, If[ agentsCustomQ @ id || id === "New", "ACPAgentsFormName", "ACPAgentsFormProgram" ] ],
+    FrontEnd`MoveCursorToInputField[ nb, If[ acpCustomAgentQ @ id || id === "New", "ACPAgentsFormName", "ACPAgentsFormProgram" ] ],
     FrontEndExecute @ FrontEnd`BoxReferenceFind[
         FE`BoxReference[ nb, { { "ACPAgentsCard-" <> id } }, FE`SearchStart -> "StartFromBeginning" ],
         AutoScroll -> True
@@ -675,7 +674,7 @@ agentsAction // beginDefinition;
 
 agentsAction[ "Refresh"       ] := (acpRefreshAgentStatus[ ]; agentsUpdate @ <| "Notice" -> None |>; "Refreshed");
 agentsAction[ "SetUp"         , id_String ] := agentsOpenPanel[ id, "Setup" ];
-agentsAction[ "Edit"          , id_String ] := If[ agentsCustomQ @ id, agentsOpenForm @ id, agentsOpenPanel[ id, "Edit" ] ];
+agentsAction[ "Edit"          , id_String ] := If[ acpCustomAgentQ @ id, agentsOpenForm @ id, agentsOpenPanel[ id, "Edit" ] ];
 agentsAction[ "OwnCommand"    , id_String ] := agentsOpenForm @ id;
 agentsAction[ "Register"      ] := agentsOpenForm[ "New" ];
 agentsAction[ "ClosePanel"    ] := agentsClosePanel[ ];
@@ -727,7 +726,7 @@ agentsPanelTarget[ store_Association ] := Replace[
     store[ "Panel" ],
     {
         KeyValuePattern @ { "Agent" -> id_String, "Mode" -> "Form" } :> id,
-        KeyValuePattern @ { "Agent" -> id_String? agentsCustomQ } :> id,
+        KeyValuePattern @ { "Agent" -> id_String? acpCustomAgentQ } :> id,
         _ -> None
     }
 ];
@@ -819,7 +818,7 @@ agentsOpenURL // endDefinition;
    registration: only Remove (after its confirmation) deletes it. *)
 agentsResetCommand // beginDefinition;
 
-agentsResetCommand[ id_String ] /; agentsCustomQ @ id := Missing[ "NotBuiltIn", id ];
+agentsResetCommand[ id_String ] /; acpCustomAgentQ @ id := Missing[ "NotBuiltIn", id ];
 
 agentsResetCommand[ id_String ] := With[ { result = acpRemoveAgentConfigEntry @ id },
     acpRefreshAgentStatus[ ];
@@ -840,7 +839,7 @@ agentsResetCommand // endDefinition;
 (* Removes a custom agent (after its confirmation) *)
 agentsRemove // beginDefinition;
 
-agentsRemove[ id_String ] := With[ { result = If[ agentsCustomQ @ id, acpRemoveAgentConfigEntry @ id, Missing[ "NotCustom", id ] ] },
+agentsRemove[ id_String ] := With[ { result = If[ acpCustomAgentQ @ id, acpRemoveAgentConfigEntry @ id, Missing[ "NotCustom", id ] ] },
     agentsUpdate @ <|
         "ConfirmRemove" -> None,
         If[ agentsPanelAgentQ[ $agentsStore, id ], "Panel" -> None, Nothing ],
@@ -893,7 +892,7 @@ agentsSetForm[ target_String, mode: "Form" | "Setup" ] := (
         "Panel"         -> <| "Agent" -> target, "Mode" -> mode |>,
         "Focus"         -> If[ target === "New", None, target ],
         "Errors"        -> <| |>,
-        "FormIcon"      -> If[ agentsCustomQ @ target, Lookup[ agentsEntry @ target, "Icon", None ], None ],
+        "FormIcon"      -> If[ acpCustomAgentQ @ target, Lookup[ agentsEntry @ target, "Icon", None ], None ],
         "ConfirmRemove" -> None,
         "Notice"        -> None
     |>
@@ -922,7 +921,7 @@ agentsInitialFields[ "New" ] := With[ { host = acpSSHHostLabel @ $agentsStore[ "
     |>
 ];
 
-agentsInitialFields[ id_String ] /; agentsCustomQ @ id := With[ { entry = agentsEntry @ id },
+agentsInitialFields[ id_String ] /; acpCustomAgentQ @ id := With[ { entry = agentsEntry @ id },
     <|
         "Name"        -> Replace[ Lookup[ entry, "Name", "" ], Except[ _String ] -> "" ],
         "Location"    -> If[ AssociationQ @ Lookup[ entry, "Remote", None ], "Remote", "Local" ],
@@ -1010,7 +1009,7 @@ agentsFormEntry // beginDefinition;
 agentsFormEntry[ target_String, fields_Association, icon_ ] := Module[
     { custom, remote, name, program, programError, args, env, host, ssh, errors },
 
-    custom       = target === "New" || agentsCustomQ @ target;
+    custom       = target === "New" || acpCustomAgentQ @ target;
     remote       = custom && agentsFieldText[ fields, "Location" ] === "Remote";
     name         = StringTrim @ agentsFieldText[ fields, "Name" ];
     program      = StringTrim @ agentsFieldText[ fields, "Program" ];
@@ -1139,7 +1138,7 @@ agentsFormSSH // beginDefinition;
 agentsFormSSH[ target_String, host_String ] := With[
     {
         old = Which[
-            agentsCustomQ @ target, acpAgentRemoteSSH @ target,
+            acpCustomAgentQ @ target, acpAgentRemoteSSH @ target,
             target === "New"      , $agentsStore[ "OwnerSSH" ],
             True                  , None
         ]
@@ -1253,12 +1252,6 @@ agentsSetProgram // endDefinition;
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
 (*Agents*)
-agentsCustomQ // beginDefinition;
-agentsCustomQ[ id_String ] := StringMatchQ[ id, $agentsCustomIDPattern ];
-agentsCustomQ[ _ ] := False;
-agentsCustomQ // endDefinition;
-
-
 (* An agent that Chatbook sets up with npm (AgentSetup.wl) *)
 agentsNpmQ // beginDefinition;
 agentsNpmQ[ id_String ] := AssociationQ @ Lookup[ agentsBuiltInDefinition @ id, "Setup", None ];
@@ -1423,7 +1416,7 @@ agentsInfo[ id_String ] := With[ { entry = agentsEntry @ id, setup = acpAgentSet
         "Name"    -> agentsText @ acpAgentDisplayName @ id,
         "Status"  -> acpAgentStatus @ id,
         "Entry"   -> entry,
-        "Custom"  -> agentsCustomQ @ id,
+        "Custom"  -> acpCustomAgentQ @ id,
         "Npm"     -> agentsNpmQ @ id,
         "Managed" -> agentsManagedQ[ id, entry ],
         "Setup"   -> setup,
@@ -1896,7 +1889,7 @@ agentsRegisterView // endDefinition;
 agentsFormView // beginDefinition;
 
 agentsFormView[ target_String, store_Association ] := Module[ { custom, errors },
-    custom = target === "New" || agentsCustomQ @ target;
+    custom = target === "New" || acpCustomAgentQ @ target;
     errors = Replace[ store[ "Errors" ], Except[ _Association ] -> <| |> ];
     Column[
         Flatten @ {

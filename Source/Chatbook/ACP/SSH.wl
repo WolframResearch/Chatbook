@@ -105,7 +105,9 @@ $acpRemoteClassifyBytes = 65536;
    $acpProgramHomeDirectories and $acpProgramSystemDirectories of Agents.wl), also the global bin folders of npm's
    usual prefixes (npm's own default is /usr/local, Volta's ~/.volta) for the ACP adapters of Claude and Codex. Node
    version managers that keep a bin folder per version (nvm, fnm) are not searched: their folder is in PATH only in
-   interactive shells, so such an adapter needs its path in "ACPAgentCommandLine". *)
+   interactive shells, so such an adapter needs its path in "ACPAgentCommandLine". The absolute folders are also
+   appended to the agent's PATH: an adapter starts with "#!/usr/bin/env node", and a Node.js there (Homebrew's on
+   macOS) is often outside the PATH of commands run over ssh (install.sh finds it there too). *)
 $launchSearchDirectories = {
     "\"$HOME/.opencode/bin\"",
     "\"$HOME/.local/bin\"",
@@ -1222,6 +1224,8 @@ printf '%s:error:%s:%s\\n' \"$m\" \"$r\" \"$d\" >&2; exit 120; fi",
             "; do if [ -z \"$p\" ] && [ -n \"$x\" ]; then r \"$x/$n\"; fi; done; unset IFS; set +f;; esac",
         "if [ -z \"$p\" ]; then printf '%s:error:no-agent:%s\\n' \"$m\" \"$n\" >&2; exit 127; fi",
         "case :$PATH: in *\":${p%/*}:\"*) ;; *) if [ -n \"${p%/*}\" ]; then PATH=${p%/*}:$PATH; export PATH; fi;; esac",
+        "for x in " <> StringRiffle[ Select[ $launchSearchDirectories, StringStartsQ[ #, "/" ] & ], " " ] <>
+            "; do case :$PATH: in *\":$x:\"*) ;; *) PATH=$PATH:$x;; esac; done; export PATH",
         "printf '%s:agent:%s\\n' \"$m\" \"$p\" >&2",
         "\"$p\"" <> StringJoin[ " " <> acpShellQuote[ # ] & /@ { args } ] <> "; exit $?"
     };

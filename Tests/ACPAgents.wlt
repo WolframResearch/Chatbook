@@ -826,7 +826,7 @@ VerificationTest[
 
 (* A custom agent that never answers the connection setup may be a program that doesn't speak ACP: the advice of its
    timeout (a local window's "Timeout", a remote window's RemoteTimeout) says so; a built-in agent's doesn't. The
-   context of a remote window's errors tells which it is. *)
+   context of a remote window's errors tells which it is (only until the agent answered initialize). *)
 VerificationTest[
     Module[ { nonce, stderr, timeout },
         nonce   = "0123456789abcdef";
@@ -843,6 +843,14 @@ VerificationTest[
                     True
                 ],
                 { "CustomAgent", "AgentSetup" }
+            ],
+            (* once the agent answered initialize, its timeout is not that of a program that doesn't speak ACP *)
+            Lookup[
+                Wolfram`Chatbook`ACP`Connection`Private`remoteErrorContext[
+                    <| "Agent" -> $customID2, "Capabilities" -> <| |>, "Settings" -> <| "SSHSettings" -> $agentsSSH |> |>,
+                    True
+                ],
+                "CustomAgent"
             ]
         }
     ],
@@ -851,7 +859,8 @@ VerificationTest[
         None,
         { "RemoteTimeout", "Check that the program speaks ACP (the Agent Client Protocol): a program that isn't an ACP agent never answers." },
         { "RemoteTimeout", None },
-        { True, None }
+        { True, None },
+        False
     },
     SameTest -> MatchQ,
     TestID   -> "ACPAgents-CustomAgentTimeout"
