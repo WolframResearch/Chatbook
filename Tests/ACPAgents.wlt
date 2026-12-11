@@ -800,7 +800,8 @@ VerificationTest[
 ]
 
 (* Another agent is a new chat in the same folder (the old agent's command line and model are dropped, its name too
-   until the new agent connects); its icon and the agent of new windows follow; the same agent again changes nothing *)
+   until the new agent connects); its icon and the agent of new windows follow; the same agent again only makes sure
+   the window is connected *)
 VerificationTest[
     withSwitchMocks[
         Module[ { first },
@@ -832,14 +833,15 @@ VerificationTest[
             },
             "Claude"
         },
-        { }
+        { { "EnsureConnected" } }
     },
     SameTest -> MatchQ,
     TestID   -> "ACPAgents-Switch"
 ]
 
-(* The window's own agent changes nothing also in a window without an explicit "ACPAgent" setting (any window opened
-   without one): the input field is not attached again, and the settings, the icon and the last agent are not written *)
+(* The window's own agent changes no settings also in a window without an explicit "ACPAgent" setting (any window
+   opened without one): the input field is not attached again, the settings, the icon and the last agent are not
+   written, and the window is only made sure to be connected *)
 VerificationTest[
     withSwitchMocks[
         acpSwitchAgent[ $agentsNB, "OpenCode" ];
@@ -850,7 +852,7 @@ VerificationTest[
         },
         switchWindow[ ]
     ],
-    { { }, <| "ACPAgentCommandLine" -> "/opt/oc" |>, <| |> },
+    { { { "EnsureConnected" } }, <| "ACPAgentCommandLine" -> "/opt/oc" |>, <| |> },
     SameTest -> MatchQ,
     TestID   -> "ACPAgents-SwitchSameAgent"
 ]

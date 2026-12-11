@@ -1876,7 +1876,7 @@ agentsFormRow[ label_String, field_, extra_, error_ ] := Column[
         ],
         If[ StringQ @ error,
             Pane[
-                Style[ error, FontSize -> 12, FontColor -> $agentsErrorText ],
+                agentsWrappedText[ error, $agentsErrorText ],
                 FrameMargins -> { { $agentsLabelWidth, 0 }, { 0, 0 } },
                 ImageSize    -> Full
             ],

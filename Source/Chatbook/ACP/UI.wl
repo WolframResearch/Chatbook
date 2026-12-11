@@ -914,14 +914,15 @@ acpNewChatIn // endDefinition;
 (* The "SwitchAgent" action (the agent menu): the window switches to another agent as ShowNotebookAssistance with its
    "ACPAgent" would (acpReusePlan): a new chat in the same folder, or on the agent's own host for a custom agent of
    another host; refused with a notice while the agent works or a session loads. The window's own agent (checked in
-   the menu) changes nothing, also in a window without an explicit "ACPAgent" setting; an unknown agent (e.g. removed
-   in the meantime) is ignored. *)
+   the menu) changes no settings, also in a window without an explicit "ACPAgent" setting: it only makes sure the
+   window is connected (a window in error reconnects). An unknown agent (e.g. removed in the meantime) is ignored. *)
 acpSwitchAgent // beginDefinition;
 
 acpSwitchAgent[ nbo_NotebookObject, id_String ] := Catch @ Module[ { window, applied },
     acpCheckSession @ nbo;
     window = acpEnsureWindowRecord @ nbo;
-    If[ ! AssociationQ @ window || id === windowAgentID @ window || FailureQ @ acpAgentDefinition @ id, Throw @ Null ];
+    If[ ! AssociationQ @ window || FailureQ @ acpAgentDefinition @ id, Throw @ Null ];
+    If[ id === windowAgentID @ window, Throw @ acpApplyWindowSettings[ nbo, { }, False ] ];
     applied = applyWindowPlan[ nbo, window, acpReusePlan[ None, window, <| "ACPAgent" -> id |> ] ];
     acpApplyWindowSettings[ nbo, applied[ "Changed" ], applied[ "DirectoryChanged" ] ];
     Null
