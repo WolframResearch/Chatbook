@@ -755,6 +755,72 @@ VerificationTest[
     SameTest -> MatchQ,
     TestID   -> "Thoughts-Templates-Like-Tool-Calls"
 ]
+
+(* The streaming and collapsed rows show the preview; the expanded row shows the duration and thoughts. *)
+VerificationTest[
+    {
+        ! FreeQ[ $thoughtsStyles[ "StreamingThoughts" ], Slot[ 1 ] ],
+        Cases[
+            $thoughtsStyles[ "ThoughtsOpener" ],
+            PaneSelectorBox[ { False -> closed_, True -> open_ }, ___ ] :>
+                { ! FreeQ[ closed, Slot[ 4 ] ], ! FreeQ[ open, Slot[ 2 ] ], ! FreeQ[ open, Slot[ 1 ] ] },
+            Infinity
+        ],
+        And @@ ( ! FreeQ[ #, "ThoughtsIcon" ] & /@ Values @ $thoughtsStyles )
+    },
+    { True, { { True, True, True } }, True },
+    SameTest -> MatchQ,
+    TestID   -> "Thoughts-Labels-And-Icon"
+]
+
+(* The brain takes the row's font color in both themes. The chevron has its own resting color and shares the
+   label's hover and pressed colors. Check the generated templates, including the live and finished group headers. *)
+VerificationTest[
+    Module[ { groups, interactive, static, states, normal, caret, hover, pressed },
+        groups = Cases[
+            Import[ FileNameJoin @ { ParentDirectory @ DirectoryName @ $TestFileName, "FrontEnd", "StyleSheets", "Chatbook.nb" }, "NB" ],
+            Cell[ StyleData[ "ChatWorkGroupHeader" | "ChatWorkGroupActiveHeader" ], ___ ],
+            Infinity
+        ];
+        interactive = Join[ groups, Lookup[ $thoughtsStyles, { "ThoughtsOpener", "ThinkingOpener" } ] ];
+        static = Lookup[ $thoughtsStyles, { "EmptyThoughts", "StreamingThoughts" } ];
+        states[ style_, head_ ] := DeleteDuplicates @ Cases[
+            style,
+            HoldPattern[ head[ FEPrivate`If[ _, FEPrivate`If[ CurrentValue[ "MouseButtonTest" ], p_, h_ ], d_ ], ___ ] ] :> { d, h, p },
+            Infinity
+        ];
+        normal  = LightDarkSwitched[ GrayLevel[ 0.5342 ], GrayLevel[ 0.651 ] ];
+        caret   = LightDarkSwitched[ GrayLevel[ 0.6728 ], GrayLevel[ 0.5859 ] ];
+        hover   = LightDarkSwitched[ GrayLevel[ 0.749 ], GrayLevel[ 0.8 ] ];
+        pressed = LightDarkSwitched[ GrayLevel[ 0.537 ], GrayLevel[ 0.667 ] ];
+        And[
+            Length @ groups === 2,
+            AllTrue[ interactive, states[ #, Dynamic ] === { { normal, hover, pressed } } & ],
+            AllTrue[ interactive, states[ #, DynamicBox ] === { { caret, hover, pressed } } & ],
+            AllTrue[ static, Cases[ #, StyleBox[ _GridBox, ___, FontColor -> c_, ___ ] :> c, Infinity ] === { normal } & ],
+            Count[
+                $thoughtsStyles,
+                { _GraphicsBox, PaneBox[ DynamicBox[ FEPrivate`FrontEndResource[ "ChatbookExpressions", "ThoughtsIcon" ][ CurrentValue[ FontColor ] ], ___ ], ___ ], ___ },
+                Infinity
+            ] === 6
+        ]
+    ],
+    True,
+    SameTest -> MatchQ,
+    TestID   -> "Thoughts-And-WorkGroup-Colors"
+]
+
+VerificationTest[
+    With[
+        { icon = Get @ FileNameJoin @ { ParentDirectory @ DirectoryName @ $TestFileName, "Developer", "Resources", "FrontEndResources", "ToolIcons", "ThoughtsIcon.wl" } },
+        With[ { boxes = icon @ GrayLevel[ 0.5342 ] },
+            { Head @ boxes, ! FreeQ[ boxes, _FilledCurveBox ], ! FreeQ[ boxes, _DiskBox ], ! FreeQ[ boxes, GrayLevel[ 0.5342 ] ] }
+        ]
+    ],
+    { GraphicsBox, True, True, True },
+    SameTest -> MatchQ,
+    TestID   -> "Thoughts-Brain-Resource"
+]
 (* :!CodeAnalysis::EndBlock:: *)
 
 (* ::**************************************************************************************************************:: *)

@@ -540,23 +540,27 @@ VerificationTest[
 (* ::Section::Closed:: *)
 (*Labels*)
 
-(* The header of a group in progress shows the icon and label of its current block: the latest heading of streaming
-   thoughts ("Thinking..." without text), the first line of finished ones, and the tool call's label in its state: *)
+(* The header of a group in progress shows the latest heading of streaming thoughts, the first line of finished ones,
+   or the tool call's label in its state. Empty thoughts use the localized fallback: *)
 VerificationTest[
     wgState @ Map[
         Wolfram`Chatbook`Formatting`Private`workTokenLabel,
         {
+            Wolfram`Chatbook`Formatting`Private`thinkingOpener[ "**First**\nx" ],
             Wolfram`Chatbook`Formatting`Private`thinkingOpener[ "**First**\nx\n**Second**\nmore" ],
             Wolfram`Chatbook`Formatting`Private`thinkingOpener[ "" ],
             Wolfram`Chatbook`Formatting`Private`thoughtsOpener[ "**Done**\nx" ],
+            Wolfram`Chatbook`Formatting`Private`thoughtsOpener[ "" ],
             Wolfram`Chatbook`Formatting`Private`inlineToolCallCell[ wgToolCall[ "wg0401" ] ],
             Wolfram`Chatbook`Formatting`Private`inlineToolCallCell[ "TOOLCALL: web_fetcher\n{\"url\":\"x\"}" ]
         }
     ],
     {
+        { "ThoughtsIcon", "First" },
         { "ThoughtsIcon", "Second" },
         { "ThoughtsIcon", Dynamic[ FEPrivate`FrontEndResource[ "ChatbookStrings", "FormattingThinkingActive" ] ] },
         { "ThoughtsIcon", "Done" },
+        { "ThoughtsIcon", Dynamic[ FEPrivate`FrontEndResource[ "ChatbookStrings", "FormattingThinkingCompleteFallback" ] ] },
         { "ToolIconCallWebFetcher", _? (! FreeQ[ #, "FormattingToolLabelDoneWebFetcher" ] &) },
         { "ToolIconCallWebFetcher", _? (! FreeQ[ #, "FormattingToolLabelActiveWebFetcher" ] &) }
     },
@@ -591,7 +595,18 @@ VerificationTest[
     TestID   -> "Labels-Cells"
 ]
 
-(* The label boxes have the icon (in the header's font color) and the label: *)
+(* A completed thought's preview, not its duration, is used in a live group header. *)
+VerificationTest[
+    Wolfram`Chatbook`Common`workCellLabel @ Cell[
+        BoxData @ TemplateBox[ { TextData @ { "Reasoning" }, "duration", <| "Type" -> "Summary" |>, "preview" }, "ThoughtsOpener" ],
+        "ThoughtsOpener"
+    ],
+    { "ThoughtsIcon", RawBoxes[ "preview" ] },
+    SameTest -> MatchQ,
+    TestID   -> "Labels-Thought-Preview"
+]
+
+(* The icon inherits the group header's color, including its hover and pressed states: *)
 VerificationTest[
     {
         Wolfram`Chatbook`Common`workLabelBoxes @ { "ThoughtsIcon", "Plan" },
@@ -650,6 +665,32 @@ VerificationTest[
     },
     SameTest -> MatchQ,
     TestID   -> "Templates-Front-End-Only"
+]
+
+(* Follow one thought through the active header. A partial heading keeps the previous preview, and closing the tag
+   switches back to the first line while the group is still active. *)
+VerificationTest[
+    wgState @ Block[ { Wolfram`Chatbook`Common`$workGroupLabel = None },
+        Module[ { display, headerLabel },
+            display = FirstCase[ $wgStyles[ "ChatWorkGroupActiveHeader" ], (DisplayFunction -> f_) :> f, Missing[ ], Infinity ];
+            headerLabel[ text_ ] := (
+                Wolfram`Chatbook`Formatting`Private`groupWorkTokens[ wgTokens @ text, "SkipLeading" ];
+                FirstCase[
+                    display[ 0, Wolfram`Chatbook`Common`workLabelBoxes @ Wolfram`Chatbook`Common`$workGroupLabel ],
+                    RowBox[ { _PaneBox, _String, label_ } ] :> label,
+                    Missing[ ], Infinity
+                ]
+            );
+            headerLabel /@ {
+                "<think>**Plan**\nDetails\n**Check",
+                "<think>**Plan**\nDetails\n**Check**\nMore",
+                "<think>**Plan**\nDetails\n**Check**\nMore</think>"
+            }
+        ]
+    ],
+    { "\"Plan\"", "\"Check\"", "\"Plan\"" },
+    SameTest -> MatchQ,
+    TestID   -> "Labels-Streaming-Thought-Header"
 ]
 
 (* ::**************************************************************************************************************:: *)
