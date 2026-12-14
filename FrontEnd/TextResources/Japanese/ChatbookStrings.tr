@@ -79,18 +79,12 @@
 "FormattingToolUsingTemplate" -> "`1`\:3092\:4f7f\:7528\:3057\:3066\:3044\:307e\:3059",
 "FormattingToolUsedTemplate" -> "`1`\:3092\:4f7f\:7528\:3057\:307e\:3057\:305f",
 "FormattingToolCancelledTemplate" -> "`1`\:3092\:30ad\:30e3\:30f3\:30bb\:30eb\:3057\:307e\:3057\:305f",
-"FormattingToolLabelActiveActivateSkill" -> "\:30b9\:30ad\:30eb\:3092\:6709\
-\:52b9\:306b\:3057\:3066\:3044\:307e\:3059",
-"FormattingToolLabelDoneActivateSkill" -> "\:30b9\:30ad\:30eb\:3092\:6709\
-\:52b9\:306b\:3057\:307e\:3057\:305f",
-"FormattingToolLabelActiveCloseNotebook" -> "\:30ce\:30fc\:30c8\:30d6\:30c3\
-\:30af\:3092\:9589\:3058\:3066\:3044\:307e\:3059",
-"FormattingToolLabelDoneCloseNotebook" -> "\:30ce\:30fc\:30c8\:30d6\:30c3\
-\:30af\:3092\:9589\:3058\:307e\:3057\:305f",
-"FormattingToolLabelActiveCreateNotebook" -> "\:30ce\:30fc\:30c8\:30d6\:30c3\
-\:30af\:3092\:4f5c\:6210\:3057\:3066\:3044\:307e\:3059",
-"FormattingToolLabelDoneCreateNotebook" -> "\:30ce\:30fc\:30c8\:30d6\:30c3\
-\:30af\:3092\:4f5c\:6210\:3057\:307e\:3057\:305f",
+"FormattingToolLabelActiveActivateSkill" -> "\:30b9\:30ad\:30eb\:3092\:6709\:52b9\:306b\:3057\:3066\:3044\:307e\:3059",
+"FormattingToolLabelDoneActivateSkill" -> "\:30b9\:30ad\:30eb\:3092\:6709\:52b9\:306b\:3057\:307e\:3057\:305f",
+"FormattingToolLabelActiveCloseNotebook" -> "\:30ce\:30fc\:30c8\:30d6\:30c3\:30af\:3092\:9589\:3058\:3066\:3044\:307e\:3059",
+"FormattingToolLabelDoneCloseNotebook" -> "\:30ce\:30fc\:30c8\:30d6\:30c3\:30af\:3092\:9589\:3058\:307e\:3057\:305f",
+"FormattingToolLabelActiveCreateNotebook" -> "\:30ce\:30fc\:30c8\:30d6\:30c3\:30af\:3092\:4f5c\:6210\:3057\:3066\:3044\:307e\:3059",
+"FormattingToolLabelDoneCreateNotebook" -> "\:30ce\:30fc\:30c8\:30d6\:30c3\:30af\:3092\:4f5c\:6210\:3057\:307e\:3057\:305f",
 "FormattingToolLabelActiveDocumentationLookup" -> "\:30c9\:30ad\:30e5\:30e1\:30f3\:30c8\:3092\:78ba\:8a8d\:3057\:3066\:3044\:307e\:3059",
 "FormattingToolLabelDoneDocumentationLookup" -> "\:30c9\:30ad\:30e5\:30e1\:30f3\:30c8\:3092\:78ba\:8a8d\:3057\:307e\:3057\:305f",
 "FormattingToolLabelActiveDocumentationSearcher" -> "\:30c9\:30ad\:30e5\:30e1\:30f3\:30c8\:3092\:691c\:7d22\:3057\:3066\:3044\:307e\:3059",
