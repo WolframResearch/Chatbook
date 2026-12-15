@@ -210,7 +210,7 @@ VerificationTest[
 (* ::Subsection::Closed:: *)
 (*MaxToolResponses*)
 (* An Automatic "MaxToolResponses" is 25 with prompt cache optimization and 5 without. An Automatic
-   "PromptCacheOptimization" is resolved first (True for OpenAI models, False for Anthropic models). An explicit
+   "PromptCacheOptimization" is resolved first (True for OpenAI models, False for MistralAI models). An explicit
    "MaxToolResponses" is kept: *)
 VerificationTest[
     Function[
@@ -219,8 +219,8 @@ VerificationTest[
         ][ "MaxToolResponses" ]
     ] /@ {
         <| "Model" -> { "OpenAI", "gpt-4o" } |>,
-        <| "Model" -> { "Anthropic", "claude-sonnet-4-5" } |>,
-        <| "Model" -> { "Anthropic", "claude-sonnet-4-5" }, "PromptCacheOptimization" -> True |>,
+        <| "Model" -> { "MistralAI", "codestral-latest" } |>,
+        <| "Model" -> { "MistralAI", "codestral-latest" }, "PromptCacheOptimization" -> True |>,
         <| "Model" -> { "OpenAI", "gpt-4o" }, "PromptCacheOptimization" -> False |>,
         <| "Model" -> { "OpenAI", "gpt-4o" }, "MaxToolResponses" -> 7 |>
     },

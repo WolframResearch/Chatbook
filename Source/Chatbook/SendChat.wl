@@ -571,7 +571,7 @@ makeHTTPRequest // endDefinition;
 prepareMessagesForLLM // beginDefinition;
 
 prepareMessagesForLLM[ settings_, messages0_ ] := Enclose[
-    Module[ { messages, cleanAdded, newRoles, replaced, split, stringResults, noSources, cleanBase, reasoning },
+    Module[ { messages, cleanAdded, newRoles, replaced, split, noToolText, stringResults, noSources, cleanBase, reasoning },
 
         (* The time of each work group is only for restoring saved chats (see addWorkDurations): *)
         messages      = ConfirmMatch[
@@ -584,7 +584,8 @@ prepareMessagesForLLM[ settings_, messages0_ ] := Enclose[
         replaced      = ConfirmMatch[ replaceUnicodeCharacters[ settings, newRoles ], { ___Association }, "Replaced" ];
         split         = ConfirmMatch[ splitToolResponses[ settings, replaced ], { ___Association }, "Split" ];
         stringResults = ConfirmMatch[ makeStringResults[ settings, split ], { ___Association }, "StringResults" ];
-        noSources     = ConfirmMatch[ removeSources @ stringResults, { ___Association }, "NoSources" ];
+        noToolText    = ConfirmMatch[ dropToolResponseText[ settings, stringResults ], { ___Association }, "NoToolText" ];
+        noSources     = ConfirmMatch[ removeSources @ noToolText, { ___Association }, "NoSources" ];
         cleanBase     = ConfirmMatch[ removeBasePromptTags @ noSources, { ___Association }, "CleanBase" ];
         reasoning     = ConfirmMatch[ convertReasoningMessages[ settings, cleanBase ], { ___Association }, "Reasoning" ];
 
@@ -718,6 +719,44 @@ splitToolResponse[ msg: HoldPattern @ KeyValuePattern @ {
 splitToolResponse[ msg_ ] := msg;
 
 splitToolResponse // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*dropToolResponseText*)
+(* LLMConnections sends both the tool responses and the content of a message to Anthropic, so the text of the newest tool
+   result would be sent twice. The tool messages of earlier tool calls have no content (serviceToolMessageThread), so
+   the text would also make the next request differ, and that request could not read this one from the prompt cache.
+   Only text that is the same as the tool response's output is left out. Other content (e.g. images, or the text of a
+   tool that doesn't give a string) is only sent here: *)
+dropToolResponseText // beginDefinition;
+
+dropToolResponseText[ settings_Association? anthropicServiceQ, messages_List ] := Replace[
+    messages,
+    message: KeyValuePattern @ {
+        "ToolResponses" -> { HoldPattern @ LLMToolResponse[ KeyValuePattern[ "Output" -> output_String ], ___ ] },
+        "Content"       -> content: Except[ "" ]
+    } :> <|
+        message,
+        "Content" -> Replace[
+            content,
+            {
+                s_String /; toolOutputTextQ[ s, output ] :> "",
+                list_List :> DeleteCases[ list, s_String /; toolOutputTextQ[ s, output ] ]
+            }
+        ]
+    |>,
+    { 1 }
+];
+
+dropToolResponseText[ settings_, messages_ ] := messages;
+
+dropToolResponseText // endDefinition;
+
+(* The content was trimmed by constructMessages. StringTrim takes about 40 ns per character, so it's only used when the
+   output is not the same already: *)
+toolOutputTextQ // beginDefinition;
+toolOutputTextQ[ text_String, output_String ] := text === output || text === StringTrim @ output;
+toolOutputTextQ // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
@@ -874,15 +913,30 @@ toolStringSplit // beginDefinition;
 (* Creating the request and the response of a tool call takes several milliseconds, and every request needs the ones of
    all earlier tool calls in the chat again, so they are kept. Their text doesn't change, and the settings only matter
    for the conversions below. The response's tool is the one that was available when it was created; services only get
-   its request and output. *)
+   its request and output.
+
+   A call that can't be rebuilt, because its tool isn't available for this request or its arguments aren't valid JSON, is
+   kept as text, as the text-based tool methods send it (GH#2075). The text isn't cached, so the call is rebuilt once its
+   tool is available again. A call that was already rebuilt in this session stays rebuilt, since the key doesn't include
+   which tools are available. *)
 toolStringSplit[ settings_, custom_, req_String, result_String, id_String ] :=
     With[ { key = { custom, TrueQ @ settings[ "ReplaceUnicodeCharacters" ], req, result, id } },
         Lookup[
             $toolStringSplitCache,
             Key @ key,
-            cacheToolStringSplit[ key, toolStringSplit[ settings, toolRequestParser @ req, result, id ] ]
+            Replace[
+                toolStringSplit[ settings, toolRequestParser @ req, result, id ],
+                {
+                    split_List :> cacheToolStringSplit[ key, split ],
+                    None       :> req <> "\nENDTOOLCALL\nRESULT\n" <> result <> "\nENDRESULT"
+                }
+            ]
         ]
     ];
+
+(* Arguments that aren't valid JSON: *)
+toolStringSplit[ settings_, { _, _Failure }, result_String, id_String ] :=
+    None;
 
 (* Results written without an ID, or with a 5 character ID from before 3eee65a8 (MistralAI only accepts 9 characters),
    get one from the request.
@@ -910,6 +964,10 @@ toolStringSplit[
 
 toolStringSplit[ settings_, req: HoldPattern[ _LLMToolRequest ], result_String ] :=
     toolStringSplit[ settings, req, getToolByName @ req[ "Name" ], result ];
+
+(* A tool that isn't available, such as a tool that only the persona of an earlier turn had: *)
+toolStringSplit[ settings_, HoldPattern[ _LLMToolRequest ], _Missing, result_String ] :=
+    None;
 
 toolStringSplit[ settings_, req: HoldPattern[ _LLMToolRequest ], tool: HoldPattern[ _LLMTool ], result_String ] :=
     {
@@ -951,11 +1009,19 @@ $toolStringSplitCacheSize = 200;
 (*rewriteMessageRoles*)
 rewriteMessageRoles // beginDefinition;
 
+rewriteMessageRoles[ settings_, messages_ ] /; TrueQ @ settings[ "ConvertSystemRoleToUser" ] :=
+    convertSystemRoleToUser @ messages;
+
+(* LLMConnections moves every system message of an Anthropic request into its system prompt. The system prompt has to
+   be the same in every request of a conversation for prompt caching, so the turn messages (see PromptCache.wl) are sent
+   as user messages instead. Their content is either a <system-hint> or addressed to the model, like prompt generator
+   results with "PromptGeneratorMessageRole" -> "User". Other system messages, e.g. from system cells, are kept. The
+   MistralAI service, which rejects requests that end with a system message, could do the same: *)
+rewriteMessageRoles[ settings_Association? anthropicServiceQ, messages_List ] :=
+    Replace[ messages, message_? promptCacheMessageQ :> convertSystemRoleToUser @ message, { 1 } ];
+
 rewriteMessageRoles[ settings_, messages_ ] :=
-    If[ TrueQ @ settings[ "ConvertSystemRoleToUser" ],
-        convertSystemRoleToUser @ messages,
-        messages
-    ];
+    messages;
 
 rewriteMessageRoles // endDefinition;
 
@@ -1198,10 +1264,13 @@ chatSubmit0[
         setProgressDisplay[ "WaitingForResponse", 1.0 ];
         result = ConfirmMatch[
             Quiet[
-                chat[
-                    standardizeMessageKeys @ messages,
-                    makeLLMConfiguration @ settings,
-                    Authentication -> auth
+                withCacheControl[
+                    settings,
+                    chat[
+                        standardizeMessageKeys @ messages,
+                        makeLLMConfiguration @ addCacheControl @ settings,
+                        Authentication -> auth
+                    ]
                 ],
                 { LLMServices`Chat::unsupported, LLMServices`Response::llmunsupported }
             ],
@@ -1240,24 +1309,27 @@ chatSubmit0[ container_, messages: { __Association }, cellObject_, settings_ ] :
     If[ settings[ "Authentication" ] === "LLMKit", llmKitCheck[ ] ];
     With[ { submit = chatSubmitFunction @ settings },
         $lastChatSubmitResult = ReleaseHold[
-            $lastChatSubmit = HoldForm @ applyProcessingFunction[
+            $lastChatSubmit = HoldForm @ withCacheControl[
                 settings,
-                "ChatSubmit",
-                HoldComplete[
-                    standardizeMessageKeys @ messages,
-                    makeLLMConfiguration @ settings,
-                    Authentication       -> settings[ "Authentication" ],
-                    HandlerFunctions     -> chatHandlers[ container, cellObject, settings, messages ],
-                    HandlerFunctionsKeys -> chatHandlerFunctionsKeys @ settings,
-                    "TestConnection"     -> False
-                ],
-                <|
-                    "Container"             :> container,
-                    "Messages"              -> messages,
-                    "CellObject"            -> cellObject,
-                    "DefaultSubmitFunction" -> submit
-                |>,
-                submit
+                applyProcessingFunction[
+                    settings,
+                    "ChatSubmit",
+                    HoldComplete[
+                        standardizeMessageKeys @ messages,
+                        makeLLMConfiguration @ addCacheControl @ settings,
+                        Authentication       -> settings[ "Authentication" ],
+                        HandlerFunctions     -> chatHandlers[ container, cellObject, settings, messages ],
+                        HandlerFunctionsKeys -> chatHandlerFunctionsKeys @ settings,
+                        "TestConnection"     -> False
+                    ],
+                    <|
+                        "Container"             :> container,
+                        "Messages"              -> messages,
+                        "CellObject"            -> cellObject,
+                        "DefaultSubmitFunction" -> submit
+                    |>,
+                    submit
+                ]
             ]
         ]
     ],
@@ -1368,9 +1440,65 @@ $llmConfigPassedKeys = {
     "Model",
     "PresencePenalty",
     "ProviderPreferences",
+    "RawParameters",
     "Reasoning",
     "Temperature"
 };
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*Anthropic Prompt Caching*)
+
+(* Anthropic only caches prompts when the request asks for it. A top-level "cache_control" parameter puts the cache
+   breakpoint on the last block of the request, so the next request of the conversation (e.g. after a tool call) can
+   read everything before it from the cache. LLMConnections doesn't declare this parameter, so it's sent through
+   "RawParameters", and ServiceFramework is told to put undeclared parameters in the request body.
+
+   This is only done for chat requests: one-off requests (e.g. chat titles) would pay the cache write without reading
+   it. A custom "ChatSubmit" processing function gets a configuration with "RawParameters", which it can only send to
+   the Anthropic service from within the Block. LLMFunctions versions before 2.3.2 (e.g. the one in Wolfram 15.0) leave
+   out "RawParameters", so requests are sent without "cache_control". *)
+$cacheControlParameters = <| "cache_control" -> <| "type" -> "ephemeral" |> |>;
+
+(* ServiceFramework makes these special symbols (Experimental`SetDelayedSpecialSymbol). If they were in the definitions
+   that are saved in the MX file, they would have no value after ServiceFramework is loaded with it (see bug 425251 in
+   BuildMX.wls), so they are only created when they are needed: *)
+$cacheControlSymbols = "{ ServiceFramework`$AllowAnyParameter, ServiceFramework`$AdditionalParametersDestination }";
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsubsection::Closed:: *)
+(*anthropicServiceQ*)
+anthropicServiceQ // beginDefinition;
+anthropicServiceQ[ settings_Association ] := settings[ "Model", "Service" ] === "Anthropic";
+anthropicServiceQ // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsubsection::Closed:: *)
+(*addCacheControl*)
+addCacheControl // beginDefinition;
+addCacheControl[ settings_Association? anthropicServiceQ ] := <| settings, "RawParameters" -> $cacheControlParameters |>;
+addCacheControl[ settings_Association ] := settings;
+addCacheControl // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsubsection::Closed:: *)
+(*withCacheControl*)
+withCacheControl // beginDefinition;
+withCacheControl // Attributes = { HoldRest };
+
+(* :!CodeAnalysis::Disable::VariableError::Block:: *)
+withCacheControl[ settings_Association? anthropicServiceQ, eval_ ] := (
+    Quiet @ Needs[ "ServiceFramework`" -> None ];
+    Replace[
+        ToExpression[ $cacheControlSymbols, InputForm, Hold ],
+        Hold @ { allowAnyParameter_Symbol, destination_Symbol } :>
+            Block[ { allowAnyParameter = True, destination = "Body" }, eval ]
+    ]
+);
+
+withCacheControl[ settings_Association, eval_ ] := eval;
+
+withCacheControl // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)

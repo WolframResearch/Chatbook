@@ -238,7 +238,7 @@ When `Automatic`, resolved by `chooseToolMethod` (`Settings.wl`): if all resolve
 - Other methods: Uses `$toolPre`/`$toolListing`/`$toolPost`, and `$toolPostRetry` (the `/retry` instructions) unless `"PromptCacheOptimization"` is `True`.
 
 **Message Preparation:**
-- `"Service"`: `prepareMessagesForLLM0` rewrites messages via `rewriteServiceToolCalls`.
+- `"Service"`: `prepareMessagesForLLM0` rewrites messages via `rewriteServiceToolCalls`, which turns the tool calls of earlier messages into tool request and tool response objects (`toolStringSplit`). A call whose tool isn't available for the request, or whose arguments aren't valid JSON, stays text, as the other methods send it (GH#2075), unless an earlier request in the session already rebuilt it while its tool was available.
 - Other methods: `"ToolRequests"` and `"ToolResponses"` keys are dropped from messages, and the whitespace around tool calls in assistant messages is normalized (`normalizeToolCallWhitespace`), so that the text sent during a turn stays a prefix of the history rebuilt from the output cell (GH#1976).
 
 **Tool Call Parsing:**

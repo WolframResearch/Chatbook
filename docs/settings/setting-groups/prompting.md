@@ -200,7 +200,7 @@ Controls whether requests are built so that LLM providers can reuse cached promp
 
 ### Accepted Values
 
-- **`Automatic`** (default) — resolves via `$modelAutoSettings` (`Settings.wl`): `True` by default, `False` for the Anthropic service (LLMConnections moves every system message into the top-level system prompt, so turn messages would collect there), for the MistralAI service (its API rejects requests that end with a system message) and for models that need user role tool responses (DeepSeek reasoner and Flash, Qwen, Nemotron, Mistral), since turn messages are system messages after the user's message
+- **`Automatic`** (default) — resolves via `$modelAutoSettings` (`Settings.wl`): `True` by default, `False` for the MistralAI service (its API rejects requests that end with a system message) and for models that need user role tool responses (DeepSeek reasoner and Flash, Qwen, Nemotron, Mistral), since turn messages are system messages after the user's message
 - **`True`** — use the prompt-cache-friendly behavior described below
 - **`False`** — legacy behavior
 
@@ -223,11 +223,21 @@ The messages in turn records are still marked as `"Temporary"`, so they are not 
 
 When `False`, prompt generator results are inserted at `"PromptGeneratorMessagePosition"` for each request and regenerated for each turn, the system prompt includes every base prompt component that is needed for the current request, and the notebook context of sidebar and workspace chats is added to the system prompt for every request. In a chat with the notebook tools, the requests that follow tool calls keep the turn's first notebook context instead, with a note, since the notebook shows the tools' edits after each call with cells that show deletions among them, and a file's only when the turn ends (`keepTurnContextQ` in `ChatMessages.wl`).
 
+### Anthropic Cache Control
+
+Unlike OpenAI, Anthropic only caches a prompt when the request asks for it. Independent of this setting, chat requests to the Anthropic service have a top-level `"cache_control"` parameter, which puts the cache breakpoint on the last block of the request, so the next request can read everything before it from the cache (`addCacheControl` and `withCacheControl` in `SendChat.wl`). LLMConnections doesn't declare this parameter, so it's sent in the configuration's `"RawParameters"`, during a `Block` that makes ServiceFramework put undeclared parameters in the request body (``ServiceFramework`$AllowAnyParameter`` and ``ServiceFramework`$AdditionalParametersDestination``). Other requests, such as chat titles, are sent without it, since they would pay for the cache write without reading it.
+
+LLMConnections moves every system message of an Anthropic request into its top-level system prompt, which comes before the chat history, so turn messages there would change it with each turn. The turn messages are sent to Anthropic as user messages instead (`rewriteMessageRoles` in `SendChat.wl`); other system messages, such as those from system cells, keep the system role. Only the request is changed: the messages that Chatbook keeps still have the system role. Anthropic requests also skip the merge of consecutive messages with the same role that `"MergeMessages"` does after the turn messages are added (`mergeOutgoingMessageData` in `ChatMessages.wl`). LLMConnections already puts such messages in one message with a content block for each, and the merge would put a hint that is added after a tool call in the same block as the other turn messages, so the next request would not start with the blocks of the one before. For the same reason, the turn messages of earlier turns are not merged with each other in the history (`mergeMessageData`), so the next turn starts with the same blocks as the requests of the turn before.
+
+LLMConnections also sends both the tool response and the content of a tool message to Anthropic, so the text of the newest tool result would be sent twice, and the request would differ from the next one, where that tool message has no content. Text in the content that is the same as the tool response's output is left out (`dropToolResponseText` in `SendChat.wl`). Other content is only sent there, so it's kept: images, notes that Chatbook adds to the result (e.g. that the user doesn't see the output), and the text of a tool whose output is not a string. A request with such content differs from the next one, which can then only read the cache up to the end of an earlier request.
+
+The symbols ``ServiceFramework`$AllowAnyParameter`` and ``ServiceFramework`$AdditionalParametersDestination`` are created with `ToExpression` when a request is sent. ServiceFramework makes them special symbols, which would have no value after loading an MX file whose definitions contain them. LLMFunctions versions before 2.3.2 (e.g. the one in Wolfram 15.0) leave out `"RawParameters"`, so their requests are sent without `"cache_control"`.
+
 ### Integration Points
 
 - **Dependencies**: None in `$autoSettingKeyDependencies`.
 - **Dependent settings**: An `Automatic` [`"MaxToolResponses"`](tools.md#maxtoolresponses) resolves to `25` when this is `True` and to `5` otherwise.
-- **Model-specific overrides**: Global default `True` in `$modelAutoSettings[Automatic, Automatic]`; `False` for the Anthropic and MistralAI services and the models listed above.
+- **Model-specific overrides**: Global default `True` in `$modelAutoSettings[Automatic, Automatic]`; `False` for the MistralAI service and the models listed above.
 - **LLM passthrough**: Not in `$llmConfigPassedKeys`.
 
 ## `"PromptGeneratorsEnabled"`

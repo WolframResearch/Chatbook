@@ -148,6 +148,7 @@ BeginPackage[ "Wolfram`Chatbook`Common`" ];
 `addProcessingArguments;
 `addTurnMessages;
 `allowedMultimodalRoles;
+`anthropicServiceQ;
 `apiKeyDialog;
 `appendCellToSidebarChat;
 `appendCitations;
