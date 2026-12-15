@@ -41,6 +41,9 @@ Arguments: $ARGUMENTS
   (a neutral comment, or none).
 - **Leave the main checkout alone.** Other agents may be working in it. Fetch there, but do all work in
   worktrees.
+- **Use absolute paths in worktrees.** The shell can go back to the main checkout between commands, and relative
+  paths would then act on the main checkout. Give tools such as TestReport the worktree's files by absolute path,
+  and use `git -C <worktree>` for git.
 - **Pass text with `--body-file`.** Write comments and PR descriptions to a file first. Wolfram Language code is
   full of backticks and quotes that the shell mangles.
 
@@ -88,7 +91,7 @@ work.
 1. Read the PR description, the issue it closes, the whole diff and the CI results (`gh pr checks <N>`).
 2. Check out the PR with `gh pr checkout <N> --worktree ../Chatbook-review/pr-<N>`. If git says the branch is
    already checked out in another worktree (the run that opened the PR may have left one), use that worktree and
-   run `git pull --ff-only` there.
+   run `git -C <worktree> pull --ff-only`.
 3. Check that the PR:
    - actually fixes the issue,
    - is correct,
@@ -187,9 +190,10 @@ the skill again in a fresh context instead: that's cheaper, and each run's summa
 2. Work as AGENTS.md describes. Start from the plan in the triage result:
    1. Reproduce the problem first, ideally as a failing test.
    2. Fix it, and add tests in `Tests/`. Read `docs/testing.md` before writing tests.
-   3. Run the tests with TestReport and check the changed files with CodeInspector. To run development Chatbook
-      code, use `wolframscript`. Don't load it into the Wolfram MCP evaluator, because that can hang every
-      Wolfram MCP tool. If TestReport hangs, run the test files with `wolframscript` instead.
+   3. Run the worktree's tests with TestReport (by absolute path, see Ground rules) and check the changed files
+      with CodeInspector. To run development Chatbook code, use `wolframscript`. Don't load it into the Wolfram
+      MCP evaluator, because that can hang every Wolfram MCP tool. If TestReport hangs, run the test files with
+      `wolframscript` instead.
    4. If the change touches the chat path, measure it cold and warm.
 3. Keep the PR small. If you took a narrow fix where a broader one exists, say so in the PR description: what the
    broader fix would be, and why you didn't take it.
@@ -204,10 +208,10 @@ the skill again in a fresh context instead: that's cheaper, and each run's summa
 5. If you notice a separate problem that doesn't belong in this PR, check that it isn't already filed, then file
    an issue for it with the `autonomous` label. Later runs triage it like any other issue. If it touches
    security, don't file it. Describe it in the summary instead.
-6. Commit, push with `git push -u origin HEAD`, and open the PR. Put `Closes #<N>` in the description and add the
-   `autonomous` label. Don't add `needs human review`: the next run reviews the PR and adds that label. Then
-   remove `in progress` from the issue. The PR's `Closes #<N>` links it, so the query of step 2 leaves it out from
-   now on.
+6. Commit, push with `git -C <worktree> push -u origin HEAD`, and open the PR. Put `Closes #<N>` in the
+   description and add the `autonomous` label. Don't add `needs human review`: the next run reviews the PR and
+   adds that label. Then remove `in progress` from the issue. The PR's `Closes #<N>` links it, so the query of
+   step 2 leaves it out from now on.
 
 ## Step 4: Summarize
 
