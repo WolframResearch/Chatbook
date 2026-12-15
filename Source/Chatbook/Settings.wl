@@ -53,7 +53,7 @@ $defaultChatSettings = <|
     "MaxContextTokens"               -> Automatic,
     "MaxOutputCellStringLength"      -> Automatic,
     "MaxTokens"                      -> Automatic,
-    "MaxToolResponses"               -> 5,
+    "MaxToolResponses"               -> Automatic,
     "MergeMessages"                  -> True,
     "MinimumResponsesToSave"         -> 1,
     "Model"                          :> $DefaultModel,
@@ -535,7 +535,6 @@ $modelAutoSettings[ Automatic, "O1" ] = <|
     "ForceSynchronous"           -> True,
     "HybridToolMethod"           -> False,
     "MaxContextTokens"           -> 100000,
-    "MaxToolResponses"           -> 3,
     "Multimodal"                 -> True,
     "ToolCallExamplePromptStyle" -> "Basic",
     "ToolMethod"                 -> "Service"
@@ -553,7 +552,6 @@ $modelAutoSettings[ Automatic, "O3" ] = <|
     "ForceSynchronous"           -> True,
     "HybridToolMethod"           -> False,
     "MaxContextTokens"           -> 100000,
-    "MaxToolResponses"           -> 3,
     "Multimodal"                 -> True,
     "StopTokens"                 -> Missing[ "NotSupported" ],
     "ToolCallExamplePromptStyle" -> "Basic",
@@ -564,7 +562,6 @@ $modelAutoSettings[ Automatic, "O4Mini" ] = <|
     "ForceSynchronous"           -> True,
     "HybridToolMethod"           -> False,
     "MaxContextTokens"           -> 100000,
-    "MaxToolResponses"           -> 3,
     "Multimodal"                 -> True,
     "PresencePenalty"            -> Missing[ "NotSupported" ],
     "StopTokens"                 -> Missing[ "NotSupported" ],
@@ -1199,6 +1196,7 @@ resolveAutoSetting0[ as_, "MaxCellStringLength"            ] := chooseMaxCellStr
 resolveAutoSetting0[ as_, "MaxContextTokens"               ] := autoMaxContextTokens @ as;
 resolveAutoSetting0[ as_, "MaxOutputCellStringLength"      ] := chooseMaxOutputCellStringLength @ as;
 resolveAutoSetting0[ as_, "MaxTokens"                      ] := autoMaxTokens @ as;
+resolveAutoSetting0[ as_, "MaxToolResponses"               ] := autoMaxToolResponses @ as;
 resolveAutoSetting0[ as_, "Multimodal"                     ] := multimodalQ @ as;
 resolveAutoSetting0[ as_, "NotebookWriteMethod"            ] := "PreemptiveLink";
 resolveAutoSetting0[ as_, "OpenToolCallBoxes"              ] := openToolCallBoxesQ @ as;
@@ -1236,6 +1234,7 @@ $autoSettingKeyDependencies = <|
     "MaxContextTokens"           -> { "Authentication", "Model" },
     "MaxOutputCellStringLength"  -> "MaxCellStringLength",
     "MaxTokens"                  -> "Model",
+    "MaxToolResponses"           -> "PromptCacheOptimization",
     "Multimodal"                 -> { "EnableLLMServices", "Model" },
     "OpenToolCallBoxes"          -> "SendToolResponse",
     "Reasoning"                  -> "RequestMethod",
@@ -1636,6 +1635,15 @@ $maxTokensTable = <|
     "gpt-4-vision-preview" -> 4096,
     "gpt-4-1106-preview"   -> 4096
 |>;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*autoMaxToolResponses*)
+(* With prompt cache optimization, the request after each tool call can reuse the cached prompt prefix of the one before
+   it, so more tool calls are allowed per turn: *)
+autoMaxToolResponses // beginDefinition;
+autoMaxToolResponses[ as_Association ] := If[ promptCacheOptimizationQ @ as, 25, 5 ];
+autoMaxToolResponses // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
