@@ -334,6 +334,33 @@ VerificationTest[
     TestID   -> "ServiceToolCalls-History-KeptObjects"
 ]
 
+(* A chat with more tool calls than the cache holds gets nothing from it, since it's emptied during every request.
+   A turn can have 26 tool calls, so a chat of about 10 such turns still gets all of its objects from the cache
+   (GH#2089). The first request takes about 2 s: *)
+VerificationTest[
+    Module[ { messages },
+        messages = {
+            $userMessage,
+            <|
+                "Role"    -> "Assistant",
+                "Content" -> StringJoin[
+                    Table[ toolCallWithResult[ ToString @ i, ToString @ i, StringPadLeft[ ToString @ i, 9, "w" ] ], { i, 250 } ],
+                    "Done."
+                ]
+            |>
+        };
+        Block[ { Wolfram`Chatbook`SendChat`Private`$toolStringSplitCache = <| |> },
+            prepareMessages[ "Service", messages ];
+            Wolfram`Chatbook`SendChat`Private`$toolStringSplitCache =
+                { "kept" } & /@ Wolfram`Chatbook`SendChat`Private`$toolStringSplitCache;
+            StringCount[ StringJoin @ Cases[ prepareMessages[ "Service", messages ], KeyValuePattern[ "Content" -> c_ ] :> c ], "kept" ]
+        ]
+    ],
+    250,
+    SameTest -> MatchQ,
+    TestID   -> "ServiceToolCalls-History-KeptObjects-LongChat"
+]
+
 (* Special characters are replaced when the objects are created, so what is kept depends on that setting. The same
    call must not come back in the form of another setting: *)
 VerificationTest[
