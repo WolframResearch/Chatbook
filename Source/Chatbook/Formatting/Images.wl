@@ -24,7 +24,13 @@ image[ alt_, url_String ] := Enclose[
                 BoxData @ markdownImageBoxes[
                     alt,
                     key,
-                    Replace[ $attachments[ key ], HoldComplete[ expr_ ] :> expr ]
+                    (* Images over $maxImageSize are shown resized ($attachments keeps the original). Smaller ones
+                       are shown as they are, also while streaming, so their size doesn't change when the answer
+                       finishes: *)
+                    Replace[
+                        Replace[ $attachments[ key ], HoldComplete[ expr_ ] :> expr ],
+                        img: $$image /; Max @ ImageDimensions @ img > $maxImageSize :> resizeImage @ img
+                    ]
                 ],
                 Background -> None
             ],
@@ -242,13 +248,14 @@ resizeImage0[ img: $$image ] :=
     resizeImage0[ img, ImageDimensions @ img ];
 
 resizeImage0[ img: $$image, dims: { _Integer, _Integer } ] /; $dynamicText && Max @ dims > $maxDynamicImageSize :=
-    showResized @ ImageResize[ img, { UpTo[ $maxDynamicImageSize ], UpTo[ $maxDynamicImageSize ] } ];
+    showResized[ ImageResize[ img, { UpTo[ $maxDynamicImageSize ], UpTo[ $maxDynamicImageSize ] } ], img ];
 
 resizeImage0[ img: $$image, dims: { _Integer, _Integer } ] /; Max @ dims > $maxImageSize :=
-    showResized @ ImageResize[ img, { UpTo @ $maxImageSize, UpTo @ $maxImageSize } ];
+    showResized[ ImageResize[ img, { UpTo @ $maxImageSize, UpTo @ $maxImageSize } ], img ];
 
+(* Displayed images leave out the original's metadata, such as Exif data, which can include where a photo was taken: *)
 resizeImage0[ img: $$image, dims: { _Integer, _Integer } ] :=
-    Show[ img, Options[ img, ImageSize ] ];
+    Image[ img, MetaInformation -> <| |> ];
 
 resizeImage0[ other_ ] :=
     other;
@@ -259,9 +266,20 @@ resizeImage0 // endDefinition;
 (* ::Subsubsection::Closed:: *)
 (*showResized*)
 showResized // beginDefinition;
-showResized[ img: $$image ] := showResized[ img, targetImageSize @ img ];
-showResized[ img_, { w_Integer, h_Integer } ] := Show[ img, ImageSize -> { UpTo @ w, UpTo @ h } ];
-showResized[ img_ ] := img;
+
+(* A resized image is shown at the size that the original image sets (as ImageCollage[ ..., ImageSize -> 600 ] does),
+   or else at targetImageSize: *)
+showResized[ img: $$image, original_ ] :=
+    With[ { size = Lookup[ Options[ original, ImageSize ], ImageSize, Automatic ] },
+        Image[
+            img,
+            ImageSize       -> If[ size === Automatic, UpTo /@ targetImageSize @ img, size ],
+            MetaInformation -> <| |>
+        ]
+    ];
+
+showResized[ img_, _ ] := img;
+
 showResized // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
