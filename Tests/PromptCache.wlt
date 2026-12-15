@@ -90,14 +90,15 @@ VerificationTest[
     TestID   -> "PromptCacheOptimization-False"
 ]
 
-(* Turn messages are system messages after the user message, which some services don't handle as needed: *)
+(* Turn messages are system messages after the user message, which some services don't handle as needed. Anthropic gets
+   them as user messages instead (see "Anthropic Cache Control" below): *)
 VerificationTest[
     withCacheSettings[ <| "Model" -> # |>, $settings[ "PromptCacheOptimization" ] ] & /@ {
         <| "Service" -> "Anthropic", "Name" -> "claude-sonnet-4-5" |>,
         <| "Service" -> "MistralAI", "Name" -> "codestral-latest" |>,
         <| "Service" -> "TogetherAI", "Name" -> "mistralai/Mistral-7B-Instruct-v0.3" |>
     },
-    { False, False, False },
+    { True, False, False },
     SameTest -> MatchQ,
     TestID   -> "PromptCacheOptimization-ModelDependent"
 ]
@@ -1232,7 +1233,8 @@ VerificationTest[
 (* Anthropic only caches prompts when the request has a "cache_control" parameter. These send real chats through
    LLMServices and LLMConnections, and capture the HTTP requests instead of sending them: *)
 VerificationTest[
-    capturedRequestBody[ model_Association ] := Module[ { requests = Internal`Bag[ ] },
+    capturedRequestBody[ model_Association ] := capturedRequestBody[ model, <| |> ];
+    capturedRequestBody[ model_Association, settings_Association ] := Module[ { requests = Internal`Bag[ ] },
         Internal`InheritedBlock[ { URLRead, URLSubmit },
             Unprotect[ URLRead, URLSubmit ];
             PrependTo[
@@ -1250,7 +1252,8 @@ VerificationTest[
                     "Authentication"   -> <| "APIKey" -> "test" |>,
                     "LLMEvaluator"     -> "PlainChat",
                     "PromptGenerators" -> { },
-                    "ToolsEnabled"     -> False
+                    "ToolsEnabled"     -> False,
+                    settings
                 |>
             ]
         ];
@@ -1299,6 +1302,121 @@ VerificationTest[
     False,
     SameTest -> MatchQ,
     TestID   -> "CacheControl-NotInGeneratedConfiguration"
+]
+
+(* LLMConnections moves every system message into Anthropic's system prompt, so the turn messages are sent as user
+   messages there, and the system prompt stays the same in later turns. Other services still get system messages: *)
+VerificationTest[
+    Module[ { settings, anthropic, openAI },
+        settings  = <| "PromptGenerators" -> { LLMPromptGenerator[ "Generated prompt" &, "Messages" ] } |>;
+        anthropic = capturedRequestBody[ <| "Service" -> "Anthropic", "Name" -> "claude-sonnet-5-5" |>, settings ];
+        openAI    = capturedRequestBody[ <| "Service" -> "OpenAI", "Name" -> "gpt-4.1" |>, settings ];
+        { StringContainsQ[ anthropic[ "system" ], "Generated prompt" ], anthropic[ "messages" ], Last @ openAI[ "messages" ] }
+    ],
+    {
+        False,
+        {
+            KeyValuePattern @ {
+                "role"    -> "user",
+                "content" -> { KeyValuePattern[ "text" -> "Hello" ], KeyValuePattern[ "text" -> "Generated prompt" ] }
+            }
+        },
+        KeyValuePattern @ { "role" -> "system", "content" -> { KeyValuePattern[ "text" -> "Generated prompt" ] } }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "CacheControl-UserTurnMessages"
+]
+
+(* Turn messages are sent to Anthropic as user messages, and they are not merged: LLMConnections gives each of them a
+   content block, so a hint that is added after a tool call is a new block instead of changing the block that the first
+   request ended with. System messages that are not turn messages, e.g. from system cells, keep their role: *)
+VerificationTest[
+    withCacheSettings[
+        <| "Model" -> <| "Service" -> "Anthropic", "Name" -> "claude-sonnet-5-5" |> |>,
+        Module[ { first, data, second, sent },
+            { first, data } = constructWithData[
+                $settings,
+                { Cell[ "Be brief.", "ChatSystemInput" ], Cell[ "Hello", "ChatInput" ] }
+            ];
+            Wolfram`Chatbook`Common`needsBasePrompt[ "SpecialURIAudio" ];
+            second = toolLoopMessages[ $settings, data ];
+            sent = sentMessages @ Wolfram`Chatbook`SendChat`Private`prepareMessagesForLLM[ $settings, # ] &;
+            { Lookup[ sent @ first, "Role" ], Take[ sent @ second, Length @ first ] === sent @ first }
+        ]
+    ],
+    { { "System", "System", "User", "User" }, True },
+    SameTest -> MatchQ,
+    TestID   -> "CacheControl-UnmergedTurnMessages"
+]
+
+(* The turn messages of earlier turns are not merged either, so the next turn starts with the same messages as the
+   requests of the turn before, including a hint that was added after a tool call: *)
+VerificationTest[
+    withCacheSettings[
+        <| "Model" -> <| "Service" -> "Anthropic", "Name" -> "claude-sonnet-5-5" |> |>,
+        Module[ { first, data, toolLoop, output, second, sent, n },
+            { first, data } = turnRequest[ $settings, { Cell[ "Hello", "ChatInput" ] } ];
+            Wolfram`Chatbook`Common`needsBasePrompt[ "SpecialURIAudio" ];
+            toolLoop = toolLoopMessages[ $settings, data ];
+            output = Cell[ "Hi there", "ChatOutput", TaggingRules -> <| "PromptCacheID" -> data[ "PromptCacheID" ] |> ];
+            second = First @ turnRequest[ $settings, { Cell[ "Hello", "ChatInput" ], output, Cell[ "Next", "ChatInput" ] } ];
+            sent = sentMessages @ Wolfram`Chatbook`SendChat`Private`prepareMessagesForLLM[ $settings, # ] &;
+            (* The messages of the first request and the hint: *)
+            n = Length @ first + 1;
+            { Take[ sent @ second, n ] === Take[ sent @ toolLoop, n ], Lookup[ Take[ sent @ second, n ], "Role" ] }
+        ]
+    ],
+    { True, { "System", "User", "User", "User" } },
+    SameTest -> MatchQ,
+    TestID   -> "CacheControl-UnmergedHistoryTurnMessages"
+]
+
+(* LLMConnections sends Anthropic both the tool response and the content of a tool message. The tool messages of
+   earlier tool calls have no content, so text that is the same as the tool response's output is left out (it would be
+   sent twice, and the next request would differ from this one). Other content is only in the content, so it's kept: *)
+VerificationTest[
+    Module[ { request, response, graphics, sent },
+        request  = Wolfram`Chatbook`SendChat`Private`insertToolID[
+            LLMToolRequest[ "wolfram_language_evaluator", { "code" -> "1+1" }, "" ],
+            "aaaaaaaaa"
+        ];
+        response = Last @ Wolfram`Chatbook`SendChat`Private`toolStringSplit[
+            <| |>,
+            request,
+            Wolfram`Chatbook`Common`getToolByName[ "wolfram_language_evaluator" ],
+            "2"
+        ];
+        (* A tool that gives an expression instead of a string: *)
+        graphics = Replace[ response, HoldPattern @ LLMToolResponse[ as_, a___ ] :> LLMToolResponse[ <| as, "Output" -> Graphics[ { } ] |>, a ] ];
+        sent[ service_, content_, toolResponse_: response ] := Block[ { Wolfram`Chatbook`$ChatHandlerData = <| |> },
+            Last[
+                Wolfram`Chatbook`SendChat`Private`prepareMessagesForLLM[
+                    <| "ToolMethod" -> "Service", "Model" -> <| "Service" -> service, "Name" -> "model" |> |>,
+                    {
+                        <| "Role" -> "User", "Content" -> "Hello" |>,
+                        <| "Role" -> "Assistant", "Content" -> "", "ToolRequests" -> { request } |>,
+                        <| "Role" -> "Tool", "Content" -> content, "ToolResponses" -> { toolResponse } |>
+                    }
+                ]
+            ][ "Content" ]
+        ];
+        {
+            sent[ "Anthropic", "2" ],
+            sent[ "Anthropic", { "2", <| "Type" -> "Image", "Data" -> "image" |> } ],
+            sent[ "Anthropic", "2\n\n(* A note for the model *)" ],
+            sent[ "Anthropic", "![Image](attachment://content-abcde)", graphics ],
+            sent[ "OpenAI", "2" ]
+        }
+    ],
+    {
+        "",
+        { <| "Type" -> "Image", "Data" -> "image" |> },
+        "2\n\n(* A note for the model *)",
+        "![Image](attachment://content-abcde)",
+        "2"
+    },
+    SameTest -> MatchQ,
+    TestID   -> "CacheControl-ToolResponseText"
 ]
 
 (* :!CodeAnalysis::EndBlock:: *)
