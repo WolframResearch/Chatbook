@@ -1289,6 +1289,7 @@ cellSyntaxNotebook // Attributes = { HoldRest };
 cellSyntaxNotebook[ cells_List, eval_ ] := Block[
     {
         Wolfram`Chatbook`$WorkspaceChat                             = True,
+        Wolfram`Chatbook`Tools`NotebookTools`Private`$stagedEdits   = False,
         Wolfram`Chatbook`Common`$selectedTools                      = <| |>,
         Wolfram`Chatbook`Common`$contextPrompt                      = None,
         Wolfram`Chatbook`Common`$selectionPrompt                    = None,

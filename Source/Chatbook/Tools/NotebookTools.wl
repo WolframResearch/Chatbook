@@ -23,6 +23,8 @@ Needs[ "Wolfram`Chatbook`Common`" ];
      edits are shown in the user's notebook as changes that the user accepts or rejects (showToolCallEdits, CellDiff),
      and the snapshot is closed; the next edit starts from the notebook with those changes. A snapshot of a file or a
      new notebook is shown when the chat's turn ends (showChatEdits).
+   * Where the front end makes no snapshots (15.0, the stock 16.0.0), the edits go another way: StagedNotebookEdits.wl
+     has definitions for some of the functions here that then come first ($stagedEdits).
    * Cells are text in the cell syntax of docs/cell-syntax.md, which the kernel reads and writes: CellToString with
      "IncludeXML" and "PreserveBoxes", and cellsFromString. The front end only gives and takes cell expressions.
    * What is done with a notebook goes through notebookFrontEnd. Which notebooks there are comes from listedNotebooks,
@@ -108,11 +110,12 @@ $userChangesNote = "";
 
 (* Whether the notebook tools can work in this session: in a desktop kernel of 16.0+ whose front end makes snapshots
    (FrontEnd`NotebookSnapshot). The kernel's version alone is not enough: the stock 16.0.0 front end lacks the packet.
+   Without snapshots, the edits are staged in another way ($stagedEdits, StagedNotebookEdits.wl).
    Checked whenever tools are selected (the tools' "Enabled"), so the front end is probed only once per session. Not
    memoized as a whole: the MX is built on 15.0 without a front end. *)
 notebookToolsSupportedQ // beginDefinition;
 
-notebookToolsSupportedQ[ ] := And[
+notebookToolsSupportedQ[ ] := $stagedEdits || And[
     ! TrueQ @ $CloudEvaluation,
     sufficientVersionQ[ 16.0 ],
     $FrontEnd =!= Null,
@@ -186,11 +189,11 @@ cell's content as ReadCells shows it. Gives one line per match: id (style) line:
 $editInCellDescription = "\
 Edits the content of one cell by exact text replacement: each edit replaces oldText, which must occur exactly count \
 times (default 1) in the cell's content, with newText. The cell's id and text can be taken directly from the \
-notebook context or ReadCells. The edits apply in order, all or none, in a hidden snapshot (shown to the user as a \
-diff right after the call). Gives the cell as it now reads.";
+notebook context or ReadCells. The edits apply in order, all or none, in a hidden snapshot (the user then accepts \
+or rejects its edits). Gives the cell as it now reads.";
 
 $writeCellsDescription = "\
-Writes cells of a notebook, in a hidden snapshot (shown to the user as a diff right after the call). cells is cell \
+Writes cells of a notebook, in a hidden snapshot (the user then accepts or rejects its edits). cells is cell \
 tags in the cell syntax and nothing else, with the cell ids of the notebook context and ReadCells. \
 <cell id='c3'>new content</cell> replaces the content of c3: keep its <RawBoxes> and links as they are, and read a \
 cell that you have not seen whole first. <cell id='c3' CellTags=''/> changes attributes only: those you leave out \
@@ -3097,7 +3100,7 @@ showChatEdits // endDefinition;
 
 showToolCallEdits // beginDefinition;
 
-showToolCallEdits[ ] := If[ $snapshots =!= <| |>,
+showToolCallEdits[ ] := If[ $snapshots =!= <| |> && ! $stagedEdits,
     Scan[
         catchAlways @ showEdits @ # &,
         Keys @ Select[ chatSnapshots[ ], #[ "Edits" ] =!= None && MatchQ[ #[ "Source" ], _NotebookObject ] & ]
@@ -3557,6 +3560,13 @@ labelTitle // beginDefinition;
 labelTitle[ title_String ] := If[ StringTrim @ title === "", None, title ];
 labelTitle[ _ ] := None;
 labelTitle // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Section::Closed:: *)
+(*Front Ends Without Snapshots*)
+
+(* Shares this file's private context, and adds definitions to some of its functions *)
+Get[ "Wolfram`Chatbook`Tools`StagedNotebookEdits`" ];
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
