@@ -45,8 +45,9 @@ A built-in tool can be version-gated through its `"Enabled"` and `"Hidden"` keys
 
 The notebook tools (ListNotebooks, OpenNotebook, GetOutline, ReadCells, SearchNotebook, EditInCell, WriteCells, CloseNotebook; `Tools/NotebookTools.wl`, registered in `Tools/DefaultToolDefinitions/NotebookTools.wl`) let the model read the user's notebooks and edit them through hidden snapshots, whose edits the user is shown as a comparison in the notebook right after each call (those of a file or a new notebook when the chat's turn ends). See [Notebook Tools](../../notebook-tools.md). Like NotebookReader, they are listed in `$notebookAssistanceBaseSettings["Tools"]` and in no persona's tool list, and:
 
-- Are enabled only in sidebar and Notebook Assistant window chats, and only where `notebookToolsSupportedQ[]` is `True`: Wolfram 16.0 or later, not in the cloud, with a front end that makes snapshots (probed once per session).
+- Are enabled only in sidebar and Notebook Assistant window chats, and only where `notebookToolsSupportedQ[]` is `True`: not in the cloud, with a front end. If the front end makes no snapshots (15.0 and the stock 16.0.0), the edits of a turn wait until the user applies them ([Notebook Edits Without Snapshots](../../staged-notebook-edits.md)).
 - Are hidden from the tool manager UI, since they are enabled only in those chats.
+- Are dropped when [`"NotebookEditing"`](#notebookediting) is off.
 - Are dropped with NotebookReader when `"AllowSelectionContext"` is not `True`, since they read the user's notebooks. So the sidebar only offers them when "Ignore notebook content" is unchecked.
 - Take NotebookReader's place: a chat in which ReadCells is selected does not get NotebookReader, though the settings name both. ReadCells with `cells` `selection` gives the cells around the user's selection (the notebook context as it is now), its result leaves out the "user does not see the output" notice like NotebookReader's, and its label is NotebookReader's ("Reading <title>").
 - Raise `"MaxToolResponses"` to at least 20 when any of them is selected, since one edit takes several calls (read, edit, fix). A larger value is kept.
@@ -210,6 +211,27 @@ When `Automatic`, resolved per model via `toolsEnabledQ` (`Settings.wl`):
 ### Preferences UI
 
 Exposed via `makeToolsEnabledMenu` (`PreferencesContent.wl`) as a `PopupMenu` with three choices: "Enabled by Model" (`Automatic`), "Enabled Always" (`True`), and "Enabled Never" (`False`), in the Features content section.
+
+## `"NotebookEditing"`
+
+Whether the sidebar and the Notebook Assistant window get the [notebook tools](#notebook-tools), where they are supported.
+
+### Accepted Values
+
+`Automatic` (default), `True`, or `False`.
+
+### Resolution
+
+`notebookEditingQ` (`Tools/NotebookTools.wl`) resolves it when a chat that can have the tools selects them (`selectTools` in `Tools/Common.wl`, after the `"Enabled"` checks). `Automatic` is `True`, except where notebook editing is a preview: in a front end without snapshots (15.0 and the stock 16.0.0, see [Notebook Edits Without Snapshots](../../staged-notebook-edits.md)), where it is `False`. When it is off, the chat has NotebookReader instead of the tools.
+
+### Integration Points
+
+- **Assistant warm-up**: `initializeCellSyntax` (`ChatModes/UI.wl`) only loads CodeParser for the cell syntax when it is on in the `$FrontEnd` settings.
+- Not listed in `$usableChatSettingsKeys`, `$popOutSettings`, or `$nonInheritedPersonaValues`.
+
+### Preferences UI
+
+Exposed via `makeNotebookEditingCheckbox` (`PreferencesContent.wl`) as the checkbox "Allow the AI Assistant to edit notebooks" in the Features section of the Notebooks tab, labeled "Preview" where notebook editing is a preview. Not shown in the cloud. The tab's reset button resets it.
 
 ## `"ToolMethod"`
 

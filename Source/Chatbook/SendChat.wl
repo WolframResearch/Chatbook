@@ -993,7 +993,10 @@ toolStringSplit // endDefinition;
 cacheToolStringSplit // beginDefinition;
 
 (* The cache is emptied when it's full. The next request of a chat then adds its tool calls again, so a single chat
-   with more tool calls than this would get nothing from the cache: *)
+   with more tool calls than this would get nothing from the cache. A turn can have 26 tool calls, so the size allows
+   for about 38 such turns. Most entries share the same LLMTool, so their memory goes mostly to the results: about
+   4 KB for an entry with a short result, and about 70 KB for one with a web page at the 2^16 character limit
+   (GH#2089). *)
 cacheToolStringSplit[ key_List, value_List ] := (
     If[ Length @ $toolStringSplitCache >= $toolStringSplitCacheSize, $toolStringSplitCache = <| |> ];
     $toolStringSplitCache[ key ] = value
@@ -1002,7 +1005,7 @@ cacheToolStringSplit[ key_List, value_List ] := (
 cacheToolStringSplit // endDefinition;
 
 $toolStringSplitCache     = <| |>;
-$toolStringSplitCacheSize = 200;
+$toolStringSplitCacheSize = 1000;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)

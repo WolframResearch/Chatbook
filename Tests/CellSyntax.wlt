@@ -4030,19 +4030,25 @@ VerificationTest[
 (* ::Section::Closed:: *)
 (*Warm-up*)
 
-(* The warm-up of the assistant reads a cell of code exactly if the notebook tools are supported, which loads CodeParser
-   before the first chat needs it for the notebook context. Otherwise it reads nothing: *)
+(* The warm-up of the assistant reads a cell of code exactly if the notebook tools are supported and the user has
+   notebook editing on, which loads CodeParser before the first chat needs it for the notebook context. Otherwise it
+   reads nothing. The setting isn't read here (that needs a front end): *)
 VerificationTest[
     Block[ { Wolfram`Chatbook`Serialization`Private`$joinedTokens = <| |> },
         Table[
-            Block[ { Wolfram`Chatbook`Tools`NotebookTools`notebookToolsSupportedQ = supported & },
+            Block[
+                {
+                    Wolfram`Chatbook`Tools`NotebookTools`notebookToolsSupportedQ = supported &,
+                    Wolfram`Chatbook`Tools`NotebookTools`notebookEditingQ        = Function[ Null, editing, HoldAll ]
+                },
                 Wolfram`Chatbook`ChatModes`UI`Private`initializeCellSyntax[ ];
                 Wolfram`Chatbook`Serialization`Private`$joinedTokens
             ],
-            { supported, { False, True } }
+            { supported, { False, True } },
+            { editing, { False, True } }
         ]
     ],
-    { <| |>, <| { "a", "a" } -> True |> },
+    { { <| |>, <| |> }, { <| |>, <| { "a", "a" } -> True |> } },
     SameTest -> MatchQ,
     TestID   -> "WarmUp-ReadsCodeWithTheTools"
 ]

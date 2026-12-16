@@ -134,6 +134,7 @@ VerificationTest[
     nbtWithFE // Attributes = { HoldFirst };
     nbtWithFE[ eval_ ] := UsingFrontEnd @ Block[
         {
+            Wolfram`Chatbook`Tools`NotebookTools`Private`$stagedEdits     = False,
             Wolfram`Chatbook`Tools`NotebookTools`Private`notebookFrontEnd = nbtFE,
             Wolfram`Chatbook`Tools`NotebookTools`Private`listedNotebooks  = $nbtListed &,
             Wolfram`Chatbook`Tools`NotebookTools`Private`userNotebook     = $nbtUser &,
@@ -206,6 +207,7 @@ VerificationTest[
     nbtRealFE // Attributes = { HoldAll };
     nbtRealFE[ copies_Symbol, eval_ ] := UsingFrontEnd @ Block[
         {
+            Wolfram`Chatbook`Tools`NotebookTools`Private`$stagedEdits   = False,
             Wolfram`Chatbook`Tools`NotebookTools`Private`$snapshots     = <| |>,
             Wolfram`Chatbook`Tools`NotebookTools`Private`$snapshotCount = 0,
             Wolfram`Chatbook`Tools`NotebookTools`Private`$cellTables    = <| |>,
@@ -316,7 +318,7 @@ VerificationTest[
 ]
 
 (* Every request of a sidebar or Notebook Assistant chat carries the tools' descriptions and parameter help (see the
-   performance rules in AGENTS.md): their size stays bounded. It is 4794 characters. *)
+   performance rules in AGENTS.md): their size stays bounded. It is 4782 characters. *)
 VerificationTest[
     Total @ StringLength @ Flatten @ {
         #[ "Description" ] & /@ Values @ $nbtTools,
@@ -345,7 +347,10 @@ VerificationTest[
                         ],
                         Names[ "Wolfram`Chatbook`Tools`NotebookTools`Private`" <> # ] === { } &
                     ],
-                    { "notebookToolCallLabels", "notebookToolsSupportedQ", "selectionReadQ", "showChatEdits", "showToolCallEdits", "withNotebookCellSyntax" }
+                    {
+                        "notebookEditingPreviewQ", "notebookEditingQ", "notebookToolCallLabels", "notebookToolsSupportedQ",
+                        "selectionReadQ", "showChatEdits", "showToolCallEdits", "withNotebookCellSyntax"
+                    }
                 ]
             },
             NotebookClose @ nb
@@ -367,7 +372,10 @@ VerificationTest[
         Wolfram`Chatbook`Tools`NotebookTools`Private`snapshotPacketQ[ ] := ($nbtProbes++; $nbtPacket);
         Module[ { supported },
             supported[ cloud_, version_, packet_ ] := Block[
-                { $CloudEvaluation = cloud, Wolfram`Chatbook`Common`sufficientVersionQ = (version >= # &), $nbtPacket = packet },
+                {
+                    Wolfram`Chatbook`Tools`NotebookTools`Private`$stagedEdits = False,
+                    $CloudEvaluation = cloud, Wolfram`Chatbook`Common`sufficientVersionQ = (version >= # &), $nbtPacket = packet
+                },
                 Wolfram`Chatbook`Tools`NotebookTools`notebookToolsSupportedQ[ ]
             ];
             {
