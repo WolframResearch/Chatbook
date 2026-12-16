@@ -347,7 +347,10 @@ VerificationTest[
                         ],
                         Names[ "Wolfram`Chatbook`Tools`NotebookTools`Private`" <> # ] === { } &
                     ],
-                    { "notebookToolCallLabels", "notebookToolsSupportedQ", "selectionReadQ", "showChatEdits", "showToolCallEdits", "withNotebookCellSyntax" }
+                    {
+                        "notebookEditingPreviewQ", "notebookEditingQ", "notebookToolCallLabels", "notebookToolsSupportedQ",
+                        "selectionReadQ", "showChatEdits", "showToolCallEdits", "withNotebookCellSyntax"
+                    }
                 ]
             },
             NotebookClose @ nb

@@ -1,6 +1,6 @@
 # Notebook Edits Without Snapshots
 
-The [notebook tools](notebook-tools.md) edit a hidden snapshot that the front end makes, and show the user each edit in the notebook. The front ends of 15.0 and of the stock 16.0.0 release can't make snapshots. There, the edits of a turn are collected in a hidden copy of the notebook, and the user applies or discards them all at once when the turn has ended.
+The [notebook tools](notebook-tools.md) edit a hidden snapshot that the front end makes, and show the user each edit in the notebook. The front ends of 15.0 and of the stock 16.0.0 release can't make snapshots. There, notebook editing is a preview that the user turns on in the preferences. The edits of a turn are collected in a hidden copy of the notebook, and the user applies or discards them all at once when the turn has ended.
 
 | File | What it holds |
 |---|---|
@@ -11,6 +11,8 @@ Everything else (the tools, their parameters, the cell syntax, the context, the 
 
 ## What the User Sees
 
+Notebook editing is off until the user checks "Allow the AI Assistant to edit notebooks" on the Notebooks tab of the preferences, which is labeled "Preview" here (the [`"NotebookEditing"`](settings/setting-groups/tools.md#notebookediting) setting). Until then, chats have NotebookReader, as before the tools. With it on:
+
 1. While the chat runs, the notebook doesn't change.
 2. When the turn ends, a bar at the top right of the notebook says how many cells would be changed, added and deleted, with the buttons **Review**, **Discard** and **Apply**.
 3. **Review** opens a read-only window with the changes in the order of the notebook: old cells on red, new cells on green, the changed words marked. It has Discard and Apply too.
@@ -20,7 +22,7 @@ Everything else (the tools, their parameters, the cell syntax, the context, the 
 
 ## How It Works
 
-- **The gate.** `$stagedEdits` is `True` in a desktop kernel with a front end that makes no snapshots. `notebookToolsSupportedQ[]` is then `True` as well.
+- **The gate.** `$stagedEdits` is `True` in a desktop kernel with a front end that makes no snapshots. `notebookToolsSupportedQ[]` is then `True` as well, and `notebookEditingPreviewQ[]`, so that the `"NotebookEditing"` setting is off unless the user turns it on.
 - **Where the two ways part.** `StagedNotebookEdits.wl` gives some functions of `NotebookTools.wl` another definition with the condition `$stagedEdits`. A definition with a condition comes before one with the same pattern without, so `NotebookTools.wl` stays as it is. This doesn't work for functions without arguments: `notebookToolsSupportedQ` and `showToolCallEdits` ask for `$stagedEdits` themselves.
 - **The copy** (`hiddenCopy`) is a hidden notebook with the cells of the user's notebook under the same `ExpressionUUID`s.
 - **The proposal** (`$pendingEdits`) is kept in the kernel at the end of the turn, and the copy is closed. It has the cells as they were, the order at the end of the turn, and the cells that were changed or made.
@@ -43,7 +45,7 @@ Everything else (the tools, their parameters, the cell syntax, the context, the 
 
 ## Cost
 
-Measured on 15.0.1 with 8 new front ends per side and a notebook of 26 cells. The time is from Return until the request is sent, as medians.
+Measured on 15.0.1 with 8 new front ends per side and a notebook of 26 cells, with notebook editing on. The time is from Return until the request is sent, as medians. With notebook editing off, the default, chats don't get the tools, and the warm-up doesn't read the cell of code.
 
 | | With the tools | Without |
 |---|---|---|
@@ -58,5 +60,6 @@ Once every supported front end makes snapshots:
 
 1. Delete `Source/Chatbook/Tools/StagedNotebookEdits.wl`, `Tests/StagedNotebookEdits.wlt` and this file.
 2. Search for `stagedEdits` and `StagedNotebookEdits`, and remove what is found in `NotebookTools.wl` (a comment, two conditions and the `Get`), the tests and the docs.
-3. Remove `undoTurnEdits` and `notebookEditsAction` from `Actions.wl` and `CommonSymbols.wl`.
-4. Remove the texts `"NotebookEdits..."` from the `ChatbookStrings.tr` files.
+3. Remove `notebookEditingPreviewQ`, so that `notebookEditingQ` gives `True` for `Automatic`, and the "Preview" label of the checkbox (`notebookEditingLabel` in `PreferencesContent.wl` and the text `"PreferencesContentPreview"`).
+4. Remove `undoTurnEdits` and `notebookEditsAction` from `Actions.wl` and `CommonSymbols.wl`.
+5. Remove the texts `"NotebookEdits..."` from the `ChatbookStrings.tr` files.

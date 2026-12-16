@@ -505,6 +505,11 @@ selectTools[ as_Association ] := Enclose[
             KeyDropFrom[ $selectedTools, Prepend[ $notebookTools, "NotebookReader" ] ]
         ];
         $selectedTools = Select[ $selectedTools, toolEnabledQ ];
+        (* The user can turn notebook editing off, and where it is a preview, it is off until the user turns it on.
+           Asked after the "Enabled" checks, so only in chats that can have the tools: *)
+        If[ notebookToolsSelectedQ[ ] && ! Wolfram`Chatbook`Tools`NotebookTools`notebookEditingQ @ as[ "NotebookEditing" ],
+            KeyDropFrom[ $selectedTools, $notebookTools ]
+        ];
         (* One reader per chat: ReadCells also shows where the user's selection is (cells "selection"), so a chat that
            has it doesn't get NotebookReader. Chats without the notebook tools keep NotebookReader, which is why this
            comes after the "Enabled" checks: before them ReadCells is selected wherever the settings name it. *)

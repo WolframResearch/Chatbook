@@ -3039,10 +3039,12 @@ initializeCellSyntax // beginDefinition;
 
 (* A chat with the notebook tools gets the notebook context in the cell syntax (docs/cell-syntax.md), which reads code
    with CodeParser (joinedQ in CellSyntax/ExactBodies.wl). Its package and its library take about 0.4 s to load in a
-   kernel that does not have them, so one cell is read here, before the first chat. Whether the tools are supported is
-   known by now: resolving the settings has asked for it, which probes the front end once per session. *)
+   kernel that does not have them, so one cell is read here, before the first chat, if the user has notebook editing on.
+   Whether the tools are supported is known by now: resolving the settings has asked for it, which probes the front end
+   once per session. *)
 initializeCellSyntax[ ] :=
-    If[ Wolfram`Chatbook`Tools`NotebookTools`notebookToolsSupportedQ[ ],
+    If[ Wolfram`Chatbook`Tools`NotebookTools`notebookToolsSupportedQ[ ] &&
+        Wolfram`Chatbook`Tools`NotebookTools`notebookEditingQ @ CurrentChatSettings[ $FrontEnd, "NotebookEditing" ],
         CellToString[ Cell[ BoxData @ RowBox @ { "a", "b" }, "Input" ], "IncludeXML" -> True, "PreserveBoxes" -> True ]
     ];
 

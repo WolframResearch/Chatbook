@@ -1209,18 +1209,19 @@ makeMergeMessagesCheckbox // endDefinition;
 makeFeaturesContent // beginDefinition;
 
 makeFeaturesContent[ Dynamic[ dmPrefCache_ ] ] := Enclose[
-    Module[ { multimodal, toolsEnabled, toolFrequency },
+    Module[ { multimodal, toolsEnabled, toolFrequency, notebookEditing },
 
-        multimodal    = ConfirmMatch[ makeMultimodalMenu[ Dynamic @ dmPrefCache ]           , _Style, "Multimodal"    ];
-        toolsEnabled  = ConfirmMatch[ makeToolsEnabledMenu[ Dynamic @ dmPrefCache ]         , _Style, "ToolsEnabled"  ];
-        toolFrequency = ConfirmMatch[ makeToolCallFrequencySelector[ Dynamic @ dmPrefCache ], _Style, "ToolFrequency" ];
+        multimodal      = ConfirmMatch[ makeMultimodalMenu[ Dynamic @ dmPrefCache ]           , _Style, "Multimodal"    ];
+        toolsEnabled    = ConfirmMatch[ makeToolsEnabledMenu[ Dynamic @ dmPrefCache ]         , _Style, "ToolsEnabled"  ];
+        toolFrequency   = ConfirmMatch[ makeToolCallFrequencySelector[ Dynamic @ dmPrefCache ], _Style, "ToolFrequency" ];
+        notebookEditing = ConfirmMatch[
+            makeNotebookEditingCheckbox[ Dynamic @ dmPrefCache ],
+            _Style|Nothing,
+            "NotebookEditing"
+        ];
 
         Grid[
-            {
-                { multimodal    },
-                { toolsEnabled  },
-                { toolFrequency }
-            },
+            List /@ { multimodal, toolsEnabled, toolFrequency, notebookEditing },
             Alignment -> { Left, Baseline },
             Spacings  -> { 0, 0.7 }
         ]
@@ -1371,6 +1372,52 @@ makeToolCallFrequencySelector[ Dynamic[ dmPrefCache_ ] ] := highlightControl[
 ];
 
 makeToolCallFrequencySelector // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*makeNotebookEditingCheckbox*)
+makeNotebookEditingCheckbox // beginDefinition;
+
+(* The notebook tools of the sidebar and the Notebook Assistant window ("NotebookEditing" in Tools/NotebookTools.wl),
+   which the cloud doesn't have. Checked by default, except where notebook editing is a preview: *)
+makeNotebookEditingCheckbox[ Dynamic[ dmPrefCache_ ] ] :=
+    If[ TrueQ @ $cloudNotebooks,
+        Nothing,
+        highlightControl[
+            prefsCheckbox[
+                Function[ dmPrefCache[ "NotebookEditing" ] = CurrentChatSettings[ $FrontEnd, "NotebookEditing" ] = # ],
+                infoTooltip[
+                    notebookEditingLabel @ Wolfram`Chatbook`Tools`NotebookTools`notebookEditingPreviewQ[ ],
+                    tr[ "PreferencesContentNotebookEditingTooltip" ]
+                ],
+                Hold @ Wolfram`Chatbook`Tools`NotebookTools`notebookEditingQ @ Lookup[ dmPrefCache, "NotebookEditing" ]
+            ],
+            "Notebooks",
+            "NotebookEditing"
+        ]
+    ];
+
+makeNotebookEditingCheckbox // endDefinition;
+
+
+notebookEditingLabel // beginDefinition;
+
+notebookEditingLabel[ False ] := tr[ "PreferencesContentNotebookEditingLabel" ];
+
+notebookEditingLabel[ True ] := Row @ {
+    tr[ "PreferencesContentNotebookEditingLabel" ],
+    Spacer[ 5 ],
+    Framed[
+        Style[ tr[ "PreferencesContentPreview" ], FontColor -> color @ "Blue_3383AC_BDE4FF", FontSize -> 10 ],
+        Background       -> color @ "Blue_E0F2FC_344858",
+        BaselinePosition -> Baseline,
+        FrameMargins     -> { { 4, 4 }, { 1, 1 } },
+        FrameStyle       -> None,
+        RoundingRadius   -> 3
+    ]
+};
+
+notebookEditingLabel // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
@@ -2322,6 +2369,7 @@ $notebooksTabSettingKeys = {
     "MergeMessages",
     "Model",
     "Multimodal",
+    "NotebookEditing",
     "OpenAIAPICompletionURL",
     "ServiceDefaultModel",
     "Temperature",

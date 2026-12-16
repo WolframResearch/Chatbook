@@ -4,6 +4,8 @@ BeginPackage[ "Wolfram`Chatbook`Tools`NotebookTools`" ];
 
 HoldComplete[
     `$notebookToolSpecs,
+    `notebookEditingPreviewQ,
+    `notebookEditingQ,
     `notebookToolsSupportedQ
 ];
 
@@ -24,7 +26,8 @@ Needs[ "Wolfram`Chatbook`Common`" ];
      and the snapshot is closed; the next edit starts from the notebook with those changes. A snapshot of a file or a
      new notebook is shown when the chat's turn ends (showChatEdits).
    * Where the front end makes no snapshots (15.0, the stock 16.0.0), the edits go another way: StagedNotebookEdits.wl
-     has definitions for some of the functions here that then come first ($stagedEdits).
+     has definitions for some of the functions here that then come first ($stagedEdits). There notebook editing is a
+     preview, which the user turns on (notebookEditingQ).
    * Cells are text in the cell syntax of docs/cell-syntax.md, which the kernel reads and writes: CellToString with
      "IncludeXML" and "PreserveBoxes", and cellsFromString. The front end only gives and takes cell expressions.
    * What is done with a notebook goes through notebookFrontEnd. Which notebooks there are comes from listedNotebooks,
@@ -150,6 +153,22 @@ snapshotPacketProbe[ ] := Internal`WithLocalSettings[
 ];
 
 snapshotPacketProbe // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*notebookEditingQ*)
+
+(* Whether a chat whose "NotebookEditing" setting has this value gets the tools where they are supported (selectTools).
+   The user sets it with a checkbox on the Notebooks tab of the preferences. Notebook editing is on by default, except
+   where it is a preview, which the user turns on. *)
+notebookEditingQ // beginDefinition;
+notebookEditingQ[ setting_ ] := Replace[ setting, Except[ True|False ] :> ! notebookEditingPreviewQ[ ] ];
+notebookEditingQ // endDefinition;
+
+(* Notebook editing is a preview where the front end makes no snapshots (StagedNotebookEdits.wl) *)
+notebookEditingPreviewQ // beginDefinition;
+notebookEditingPreviewQ[ ] := $stagedEdits;
+notebookEditingPreviewQ // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
