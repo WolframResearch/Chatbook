@@ -58,6 +58,7 @@ $defaultChatSettings = <|
     "MinimumResponsesToSave"         -> 1,
     "Model"                          :> $DefaultModel,
     "Multimodal"                     -> Automatic,
+    "NotebookEditing"                -> Automatic,
     "NotebookWriteMethod"            -> Automatic,
     "OpenAIAPICompletionURL"         -> "https://api.openai.com/v1/chat/completions",
     "OpenAIKey"                      -> Automatic,

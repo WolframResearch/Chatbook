@@ -99,6 +99,7 @@ chatbookAction[ "MakeSidebarChatInputCell"        , args___ ] := makeSidebarChat
 chatbookAction[ "MakeSidebarChatScrollingCell"    , args___ ] := makeSidebarChatScrollingCell @ args;
 chatbookAction[ "MakeWorkspaceChatDockedCell"     , args___ ] := makeWorkspaceChatDockedCell @ args;
 chatbookAction[ "MoveToChatInputField"            , args___ ] := moveToChatInputField @ args;
+chatbookAction[ "NotebookEdits"                   , args___ ] := notebookEditsAction @ args;
 chatbookAction[ "OpenChatBlockSettings"           , args___ ] := OpenChatBlockSettings @ args;
 chatbookAction[ "OpenChatMenu"                    , args___ ] := OpenChatMenu @ args;
 chatbookAction[ "OpenPreferences"                 , args___ ] := openPreferencesPage @ args;
@@ -522,6 +523,7 @@ EvaluateChatInput[ evalCell_CellObject, nbo_NotebookObject, settings_Association
                turn, if any, however the turn ended (also by a throw: out of tool responses, a failed request): *)
             CheckAbort[
                 WithCleanup[
+                    undoTurnEdits @ evalCell;
                     sendChat[ evalCell, nbo, resolveAppContainer[ evalCell, nbo ], settings ] // LogChatTiming[ "SendChat" ];
                     waitForLastTask @ settings,
                     showChatEdits[ ]
