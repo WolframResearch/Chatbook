@@ -1575,6 +1575,30 @@ VerificationTest[
     TestID   -> "URI-ChatLinks-Audio"
 ]
 
+(* The other chat-only callers of CellToString give links too. A Wolfram|Alpha result with boxes: *)
+VerificationTest[
+    csStores @ Wolfram`Chatbook`Tools`Private`waResultText0[
+        <| "Content" -> RawBoxes @ RowBox @ { "x", "=", GraphicsBox @ DiskBox @ { 0, 0 } } |>
+    ],
+    s_String /; StringMatchQ[ s, "x = ![Image](attachment://content-" ~~ WordCharacter.. ~~ ")" ],
+    SameTest -> MatchQ,
+    TestID   -> "URI-ChatLinks-WolframAlpha"
+]
+
+(* A cell with audio in the notebook tools: *)
+VerificationTest[
+    csStores @ Wolfram`Chatbook`Tools`NotebookTools`Private`cellText[
+        Cell[ BoxData @ ToBoxes @ Audio[ Table[ Sin[ 440 * 2 * Pi * t ], { t, 0, 0.1, 1 / 8000. } ], SampleRate -> 8000 ], "Output" ],
+        Infinity
+    ],
+    s_String /; StringMatchQ[
+        s,
+        "<cell id='c1' style='Output'>\n![Embedded Audio Player](audio://content-" ~~ WordCharacter.. ~~ ")\n</cell>"
+    ],
+    SameTest -> MatchQ,
+    TestID   -> "URI-ChatLinks-NotebookTools"
+]
+
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
 (*Automatic*)
