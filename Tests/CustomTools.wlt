@@ -493,7 +493,8 @@ VerificationTest[
 
 (* A chat with a call of one of the custom tools, with the service replaced by a script. If the installed LLMFunctions
    and LLMConnections have the responses endpoint, the tool is given as a custom tool and its call arrives as plain
-   text. Otherwise (e.g. with the released paclets), the request is for chat completions with the original schema: *)
+   text. Only the first two of three parallel calls fit the tool limit. Otherwise the request is for chat
+   completions with the original schema and one tool call: *)
 VerificationTest[
     Module[ { custom, calls = { }, tool, request, submit, chunks, result },
         custom = TrueQ @ Wolfram`Chatbook`Common`$responsesAPIAvailable;
@@ -515,7 +516,11 @@ VerificationTest[
 
         chunks = {
             {
-                <| "BodyChunkProcessed" -> { <| "ResponseID" -> "resp_1", "ToolRequestsChunk" -> { request } |> } |>,
+                <| "BodyChunkProcessed" -> { <| "ResponseID" -> "resp_1", "ToolRequestsChunk" -> {
+                    request,
+                    If[ custom, LLMToolRequest[ "wolfram_language_evaluator", "2 + 2", "RequestID" -> "call_2" ], Nothing ],
+                    If[ custom, LLMToolRequest[ "wolfram_language_evaluator", "3 + 3", "RequestID" -> "call_3" ], Nothing ]
+                } |> } |>,
                 <| "BodyChunkProcessed" -> { <| "ResponseID" -> "resp_1", "FinishReason" -> "completed" |> } |>
             },
             {
@@ -542,6 +547,7 @@ VerificationTest[
                     "Hello",
                     <|
                         "Model"               -> $gpt61Model,
+                        "MaxToolResponses"    -> 2,
                         "Authentication"      -> Automatic,
                         "LLMEvaluator"        -> "PlainChat",
                         "ToolsEnabled"        -> True,
@@ -580,7 +586,7 @@ VerificationTest[
         |>
     ],
     If[ TrueQ @ Wolfram`Chatbook`Common`$responsesAPIAvailable,
-        <| "Declared" -> None, "Result" -> True, "Sent" -> { { "1 + 1" }, { "1 + 1" } } |>,
+        <| "Declared" -> None, "Result" -> True, "Sent" -> { { "1 + 1", "2 + 2" }, { "1 + 1", "2 + 2" } } |>,
         <|
             "Declared" -> { __Rule },
             "Result"   -> True,
