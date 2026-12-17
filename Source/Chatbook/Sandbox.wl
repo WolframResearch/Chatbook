@@ -2274,13 +2274,18 @@ preprocessSandboxString[ s_String ] := StringReplace[
                 "\[FreeformPrompt][\"" <> query <> "\"]",
         "\[FreeformPrompt]\"" ~~ query: Except[ "\"" ].. ~~ "\"" /; StringFreeQ[ query, "[" | "]" ] :>
             "\[FreeformPrompt][\"" <> query <> "\"]",
-        ("Import"|"Get") ~~ "[\"<!" ~~ uri: Except[ "!" ].. ~~ "!>\"]" :>
+        (* The final ">" of the reference may be missing, and the reference has no quote, so that it can't end in a
+           later string: *)
+        ("Import"|"Get") ~~ "[\"<!" ~~ uri: Except[ "!" | "\"" ].. ~~ "!" ~~ Repeated[ ">", { 0, 1 } ] ~~ "\"]" :>
             "InlinedExpression[\"" <> uri <> "\"]",
         (* Code can hold several image links, and each one is its own: the label of a link is the shortest that
            gives a link and has no "![" ($$linkLabel), and its address has no ")": *)
         ("Import"|"Get") ~~ "[\"![" ~~ $$linkLabel ~~ "](" ~~ uri: (Except[ ")" ].. ~~ "://" ~~ key: Except[ ")" ]..) ~~ ")\"]" /;
             expressionURIKeyQ @ key :>
                 "InlinedExpression[\"" <> uri <> "\"]",
+        (* A plain URI. Not read: Import[uri, "PNG"] (with a format): *)
+        ("Import"|"Get") ~~ "[\"" ~~ uri: $$attachmentURI ~~ "\"]" :>
+            "InlinedExpression[\"" <> uri <> "\"]",
         ("Import"|"Get") ~~ "[\"" ~~ key__ ~~ "\"]" /; expressionURIKeyQ @ key :>
             "InlinedExpression[\"attachment://" <> key <> "\"]",
         "\"![" ~~ $$linkLabel ~~ "](" ~~ uri: (Except[ ")" ].. ~~ "://" ~~ key: Except[ ")" ]..) ~~ ")\"" /;
@@ -2290,6 +2295,9 @@ preprocessSandboxString[ s_String ] := StringReplace[
             expressionURIKeyQ @ key :>
                 "InlinedExpression[\"" <> uri <> "\"]",
         "<!" ~~ uri: Except[ "!" ].. ~~ "!>" :>
+            "InlinedExpression[\"" <> uri <> "\"]",
+        (* The same without the final ">". The complete form above is tried first at the same position: *)
+        "<!" ~~ uri: $$attachmentURI ~~ "!" :>
             "InlinedExpression[\"" <> uri <> "\"]",
         "\n/"~~EndOfString :> ""
     }
