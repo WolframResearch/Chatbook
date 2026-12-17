@@ -122,7 +122,7 @@ VerificationTest[
     TestID   -> "ToolCallStartHandler-HeaderThenRest"
 ]
 
-(* Only the first tool call of a response is written: *)
+(* Only the first pending call is streamed. The others are written during tool evaluation (see the chat test below): *)
 VerificationTest[
     Module[ { second = LLMToolRequest[ "lookup_value", { "name" -> "b" }, "RequestID" -> "call_2" ], out },
         out = extracted @ {
@@ -244,11 +244,17 @@ VerificationTest[
 (*Chat*)
 
 (* In a chat (with the service replaced by a script), the start of the tool call is written in the body chunk where it
-   starts, after the reasoning summary before it is closed, and the tool is evaluated once. The start is only in the raw
-   text of the body chunks, as with the current LLMConnections (see scanToolCallStarts): *)
+   starts, after the reasoning summary before it is closed, and all three calls get results in one follow-up.
+   The start is only in the raw text of the body chunks (see scanToolCallStarts): *)
 VerificationTest[
-    Module[ { calls = 0, written = { }, tool, submit, start, chunks, result, text },
-        tool = LLMTool[ { "lookup_value", "Looks up a value." }, { "name" -> "String" }, Function[ "The value is 42." ] ];
+    Module[
+        { calls = 0, written = { }, evaluated = { }, tool, submit, start, chunks, result, text, sent, requests, responses, history },
+
+        tool = LLMTool[
+            { "lookup_value", "Looks up a value." },
+            { "name" -> "String" },
+            Function[ AppendTo[ evaluated, #name ]; "Value " <> #name ]
+        ];
         start = startEvent[ "lookup_value" ];
 
         chunks = {
@@ -261,6 +267,11 @@ VerificationTest[
                 <| "BodyChunk" -> StringDrop[ start, 60 ] <> deltaEvent[ "{\"" ], "BodyChunkProcessed" -> { } |>,
                 <| "BodyChunk" -> deltaEvent[ "name\":\"a\"}" ], "BodyChunkProcessed" -> { } |>,
                 processed @ toolRequestsChunk @ $request,
+                processed @ startChunk[ "lookup_value" ],
+                processed @ toolRequestsChunk[
+                    LLMToolRequest[ "lookup_value", { "name" -> "b" }, "RequestID" -> "call_2" ],
+                    LLMToolRequest[ "lookup_value", { "name" -> "c" }, "RequestID" -> "call_3" ]
+                ],
                 processed @ <| "FinishReason" -> "completed" |>
             },
             { processed @ <| "ContentChunk" -> "Done" |> }
@@ -270,6 +281,7 @@ VerificationTest[
             Module[ { handlers },
                 handlers = Lookup[ { opts }, HandlerFunctions ];
                 calls++;
+                sent = messages;
                 Scan[ handlers[ "BodyChunkReceived" ], chunks[[ calls ]] ];
                 handlers[ "TaskFinished" ][ <| "TaskStatus" -> "Finished", "EventName" -> "TaskFinished", "StatusCode" -> 200 |> ];
                 None
@@ -304,14 +316,35 @@ VerificationTest[
         (* The reasoning summary has a random ID: *)
         text = StringDelete[ StringJoin @ Flatten @ written, "<think" ~~ Shortest[ ___ ] ~~ "</think>\n" ];
 
+        requests  = Flatten @ Lookup[ sent, "ToolRequests", { } ];
+        responses = Flatten @ Lookup[ sent, "ToolResponses", { } ];
+
+        (* The next turn rebuilds the batch from the notebook text, where each call is next to its own result. *)
+        history = Block[ { Wolfram`Chatbook`$AvailableTools = <| "lookup_value" -> tool |> },
+            Wolfram`Chatbook`SendChat`Private`rewriteServiceToolCalls[
+                <| "Model" -> <| "Service" -> "OpenAI", "Name" -> "gpt-5.2" |>, "RequestMethod" -> "Responses" |>,
+                { <| "Role" -> "Assistant", "Content" -> result |> }
+            ]
+        ];
+
         {
             calls,
+            Wolfram`Chatbook`$ChatHandlerData[ "Usage", "Requests" ],
+            evaluated,
+            Cases[ #, KeyValuePattern[ "ToolRequests" -> reqs_ ] :> Length @ reqs ] & /@ { sent, history },
+            #[ "Output" ] & /@ responses,
+            DuplicateFreeQ[ #[ "RequestID" ] & /@ requests ],
+            (#[ "RequestID" ] & /@ requests) === (#[ "Request" ][ "RequestID" ] & /@ responses),
+            StringCount[ result, "ENDRESULT(" ],
             StringJoin /@ written[[ 2 ;; 3 ]],
             text === "Looking." <> fullText @ $request,
             StringQ @ result && StringEndsQ[ result, "Done" ]
         }
     ],
-    { 2, { "", "\n</think>\n\nTOOLCALL: lookup_value\n{" }, True, True },
+    {
+        2, 2, { "a", "b", "c" }, { { 3 }, { 3 } }, { "Value a", "Value b", "Value c" }, True, True, 3,
+        { "", "\n</think>\n\nTOOLCALL: lookup_value\n{" }, True, True
+    },
     SameTest -> MatchQ,
     TestID   -> "ToolCallStart-Chat"
 ]

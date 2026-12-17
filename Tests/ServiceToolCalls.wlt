@@ -577,6 +577,72 @@ VerificationTest[
     TestID   -> "ServiceToolCalls-History-InvalidJSON-GH#2075"
 ]
 
+(* With the Responses API, calls that came in one response are sent as one batch again in later requests. If a call in
+   the batch is kept as text, the batch stays as pairs, so that the text isn't lost: *)
+VerificationTest[
+    Module[ { probe, messages },
+        probe = StringReplace[
+            toolCallWithResult[ "x", "result", "bbb222222" ],
+            "wolfram_language_evaluator" -> "probe_tool"
+        ];
+        messages[ middle_ ] := {
+            $userMessage,
+            <|
+                "Role"    -> "Assistant",
+                "Content" -> StringJoin[
+                    "Checking.\n",
+                    toolCallWithResult[ "1+1", "2", "aaa111111" ],
+                    middle,
+                    toolCallWithResult[ "3+3", "6", "ccc333333" ],
+                    "Done."
+                ]
+            |>
+        };
+        Block[
+            {
+                Wolfram`Chatbook`SendChat`Private`$toolCallBatches =
+                    AssociationThread[ { "aaa111111", "bbb222222", "ccc333333" } -> "aaa111111" ],
+                Wolfram`Chatbook`Common`$selectedTools = <| |>,
+                Wolfram`Chatbook`Common`$responsesAPIAvailable = True,
+                Wolfram`Chatbook`$ChatHandlerData = <| |>
+            },
+            Block[ { Wolfram`Chatbook`SendChat`Private`$toolStringSplitCache = <| |> },
+                summarize @ Wolfram`Chatbook`SendChat`Private`prepareMessagesForLLM[
+                    <|
+                        "Model"         -> <| "Service" -> "OpenAI", "Name" -> "gpt-5.2" |>,
+                        "RequestMethod" -> "Responses",
+                        "ToolMethod"    -> "Service"
+                    |>,
+                    messages[ # ]
+                ]
+            ] & /@ { toolCallWithResult[ "2+2", "4", "bbb222222" ], probe }
+        ]
+    ],
+    {
+        {
+            { "User"     , "Hello"    , { }                                                                , { } },
+            { "Assistant", "Checking.", { { "aaa111111", "1+1" }, { "bbb222222", "2+2" }, { "ccc333333", "3+3" } }, { } },
+            { "Tool"     , ""         , { }, { { "aaa111111", "2" }, { "bbb222222", "4" }, { "ccc333333", "6" } } },
+            { "Assistant", "Done."    , { }                                                                , { } }
+        },
+        {
+            { "User"     , "Hello"    , { }                         , { }                        },
+            { "Assistant", "Checking.", { { "aaa111111", "1+1" } }  , { }                        },
+            { "Tool"     , ""         , { }                         , { { "aaa111111", "2" } }   },
+            {
+                "Assistant",
+                "TOOLCALL: probe_tool\n{\"code\":\"x\"}\nENDARGUMENTS\nENDTOOLCALL\nRESULT\nresult\nENDRESULT",
+                { { "ccc333333", "3+3" } },
+                { }
+            },
+            { "Tool"     , ""         , { }                         , { { "ccc333333", "6" } }   },
+            { "Assistant", "Done."    , { }                         , { }                        }
+        }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "ServiceToolCalls-History-Batch-KeptAsText"
+]
+
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
 (*Other Tool Methods*)

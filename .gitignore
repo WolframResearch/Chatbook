@@ -1,3 +1,4 @@
+.agents/
 .claude/settings.local.json
 .DS_Store
 .mcp.json
