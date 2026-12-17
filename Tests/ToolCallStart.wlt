@@ -322,7 +322,7 @@ VerificationTest[
         (* The next turn rebuilds the batch from the notebook text, where each call is next to its own result. *)
         history = Block[ { Wolfram`Chatbook`$AvailableTools = <| "lookup_value" -> tool |> },
             Wolfram`Chatbook`SendChat`Private`rewriteServiceToolCalls[
-                <| "RequestMethod" -> "Responses" |>,
+                <| "Model" -> <| "Service" -> "OpenAI", "Name" -> "gpt-5.2" |>, "RequestMethod" -> "Responses" |>,
                 { <| "Role" -> "Assistant", "Content" -> result |> }
             ]
         ];

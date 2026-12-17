@@ -863,11 +863,23 @@ restoreToolBatches // beginDefinition;
 
 restoreToolBatches[ KeyValuePattern[ "RequestMethod" -> "Responses" ], messages_List ] /;
     Length @ messages >= 4 && $toolCallBatches =!= <| |> :=
-        Flatten[ If[ StringQ @ toolBatchID @ First @ #, batchToolMessages @ #, # ] & /@ SplitBy[ messages, toolBatchID ] ];
+        Flatten[ If[ toolBatchQ @ #, batchToolMessages @ #, # ] & /@ SplitBy[ messages, toolBatchID ] ];
 
 restoreToolBatches[ _, messages_ ] := messages;
 
 restoreToolBatches // endDefinition;
+
+(* A call that stays text (its tool isn't available, see toolStringSplit) is merged into the message of the next call in
+   its batch. batchToolMessages would drop that text, so a batch with text after its first message stays as pairs: *)
+toolBatchQ // beginDefinition;
+toolBatchQ[ run_List ] := StringQ @ toolBatchID @ First @ run && AllTrue[ Rest @ run, blankContentQ ];
+toolBatchQ // endDefinition;
+
+blankContentQ // beginDefinition;
+blankContentQ[ KeyValuePattern[ "Content" -> content_ ] ] :=
+    StringTrim @ StringJoin @ Cases[ Flatten @ { content }, _String ] === "";
+blankContentQ[ _ ] := True;
+blankContentQ // endDefinition;
 
 toolBatchID // beginDefinition;
 toolBatchID[ KeyValuePattern[ "ToolRequests" -> { req_ } ] ] :=
