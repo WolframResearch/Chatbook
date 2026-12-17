@@ -597,7 +597,7 @@ makeContextImageMessage[ images_List ] := <|
     "Content"   -> Flatten @ {
         <|
             "Type" -> "Text",
-            "Data" -> If[ TrueQ @ notebookToolsSelectedQ[ ], $contextImageLinksLabel, $contextImagesLabel ]
+            "Data" -> $contextImagesLabel
         |>,
         Replace[
             images,
@@ -614,12 +614,6 @@ makeContextImageMessage[ images_List ] := <|
 makeContextImageMessage // endDefinition;
 
 $contextImagesLabel = "\
-[Original images for the MarkdownImageBoxes in the notebook context. Each image follows its markdown link. \
-The user's message follows the images.]";
-
-(* A chat with the notebook tools gets the notebook context in the cell syntax (see withContextCellSyntax), where an
-   image is only its link: *)
-$contextImageLinksLabel = "\
 [Original images for the image links in the notebook context. Each image follows its link. \
 The user's message follows the images.]";
 
@@ -667,7 +661,7 @@ contextImageMessageQ // beginDefinition;
 
 contextImageMessageQ[ KeyValuePattern @ {
     "Role"      -> "User",
-    "Content"   -> { KeyValuePattern[ "Data" -> $contextImagesLabel | $contextImageLinksLabel ], ___ },
+    "Content"   -> { KeyValuePattern[ "Data" -> $contextImagesLabel ], ___ },
     "Temporary" -> True
 } ] := True;
 
@@ -1766,10 +1760,13 @@ $$graphicsURI = Repeated[ LetterCharacter.. ~~ "://", { 0, 1 } ] ~~ "content-" ~
 (*cellToString*)
 cellToString // beginDefinition;
 
-cellToString[ cell_Cell ] := CellToString[
-    cell,
-    "ContentTypes"        -> If[ TrueQ @ $multimodalMessages, { "Text", "Image" }, Automatic ],
-    "MaxCellStringLength" -> $cellStringBudget
+(* Images, audio and video are links, without the boxes of other CellToString output (see $uriBoxWrappers): *)
+cellToString[ cell_Cell ] := Block[ { $uriBoxWrappers = False },
+    CellToString[
+        cell,
+        "ContentTypes"        -> If[ TrueQ @ $multimodalMessages, { "Text", "Image" }, Automatic ],
+        "MaxCellStringLength" -> $cellStringBudget
+    ]
 ];
 
 cellToString // endDefinition;

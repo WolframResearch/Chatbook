@@ -1524,6 +1524,57 @@ VerificationTest[
     TestID   -> "URI-DefaultUnchanged"
 ]
 
+(* A chat gets the link of a graphic without the MarkdownImageBox, and a multimodal chat its image after it: *)
+VerificationTest[
+    csStores @ Block[ { Wolfram`Chatbook`Common`$multimodalMessages = True },
+        Module[ { cell, chat, link },
+            cell = Cell[ BoxData @ GraphicsBox[ { DiskBox[ { 0, 0 } ] } ], "Output" ];
+            chat = Wolfram`Chatbook`ChatMessages`Private`cellToString @ cell;
+            link = First @ StringCases[ chat, "![Image](attachment://content-" ~~ WordCharacter.. ~~ ")" ];
+            {
+                StringFreeQ[ chat, "MarkdownImageBox" ],
+                StringContainsQ[
+                    CellToString[ cell, "ContentTypes" -> { "Text", "Image" } ],
+                    "\\!\\(\\*MarkdownImageBox[\"" <> link <> "\"]\\)"
+                ],
+                Count[
+                    Wolfram`Chatbook`Common`expandMultimodalString @ chat,
+                    KeyValuePattern[ "Type" -> "Image" ]
+                ]
+            }
+        ]
+    ],
+    { True, True, 1 },
+    SameTest -> MatchQ,
+    TestID   -> "URI-ChatLinks"
+]
+
+(* An audio box is cached by its URI, so that public output keeps the AudioBox after a chat serialized it and a chat
+   gets the link after public output, and a chat that gets a cached URI still gets the base prompt for links: *)
+VerificationTest[
+    csStores @ Module[ { cell, collects },
+        cell = Cell[ BoxData @ ToBoxes @ Audio[ Table[ Sin[ 440 * 2 * Pi * t ], { t, 0, 0.1, 1 / 8000. } ], SampleRate -> 8000 ], "Output" ];
+        collects // Attributes = { HoldFirst };
+        collects[ eval_ ] := Wolfram`Chatbook`Common`withBasePromptBuilder @ {
+            eval,
+            MemberQ[ Wolfram`Chatbook`Common`collectedBasePromptNames[ ], "ExpressionURIs" ]
+        };
+        {
+            collects @ CellToString @ cell,
+            collects @ Wolfram`Chatbook`ChatMessages`Private`cellToString @ cell,
+            collects @ CellToString @ cell,
+            collects @ Wolfram`Chatbook`ChatMessages`Private`cellToString @ cell
+        }
+    ],
+    { { public_, True }, { chat_, True }, { public_, True }, { chat_, True } } /; And[
+        StringContainsQ[ public, "\\!\\(\\*AudioBox[\"![Embedded Audio Player](audio://content-" ],
+        StringContainsQ[ chat, "![Embedded Audio Player](audio://content-" ],
+        StringFreeQ[ chat, "AudioBox" ]
+    ],
+    SameTest -> MatchQ,
+    TestID   -> "URI-ChatLinks-Audio"
+]
+
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
 (*Automatic*)
