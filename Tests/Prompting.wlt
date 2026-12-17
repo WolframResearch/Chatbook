@@ -352,7 +352,7 @@ as an expression: ``ColorNegate[<!attachment://content-id!>]``\n",
 
 (* A chat gets the component with its first expression URI, which every producer makes with MakeExpressionURI, with an
    image of a formatted response in the history, which is serialized as its image link, and with a tool call in the
-   history whose result has a link: *)
+   history whose result has a link. A web image in a formatted response is not an expression URI: *)
 VerificationTest[
     Module[ { collects, imageCell, toolCallCell },
         collects[ eval_ ] := Wolfram`Chatbook`Common`withBasePromptBuilder[
@@ -367,11 +367,11 @@ VerificationTest[
                     "image",
                     "MarkdownImage",
                     AutoDelete   -> True,
-                    TaggingRules -> <| "CellToStringData" -> "![My plot](attachment://content-abcde)" |>
+                    TaggingRules -> <| "CellToStringData" -> # |>
                 ]
             },
             "Text"
-        ];
+        ] &;
         toolCallCell = Cell[
             TextData @ {
                 Cell[ "tool", "InlineToolCall", TaggingRules -> <| "ToolCall" -> # |> ],
@@ -382,13 +382,14 @@ VerificationTest[
         {
             collects @ Null,
             collects @ MakeExpressionURI @ Graphics @ Disk[ ],
-            collects @ CellToString @ imageCell,
-            CellToString @ imageCell,
+            collects @ CellToString @ imageCell[ "![My plot](attachment://content-abcde)" ],
+            CellToString @ imageCell[ "![My plot](attachment://content-abcde)" ],
+            collects @ CellToString @ imageCell[ "![A cat](https://example.com/cat.png)" ],
             collects @ CellToString @ toolCallCell[ "read_cells\n<cell>![Image](attachment://content-abcde)</cell>" ],
             collects @ CellToString @ toolCallCell[ "evaluator\nOut[1]= 2" ]
         }
     ],
-    { False, True, True, "Here: ![My plot](attachment://content-abcde)", True, False },
+    { False, True, True, "Here: ![My plot](attachment://content-abcde)", False, True, False },
     SameTest -> MatchQ,
     TestID   -> "BasePrompt-ExpressionURIs-Triggers"
 ]

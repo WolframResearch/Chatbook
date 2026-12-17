@@ -1566,10 +1566,7 @@ toLLMArg[ arg_ ] := ToString[ arg, InputForm ];
    expression URIs: *)
 boxToString[
     Cell[ _, "InlineToolCall", ___, TaggingRules -> KeyValuePattern[ "ToolCall" -> s_String ], ___ ]
-] := (
-    If[ StringContainsQ[ s, "://content-" ], needsBasePrompt[ "ExpressionURIs" ] ];
-    s
-);
+] := (needsExpressionURIRule @ s; s);
 
 (* A folded run of tool calls and thoughts (see Formatting/WorkGroups.wl) gives the string of its content, which has the
    blocks and the whitespace between them as they are without the group: *)
@@ -3350,10 +3347,11 @@ boxToString[ DynamicBox[ If[ CurrentValue[ "MouseOver" ], a_, b_ ], ___ ] ] :=
 boxToString[ DynamicWrapperBox[ box_, ___ ] ] :=
     boxToString @ box;
 
-(* An image in a formatted response is an image link to it, which needs no new URI: *)
+(* An image in a formatted response is its image link (an expression URI, or the URL of a web image), which needs no new
+   URI: *)
 boxToString[
     TagBox[ _, "MarkdownImage", ___, TaggingRules -> KeyValuePattern[ "CellToStringData" -> string_String ], ___ ]
-] := (needsBasePrompt[ "ExpressionURIs" ]; string);
+] := (needsExpressionURIRule @ string; string);
 
 boxToString[ BoxData[ boxes_List, ___ ] ] :=
     With[ { strings = boxToString /@ DeleteCases[ boxes, "\n" ] },
@@ -3410,7 +3408,7 @@ boxToString[ DynamicModuleBox[
         ___
     ],
     ___
-] ] := (needsBasePrompt[ "ExpressionURIs" ]; str);
+] ] := (needsExpressionURIRule @ str; str);
 
 boxToString[ DynamicModuleBox[
     _,
@@ -3659,6 +3657,16 @@ $exportPacketStringReplacements = {
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
 (*Additional Utilities*)
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*needsExpressionURIRule*)
+(* A string from the history that has an expression URI needs the rule for them. Web images (e.g. https links) and the
+   rest of a tool's result don't: *)
+needsExpressionURIRule // beginDefinition;
+needsExpressionURIRule[ string_String ] :=
+    If[ StringContainsQ[ string, "://content-" ], needsBasePrompt[ "ExpressionURIs" ] ];
+needsExpressionURIRule // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
