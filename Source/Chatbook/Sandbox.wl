@@ -787,17 +787,52 @@ Messages were generated which may indicate errors. Use the documentation searche
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
 (*ExpressionURI*)
-(* One line for each expression URI that a result has, telling how to use it (the "ExpressionURIs" base prompt
-   component, which comes with the URI, says what URIs are): *)
+(* How to use the expression URIs of a result (the "ExpressionURIs" base prompt component, which comes with the URIs,
+   says what URIs are). The hint gets the URIs one per line (see expressionURIHint): *)
 $hintData[ "ExpressionURI" ] = <|
     "Grouped"       -> True,
-    "ItemTemplate"  -> StringTemplate[ "\
-Write ![label](`1`) in your response to show this to the user, \
-and <!`1`!> in evaluator inputs or WL code blocks to use it as an expression." ],
+    "ItemTemplate"  -> "`1`",
     "ItemSeparator" -> "\n"
 |>;
 
-$hintData[ "ExpressionURI", "Template" ] = StringTemplate[ "`1`" ];
+$hintData[ "ExpressionURI", "Template" ] = TemplateObject @ TemplateExpression @ expressionURIHint @ TemplateSlot[ 1 ];
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*expressionURIHint*)
+(* A URI can stand for a part of the output, so the hint speaks of "the corresponding expression". Up to three URIs are
+   named in sentences, and more are listed: *)
+expressionURIHint // beginDefinition;
+
+expressionURIHint[ uris_String ] := expressionURIHint @ StringSplit[ uris, "\n" ];
+
+expressionURIHint[ { uri_String } ] := "\
+Write ![label](" <> uri <> ") in your response to show the corresponding expression to the user, \
+and <!" <> uri <> "!> in evaluator inputs or WL code blocks to use it as an expression.";
+
+expressionURIHint[ uris: { _String, _String } | { _String, _String, _String } ] := StringJoin[
+    "Write ", orList[ "![label](" <> # <> ")" & /@ uris ],
+    " in your response to show the corresponding expression to the user.\n",
+    "Write ", orList[ "<!" <> # <> "!>" & /@ uris ],
+    " in evaluator inputs or WL code blocks to use it as an expression."
+];
+
+expressionURIHint[ uris: { __String } ] := StringJoin[
+    "Write any of the following in your response to show the corresponding expression to the user:\n\n",
+    StringRiffle[ "![label](" <> # <> ")" & /@ uris, "\n" ],
+    "\n\nWrite any of the following in evaluator inputs or WL code blocks to use it as an expression:\n\n",
+    StringRiffle[ "<!" <> # <> "!>" & /@ uris, "\n" ]
+];
+
+expressionURIHint // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*orList*)
+orList // beginDefinition;
+orList[ { a_String, b_String } ] := a <> " or " <> b;
+orList[ { a_String, b_String, c_String } ] := a <> ", " <> b <> ", or " <> c;
+orList // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
@@ -2247,13 +2282,18 @@ preprocessSandboxString[ s_String ] := StringReplace[
                 "\[FreeformPrompt][\"" <> query <> "\"]",
         "\[FreeformPrompt]\"" ~~ query: Except[ "\"" ].. ~~ "\"" /; StringFreeQ[ query, "[" | "]" ] :>
             "\[FreeformPrompt][\"" <> query <> "\"]",
-        ("Import"|"Get") ~~ "[\"<!" ~~ uri: Except[ "!" ].. ~~ "!>\"]" :>
+        (* The final ">" of the reference may be missing, and the reference has no quote, so that it can't end in a
+           later string: *)
+        ("Import"|"Get") ~~ "[\"<!" ~~ uri: Except[ "!" | "\"" ].. ~~ "!" ~~ Repeated[ ">", { 0, 1 } ] ~~ "\"]" :>
             "InlinedExpression[\"" <> uri <> "\"]",
         (* Code can hold several image links, and each one is its own: the label of a link is the shortest that
            gives a link and has no "![" ($$linkLabel), and its address has no ")": *)
         ("Import"|"Get") ~~ "[\"![" ~~ $$linkLabel ~~ "](" ~~ uri: (Except[ ")" ].. ~~ "://" ~~ key: Except[ ")" ]..) ~~ ")\"]" /;
             expressionURIKeyQ @ key :>
                 "InlinedExpression[\"" <> uri <> "\"]",
+        (* A plain URI. Not read: Import[uri, "PNG"] (with a format): *)
+        ("Import"|"Get") ~~ "[\"" ~~ uri: $$attachmentURI ~~ "\"]" :>
+            "InlinedExpression[\"" <> uri <> "\"]",
         ("Import"|"Get") ~~ "[\"" ~~ key__ ~~ "\"]" /; expressionURIKeyQ @ key :>
             "InlinedExpression[\"attachment://" <> key <> "\"]",
         "\"![" ~~ $$linkLabel ~~ "](" ~~ uri: (Except[ ")" ].. ~~ "://" ~~ key: Except[ ")" ]..) ~~ ")\"" /;
@@ -2263,6 +2303,9 @@ preprocessSandboxString[ s_String ] := StringReplace[
             expressionURIKeyQ @ key :>
                 "InlinedExpression[\"" <> uri <> "\"]",
         "<!" ~~ uri: Except[ "!" ].. ~~ "!>" :>
+            "InlinedExpression[\"" <> uri <> "\"]",
+        (* The same without the final ">". The complete form above is tried first at the same position: *)
+        "<!" ~~ uri: $$attachmentURI ~~ "!" :>
             "InlinedExpression[\"" <> uri <> "\"]",
         "\n/"~~EndOfString :> ""
     }

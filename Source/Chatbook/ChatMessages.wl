@@ -1666,13 +1666,16 @@ expandMultimodalString // beginDefinition;
 expandMultimodalString[ string_String ] := expandMultimodalString[ string, Infinity ];
 
 (* At most max images are attached, the first ones of the string. The other links stay as they are. A link's label
-   can't hold another link ($$linkLabel), so a link that stays text doesn't take the links after it with it: *)
+   can't hold another link ($$linkLabel), so a link that stays text doesn't take the links after it with it. The
+   evaluator's hints are text: the links in them (e.g. the "ExpressionURI" hint) stay text, and get no second copy of
+   an image that the output already attached: *)
 expandMultimodalString[ string_String, max_ ] /; $multimodalMessages := Enclose[
     Module[ { split, joined, typed },
 
         split = Flatten @ StringSplit[
             string,
             {
+                hints: Shortest[ "<system-hints>" ~~ __ ~~ "</system-hints>" ] :> hints,
                 md: Shortest[ "MarkdownImageBox[\"" ~~ link: ("![" ~~ $$linkLabel ~~ "](" ~~ uri: $$graphicsURI ~~ ")") ~~ "\"]" ] /;
                     graphicsURIQ @ uri :> {
                         md,
@@ -1749,10 +1752,11 @@ graphicsURIQ[ uri_String ] := MatchQ[
 
 graphicsURIQ // endDefinition;
 
-(* The address of an image link: a scheme and the key of an attachment, or the key alone (as the formatter writes the
-   image of a reply). A long output is cut in the middle (stringTrimMiddle), and an address that the cut went through,
-   such as attachment://c ... ://content-xxxxx, is neither: its link stays text. An address that may hold anything would
-   also make the match try every ")" after each "](" of the links before an image link. *)
+(* The address of an image link: a scheme and the key of an attachment, or the key alone (older notebooks hold that
+   for the image of a reply, which the formatter wrote without the scheme). A long output is cut in the middle
+   (stringTrimMiddle), and an address that the cut went through, such as attachment://c ... ://content-xxxxx, is
+   neither: its link stays text. An address that may hold anything would also make the match try every ")" after each
+   "](" of the links before an image link. *)
 $$graphicsURI = Repeated[ LetterCharacter.. ~~ "://", { 0, 1 } ] ~~ "content-" ~~ (LetterCharacter|DigitCharacter)..;
 
 (* ::**************************************************************************************************************:: *)

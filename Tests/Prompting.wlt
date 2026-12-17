@@ -331,7 +331,8 @@ VerificationTest[
                 "\n\t* in your response, write ![label](attachment://content-id) to show it to the user\n",
                 "\n\t* in Wolfram Language code (evaluator inputs and code blocks), write <!attachment://content-id!> \
 as an expression: ``ColorNegate[<!attachment://content-id!>]``\n",
-                "Don't recreate it, and don't write out or summarize a formatted result as text.",
+                "To show or use the thing, always do it like this. \
+Don't recreate it, and don't try to write out the thing as text.",
                 "doesn't know about this notation, so don't talk about it."
             },
             Intersection[
@@ -350,10 +351,11 @@ as an expression: ``ColorNegate[<!attachment://content-id!>]``\n",
     TestID   -> "BasePrompt-ExpressionURIs"
 ]
 
-(* A chat gets the component with its first expression URI, which every producer makes with MakeExpressionURI, and with
-   an image of a formatted response in the history, which is serialized as its image link: *)
+(* A chat gets the component with its first expression URI, which every producer makes with MakeExpressionURI, with an
+   image of a formatted response in the history, which is serialized as its image link, and with a tool call in the
+   history whose result has a link. A web image in a formatted response is not an expression URI: *)
 VerificationTest[
-    Module[ { collects, imageCell },
+    Module[ { collects, imageCell, toolCallCell },
         collects[ eval_ ] := Wolfram`Chatbook`Common`withBasePromptBuilder[
             eval;
             MemberQ[ Wolfram`Chatbook`Common`collectedBasePromptNames[ ], "ExpressionURIs" ]
@@ -366,19 +368,29 @@ VerificationTest[
                     "image",
                     "MarkdownImage",
                     AutoDelete   -> True,
-                    TaggingRules -> <| "CellToStringData" -> "![My plot](attachment://content-abcde)" |>
+                    TaggingRules -> <| "CellToStringData" -> # |>
                 ]
             },
             "Text"
-        ];
+        ] &;
+        toolCallCell = Cell[
+            TextData @ {
+                Cell[ "tool", "InlineToolCall", TaggingRules -> <| "ToolCall" -> # |> ],
+                "\nHere it is."
+            },
+            "ChatOutput"
+        ] &;
         {
             collects @ Null,
             collects @ MakeExpressionURI @ Graphics @ Disk[ ],
-            collects @ CellToString @ imageCell,
-            CellToString @ imageCell
+            collects @ CellToString @ imageCell[ "![My plot](attachment://content-abcde)" ],
+            CellToString @ imageCell[ "![My plot](attachment://content-abcde)" ],
+            collects @ CellToString @ imageCell[ "![A cat](https://example.com/cat.png)" ],
+            collects @ CellToString @ toolCallCell[ "read_cells\n<cell>![Image](attachment://content-abcde)</cell>" ],
+            collects @ CellToString @ toolCallCell[ "evaluator\nOut[1]= 2" ]
         }
     ],
-    { False, True, True, "Here: ![My plot](attachment://content-abcde)" },
+    { False, True, True, "Here: ![My plot](attachment://content-abcde)", False, True, False },
     SameTest -> MatchQ,
     TestID   -> "BasePrompt-ExpressionURIs-Triggers"
 ]
