@@ -285,11 +285,12 @@ SimulateStream[ text_String, size_Integer: $ChunkSize ] := Module[
 ];
 
 (* Serialization back to markdown, as for chat history.
-   serializeTraditionalForm (and serializeStandardFormString) in Serialization.wl memoize results that depend on
-   Block-scoped flags at the time of the first call (e.g. $inlineCode), so the string for a math box depends on where
-   the same box was first serialized in the session (for example, $O(1)$ in a table gives "O(1)" or "``O``(1)"
-   depending on which earlier response contained it). The memoized values are cleared before each serialization, so
-   each document's strings depend only on its own content: *)
+   serializeStandardFormString in Serialization.wl memoizes results that depend on Block-scoped flags at the time of
+   the first call (e.g. $inlineCode), so a string can depend on where it was first serialized in the session. Older
+   checkouts also memoize serializeTraditionalForm, where the string for a math box depends on where the same box was
+   first serialized (for example, $O(1)$ in a table gives "O(1)" or "``O``(1)" depending on which earlier response
+   contained it). The memoized values are cleared before each serialization, so each document's strings depend only
+   on its own content: *)
 ToMarkdownString[ RawBoxes[ Cell[ td_TextData, ___ ] ] ] := ToMarkdownString @ td;
 ToMarkdownString[ td_TextData ] := (
     clearSerializationMemos[ ];

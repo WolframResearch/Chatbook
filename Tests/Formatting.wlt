@@ -166,7 +166,7 @@ VerificationTest[
     TestID   -> "TeX-Serialization-Table-And-Heading"
 ]
 
-(* TeX boxes that do not have their TeX source still go through TeX export: *)
+(* TeX boxes that do not have their TeX source still go through serializeTraditionalForm: *)
 VerificationTest[
     Module[ { count = 0, string },
         string = Block[
@@ -191,6 +191,28 @@ VerificationTest[
     { "Old EXPORTED box", 1 },
     SameTest -> MatchQ,
     TestID   -> "TeX-Serialization-Without-Input"
+]
+
+(* Other TraditionalForm boxes are written as they are, without exporting them to "TeXFragment" (which gave no LaTeX
+   for them, and started a front end in a kernel without one). The text of a formula doesn't depend on where it was
+   seen first, and a formula with line breaks keeps its lines (the export gave only the LaTeX line separator for it): *)
+VerificationTest[
+    With[ { formula = FormBox[ RowBox @ { SuperscriptBox[ StyleBox[ "q", "TI" ], "3" ], "+", FractionBox[ "1", "2" ] }, TraditionalForm ] },
+        Block[ { ExportString = Function[ Null, Throw[ "exported", "ExportString" ], HoldAll ] },
+            Catch[
+                CellToString /@ {
+                    Cell[ TextData @ { "Code ", Cell[ BoxData @ formula, "InlineFormula" ] }, "Text" ],
+                    Cell[ TextData @ { "Typed ", Cell @ BoxData @ formula, " here" }, "Text" ],
+                    Cell[ TextData @ { "Code ", Cell[ BoxData @ formula, "InlineFormula" ] }, "Text" ],
+                    Cell[ BoxData @ FormBox[ RowBox @ { "a", "\n", "b" }, TraditionalForm ], "DisplayFormula" ]
+                },
+                "ExportString"
+            ]
+        ]
+    ],
+    { "Code ``q^3 + (1/2)``", "Typed ``q``^3 + (1/2) here", "Code ``q^3 + (1/2)``", "a\nb" },
+    SameTest -> MatchQ,
+    TestID   -> "TeX-Serialization-No-TeX-Export"
 ]
 
 (* The math prompt is requested every time the math is serialized, not only the first time: *)
