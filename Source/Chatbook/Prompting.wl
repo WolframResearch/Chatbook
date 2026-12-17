@@ -30,22 +30,13 @@ $basePromptOrder = {
     "WolframAlphaInputIndicator",
     "ConversionLargeOutputs",
     "ConversionGraphics",
-    "MarkdownImageBox",
-    "MarkdownImageBoxImporting",
-    "AudioBoxImporting",
-    "VideoBoxImporting",
     "Checkboxes",
     "CheckboxesIndeterminate",
     "ConversionFormatting",
     "ExternalLanguageCells",
     "CellSyntax",
     "MessageStackTrace",
-    "SpecialURI",
-    "SpecialURIImporting",
-    "SpecialURIAudio",
-    "SpecialURIVideo",
-    "SpecialURIDynamic",
-    "ExpressionURIResults",
+    "ExpressionURIs",
     "VisibleUserInput",
     "ReasonableAssumptions",
     "TrivialCode",
@@ -84,7 +75,6 @@ $basePromptClasses = <|
     "Math"              -> { "MathExpressions" },
     "Formatting"        -> { "Markdown", "CodeBlocks", "MathExpressions", "EscapedCharacters" },
     "MessageConversion" -> { "ConversionLargeOutputs", "ConversionGraphics", "ConversionFormatting" },
-    "SpecialURIs"       -> { "SpecialURIAudio", "SpecialURIVideo", "SpecialURIDynamic" },
     "All"               -> $basePromptOrder
 |>;
 
@@ -106,20 +96,11 @@ $basePromptDependencies = Append[ "GeneralInstructionsHeader" ] /@ <|
     "WolframAlphaInputIndicator"           -> { "MessageConversionHeader" },
     "ConversionLargeOutputs"               -> { "MessageConversionHeader" },
     "ConversionGraphics"                   -> { "MessageConversionHeader" },
-    "MarkdownImageBox"                     -> { "MessageConversionHeader" },
-    "MarkdownImageBoxImporting"            -> { "MarkdownImageBox" },
-    "AudioBoxImporting"                    -> { "MarkdownImageBoxImporting" },
-    "VideoBoxImporting"                    -> { "MarkdownImageBoxImporting" },
     "ConversionFormatting"                 -> { "MessageConversionHeader" },
     "ExternalLanguageCells"                -> { "MessageConversionHeader" },
     "CellSyntax"                           -> { },
     "MessageStackTrace"                    -> { "MessageConversionHeader", "WolframLanguage" },
-    "SpecialURI"                           -> { },
-    "SpecialURIImporting"                  -> { "SpecialURI" },
-    "SpecialURIAudio"                      -> { "SpecialURI" },
-    "SpecialURIVideo"                      -> { "SpecialURI" },
-    "SpecialURIDynamic"                    -> { "SpecialURI" },
-    "ExpressionURIResults"                 -> { "SpecialURI" },
+    "ExpressionURIs"                       -> { },
     "VisibleUserInput"                     -> { },
     "TrivialCode"                          -> { },
     "Placeholders"                         -> { },
@@ -166,8 +147,7 @@ $disabledBasePrompts = {
     "FunctionRepositoryFunctionSyntax",
     "FunctionRepositoryPreference",
     "WolframLanguageEvaluatorToolInteractive",
-    "WolframLanguageEvaluatorToolCode",
-    "ExpressionURIResults"
+    "WolframLanguageEvaluatorToolCode"
 };
 
 (* ::**************************************************************************************************************:: *)
@@ -288,25 +268,6 @@ $basePromptComponents[ "ConversionLargeOutputs" ] = "\
 $basePromptComponents[ "ConversionGraphics" ] = "\
 	* Rendered graphics will typically be replaced with a shortened box representation: \\!\\(\\*GraphicsBox[<<>>]\\)";
 
-$basePromptComponents[ "MarkdownImageBox" ] = "\
-	* If there are images embedded in the notebook, they will be replaced by a box representation in the form \
-``MarkdownImageBox[\"![label](attachment://content-id)\"]``. You will also receive the original image, either \
-immediately after the box or, for images in the user's notebook context, in a list of images where each markdown link \
-is followed by its image. You can use the markdown from this box \
-``![label](attachment://content-id)`` in your responses if you want to display the original image. The user is not \
-aware of the existence of MarkdownImageBoxes, since they just see an image, so avoid talking about these directly.";
-
-$basePromptComponents[ "MarkdownImageBoxImporting" ] = "\
-		* Use the syntax <!attachment://content-id!> to inline one of these images in code you write for the evaluator \
-tool. For example, ``ColorNegate[<!attachment://content-id!>]``. The expression will be inserted in place. Do not \
-include the MarkdownImageBox wrapper. You can also use this syntax to inline images into WL code blocks.";
-
-$basePromptComponents[ "AudioBoxImporting" ] = "\
-		* You can also use this syntax for audio that similarly appears in AudioBox[...].";
-
-$basePromptComponents[ "VideoBoxImporting" ] = "\
-		* You can also use this syntax for video that similarly appears in VideoBox[...].";
-
 $basePromptComponents[ "Checkboxes" ] = "\
 	* Checkboxes in the UI will be replaced with one of the following text representations:
 		* A Checkbox that's selected becomes ``[\[Checkmark]]``
@@ -335,7 +296,6 @@ $cellSyntaxPrompt = "\
 The id names the cell in the notebook tools. \
 Text cells hold Markdown, and code cells Wolfram Language as typed.
 \t* <RawBoxes>...</RawBoxes> is typeset content with no Markdown form: copy it unchanged, with its tags.
-\t* ![..](attachment://..) and ![..](expression://..) links stand for graphics and large content: copy them as they are.
 \t* Output cells are shortened and are not edited as text. A cell with truncated='true' is not shown whole.
 \t* This is only how you see notebooks: NEVER write these tags in replies to the user.
 \t* Make a change to a notebook that the user asks for with the notebook tools, without asking first: the user \
@@ -346,28 +306,18 @@ $basePromptComponents[ "MessageStackTrace" ] = "\
 This is generated automatically for you and is not visible to the user in their notebook. \
 You can use this information to help you understand what might have caused the error.";
 
-$basePromptComponents[ "SpecialURI" ] = "\
-* You will occasionally see markdown links with special URI schemes, e.g. ![label](scheme://content-id) that represent \
-interactive interface elements. You can use these in your responses to display the same elements to the user, but they \
-must be formatted as image links (include the '!' at the beginning). If you do not include the '!', the link will fail.";
-
-$basePromptComponents[ "SpecialURIImporting" ] = "\
-	* Use the syntax <!scheme://content-id!> to inline one of these expressions in code you write for the evaluator \
-tool.";
-
-$basePromptComponents[ "SpecialURIAudio" ] = "\
-	* ![label](audio://content-id) represents an interactive audio player.";
-
-$basePromptComponents[ "SpecialURIVideo" ] = "\
-	* ![label](video://content-id) represents an interactive video player.";
-
-$basePromptComponents[ "SpecialURIDynamic" ] = "\
-	* ![label](dynamic://content-id) represents an embedded dynamic UI.";
-
-$basePromptComponents[ "ExpressionURIResults" ] = "\
-* When wolfram_language_evaluator returns a result containing an expression URI \
-(e.g. ![result](expression://content-id)), always display it using that URI. Never attempt to reproduce or summarize \
-the formatted result as markdown text.";
+(* How the model sees and uses things that can't be given as text, which it gets as expression URIs (see
+   Tools/ExpressionURIs.wl). Needed by makeExpressionURI, which makes every URI, and by image links in the history: *)
+$basePromptComponents[ "ExpressionURIs" ] = "\
+* Things that can't be given to you as text (images, sounds, interactive content, large data) appear as links like \
+![label](attachment://content-id), and in Wolfram Language code as <!attachment://content-id!>. \
+Both stand for the thing itself. To use it:
+\t* in your response, write ![label](attachment://content-id) to show it to the user
+\t* in Wolfram Language code (evaluator inputs and code blocks), write <!attachment://content-id!> as an expression: \
+``ColorNegate[<!attachment://content-id!>]``
+* Always show or use the thing itself like this. \
+Don't recreate it, and don't write out or summarize a formatted result as text. \
+The user just sees the thing and doesn't know about this notation, so don't talk about it.";
 
 $basePromptComponents[ "VisibleUserInput" ] = "\
 * The user can still see their input, so there's no need to repeat it in your response";
@@ -445,7 +395,7 @@ $basePromptComponents[ "WolframLanguageEvaluatorToolCode" ] = "\
 When you use the wolfram_language_evaluator tool to make something for the user \
 (e.g. a plot, graphic, table or function), show the result and also give the code that produced it in a code block, \
 so they can use it in their notebook. \
-Give the code as you evaluated it, apart from replacing things that only work in the tool (e.g. expression URIs).";
+Give the code as you evaluated it.";
 
 (* Models sometimes give code with functions or options that don't exist. The exception keeps well-known code and code
    the documentation confirms from costing a tool call. A softer wording ("If you're unsure whether code will work...")

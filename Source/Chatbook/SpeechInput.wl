@@ -124,7 +124,6 @@ serializeSpeechInput[ KeyValuePattern @ { "Audio" -> audio_, "Transcript" -> tra
 serializeSpeechInput[ audio_Audio, transcript0_String ] := Enclose[
     Module[ { reference, transcript },
         needsBasePrompt[ "NotebookAssistantSpeechInput" ];
-        If[ toolSelectedQ[ "WolframLanguageEvaluator" ], needsBasePrompt[ "AudioBoxImporting" ] ];
         reference = ConfirmBy[ MakeExpressionURI[ "audio", "Recorded Speech Input", audio ], StringQ, "Reference" ];
         transcript = ConfirmBy[ StringTrim @ transcript0, StringQ, "Transcript" ];
         ConfirmBy[

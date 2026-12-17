@@ -1646,6 +1646,81 @@ VerificationTest[
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
+(*Expression URI Hint*)
+
+(* A result that is shown with an expression URI comes with one hint, which has one line for each URI that tells the
+   model how to show it and how to use it in code. The URI pairs of the lines of the hints of a result string: *)
+uriHintLines[ string_String ] := StringCases[
+    string,
+    "Write ![label](" ~~ a: Except[ ")" ].. ~~ ") in your response to show this to the user, and <!" ~~
+        b: Except[ "!" ].. ~~ "!> in evaluator inputs or WL code blocks to use it as an expression." :> { a, b }
+];
+
+(* The number of hints of the result of code, the number of image links in its outputs, and whether the hint has a line
+   for each of these: *)
+uriHints[ code_String ] := Module[ { string, uris },
+    string = WolframLanguageToolEvaluate[ code, "String", Method -> "Session", Line -> 1, "DisabledHints" -> None ];
+    uris = StringCases[
+        First @ StringSplit[ string, "<system-hints>" ],
+        "](" ~~ uri: (WordCharacter.. ~~ "://content-" ~~ WordCharacter..) ~~ ")" :> uri
+    ];
+    { StringCount[ string, "<hint>" ], Length @ uris, uriHintLines @ string === ({ #, # } & /@ uris) }
+];
+
+(* The hint is disabled by default, so that the result of other callers (e.g. the MCP server) is unchanged: *)
+VerificationTest[
+    WolframLanguageToolEvaluate[ "Plot[Sin[x], {x, 0, 1}]", "String", Method -> "Session", Line -> 1 ],
+    _String? (StringMatchQ[ "Out[1]= ![Graphics](attachment://content-" ~~ WordCharacter.. ~~ ")" ]),
+    SameTest -> MatchQ,
+    TestID   -> "ExpressionURIHint-DisabledByDefault"
+]
+
+VerificationTest[
+    uriHints[ "Plot[Sin[x], {x, 0, 1}]" ],
+    { 1, 1, True },
+    SameTest -> MatchQ,
+    TestID   -> "ExpressionURIHint-Graphics"
+]
+
+(* A result that is shown as text but has formatting gets a URI for the formatted result: *)
+VerificationTest[
+    uriHintLines @ WolframLanguageToolEvaluate[
+        "MatrixForm[{{1, 2}, {3, 4}}]",
+        "String",
+        Method          -> "Session",
+        Line            -> 1,
+        "DisabledHints" -> None
+    ],
+    { { u_String, u_String } } /; StringStartsQ[ u, "expression://content-" ],
+    SameTest -> MatchQ,
+    TestID   -> "ExpressionURIHint-FormattedResult"
+]
+
+VerificationTest[
+    WolframLanguageToolEvaluate[ "Range[10]", "String", Method -> "Session", Line -> 1, "DisabledHints" -> None ],
+    "Out[1]= {1, 2, 3, 4, 5, 6, 7, 8, 9, 10}",
+    SameTest -> MatchQ,
+    TestID   -> "ExpressionURIHint-SimpleResult"
+]
+
+(* With "AppendURIPrompt" (the Notebook Assistant), the URI of a result has the scheme of the result, so a DynamicModule
+   result, which the output shows as ![Content](dynamic://...), gets that URI and one line. A plot gets one line, and a
+   list of plots one line for each plot: *)
+VerificationTest[
+    Block[ { Wolfram`Chatbook`Common`$toolOptions = <| "WolframLanguageEvaluator" -> <| "AppendURIPrompt" -> True |> |> },
+        uriHints /@ {
+            "DynamicModule[{x = 1}, Dynamic[x]]",
+            "Plot[Sin[x], {x, 0, 1}]",
+            "Table[Plot[Sin[k x], {x, 0, 1}], {k, 2}]"
+        }
+    ],
+    { { 1, 1, True }, { 1, 1, True }, { 1, 2, True } },
+    SameTest -> MatchQ,
+    TestID   -> "ExpressionURIHint-AppendURIPrompt"
+]
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
 (*Auto-Correcting Input*)
 
 (* Missing closers are added at the end of the line when adding them at the end of the input would join lines: *)

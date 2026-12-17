@@ -1694,8 +1694,6 @@ toMarkdownImageBox0 // beginDefinition;
 toMarkdownImageBox0[ graphics_ ] := Enclose[
     Catch @ Module[ { uri },
         uri = ConfirmBy[ boxesToExpressionURI @ graphics, StringQ, "RasterID" ];
-        needsBasePrompt[ "MarkdownImageBox" ];
-        If[ toolSelectedQ[ "WolframLanguageEvaluator" ], needsBasePrompt[ "MarkdownImageBoxImporting" ] ];
         "\\!\\(\\*MarkdownImageBox[\"" <> uri <> "\"]\\)"
     ],
     throwInternalFailure
@@ -1807,7 +1805,6 @@ serializeVideo[ box: TemplateBox[ _, "VideoBox1"|"VideoBox2", ___ ] ] := seriali
 
 serializeVideo[ box_, video_ ] := Enclose[
     If[ VideoQ @ video,
-        If[ toolSelectedQ[ "WolframLanguageEvaluator" ], needsBasePrompt[ "VideoBoxImporting" ] ];
         "\\!\\(\\*VideoBox[\"" <> ConfirmBy[ MakeExpressionURI @ video, StringQ, "URI" ] <> "\"]\\)",
         "\\!\\(\\*VideoBox[...]\\)"
     ],
@@ -1835,7 +1832,6 @@ serializeAudio[ box_ ] := serializeAudio[ box ] =
 
 serializeAudio[ box_, audio_ ] := Enclose[
     If[ AudioQ @ audio,
-        If[ toolSelectedQ[ "WolframLanguageEvaluator" ], needsBasePrompt[ "AudioBoxImporting" ] ];
         "\\!\\(\\*AudioBox[\"" <> ConfirmBy[ MakeExpressionURI @ audio, StringQ, "URI" ] <> "\"]\\)",
         "\\!\\(\\*AudioBox[...]\\)"
     ],
@@ -3349,9 +3345,10 @@ boxToString[ DynamicBox[ If[ CurrentValue[ "MouseOver" ], a_, b_ ], ___ ] ] :=
 boxToString[ DynamicWrapperBox[ box_, ___ ] ] :=
     boxToString @ box;
 
+(* An image in a formatted response is an image link to it, which needs no new URI: *)
 boxToString[
     TagBox[ _, "MarkdownImage", ___, TaggingRules -> KeyValuePattern[ "CellToStringData" -> string_String ], ___ ]
-] := string;
+] := (needsBasePrompt[ "ExpressionURIs" ]; string);
 
 boxToString[ BoxData[ boxes_List, ___ ] ] :=
     With[ { strings = boxToString /@ DeleteCases[ boxes, "\n" ] },
@@ -3408,7 +3405,7 @@ boxToString[ DynamicModuleBox[
         ___
     ],
     ___
-] ] := str;
+] ] := (needsBasePrompt[ "ExpressionURIs" ]; str);
 
 boxToString[ DynamicModuleBox[
     _,

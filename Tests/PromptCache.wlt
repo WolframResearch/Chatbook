@@ -471,7 +471,7 @@ VerificationTest[
 needsGenerator[ names_ ] := LLMPromptGenerator[ (Wolfram`Chatbook`Common`needsBasePrompt /@ names; "Generated") &, "Messages" ];
 
 $cellLabelsText = "NEVER include \"In[...]:=\"";
-$audioText      = "![label](audio://content-id) represents an interactive audio player";
+$uriText        = "Both stand for the thing itself";
 $firstCells     = { Cell[ "Hello", "ChatInput" ] };
 
 systemContent[ messages_ ] := contentString @ First @ messages;
@@ -516,7 +516,7 @@ VerificationTest[
                 <| "LLMEvaluator" -> persona, "PromptGenerators" -> { needsGenerator @ names } |>,
                 systemContent @ First @ constructWithData[ $settings, $firstCells ]
             ],
-            { names, { { }, { "CellLabels" }, { "MarkdownImageBox", "Checkboxes" } } }
+            { names, { { }, { "CellLabels" }, { "ExpressionURIs", "Checkboxes" } } }
         ],
         { persona, { "PlainChat", "CodeAssistant" } }
     ],
@@ -575,13 +575,13 @@ VerificationTest[
         <| |>,
         Module[ { first, data, second, third },
             { first, data } = constructWithData[ $settings, $firstCells ];
-            Wolfram`Chatbook`Common`needsBasePrompt[ "SpecialURIAudio" ];
+            Wolfram`Chatbook`Common`needsBasePrompt[ "ExpressionURIs" ];
             second = toolLoopMessages[ $settings, data ];
             third  = toolLoopMessages[ $settings, data ];
             {
                 systemContent @ second === systemContent @ first,
                 Lookup[ second, "Role" ],
-                StringContainsQ[ contentString @ second[[ 3 ]], "<system-hint>" ~~ ___ ~~ $audioText ],
+                StringContainsQ[ contentString @ second[[ 3 ]], "<system-hint>" ~~ ___ ~~ $uriText ],
                 sentMessages @ third === sentMessages @ second,
                 Length @ Wolfram`Chatbook`PromptCache`Private`promptCacheRecord[ data[ "PromptCacheID" ] ][ "Messages" ]
             }
@@ -1050,7 +1050,7 @@ VerificationTest[
         { first, data } = cacheRequest[ <| "PromptGenerators" -> { needsGenerator @ { "CellLabels" } } |>, $firstCells ];
         second = withCacheSettings[
             <| |>,
-            Wolfram`Chatbook`Common`needsBasePrompt[ "SpecialURIAudio" ];
+            Wolfram`Chatbook`Common`needsBasePrompt[ "ExpressionURIs" ];
             toolLoopMessages[ $settings, data ]
         ];
         systemContent @ second === systemContent @ first
@@ -1068,12 +1068,12 @@ VerificationTest[
 VerificationTest[
     Module[ { messages },
         messages = First @ cacheRequest[
-            <| "PromptGenerators" -> { needsGenerator @ { "SpecialURIAudio" } } |>,
+            <| "PromptGenerators" -> { needsGenerator @ { "CheckboxesIndeterminate" } } |>,
             $firstCells
         ];
         Last[ messages ][ "BasePromptComponents" ]
     ],
-    _? (SubsetQ[ #, { "SpecialURI", "SpecialURIAudio" } ] &),
+    _? (SubsetQ[ #, { "Checkboxes", "CheckboxesIndeterminate" } ] &),
     SameTest -> MatchQ,
     TestID   -> "HintContents-Dependencies"
 ]
@@ -1338,7 +1338,7 @@ VerificationTest[
                 $settings,
                 { Cell[ "Be brief.", "ChatSystemInput" ], Cell[ "Hello", "ChatInput" ] }
             ];
-            Wolfram`Chatbook`Common`needsBasePrompt[ "SpecialURIAudio" ];
+            Wolfram`Chatbook`Common`needsBasePrompt[ "ExpressionURIs" ];
             second = toolLoopMessages[ $settings, data ];
             sent = sentMessages @ Wolfram`Chatbook`SendChat`Private`prepareMessagesForLLM[ $settings, # ] &;
             { Lookup[ sent @ first, "Role" ], Take[ sent @ second, Length @ first ] === sent @ first }
@@ -1356,7 +1356,7 @@ VerificationTest[
         <| "Model" -> <| "Service" -> "Anthropic", "Name" -> "claude-sonnet-5-5" |> |>,
         Module[ { first, data, toolLoop, output, second, sent, n },
             { first, data } = turnRequest[ $settings, { Cell[ "Hello", "ChatInput" ] } ];
-            Wolfram`Chatbook`Common`needsBasePrompt[ "SpecialURIAudio" ];
+            Wolfram`Chatbook`Common`needsBasePrompt[ "ExpressionURIs" ];
             toolLoop = toolLoopMessages[ $settings, data ];
             output = Cell[ "Hi there", "ChatOutput", TaggingRules -> <| "PromptCacheID" -> data[ "PromptCacheID" ] |> ];
             second = First @ turnRequest[ $settings, { Cell[ "Hello", "ChatInput" ], output, Cell[ "Next", "ChatInput" ] } ];
