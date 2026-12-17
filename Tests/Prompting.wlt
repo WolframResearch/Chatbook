@@ -271,7 +271,7 @@ VerificationTest[
 (* A chat that has the notebook tools gets notebooks in the cell syntax (docs/cell-syntax.md). It is told what it needs
    to read cells and to name them, that it gets the user's notebooks this way, and that a change that the user asks for
    is made with the tools without asking first, since the user reviews it. Every request of such a chat carries the text,
-   so it stays short (818 characters when this test was last changed). *)
+   so it stays short (698 characters when this test was last changed). Image links are explained by "ExpressionURIs". *)
 VerificationTest[
     Block[
         {
@@ -282,11 +282,11 @@ VerificationTest[
             {
                 StringContainsQ[ text, # ] & /@ {
                     "<cell id='c3' style='Input'>", "The id names the cell in the notebook tools", "Markdown",
-                    "Wolfram Language", "<RawBoxes>...</RawBoxes>", "copy it unchanged, with its tags", "attachment://",
-                    "expression://", "Output cells", "truncated='true'", "NEVER write these tags in replies to the user",
+                    "Wolfram Language", "<RawBoxes>...</RawBoxes>", "copy it unchanged, with its tags",
+                    "Output cells", "truncated='true'", "NEVER write these tags in replies to the user",
                     "without asking first: the user reviews the edits and accepts or rejects them"
                 },
-                StringLength @ text <= 860,
+                StringLength @ text <= 740,
                 StringContainsQ[ BasePrompt[ "CellSyntax" ], text ],
                 StringCases[ BasePrompt[ "NotebooksPreamble" ], "you will see it " ~~ format: Except[ "." ].. ~~ "." :> format ]
             }
@@ -314,6 +314,85 @@ VerificationTest[
     { "", True, { "formatted as markdown" }, True },
     SameTest -> MatchQ,
     TestID   -> "BasePrompt-CellSyntax-OtherChats"
+]
+
+(* ::**************************************************************************************************************:: *)
+(* ::Section::Closed:: *)
+(*Expression URIs*)
+
+(* One component tells the model what image links and <!uri!> stand for and how to use them. It replaced ten older
+   components, which are no longer base prompt names: *)
+VerificationTest[
+    With[ { prompt = BasePrompt[ "ExpressionURIs" ] },
+        {
+            StringContainsQ[ prompt, # ] & /@ {
+                "appear as links like ![label](attachment://content-id), and in Wolfram Language code as \
+<!attachment://content-id!>. Both stand for the thing itself.",
+                "\n\t* in your response, write ![label](attachment://content-id) to show it to the user\n",
+                "\n\t* in Wolfram Language code (evaluator inputs and code blocks), write <!attachment://content-id!> \
+as an expression: ``ColorNegate[<!attachment://content-id!>]``\n",
+                "To show or use the thing, always do it like this. \
+Don't recreate it, and don't try to write out the thing as text.",
+                "doesn't know about this notation, so don't talk about it."
+            },
+            Intersection[
+                BasePrompt[ ],
+                {
+                    "AudioBoxImporting", "ExpressionURIResults", "MarkdownImageBox", "MarkdownImageBoxImporting",
+                    "SpecialURI", "SpecialURIAudio", "SpecialURIDynamic", "SpecialURIImporting", "SpecialURIs",
+                    "SpecialURIVideo", "VideoBoxImporting"
+                }
+            ],
+            MemberQ[ BasePrompt[ ], "ExpressionURIs" ]
+        }
+    ],
+    { { True.. }, { }, True },
+    SameTest -> MatchQ,
+    TestID   -> "BasePrompt-ExpressionURIs"
+]
+
+(* A chat gets the component with its first expression URI, which every producer makes with MakeExpressionURI, with an
+   image of a formatted response in the history, which is serialized as its image link, and with a tool call in the
+   history whose result has a link. A web image in a formatted response is not an expression URI: *)
+VerificationTest[
+    Module[ { collects, imageCell, toolCallCell },
+        collects[ eval_ ] := Wolfram`Chatbook`Common`withBasePromptBuilder[
+            eval;
+            MemberQ[ Wolfram`Chatbook`Common`collectedBasePromptNames[ ], "ExpressionURIs" ]
+        ];
+        SetAttributes[ collects, HoldFirst ];
+        imageCell = Cell[
+            TextData @ {
+                "Here: ",
+                Cell @ BoxData @ TagBox[
+                    "image",
+                    "MarkdownImage",
+                    AutoDelete   -> True,
+                    TaggingRules -> <| "CellToStringData" -> # |>
+                ]
+            },
+            "Text"
+        ] &;
+        toolCallCell = Cell[
+            TextData @ {
+                Cell[ "tool", "InlineToolCall", TaggingRules -> <| "ToolCall" -> # |> ],
+                "\nHere it is."
+            },
+            "ChatOutput"
+        ] &;
+        {
+            collects @ Null,
+            collects @ MakeExpressionURI @ Graphics @ Disk[ ],
+            collects @ CellToString @ imageCell[ "![My plot](attachment://content-abcde)" ],
+            CellToString @ imageCell[ "![My plot](attachment://content-abcde)" ],
+            collects @ CellToString @ imageCell[ "![A cat](https://example.com/cat.png)" ],
+            collects @ CellToString @ toolCallCell[ "read_cells\n<cell>![Image](attachment://content-abcde)</cell>" ],
+            collects @ CellToString @ toolCallCell[ "evaluator\nOut[1]= 2" ]
+        }
+    ],
+    { False, True, True, "Here: ![My plot](attachment://content-abcde)", False, True, False },
+    SameTest -> MatchQ,
+    TestID   -> "BasePrompt-ExpressionURIs-Triggers"
 ]
 
 (* :!CodeAnalysis::EndBlock:: *)

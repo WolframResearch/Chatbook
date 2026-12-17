@@ -1197,6 +1197,32 @@ VerificationTest[
     TestID   -> "ToolResponseImages-Limit"
 ]
 
+(* The evaluator's hints are text: a link in them gets no image (the output already has it), and a link after them,
+   e.g. in the reply that follows a tool call in the history, gets its image: *)
+VerificationTest[
+    Block[ { Wolfram`Chatbook`Common`$multimodalMessages = True, Wolfram`Chatbook`Common`$attachments = <| |> },
+        Module[ { link, uri, output, parts },
+            link   = Wolfram`Chatbook`MakeExpressionURI @ Image @ { { 0.5 } };
+            uri    = StringTake[ link, { StringPosition[ link, "](" ][[ 1, 2 ]] + 1, -2 } ];
+            output = StringJoin[
+                "Out[1]= ", link,
+                "\n\n<system-hints>\n<hint>\nWrite ![label](", uri, ") in your response to show this to the user.",
+                "\n</hint>\n</system-hints>"
+            ];
+            parts  = Wolfram`Chatbook`Common`expandMultimodalString[ #, 5 ] &;
+            {
+                Count[ parts @ output, KeyValuePattern[ "Type" -> "Image" ] ],
+                StringJoin @ Cases[ parts @ output, KeyValuePattern @ { "Type" -> "Text", "Data" -> t_ } :> t ] ===
+                    output,
+                Count[ parts[ output <> "\nHere it is: " <> link ], KeyValuePattern[ "Type" -> "Image" ] ]
+            }
+        ]
+    ],
+    { 1, True, 2 },
+    SameTest -> MatchQ,
+    TestID   -> "ToolResponseImages-Hints"
+]
+
 (* The message with the images comes right after the tool's output. It is not taken for the user's input, and is only
    part of the request that follows the tool call: *)
 VerificationTest[

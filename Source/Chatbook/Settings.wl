@@ -578,7 +578,7 @@ $modelAutoSettings[ Automatic, "DeepSeekFlash" ] = <|
 (* ::Subsubsubsection::Closed:: *)
 (* Kimi *)
 $modelAutoSettings[ Automatic, "KimiK25" ] = <|
-    "EnabledBasePrompts"   -> { "FunctionRepositoryIntegration", "FunctionRepositoryFunctionSyntax", "ExpressionURIResults" },
+    "EnabledBasePrompts"   -> { "FunctionRepositoryIntegration", "FunctionRepositoryFunctionSyntax" },
     "EndToken"             -> None,
     "HybridToolMethod"     -> False,
     "MaxContextTokens"     -> 262144,
