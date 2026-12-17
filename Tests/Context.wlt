@@ -1759,9 +1759,8 @@ VerificationTest[
 ]
 
 (* A graphic is an image link in the body of its cell, in code and in an output, whether the chat gets images or not.
-   A multimodal chat gets the images of the links, each after its link and under a label that calls them image links
-   (there are no MarkdownImageBoxes in the cell syntax), and at most $maxContextImages of them, the ones next to the
-   selection first. A chat without images gets none. *)
+   A multimodal chat gets the images of the links, each after its link and under a label that calls them image links,
+   and at most $maxContextImages of them, the ones next to the selection first. A chat without images gets none. *)
 VerificationTest[
     cellSyntaxNotebook[
         {
@@ -1818,7 +1817,7 @@ VerificationTest[
     TestID   -> "CellSyntax-Images"
 ]
 
-(* Without the notebook tools, the label of the images is the one for the MarkdownImageBoxes of the markdown context: *)
+(* Chats without the notebook tools get the same label, since their context has image links too: *)
 VerificationTest[
     Table[
         Block[ { Wolfram`Chatbook`Common`$selectedTools = KeyTake[ Wolfram`Chatbook`$DefaultTools, tools ] },
@@ -1829,16 +1828,13 @@ VerificationTest[
         ],
         { tools, { { "NotebookReader" }, $cellSyntaxTools } }
     ],
-    {
-        {
-            "[Original images for the MarkdownImageBoxes in the notebook context. Each image follows its markdown link. The user's message follows the images.]",
-            "[Original images for the MarkdownImageBoxes in the notebook content above. Each image follows its markdown link.]"
-        },
+    ConstantArray[
         {
             "[Original images for the image links in the notebook context. Each image follows its link. The user's message follows the images.]",
             "[Original images for the image links in the notebook content above. Each image follows its link.]"
-        }
-    },
+        },
+        2
+    ],
     SameTest -> MatchQ,
     TestID   -> "CellSyntax-ImageLabels"
 ]

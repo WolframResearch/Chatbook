@@ -1906,17 +1906,20 @@ namedEntry // endDefinition;
 
 
 (* A cell in the cell syntax. The body of a generated cell is not exact, and a graphic in it is a link, as it is in
-   the other cells (a multimodal chat gets the images of the first links of a result). *)
+   the other cells (a multimodal chat gets the images of the first links of a result). Audio and video are links too
+   (see $uriBoxWrappers). *)
 cellText // beginDefinition;
 
 cellText[ cell_Cell, limit_ ] := With[
     {
-        text = CellToString[
-            cell,
-            "IncludeXML"          -> True,
-            "PreserveBoxes"       -> Automatic,
-            "MaxCellStringLength" -> limit,
-            Sequence @@ If[ limit === Infinity, { "MaxOutputCellStringLength" -> Infinity }, { } ]
+        text = Block[ { $uriBoxWrappers = False },
+            CellToString[
+                cell,
+                "IncludeXML"          -> True,
+                "PreserveBoxes"       -> Automatic,
+                "MaxCellStringLength" -> limit,
+                Sequence @@ If[ limit === Infinity, { "MaxOutputCellStringLength" -> Infinity }, { } ]
+            ]
         ]
     },
     If[ StringQ @ text, text, throwInternalFailure @ cellText[ cell, limit ] ]
@@ -2354,11 +2357,19 @@ editInCell[ args_Association ] := withSnapshot[ args[ "notebook" ], Function[ re
         If[ generatedCellQ @ entry[ "Cell" ], toolError[ $generatedCellText, cellName ] ];
         requireUnlocked[ record, { entry } ];
         body     = Fold[ editedText[ cellName, ## ] &, entry[ "Body" ], editsArgument @ args[ "edits" ] ];
-        (* No body has a cell tag as it is read, so one that is there now is the model's: *)
-        If[ StringContainsQ[ body, "</cell>" | ("<cell" ~~ (WhitespaceCharacter | ">" | "/")) ],
-            toolError[ "The edits put a cell tag into `1`, which is one cell. Write a < that is text as &lt;. Nothing was written.", cellName ]
+        (* The body is read as WriteCells reads it, so code can have a </cell> in a string or a comment. Edits that
+           make more than one cell tag of it are the model's: *)
+        cell     = Replace[
+            convertCells[ "<cell id='" <> id <> "'>\n" <> body <> "\n</cell>", <| id -> entry[ "Cell" ] |> ],
+            {
+                { edited_ } :> edited[ "Cell" ],
+                _ :> toolError[
+                    "The edits put a cell tag into `1`, which is one cell. Write a < that is text as &lt; in text; \
+in code, a cell tag can only be inside of a string or a comment. Nothing was written.",
+                    cellName
+                ]
+            }
         ];
-        cell     = First[ convertCells[ "<cell id='" <> id <> "'>\n" <> body <> "\n</cell>", <| id -> entry[ "Cell" ] |> ] ][ "Cell" ];
         applyWrites[ record, { { "Replace", uuid, withUUID[ cell, uuid ] } }, { uuid } ];
         StringJoin[
             "Edited ", id, " of ", record[ "Name" ], ". It now reads:\n",

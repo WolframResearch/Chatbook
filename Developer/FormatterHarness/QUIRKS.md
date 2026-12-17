@@ -1181,7 +1181,7 @@ Each item was reproduced against main (375156fb). **[not encoded]** means no tes
 - **Observed:** "Intro \n\n" <> tc2 <> "\nDone.": the DiscardedMaterial cell is ignored, but the "\n" after it is kept
 - **Expected:** Harmless; encoded
 
-## Thinking (20)
+## Thinking (19)
 
 ### formatSpeechInput always fails: templateBox is called with an Association [not encoded]
 
@@ -1297,12 +1297,6 @@ Each item was reproduced against main (375156fb). **[not encoded]** means no tes
 - **Repro:** `FormatChatOutput["<think>a <speech-input>A</speech-input> b</think>"]; FormatChatOutput["<speech-input></speech-input>"]`
 - **Observed:** The speech rule is not in $$thoughtsExcludedRule, so it applies inside thoughts. An element with no characters between the tags, or one with no closing tag, is plain text.
 - **Expected:** Plausibly fine.
-
-### Serialized audio reference embeds a markdown image link inside AudioBox[...] [encoded]
-
-- **Repro:** `MakeExpressionURI["audio", "Recorded Speech Input", Audio[ConstantArray[0., 800], SampleRate -> 8000]] (as called by serializeSpeechInput)`
-- **Observed:** Re-verified. It returns "![Recorded Speech Input](audio://content-zfais)", so the result is <audio>\!\(\*AudioBox["![Recorded Speech Input](audio://...)"]\)</audio>. parseAudio still reads it back.
-- **Expected:** Probably only the URI was intended. It works, so the test asserts it loosely and accepts either form.
 
 ## Images (26)
 

@@ -21,9 +21,9 @@ Needs[ "Wolfram`Chatbook`Common`" ];
 
    The system prompt only includes the base prompt components that are determined by the settings (see
    withStaticBasePrompts in Prompting.wl). Components that become relevant because of the content of the conversation
-   (e.g. "MarkdownImageBox" for a notebook that contains images, or "SpecialURIAudio" after a tool returns audio) are
-   sent as hints in the turn messages instead, once per conversation. Instructions that should no longer be followed
-   can't be removed from earlier messages either, so they are disabled with a hint.
+   (e.g. "ExpressionURIs" for a notebook that contains images, or after a tool returns audio) are sent as hints in the
+   turn messages instead, once per conversation. Instructions that should no longer be followed can't be removed from
+   earlier messages either, so they are disabled with a hint.
 
    The model isn't asked to write /retry before it retries a failed tool call. A /retry moves the failed tool call into
    a discarded material section (see discardBadToolCalls in Formatting/Pipeline.wl), which is left out of the history

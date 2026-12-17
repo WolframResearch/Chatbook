@@ -234,6 +234,12 @@ $preserveCellBoxes = False;
    the bodies of cell tags, so that a graphic has one spelling there whatever the content types are. *)
 $graphicsLinks = False;
 
+(* Determines if the link of an image, audio or video is in a box: \!\(\*MarkdownImageBox["![label](uri)"]\) (or
+   AudioBox, VideoBox). Chats get the links themselves: the chat-only callers (cellToString in ChatMessages.wl, the
+   Wolfram|Alpha tool and the notebook tools) set this to False. Public CellToString output and stored RAG data
+   (ProcessNotebookForRAG) keep the boxes. *)
+$uriBoxWrappers = True;
+
 (* A function that gives the id of a cell tag for a cell (anything but a string means no id). With None, the cells of
    one CellToString call are numbered c1, c2, ... *)
 $cellIDFunction = None;
@@ -1562,9 +1568,11 @@ toLLMArg[ arg_ ] := ToString[ arg, InputForm ];
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsubsection::Closed:: *)
 (*Tools*)
+(* The string has the tool's result, whose links (e.g. the images of cells that a tool read) need the rule for
+   expression URIs: *)
 boxToString[
     Cell[ _, "InlineToolCall", ___, TaggingRules -> KeyValuePattern[ "ToolCall" -> s_String ], ___ ]
-] := s;
+] := (needsExpressionURIRule @ s; s);
 
 (* A folded run of tool calls and thoughts (see Formatting/WorkGroups.wl) gives the string of its content, which has the
    blocks and the whitespace between them as they are without the group: *)
@@ -1694,14 +1702,26 @@ toMarkdownImageBox0 // beginDefinition;
 toMarkdownImageBox0[ graphics_ ] := Enclose[
     Catch @ Module[ { uri },
         uri = ConfirmBy[ boxesToExpressionURI @ graphics, StringQ, "RasterID" ];
-        needsBasePrompt[ "MarkdownImageBox" ];
-        If[ toolSelectedQ[ "WolframLanguageEvaluator" ], needsBasePrompt[ "MarkdownImageBoxImporting" ] ];
-        "\\!\\(\\*MarkdownImageBox[\"" <> uri <> "\"]\\)"
+        uriBox[ "MarkdownImageBox", uri ]
     ],
     throwInternalFailure
 ];
 
 toMarkdownImageBox0 // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsubsubsection::Closed:: *)
+(*uriBox*)
+(* The link of an image, audio or video, in a box unless it is for a chat (see $uriBoxWrappers). Either way a chat
+   gets the base prompt that explains links, also for the URI of a box that was serialized before (mediaURI): *)
+uriBox // beginDefinition;
+
+uriBox[ name_String, uri_String ] := (
+    needsBasePrompt[ "ExpressionURIs" ];
+    If[ TrueQ @ $uriBoxWrappers, "\\!\\(\\*" <> name <> "[\"" <> uri <> "\"]\\)", uri ]
+);
+
+uriBox // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsubsubsection::Closed:: *)
@@ -1762,6 +1782,8 @@ boxToString[ box: TemplateBox[ _, "VideoBox1"|"VideoBox2", ___ ] ] :=
 (*generateVideoPrompt*)
 generateVideoPrompt // beginDefinition;
 
+(* The cached string has the MarkdownImageBox of its preview or just the link, as the first call had it (see
+   $uriBoxWrappers). This is not handled, since it is off ($generateVideoPrompt): *)
 generateVideoPrompt[ box: TemplateBox[ _, "VideoBox1"|"VideoBox2", ___ ] ] := generateVideoPrompt[ box ] =
     With[ { video = Quiet @ ToExpression[ box, StandardForm ] },
         If[ VideoQ @ video,
@@ -1802,17 +1824,7 @@ generateVideoPrompt // endDefinition;
 (*serializeVideo*)
 serializeVideo // beginDefinition;
 
-serializeVideo[ box: TemplateBox[ _, "VideoBox1"|"VideoBox2", ___ ] ] := serializeVideo[ box ] =
-    serializeVideo[ box, Quiet @ ToExpression[ box, StandardForm ] ];
-
-serializeVideo[ box_, video_ ] := Enclose[
-    If[ VideoQ @ video,
-        If[ toolSelectedQ[ "WolframLanguageEvaluator" ], needsBasePrompt[ "VideoBoxImporting" ] ];
-        "\\!\\(\\*VideoBox[\"" <> ConfirmBy[ MakeExpressionURI @ video, StringQ, "URI" ] <> "\"]\\)",
-        "\\!\\(\\*VideoBox[...]\\)"
-    ],
-    throwInternalFailure
-];
+serializeVideo[ box: TemplateBox[ _, "VideoBox1"|"VideoBox2", ___ ] ] := mediaString[ "VideoBox", VideoQ, box ];
 
 serializeVideo // endDefinition;
 
@@ -1827,22 +1839,35 @@ boxToString[ box: TemplateBox[ _, "AudioBox1", ___ ] ] := serializeAudio @ box;
 (*serializeAudio*)
 serializeAudio // beginDefinition;
 
-serializeAudio[ audio_? AudioQ ] :=
-    serializeAudio[ audio, audio ];
-
-serializeAudio[ box_ ] := serializeAudio[ box ] =
-    serializeAudio[ box, Quiet @ ToExpression[ box, StandardForm ] ];
-
-serializeAudio[ box_, audio_ ] := Enclose[
-    If[ AudioQ @ audio,
-        If[ toolSelectedQ[ "WolframLanguageEvaluator" ], needsBasePrompt[ "AudioBoxImporting" ] ];
-        "\\!\\(\\*AudioBox[\"" <> ConfirmBy[ MakeExpressionURI @ audio, StringQ, "URI" ] <> "\"]\\)",
-        "\\!\\(\\*AudioBox[...]\\)"
-    ],
-    throwInternalFailure
-];
+serializeAudio[ box_ ] := mediaString[ "AudioBox", AudioQ, box ];
 
 serializeAudio // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsubsubsection::Closed:: *)
+(*mediaString*)
+(* The link of the audio or video of a box (see uriBox). Only the URI is cached (mediaURI), so that the cached value is
+   the same for chats and other callers: *)
+mediaString // beginDefinition;
+
+mediaString[ name_String, test_, box_ ] := mediaString[ name, mediaURI[ test, box ] ];
+mediaString[ name_String, uri_String ] := uriBox[ name, uri ];
+mediaString[ name_String, None ] := "\\!\\(\\*" <> name <> "[...]\\)";
+
+mediaString // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsubsubsection::Closed:: *)
+(*mediaURI*)
+(* The URI of the expression of a box that passes test, or None: *)
+mediaURI // beginDefinition;
+
+mediaURI[ test_, box_ ] := mediaURI[ test, box ] =
+    With[ { expr = Quiet @ ToExpression[ box, StandardForm ] },
+        If[ TrueQ @ test @ expr, MakeExpressionURI @ expr, None ]
+    ];
+
+mediaURI // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsubsection::Closed:: *)
@@ -3349,9 +3374,11 @@ boxToString[ DynamicBox[ If[ CurrentValue[ "MouseOver" ], a_, b_ ], ___ ] ] :=
 boxToString[ DynamicWrapperBox[ box_, ___ ] ] :=
     boxToString @ box;
 
+(* An image in a formatted response is its image link (an expression URI, or the URL of a web image), which needs no new
+   URI: *)
 boxToString[
     TagBox[ _, "MarkdownImage", ___, TaggingRules -> KeyValuePattern[ "CellToStringData" -> string_String ], ___ ]
-] := string;
+] := (needsExpressionURIRule @ string; string);
 
 boxToString[ BoxData[ boxes_List, ___ ] ] :=
     With[ { strings = boxToString /@ DeleteCases[ boxes, "\n" ] },
@@ -3408,7 +3435,7 @@ boxToString[ DynamicModuleBox[
         ___
     ],
     ___
-] ] := str;
+] ] := (needsExpressionURIRule @ str; str);
 
 boxToString[ DynamicModuleBox[
     _,
@@ -3657,6 +3684,16 @@ $exportPacketStringReplacements = {
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
 (*Additional Utilities*)
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*needsExpressionURIRule*)
+(* A string from the history that has an expression URI needs the rule for them. Web images (e.g. https links) and the
+   rest of a tool's result don't: *)
+needsExpressionURIRule // beginDefinition;
+needsExpressionURIRule[ string_String ] :=
+    If[ StringContainsQ[ string, "://content-" ], needsBasePrompt[ "ExpressionURIs" ] ];
+needsExpressionURIRule // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)

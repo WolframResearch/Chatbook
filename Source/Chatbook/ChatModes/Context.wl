@@ -1250,10 +1250,6 @@ fullSelection // endDefinition;
 (* ::Subsection::Closed:: *)
 (*Configuration*)
 $notebookContextImagesLabel = "\
-[Original images for the MarkdownImageBoxes in the notebook content above. Each image follows its markdown link.]";
-
-(* In the cell syntax (see withContextCellSyntax) an image is only its link: *)
-$notebookContextImageLinksLabel = "\
 [Original images for the image links in the notebook content above. Each image follows its link.]";
 
 $notebookChangeHintTemplate = StringTemplate[ "\
@@ -1427,7 +1423,7 @@ notebookContextImageMessage[ images_List ] := <|
     "Content"         -> Flatten @ {
         <|
             "Type" -> "Text",
-            "Data" -> If[ TrueQ @ notebookToolsSelectedQ[ ], $notebookContextImageLinksLabel, $notebookContextImagesLabel ]
+            "Data" -> $notebookContextImagesLabel
         |>,
         Replace[
             images,

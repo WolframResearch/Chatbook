@@ -81,9 +81,12 @@ makeExpressionURI[ Automatic, label_, expr_ ] :=
 makeExpressionURI[ scheme_, Automatic, expr_ ] :=
     makeExpressionURI[ scheme, expressionURILabel @ expr, Unevaluated @ expr ];
 
+(* Every URI is made here, so this is where a chat gets the base prompt component that tells the model how to use them.
+   Outside of a chat, the component is collected in a global that chats don't read. *)
 makeExpressionURI[ scheme_, label_, expr_ ] :=
     With[ { id = "content-" <> tinyHash @ Unevaluated @ expr },
         $attachments[ id ] = expandMarkdownExpressions @ HoldComplete @ expr;
+        needsBasePrompt[ "ExpressionURIs" ];
         "![" <> TextString @ label <> "](" <> TextString @ scheme <> "://" <> id <> ")"
     ];
 
@@ -125,24 +128,12 @@ heldMarkdownExpression // Attributes = { HoldAllComplete };
 (*expressionURIScheme*)
 expressionURIScheme // beginDefinition;
 expressionURIScheme // Attributes = { HoldAllComplete };
-expressionURIScheme[ _Video ] := (needsURIPrompt[ "SpecialURIVideo" ]; "video");
-expressionURIScheme[ _Audio ] := (needsURIPrompt[ "SpecialURIAudio" ]; "audio");
-expressionURIScheme[ _Manipulate|_DynamicModule|_Dynamic ] := (needsURIPrompt[ "SpecialURIDynamic" ]; "dynamic");
+expressionURIScheme[ _Video ] := "video";
+expressionURIScheme[ _Audio ] := "audio";
+expressionURIScheme[ _Manipulate|_DynamicModule|_Dynamic ] := "dynamic";
 expressionURIScheme[ gfx_ ] /; graphicsQ @ Unevaluated @ gfx := "attachment";
 expressionURIScheme[ _ ] := "expression";
 expressionURIScheme // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsubsection::Closed:: *)
-(*needsURIPrompt*)
-needsURIPrompt // beginDefinition;
-
-needsURIPrompt[ name_String ] := (
-    needsBasePrompt[ name ];
-    If[ toolSelectedQ[ "WolframLanguageEvaluator" ], needsBasePrompt[ "SpecialURIImporting" ] ]
-);
-
-needsURIPrompt // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)

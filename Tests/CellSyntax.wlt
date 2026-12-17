@@ -1695,6 +1695,81 @@ VerificationTest[
     TestID   -> "URI-DataDefaultUnchanged"
 ]
 
+(* A chat gets the link of a graphic without the MarkdownImageBox, and a multimodal chat its image after it: *)
+VerificationTest[
+    csStores @ Block[ { Wolfram`Chatbook`Common`$multimodalMessages = True },
+        Module[ { cell, chat, link },
+            cell = Cell[ BoxData @ GraphicsBox[ { DiskBox[ { 0, 0 } ] } ], "Output" ];
+            chat = Wolfram`Chatbook`ChatMessages`Private`cellToString @ cell;
+            link = First @ StringCases[ chat, "![Image](attachment://content-" ~~ WordCharacter.. ~~ ")" ];
+            {
+                StringFreeQ[ chat, "MarkdownImageBox" ],
+                StringContainsQ[
+                    CellToString[ cell, "ContentTypes" -> { "Text", "Image" } ],
+                    "\\!\\(\\*MarkdownImageBox[\"" <> link <> "\"]\\)"
+                ],
+                Count[
+                    Wolfram`Chatbook`Common`expandMultimodalString @ chat,
+                    KeyValuePattern[ "Type" -> "Image" ]
+                ]
+            }
+        ]
+    ],
+    { True, True, 1 },
+    SameTest -> MatchQ,
+    TestID   -> "URI-ChatLinks"
+]
+
+(* An audio box is cached by its URI, so that public output keeps the AudioBox after a chat serialized it and a chat
+   gets the link after public output, and a chat that gets a cached URI still gets the base prompt for links: *)
+VerificationTest[
+    csStores @ Module[ { cell, collects },
+        cell = Cell[ BoxData @ ToBoxes @ Audio[ Table[ Sin[ 440 * 2 * Pi * t ], { t, 0, 0.1, 1 / 8000. } ], SampleRate -> 8000 ], "Output" ];
+        collects // Attributes = { HoldFirst };
+        collects[ eval_ ] := Wolfram`Chatbook`Common`withBasePromptBuilder @ {
+            eval,
+            MemberQ[ Wolfram`Chatbook`Common`collectedBasePromptNames[ ], "ExpressionURIs" ]
+        };
+        {
+            collects @ CellToString @ cell,
+            collects @ Wolfram`Chatbook`ChatMessages`Private`cellToString @ cell,
+            collects @ CellToString @ cell,
+            collects @ Wolfram`Chatbook`ChatMessages`Private`cellToString @ cell
+        }
+    ],
+    { { public_, True }, { chat_, True }, { public_, True }, { chat_, True } } /; And[
+        StringContainsQ[ public, "\\!\\(\\*AudioBox[\"![Embedded Audio Player](audio://content-" ],
+        StringContainsQ[ chat, "![Embedded Audio Player](audio://content-" ],
+        StringFreeQ[ chat, "AudioBox" ]
+    ],
+    SameTest -> MatchQ,
+    TestID   -> "URI-ChatLinks-Audio"
+]
+
+(* The other chat-only callers of CellToString give links too. A Wolfram|Alpha result with boxes: *)
+VerificationTest[
+    csStores @ Wolfram`Chatbook`Tools`Private`waResultText0[
+        <| "Content" -> RawBoxes @ RowBox @ { "x", "=", GraphicsBox @ DiskBox @ { 0, 0 } } |>
+    ],
+    s_String /; StringMatchQ[ s, "x = ![Image](attachment://content-" ~~ WordCharacter.. ~~ ")" ],
+    SameTest -> MatchQ,
+    TestID   -> "URI-ChatLinks-WolframAlpha"
+]
+
+(* A cell with audio in the notebook tools: *)
+VerificationTest[
+    csStores @ Wolfram`Chatbook`Tools`NotebookTools`Private`cellText[
+        Cell[ BoxData @ ToBoxes @ Audio[ Table[ Sin[ 440 * 2 * Pi * t ], { t, 0, 0.1, 1 / 8000. } ], SampleRate -> 8000 ], "Output" ],
+        Infinity
+    ],
+    s_String /; StringMatchQ[
+        s,
+        "<cell id='c1' style='Output'>\n![Embedded Audio Player](audio://content-" ~~ WordCharacter.. ~~ ")\n</cell>"
+    ],
+    SameTest -> MatchQ,
+    TestID   -> "URI-ChatLinks-NotebookTools"
+]
+
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
 (*Automatic*)
@@ -1872,8 +1947,8 @@ VerificationTest[
     TestID   -> "Automatic-CutGraphicsLinks"
 ]
 
-(* Only a whole link to an image gets the image: one whose address is a scheme and the key, or the key alone (as the
-   formatter writes the image of a reply). A link whose address was cut, or has more than a scheme before the key, stays
+(* Only a whole link to an image gets the image: one whose address is a scheme and the key, or the key alone (as older
+   notebooks hold the image of a reply). A link whose address was cut, or has more than a scheme before the key, stays
    text, even if it ends with the key of an image. A link that is not an image does not take the image of the next one: *)
 VerificationTest[
     csStores @ Block[ { Wolfram`Chatbook`Common`$multimodalMessages = True },
@@ -1897,10 +1972,9 @@ VerificationTest[
     TestID   -> "Automatic-BrokenGraphicsLinks"
 ]
 
-(* An image box, as the "MarkdownImageBox" base prompt shows images to the model and models repeat them, stays text if
-   its key is not an attachment or holds no image. The key may be from an earlier kernel session (a formatted reply
-   keeps it without a scheme) or mistyped. A later box with an image still gets it, and the text is kept. Both failed
-   the chat: *)
+(* An image box, which models repeat from what they are shown (e.g. stored documentation), stays text if its key is not
+   an attachment or holds no image. The key may be from an earlier kernel session (older notebooks keep a reply's image
+   without a scheme) or mistyped. A later box with an image still gets it, and the text is kept. Both failed the chat: *)
 VerificationTest[
     csStores @ Block[ { Wolfram`Chatbook`Common`$multimodalMessages = True },
         Module[ { box, stale, staleKey, data, link, expand, text, parts },
@@ -2217,8 +2291,9 @@ VerificationTest[
 ]
 
 (* Cell tags are read wherever they start outside of a body, so several can be on one line, with and without bodies.
-   A body ends at the first </cell>, wherever that is. Text between the tags of a line is refused as any text outside
-   of cell tags is, also between two cells with bodies and after a </cell> that was meant as content. *)
+   A body ends at the first </cell> outside of a string or a comment of code. Text between the tags of a line is
+   refused as any text outside of cell tags is, also between two cells with bodies and after a </cell> that was meant
+   as content. *)
 VerificationTest[
     With[ { cells = <| "c1" -> Cell[ "one", "Text", CellTags -> "a" ], "c2" -> Cell[ "two", "Text", CellTags -> "a" ] |> },
         {
@@ -2226,8 +2301,7 @@ VerificationTest[
             csCells[ "<cell id='c1'>ONE</cell><cell id='c2' CellTags=''/> <cell style='Item'>new</cell>\n<cell style='Text'>a b</cell>", "Cells" -> cells ],
             csMessage[ "<cell id='c1' CellTags=''/> and <cell id='c2' CellTags=''/>", "Cells" -> cells ],
             csMessage[ "<cell id='c1'>ONE</cell> and <cell id='c2'>TWO</cell>", "Cells" -> cells ],
-            csMessage[ "<cell style='Text'>a </cell> b</cell>" ],
-            csMessage[ "<cell style='Input'>\nx = \"</cell>\"\n</cell>" ]
+            csMessage[ "<cell style='Text'>a </cell> b</cell>" ]
         }
     ],
     {
@@ -2235,29 +2309,99 @@ VerificationTest[
         { Cell[ "ONE", "Text", CellTags -> "a" ], Missing[ "Unchanged" ], Cell[ "new", "Item" ], Cell[ "a b", "Text" ] },
         _String? (StringStartsQ[ "The text outside of cell tags is not read (and)." ]),
         _String? (StringStartsQ[ "The text outside of cell tags is not read (and)." ]),
-        _String? (StringStartsQ[ "A </cell> has no cell tag that it closes. The body of a cell ends at its first </cell>" ]),
-        _String? (StringStartsQ[ "A </cell> has no cell tag that it closes." ])
+        _String? (StringStartsQ[ "A </cell> has no cell tag that it closes. The body of a cell ends at its first </cell> that is not inside of a string or a comment of code" ])
     },
     SameTest -> MatchQ,
     TestID   -> "Write-TagsOnOneLine"
 ]
 
-(* In code, a string and a comment are text whatever they hold: a tag, a URI or a marker of a selection. Only a
-   </cell> can't be written in them, since it ends the body: in code it is a token in <RawBoxes> with an escape, and
-   in text an entity, which is what the reader writes. *)
+(* In code, a string and a comment are text whatever they hold: a tag, a URI, a marker of a selection, and a </cell>
+   that does not start a line. What the reader writes for a </cell> still reads: in code a token in <RawBoxes> with an
+   escape, and in text an entity. *)
 VerificationTest[
     {
-        csHeld /@ csCells[ "<cell style='Input'>\nx = \"<cell>\" (* <cell> and <RawBoxes> *)\ny = \"<RawBoxes>\" <> \"</RawBoxes><selection>![a](attachment://content-abcde)\"\nz = <RawBoxes>\"\\\"\\.3c/cell>\\\"\"</RawBoxes>\n</cell>" ],
+        csHeld /@ csCells[ "<cell style='Input'>\nx = \"<cell>\" (* <cell> and <RawBoxes> *)\ny = \"<RawBoxes>\" <> \"</RawBoxes><selection>![a](attachment://content-abcde)\"\nz = <RawBoxes>\"\\\"\\.3c/cell>\\\"\"</RawBoxes>\nw = \"</cell>\" (* a (* b *) </cell> \" *)\n</cell>" ],
         csCells[ "<cell style='Text'>The tag &lt;/cell> ends a body.</cell>" ],
         csExactBody /@ { Cell[ BoxData @ RowBox @ { "z", "=", "\"</cell>\"" }, "Input" ], Cell[ "The tag </cell> ends a body.", "Text" ] }
     },
     {
-        { HoldComplete[ x = "<cell>", y = "<RawBoxes>" <> "</RawBoxes><selection>![a](attachment://content-abcde)", z = "</cell>" ] },
+        { HoldComplete[ x = "<cell>", y = "<RawBoxes>" <> "</RawBoxes><selection>![a](attachment://content-abcde)", z = "</cell>", w = "</cell>" ] },
         { Cell[ "The tag </cell> ends a body.", "Text" ] },
         { "z = <RawBoxes>\"\\\"\\.3c/cell>\\\"\"</RawBoxes>", "The tag &lt;/cell> ends a body." }
     },
     SameTest -> MatchQ,
     TestID   -> "Write-TagsInStringsAndComments"
+]
+
+(* Models write XML with cell tags in strings of code, also with the next cell tag on the same line: the body ends at
+   the first </cell> outside of a string or a comment. Text is read the same way, so a </cell> in a string in text or
+   in <RawBoxes> is content too. *)
+VerificationTest[
+    Module[ { xml },
+        xml = csCells[ "<cell style='Input'>ImportString[\"<row><cell style=\\\"a\\\">5</cell><cell style=\\\"b\\\">7</cell></row>\", \"XML\"]</cell><cell style='Text'>after</cell>" ];
+        {
+            csHeld @ First @ xml,
+            Rest @ xml,
+            csCells[ "<cell style='Input'>\nx = 1 (* ends at </cell> *)\n</cell>" ],
+            csCells[ "<cell style='Text'>\nA <RawBoxes>\"</cell>\"</RawBoxes> b\n</cell>" ],
+            csCells[ "<cell style='Text'>\nThe \"</cell>\" tag\n</cell>" ]
+        }
+    ],
+    {
+        HoldComplete @ ImportString[ "<row><cell style=\"a\">5</cell><cell style=\"b\">7</cell></row>", "XML" ],
+        { Cell[ "after", "Text" ] },
+        { Cell[ BoxData[ boxes_ ], "Input" ] /; StringContainsQ[ StringJoin @ Cases[ boxes, _String, Infinity ], "</cell>" ] },
+        { Cell[ "A </cell> b", "Text" ] },
+        { Cell[ "The \"</cell>\" tag", "Text" ] }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "Write-CellEndInCode"
+]
+
+(* A string or a comment does not go on past a line that starts with a cell tag or with </cell>, so a quote without
+   its end starts nothing: a lone quote in text and a string that is not closed end at their </cell>. A string can have
+   lines with cell tags that do not start the line. A text whose last </cell> is missing is refused as before, also
+   when it has many strings. *)
+VerificationTest[
+    {
+        csCells[ "<cell style='Text'>\nA 12\" pipe\n</cell>\n\n<cell style='Text'>\nB 6\" pipe\n</cell>" ],
+        csCells[ "<cell style='Input'>\nx = \"abc\n</cell>\n\n<cell style='Text'>\nSay \"hi\"\n</cell>" ],
+        csHeld /@ csCells[ "<cell style='Input'>\ns = \"<row>\n  <cell>5</cell>\n</row>\"\n</cell>" ],
+        csMessage[ "<cell style='Input'>\n" <> StringRepeat[ "f[\"a\", \"b\"] (* c *)\n", 50 ] ]
+    },
+    {
+        { Cell[ "A 12\" pipe", "Text" ], Cell[ "B 6\" pipe", "Text" ] },
+        { Cell[ _BoxData, "Input" ], Cell[ "Say \"hi\"", "Text" ] },
+        { HoldComplete[ s = "<row>\n  <cell>5</cell>\n</row>" ] },
+        _String? (StringStartsQ[ "The text outside of cell tags has a cell tag that could not be read." ])
+    },
+    SameTest -> MatchQ,
+    TestID   -> "Write-CellEndAtLineStart"
+]
+
+(* As in Wolfram Language, a quote after a backslash starts no string, also outside of a string: a text or Program body
+   with many escaped quotes, such as escaped JSON, reads as one cell. A string that ends in an escaped backslash ends at
+   its quote. *)
+VerificationTest[
+    Module[ { text, json },
+        text = StringRiffle[ ConstantArray[ "a \\\" b", 3000 ], "\n" ];
+        json = StringJoin[
+            "curl -X POST -d '[\n",
+            StringRiffle[
+                Table[ "  {\\\"id\\\": " <> ToString @ i <> ", \\\"name\\\": \\\"item" <> ToString @ i <> "\\\"},", { i, 800 } ],
+                "\n"
+            ],
+            "\n]' https://example.com/api"
+        ];
+        {
+            csCells[ "<cell style='Text'>\n" <> text <> "\n</cell>" ] === { Cell[ text, "Text" ] },
+            csCells[ "<cell style='Program'>\n" <> json <> "\n</cell>" ] === { Cell[ json, "Program" ] },
+            csHeld /@ csCells[ "<cell style='Input'>\nx = \"C:\\\\temp\\\\\"; y = \"</cell>\"\n</cell>" ]
+        }
+    ],
+    { True, True, { HoldComplete[ x = "C:\\temp\\"; y = "</cell>" ] } },
+    SameTest -> MatchQ,
+    TestID   -> "Write-EscapedQuotes"
 ]
 
 (* Comments nest, as in Wolfram Language. A quote in a comment after a comment inside of it starts no string, so a tag
@@ -3941,15 +4085,16 @@ VerificationTest[
 (*Tags and Ids*)
 
 (* What a message says to write is what the body reads: a line of code that starts with a cell tag gets no advice
-   about entities alone, and what follows a </cell> inside of a string is not called text outside of cell tags. *)
+   about entities alone, and what follows a </cell> at the start of a line inside of a string is not called text
+   outside of cell tags. *)
 VerificationTest[
     {
         csMessage[ "<cell style='Input'>\ns = \"\n<cell style='Text'>\n\"\n</cell>" ],
-        csMessage[ "<cell style='Input'>\ns = \"line one </cell>\nline two\"\n</cell>" ]
+        csMessage[ "<cell style='Input'>\ns = \"line one\n</cell> line two\"\n</cell>" ]
     },
     {
         _String? (StringStartsQ[ #, "Cell tag 1 (a new cell) has a line in its body that starts with <cell." ] && StringEndsQ[ #, "in code the line break before it is written as \\n inside of the string." ] &),
-        _String? (StringStartsQ[ #, "A </cell> has no cell tag that it closes. The body of a cell ends at its first </cell>, also inside of code or of a string." ] && StringFreeQ[ #, "outside of cell tags" ] &)
+        _String? (StringStartsQ[ #, "A </cell> has no cell tag that it closes. The body of a cell ends at its first </cell> that is not inside of a string or a comment of code, and a line that starts with </cell> is not inside of one." ] && StringFreeQ[ #, "outside of cell tags" ] &)
     },
     SameTest -> MatchQ,
     TestID   -> "Refused-CellTagMessages"
