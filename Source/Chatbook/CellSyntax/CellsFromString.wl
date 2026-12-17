@@ -772,12 +772,16 @@ markdownBoxes[ "Link", link_String ] :=
         }
     ];
 
+(* A formula is the TraditionalForm boxes that the TeX input assistant makes of the LaTeX, without its template, since
+   users typeset formulas in 2D. Chat output keeps the template, for the LaTeX that the AI wrote. The reader writes the
+   boxes as LaTeX again (see formulaTeX). A formula in a table keeps the template: the table is one piece, and an edit
+   of any entry would make its formulas again from that LaTeX, which does not always give the same boxes. *)
 markdownBoxes[ "Math", tex_String ] :=
     Replace[
         makeTeXBoxes @ tex,
         {
-            RawBoxes[ formula: TemplateBox[ KeyValuePattern[ "state" -> "Boxes" ], "TeXAssistantTemplate", ___ ] ] :>
-                Cell @ BoxData @ FormBox[ formula, TraditionalForm ],
+            RawBoxes @ TemplateBox[ KeyValuePattern @ { "boxes" -> formula_, "state" -> "Boxes" }, "TeXAssistantTemplate", ___ ] :>
+                Cell @ BoxData @ formula,
             _ :> refuse[ "`1` has LaTeX that could not be read: `2`", quoted @ tex ]
         }
     ];

@@ -1104,6 +1104,24 @@ VerificationTest[
     TestID   -> "Text-MathFromBoxes"
 ]
 
+(* A letter is italic in LaTeX, so its "TI" style is left out (it would be \text{\textit{$x$}}), but not that of more
+   letters. The template that the TeX input assistant makes for \binom is converted, and its template for |x| is not:
+   that would be bars without \left and \right, which read back as other pairs (|x|^2+|y|). *)
+VerificationTest[
+    csText @ {
+        Cell @ BoxData @ FormBox[ FractionBox[ SuperscriptBox[ StyleBox[ "x", "TI" ], "3" ], "2" ], TraditionalForm ], " ",
+        Cell @ BoxData @ FormBox[ TemplateBox[ { StyleBox[ "n", "TI" ], StyleBox[ "k", "TI" ] }, "Binomial" ], TraditionalForm ], " ",
+        Cell @ BoxData @ FormBox[ StyleBox[ "ab", "TI" ], TraditionalForm ], " ",
+        Cell @ BoxData @ FormBox[ TemplateBox[ { StyleBox[ "x", "TI" ] }, "Abs" ], TraditionalForm ]
+    },
+    StringJoin[
+        "$$\\frac{x^3}{2}$$ $$\\binom{n}{k}$$ $$\\text{\\textit{ab}}$$ ",
+        "<RawBoxes>Cell[BoxData[FormBox[TemplateBox[{StyleBox[\"x\", \"TI\"]}, \"Abs\"], TraditionalForm]]]</RawBoxes>"
+    ],
+    SameTest -> MatchQ,
+    TestID   -> "Text-MathItalicLettersAndTemplates"
+]
+
 VerificationTest[
     csText @ {
         Cell @ BoxData @ FormBox[ TagBox[ "x", HoldForm ], TraditionalForm ],
@@ -1150,7 +1168,7 @@ VerificationTest[
                 "from 1 to ",
                 csFormula[ "$n$" ],
                 " and to ",
-                Cell @ BoxData @ FormBox[ TemplateBox[ KeyValuePattern @ { "input" -> "k", "state" -> "Boxes" }, "TeXAssistantTemplate" ], TraditionalForm ],
+                Cell @ BoxData @ FormBox[ StyleBox[ "k", "TI" ], TraditionalForm ],
                 "."
             },
             "Text"
@@ -2705,7 +2723,7 @@ VerificationTest[
                 ButtonBox[ "Plot", BaseStyle -> "Link", ButtonData -> "paclet:ref/Plot" ], " ",
                 Cell[ BoxData[ "Plot[x, {x, 0, 1}" ], "InlineCode" ], " ",
                 Cell[ BoxData[ "Sin" ], "InlineCode" ], " ",
-                Cell @ BoxData @ FormBox[ TemplateBox[ KeyValuePattern @ { "input" -> "5", "state" -> "Boxes" }, "TeXAssistantTemplate" ], TraditionalForm ]
+                Cell @ BoxData @ FormBox[ "5", TraditionalForm ]
             },
             "Text"
         ]
@@ -2780,19 +2798,18 @@ VerificationTest[
 (* What models write as in a chat: a \! that opens no linear syntax is text, an image link is a link (nothing is
    fetched), and \( \) and \[ \] hold math, which a long name is not. *)
 VerificationTest[
-    csCells[ "<cell style='Text'>\nHello world\\! An ![image](https://example.com/a_(1).png), $$a\\!b$$, \\(x^2\\) and \\[y^2\\], not \\[Alpha] or \\\\(z\\\\).\n</cell>" ] /.
-        TemplateBox[ data_Association, "TeXAssistantTemplate", ___ ] :> data[ "input" ],
+    csCells[ "<cell style='Text'>\nHello world\\! An ![image](https://example.com/a_(1).png), $$a\\!b$$, \\(x^2\\) and \\[y^2\\], not \\[Alpha] or \\\\(z\\\\).\n</cell>" ],
     {
         Cell[
             TextData @ {
                 "Hello world\\! An ",
                 ButtonBox[ "image", BaseStyle -> "Hyperlink", ButtonData -> { URL[ "https://example.com/a_(1).png" ], None }, ButtonNote -> "https://example.com/a_(1).png" ],
                 ", ",
-                Cell @ BoxData @ FormBox[ "a\\!b", TraditionalForm ],
+                Cell @ BoxData @ FormBox[ RowBox @ { StyleBox[ "a", "TI" ], "\[NegativeThinSpace]", StyleBox[ "b", "TI" ] }, TraditionalForm ],
                 ", ",
-                Cell @ BoxData @ FormBox[ "x^2", TraditionalForm ],
+                Cell @ BoxData @ FormBox[ SuperscriptBox[ StyleBox[ "x", "TI" ], "2" ], TraditionalForm ],
                 " and ",
-                Cell @ BoxData @ FormBox[ "y^2", TraditionalForm ],
+                Cell @ BoxData @ FormBox[ SuperscriptBox[ StyleBox[ "y", "TI" ], "2" ], TraditionalForm ],
                 ", not \[Alpha] or \\(z\\)."
             },
             "Text"
@@ -2845,6 +2862,8 @@ VerificationTest[
     TestID   -> "WriteText-PipesAreText"
 ]
 
+(* A new formula is the TraditionalForm boxes that the TeX input assistant makes of the LaTeX, without its template,
+   as a formula that users typeset: *)
 VerificationTest[
     csCells[ "<cell style='Text'>\nso $$\\lim_{x \\to 2} f(x) = 5$$.\n</cell>" ],
     {
@@ -2852,7 +2871,13 @@ VerificationTest[
             TextData @ {
                 "so ",
                 Cell @ BoxData @ FormBox[
-                    TemplateBox[ KeyValuePattern @ { "boxes" -> _FormBox, "input" -> "\\lim_{x \\to 2} f(x) = 5", "state" -> "Boxes" }, "TeXAssistantTemplate" ],
+                    RowBox @ {
+                        UnderscriptBox[ "lim", RowBox @ { StyleBox[ "x", "TI" ], "\[Rule]", "2" }, LimitsPositioning -> True ],
+                        StyleBox[ "f", "TI" ],
+                        RowBox @ { "(", StyleBox[ "x", "TI" ], ")" },
+                        "\[LongEqual]",
+                        "5"
+                    },
                     TraditionalForm
                 ],
                 "."
@@ -2895,6 +2920,29 @@ VerificationTest[
     TestID   -> "WriteText-TableCodeIsText"
 ]
 
+(* A formula in a table keeps the template of the TeX input assistant, unlike one in text: the table is one piece, so
+   an edit of another entry makes every formula in it again from the LaTeX that it reads as. *)
+VerificationTest[
+    With[
+        {
+            cell   = First @ csCells[ "<cell style='Text'>\n| a | b |\n|---|---|\n| 1 | $$P(A \\mid B)$$ |\n</cell>" ],
+            inputs = Cases[ #, TemplateBox[ KeyValuePattern[ "input" -> tex_ ], "TeXAssistantTemplate", ___ ] :> tex, Infinity ] &
+        },
+        {
+            csExactBody @ cell,
+            inputs @ cell,
+            inputs @ csRoundTrip[ cell, StringReplace[ "| 1 " -> "| 2 " ] ]
+        }
+    ],
+    {
+        "| a | b               |\n| - | --------------- |\n| 1 | $$P(A \\mid B)$$ |",
+        { "P(A \\mid B)" },
+        { "P(A \\mid B)" }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "WriteText-TableMath"
+]
+
 (* In a table an image link is a link. A URI, three backticks and an image link that can't be read are refused there,
    also a URI that has a value: *)
 VerificationTest[
@@ -2930,8 +2978,8 @@ VerificationTest[
     ],
     {
         {
-            Cell[ BoxData @ FormBox[ TemplateBox[ KeyValuePattern[ "input" -> "a=b" ], "TeXAssistantTemplate" ], TraditionalForm ], "DisplayFormulaNumbered" ],
-            Cell[ TextData @ { Cell @ BoxData @ FormBox[ TemplateBox[ KeyValuePattern[ "input" -> "a=b" ], "TeXAssistantTemplate" ], TraditionalForm ] }, "Text" ]
+            Cell[ BoxData @ FormBox[ RowBox @ { StyleBox[ "a", "TI" ], "\[LongEqual]", StyleBox[ "b", "TI" ] }, TraditionalForm ], "DisplayFormulaNumbered" ],
+            Cell[ TextData @ { Cell @ BoxData @ FormBox[ RowBox @ { StyleBox[ "a", "TI" ], "\[LongEqual]", StyleBox[ "b", "TI" ] }, TraditionalForm ] }, "Text" ]
         },
         Cell[ BoxData @ GridBox @ { { SqrtBox[ "1" ], "3" } }, "Text" ],
         Cell[ TextData @ { "Then ", Cell @ BoxData @ FormBox[ RowBox @ { "a", "=", "b" }, TraditionalForm ], " holds." }, "DisplayFormula" ]
@@ -4015,7 +4063,7 @@ VerificationTest[
         Cell[
             TextData @ {
                 ButtonBox[ "site", BaseStyle -> "Hyperlink", ButtonData -> { URL[ "https://example.com/a" ], None }, ButtonNote -> "https://example.com/a" ], " ",
-                Cell @ BoxData @ FormBox[ TemplateBox[ KeyValuePattern[ "input" -> "x^2" ], "TeXAssistantTemplate" ], TraditionalForm ], " ",
+                Cell @ BoxData @ FormBox[ SuperscriptBox[ StyleBox[ "x", "TI" ], "2" ], TraditionalForm ], " ",
                 Cell[ BoxData[ "x" ], "InlineCode" ]
             },
             "Text"
@@ -4024,6 +4072,19 @@ VerificationTest[
     },
     SameTest -> MatchQ,
     TestID   -> "RoundTrip-NewCells"
+]
+
+(* A new formula reads as the LaTeX of the converter (\le is \leq), which gives the same boxes again for these
+   formulas, also without what reading recorded. Some LaTeX does not: \mathbf{v} reads as v. *)
+VerificationTest[
+    With[ { cells = csCells[ "<cell style='Text'>\n$$\\frac{x^3}{(1-x)^4}$$ and $$x \\le y$$ and $$\\binom{n}{k}$$\n</cell>" ] },
+        With[ { body = csExactBody @ First @ cells },
+            { body, csCells[ "<cell style='Text'>\n" <> body <> "\n</cell>" ] === cells }
+        ]
+    ],
+    { "$$\\frac{x^3}{(1-x)^4}$$ and $$x\\leq y$$ and $$\\binom{n}{k}$$", True },
+    SameTest -> MatchQ,
+    TestID   -> "RoundTrip-NewFormula"
 ]
 
 (* ::**************************************************************************************************************:: *)

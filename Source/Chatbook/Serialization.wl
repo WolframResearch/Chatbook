@@ -2295,6 +2295,16 @@ boxToString[ FormBox[ box: $$notTraditionalForm, TraditionalForm, ___ ] ] :=
 boxToString[ FormBox[ box_, TraditionalForm, ___ ] ] /; TrueQ @ $graphicsLinks && ! FreeQ[ box, $$graphicsBox ] :=
     boxToString @ box;
 
+(* A formula of layout boxes in text is the LaTeX of formulaTeX, as in an exact body. serializeTraditionalForm exports to
+   "TeXFragment", which takes seconds the first time in a session and gives an empty formula in the kernel. Left to it
+   are formulas in code (a TraditionalForm output, inline code), where LaTeX is not code, a plain string, which is text,
+   and big formulas, which formulaTeX takes long for (seconds for a sum of 1000 terms): *)
+boxToString[ FormBox[ box: Except[ _String ], TraditionalForm, ___ ] ] /;
+    ! TrueQ @ $delimitedCodeBlock && ! TrueQ @ $inlineCode && LeafCount @ box <= 500 :=
+        With[ { tex = formulaTeX @ box },
+            (needsBasePrompt[ "Math" ]; "$$" <> tex <> "$$") /; StringQ @ tex && formulaTeXQ @ tex
+        ];
+
 boxToString[ box: FormBox[ _, TraditionalForm, ___ ] ] :=
     serializeTraditionalForm @ box;
 

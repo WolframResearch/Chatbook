@@ -96,7 +96,7 @@ The body is the cell's content alone. What the tag says is not repeated: a headi
 | Bold, italic, struck through | `**…**`, `*…*`, `~~…~~` and their combinations, for a `StyleBox` of a string with only those options |
 | Links | `[label](url)` for every hyperlink form. The label keeps its spaces, and the address can hold parentheses in pairs. |
 | Inline code | ``` ``code`` ``` for the inline code and inline formula styles, with nothing escaped |
-| Math | `$$tex$$` for a `TraditionalForm` formula in an inline cell without a style: the LaTeX it was made from (without dollars of its own), or a conversion of boxes that are only layout |
+| Math | `$$tex$$` for a `TraditionalForm` formula in an inline cell without a style: the LaTeX it was made from (without dollars of its own), or a conversion of boxes that are only layout (the TeX input assistant's `Binomial` template counts as layout, its `Abs` template does not, and a single letter loses its `"TI"` style, since LaTeX makes it italic). The conversion's spelling can differ from what was typed (`\mathbf{v}` reads as `v`); a formula that is not changed is put back as it was. |
 | Tables | A Markdown table, for the table that the chat formatter makes, and for a `GridBox` whose entries are all plain text on one line in an inline cell without a style (with an empty header row if it has no headings) |
 
 - A piece that its Markdown could not hold is `<RawBoxes>`: emphasis with a space at an end or next to a letter or a digit, a table that is not on lines of its own, a link with a bracket in its label, inline code with a double backtick, LaTeX with a dollar at an end. So is the part of a string with a control character or linear syntax.
@@ -165,7 +165,7 @@ Different boxes read as the same Markdown (`[link](url)` may be a `ButtonBox` or
 
 - A caller that sets `$cellOriginals` to an association gets `<|id -> <|text -> boxes|>|>` in it: Markdown under its text (`**bold**`), `<RawBoxes>` under the text between its tags. Reading a cell again replaces its records, and nothing is recorded for a cell without an id.
 - In one cell a piece of Markdown stands for one thing: boxes that would read as Markdown that already stands for other boxes in the cell are `<RawBoxes>`.
-- The writer looks a piece up in the records of its cell first, then in those of the other cells, where a text that stands for different boxes is not used. A piece without a record is new: a link is a `ButtonBox`, a formula a `TeXAssistantTemplate` formula, inline code an `InlineCode` cell.
+- The writer looks a piece up in the records of its cell first, then in those of the other cells, where a text that stands for different boxes is not used. A piece without a record is new: a link is a `ButtonBox`, a formula the `TraditionalForm` boxes that the TeX input assistant makes of its LaTeX (without the `TeXAssistantTemplate` that chat output keeps; a formula in a table, which the chat formatter makes, keeps it), inline code an `InlineCode` cell.
 - `<RawBoxes>` without a record are the model's, but a `TemplateBox` in them that the existing cell holds is not (`ownTemplates`): a table with a link template in one entry can have another entry changed. The template is found by its text as the cell was read, so one that is written in another way is refused like any template of the model's. A string stands for it while the rest is read and checked, and the template of the cell is written in its place, unchecked. A new cell, `options` and the results of a sandboxed evaluator have no such templates.
 
 ## In Chat Replies

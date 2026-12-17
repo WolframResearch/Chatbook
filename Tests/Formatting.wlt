@@ -193,6 +193,39 @@ VerificationTest[
     TestID   -> "TeX-Serialization-Without-Input"
 ]
 
+(* A TraditionalForm formula without TeX source, as the notebook tools write it or a user types it, is converted to
+   LaTeX in text without the TeX export, which takes seconds the first time and gives an empty formula in the kernel.
+   Code is not LaTeX: a TraditionalForm output (which goes first, so that what the export path stores for its formula
+   does not decide the text) and an inline formula. Neither is a plain string. *)
+VerificationTest[
+    CellToString /@ {
+        Cell[ BoxData @ FormBox[ SqrtBox[ "y" ], TraditionalForm ], "Output" ],
+        Cell[
+            TextData @ {
+                "Typed ",
+                Cell[
+                    BoxData @ FormBox[ FractionBox[ SuperscriptBox[ StyleBox[ "x", "TI" ], "3" ], "2" ], TraditionalForm ],
+                    FormatType -> TraditionalForm
+                ],
+                " and ",
+                Cell @ BoxData @ FormBox[ SqrtBox[ "y" ], TraditionalForm ]
+            },
+            "Text"
+        ],
+        Cell[ BoxData @ FormBox[ RowBox @ { StyleBox[ "a", "TI" ], "\[LongEqual]", StyleBox[ "b", "TI" ] }, TraditionalForm ], "DisplayFormula" ],
+        Cell[
+            TextData @ {
+                "Code ", Cell[ BoxData @ FormBox[ FractionBox[ "1", "2" ], TraditionalForm ], "InlineFormula" ],
+                " and La", Cell @ BoxData @ FormBox[ "TeX", TraditionalForm ]
+            },
+            "Text"
+        ]
+    },
+    { "```wl\nSqrt[y]\n```", "Typed $$\\frac{x^3}{2}$$ and $$\\sqrt{y}$$", "$$a=b$$", "Code ``(1/2)`` and LaTeX" },
+    SameTest -> MatchQ,
+    TestID   -> "TeX-Serialization-TraditionalForm"
+]
+
 (* The math prompt is requested every time the math is serialized, not only the first time: *)
 VerificationTest[
     Table[

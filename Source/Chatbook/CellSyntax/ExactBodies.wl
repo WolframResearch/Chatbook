@@ -642,14 +642,28 @@ formulaTeX // beginDefinition;
 formulaTeX[ TemplateBox[ KeyValuePattern[ "input" -> tex_String ], "TeXAssistantTemplate", ___ ] ] :=
     StringReplace[ tex, RegularExpression[ "(?s)\\A(\\$\\$?)([^$]+)\\1\\z" ] :> "$2" ];
 
-(* A formula of layout boxes alone is converted. This converter also works without a front end, unlike exporting to
-   "TeXFragment": *)
-formulaTeX[ boxes_ ] /; FreeQ[ boxes, _TemplateBox | _TagBox | _InterpretationBox | _ButtonBox | $$uriBox ] :=
-    Quiet @ Check[ Convert`TeX`BoxesToTeX @ boxes, None ];
+(* A formula of layout boxes alone is converted, also with the template that the TeX input assistant makes for \binom
+   (not with its template for |x|, which is converted to bars that read back as other pairs: |x|^2+|y|). A letter is
+   italic in LaTeX, so its "TI" style is left out: it would be \text{\textit{$x$}}, which reads back as an inline cell in
+   the formula. This converter also works without a front end, unlike exporting to "TeXFragment": *)
+formulaTeX[ boxes_ ] /; FreeQ[ boxes, $$unconvertedFormulaBox ] :=
+    Quiet @ Check[
+        Convert`TeX`BoxesToTeX @ ReplaceAll[ boxes, StyleBox[ letter_String /; StringLength @ letter === 1, "TI" ] :> letter ],
+        None
+    ];
 
 formulaTeX[ _ ] := None;
 
 formulaTeX // endDefinition;
+
+(* Boxes that are not only layout: *)
+$$unconvertedFormulaBox = Alternatives[
+    Except[ TemplateBox[ _, "Binomial", ___ ], _TemplateBox ],
+    _TagBox,
+    _InterpretationBox,
+    _ButtonBox,
+    $$uriBox
+];
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
