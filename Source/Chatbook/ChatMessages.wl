@@ -1672,13 +1672,16 @@ expandMultimodalString // beginDefinition;
 expandMultimodalString[ string_String ] := expandMultimodalString[ string, Infinity ];
 
 (* At most max images are attached, the first ones of the string. The other links stay as they are. A link's label
-   can't hold another link ($$linkLabel), so a link that stays text doesn't take the links after it with it: *)
+   can't hold another link ($$linkLabel), so a link that stays text doesn't take the links after it with it. The
+   evaluator's hints are text: the links in them (e.g. the "ExpressionURI" hint) stay text, and get no second copy of
+   an image that the output already attached: *)
 expandMultimodalString[ string_String, max_ ] /; $multimodalMessages := Enclose[
     Module[ { split, joined, typed },
 
         split = Flatten @ StringSplit[
             string,
             {
+                hints: Shortest[ "<system-hints>" ~~ __ ~~ "</system-hints>" ] :> hints,
                 md: Shortest[ "MarkdownImageBox[\"" ~~ link: ("![" ~~ $$linkLabel ~~ "](" ~~ uri: $$graphicsURI ~~ ")") ~~ "\"]" ] /;
                     graphicsURIQ @ uri :> {
                         md,
