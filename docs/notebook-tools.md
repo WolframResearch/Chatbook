@@ -150,7 +150,7 @@ Before each show, before each call of a tool for the notebook, and when the turn
 
 - A chat that has any of the tools (`notebookToolsSelectedQ`) gets the notebook in the cell syntax wherever Chatbook serializes it: the notebook context, which is also what ReadCells gives for `selection`, and both scopes of NotebookReader in a chat that still has it (its own `"Tools"` setting names it with some of the tools, without ReadCells). Other chats get the Markdown that they always got.
 - The selection is marked as [the cell syntax](cell-syntax.md#the-cell-tag) says (`placeSelectionMarkers`). The reminder and the prompts for searches are without cell tags, the latter also without `<RawBoxes>`.
-- A cell that a limit cuts says `truncated='true'` and keeps its tags (`cutCellString` for the token budget).
+- A cell that a limit cuts says `truncated='true'` and keeps its tags (`cutCellString` for the token budget). Long data in code is not cut but is a link with a preview, the same in every reader ([Limits and Cost](#limits-and-cost)), unless the selection is inside the list: then the list is code, cut as before.
 - If the context does not show every cell, its last line names the others as ranges for ReadCells and says that cells that the user excluded stay hidden (`addCellsNotShown`, one `Cells` call).
 - A graphic is an image link in its cell. A multimodal chat gets the images of the first links (`$maxContextImages`).
 - **With prompt cache optimization**, the context is sent once, and a later input only gets a notice when the notebook or the selection changed since ([prompting.md](settings/setting-groups/prompting.md#promptcacheoptimization)). The notice names the tool that shows the selection (`selectionReaderTool`): `the read_cells tool with cells "selection"` here, and `the notebook_reader tool` in a chat without the tools, whose notice reads as before. A chat with neither tool gets the context again.
@@ -173,6 +173,7 @@ Before each show, before each call of a tool for the notebook, and when the turn
 |---|---|
 | Cells in one result (`$readBudget`) | 40,000 characters; at least one cell |
 | Body of one cell (`$cellLength`) | 10,000 characters unless `full` is true |
+| A list literal of data in code (`$maxInlineLength`) | Over 2,000 characters of tokens it is a link with a preview ([cell-syntax.md](cell-syntax.md#boxes-that-are-not-rawboxes)), in every reader, so the context, ReadCells (also `full`) and EditInCell show the same body. A selection inside the list keeps it code. Long cells that are not data are still cut at each reader's own limit. |
 | Outline, search (`$outlineLimit`, `$searchLimit`) | 300 cells, 50 matches by default |
 | Images of one tool result (`$maxToolResponseImages`) | 5 |
 | One `<MakeBoxes>` or `<ToBoxes>` | 30 s |

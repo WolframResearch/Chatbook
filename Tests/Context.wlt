@@ -1498,6 +1498,82 @@ VerificationTest[
     TestID   -> "CellSyntax-EditFromContext"
 ]
 
+(* A long list of data is a link with a preview. Every reader shows the cell with the same whole body: the context
+   outside of a chat and in one, and ReadCells for the selection, for the cell and in full. An edit made with that text
+   keeps the list. *)
+VerificationTest[
+    With[ { list = RowBox @ { "{", RowBox @ Riffle[ ToString /@ Range[ 2000 ], "," ], "}" } },
+        cellSyntaxNotebook[
+            { Cell[ "A title", "Title" ], Cell[ BoxData @ RowBox @ { "data", "=", list }, "Input" ] },
+            SelectionMove[ Cells[ $cellSyntaxNotebook ][[ 1 ]], All, Cell ];
+            Module[ { cells, body },
+                cells = Map[
+                    First[ StringCases[ #, tag: ("<cell id='c2'" ~~ Except[ "\n" ]...) ~~ "\n" ~~ Shortest[ b___ ] ~~ "\n</cell>" :> { tag, b }, 1 ], None ] &,
+                    {
+                        cellSyntaxContext[ ],
+                        cellSyntaxChatContext[ 16384 ],
+                        cellSyntaxTool[ "ReadCells", <| "cells" -> "selection" |> ],
+                        cellSyntaxTool[ "ReadCells", <| "cells" -> "c2" |> ],
+                        cellSyntaxTool[ "ReadCells", <| "cells" -> "c2", "full" -> True |> ]
+                    }
+                ];
+                body = cells[[ 1, 2 ]];
+                {
+                    CountDistinct @ cells,
+                    cells[[ 1, 1 ]],
+                    StringMatchQ[ body, "data = ![List of 2,000 numbers: 1, 2, 3, 4, \[Ellipsis], 1999, 2000](expression://content-" ~~ WordCharacter.. ~~ ")" ],
+                    StringStartsQ[
+                        cellSyntaxTool[ "EditInCell", <| "cell" -> "c2", "edits" -> { <| "oldText" -> body, "newText" -> StringReplace[ body, "data = " -> "values = " ] |> } |> ],
+                        "Edited c2 "
+                    ],
+                    First @ NotebookRead[ Cells[ First @ $cellSyntaxSnapshots ][[ 2 ]] ] /. list -> "LIST"
+                }
+            ]
+        ]
+    ],
+    { 1, "<cell id='c2' style='Input'>", True, True, BoxData @ RowBox @ { "values", "=", "LIST" } },
+    SameTest -> MatchQ,
+    TestID   -> "CellSyntax-LongDataSameBodyEverywhere"
+]
+
+(* The same with the caret at the end of the cell, right after the list, as after pasting data into it: the context and
+   the selection read have the caret next to the link, and without it every reader has the same body *)
+VerificationTest[
+    With[ { list = RowBox @ { "{", RowBox @ Riffle[ ToString /@ Range[ 2000 ], "," ], "}" } },
+        cellSyntaxNotebook[
+            { Cell[ "A title", "Title" ], Cell[ BoxData @ RowBox @ { "data", "=", list }, "Input" ] },
+            SelectionMove[ Cells[ $cellSyntaxNotebook ][[ 2 ]], After, CellContents ];
+            Module[ { cells, body },
+                cells = Map[
+                    First[ StringCases[ #, tag: ("<cell id='c2'" ~~ Except[ "\n" ]...) ~~ "\n" ~~ Shortest[ b___ ] ~~ "\n</cell>" :> { tag, b }, 1 ], None ] &,
+                    {
+                        cellSyntaxContext[ ],
+                        cellSyntaxChatContext[ 16384 ],
+                        cellSyntaxTool[ "ReadCells", <| "cells" -> "selection" |> ],
+                        cellSyntaxTool[ "ReadCells", <| "cells" -> "c2" |> ],
+                        cellSyntaxTool[ "ReadCells", <| "cells" -> "c2", "full" -> True |> ]
+                    }
+                ];
+                body = StringDelete[ cells[[ 1, 2 ]], "<selection></selection>" ];
+                {
+                    CountDistinct @ cells[[ All, 1 ]],
+                    cells[[ 1, 1 ]],
+                    cells[[ All, 2 ]] === { body <> "<selection></selection>", body <> "<selection></selection>", body <> "<selection></selection>", body, body },
+                    StringMatchQ[ body, "data = ![List of 2,000 numbers: 1, 2, 3, 4, \[Ellipsis], 1999, 2000](expression://content-" ~~ WordCharacter.. ~~ ")" ],
+                    StringStartsQ[
+                        cellSyntaxTool[ "EditInCell", <| "cell" -> "c2", "edits" -> { <| "oldText" -> body, "newText" -> StringReplace[ body, "data = " -> "values = " ] |> } |> ],
+                        "Edited c2 "
+                    ],
+                    First @ NotebookRead[ Cells[ First @ $cellSyntaxSnapshots ][[ 2 ]] ] /. list -> "LIST"
+                }
+            ]
+        ]
+    ],
+    { 1, "<cell id='c2' style='Input'>", True, True, True, BoxData @ RowBox @ { "values", "=", "LIST" } },
+    SameTest -> MatchQ,
+    TestID   -> "CellSyntax-LongDataSameBodyEverywhere-CaretAfter"
+]
+
 (* A selection inside a cell is marked in its body: in text, in a string of a code cell (a Program cell), and as a caret
    in code. Styled text stays one piece of markdown, with the markers around it. Without the markers, the body is what
    the tools read for the cell. A formula has no place for a marker, so the whole cell is selected. *)

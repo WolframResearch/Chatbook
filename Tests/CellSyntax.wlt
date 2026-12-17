@@ -31,7 +31,8 @@ VerificationTest[
     (* CI runs every test file in one kernel and one context: these helpers are only defined here *)
     ClearAll[
         csTag, csExact, csBody, csExactBody, csCode, csText, csStores, csKey, csWrite, csCells, csFailureMessage, csMessage,
-        csRoundTrip, csSelected, csSelectedRoundTrip, csFormula, csFrontEnd, csEvaluator, csHeld, csRefusal, csNotRefused
+        csRoundTrip, csSelected, csSelectedRoundTrip, csFormula, csFrontEnd, csEvaluator, csHeld, csRefusal, csNotRefused,
+        csList
     ];
 
     (* Cells in cell tags, with lossy and with exact bodies *)
@@ -52,6 +53,9 @@ VerificationTest[
     (* The exact body of an Input cell with these boxes, and of a Text cell with these items *)
     csCode[ boxes_ ] := csExactBody @ Cell[ BoxData @ boxes, "Input" ];
     csText[ items_ ] := csExactBody @ Cell[ TextData @ items, "Text" ];
+
+    (* The boxes of a list literal with these items, as the front end makes them *)
+    csList[ items_List ] := RowBox @ { "{", RowBox @ Riffle[ items, "," ], "}" };
 
     (* Evaluates with empty stores *)
     csStores // Attributes = { HoldFirst };
@@ -1490,6 +1494,162 @@ VerificationTest[
     TestID   -> "URI-LargeBoxes"
 ]
 
+(* A list literal of data whose tokens are longer than 2000 characters is a link with a preview of its items, the same
+   for every reader. The link stands for the boxes of the list, as for other boxes: *)
+VerificationTest[
+    csStores @ Module[ { list, body, key },
+        list = csList[ ToString /@ Range[ 1000 ] ];
+        body = csCode @ RowBox @ { "data", "=", list };
+        key = csKey @ body;
+        {
+            body === "data = ![List of 1,000 numbers: 1, 2, 3, 4, \[Ellipsis], 999, 1000](expression://" <> key <> ")",
+            Wolfram`Chatbook`Common`$attachments[ key ] === With[ { boxes = list }, HoldComplete @ RawBoxes @ boxes ],
+            Keys @ Wolfram`Chatbook`Common`$notebookAttachments === { key }
+        }
+    ],
+    { True, True, True },
+    SameTest -> MatchQ,
+    TestID   -> "URI-LongData"
+]
+
+(* A list of data of 2000 characters is code, and one of 2001 is a link: *)
+VerificationTest[
+    csStores @ {
+        csCode @ csList @ Append[ ConstantArray[ "1", 998 ], "10" ],
+        csCode @ csList @ ConstantArray[ "1", 1000 ]
+    },
+    {
+        "{" <> StringRiffle[ Append[ ConstantArray[ "1", 998 ], "10" ], ", " ] <> "}",
+        _String? (StringMatchQ[ "![List of 1,000 numbers: 1, 1, 1, 1, \[Ellipsis], 1, 1](expression://content-" ~~ WordCharacter.. ~~ ")" ])
+    },
+    SameTest -> MatchQ,
+    TestID   -> "URI-ShortData"
+]
+
+(* The preview says what kind of items the list has: numbers (also negative ones and numbers with marks), strings,
+   lists, or items of more than one kind. An item that is longer than 24 characters is cut to its first 20, and one
+   that has a character that could end the label is an ellipsis. *)
+VerificationTest[
+    csStores @ Map[
+        First[ StringCases[ csCode @ #, StartOfString ~~ "![" ~~ label: Except[ "]" ].. ~~ "](expression://" :> label ], None ] &,
+        {
+            ToBoxes @ Partition[ Range[ 1200 ], 3 ],
+            csList @ Join[ { RowBox @ { "-", "1.5" }, "2.5`*^-7" }, ToString /@ Range[ 1000 ] ],
+            csList @ Table[ "\"abc" <> ToString @ i <> "\"", { i, 400 } ],
+            csList @ Join[ { "True" }, ToString /@ Range[ 1000 ] ],
+            csList @ Join[ { "\"" <> StringRepeat[ "x", 30 ] <> "\"", "\"a]b\"" }, ConstantArray[ "\"s\"", 1000 ] ],
+            csList @ ConstantArray[ csList @ { "0.1718633298948895`", "0.25008688795950684`" }, 100 ],
+            csList @ ConstantArray[ "0.14285714285714285714`20.", 200 ]
+        }
+    ],
+    {
+        "List of 400 lists: {1, 2, 3}, {4, 5, 6}, {7, 8, 9}, {10, 11, 12}, \[Ellipsis], {1195, 1196, 1197}, {1198, 1199, 1200}",
+        "List of 1,002 numbers: -1.5, 2.5`*^-7, 1, 2, \[Ellipsis], 999, 1000",
+        "List of 400 strings: \"abc1\", \"abc2\", \"abc3\", \"abc4\", \[Ellipsis], \"abc399\", \"abc400\"",
+        "List of 1,001 items: True, 1, 2, 3, \[Ellipsis], 999, 1000",
+        "List of 1,002 strings: \"xxxxxxxxxxxxxxxxxxx\[Ellipsis], \[Ellipsis], \"s\", \"s\", \[Ellipsis], \"s\", \"s\"",
+        "List of 100 lists: {0.1718633298948895`\[Ellipsis], {0.1718633298948895`\[Ellipsis], {0.1718633298948895`\[Ellipsis], {0.1718633298948895`\[Ellipsis], \[Ellipsis], {0.1718633298948895`\[Ellipsis], {0.1718633298948895`\[Ellipsis]",
+        "List of 200 numbers: 0.142857142857142857\[Ellipsis], 0.142857142857142857\[Ellipsis], 0.142857142857142857\[Ellipsis], 0.142857142857142857\[Ellipsis], \[Ellipsis], 0.142857142857142857\[Ellipsis], 0.142857142857142857\[Ellipsis]"
+    },
+    SameTest -> MatchQ,
+    TestID   -> "URI-DataKinds"
+]
+
+(* A long list with anything but data in it is code as before: a symbol, a call, strings of more than 100 characters,
+   or digits that are not ASCII (which are a symbol) *)
+VerificationTest[
+    csStores @ Module[ { lists },
+        lists = {
+            Prepend[ ToString /@ Range[ 1000 ], "x" ],
+            Prepend[ ToString /@ Range[ 1000 ], RowBox @ { "f", "[", "1", "]" } ],
+            ConstantArray[ "\"" <> StringRepeat[ "y", 120 ] <> "\"", 30 ],
+            ConstantArray[ "\:0663\:0664", 1000 ]
+        };
+        {
+            (csCode @ csList @ # &) /@ lists === ("{" <> StringRiffle[ Replace[ #, RowBox @ { "f", "[", "1", "]" } -> "f[1]", { 1 } ], ", " ] <> "}" &) /@ lists,
+            Wolfram`Chatbook`Common`$attachments
+        }
+    ],
+    { True, <| |> },
+    SameTest -> MatchQ,
+    TestID   -> "URI-LongNonData"
+]
+
+(* Only the list is a link: *)
+VerificationTest[
+    csStores @ csCode @ RowBox @ { "ListPlot", "[", csList[ ToString /@ Range[ 1000 ] ], "]" },
+    _String? (StringMatchQ[ "ListPlot[![List of 1,000 numbers: 1, 2, 3, 4, \[Ellipsis], 999, 1000](expression://content-" ~~ WordCharacter.. ~~ ")]" ]),
+    SameTest -> MatchQ,
+    TestID   -> "URI-DataInCall"
+]
+
+(* A list typed over several lines has white space next to its brackets, at any level: here the rows of a matrix are on
+   lines of their own, and then also their brackets. Such a list is data, and its link stands for its boxes as they
+   were: *)
+VerificationTest[
+    csStores @ Module[ { rows, lines, lists },
+        rows = Table[ RowBox @ Riffle[ ToString /@ Range[ 3 i - 2, 3 i ], "," ], { i, 500 } ];
+        lines[ items_List ] := RowBox @ Flatten @ Riffle[ items, { { ",", "\n", "  " } } ];
+        lists = {
+            RowBox @ { "{", "\n", "  ", lines[ RowBox @ { "{", #, "}" } & /@ rows ], "\n", "}" },
+            RowBox @ {
+                "{",
+                "\[IndentingNewLine]",
+                "  ",
+                lines[ RowBox @ { "{", "\[IndentingNewLine]", "    ", #, "\[IndentingNewLine]", "  ", "}" } & /@ rows ],
+                "\[IndentingNewLine]",
+                "}"
+            }
+        };
+        Map[
+            Function[ list,
+                With[ { cell = Cell[ BoxData @ RowBox @ { "data", "=", list }, "Input" ] },
+                    With[ { key = csKey @ csExactBody @ cell },
+                        {
+                            csExactBody @ cell === StringJoin[
+                                "data = ![List of 500 lists: {1, 2, 3}, {4, 5, 6}, {7, 8, 9}, {10, 11, 12}, \[Ellipsis], ",
+                                "{1495, 1496, 1497}, {1498, 1499, 1500}](expression://",
+                                key,
+                                ")"
+                            ],
+                            Wolfram`Chatbook`Common`$attachments[ key ] === HoldComplete @ RawBoxes @ list,
+                            csRoundTrip[ cell, StringReplace[ "\ndata = " -> "\nvalues = " ] ] ===
+                                Cell[ BoxData @ RowBox @ { "values", "=", list }, "Input" ]
+                        }
+                    ]
+                ]
+            ],
+            lists
+        ]
+    ],
+    { { True, True, True }, { True, True, True } },
+    SameTest -> MatchQ,
+    TestID   -> "URI-LongDataOnLines"
+]
+
+(* A caret or a selection that ends next to a bracket of a long list of data (before the list, right after its "{",
+   after the list) is written next to its link. One inside the list keeps the list code. *)
+VerificationTest[
+    csStores @ Module[ { list, length, selected },
+        list = csList[ ToString /@ Range[ 1000 ] ];
+        length = StringLength @ StringJoin @ Cases[ list, _String, Infinity ];
+        selected[ pos_ ] := StringReplace[
+            csBody @ csSelected[ Cell[ BoxData @ list, "Input" ], pos ],
+            "![List of 1,000 numbers: 1, 2, 3, 4, \[Ellipsis], 999, 1000](expression://content-" ~~ WordCharacter.. ~~ ")" -> "LINK"
+        ];
+        selected /@ { { 0, 0 }, { 1, 1 }, { length, length }, { 0, length }, { 2, 2 } }
+    ],
+    {
+        "<selection></selection>LINK",
+        "<selection></selection>LINK",
+        "LINK<selection></selection>",
+        "<selection>LINK</selection>",
+        _String? (StringStartsQ[ "{1<selection></selection>, 2, 3, " ])
+    },
+    SameTest -> MatchQ,
+    TestID   -> "URI-LongDataSelection"
+]
+
 (* What exact reading adds to $attachments is bounded by number and by size: the boxes that were read longest ago are
    dropped first, and reading boxes again makes them the newest. Other attachments stay. *)
 VerificationTest[
@@ -1522,6 +1682,17 @@ VerificationTest[
     { _String? (StringContainsQ[ "\\!\\(\\*MarkdownImageBox[\"![Image](attachment://content-" ]), <| |> },
     SameTest -> MatchQ,
     TestID   -> "URI-DefaultUnchanged"
+]
+
+(* Nor is the default serialization of long data: *)
+VerificationTest[
+    csStores @ {
+        CellToString @ Cell[ BoxData @ RowBox @ { "data", "=", csList[ ToString /@ Range[ 1000 ] ] }, "Input" ],
+        Wolfram`Chatbook`Common`$notebookAttachments
+    },
+    { _String? (StringContainsQ[ #, "data = {1, 2, 3, " ] && StringContainsQ[ #, "999, 1000}" ] && StringFreeQ[ #, "://" ] &), <| |> },
+    SameTest -> MatchQ,
+    TestID   -> "URI-DataDefaultUnchanged"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -3166,6 +3337,22 @@ VerificationTest[
     { True, True },
     SameTest -> MatchQ,
     TestID   -> "WriteURI-BoxesThatWereRead"
+]
+
+(* The link of a list of data is written back as the list's boxes, whatever is changed around it, and an unchanged body
+   gives the cell as it was: *)
+VerificationTest[
+    With[ { list = csList[ ToString /@ Range[ 1000 ] ] },
+        With[ { cell = Cell[ BoxData @ RowBox @ { "data", "=", list }, "Input" ] },
+            {
+                csRoundTrip[ cell, StringReplace[ "\ndata = " -> "\nvalues = " ] ] /. list -> "LIST",
+                csRoundTrip @ cell === cell
+            }
+        ]
+    ],
+    { Cell[ BoxData @ RowBox @ { "values", "=", "LIST" }, "Input" ], True },
+    SameTest -> MatchQ,
+    TestID   -> "WriteURI-LongData"
 ]
 
 (* A URI that reading did not make is a value of the evaluator, which is typeset without evaluating it: *)

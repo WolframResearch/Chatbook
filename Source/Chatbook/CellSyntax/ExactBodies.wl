@@ -26,8 +26,9 @@ $notebookAttachments        = <| |>;
 $maxNotebookAttachments     = 200;
 $maxNotebookAttachmentBytes = 2*^8;
 
-(* Boxes that are longer than this as <RawBoxes> are written as an expression URI *)
-$maxRawBoxesLength = 2000;
+(* Content longer than this is a reference (an expression URI) for every reader of a cell: boxes as <RawBoxes> and
+   literal data (see codePieces) *)
+$maxInlineLength = 2000;
 
 (* Styles of cells that hold code. A string in a cell of one of these styles (or in a Program or ExternalLanguage cell)
    is not markdown, so its exact body is the string as it is *)
@@ -347,6 +348,24 @@ codePieces[ comment: RowBox @ { "(*", ___, "*)" } ] :=
         ]
     ];
 
+(* A long list literal of data is a link with a preview, the same for every reader, from its boxes (nothing is
+   evaluated): *)
+codePieces[ box: RowBox @ { "{", __, "}" } ] /; longDataQ @ box := boxesURI[ box, dataLabel @ box ];
+
+(* A selection marker that is in the list's boxes but next to its brackets (a caret before or after the list, or right
+   after its "{") is written next to the link. One inside the list keeps the list code. *)
+codePieces[
+    RowBox @ {
+        m1: Verbatim[ Verbatim ][ _String ]...,
+        "{",
+        m2: Verbatim[ Verbatim ][ _String ]...,
+        middle___,
+        "}",
+        m3: Verbatim[ Verbatim ][ _String ]...
+    }
+] /; Length @ { m1, m2, m3 } > 0 && longDataQ @ RowBox @ { "{", middle, "}" } :=
+    { codePieces /@ { m1, m2 }, codePieces @ RowBox @ { "{", middle, "}" }, codePieces /@ { m3 } };
+
 codePieces[ RowBox @ { op: $$unspacedPrefixOperator, box_ } ] := { codeToken @ op, codePieces @ box };
 codePieces[ RowBox[ boxes_List ] ] := codePieces /@ boxes;
 codePieces[ boxes_List ] := codePieces /@ boxes;
@@ -384,6 +403,89 @@ $codeTokenPieces = Association[
 (* A token without any of these is written as it is: it has no private use or control character, and nothing that could
    be a tag, a URI or linear syntax *)
 $$specialCodeCharacter = RegularExpression[ "[" <> $controlCharacters <> "<\\x{E000}-\\x{F8FF}]|://|\\\\[!*:|]" ];
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*longDataQ*)
+longDataQ // beginDefinition;
+
+(* True for a list literal of data with more than $maxInlineLength characters. Data is found from the tokens alone:
+   numbers, True, False, strings of up to 100 characters with nothing special in them, and lists of those. Symbols,
+   calls, associations, fractions, comments and a list with a selection marker in it are not data. The length is
+   checked first, since it is cheaper. *)
+longDataQ[ box_ ] := StringLength @ StringJoin @ Cases[ box, _String, Infinity ] > $maxInlineLength && dataBoxQ @ box;
+
+longDataQ // endDefinition;
+
+
+dataBoxQ // beginDefinition;
+dataBoxQ[ box: RowBox @ { "{", ___, "}" } ] :=
+    With[ { items = dataItems @ box }, ListQ @ items && AllTrue[ items, dataItemQ ] ];
+dataBoxQ[ _ ] := False;
+dataBoxQ // endDefinition;
+
+
+dataItems // beginDefinition;
+
+(* The items of a list literal: the boxes between its commas, without white space. White space next to a bracket (in a
+   list typed over several lines) is not an item either. The brackets have one box between them, or none for an empty
+   list. More (such as a selection marker next to a bracket) is not a list of data, which has no items (None). *)
+dataItems[ RowBox @ { "{", middle___, "}" } ] := dataItems @ DeleteCases[ { middle }, $$dataSpace ];
+dataItems[ { RowBox[ boxes_List ] } ] /; MemberQ[ boxes, "," ] := DeleteCases[ boxes, "," | $$dataSpace ];
+dataItems[ items: { } | { _ } ] := items;
+dataItems[ _List ] := None;
+
+dataItems // endDefinition;
+
+
+dataItemQ // beginDefinition;
+dataItemQ[ "True" | "False" ] := True;
+
+dataItemQ[ token_String ] :=
+    StringMatchQ[ token, $$dataNumber | $$dataString ] && StringFreeQ[ token, $$specialCodeCharacter ];
+
+dataItemQ[ RowBox @ { "-", number_String } ] := StringMatchQ[ number, $$dataNumber ];
+dataItemQ[ box: RowBox @ { "{", ___ } ] := dataBoxQ @ box;
+dataItemQ[ _ ] := False;
+dataItemQ // endDefinition;
+
+(* A number with its marks (1.5`20, 2.5*^-7), and a string of up to 100 characters (an escape is one) *)
+$$dataNumber = RegularExpression[ "([0-9]+\\.?[0-9]*|\\.[0-9]+)(`{1,2}[0-9.]*)?(\\*\\^-?[0-9]+)?" ];
+$$dataString = RegularExpression[ "\"(?:[^\"\\\\]|\\\\.){0,100}\"" ];
+$$dataSpace  = _String? (StringMatchQ[ WhitespaceCharacter... ]) | "\[IndentingNewLine]";
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*dataLabel*)
+dataLabel // beginDefinition;
+
+(* The label of the link for a list of data (see dataPreviewLabel): the kind of its items, and the first four and the
+   last two of them as they are typed *)
+dataLabel[ box: RowBox @ { "{", __, "}" } ] :=
+    With[ { items = dataItems @ box },
+        dataPreviewLabel[
+            Length @ items,
+            Replace[ Union[ dataItemKind /@ items ], { { kind_ } :> kind, _ :> "items" } ],
+            dataItemText /@ Take[ items, UpTo[ 4 ] ],
+            dataItemText /@ Take[ items, -Clip[ Length @ items - 4, { 0, 2 } ] ]
+        ]
+    ];
+
+dataLabel // endDefinition;
+
+
+dataItemKind // beginDefinition;
+dataItemKind[ RowBox @ { "{", ___ } ] := "lists";
+dataItemKind[ "True" | "False" ] := "items";
+dataItemKind[ token_String ] /; StringStartsQ[ token, "\"" ] := "strings";
+dataItemKind[ _ ] := "numbers";
+dataItemKind // endDefinition;
+
+
+dataItemText // beginDefinition;
+dataItemText[ item_ ] :=
+    StringJoin @ Replace[ DeleteCases[ Cases[ item, _String, { 0, Infinity } ], $$dataSpace ], "," -> ", ", { 1 } ];
+dataItemText // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
@@ -738,7 +840,7 @@ recordedMarkdown // endDefinition;
 rawBoxes // beginDefinition;
 
 (* LeafCount is checked first, since it is a lower bound of the length that needs no string: *)
-rawBoxes[ boxes_ ] /; ! FreeQ[ boxes, $$uriBox ] || LeafCount @ boxes > $maxRawBoxesLength :=
+rawBoxes[ boxes_ ] /; ! FreeQ[ boxes, $$uriBox ] || LeafCount @ boxes > $maxInlineLength :=
     boxesURI @ boxes;
 
 (* Text that looks like a tag or a URI can only be inside of a string here, where it can be written with an escape, so
@@ -752,7 +854,7 @@ rawBoxes[ boxes_ ] :=
                 IgnoreCase -> True
             ]
         },
-        If[ StringLength @ text > $maxRawBoxesLength,
+        If[ StringLength @ text > $maxInlineLength,
             boxesURI @ boxes,
             recordOriginal[ text, boxes ];
             "<RawBoxes>" <> text <> "</RawBoxes>"
@@ -772,19 +874,21 @@ $$uriBox = Alternatives[
 boxesURI // beginDefinition;
 
 (* The URI stands for the boxes themselves in $attachments, from which cellsFromString writes them back. They are stored
-   as they are and not interpreted. A graphic (image: boxes that graphicsQ finds a graphic in, and
+   as they are and not interpreted. A graphic (label True: boxes that graphicsQ finds a graphic in, and
    what a lossy body takes for one) is the image link ![Image](attachment://...), in the form that is made an image
-   for multimodal chats. The key is moved to the end of $notebookAttachments, and the oldest keys are dropped from
-   $attachments beyond the limits (the newest one is always kept). A key that something else also made is dropped with
-   them, which is not worth telling apart. *)
+   for multimodal chats. A list of data has a preview as its label (a string, see dataLabel), and other boxes have
+   their head. The key is moved to the end of $notebookAttachments, and the oldest keys are dropped from $attachments
+   beyond the limits (the newest one is always kept). A key that something else also made is dropped with them, which
+   is not worth telling apart. *)
 boxesURI[ boxes_ ] := boxesURI[ boxes, graphicsQ @ RawBoxes @ boxes ];
 
-boxesURI[ boxes_, image_ ] :=
+boxesURI[ boxes_, label_ ] :=
     Module[ { uri, key },
-        uri = If[ TrueQ @ image,
-                  MakeExpressionURI[ "Image", RawBoxes @ StyleBox[ boxes, "GraphicsRawBoxes" ] ],
-                  MakeExpressionURI[ ToString @ Head @ boxes, RawBoxes @ boxes ]
-              ];
+        uri = Which[
+            TrueQ @ label, MakeExpressionURI[ "Image", RawBoxes @ StyleBox[ boxes, "GraphicsRawBoxes" ] ],
+            StringQ @ label, MakeExpressionURI[ label, RawBoxes @ boxes ],
+            True, MakeExpressionURI[ ToString @ Head @ boxes, RawBoxes @ boxes ]
+        ];
         key = First @ StringCases[ uri, "://" ~~ k: Except[ ")" ].. ~~ ")" ~~ EndOfString :> k ];
         KeyDropFrom[ $notebookAttachments, key ];
         $notebookAttachments[ key ] = ByteCount @ boxes;
