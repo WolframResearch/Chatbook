@@ -1701,8 +1701,8 @@ VerificationTest[
     TestID   -> "Automatic-CutGraphicsLinks"
 ]
 
-(* Only a whole link to an image gets the image: one whose address is a scheme and the key, or the key alone (as the
-   formatter writes the image of a reply). A link whose address was cut, or has more than a scheme before the key, stays
+(* Only a whole link to an image gets the image: one whose address is a scheme and the key, or the key alone (as older
+   notebooks hold the image of a reply). A link whose address was cut, or has more than a scheme before the key, stays
    text, even if it ends with the key of an image. A link that is not an image does not take the image of the next one: *)
 VerificationTest[
     csStores @ Block[ { Wolfram`Chatbook`Common`$multimodalMessages = True },
@@ -1727,9 +1727,9 @@ VerificationTest[
 ]
 
 (* An image box, as the "MarkdownImageBox" base prompt shows images to the model and models repeat them, stays text if
-   its key is not an attachment or holds no image. The key may be from an earlier kernel session (a formatted reply
-   keeps it without a scheme) or mistyped. A later box with an image still gets it, and the text is kept. Both failed
-   the chat: *)
+   its key is not an attachment or holds no image. The key may be from an earlier kernel session (older notebooks keep
+   a reply's image without a scheme) or mistyped. A later box with an image still gets it, and the text is kept. Both
+   failed the chat: *)
 VerificationTest[
     csStores @ Block[ { Wolfram`Chatbook`Common`$multimodalMessages = True },
         Module[ { box, stale, staleKey, data, link, expand, text, parts },
