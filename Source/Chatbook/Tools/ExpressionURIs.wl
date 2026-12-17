@@ -168,6 +168,57 @@ expressionURILabel[ _ ] := "Content";
 expressionURILabel // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*dataPreviewLabel*)
+dataPreviewLabel // beginDefinition;
+
+(* The label of a link for a list of data: how many items of what kind ("numbers", "strings", "lists" or "items") it
+   has, and the text of the first and the last few, with an ellipsis for the others in between, e.g.
+   "List of 5,000 numbers: 31.4, 7.9, 22.6, 48.3, \[Ellipsis], 11.3, 44.1". A long item is cut to its first 20
+   characters, and an item with a character that could end the label (here or in an attribute) is shown as an
+   ellipsis, so the label stays short and is one label. *)
+dataPreviewLabel[ count_Integer, kind_String, first: { ___String }, last: { ___String } ] := StringJoin[
+    "List of ",
+    ToString @ NumberForm[ count, DigitBlock -> 3, NumberSeparator -> "," ],
+    " ",
+    If[ count === 1, StringDrop[ kind, -1 ], kind ],
+    ": ",
+    StringRiffle[
+        Join[
+            dataPreviewItem /@ first,
+            If[ Length @ first + Length @ last < count, { "\[Ellipsis]" }, { } ],
+            dataPreviewItem /@ last
+        ],
+        ", "
+    ]
+];
+
+dataPreviewLabel // endDefinition;
+
+
+dataPreviewItem // beginDefinition;
+
+dataPreviewItem[ item_String ] := Which[
+    ! StringFreeQ[ item, { "[", "]", "<", "&", "'", "\n" } ], "\[Ellipsis]",
+    StringLength @ item > 24, closedString[ StringTake[ item, 20 ] <> "\[Ellipsis]" ],
+    True, item
+];
+
+dataPreviewItem // endDefinition;
+
+
+(* An item that was cut in a string gets the quote that closes it: a quote that is left open would start a string for
+   the reader of a cell body, which then could run past the end of the cell (see $blockRules in CellsFromString.wl) *)
+closedString // beginDefinition;
+
+closedString[ text_String ] :=
+    If[ StringContainsQ[ StringDelete[ text, $$previewString ], "\"" ], text <> "\"", text ];
+
+closedString // endDefinition;
+
+$$previewString = RegularExpression[ "\"(?:[^\"\\\\]|\\\\.)*\"" ];
+
+(* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
 (*GetExpressionURIs*)
 GetExpressionURIs // ClearAll;
