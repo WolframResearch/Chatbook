@@ -331,7 +331,7 @@ VerificationTest[
                 "\n\t* in your response, write ![label](attachment://content-id) to show it to the user\n",
                 "\n\t* in Wolfram Language code (evaluator inputs and code blocks), write <!attachment://content-id!> \
 as an expression: ``ColorNegate[<!attachment://content-id!>]``\n",
-                "Don't recreate it, and don't write out or summarize a formatted result as text.",
+                "Don't recreate it, and don't try to write out the thing as text.",
                 "doesn't know about this notation, so don't talk about it."
             },
             Intersection[
