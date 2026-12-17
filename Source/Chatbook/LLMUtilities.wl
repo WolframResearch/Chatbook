@@ -514,16 +514,23 @@ extractBodyChunksInBackground // endDefinition;
 (*toolRequestsToStrings*)
 toolRequestsToStrings // beginDefinition;
 toolRequestsToStrings[ requests_List ] := toolRequestsToStrings /@ requests;
-toolRequestsToStrings[ req: HoldPattern[ _LLMToolRequest ] ] := toolRequestToString @ fromCustomToolRequest @ req;
+
+(* Only one pending call fits at the end of the output. For the responses endpoint the others are written as
+   each preceding call gets its result (see toolEvaluation). *)
+toolRequestsToStrings[ req: HoldPattern[ _LLMToolRequest ] ] :=
+    If[ TrueQ @ $receivedToolCall,
+        If[ Head @ $queueToolCall === Function, $queueToolCall @ toolRequestToString @ fromCustomToolRequest @ req ];
+        "",
+        $receivedToolCall = True;
+        toolRequestToString @ fromCustomToolRequest @ req
+    ];
+
 toolRequestsToStrings // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
 (*toolRequestToString*)
 toolRequestToString // beginDefinition;
-
-(* TODO: we currently only support one tool call at a time, so extras are discarded *)
-toolRequestToString[ req_ ] /; $receivedToolCall := "";
 
 toolRequestToString[ req: HoldPattern[ _LLMToolRequest ] ] /; $simpleToolMethod := Enclose[
     Module[ { name, tool, command, declared, label, params, argString },
@@ -546,7 +553,6 @@ toolRequestToString[ req: HoldPattern[ _LLMToolRequest ] ] /; $simpleToolMethod 
         ];
         argString = ConfirmBy[ simpleParameterString[ params, Length @ declared ], StringQ, "ArgumentString" ];
         If[ StringQ @ label && StringFreeQ[ label, "\n" ], argString = "label: " <> label <> "\n" <> argString ];
-        $receivedToolCall = True;
         StringJoin[ "\n/", command, "\n", argString ]
     ],
     throwInternalFailure
@@ -557,7 +563,6 @@ toolRequestToString[ req: HoldPattern[ _LLMToolRequest ] ] := Enclose[
         name = ConfirmBy[ req[ "Name" ], StringQ, "Name" ];
         params = ConfirmMatch[ req[ "ParameterValues" ], KeyValuePattern @ { }, "ParameterValues" ];
         json = ConfirmBy[ Developer`ToJSON @ Association @ params, StringQ, "JSON" ];
-        $receivedToolCall = True;
         StringJoin[ "\nTOOLCALL: ", name, "\n", json, "\n", "ENDARGUMENTS" ]
     ],
     throwInternalFailure

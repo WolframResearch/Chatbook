@@ -810,8 +810,8 @@ rewriteServiceToolCalls[ settings_, messages_List ] :=
         Flatten[ rewriteServiceToolCalls[ settings, custom, # ] & /@ messages ]
     ];
 
-(* The message for a tool call that is being evaluated ends with that call, which is given in "ToolRequests".
-   Earlier calls in the same response already have results, so they are split like any other assistant message: *)
+(* The message ends with the first call of the current batch. "ToolRequests" already has the entire batch.
+   Earlier batches in the same turn have results, so they are split like any other assistant message: *)
 rewriteServiceToolCalls[
     settings_,
     custom_,
@@ -834,7 +834,7 @@ rewriteServiceToolCalls[
     settings_,
     custom_,
     message: KeyValuePattern @ { "Role" -> "Assistant", "Content" -> content_String }
-] := serviceToolMessageThread[
+] := restoreToolBatches[ settings, serviceToolMessageThread[
     message,
     Flatten @ StringSplit[
         content,
@@ -845,12 +845,49 @@ rewriteServiceToolCalls[
             ("(" ~~ id: (LetterCharacter|DigitCharacter).. ~~ ")") | ""
         ] :> toolStringSplit[ settings, custom, req, result, id ]
     ]
-];
+] ];
 
 rewriteServiceToolCalls[ settings_, custom_, message_Association ] :=
     message;
 
 rewriteServiceToolCalls // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*restoreToolBatches*)
+(* The notebook keeps each result next to its call. Remember which IDs came together so that subsequent requests
+   have the same prefix as the first follow-up. After eviction, the calls still replay as individual pairs. *)
+$toolCallBatches = <| |>;
+
+restoreToolBatches // beginDefinition;
+
+restoreToolBatches[ KeyValuePattern[ "RequestMethod" -> "Responses" ], messages_List ] /;
+    Length @ messages >= 4 && $toolCallBatches =!= <| |> :=
+        Flatten[ If[ toolBatchQ @ #, batchToolMessages @ #, # ] & /@ SplitBy[ messages, toolBatchID ] ];
+
+restoreToolBatches[ _, messages_ ] := messages;
+
+restoreToolBatches // endDefinition;
+
+(* A call that stays text (its tool isn't available, see toolStringSplit) is merged into the message of the next call in
+   its batch. batchToolMessages would drop that text, so a batch with text after its first message stays as pairs: *)
+toolBatchQ // beginDefinition;
+toolBatchQ[ run_List ] := StringQ @ toolBatchID @ First @ run && AllTrue[ Rest @ run, blankContentQ ];
+toolBatchQ // endDefinition;
+
+blankContentQ // beginDefinition;
+blankContentQ[ KeyValuePattern[ "Content" -> content_ ] ] :=
+    StringTrim @ StringJoin @ Cases[ Flatten @ { content }, _String ] === "";
+blankContentQ[ _ ] := True;
+blankContentQ // endDefinition;
+
+toolBatchID // beginDefinition;
+toolBatchID[ KeyValuePattern[ "ToolRequests" -> { req_ } ] ] :=
+    Lookup[ $toolCallBatches, req[ "RequestID" ], None ];
+toolBatchID[ KeyValuePattern[ "ToolResponses" -> { resp_ } ] ] :=
+    Lookup[ $toolCallBatches, resp[ "Request" ][ "RequestID" ], None ];
+toolBatchID[ _ ] := None;
+toolBatchID // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
@@ -1288,7 +1325,7 @@ chatSubmit0[
             "ToolRequestsChunk" -> Lookup[ result, "ToolRequests", { } ]
         |>;
 
-        content = extractBodyChunks @ chunks;
+        content = Block[ { $queueToolCall = toolCallQueue[ container, settings ] }, extractBodyChunks @ chunks ];
 
         (* There's no streaming here, so the whole response is checked for an emulated stop token at once: *)
         If[ MatchQ[ emulatedStop, { __String } ] && MatchQ[ content, { __String } ],
@@ -1634,7 +1671,8 @@ chatHandlers[ container_, cellObject_, settings_, messages_ ] :=
             taskFinishedHandler = Lookup[ handlers, "TaskFinished"     , None ],
             stopEmulation       = MatchQ[ emulatedStop, { __String } ],
             recordFirstToken    = timeToFirstTokenHandler @ startTime,
-            toolCallStart       = toolCallStartHandler @ settings
+            toolCallStart       = toolCallStartHandler @ settings,
+            queueToolCall       = toolCallQueue[ container, settings ]
         },
         <|
             KeyDrop[ handlers, $chatSubmitDroppedHandlers ],
@@ -1650,6 +1688,7 @@ chatHandlers[ container_, cellObject_, settings_, messages_ ] :=
                         $dynamicSplit        = dynamicSplit,
                         $excludedBasePrompts = excluded,
                         $headlessChat        = headless,
+                        $queueToolCall       = queueToolCall,
                         $settings            = settings,
                         $usageData           = usageData
                     },
@@ -1764,6 +1803,20 @@ addExtractedBodyChunks // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
+(*toolCallQueue*)
+toolCallQueue // beginDefinition;
+toolCallQueue // Attributes = { HoldFirst };
+
+toolCallQueue[ container_, KeyValuePattern[ "RequestMethod" -> "Responses" ] ] := (
+    container[ "QueuedToolCalls" ] = { };
+    Function[ text, AppendTo[ container[ "QueuedToolCalls" ], text ] ]
+);
+
+toolCallQueue[ _, _ ] := None;
+toolCallQueue // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
 (*toolCallStartHandler*)
 
 (* Gives a function to call with each body chunk before its text is extracted, which shows a service tool call as soon
@@ -1771,8 +1824,8 @@ addExtractedBodyChunks // endDefinition;
    take half a minute (e.g. the content of a notebook), so the output would look stalled until then. When a
    "ToolRequestStartChunk" arrives, the start of the tool call's text is written, which is enough for the formatter to
    show the tool's name and icon (see parsePartialToolCallString). When the complete request arrives, only the rest of
-   its text (from toolRequestToString) is written, so the response's text is the same as without this. As with
-   toolRequestToString, only the first tool call of a response is written. *)
+   its text (from toolRequestToString) is written, so the response's text is the same as without this. Later calls
+   in the same response are shown when they are evaluated. *)
 toolCallStartHandler // beginDefinition;
 
 toolCallStartHandler[ settings_Association ] /; toolCallStartQ @ settings :=
@@ -4299,14 +4352,87 @@ toolEvaluation // beginDefinition;
 
 toolEvaluation[ settings_, container_Symbol, cell_, as_Association ] := Enclose[
     catchChatStopped @ Module[
+        { messages, newMessages, queued, req, task, limit, ids },
+
+        messages = ConfirmMatch[ toolLoopBaseMessages @ settings, { __Association }, "Messages" ];
+        queued = Lookup[ container, "QueuedToolCalls", { } ];
+        limit = settings[ "MaxToolResponses" ];
+
+        (* The first call was streamed. Finish it before writing the next, so that each call and its result stay
+           together in the notebook. Submit only once for the batch. *)
+        newMessages = evaluateToolCall[ container, settings, cell, container[ "FullContent" ] ];
+        Do[
+            If[ IntegerQ @ limit && $toolCallCount >= limit, Break[ ] ];
+            writeFinishedToolCall[ container, settings ];
+            writeChunk0[ Dynamic @ container, cell, text, text ];
+            newMessages = Join[ newMessages, evaluateToolCall[ container, settings, cell, text ] ],
+            { text, queued }
+        ];
+        If[ queued =!= { } && settings[ "ToolMethod" ] === "Service",
+            newMessages = batchToolMessages @ newMessages;
+            ids = #[ "RequestID" ] & /@ First[ newMessages ][ "ToolRequests" ];
+            If[ Length @ $toolCallBatches + Length @ ids > $toolStringSplitCacheSize, $toolCallBatches = <| |> ];
+            AssociateTo[ $toolCallBatches, Thread[ ids -> First @ ids ] ]
+        ];
+        newMessages = Join[ messages, newMessages ];
+
+        $finishReason = None;
+
+        req = If[ TrueQ @ $useLLMServices,
+                  ConfirmMatch[
+                      prepareMessagesForLLM[ settings, constructToolResponseMessages[ settings, newMessages ] ],
+                      { __Association },
+                      "ConstructMessages"
+                  ],
+                  (* TODO: this path will be obsolete when LLMServices is widely available *)
+                  ConfirmMatch[ makeHTTPRequest[ settings, newMessages ], _HTTPRequest, "HTTPRequest" ]
+              ];
+
+        (* Stopped while the messages were constructed: *)
+        throwIfChatStopped[ ];
+
+        task = $lastTask = chatSubmit[ container, req, cell, settings ];
+
+        writeFinishedToolCall[ container, settings ];
+
+        (* The notebook edits of the call are shown to the user now, so that they can review them while the chat goes on
+           (see "Showing the Edits" in Tools/NotebookTools.wl). This is after the next request is sent, so that it takes
+           place while the model answers. If the chat ends before (stopped, or no request), the end of the turn shows
+           them. *)
+        showToolCallEdits[ ];
+
+        throwIfChatStopped @ task;
+
+        addHandlerArguments[ "Task" -> task ];
+
+        setCurrentValue[ cell, { TaggingRules, "ChatNotebookSettings", "CellObject" }, cell ];
+        setCurrentValue[ cell, { TaggingRules, "ChatNotebookSettings", "Task"       }, task ];
+
+        If[ FailureQ @ task, throwTop @ writeErrorCell[ cell, task ] ];
+
+        If[ task === $Canceled, throwTop @ StopChat @ cell ];
+
+        task
+    ] // LogChatTiming[ "ToolEvaluation" ],
+    throwInternalFailure
+];
+
+toolEvaluation // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*evaluateToolCall*)
+evaluateToolCall // beginDefinition;
+evaluateToolCall // Attributes = { HoldFirst };
+
+evaluateToolCall[ container_Symbol, settings_, cell_, string_String ] := Enclose[
+    Module[
         {
-            string, simple, parser, callPos, toolCall, toolResponse, output,
-            messages, roles, role, response, newMessages, req, toolID, task, converted, found, labels
+            simple, parser, callPos, toolCall, toolResponse, output, roles, role, response,
+            newMessages, toolID, converted, found, labels
         },
 
         $toolCallCount = If[ IntegerQ @ $toolCallCount, $toolCallCount + 1, 1 ];
-
-        string = ConfirmBy[ container[ "FullContent" ], StringQ, "FullContent" ];
 
         simple = settings[ "ToolMethod" ] === "Simple";
         parser = If[ simple, simpleToolRequestParser, toolRequestParser ];
@@ -4373,8 +4499,6 @@ toolEvaluation[ settings_, container_Symbol, cell_, as_Association ] := Enclose[
             <| "ToolResponse" -> toolResponse, "ToolResponseString" -> output |>
         ];
 
-        messages = ConfirmMatch[ toolLoopBaseMessages @ settings, { __Association }, "Messages" ];
-
         roles = ConfirmMatch[ allowedMultimodalRoles @ settings, All | { __String }, "Roles" ];
         role  = ConfirmBy[ toolResponseRole @ settings, StringQ, "Role" ];
 
@@ -4387,7 +4511,6 @@ toolEvaluation[ settings_, container_Symbol, cell_, as_Association ] := Enclose[
             ];
 
         newMessages = Flatten @ {
-            messages,
             <|
                 "Role"         -> "Assistant",
                 "Content"      -> appendToolCallEndToken[ settings, StringTrim @ string ],
@@ -4401,54 +4524,39 @@ toolEvaluation[ settings_, container_Symbol, cell_, as_Association ] := Enclose[
             ]
         };
 
-        $finishReason = None;
-
-        req = If[ TrueQ @ $useLLMServices,
-                  ConfirmMatch[
-                      prepareMessagesForLLM[ settings, constructToolResponseMessages[ settings, newMessages ] ],
-                      { __Association },
-                      "ConstructMessages"
-                  ],
-                  (* TODO: this path will be obsolete when LLMServices is widely available *)
-                  ConfirmMatch[ makeHTTPRequest[ settings, newMessages ], _HTTPRequest, "HTTPRequest" ]
-              ];
-
         $toolEvaluationResults[ toolID ] = toolResponse;
 
         appendToolResult[ container, settings, output, toolID ];
 
-        (* Stopped while the messages were constructed: *)
         throwIfChatStopped[ ];
-
         If[ ! sendToolResponseQ[ settings, toolResponse ], throwTop @ StopChat @ cell ];
 
-        task = $lastTask = chatSubmit[ container, req, cell, settings ];
-
-        writeFinishedToolCall[ container, settings ];
-
-        (* The notebook edits of the call are shown to the user now, so that they can review them while the chat goes on
-           (see "Showing the Edits" in Tools/NotebookTools.wl). This is after the next request is sent, so that it takes
-           place while the model answers. If the chat ends before (stopped, or no request), the end of the turn shows
-           them. *)
-        showToolCallEdits[ ];
-
-        throwIfChatStopped @ task;
-
-        addHandlerArguments[ "Task" -> task ];
-
-        setCurrentValue[ cell, { TaggingRules, "ChatNotebookSettings", "CellObject" }, cell ];
-        setCurrentValue[ cell, { TaggingRules, "ChatNotebookSettings", "Task"       }, task ];
-
-        If[ FailureQ @ task, throwTop @ writeErrorCell[ cell, task ] ];
-
-        If[ task === $Canceled, throwTop @ StopChat @ cell ];
-
-        task
-    ] // LogChatTiming[ "ToolEvaluation" ],
+        newMessages
+    ],
     throwInternalFailure
 ];
 
-toolEvaluation // endDefinition;
+evaluateToolCall // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*batchToolMessages*)
+(* In a Responses request all calls of a batch precede all outputs. Alternating calls and outputs tells the model
+   that it made several sequential calls, which can lead it to retry the whole batch. Images and hints go last. *)
+batchToolMessages // beginDefinition;
+
+batchToolMessages[ messages_List ] := {
+    <| First @ messages, "ToolRequests" -> Flatten @ Lookup[ messages, "ToolRequests", { } ] |>,
+    <|
+        "Role"          -> "Tool",
+        "Content"       -> "",
+        "ToolResponse"  -> True,
+        "ToolResponses" -> Flatten @ Lookup[ messages, "ToolResponses", { } ]
+    |>,
+    Splice @ DeleteCases[ messages, KeyValuePattern[ ("ToolRequests"|"ToolResponses") -> _ ] ]
+};
+
+batchToolMessages // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)

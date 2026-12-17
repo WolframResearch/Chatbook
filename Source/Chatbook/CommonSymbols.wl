@@ -89,6 +89,7 @@ BeginPackage[ "Wolfram`Chatbook`Common`" ];
 `$promptCacheTurnID;
 `$progressText;
 `$progressWidth;
+`$queueToolCall;
 `$rasterCache;
 `$rawBoxesTag;
 `$reasoningData;
