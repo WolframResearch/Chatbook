@@ -1562,9 +1562,14 @@ toLLMArg[ arg_ ] := ToString[ arg, InputForm ];
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsubsection::Closed:: *)
 (*Tools*)
+(* The string has the tool's result, whose links (e.g. the images of cells that a tool read) need the rule for
+   expression URIs: *)
 boxToString[
     Cell[ _, "InlineToolCall", ___, TaggingRules -> KeyValuePattern[ "ToolCall" -> s_String ], ___ ]
-] := s;
+] := (
+    If[ StringContainsQ[ s, "://content-" ], needsBasePrompt[ "ExpressionURIs" ] ];
+    s
+);
 
 (* A folded run of tool calls and thoughts (see Formatting/WorkGroups.wl) gives the string of its content, which has the
    blocks and the whitespace between them as they are without the group: *)

@@ -350,10 +350,11 @@ as an expression: ``ColorNegate[<!attachment://content-id!>]``\n",
     TestID   -> "BasePrompt-ExpressionURIs"
 ]
 
-(* A chat gets the component with its first expression URI, which every producer makes with MakeExpressionURI, and with
-   an image of a formatted response in the history, which is serialized as its image link: *)
+(* A chat gets the component with its first expression URI, which every producer makes with MakeExpressionURI, with an
+   image of a formatted response in the history, which is serialized as its image link, and with a tool call in the
+   history whose result has a link: *)
 VerificationTest[
-    Module[ { collects, imageCell },
+    Module[ { collects, imageCell, toolCallCell },
         collects[ eval_ ] := Wolfram`Chatbook`Common`withBasePromptBuilder[
             eval;
             MemberQ[ Wolfram`Chatbook`Common`collectedBasePromptNames[ ], "ExpressionURIs" ]
@@ -371,14 +372,23 @@ VerificationTest[
             },
             "Text"
         ];
+        toolCallCell = Cell[
+            TextData @ {
+                Cell[ "tool", "InlineToolCall", TaggingRules -> <| "ToolCall" -> # |> ],
+                "\nHere it is."
+            },
+            "ChatOutput"
+        ] &;
         {
             collects @ Null,
             collects @ MakeExpressionURI @ Graphics @ Disk[ ],
             collects @ CellToString @ imageCell,
-            CellToString @ imageCell
+            CellToString @ imageCell,
+            collects @ CellToString @ toolCallCell[ "read_cells\n<cell>![Image](attachment://content-abcde)</cell>" ],
+            collects @ CellToString @ toolCallCell[ "evaluator\nOut[1]= 2" ]
         }
     ],
-    { False, True, True, "Here: ![My plot](attachment://content-abcde)" },
+    { False, True, True, "Here: ![My plot](attachment://content-abcde)", True, False },
     SameTest -> MatchQ,
     TestID   -> "BasePrompt-ExpressionURIs-Triggers"
 ]
