@@ -2370,6 +2370,8 @@ in code, a cell tag can only be inside of a string or a comment. Nothing was wri
                 ]
             }
         ];
+        (* An edit of the label of a link changes nothing: the link is written back as what it stands for *)
+        If[ First @ cell === First @ entry[ "Cell" ], toolError[ $unchangedCellText, cellName ] ];
         applyWrites[ record, { { "Replace", uuid, withUUID[ cell, uuid ] } }, { uuid } ];
         StringJoin[
             "Edited ", id, " of ", record[ "Name" ], ". It now reads:\n",
@@ -2380,6 +2382,10 @@ in code, a cell tag can only be inside of a string or a comment. Nothing was wri
 ] ];
 
 editInCell // endDefinition;
+
+$unchangedCellText = "\
+The edits leave `1` as it was. The label of a link like ![label](expression://content-id) is only a preview, and an \
+edit of it changes nothing: to change what a link stands for, use the link in code. Nothing was written.";
 
 
 (* Text with an edit { oldText, newText, count } applied. cellName is what its errors call the cell: its id and

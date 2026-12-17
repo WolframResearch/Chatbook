@@ -200,11 +200,23 @@ dataPreviewItem // beginDefinition;
 
 dataPreviewItem[ item_String ] := Which[
     ! StringFreeQ[ item, { "[", "]", "<", "&", "'", "\n" } ], "\[Ellipsis]",
-    StringLength @ item > 24, StringTake[ item, 20 ] <> "\[Ellipsis]",
+    StringLength @ item > 24, closedString[ StringTake[ item, 20 ] <> "\[Ellipsis]" ],
     True, item
 ];
 
 dataPreviewItem // endDefinition;
+
+
+(* An item that was cut in a string gets the quote that closes it: a quote that is left open would start a string for
+   the reader of a cell body, which then could run past the end of the cell (see $blockRules in CellsFromString.wl) *)
+closedString // beginDefinition;
+
+closedString[ text_String ] :=
+    If[ StringContainsQ[ StringDelete[ text, $$previewString ], "\"" ], text <> "\"", text ];
+
+closedString // endDefinition;
+
+$$previewString = RegularExpression[ "\"(?:[^\"\\\\]|\\\\.)*\"" ];
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)

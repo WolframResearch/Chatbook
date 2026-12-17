@@ -224,6 +224,7 @@ BeginPackage[ "Wolfram`Chatbook`Common`" ];
 `customToolsQ;
 `cv;
 `cvExpand;
+`dataBoxQ;
 `dataPreviewLabel;
 `dialogBody;
 `dialogHeader;

@@ -1574,6 +1574,20 @@ VerificationTest[
     TestID   -> "CellSyntax-LongDataSameBodyEverywhere-CaretAfter"
 ]
 
+(* The label of the link is only a preview: an edit of a value in it changes nothing, and EditInCell says so instead of
+   saying that it edited the cell *)
+VerificationTest[
+    With[ { list = RowBox @ { "{", RowBox @ Riffle[ ToString /@ Range[ 2000 ], "," ], "}" } },
+        cellSyntaxNotebook[
+            { Cell[ "A title", "Title" ], Cell[ BoxData @ RowBox @ { "data", "=", list }, "Input" ] },
+            cellSyntaxTool[ "EditInCell", <| "cell" -> "c2", "edits" -> { <| "oldText" -> "1, 2, 3, 4", "newText" -> "100, 2, 3, 4" |> } |> ]
+        ]
+    ],
+    _String? (StringMatchQ[ "The edits leave c2 of " ~~ __ ~~ " as it was. The label of a link " ~~ __ ~~ " Nothing was written." ]),
+    SameTest -> MatchQ,
+    TestID   -> "CellSyntax-LongDataLabelEdit"
+]
+
 (* A selection inside a cell is marked in its body: in text, in a string of a code cell (a Program cell), and as a caret
    in code. Styled text stays one piece of markdown, with the markers around it. Without the markers, the body is what
    the tools read for the cell. A formula has no place for a marker, so the whole cell is selected. *)

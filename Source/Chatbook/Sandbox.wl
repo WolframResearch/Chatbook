@@ -4608,6 +4608,12 @@ inlineExpressionURI[ uri_, failed_? FailureQ ] :=
 inlineExpressionURI[ uri_, HoldComplete[ expr_? makeCachedBoxesQ ] ] :=
     makeCachedBoxes @ expr;
 
+(* The link of a long list of data in a code cell stands for the list's boxes (see codePieces in
+   CellSyntax/ExactBodies.wl). Code gets the list: the boxes would be iconized as RawBoxes, which evaluate to
+   themselves. Boxes of data can be read without running anything. *)
+inlineExpressionURI[ uri_, HoldComplete[ RawBoxes[ boxes_? dataBoxQ ] ] ] :=
+    With[ { list = ToExpression @ boxes }, inlineExpressionURI[ uri, HoldComplete @ list ] ];
+
 inlineExpressionURI[ uri_, HoldComplete[ expr_ ] ] :=
     With[ { boxes = makeCachedBoxes @ expr },
         If[ smallBoxesQ @ boxes,

@@ -1527,8 +1527,9 @@ VerificationTest[
 ]
 
 (* The preview says what kind of items the list has: numbers (also negative ones and numbers with marks), strings,
-   lists, or items of more than one kind. An item that is longer than 24 characters is cut to its first 20, and one
-   that has a character that could end the label is an ellipsis. *)
+   lists, or items of more than one kind. An item that is longer than 24 characters is cut to its first 20 (with the
+   quote that closes a string that the cut left open), and one that has a character that could end the label is an
+   ellipsis. *)
 VerificationTest[
     csStores @ Map[
         First[ StringCases[ csCode @ #, StartOfString ~~ "![" ~~ label: Except[ "]" ].. ~~ "](expression://" :> label ], None ] &,
@@ -1539,7 +1540,8 @@ VerificationTest[
             csList @ Join[ { "True" }, ToString /@ Range[ 1000 ] ],
             csList @ Join[ { "\"" <> StringRepeat[ "x", 30 ] <> "\"", "\"a]b\"" }, ConstantArray[ "\"s\"", 1000 ] ],
             csList @ ConstantArray[ csList @ { "0.1718633298948895`", "0.25008688795950684`" }, 100 ],
-            csList @ ConstantArray[ "0.14285714285714285714`20.", 200 ]
+            csList @ ConstantArray[ "0.14285714285714285714`20.", 200 ],
+            csList @ ConstantArray[ csList @ { "\"abcdefghij\"", "\"klmnopqrstuvwxyz\"" }, 100 ]
         }
     ],
     {
@@ -1547,12 +1549,31 @@ VerificationTest[
         "List of 1,002 numbers: -1.5, 2.5`*^-7, 1, 2, \[Ellipsis], 999, 1000",
         "List of 400 strings: \"abc1\", \"abc2\", \"abc3\", \"abc4\", \[Ellipsis], \"abc399\", \"abc400\"",
         "List of 1,001 items: True, 1, 2, 3, \[Ellipsis], 999, 1000",
-        "List of 1,002 strings: \"xxxxxxxxxxxxxxxxxxx\[Ellipsis], \[Ellipsis], \"s\", \"s\", \[Ellipsis], \"s\", \"s\"",
+        "List of 1,002 strings: \"xxxxxxxxxxxxxxxxxxx\[Ellipsis]\", \[Ellipsis], \"s\", \"s\", \[Ellipsis], \"s\", \"s\"",
         "List of 100 lists: {0.1718633298948895`\[Ellipsis], {0.1718633298948895`\[Ellipsis], {0.1718633298948895`\[Ellipsis], {0.1718633298948895`\[Ellipsis], \[Ellipsis], {0.1718633298948895`\[Ellipsis], {0.1718633298948895`\[Ellipsis]",
-        "List of 200 numbers: 0.142857142857142857\[Ellipsis], 0.142857142857142857\[Ellipsis], 0.142857142857142857\[Ellipsis], 0.142857142857142857\[Ellipsis], \[Ellipsis], 0.142857142857142857\[Ellipsis], 0.142857142857142857\[Ellipsis]"
+        "List of 200 numbers: 0.142857142857142857\[Ellipsis], 0.142857142857142857\[Ellipsis], 0.142857142857142857\[Ellipsis], 0.142857142857142857\[Ellipsis], \[Ellipsis], 0.142857142857142857\[Ellipsis], 0.142857142857142857\[Ellipsis]",
+        "List of 100 lists: {\"abcdefghij\", \"klmn\[Ellipsis]\", {\"abcdefghij\", \"klmn\[Ellipsis]\", {\"abcdefghij\", \"klmn\[Ellipsis]\", {\"abcdefghij\", \"klmn\[Ellipsis]\", \[Ellipsis], {\"abcdefghij\", \"klmn\[Ellipsis]\", {\"abcdefghij\", \"klmn\[Ellipsis]\""
     },
     SameTest -> MatchQ,
     TestID   -> "URI-DataKinds"
+]
+
+(* So a label has no open string, and a cell tag after the link on the same line is still read as one, even if a quote
+   follows it: *)
+VerificationTest[
+    csStores @ Module[ { body },
+        body = csCode @ csList @ Prepend[ ConstantArray[ "\"s\"", 700 ], "\"" <> StringRepeat[ "a", 30 ] <> "\"" ];
+        {
+            StringContainsQ[ body, "\"aaaaaaaaaaaaaaaaaaa\[Ellipsis]\", " ],
+            Cases[
+                csCells[ "<cell style='Input'>" <> body <> "</cell><cell style='Text'>Say \"hi\"</cell>" ],
+                Cell[ _, style_String, ___ ] :> style
+            ]
+        }
+    ],
+    { True, { "Input", "Text" } },
+    SameTest -> MatchQ,
+    TestID   -> "URI-DataLabelOneLine"
 ]
 
 (* A long list with anything but data in it is code as before: a symbol, a call, strings of more than 100 characters,
@@ -1573,6 +1594,23 @@ VerificationTest[
     { True, <| |> },
     SameTest -> MatchQ,
     TestID   -> "URI-LongNonData"
+]
+
+(* So is a long list with an empty item, whose value has a Null that a preview would not count: a comma at the end, at
+   the start or twice *)
+VerificationTest[
+    csStores @ Module[ { items },
+        items = Riffle[ ToString /@ Range[ 1000 ], "," ];
+        {
+            StringFreeQ[ csCode @ RowBox @ { "{", RowBox @ Append[ items, "," ], "}" }, "://" ],
+            StringFreeQ[ csCode @ RowBox @ { "{", RowBox @ Prepend[ items, "," ], "}" }, "://" ],
+            StringFreeQ[ csCode @ RowBox @ { "{", RowBox @ Insert[ items, ",", 2 ], "}" }, "://" ],
+            Wolfram`Chatbook`Common`$attachments
+        }
+    ],
+    { True, True, True, <| |> },
+    SameTest -> MatchQ,
+    TestID   -> "URI-DataEmptyItems"
 ]
 
 (* Only the list is a link: *)

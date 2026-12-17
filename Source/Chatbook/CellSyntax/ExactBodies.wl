@@ -418,6 +418,8 @@ longDataQ[ box_ ] := StringLength @ StringJoin @ Cases[ box, _String, Infinity ]
 longDataQ // endDefinition;
 
 
+(* Whether boxes are a list literal of data. It is shared, since such boxes can be read with ToExpression without
+   running anything (see inlineExpressionURI). *)
 dataBoxQ // beginDefinition;
 dataBoxQ[ box: RowBox @ { "{", ___, "}" } ] :=
     With[ { items = dataItems @ box }, ListQ @ items && AllTrue[ items, dataItemQ ] ];
@@ -429,9 +431,18 @@ dataItems // beginDefinition;
 
 (* The items of a list literal: the boxes between its commas, without white space. White space next to a bracket (in a
    list typed over several lines) is not an item either. The brackets have one box between them, or none for an empty
-   list. More (such as a selection marker next to a bracket) is not a list of data, which has no items (None). *)
+   list. More (such as a selection marker next to a bracket) is not a list of data, which has no items (None). Neither
+   is a list with an empty item ({1, 2, } or {1, , 2}, which has a Null), whose items and commas don't alternate. *)
 dataItems[ RowBox @ { "{", middle___, "}" } ] := dataItems @ DeleteCases[ { middle }, $$dataSpace ];
-dataItems[ { RowBox[ boxes_List ] } ] /; MemberQ[ boxes, "," ] := DeleteCases[ boxes, "," | $$dataSpace ];
+
+dataItems[ { RowBox[ boxes_List ] } ] /; MemberQ[ boxes, "," ] :=
+    With[ { tokens = DeleteCases[ boxes, $$dataSpace ] },
+        If[ OddQ @ Length @ tokens && Union @ tokens[[ 2 ;; ;; 2 ]] === { "," } && FreeQ[ tokens[[ 1 ;; ;; 2 ]], ",", { 1 } ],
+            tokens[[ 1 ;; ;; 2 ]],
+            None
+        ]
+    ];
+
 dataItems[ items: { } | { _ } ] := items;
 dataItems[ _List ] := None;
 
