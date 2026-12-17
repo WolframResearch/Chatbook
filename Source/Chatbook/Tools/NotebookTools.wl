@@ -1906,17 +1906,20 @@ namedEntry // endDefinition;
 
 
 (* A cell in the cell syntax. The body of a generated cell is not exact, and a graphic in it is a link, as it is in
-   the other cells (a multimodal chat gets the images of the first links of a result). *)
+   the other cells (a multimodal chat gets the images of the first links of a result). Audio and video are links too
+   (see $uriBoxWrappers). *)
 cellText // beginDefinition;
 
 cellText[ cell_Cell, limit_ ] := With[
     {
-        text = CellToString[
-            cell,
-            "IncludeXML"          -> True,
-            "PreserveBoxes"       -> Automatic,
-            "MaxCellStringLength" -> limit,
-            Sequence @@ If[ limit === Infinity, { "MaxOutputCellStringLength" -> Infinity }, { } ]
+        text = Block[ { $uriBoxWrappers = False },
+            CellToString[
+                cell,
+                "IncludeXML"          -> True,
+                "PreserveBoxes"       -> Automatic,
+                "MaxCellStringLength" -> limit,
+                Sequence @@ If[ limit === Infinity, { "MaxOutputCellStringLength" -> Infinity }, { } ]
+            ]
         ]
     },
     If[ StringQ @ text, text, throwInternalFailure @ cellText[ cell, limit ] ]

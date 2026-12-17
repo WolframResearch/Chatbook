@@ -213,11 +213,14 @@ waResultText0[ as: KeyValuePattern @ { "Title" -> title_String, "Data" -> data_ 
 waResultText0[ as: KeyValuePattern[ _Integer -> _ ] ] :=
     waResultText0 /@ Values @ KeySort @ KeySelect[ as, IntegerQ ];
 
+(* Images are links, as in the rest of a chat (see $uriBoxWrappers): *)
 waResultText0[ as: KeyValuePattern @ { "Content" -> RawBoxes[ boxes_ ] } ] /;
     ! KeyExistsQ[ as, "Plaintext" ] :=
-        CellToString[
-            boxes /. FormBox[ box_, TraditionalForm ] /; ! FreeQ[ box, _GraphicsBox|_Graphics3DBox ] :> box,
-            "ContentTypes" -> { "Text", "Image" }
+        Block[ { $uriBoxWrappers = False },
+            CellToString[
+                boxes /. FormBox[ box_, TraditionalForm ] /; ! FreeQ[ box, _GraphicsBox|_Graphics3DBox ] :> box,
+                "ContentTypes" -> { "Text", "Image" }
+            ]
         ];
 
 waResultText0[ as: KeyValuePattern @ { "Content"|"ComputableData" -> expr_ } ] /;

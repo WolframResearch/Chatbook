@@ -234,6 +234,12 @@ $preserveCellBoxes = False;
    the bodies of cell tags, so that a graphic has one spelling there whatever the content types are. *)
 $graphicsLinks = False;
 
+(* Determines if the link of an image, audio or video is in a box: \!\(\*MarkdownImageBox["![label](uri)"]\) (or
+   AudioBox, VideoBox). Chats get the links themselves: the chat-only callers (cellToString in ChatMessages.wl, the
+   Wolfram|Alpha tool and the notebook tools) set this to False. Public CellToString output and stored RAG data
+   (ProcessNotebookForRAG) keep the boxes. *)
+$uriBoxWrappers = True;
+
 (* A function that gives the id of a cell tag for a cell (anything but a string means no id). With None, the cells of
    one CellToString call are numbered c1, c2, ... *)
 $cellIDFunction = None;
@@ -1696,12 +1702,26 @@ toMarkdownImageBox0 // beginDefinition;
 toMarkdownImageBox0[ graphics_ ] := Enclose[
     Catch @ Module[ { uri },
         uri = ConfirmBy[ boxesToExpressionURI @ graphics, StringQ, "RasterID" ];
-        "\\!\\(\\*MarkdownImageBox[\"" <> uri <> "\"]\\)"
+        uriBox[ "MarkdownImageBox", uri ]
     ],
     throwInternalFailure
 ];
 
 toMarkdownImageBox0 // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsubsubsection::Closed:: *)
+(*uriBox*)
+(* The link of an image, audio or video, in a box unless it is for a chat (see $uriBoxWrappers). Either way a chat
+   gets the base prompt that explains links, also for the URI of a box that was serialized before (mediaURI): *)
+uriBox // beginDefinition;
+
+uriBox[ name_String, uri_String ] := (
+    needsBasePrompt[ "ExpressionURIs" ];
+    If[ TrueQ @ $uriBoxWrappers, "\\!\\(\\*" <> name <> "[\"" <> uri <> "\"]\\)", uri ]
+);
+
+uriBox // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsubsubsection::Closed:: *)
@@ -1762,6 +1782,8 @@ boxToString[ box: TemplateBox[ _, "VideoBox1"|"VideoBox2", ___ ] ] :=
 (*generateVideoPrompt*)
 generateVideoPrompt // beginDefinition;
 
+(* The cached string has the MarkdownImageBox of its preview or just the link, as the first call had it (see
+   $uriBoxWrappers). This is not handled, since it is off ($generateVideoPrompt): *)
 generateVideoPrompt[ box: TemplateBox[ _, "VideoBox1"|"VideoBox2", ___ ] ] := generateVideoPrompt[ box ] =
     With[ { video = Quiet @ ToExpression[ box, StandardForm ] },
         If[ VideoQ @ video,
@@ -1802,16 +1824,7 @@ generateVideoPrompt // endDefinition;
 (*serializeVideo*)
 serializeVideo // beginDefinition;
 
-serializeVideo[ box: TemplateBox[ _, "VideoBox1"|"VideoBox2", ___ ] ] := serializeVideo[ box ] =
-    serializeVideo[ box, Quiet @ ToExpression[ box, StandardForm ] ];
-
-serializeVideo[ box_, video_ ] := Enclose[
-    If[ VideoQ @ video,
-        "\\!\\(\\*VideoBox[\"" <> ConfirmBy[ MakeExpressionURI @ video, StringQ, "URI" ] <> "\"]\\)",
-        "\\!\\(\\*VideoBox[...]\\)"
-    ],
-    throwInternalFailure
-];
+serializeVideo[ box: TemplateBox[ _, "VideoBox1"|"VideoBox2", ___ ] ] := mediaString[ "VideoBox", VideoQ, box ];
 
 serializeVideo // endDefinition;
 
@@ -1826,21 +1839,35 @@ boxToString[ box: TemplateBox[ _, "AudioBox1", ___ ] ] := serializeAudio @ box;
 (*serializeAudio*)
 serializeAudio // beginDefinition;
 
-serializeAudio[ audio_? AudioQ ] :=
-    serializeAudio[ audio, audio ];
-
-serializeAudio[ box_ ] := serializeAudio[ box ] =
-    serializeAudio[ box, Quiet @ ToExpression[ box, StandardForm ] ];
-
-serializeAudio[ box_, audio_ ] := Enclose[
-    If[ AudioQ @ audio,
-        "\\!\\(\\*AudioBox[\"" <> ConfirmBy[ MakeExpressionURI @ audio, StringQ, "URI" ] <> "\"]\\)",
-        "\\!\\(\\*AudioBox[...]\\)"
-    ],
-    throwInternalFailure
-];
+serializeAudio[ box_ ] := mediaString[ "AudioBox", AudioQ, box ];
 
 serializeAudio // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsubsubsection::Closed:: *)
+(*mediaString*)
+(* The link of the audio or video of a box (see uriBox). Only the URI is cached (mediaURI), so that the cached value is
+   the same for chats and other callers: *)
+mediaString // beginDefinition;
+
+mediaString[ name_String, test_, box_ ] := mediaString[ name, mediaURI[ test, box ] ];
+mediaString[ name_String, uri_String ] := uriBox[ name, uri ];
+mediaString[ name_String, None ] := "\\!\\(\\*" <> name <> "[...]\\)";
+
+mediaString // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsubsubsection::Closed:: *)
+(*mediaURI*)
+(* The URI of the expression of a box that passes test, or None: *)
+mediaURI // beginDefinition;
+
+mediaURI[ test_, box_ ] := mediaURI[ test, box ] =
+    With[ { expr = Quiet @ ToExpression[ box, StandardForm ] },
+        If[ TrueQ @ test @ expr, MakeExpressionURI @ expr, None ]
+    ];
+
+mediaURI // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsubsection::Closed:: *)
