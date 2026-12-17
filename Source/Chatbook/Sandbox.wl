@@ -787,17 +787,52 @@ Messages were generated which may indicate errors. Use the documentation searche
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
 (*ExpressionURI*)
-(* One line for each expression URI that a result has, telling how to use it (the "ExpressionURIs" base prompt
-   component, which comes with the URI, says what URIs are): *)
+(* How to use the expression URIs of a result (the "ExpressionURIs" base prompt component, which comes with the URIs,
+   says what URIs are). The hint gets the URIs one per line (see expressionURIHint): *)
 $hintData[ "ExpressionURI" ] = <|
     "Grouped"       -> True,
-    "ItemTemplate"  -> StringTemplate[ "\
-Write ![label](`1`) in your response to show this to the user, \
-and <!`1`!> in evaluator inputs or WL code blocks to use it as an expression." ],
+    "ItemTemplate"  -> "`1`",
     "ItemSeparator" -> "\n"
 |>;
 
-$hintData[ "ExpressionURI", "Template" ] = StringTemplate[ "`1`" ];
+$hintData[ "ExpressionURI", "Template" ] = TemplateObject @ TemplateExpression @ expressionURIHint @ TemplateSlot[ 1 ];
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*expressionURIHint*)
+(* A URI can stand for a part of the output, so the hint speaks of "the corresponding expression". Up to three URIs are
+   named in sentences, and more are listed: *)
+expressionURIHint // beginDefinition;
+
+expressionURIHint[ uris_String ] := expressionURIHint @ StringSplit[ uris, "\n" ];
+
+expressionURIHint[ { uri_String } ] := "\
+Write ![label](" <> uri <> ") in your response to show the corresponding expression to the user, \
+and <!" <> uri <> "!> in evaluator inputs or WL code blocks to use it as an expression.";
+
+expressionURIHint[ uris: { _String, _String } | { _String, _String, _String } ] := StringJoin[
+    "Write ", orList[ "![label](" <> # <> ")" & /@ uris ],
+    " in your response to show the corresponding expression to the user.\n",
+    "Write ", orList[ "<!" <> # <> "!>" & /@ uris ],
+    " in evaluator inputs or WL code blocks to use it as an expression."
+];
+
+expressionURIHint[ uris: { __String } ] := StringJoin[
+    "Write any of the following in your response to show the corresponding expression to the user:\n\n",
+    StringRiffle[ "![label](" <> # <> ")" & /@ uris, "\n" ],
+    "\n\nWrite any of the following in evaluator inputs or WL code blocks to use it as an expression:\n\n",
+    StringRiffle[ "<!" <> # <> "!>" & /@ uris, "\n" ]
+];
+
+expressionURIHint // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*orList*)
+orList // beginDefinition;
+orList[ { a_String, b_String } ] := a <> " or " <> b;
+orList[ { a_String, b_String, c_String } ] := a <> ", " <> b <> ", or " <> c;
+orList // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
