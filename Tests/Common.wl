@@ -16,6 +16,7 @@ HoldComplete[
     `MarkdownRoundTrip;
     `NormalizeTextData;
     `UnwrapWorkGroups;
+    `WithoutGlobalChatSetting;
     `WithTestNotebook;
     `WorkGroupItems;
 ];
@@ -106,6 +107,28 @@ WithTestNotebook[ eval_, arg: Except[ _List ], opts: $$rules ] :=
     WithTestNotebook[ eval, { arg }, opts ];
 
 WithTestNotebook // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Section::Closed:: *)
+(*WithoutGlobalChatSetting*)
+(* Evaluates eval with a chat setting unset for $FrontEndSession and $FrontEnd, so that a test that uses the front end
+   doesn't depend on what the developer chose there, which the test front end reads from init.m. Only the values that
+   are set are changed, and they are restored afterwards. *)
+WithoutGlobalChatSetting // ClearAll;
+WithoutGlobalChatSetting // Attributes = { HoldRest };
+
+WithoutGlobalChatSetting[ key_String, eval_ ] := Module[ { path, scopes, saved },
+    path   = { TaggingRules, "ChatNotebookSettings", key };
+    scopes = Select[ { $FrontEndSession, $FrontEnd }, CurrentValue[ #, path ] =!= Inherited & ];
+    saved  = CurrentValue[ #, path ] & /@ scopes;
+    WithCleanup[
+        Scan[ (CurrentValue[ #, path ] = Inherited) &, scopes ];
+        eval,
+        MapThread[ (CurrentValue[ #1, path ] = #2) &, { scopes, saved } ]
+    ]
+];
+
+WithoutGlobalChatSetting // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)

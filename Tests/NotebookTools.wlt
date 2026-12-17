@@ -202,8 +202,8 @@ VerificationTest[
         Last @ Wolfram`Chatbook`Common`simpleToolRequestParser @ text
     ];
 
-    (* The real front end with a hidden copy of the notebook as its snapshot. copies is a symbol that gets the copies,
-       which the test closes. *)
+    (* The real front end with a hidden copy of the notebook as its snapshot, and with no "ApproveNotebookEdits" of the
+       session or $FrontEnd. copies is a symbol that gets the copies, which the test closes. *)
     nbtRealFE // Attributes = { HoldAll };
     nbtRealFE[ copies_Symbol, eval_ ] := UsingFrontEnd @ Block[
         {
@@ -225,7 +225,7 @@ VerificationTest[
                     ]
                 ]
             ];
-            eval
+            WithoutGlobalChatSetting[ "ApproveNotebookEdits", eval ]
         ]
     ];
 
@@ -349,7 +349,7 @@ VerificationTest[
                     ],
                     {
                         "notebookEditingPreviewQ", "notebookEditingQ", "notebookToolCallLabels", "notebookToolsSupportedQ",
-                        "selectionReadQ", "showChatEdits", "showToolCallEdits", "withNotebookCellSyntax"
+                        "selectionReadQ", "setEditApproval", "showChatEdits", "showToolCallEdits", "withNotebookCellSyntax"
                     }
                 ]
             },
@@ -2690,12 +2690,13 @@ VerificationTest[
     Wolfram`Chatbook`Tools`NotebookTools`Private`notebookDiffFunction[ ];
     {
         Select[
-            Append[
+            Join[
                 "CellDiffNotebookDiff`Private`" <> # & /@ {
                     "pairedCells", "insertedCell", "deletedCell", "hostCell", "taggedCell", "stableCell", "withoutTags",
-                    "$acceptedCell", "$rejectedCell", "restoreOptions", "diffToolbar", "diffOptions", "$attachToolbar"
+                    "$acceptedCell", "$rejectedCell", "restoreOptions", "diffToolbar", "diffOptions", "$attachToolbar",
+                    "$toolbarInk"
                 },
-                "CellDiffControlStyles`CellDiffStyleDefinitions"
+                "CellDiffControlStyles`" <> # & /@ { "CellDiffStyleDefinitions", "CellDiffToolbarButton", "CellDiffToolbarGroup" }
             ],
             ToExpression[ #, InputForm, Function[ symbol, OwnValues @ symbol === { } && DownValues @ symbol === { }, HoldFirst ] ] &
         ],
@@ -2706,6 +2707,51 @@ VerificationTest[
     },
     { { }, { } },
     TestID -> "NotebookTools-CellDiffFunctions"
+]
+
+(* The toolbar that a notebook that shows changes gets at the end of the turn (finishShownDiff) has the approval menu
+   after CellDiff's buttons, showing the scope that approves the edits. The toolbar that the notebook's dynamic
+   expression attaches when it is opened again has no menu. If the notebook's edits are approved, its Accept All is
+   pressed, which is evaluated when the turn has ended. This needs no snapshots, so it runs where CI runs. *)
+VerificationTest[
+    UsingFrontEnd @ WithoutGlobalChatSetting[ "ApproveNotebookEdits", Module[ { nb, options, finish },
+        WithCleanup[
+            nb      = NotebookPut @ Notebook @ { Cell[ "Changed", "Text", CellTags -> { "NotebookDiff" } ] };
+            options = Options[ nb, { StyleDefinitions, NotebookDynamicExpression } ];
+            finish  = Function[ approve, Module[ { pressed = { }, toolbars },
+                CurrentValue[ nb, { TaggingRules, "ChatNotebookSettings", "ApproveNotebookEdits" } ] = approve;
+                NotebookDelete @ Cells[ nb, AttachedCell -> True ];
+                Block[ { Wolfram`Chatbook`Tools`NotebookTools`Private`pressButton = AppendTo[ pressed, { ## } ] & },
+                    Wolfram`Chatbook`Tools`NotebookTools`Private`finishShownDiff[ nb, options ]
+                ];
+                toolbars = Cells[ nb, AttachedCell -> True, CellTags -> "NotebookDiffToolbar" ];
+                {
+                    Length @ toolbars,
+                    Cases[
+                        NotebookRead @ toolbars,
+                        ActionMenuBox[ _, items_List, ___ ] :> Cases[
+                            items,
+                            HoldPattern[ key_String :> CompoundExpression[ ___, _[ "ApproveNotebookEdits", _, choice_String ], ___ ] ] :> { ToExpression @ key, choice }
+                        ],
+                        Infinity
+                    ],
+                    Cases[ NotebookRead @ toolbars, DynamicModuleBox[ { Verbatim[ Set ][ _, start_String ] }, ___ ] :> start, Infinity ],
+                    FreeQ[ Options[ nb, NotebookDynamicExpression ], ActionMenuBox ],
+                    Cases[ NotebookRead @ toolbars, HoldPattern[ BoxID -> id_String ] :> id, Infinity ],
+                    MatchQ[ pressed, { } | { { nb, _CellObject, "NotebookDiffAcceptAll" } } ] && NotebookRead @ pressed[[ All, 2 ]] === NotebookRead @ Take[ toolbars, Length @ pressed ],
+                    Length @ pressed
+                }
+            ] ];
+            { finish[ Inherited ], finish[ True ] },
+            NotebookClose @ nb
+        ]
+    ] ],
+    {
+        { 1, { { { "Always ask", "Ask" }, { "Don't ask again", "Always" }, { "Don't ask again this session", "Session" }, { "Don't ask again for this notebook", "Notebook" } } }, { "Always ask" }, True, { "NotebookDiffAcceptAll", "NotebookDiffRejectAll" }, True, 0 },
+        { 1, { { { "Always ask", "Ask" }, { "Don't ask again", "Always" }, { "Don't ask again this session", "Session" }, { "Don't ask again for this notebook", "Notebook" } } }, { "Don't ask again for this notebook" }, True, { "NotebookDiffAcceptAll", "NotebookDiffRejectAll" }, True, 1 }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "NotebookTools-ApprovalToolbar"
 ]
 
 (* A new notebook has no source to compare with: it is shown as it is, as a Notebook expression of its cells *)

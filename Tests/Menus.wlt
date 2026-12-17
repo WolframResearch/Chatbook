@@ -198,4 +198,35 @@ VerificationTest[
     TestID   -> "NoModelList-Checkmark-DefaultModel-GH#1935"
 ]
 
+(* ::**************************************************************************************************************:: *)
+(* ::Section::Closed:: *)
+(*Advanced Settings*)
+
+(* The advanced settings of a notebook (its Notebook Properties in the sidebar) have a checkbox for its own
+   "ApproveNotebookEdits". Not for a cell, nor in the cloud, which has no notebook tools. *)
+VerificationTest[
+    UsingFrontEnd @ Module[ { nb, headers },
+        WithCleanup[
+            nb = NotebookPut[ Notebook @ { Cell[ "x", "Text" ] }, Visible -> False ];
+            headers = Function[ { target, cloud },
+                Block[ { Wolfram`Chatbook`Common`$cloudNotebooks = cloud },
+                    Cases[
+                        Wolfram`Chatbook`Common`createMenuAdvancedSettings[ target, None ],
+                        KeyValuePattern @ { "Type" -> "Header", "Label" -> Dynamic[ FEPrivate`FrontEndResource[ "ChatbookStrings", name_ ] ] } :> name
+                    ]
+                ]
+            ];
+            { headers[ nb, False ], headers[ First @ Cells @ nb, False ], headers[ nb, True ] },
+            NotebookClose @ nb
+        ]
+    ],
+    {
+        { "UIAdvancedTemperature", "UIAdvancedToolCallFrequency", "UIAdvancedRoles", "UIAdvancedNotebookEdits" },
+        { "UIAdvancedTemperature", "UIAdvancedToolCallFrequency", "UIAdvancedRoles" },
+        { "UIAdvancedTemperature", "UIAdvancedToolCallFrequency", "UIAdvancedRoles" }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "AdvancedSettings-NotebookEdits"
+]
+
 (* :!CodeAnalysis::EndBlock:: *)

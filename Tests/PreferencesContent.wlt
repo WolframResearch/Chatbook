@@ -587,4 +587,28 @@ VerificationTest[
     TestID   -> "CreatePreferencesContent-NoAllowExternalLLMConnectivityDependency"
 ]
 
+(* ::**************************************************************************************************************:: *)
+(* ::Section::Closed:: *)
+(*ApproveNotebookEdits*)
+
+(* Below it, a checkbox that asks before the AI Assistant's notebook edits are applied ("ApproveNotebookEdits"), which
+   the tab's reset button resets. Not in the cloud either. *)
+VerificationTest[
+    {
+        Table[
+            Block[ { Wolfram`Chatbook`Common`$cloudNotebooks = cloud },
+                StringContainsQ[
+                    ToString[ Wolfram`Chatbook`PreferencesContent`Private`makeFeaturesContent[ Dynamic @ cache ], InputForm ],
+                    "\"PreferencesContentApproveNotebookEditsLabel\""
+                ]
+            ],
+            { cloud, { False, True } }
+        ],
+        MemberQ[ Wolfram`Chatbook`PreferencesContent`Private`$notebooksTabSettingKeys, "ApproveNotebookEdits" ]
+    },
+    { { True, False }, True },
+    SameTest -> MatchQ,
+    TestID   -> "ApproveNotebookEditsCheckbox"
+]
+
 (* :!CodeAnalysis::EndBlock:: *)

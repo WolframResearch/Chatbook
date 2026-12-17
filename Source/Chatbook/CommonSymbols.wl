@@ -447,6 +447,7 @@ BeginPackage[ "Wolfram`Chatbook`Common`" ];
 `serviceName;
 `setCV;
 `setCurrentValue;
+`setEditApproval;
 `setProgressDisplay;
 `showChatEdits;
 `showToolCallEdits;

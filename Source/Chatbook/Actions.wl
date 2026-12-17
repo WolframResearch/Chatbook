@@ -73,6 +73,7 @@ ChatbookAction // endExportedDefinition;
 chatbookAction // beginDefinition;
 chatbookAction[ "AccentIncludedCells"             , args___ ] := accentIncludedCells @ args;
 chatbookAction[ "AIAutoAssist"                    , args___ ] := AIAutoAssist @ args;
+chatbookAction[ "ApproveNotebookEdits"            , args___ ] := setEditApproval @ args;
 chatbookAction[ "Ask"                             , args___ ] := AskChat @ args;
 chatbookAction[ "AssistantMessageLabel"           , args___ ] := assistantMessageLabel @ args;
 chatbookAction[ "AttachAssistantMessageButtons"   , args___ ] := attachAssistantMessageButtons @ args;

@@ -1209,7 +1209,7 @@ makeMergeMessagesCheckbox // endDefinition;
 makeFeaturesContent // beginDefinition;
 
 makeFeaturesContent[ Dynamic[ dmPrefCache_ ] ] := Enclose[
-    Module[ { multimodal, toolsEnabled, toolFrequency, notebookEditing },
+    Module[ { multimodal, toolsEnabled, toolFrequency, notebookEditing, approveEdits },
 
         multimodal      = ConfirmMatch[ makeMultimodalMenu[ Dynamic @ dmPrefCache ]           , _Style, "Multimodal"    ];
         toolsEnabled    = ConfirmMatch[ makeToolsEnabledMenu[ Dynamic @ dmPrefCache ]         , _Style, "ToolsEnabled"  ];
@@ -1219,9 +1219,14 @@ makeFeaturesContent[ Dynamic[ dmPrefCache_ ] ] := Enclose[
             _Style|Nothing,
             "NotebookEditing"
         ];
+        approveEdits = ConfirmMatch[
+            makeApproveNotebookEditsCheckbox[ Dynamic @ dmPrefCache ],
+            _Style|Nothing,
+            "ApproveNotebookEdits"
+        ];
 
         Grid[
-            List /@ { multimodal, toolsEnabled, toolFrequency, notebookEditing },
+            List /@ { multimodal, toolsEnabled, toolFrequency, notebookEditing, approveEdits },
             Alignment -> { Left, Baseline },
             Spacings  -> { 0, 0.7 }
         ]
@@ -1418,6 +1423,48 @@ notebookEditingLabel[ True ] := Row @ {
 };
 
 notebookEditingLabel // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*makeApproveNotebookEditsCheckbox*)
+makeApproveNotebookEditsCheckbox // beginDefinition;
+
+(* Whether the AI Assistant's notebook edits wait for the user ("ApproveNotebookEdits", approvedEditsQ in
+   Tools/NotebookTools.wl). The menu of the edits can stop asking for every notebook or for the session, which this
+   checkbox shows, and checking it asks again in both. A notebook's own value is in its Advanced Settings (UI.wl). Not
+   in the cloud, which doesn't have the notebook tools. *)
+makeApproveNotebookEditsCheckbox[ Dynamic[ dmPrefCache_ ] ] :=
+    If[ TrueQ @ $cloudNotebooks,
+        Nothing,
+        highlightControl[
+            prefsCheckbox[
+                Function[ dmPrefCache[ "ApproveNotebookEdits" ] = askBeforeEdits @ # ],
+                infoTooltip[
+                    tr[ "PreferencesContentApproveNotebookEditsLabel" ],
+                    tr[ "PreferencesContentApproveNotebookEditsTooltip" ]
+                ],
+                Hold[ ! TrueQ @ CurrentChatSettings[ $FrontEndSession, "ApproveNotebookEdits" ] ]
+            ],
+            "Notebooks",
+            "ApproveNotebookEdits"
+        ]
+    ];
+
+makeApproveNotebookEditsCheckbox // endDefinition;
+
+
+(* Sets the setting for the checkbox, and gives the value for $FrontEnd *)
+askBeforeEdits // beginDefinition;
+
+askBeforeEdits[ True ] := (
+    CurrentChatSettings[ $FrontEndSession, "ApproveNotebookEdits" ] =.;
+    CurrentChatSettings[ $FrontEnd, "ApproveNotebookEdits" ] =.;
+    Automatic
+);
+
+askBeforeEdits[ False ] := (CurrentChatSettings[ $FrontEnd, "ApproveNotebookEdits" ] = True; True);
+
+askBeforeEdits // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
@@ -2359,6 +2406,7 @@ resetButton[ Dynamic[ tab_ ], Dynamic[ dmPrefCache_ ] ] :=
    they show the new value. The cloud preferences cell doesn't track that trigger, so forceRefreshCloudPreferences
    rebuilds it instead. *)
 $notebooksTabSettingKeys = {
+    "ApproveNotebookEdits",
     (* The "Assistance" checkbox is currently hidden (see makeDefaultSettingsContent), but versions that showed it may
        have stored "Assistance" -> True globally, and this reset is the only way to clear that from the UI: *)
     "Assistance",

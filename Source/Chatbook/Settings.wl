@@ -20,6 +20,7 @@ $defaultChatSettings = <|
     "AllowSelectionContext"          -> Automatic,
     "AppendCitations"                -> Automatic,
     "AppName"                        -> Automatic,
+    "ApproveNotebookEdits"           -> Automatic,
     "Assistance"                     -> Automatic,
     "Authentication"                 -> Automatic,
     "AutoFormat"                     -> True,
