@@ -2357,11 +2357,19 @@ editInCell[ args_Association ] := withSnapshot[ args[ "notebook" ], Function[ re
         If[ generatedCellQ @ entry[ "Cell" ], toolError[ $generatedCellText, cellName ] ];
         requireUnlocked[ record, { entry } ];
         body     = Fold[ editedText[ cellName, ## ] &, entry[ "Body" ], editsArgument @ args[ "edits" ] ];
-        (* No body has a cell tag as it is read, so one that is there now is the model's: *)
-        If[ StringContainsQ[ body, "</cell>" | ("<cell" ~~ (WhitespaceCharacter | ">" | "/")) ],
-            toolError[ "The edits put a cell tag into `1`, which is one cell. Write a < that is text as &lt;. Nothing was written.", cellName ]
+        (* The body is read as WriteCells reads it, so code can have a </cell> in a string or a comment. Edits that
+           make more than one cell tag of it are the model's: *)
+        cell     = Replace[
+            convertCells[ "<cell id='" <> id <> "'>\n" <> body <> "\n</cell>", <| id -> entry[ "Cell" ] |> ],
+            {
+                { edited_ } :> edited[ "Cell" ],
+                _ :> toolError[
+                    "The edits put a cell tag into `1`, which is one cell. Write a < that is text as &lt; in text; \
+in code, a cell tag can only be inside of a string or a comment. Nothing was written.",
+                    cellName
+                ]
+            }
         ];
-        cell     = First[ convertCells[ "<cell id='" <> id <> "'>\n" <> body <> "\n</cell>", <| id -> entry[ "Cell" ] |> ] ][ "Cell" ];
         applyWrites[ record, { { "Replace", uuid, withUUID[ cell, uuid ] } }, { uuid } ];
         StringJoin[
             "Edited ", id, " of ", record[ "Name" ], ". It now reads:\n",

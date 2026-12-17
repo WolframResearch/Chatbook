@@ -1440,17 +1440,36 @@ VerificationTest[
     nbtWithFE[
         {
             nbtEditCell[ "c1", "Hamiltonian" -> "A\n</cell>\nB" ],
+            nbtEditCell[ "c1", "Hamiltonian" -> "A\n</cell>\n<cell style='Text'>\nB" ],
             nbtEditCell[ "c1", "Hamiltonian" -> "<RawBoxes>DynamicBox[ToBoxes[1]]</RawBoxes>" ],
             $nbtWrites
         }
     ],
     {
-        "The edits put a cell tag into c1 of abcdef11 (\"Hamiltonian Mechanics\"), which is one cell. Write a < that is text as &lt;. Nothing was written.",
+        _String? (StringStartsQ[ #, "A </cell> has no cell tag that it closes." ] && StringEndsQ[ #, " Nothing was written." ] &),
+        "The edits put a cell tag into c1 of abcdef11 (\"Hamiltonian Mechanics\"), which is one cell. Write a < that is text as &lt; in text; in code, a cell tag can only be inside of a string or a comment. Nothing was written.",
         _String? (StringStartsQ[ #, "Cell c1 has <RawBoxes> that " ] && StringEndsQ[ #, " Nothing was written." ] &),
         { }
     },
     SameTest -> MatchQ,
     TestID   -> "NotebookTools-EditInCell-Refused"
+]
+
+(* A </cell> in a string of code is content, as it is in WriteCells. Only the edited token changes, so the box around
+   it stays. *)
+VerificationTest[
+    nbtWithFE[
+        {
+            nbtEditCell[ "c6", "x" -> "\"<row><cell>5</cell></row>\"" ],
+            nbtCells[ ][[ 6 ]]
+        }
+    ],
+    {
+        _String? (StringStartsQ[ "Edited c6 of abcdef11. " ]),
+        Cell[ BoxData @ RowBox @ { "f", "[", "\"<row><cell>5</cell></row>\"", "]" }, "Input", ___ ]
+    },
+    SameTest -> MatchQ,
+    TestID   -> "NotebookTools-EditInCell-CellEndInString"
 ]
 
 (* The notebook context shows the markers of a selection in a body. They are not content: an oldText that has them is
