@@ -111,10 +111,14 @@ VerificationTest[
     imgDims[ boxes_ ] := FirstCase[ boxes, RasterBox[ data_, ___ ] :> Reverse @ Take[ Dimensions @ data, 2 ], Missing[ ], Infinity ];
     imgSize[ boxes_ ] := FirstCase[ boxes, HoldPattern[ ImageSize -> size_ ] :> size, Missing[ ], Infinity ];
 
-    (* Image sizes that display the raster at its own size (currently ImageSize -> Automatic, from Show[ img,
-       Options[ img, ImageSize ] ]; boxes without an ImageSize look the same), and sizes that display it at w x h: *)
+    (* Image sizes that display the raster at its own size (ImageSize -> Automatic, or no ImageSize), and sizes that
+       display it at w x h: *)
     $imgNaturalSize = Automatic | _Missing;
     imgShownAt[ { w_Integer, h_Integer } ] := { UpTo[ w ], UpTo[ h ] } | { w, h };
+
+    (* The expression that the first raster's graphics box gives back, which is what copying it from the answer gives
+       (for an Image, it should be an Image, not a Graphics): *)
+    imgExpr[ boxes_ ] := FirstCase[ boxes, b_GraphicsBox /; ! FreeQ[ b, _RasterBox ] :> ToExpression @ b, Missing[ ], Infinity ];
 
     (* Image files on disk. The directory is unique, since imported images are cached by path for the session: *)
     $imgDir = CreateDirectory[ ];
@@ -270,10 +274,63 @@ VerificationTest[
         StringStartsQ[ uri, "![Image](attachment://content-" ],
         MatchQ[ formatted, { imgCell[ _? imgRasterQ, "Image", imgURIMD @ uri ] } ],
         MatchQ[ streaming, { imgCell[ _? imgRasterQ, "Image", imgURIMD @ uri ] } ],
+        MatchQ[ imgExpr @ formatted, i_Image /; ImageDimensions @ i === { 20, 10 } ],
         MatchQ[ rt, imgURIMD @ uri ]
     ],
     SameTest -> MatchQ,
     TestID   -> "Images-Real-Image-URI"
+]
+
+(* Large images are resized for display like images from files (see Images-Resize-Large), while the attachment store
+   keeps the original for evaluator inputs that use the URI: *)
+VerificationTest[
+    imgWithURI[
+        Image @ ConstantArray[ 0.5, { 900, 1000 } ],
+        Function[ uri,
+            {
+                uri,
+                FormatMarkdown @ uri,
+                FormatMarkdown[ uri, "Streaming" ],
+                MarkdownRoundTrip @ uri,
+                ImageDimensions @ ReleaseHold @ Wolfram`Chatbook`Common`$attachments @ imgKey @ uri
+            }
+        ]
+    ],
+    { uri_String, formatted_, streaming_, rt_, { 1000, 900 } } /; And[
+        MatchQ[ formatted, { imgCell[ _? imgRasterQ, "Image", imgURIMD @ uri ] } ],
+        MatchQ[ { imgDims @ formatted, imgSize @ formatted }, { { 800, 720 }, imgShownAt @ { 400, 360 } } ],
+        MatchQ[ { imgDims @ streaming, imgSize @ streaming }, { { 200, 180 }, imgShownAt @ { 400, 360 } } ],
+        ImageQ @ imgExpr @ formatted && ImageQ @ imgExpr @ streaming,
+        MatchQ[ rt, imgURIMD @ uri ]
+    ],
+    SameTest -> MatchQ,
+    TestID   -> "Images-Real-Image-URI-Resized"
+]
+
+(* A large image that sets its own ImageSize (as ImageCollage[ ..., ImageSize -> 600 ] does) is resized, but still
+   shown at that size: *)
+VerificationTest[
+    imgWithURI[
+        Image[ ConstantArray[ 0.5, { 900, 1000 } ], ImageSize -> 200 ],
+        Function[ uri, { imgDims @ #, imgSize @ # } & /@ { FormatMarkdown @ uri, FormatMarkdown[ uri, "Streaming" ] } ]
+    ],
+    { { { 800, 720 }, 200 }, { { 200, 180 }, 200 } },
+    SameTest -> MatchQ,
+    TestID   -> "Images-Real-Image-URI-Resized-ImageSize"
+]
+
+(* Images up to $maxImageSize are shown as they are, also while streaming (where images from files over
+   $maxDynamicImageSize are resized), so their size doesn't change when the answer finishes: *)
+VerificationTest[
+    imgWithURI[
+        Image @ ConstantArray[ 0.5, { 250, 300 } ],
+        Function[ uri,
+            { imgDims @ #, imgSize @ #, ImageQ @ imgExpr @ # } & /@ { FormatMarkdown @ uri, FormatMarkdown[ uri, "Streaming" ] }
+        ]
+    ],
+    { { { 300, 250 }, $imgNaturalSize, True }, { { 300, 250 }, $imgNaturalSize, True } },
+    SameTest -> MatchQ,
+    TestID   -> "Images-Real-Image-URI-Medium"
 ]
 
 (* Graphics (e.g. plots from the evaluator tool) are the most common attachments. They are shown as their own boxes,
@@ -952,6 +1009,27 @@ VerificationTest[
     { w_, h_ } /; Max[ w, h ] <= 200,
     SameTest -> MatchQ,
     TestID   -> "Images-Resize-Medium-Streaming-Resolution"
+]
+
+(* Shown images are Image values (so copying one gives an Image), without the original's metadata, which can include
+   where a photo was taken: *)
+VerificationTest[
+    Module[ { meta, images },
+        meta   = <| "Exif" -> <| "Make" -> "TestCameraMake" |> |>;
+        images = Image[ ConstantArray[ 0.5, # ], MetaInformation -> meta ] & /@ { { 80, 100 }, { 900, 1000 } };
+        Flatten @ Table[
+            Block[ { Wolfram`Chatbook`Common`$dynamicText = dynamic },
+                With[ { shown = Wolfram`Chatbook`Formatting`Private`resizeImage @ img },
+                    { ImageQ @ shown, FreeQ[ ToBoxes @ shown, s_String /; StringContainsQ[ s, "TestCameraMake" ] ] }
+                ]
+            ],
+            { img, images },
+            { dynamic, { False, True } }
+        ]
+    ],
+    { True .. },
+    SameTest -> MatchQ,
+    TestID   -> "Images-Resize-Image-Without-Metadata"
 ]
 
 (* ::**************************************************************************************************************:: *)
