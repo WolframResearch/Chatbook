@@ -44,9 +44,10 @@ Why the exact cell forms matter:
   ```
 - The evaluator shares the user's session, so your variables and helpers land among theirs. Before you assign common names such as `nb`, `file` or `info`, check ``Names["Global`*"]`` and pick other names if the user has them.
 - If you have no evaluator tool (the user turned it off), you can still read and write every cell except the checkboxes, but not evaluate cells, create a notebook, check or deploy. Say so, and that the user can turn the evaluator on in the assistant's tool settings.
-- If you have no WriteCells tool there, notebook editing is off: it is a setting, and in some versions a preview that is off by default. When you would edit their notebook, tell the user that they can turn on "Allow the AI Assistant to edit notebooks" in the AI Settings, under Notebooks, and give them the content to put in until then. Don't write it into the notebook from the evaluator instead. You can still create a new notebook, check and deploy.
 
-**Without the notebook tools** (other apps, for example Claude Code with the Wolfram MCP server) you have a Wolfram Language evaluator, usually in a separate kernel, and perhaps Markdown notebook tools that lose cell styles, tags and boxes. Read `references/evaluator-only.md` before you touch a notebook: you read the `.nb` file into the kernel with `Get`, change the `Notebook` expression, save it with `Export`, and use `UsingFrontEnd` with a hidden notebook to check and deploy. Ask the user for the file's path, and ask them to save and close the notebook before you change the file; otherwise their next save overwrites your work.
+**Notebook Assistant with notebook editing off** (you have the activate_skill tool but no WriteCells): editing is a setting, and in some versions a preview that is off by default. When the task would change the user's notebook, tell them that they can turn on "Allow the AI Assistant to edit notebooks" in the AI Settings, under Notebooks, and give them the content to put in until then. Don't write it into the notebook from the evaluator or change its file instead. You can still create a new notebook, check and deploy.
+
+**In other apps** (for example Claude Code with the Wolfram MCP server) you have a Wolfram Language evaluator, usually in a separate kernel, and perhaps Markdown notebook tools that lose cell styles, tags and boxes. Read `references/evaluator-only.md` before you touch a notebook: you read the `.nb` file into the kernel with `Get`, change the `Notebook` expression, save it with `Export`, and use `UsingFrontEnd` with a hidden notebook to check and deploy. Ask the user for the file's path, and ask them to save and close the notebook before you change the file; otherwise their next save overwrites your work.
 
 Before you build, check or deploy a notebook, load the paclets in the evaluator:
 
@@ -68,7 +69,7 @@ Read a reference when the task needs it, not all at once. In Notebook Assistant,
 | `references/create-and-update.md` | create a notebook (empty, from a description, from session code), clean up template leftovers, open it for the user, or start an update of a published function |
 | `references/check-and-deploy.md` | run the checker, fix its hints, make and test a private deployment, clean up deployments, hand over for submission |
 | `references/review-comments.md` | work on a notebook that came back from review with comments |
-| `references/evaluator-only.md` | have no notebook tools, only a Wolfram Language evaluator |
+| `references/evaluator-only.md` | work in another app, with only a Wolfram Language evaluator |
 
 ## Rules that keep the notebook right
 
