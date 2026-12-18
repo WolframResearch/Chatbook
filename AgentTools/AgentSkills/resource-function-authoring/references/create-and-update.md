@@ -70,7 +70,7 @@ It returns a `Notebook` expression: the template with the sections that `info` g
 | `"Usage"` | Usage | A list of cells: `UsageInputs` and `UsageDescription` in pairs |
 | `"Notes"` | Details & Options | A list of `Notes` and `TableNotes` cells |
 | `"Examples"` | Examples | A list of cells, usually one `CellGroupData` per subsection |
-| `"ContributedBy"` | Contributed By | A string |
+| `"ContributedBy"` | Contributed By | A string: the name the user gave, or `$CloudAccountName` if that is a string (then tell the user) |
 | `"Keywords"` | Keywords | A list of strings, one `Item` cell each |
 | `"Categories"` | Categories | A list of category names; their boxes are checked |
 | `"RelatedSymbols"` | Related Symbols | A list of `RelatedSymbol` cells. Not strings: a list of strings gives broken cells. |
