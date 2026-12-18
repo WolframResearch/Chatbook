@@ -790,6 +790,12 @@ $toolConfiguration := $toolConfiguration = LLMConfiguration @ <| "Tools" -> Valu
 (*toolRequestParser*)
 toolRequestParser // beginDefinition;
 
+(* A tool call is at the end of the content, as in the pattern below. Content that ends otherwise, such as a turn that
+   ends with an answer after long tool results, is not matched against that pattern: it fails slowly, with a time that
+   grows much faster than the length of the content, and can exceed the regular expression recursion limit
+   (RegularExpression::maxrec). *)
+toolRequestParser[ content_String ] /; ! StringEndsQ[ content, "ENDARGUMENTS" ~~ WhitespaceCharacter... ] := None;
+
 toolRequestParser[ content_String ] := Enclose[
     Catch @ Module[ { calls, toolName, paramsJSON, rawCallString, callPosition, bag, params },
 
