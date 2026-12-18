@@ -180,7 +180,7 @@ nb = addCellIDs @ removeLeftovers @ nb;
 - Run `removeLeftovers` right after `GenerateDefinitionNotebook`, before anything edits a cell in place: a placeholder that is edited in place keeps its `"DefaultContent"` tag, and `removeLeftovers` would delete the new content with it.
 - It keeps the Wolfram Language version cell (`"14.3+"` by default, tagged `"ScrapeDefault"`): that default is used as a real value, so set it with `"Compatibility"` instead of deleting it.
 - Always give `"Name"` and `"Description"` in `info`. An unfilled Description placeholder is tagged `"DefaultContent"` too, and once `removeLeftovers` has deleted that locked cell, there is no simple way to put it back.
-- A section left without content after the cleanup is fine for optional sections (Related Resource Objects, Citation, Links, Author Notes, Submission Notes). For required ones (Definition, Usage, Examples, Contributed By) the checker reports it, so fill them.
+- A section left without content after the cleanup is fine for optional sections (Related Resource Objects, Citation, Links, Author Notes, Submission Notes). Fill the required ones (Definition, Usage, Examples, Contributed By) yourself: the checker reports an empty Definition or Contributed By section, but not empty Usage or Examples.
 - `addCellIDs` gives IDs only to cells of the notebook, not to inline cells, and keeps IDs that are there. Use it on any `Notebook` expression you made or changed in the kernel before you save it.
 
 ---
@@ -216,7 +216,8 @@ The user has `myCube` working in their session and wants it in the Function Repo
 **2. Rename the symbol in the definitions and generate:**
 
 ```wl
-defs = Language`ExtendedFullDefinition[myCube] /. HoldPattern[myCube] :> CubeNonNegative;
+defs = DeleteCases[Language`ExtendedFullDefinition[myCube], _ -> {(_ -> {}) ..}] /.
+    HoldPattern[myCube] :> CubeNonNegative;
 
 nb = DefinitionNotebookClient`GenerateDefinitionNotebook["Function", <|
     "Name" -> "CubeNonNegative",
@@ -228,6 +229,7 @@ nb = addCellIDs @ removeLeftovers @ nb;
 ```
 
 - ``Language`ExtendedFullDefinition`` collects the function and everything it depends on. The notebook gets one `Input` cell per symbol (helper functions get their own cells), with the messages included and `InitializationCell -> True`.
+- The `DeleteCases` drops symbols without definitions. Arguments such as `x` in `x_Integer` can be collected too, and each would give an empty `Input` cell.
 - The replacement renames the function everywhere in the held definitions, including its messages (`myCube::neg` becomes `CubeNonNegative::neg`). Helper functions keep their names, which is fine.
 - It also collects global variables the function reads (a data table defined in the session, for example). They become part of the definition; check that this is what the user wants.
 - Read the generated code before going on: options named by new symbols, `Module`-local helper functions, files or code loaded from elsewhere and similar problems are listed in `references/style-guide.md`.

@@ -1120,7 +1120,8 @@ VerificationTest[
 (* ::Section::Closed:: *)
 (*Persona Skills*)
 (* The resource-function-authoring skill is opt-in: personas name it in their "Skills" lists, which each built-in persona
-   with the WolframLanguageEvaluator tool does. "Skills" -> None in the chat's settings turns it off: *)
+   with the WolframLanguageEvaluator tool does, except AgentOne and AgentOneCoder: those run through an API, without a
+   notebook. "Skills" -> None in the chat's settings turns it off: *)
 VerificationTest[
     Map[
         Wolfram`Chatbook`Skills`Private`skillName /@ Wolfram`Chatbook`Common`resolveAutoSettings[
@@ -1147,14 +1148,14 @@ VerificationTest[
         ]
     ];
     {
-        Keys @ Select[
+        Sort @ Keys @ Select[
             $personaConfigurations,
             MemberQ[ Lookup[ #, "Tools", { } ], "WolframLanguageEvaluator" ] =!=
                 MemberQ[ Lookup[ #, "Skills", { } ], "resource-function-authoring" ] &
         ],
         Count[ $personaConfigurations, KeyValuePattern[ "Skills" -> { ___, "resource-function-authoring", ___ } ] ] > 0
     },
-    { { }, True },
+    { { "AgentOne", "AgentOneCoder" }, True },
     SameTest -> SameQ,
     TestID   -> "PersonaSkills-EvaluatorPersonas"
 ]

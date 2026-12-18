@@ -73,7 +73,7 @@ SelectionMove[cell, All, Cell]        (* select it to show the user *)
 ```
 
 - With the cell's content, you can find the same cell in ReadCells output and fix it with the notebook tools.
-- Section-level hints (no author, no examples, no usage) point at the section's header cell or at the cell where content is expected.
+- Section-level hints (no definition, no author) point at the section's header cell or at the cell where content is expected.
 - For a `Notebook` expression in the kernel: `FirstCase[nb, c : Cell[__, CellID -> 328649540, ___] :> c, None, Infinity]`.
 - Each hint pod in the notebook also has buttons for automatic fixes. You can't press them; make the same change to the cells yourself.
 
@@ -121,7 +121,6 @@ Messages are shown as the checker writes them; `...` stands for a parameter.
 
 | Tag | Level | Message | Fix |
 |---|---|---|---|
-| ExamplesMissing | Warning | No examples provided | Add at least the Basic Examples. |
 | ExampleTextLastCharacter | Suggestion | Example captions should usually end in a colon when appearing before input | End the caption with `:`. |
 | EdgeDelimiters | Warning | This delimiter does not separate any examples | Delete a delimiter that is first or last in its subsection. |
 | MultipleOutputs | Suggestion | Inputs should be separated so they each generate at most a single output | Split the input into cells with one output each. |
@@ -169,6 +168,7 @@ Messages are shown as the checker writes them; `...` stands for a parameter.
 Review these yourself, with `references/style-guide.md`:
 
 - **Leftover template content.** The hint for unused placeholder cells is turned off, so a leftover `MyFunction` example in Scope or an empty subsection gives no hint. Remove them.
+- **Empty Usage or Examples sections.** Once the placeholders are removed, neither gives a hint. Write the usage pairs and at least the Basic Examples.
 - **Stale outputs.** The checker doesn't compare example outputs with what the current definition gives. After changing the definition, evaluate every example and test input again.
 - **Failing tests.** It doesn't run the tests. Run them on the deployed function ([below](#test-the-deployed-function)).
 - **Compatibility defaults.** All operating systems and environments checked, cloud supported and version `14.3+` are taken as real values. Set them on purpose: lower the version when the code runs on older versions, and uncheck what the code can't support.
