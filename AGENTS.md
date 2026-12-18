@@ -149,7 +149,7 @@ UI colors are `LightDarkSwitched` pairs looked up by name with `color["Name"]` (
 - `Assets/Snippets/Streamable/` — Documentation snippets downloaded during build (not in repo)
 - `Assets/Tokenizers/` — Token counting resources
 - `Assets/AIAssistant/` — AI assistant configurations
-- `Assets/Skills/` — Built-in agent skills (`<name>/SKILL.md` plus supporting files), declared as the `"Skills"` asset in PacletInfo.wl
+- `Assets/AgentSkills/` — Built-in agent skills (`<name>/SKILL.md` plus supporting files), declared as the `"Skills"` asset in PacletInfo.wl
 - `Assets/CellDiff/` — CellDiff's notebook comparison (a copy of the FE repository's `docs/CellDiff`; keep it in sync), used to show the notebook tools' edits, declared as the `"CellDiff"` asset in PacletInfo.wl
 
 ## Code Conventions
@@ -192,6 +192,7 @@ Developer documentation lives in the `docs/` directory:
 - **[notebook-tools.md](docs/notebook-tools.md)** — The AI Assistant's notebook editing tools: the tools, snapshots and the gate, cell ids, evaluation, CellDiff, limits, tests
 - **[staged-notebook-edits.md](docs/staged-notebook-edits.md)** — How the notebook tools edit where the front end makes no snapshots (15.0, the stock 16.0.0): proposals that the user reviews and applies, and how to remove this later
 - **[cell-syntax.md](docs/cell-syntax.md)** — The syntax that shows cells to an LLM and reads them back: who calls it, guarantees and known gaps, cell tags and exact bodies, `cellsFromString`, what is refused, tests and the corpus measure
+- **[agent-skills.md](docs/agent-skills.md)** — Adding a built-in agent skill: where it lives, who gets it (opt-in, personas, AgentTools), writing it for the Notebook Assistant and for evaluator-only apps, its costs, and testing it with real chats
 - **[docs-todo.md](docs/docs-todo.md)** — Backlog of documentation still needed
 
 ## Special Considerations

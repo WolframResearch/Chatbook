@@ -38,12 +38,18 @@ PacletObject[ <|
                 { "CellDiff"            , "CellDiff"                 },
                 { "DisplayFunctions"    , "DisplayFunctions.wxf"     },
                 { "Snippets"            , "Snippets"                 },
-                { "Skills"              , "Skills"                   },
+                { "Skills"              , "AgentSkills"              },
                 { "TemplateBoxOptions"  , "TemplateBoxOptions.wxf"   },
                 { "Tokenizers"          , "Tokenizers"               },
                 { "SyntaxInformation"   , "SyntaxArguments.wxf"      },
                 { "SyntaxOptions"       , "SyntaxOptions.wxf"        }
             }
+        },
+        { "AgentTools",
+            "Root"        -> "Assets",
+            "Name"        -> "ResourceFunctionAuthoring",
+            "Description" -> "Create, check, test and update Wolfram Function Repository definition notebooks",
+            "AgentSkills" -> { "resource-function-authoring" }
         },
         { "LLMConfiguration",
             "Personas" -> {

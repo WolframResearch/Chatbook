@@ -23,8 +23,8 @@ $maxSkillResourceDepth = 5;
 $maxSkillFileBytes     = 2^22;
 $maxSkillFileLength    = 2^16;
 
-(* Built-in skills that are only used when requested by name or with "Skills" -> All: *)
-$optInSkills = { "test-skill" };
+(* Built-in skills that are only used when requested by name (e.g. in a persona's "Skills" list) or with "Skills" -> All: *)
+$optInSkills = { "resource-function-authoring", "test-skill" };
 
 (* Directories that are never listed or read from skills (in addition to hidden files): *)
 $ignoredSkillFileNames = { "__pycache__", "node_modules" };
@@ -200,8 +200,88 @@ parseSkillFrontmatter // endDefinition;
 
 
 importYAML // beginDefinition;
-importYAML[ yaml_String ] := Quiet @ ImportString[ yaml, "YAML" ];
+
+(* The YAML importer takes most of a second to load, which would delay the first chat in a kernel, so frontmatter with
+   only simple key-value pairs, as in most SKILL.md files, is parsed directly: *)
+importYAML[ yaml_String ] := Replace[ simpleYAML @ yaml, Except[ _? AssociationQ ] :> Quiet @ ImportString[ yaml, "YAML" ] ];
+
 importYAML // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*simpleYAML*)
+(* Parses YAML that only has top-level "key: value" lines and maps of these indented under a "key:" line, with string
+   values that are plain or simply quoted. Anything else (lists, block scalars, escapes, numbers, booleans, comments
+   after values, ...) gives $Failed, so it's left to the YAML importer. *)
+simpleYAML // beginDefinition;
+
+simpleYAML[ yaml_String ] := Catch[
+    Module[ { lines, entries },
+        lines   = Select[ StringSplit[ yaml, "\n" ], ! StringMatchQ[ #, (" "|"\t")... ~~ (("#" ~~ ___) | "") ] & ];
+        (* Each top-level line with the indented lines that follow it: *)
+        entries = Split[ lines, indentedQ @ #2 & ];
+        simpleYAMLMap[ simpleYAMLEntry[ First @ #, If[ Length @ # > 1, Rest @ #, None ] ] & /@ entries ]
+    ],
+    $simpleYAMLTag
+];
+
+simpleYAML // endDefinition;
+
+
+indentedQ // beginDefinition;
+indentedQ[ s_String ] := StringStartsQ[ s, " "|"\t" ];
+indentedQ // endDefinition;
+
+
+simpleYAMLEntry // beginDefinition;
+
+simpleYAMLEntry[ line_String, nested_ ] := Replace[
+    StringCases[ line, StartOfString ~~ key: (WordCharacter|"-"|"_").. ~~ ":" ~~ (" "|"\t")... ~~ value___ ~~ EndOfString :> { key, value } ],
+    {
+        { { key_, "" } } /; ListQ @ nested :> key -> simpleYAMLMap[ simpleYAMLEntry[ StringTrim @ #, None ] & /@ nested ],
+        { { key_, value_ } } /; nested === None :> key -> simpleYAMLScalar @ StringTrim @ value,
+        _ :> Throw[ $Failed, $simpleYAMLTag ]
+    }
+];
+
+simpleYAMLEntry // endDefinition;
+
+
+simpleYAMLMap // beginDefinition;
+simpleYAMLMap[ rules: { (_String -> _)... } ] /; DuplicateFreeQ[ Keys @ rules ] := Association @ rules;
+simpleYAMLMap[ _ ] := Throw[ $Failed, $simpleYAMLTag ];
+simpleYAMLMap // endDefinition;
+
+
+simpleYAMLScalar // beginDefinition;
+
+simpleYAMLScalar[ value_String ] := Replace[
+    value,
+    {
+        s_ /; StringMatchQ[ s, "\"" ~~ Except[ "\"" | "\\" ]... ~~ "\"" ] :> StringTake[ s, { 2, -2 } ],
+        s_ /; StringMatchQ[ s, "'" ~~ Except[ "'" ]... ~~ "'" ] :> StringTake[ s, { 2, -2 } ],
+        s_ /; plainYAMLStringQ @ s :> s,
+        _ :> Throw[ $Failed, $simpleYAMLTag ]
+    }
+];
+
+simpleYAMLScalar // endDefinition;
+
+
+(* Plain values that YAML would read as something other than the same string are left to the YAML importer: *)
+plainYAMLStringQ // beginDefinition;
+
+plainYAMLStringQ[ s_String ] := And[
+    StringLength @ s > 0,
+    (* Indicators, and numbers or strings that start like one (a sign, a dot or a digit): *)
+    ! StringStartsQ[ s, Alternatives @@ Characters[ "-+.?:,[]{}#&*!|>'\"%@`" ] | DigitCharacter ],
+    (* Mappings and comments: *)
+    ! StringContainsQ[ s, (":" ~~ (" "|"\t")) | ((" "|"\t") ~~ "#") ],
+    ! StringEndsQ[ s, ":" ],
+    ! StringMatchQ[ s, "true"|"false"|"yes"|"no"|"on"|"off"|"null"|"~", IgnoreCase -> True ]
+];
+
+plainYAMLStringQ // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
@@ -535,6 +615,8 @@ toSkillRules // beginDefinition;
 toSkillRules[ None, builtIn_ ] := { };
 toSkillRules[ Automatic|Inherited|ParentList, builtIn_ ] := Normal[ KeyDrop[ builtIn, $optInSkills ], Association ];
 toSkillRules[ All, builtIn_ ] := Normal[ builtIn, Association ];
+(* None also turns off the skills that a persona requests, which are merged with the chat's setting into one list: *)
+toSkillRules[ specs_List, builtIn_ ] /; MemberQ[ specs, None ] := { };
 toSkillRules[ specs_List, builtIn_ ] := Flatten[ toSkillRules[ #, builtIn ] & /@ specs ];
 toSkillRules[ skill: $$llmSkill, builtIn_ ] := skillRule[ skillName @ skill, skill ];
 toSkillRules[ name_String, builtIn_ ] := skillRule[ name, Lookup[ builtIn, name, Missing[ "NotFound" ] ] ];
@@ -556,6 +638,7 @@ skillRule // endDefinition;
 builtInSkillPattern // beginDefinition;
 builtInSkillPattern[ Automatic|Inherited|ParentList ] := Except[ Alternatives @@ $optInSkills, _String ];
 builtInSkillPattern[ All ] := _String;
+builtInSkillPattern[ specs_List ] /; MemberQ[ specs, None ] := Alternatives[ ];
 builtInSkillPattern[ specs_List ] := Flatten[ Alternatives @@ builtInSkillPattern /@ specs, Infinity, Alternatives ];
 builtInSkillPattern[ name_String ] := name;
 (* None, LLMSkill objects, and invalid specifications don't use built-in skills: *)
@@ -652,7 +735,22 @@ skillToolReference // endDefinition;
 (*makeSkillTool*)
 makeSkillTool // beginDefinition;
 
-makeSkillTool[ skills: { $$llmSkill.. } ] := Enclose[
+(* Building the tool takes about 5 ms, and the settings are resolved for every chat, so the last tool is kept: *)
+makeSkillTool[ skills: { $$llmSkill.. } ] :=
+    If[ First @ $skillTool === skills,
+        Last @ $skillTool,
+        Last[ $skillTool = { skills, makeSkillTool0 @ skills } ]
+    ];
+
+makeSkillTool // endDefinition;
+
+
+$skillTool = { None, None };
+
+
+makeSkillTool0 // beginDefinition;
+
+makeSkillTool0[ skills: { $$llmSkill.. } ] := Enclose[
     Module[ { lookup, names },
 
         lookup = ConfirmBy[ Association[ skillName @ # -> # & /@ skills ], AssociationQ, "Lookup" ];
@@ -691,7 +789,7 @@ makeSkillTool[ skills: { $$llmSkill.. } ] := Enclose[
     throwInternalFailure
 ];
 
-makeSkillTool // endDefinition;
+makeSkillTool0 // endDefinition;
 
 
 activateSkillFunction // beginDefinition;

@@ -98,7 +98,7 @@ VerificationTest[
     TestID   -> "BuiltInSkills-DefaultSkills"
 ]
 
-(* Every skill directory in Assets/Skills should load successfully: *)
+(* Every skill directory in Assets/AgentSkills should load successfully: *)
 VerificationTest[
     Sort @ Keys @ $DefaultSkills,
     Sort[ FileNameTake /@ FileNames[ All, $skillsAssetDirectory ] ],
@@ -416,8 +416,9 @@ VerificationTest[
 ]
 
 VerificationTest[
-    importedBuiltInSkills /@ { "test-skill", { "test-skill" }, { None, { "test-skill" } } },
-    ConstantArray[ { { "test-skill" }, { "test-skill" } }, 3 ],
+    importedBuiltInSkills /@ { "test-skill", { "test-skill" }, { { "test-skill" } }, { None, "test-skill" } },
+    (* None in a list turns off every skill, so nothing is imported for it: *)
+    Append[ ConstantArray[ { { "test-skill" }, { "test-skill" } }, 3 ], { { }, { } } ],
     SameTest -> SameQ,
     TestID   -> "LazyBuiltInSkills-Names"
 ]
@@ -927,10 +928,13 @@ VerificationTest[
     TestID   -> "ChatSettings-Default"
 ]
 
+(* The default persona requests the resource-function-authoring skill (see Persona Skills), so these tests use a persona
+   with tools and without skills: *)
 VerificationTest[
     $skillSettings = Wolfram`Chatbook`Common`resolveAutoSettings @ <|
         Wolfram`Chatbook`Common`$defaultChatSettings,
-        "Skills" -> { "test-skill" }
+        "LLMEvaluator" -> "PlainChat",
+        "Skills"       -> { "test-skill" }
     |>;
     {
         Wolfram`Chatbook`Skills`Private`skillName /@ $skillSettings[ "Skills" ],
@@ -950,7 +954,10 @@ VerificationTest[
 
 (* The skill tool is removed again when skills are no longer used: *)
 VerificationTest[
-    $defaultSettings = Wolfram`Chatbook`Common`resolveAutoSettings @ Wolfram`Chatbook`Common`$defaultChatSettings;
+    $defaultSettings = Wolfram`Chatbook`Common`resolveAutoSettings @ <|
+        Wolfram`Chatbook`Common`$defaultChatSettings,
+        "LLMEvaluator" -> "PlainChat"
+    |>;
     {
         $defaultSettings[ "Skills" ],
         MemberQ[ Wolfram`Chatbook`Common`toolName /@ $defaultSettings[ "Tools" ], "ActivateSkill" ],
@@ -1031,6 +1038,121 @@ VerificationTest[
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
+(*Frontmatter*)
+(* The YAML importer takes most of a second to load, so simple frontmatter is parsed without it: *)
+VerificationTest[
+    simpleYAML // ClearAll;
+    simpleYAML[ yaml_String ] := Wolfram`Chatbook`Skills`Private`simpleYAML @ yaml;
+    $simpleFrontmatter = {
+        "name: my-skill\ndescription: Does things. Use it when asked (e.g. for tests), not otherwise.\nlicense: MIT",
+        "# A comment\nname: my-skill\n\ndescription: \"Quoted: with a colon\"\nmetadata:\n  author: Some One\n  version: '1.0'",
+        "name: my-skill\ndescription: x\nallowed-tools: Bash(git:*) Read"
+    };
+    simpleYAML /@ $simpleFrontmatter === (Quiet @ ImportString[ #, "YAML" ] & /@ $simpleFrontmatter),
+    True,
+    SameTest -> SameQ,
+    TestID   -> "SimpleYAML-SameAsImporter"
+]
+
+(* Anything else is left to the YAML importer: *)
+VerificationTest[
+    simpleYAML /@ {
+        "name: x\ndescription: |\n  block\n  text",
+        "name: x\ndescription: >\n  folded",
+        "name: x\ntags:\n  - a\n  - b",
+        "name: x\ndescription: y # a comment",
+        "name: x\ndescription: y\t# a comment",
+        "name: x\ndescription: +.5",
+        "name: x\ndescription: .inf",
+        "name: x\ndescription: Use when: asked",
+        "name: x\ndescription: \"an \\\" escape\"",
+        "name: x\ndescription: 'it''s'",
+        "name: x\nversion: 1.0",
+        "name: x\nenabled: true",
+        "name: x\nname: y",
+        "  name: x",
+        "name: [x]"
+    },
+    ConstantArray[ $Failed, 15 ],
+    SameTest -> SameQ,
+    TestID   -> "SimpleYAML-Fallback"
+]
+
+(* Built-in skills are imported in chats, so their frontmatter should not need the YAML importer: *)
+VerificationTest[
+    Select[
+        FileNames[ "SKILL.md", $skillsAssetDirectory, { 2 } ],
+        Function[ file,
+            With[
+                {
+                    lines = StringSplit[
+                        Wolfram`Chatbook`Skills`Private`normalizeSkillText @ Wolfram`Chatbook`Skills`Private`readSkillText @ file,
+                        "\n"
+                    ]
+                },
+                ! AssociationQ @ simpleYAML @ StringRiffle[ TakeWhile[ Rest @ lines, StringTrim @ # =!= "---" & ], "\n" ]
+            ]
+        ]
+    ],
+    { },
+    SameTest -> SameQ,
+    TestID   -> "SimpleYAML-BuiltInSkills"
+]
+
+(* ::**************************************************************************************************************:: *)
+(* ::Section::Closed:: *)
+(*Persona Skills*)
+(* The resource-function-authoring skill is opt-in: personas name it in their "Skills" lists, which each built-in persona
+   with the WolframLanguageEvaluator tool does. "Skills" -> None in the chat's settings turns it off: *)
+VerificationTest[
+    Map[
+        Wolfram`Chatbook`Skills`Private`skillName /@ Wolfram`Chatbook`Common`resolveAutoSettings[
+            <| Wolfram`Chatbook`Common`$defaultChatSettings, # |>
+        ][ "Skills" ] &,
+        {
+            <| "LLMEvaluator" -> "NotebookAssistant" |>,
+            <| "LLMEvaluator" -> "NotebookAssistant", "Skills" -> None |>,
+            <| "LLMEvaluator" -> "PlainChat" |>
+        }
+    ],
+    { { "resource-function-authoring" }, { }, { } },
+    SameTest -> SameQ,
+    TestID   -> "PersonaSkills-ResolveAutoSettings"
+]
+
+VerificationTest[
+    $personaConfigurations = Association @ Map[
+        FileNameTake[ #, { -2 } ] -> Get @ # &,
+        FileNames[
+            "LLMConfiguration.wl",
+            FileNameJoin @ { PacletObject[ "Wolfram/Chatbook" ][ "Location" ], "LLMConfiguration", "Personas" },
+            { 2 }
+        ]
+    ];
+    {
+        Keys @ Select[
+            $personaConfigurations,
+            MemberQ[ Lookup[ #, "Tools", { } ], "WolframLanguageEvaluator" ] =!=
+                MemberQ[ Lookup[ #, "Skills", { } ], "resource-function-authoring" ] &
+        ],
+        Count[ $personaConfigurations, KeyValuePattern[ "Skills" -> { ___, "resource-function-authoring", ___ } ] ] > 0
+    },
+    { { }, True },
+    SameTest -> SameQ,
+    TestID   -> "PersonaSkills-EvaluatorPersonas"
+]
+
+(* The persona's list is merged with the chat's "Skills" setting: *)
+VerificationTest[
+    resolvedSkillNames @ Wolfram`Chatbook`Common`mergeChatSettings[ { <| "Skills" -> # |>, <| "Skills" -> { "resource-function-authoring", ParentList } |> } ][ "Skills" ] & /@
+        { Automatic, { "test-skill" } },
+    { { "resource-function-authoring" }, { "resource-function-authoring", "test-skill" } },
+    SameTest -> SameQ,
+    TestID   -> "PersonaSkills-Merge"
+]
+
+(* ::**************************************************************************************************************:: *)
+(* ::Section::Closed:: *)
 (*GenerateLLMConfiguration*)
 VerificationTest[
     $config = Quiet[
@@ -1056,11 +1178,16 @@ VerificationTest[
     TestID   -> "GenerateLLMConfiguration-Skills-Prompt"
 ]
 
+(* The NotebookAssistant persona opts into the resource-function-authoring skill (see Persona Skills), and settings
+   can turn skills off: *)
 VerificationTest[
-    MemberQ[ #[ "Data" ][ "CanonicalName" ] & /@ GenerateLLMConfiguration[ "NotebookAssistant" ][ "Tools" ], "ActivateSkill" ],
-    False,
+    MemberQ[ #[ "Data" ][ "CanonicalName" ] & /@ GenerateLLMConfiguration[ # ][ "Tools" ], "ActivateSkill" ] & /@ {
+        "NotebookAssistant",
+        <| "LLMEvaluator" -> "NotebookAssistant", "Skills" -> None |>
+    },
+    { True, False },
     SameTest -> SameQ,
-    TestID   -> "GenerateLLMConfiguration-NoSkills"
+    TestID   -> "GenerateLLMConfiguration-PersonaSkills"
 ]
 
 (* ::**************************************************************************************************************:: *)

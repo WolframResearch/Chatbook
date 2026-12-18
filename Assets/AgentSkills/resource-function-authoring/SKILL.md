@@ -1,0 +1,283 @@
+---
+name: resource-function-authoring
+description: Create, fill in, check, test-deploy and update Wolfram Function Repository function definition notebooks, and answer reviewer comments on a submission. Use this skill whenever the user wants to turn Wolfram Language code into a resource function or ResourceFunction ("make this a resource function"), write or fix a function definition notebook, publish, share or deploy a function, prepare a submission to the Wolfram Function Repository, respond to reviewer comments on a submission, or update a published resource function. Use it even when the user only says "publish my function" or "submit this".
+license: MIT
+metadata:
+  author: Wolfram Research
+---
+
+# Resource function authoring
+
+This skill turns Wolfram Language functions into resource functions for the Wolfram Function Repository: you create the function definition notebook, fill it in to the repository's standards, check it, deploy a private test copy, answer reviewer comments, and prepare updates of published functions. You prepare; the user submits.
+
+## Never submit for the user
+
+Submitting publishes under the user's name and starts the repository's review, so it is always the user's own action. Never call ``DefinitionNotebookClient`SubmitRepository``, ``DefinitionNotebookClient`SubmitRepositoryUpdate`` or `ResourceSubmit`, and never press or trigger the toolbar's "Submit to Repository" or "Submit Update" buttons, even when the user asks you to do everything. Prepare and check the notebook, save it, and tell the user to press the button.
+
+## What a function definition notebook is
+
+It is the source of a resource function: a notebook made from a fixed template, whose `TaggingRules` contain `"ResourceType" -> "Function"`, with an embedded stylesheet that gives it a toolbar (Check, Preview, Deploy, Submit to Repository). Its sections, in order:
+
+- Title (the function's name) and Description (a one-line summary)
+- Definition (the code)
+- Documentation: Usage, Details & Options
+- Examples: Basic Examples, Scope, Options, Applications, Properties and Relations, Possible Issues, Neat Examples
+- Source & Additional Information: Contributed By, Keywords, Categories, Related Symbols, Related Resource Objects, Source/Reference Citation, Links, Tests, Compatibility
+- Author Notes (published) and Submission Notes (for the reviewers only)
+
+Why the exact cell forms matter:
+
+- Checking, deploying and submitting find each section through the CellTags of its locked header cell and take the cells in the header's group. They read each cell by its style: a `UsageInputs` cell is a usage template, a `Text` cell before an `Input` is an example caption. A cell outside the sections is not used (the checker reports it as an Error), and a cell in the wrong style is misread.
+- Placeholder cells are recognized by their exact text and style, and most are dropped without a word. A notebook full of leftovers can pass the check, but the reviewers see them.
+- The documentation page is built from the cells' boxes: arguments in the TI style, code in inline formulas, links to System symbols, delimiters between examples. The checker flags some wrong forms; the reviewers look at all of them.
+
+## Where you are working
+
+**Notebook Assistant** (Chatbook's AI assistant in the Wolfram desktop app) has the notebook tools (ListNotebooks, OpenNotebook, ReadCells, SearchNotebook, EditInCell, WriteCells) and a Wolfram Language evaluator that runs in the user's own kernel session, connected to their front end.
+
+- When the user's notebook is a definition notebook, the notebook context gives the notebook's `NotebookObject[...]` to use in the evaluator. If the notebook you need is another one, this gives the user's open function definition notebooks (the visibility test leaves out the notebook tools' hidden copies); ask the user which one they mean if there are several:
+
+  ```wl
+  Select[Notebooks[], TrueQ[CurrentValue[#, Visible]] && CurrentValue[#, {TaggingRules, "ResourceType"}] === "Function" &&
+    TrueQ[CurrentValue[#, {TaggingRules, "ResourceCreateNotebook"}]] &]
+  ```
+- Write cells with the notebook tools. The user sees each edit as a change to accept or reject.
+- Use the evaluator for the locked cells (Title, Description, checkboxes), to create notebooks, and to check and deploy. Its writes go straight into the notebook and are not shown as changes, so tell the user what you set.
+- The evaluator shares the user's session, so your variables and helpers land among theirs. Before you assign common names such as `nb`, `file` or `info`, check ``Names["Global`*"]`` and pick other names if the user has them.
+- If you have no evaluator tool (the user turned it off), you can still read and write the ordinary cells, but not set the locked cells, create a notebook, check or deploy. Say so, and that the user can turn the evaluator on in the assistant's tool settings.
+
+**Without the notebook tools** (other apps, for example Claude Code with the Wolfram MCP server) you have a Wolfram Language evaluator, usually in a separate kernel, and perhaps Markdown notebook tools that lose cell styles, tags and boxes. Read `references/evaluator-only.md` before you touch a notebook: you read the `.nb` file into the kernel with `Get`, change the `Notebook` expression, save it with `Export`, and use `UsingFrontEnd` with a hidden notebook to check and deploy. Ask the user for the file's path, and ask them to save and close the notebook before you change the file; otherwise their next save overwrites your work.
+
+In both, load the paclets in the evaluator first:
+
+```wl
+Needs["DefinitionNotebookClient`" -> None];
+Needs["FunctionResource`"];
+```
+
+`-> None` keeps the paclet off `$ContextPath`, so use full names such as ``DefinitionNotebookClient`CheckDefinitionNotebook``.
+
+## Reference files
+
+Read a reference when the task needs it, not all at once. In Notebook Assistant, read one with the skill tool (activate_skill): give the skill's name, `resource-function-authoring`, and the file's path, such as `references/notebook-structure.md`. Elsewhere, read the file at that path in this skill's folder.
+
+| File | Read it when you |
+|---|---|
+| `references/notebook-structure.md` | write or change cells: every section in order, its placeholders, the exact cell of each kind, how to write it with the notebook tools, the evaluator helpers for locked cells |
+| `references/style-guide.md` | write content or review a notebook: the repository's style rules and the pre-submission checklist |
+| `references/create-and-update.md` | create a notebook (empty, from a description, from session code), clean up template leftovers, open it for the user, or start an update of a published function |
+| `references/check-and-deploy.md` | run the checker, fix its hints, make and test a private deployment, clean up deployments, hand over for submission |
+| `references/review-comments.md` | work on a notebook that came back from review with comments |
+| `references/evaluator-only.md` | have no notebook tools, only a Wolfram Language evaluator |
+
+## Rules that keep the notebook right
+
+- **Start from the template.** Never build a definition notebook from a plain `Notebook[...]` or from Markdown: the template's TaggingRules and stylesheet are what make it one. Leave the notebook's options alone.
+- **Keep content inside the sections**, after the section's header, and never change or delete the header cells.
+- **The Title is the function's name**, and the Definition must define a symbol with exactly that name. Agree on it with the user: a specific CamelCase name that is neither a System symbol nor a published resource (`references/style-guide.md`).
+- **Replace or delete every placeholder** (`MyFunction`, "keyword 1", "Text about the example:", ...) and delete the example subsections you don't use. The checker reports almost none of these.
+- **Evaluate the Definition before you write examples**, and get every Output by evaluating its Input; never type an output. After a change to the definition, evaluate the examples and tests again.
+- **Write the function in examples by its bare name** (`StringCounts[...]`), and other resource functions as `ResourceFunction["Other"][...]`.
+- **Ask for the name to credit** in Contributed By instead of guessing it. Add a note that an AI helped only if the user wants one.
+- **Checking and deploying run the Definition code** in the kernel that calls them; in Notebook Assistant that is the user's session. Say so first if the code is slow, uses the network or has side effects.
+- **Test deployments are private**: the user's own cloud account with `Permissions -> "Private"`, unless the user asks otherwise. Remove them when testing is done, unless the user wants to keep one.
+- **Don't overwrite the user's files** without asking, and agree on a file name before you save a new notebook.
+
+## The cell forms
+
+The example function in this skill is `StringCounts[str, patts]`. Every form below and many more are in `references/notebook-structure.md`.
+
+**Usage:** one `UsageInputs`/`UsageDescription` pair per way of calling the function. The input is BoxData with the name plain and each argument in `StyleBox[..., "TI"]`. The description starts with a lower-case verb, templates each argument it mentions, and ends with a period.
+
+```wl
+Cell[BoxData[RowBox[{"StringCounts", "[", RowBox[{StyleBox["str", "TI"], ",", StyleBox["patts", "TI"]}], "]"}]],
+  "UsageInputs", FontFamily -> "Source Sans Pro"]
+Cell[TextData[{"counts the matches of each pattern in ", StyleBox["patts", "TI"], " in ", StyleBox["str", "TI"], "."}],
+  "UsageDescription"]
+```
+
+**Examples:** each example is a `Text` caption that ends with a colon, then Input cells, each with its one Output. An `ExampleDelimiter` goes between two examples of a subsection, never first or last.
+
+```wl
+Cell["Count two letters in a string:", "Text"]
+Cell[BoxData[RowBox[{"StringCounts", "[", RowBox[{"\"hello world\"", ",", RowBox[{"{", RowBox[{"\"l\"", ",", "\"o\""}], "}"}]}], "]"}]], "Input"]
+(* the Output cell, made by evaluating the input *)
+Cell[BoxData[InterpretationBox[Cell["\t", "ExampleDelimiter"], $Line = 0; Null]], "ExampleDelimiter"]
+Cell[TextData[{"Use ", Cell[BoxData["StringCounts"], "InlineFormula", FontFamily -> "Source Sans Pro"],
+   " with patterns that are not strings:"}], "Text"]
+```
+
+**Details & Options:** `Notes` cells with full sentences, and option tables as `TableNotes` grids of `TableText` cells: option, default value, and a lower-case description without a final period. No header row. A Notes cell ending in a colon introduces the table.
+
+```wl
+Cell["The following options can be given:", "Notes"]
+Cell[BoxData[GridBox[{
+   {Cell[TextData[Cell[BoxData[ButtonBox["IgnoreCase", BaseStyle -> "Link", ButtonData -> "paclet:ref/IgnoreCase"]], "InlineFormula", FontFamily -> "Source Sans Pro"]], "TableText"],
+    Cell[TextData[Cell[BoxData[ButtonBox["False", BaseStyle -> "Link", ButtonData -> "paclet:ref/False"]], "InlineFormula", FontFamily -> "Source Sans Pro"]], "TableText"],
+    Cell["whether to ignore letter case", "TableText"]}}]], "TableNotes"]
+```
+
+**In any text:** an argument is `StyleBox["str", "TI"]`; code and the function's own name are `Cell[BoxData[...], "InlineFormula", FontFamily -> "Source Sans Pro"]`; a System symbol is a link, `ButtonBox["StringCases", BaseStyle -> "Link", ButtonData -> "paclet:ref/StringCases"]`.
+
+**Source & Additional Information:** one cell per item: a `Text` cell with the name to credit, an `Item` cell per keyword, link or related resource, a `RelatedSymbol` cell per documented System symbol.
+
+### Writing them with the notebook tools
+
+The cell syntax turns Markdown into chat-style cells, which is wrong for several of these styles, so write them this way. Here `c11` and `c12` stand for the template's usage placeholders and `c21` and `c22` for its Basic Examples caption and input; use the ids you read.
+
+```
+<cell id='c11'><RawBoxes>RowBox[{"StringCounts", "[", RowBox[{StyleBox["str", "TI"], ",", StyleBox["patts", "TI"]}], "]"}]</RawBoxes></cell>
+<cell id='c12'>counts the matches of each pattern in <RawBoxes>StyleBox["patts", "TI"]</RawBoxes> in <RawBoxes>StyleBox["str", "TI"]</RawBoxes>.</cell>
+<cell style='UsageInputs' options='FontFamily -> "Source Sans Pro"'><RawBoxes>RowBox[{RowBox[{"StringCounts", "[", StyleBox["patts", "TI"], "]"}], "[", StyleBox["str", "TI"], "]"}]</RawBoxes></cell>
+<cell style='UsageDescription'>represents an operator form of <RawBoxes>Cell[BoxData["StringCounts"], "InlineFormula", FontFamily -> "Source Sans Pro"]</RawBoxes> that can be applied to <RawBoxes>StyleBox["str", "TI"]</RawBoxes>.</cell>
+```
+
+```
+<cell id='c21'>Count two letters in a string:</cell>
+<cell id='c22'>StringCounts["hello world", {"l", "o"}]</cell>
+<cell style='ExampleDelimiter' after='c22'/>
+<cell style='Text'>Use <RawBoxes>Cell[BoxData["StringCounts"], "InlineFormula", FontFamily -> "Source Sans Pro"]</RawBoxes> with patterns that are not strings:</cell>
+<cell style='Input'>StringCounts["a1b22", {DigitCharacter, LetterCharacter}]</cell>
+```
+
+Write the examples with `evaluate: true` once the Definition has been evaluated: the evaluation writes the Outputs and replaces the placeholder output after `c22`, and `after='c22'` puts the delimiter after that output.
+
+- A body that is exactly one `<RawBoxes>RowBox[...]</RawBoxes>` gives a BoxData `UsageInputs` cell. Plain text such as `StringCounts[str, patts]` gives a string cell, which fails the usage check. Give a new `UsageInputs` cell the `FontFamily` option as above, or it shows in a bold code font.
+- Double backticks in new text give an `InlineCode` cell, which renders as code rather than in the documentation style, and the checker doesn't notice. Write new arguments as `<RawBoxes>StyleBox["x", "TI"]</RawBoxes>` and code as an `InlineFormula` in `<RawBoxes>`. A TI argument already in a cell reads as ``x``; writing it back that way keeps it.
+- `*x*` gives italic text, not a TI argument. A Markdown table gives chat boxes, not a `TableNotes` grid: write `<cell style='TableNotes'><RawBoxes>GridBox[...]</RawBoxes></cell>`.
+- `<cell style='ExampleDelimiter'/>` gives the full delimiter cell. A System symbol link is `[StringCases](paclet:ref/StringCases)`.
+- Delete a placeholder with `<cell id='c25' delete='true'/>`.
+
+## Cells only the evaluator can change
+
+The notebook tools refuse to change cells that are not editable or not deletable: the Title and the Description (editable but not deletable) and the checkbox cells of Categories and Compatibility. Set them with the evaluator, on the `NotebookObject` from the notebook context.
+
+**Title and Description:** write the contents in place. Don't use `NotebookWrite[cellObject, Cell[...]]`: the old cell can't be deleted, so the notebook would get two titles.
+
+```wl
+nbo = NotebookObject[...];  (* copy it from the notebook context *)
+
+setTemplateText[nbo_NotebookObject, tag : "Title" | "Description", text_String] :=
+  With[{cell = First @ Cells[nbo, CellTags -> tag]},
+    SelectionMove[cell, All, CellContents, AutoScroll -> False];
+    NotebookWrite[nbo, text]];
+
+setTemplateText[nbo, "Title", "StringCounts"];
+setTemplateText[nbo, "Description", "Count the matches of several string patterns at once"];
+```
+
+**Checkboxes:** a box is checked when the first argument of its `CheckboxBox` is its value, and unchecked when it is `False`. Writing into a locked cell does nothing, so read the cell, unlock it, and replace it with the rewritten copy, which brings the lock back:
+
+```wl
+setCheckboxes[nbo_NotebookObject, tag_String, rules_] :=
+  Module[{cell = First @ Cells[nbo, CellTags -> tag], new},
+    new = NotebookRead[cell] /. rules;
+    SetOptions[cell, Editable -> True, Deletable -> True];
+    NotebookWrite[cell, new]];
+
+checkedValues[nbo_NotebookObject, tag_String] :=
+  Cases[NotebookRead[First @ Cells[nbo, CellTags -> tag]], CheckboxBox[v : Except[False], {False, v_}] :> v, Infinity];
+
+(* check two categories *)
+setCheckboxes[nbo, "Categories-Checkboxes",
+  CheckboxBox[False, {False, v : "Strings & Text" | "Programming Utilities"}] :> CheckboxBox[v, {False, v}]];
+(* uncheck two environments *)
+setCheckboxes[nbo, "CompatibilityEvaluationEnvironment-Checkboxes",
+  CheckboxBox[v : "WebAPI" | "Scheduled", {False, _}] :> CheckboxBox[False, {False, v}]];
+
+checkedValues[nbo, "Categories-Checkboxes"]
+```
+
+- The other checkbox cells are tagged `"CompatibilityOperatingSystem-Checkboxes"`, `"CompatibilityCloudSupport-Checkboxes"` and `"CompatibilityFeatures-Checkboxes"`. Their values are in the table in section 5 of `references/notebook-structure.md`, and the 27 category names under Categories in its section 6.
+- Read checkbox states with `checkedValues`: ReadCells cuts the Categories list in the middle.
+- The Wolfram Language version under Compatibility is an ordinary cell: change it with EditInCell.
+- With only an evaluator, change these cells in the `Notebook` expression instead (`references/evaluator-only.md`).
+
+## Workflows
+
+### 1. Make a new resource function
+
+From a description, or from a function the user defined in their session ("make this a resource function"). Details and the helpers named here: `references/create-and-update.md`.
+
+1. Look for a System symbol or a published resource function that already does this, and tell the user if you find one.
+2. Agree with the user on the function's name and on the name to credit in Contributed By.
+3. Write the code (or take theirs) and try it in the evaluator. Fix what the style guide rules out, such as options named by new symbols, `Module`-local helper functions, or files and code loaded from elsewhere (`references/style-guide.md`).
+4. Build the notebook with ``DefinitionNotebookClient`GenerateDefinitionNotebook["Function", info]``, filling every section you can, and always giving `"Name"` and `"Description"`. For a session function, rename its symbol to the Title and pass its definitions. Then remove the template's leftovers and add cell IDs (`removeLeftovers`, `addCellIDs`).
+5. Open it. In Notebook Assistant, `NotebookPut[nb]` opens it, unsaved, in the user's front end; offer to save it. With only an evaluator, `Export` it to a file the user agrees to.
+6. Set what `info` can't, such as the Compatibility checkboxes (see [Cells only the evaluator can change](#cells-only-the-evaluator-can-change); with only an evaluator, in the expression before you export it). Go through the checklist in `references/style-guide.md`, then check it (workflow 3) and test it (workflow 4).
+
+If the user wants an empty notebook to fill in together, evaluate `CreateNotebook["FunctionResource"]` in Notebook Assistant: it opens one in the user's front end, the same as the menu item File > New > Resource/Repository Item > Function Resource. Fill it as in workflow 2. If they only want the function callable from their cloud account, without documentation, see "Quick deploy" in `references/create-and-update.md`.
+
+### 2. Fill in or improve a definition notebook
+
+1. Read the notebook: the notebook context, then ReadCells for the cells it doesn't show. Note every placeholder and every section that is missing or below the style guide.
+2. Set the Title and Description (evaluator).
+3. Write the Definition into its Input cells and evaluate them before anything else: `evaluate: true` in the call that writes them, or a later WriteCells call that names only them (`<cell id='c4'/>`) with `evaluate: true`.
+4. Write the Usage pairs, then Details & Options.
+5. Write the examples, subsection by subsection, with `evaluate: true`. Delete placeholder examples and unused subsections.
+6. Fill in Contributed By, Keywords, Related Symbols, Related Resource Objects, Source/Reference Citation, Links and Tests (evaluated). Delete the placeholders of what stays empty, including Author Notes and Submission Notes.
+7. Set the Categories and Compatibility (evaluator; EditInCell for the version).
+8. Tell the user what you set with the evaluator, and ask them to review and accept your changes before you check.
+
+The cells and placeholders of each section: `references/notebook-structure.md`. What good content is: `references/style-guide.md`.
+
+### 3. Check it and fix the hints
+
+1. If you edited with the notebook tools, the user must accept those edits first. Until then the cells are marked up as changes, and the check reports on the wrong content. So end the editing turn by asking the user to review and accept the changes, and check after that.
+2. Run the checker:
+
+   ```wl
+   hints = DefinitionNotebookClient`CheckDefinitionNotebook[nbo,
+      "Format" -> {"List", {"CellID", "Level", "Tag", "Message", "Parameters"}}]
+   ```
+
+   With only an evaluator, check the saved file inside `UsingFrontEnd` (`references/evaluator-only.md`).
+3. Fix every Error and Warning; treat `UsageMissingSymbol` as an Error, which it becomes when the user submits. Fix the Suggestions that are right for this notebook. Find the cell of a hint with `NotebookRead[First[Cells[nbo, CellID -> id]]]`.
+4. Check again until only hints you can explain are left. `{}` means no hints.
+5. Review what the checker misses: leftover placeholders and subsections, outputs that don't match the current definition, the Compatibility defaults, the quality of the name and description, the formatting of Details & Options, and code that isn't self-contained. Use the checklist in `references/style-guide.md`.
+
+Each hint's meaning and fix: `references/check-and-deploy.md`.
+
+### 4. Deploy a private test copy and try it
+
+A test deployment loads the function the way users will: from the notebook, not from the user's session.
+
+```wl
+rf = DefinitionNotebookClient`ScrapeResource["Function", nbo];
+co = CloudDeploy[rf, CloudObject["DeployedResources/Function/StringCounts"], Permissions -> "Private"];
+ResourceFunction[co]["hello world", {"l", "o"}]
+TestReport[ReleaseHold[ResourceObject[rf]["VerificationTests"]]]
+```
+
+1. `$CloudConnected` must be `True`. If it isn't, ask the user to sign in to their Wolfram Cloud account; never handle their password.
+2. Call every example input through `ResourceFunction[co]` and compare the results with the notebook's outputs. Run the tests. Try inputs the examples don't cover, and inputs the function should reject.
+3. Give the user the URL of `co`: its documentation page shows how the published function will look.
+4. Delete the deployment when testing is done, unless the user wants to keep it (`references/check-and-deploy.md`).
+
+For a quick test without the cloud, call the scraped function itself: `rf["hello world", {"l", "o"}]`. Unlike a deployment, it registers no name, so there is nothing to clean up. Use the toolbar's deploys (including "In this session only") only when the user asks for them: they register the name, and some open windows or a browser. With only an evaluator, scrape and deploy inside one `UsingFrontEnd` call on a hidden notebook (`references/evaluator-only.md`); a scrape without a front end gives a function with no definition.
+
+### 5. Respond to reviewer comments
+
+The notebook came back with `ReviewerComment` cells, and its toolbar shows "Submit Update". Read `references/review-comments.md` first.
+
+1. Work in the returned notebook itself and keep all of its TaggingRules: its `"SubmissionReviewData"` is what lets the user's update go to the same submission. Don't rebuild it or copy its content into a new template.
+2. Read every comment and the cells around it, plan a change for each, and agree with the user on the judgment calls.
+3. Make the changes inside the template sections, and evaluate the affected examples and tests again.
+4. Reply to each comment with an `AuthorComment` cell right after it (after its last reply, if it has some), written with the evaluator helper in the reference: short, specific, in the user's voice. Never edit, move or delete existing comments.
+5. Summarize the round in Submission Notes if there were several changes. Then check, test and save, and ask the user to read your replies and press "Submit Update".
+
+### 6. Update a published function
+
+1. Start from the published definition notebook, not an old local copy: `CopyFile[ResourceFunction[name, "DefinitionNotebookObject"], file]`, then add cell IDs and open it (`references/create-and-update.md`).
+2. Keep the Title and the notebook's TaggingRules (they carry the published version) as they are.
+3. Change the definition, documentation, examples and tests together, and evaluate the examples again.
+4. Say what changed and why in Submission Notes. Add release notes for users to Author Notes if the user wants them.
+5. Check, test and save, and tell the user to press "Submit to Repository". A dialog then asks for the new version number (Major, Minor, Bugfix or a number of their choice); tell them which fits the change.
+
+## Handing over
+
+When the check is clean, or the hints left are explained, and the test deployment works:
+
+1. Save the notebook (in Notebook Assistant, after the user has accepted your edits).
+2. Tell the user what you checked and tested, which hints remain and why, and anything you could not verify.
+3. Tell them to press "Submit to Repository" on the toolbar ("Submit Update" in a notebook that came back from review). They may see a dialog about remaining issues, the version dialog for an update, and, if they have no Publisher ID yet, a link to create one.
