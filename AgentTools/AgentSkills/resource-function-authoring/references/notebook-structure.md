@@ -377,7 +377,7 @@ Under Source & Additional Information (a closed group in a fresh notebook). **Fo
 
 **Placeholder:** `Cell["Author Name", "Text", ...]` (the check warns `AuthorNotSet` while it is there).
 
-**Good content:** one plain-text cell: `Cell["Jane Doe", "Text"]`. Ask the user what name to credit; don't guess.
+**Good content:** one plain-text cell: `Cell["Jane Doe", "Text"]`. Use the name the user gives. Without one, use the value of `$CloudAccountName` if it is a string, tell the user that you did, and offer to change it. Otherwise ask; don't guess.
 
 **Write it:** EditInCell on the placeholder.
 

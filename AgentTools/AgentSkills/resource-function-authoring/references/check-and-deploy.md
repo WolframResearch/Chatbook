@@ -137,7 +137,7 @@ Messages are shown as the checker writes them; `...` stands for a parameter.
 
 | Tag | Level | Message | Fix |
 |---|---|---|---|
-| AuthorNotSet | Warning | No author information given | Ask the user for the name to show; don't make one up. |
+| AuthorNotSet | Warning | No author information given | Use `$CloudAccountName` if it is a string, tell the user that you did, and offer to change it. Otherwise ask for the name to show; don't make one up. |
 | CommaSeparated | Warning | Each item should be in its own cell | One keyword, symbol or link per cell. |
 | InvalidCategory | Suggestion | "..." is not a valid category | Check a category box instead of typing one. |
 | NotAValidSymbolName | Warning | "..." is not a valid symbol name | One symbol name per `RelatedSymbol` cell. The template's placeholder always gives this warning: replace or delete it. |

@@ -148,7 +148,7 @@ From the guidelines:
 
 ## Source & Additional Information
 
-- **Contributed By:** the name of the person, people or organization the user wants publicly credited, as plain text: `Jane Doe`, `Jane Doe and John Roe`, `Jane Doe (Example University)`. Ask the user rather than guessing: the name is published as the credit.
+- **Contributed By:** the name of the person, people or organization the user wants publicly credited, as plain text: `Jane Doe`, `Jane Doe and John Roe`, `Jane Doe (Example University)`. The name is published as the credit, so don't guess it: use the name the user gives, or `$CloudAccountName` (if it is a string) as an initial default that you tell the user about and offer to change.
 - **Keywords:** terms people would search for: the functional area, algorithm names, related concepts and synonyms. One `Item` cell per keyword, mostly lower-case phrases, no commas. Acronyms and proper names keep their case.
 - **Categories:** the categories that best fit, usually one to three. They decide which repository pages list the function.
 - **Related Symbols:** up to twenty documented System symbols related to the function, such as the ones it builds on or that do something similar. Symbols that are not System symbols, or not documented, are flagged by the check.
@@ -209,7 +209,7 @@ Go through every item. The check catches only some of them.
 
 **Source & Additional Information**
 
-- [ ] Contributed By has the name the user gave.
+- [ ] Contributed By has the name the user gave, or `$CloudAccountName` as a default that you told the user about and offered to change.
 - [ ] Keywords are one per `Item` cell, without commas.
 - [ ] One to three categories are checked.
 - [ ] Related Symbols are documented System symbols, and the placeholder is gone.
