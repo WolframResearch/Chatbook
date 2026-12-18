@@ -2219,7 +2219,7 @@ refusalDetails // endDefinition;
    LLMConnections doesn't support the server-side `fallbacks` parameter, and it fails on the content blocks it returns.
    Other refusals aren't retried, so a notice is written in order to avoid leaving the output empty.
 
-   Note: If DynamicSplit has already written some partial output as static cells, it stays until the final rewrite. *)
+   Note: If DynamicSplit has already written some partial output as static parts, it stays until the final rewrite. *)
 handleRefusal // beginDefinition;
 
 handleRefusal[ settings_, container_Symbol, cell_, messages_List, snapshot_, refusal_Association, as_Association ] /;
@@ -2413,7 +2413,7 @@ writeChunk0[ Dynamic[ container_ ], cell_, chunk_String, text_String ] := (
                              appendStringContent[ container[ "DynamicContent" ], text, "KeepWhitespace" ],
                              appendStringContent[ container[ "DynamicContent" ], text ]
                          ] },
-        If[ Not @ Or[ Not @ TrueQ @ $dynamicSplit, $cloudNotebooks, staticDisplayPendingQ @ container, workToolCallPendingQ @ container ],
+        If[ Not @ Or[ Not @ TrueQ @ $dynamicSplit, $cloudNotebooks, workToolCallPendingQ @ container ],
             (* Convert as much of the dynamic content as possible to static boxes and write to cell: *)
             With[ { split = streamingSplit[ newContent, container[ "SplitState" ] ] },
                 container[ "SplitState" ] = Last @ split;
@@ -2678,11 +2678,13 @@ $moonShotTools = Apply[
 (*writeDynamicChunkAsStatic*)
 writeDynamicChunkAsStatic // beginDefinition;
 
-(* The static part is written as an inline cell before the dynamic box, followed by a line break. Without it, a narrow
-   part such as a tool call has whatever comes next on the same line, while the final cell has a line break after it.
-   The line break is always written: a part without one would put the dynamic box in a RowBox with it, and the front
-   end splits that RowBox at the next line break that's written. In the assistant window, that replaced a part with a
-   copy of the dynamic box, and the front end crashed later. The text after a static part only continues on the same
+(* Without work groups (e.g. with a custom "FormatChatOutput"), the static part is written into the cell while the
+   response streams (with them, the display shows it, see createStaticParts). It's written as an inline cell before the
+   display (the grid of its DynamicModule, see activeAIAssistantDynamicModule), followed by a line break. Without it, a
+   narrow part such as a tool call has whatever comes next on the same line, while the final cell has a line break
+   after it. The line break is always written: a part without one would put the display in a RowBox with it, and the
+   front end splits that RowBox at the next line break that's written. In the assistant window, that replaced a part
+   with a copy of the display, and the front end crashed later. The text after a static part only continues on the same
    line in rare cases (e.g. after an inline image), which then look different until the response is finished: *)
 writeDynamicChunkAsStatic[ static_String, dynamicBox_BoxObject ] := Enclose[
     Catch @ Module[ { boxObject, settings, reformatted, write },
@@ -2709,7 +2711,7 @@ writeDynamicChunkAsStatic[ static_String, dynamicBox_BoxObject ] := Enclose[
         write = staticChunkCell @ reformatted;
 
         NotebookWrite[
-            NotebookLocationSpecifier[ boxObject, "Before" ],
+            NotebookLocationSpecifier[ ParentBox @ boxObject, "Before" ],
             RowBox @ { write, "\n" },
             None,
             AutoScroll -> False
@@ -3043,9 +3045,10 @@ streamingToolCallOpenQ // endDefinition;
 (* ::Subsubsection::Closed:: *)
 (*writePendingToolCallAsStatic*)
 
-(* Chat outputs that aren't written in place (the sidebar, the assistant window, and other streaming outputs that are
-   split into static parts, see writeDynamicChunkAsStatic) get the pending tool call as a static part before the
-   dynamic display, so it can be opened while the tool is evaluated, as in main notebooks. The part is tagged with a
+(* With work groups, the pending tool call goes into its group (see writePendingToolCallInGroup). Otherwise, chat outputs
+   that aren't written in place (the sidebar, the assistant window, and other streaming outputs that are split into
+   static parts, see writeDynamicChunkAsStatic) get the pending tool call as a static part before the dynamic display,
+   so it can be opened while the tool is evaluated, as in main notebooks. The part is tagged with a
    BoxID, and it's replaced with the finished tool call when the result is available (see
    writeFinishedToolCallAsStatic). Writing into the tool call's own inline cell instead can crash the front end in the
    sidebar. The text before the tool call is in the same part, as it would be when the tool call is finished (the parts
@@ -3057,19 +3060,19 @@ writePendingToolCallAsStatic // beginDefinition;
 writePendingToolCallAsStatic // Attributes = { HoldFirst };
 
 writePendingToolCallAsStatic[ container_Symbol, settings_, cell_CellObject, parser_, found_ ] := Catch[ Module[
-    { dynamicBox, prefix, call, id, chunkID, blob },
-
-    dynamicBox = container[ "DynamicBoxObject" ];
-    If[ ! MatchQ[ dynamicBox, _BoxObject ] || FailureQ @ NotebookRead @ dynamicBox, Throw[ Null, $noPendingToolCall ] ];
+    { prefix, call, dynamicBox, id, chunkID, blob },
 
     { prefix, call } = splitPendingToolCall[ container[ "DynamicContent" ], found, parser ];
     If[ workGroupsQ @ container, Throw[ writePendingToolCallInGroup[ container, settings, cell, prefix, call ], $noPendingToolCall ] ];
+
+    dynamicBox = container[ "DynamicBoxObject" ];
+    If[ ! MatchQ[ dynamicBox, _BoxObject ] || FailureQ @ NotebookRead @ dynamicBox, Throw[ Null, $noPendingToolCall ] ];
     id      = "ChatbookPendingToolCall-" <> createUUID[ ];
     chunkID = id <> "-Chunk";
     blob    = pendingToolCallItems[ settings, prefix <> call, id, True, streamingToolCallOpenQ @ container ];
 
     NotebookWrite[
-        NotebookLocationSpecifier[ dynamicBox, "Before" ],
+        NotebookLocationSpecifier[ ParentBox @ dynamicBox, "Before" ],
         RowBox @ { TagBox[ staticChunkCell @ blob, "ChatbookPendingToolCall", BoxID -> chunkID ], "\n" },
         None,
         AutoScroll -> False
@@ -3183,7 +3186,7 @@ writePendingToolCallInGroup // endDefinition;
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
 (*staticChunkCell*)
-(* A static part of a chat output that isn't written in place (see writeDynamicChunkAsStatic): *)
+(* A static part of a chat output that isn't written in place (see writeDynamicChunkAsStatic and createStaticParts): *)
 staticChunkCell // beginDefinition;
 staticChunkCell[ items_List ] := Cell[
     TextData @ items,
@@ -3458,10 +3461,11 @@ finishChatOutputInPlace // endDefinition;
 
    The sidebar and the assistant window crashed the front end when the kernel wrote into the content of a group while
    the response streamed: text inserted before an inline cell, a box replaced along with an inline cell in it, and
-   (about one response in three) a box at the end of the content replaced with a block. There, the kernel writes a
-   group once, and Dynamics show its header and blocks from symbols (see workGroupDynamicCell). An open group there only
-   shows finished blocks: the header shows the block that's streaming or being evaluated. The whole cell is rewritten
-   when the response is finished. *)
+   (about one response in three) a box at the end of the content replaced with a block. There, the kernel doesn't write
+   into the cell at all while the response streams: a group is a static part that the streaming display shows (see
+   createStaticParts), and Dynamics show its header and blocks from symbols (see workGroupDynamicCell). An open group
+   there only shows finished blocks: the header shows the block that's streaming or being evaluated. The whole cell is
+   rewritten when the response is finished. *)
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
@@ -3508,26 +3512,6 @@ workToolCallPendingQ // beginDefinition;
 workToolCallPendingQ // Attributes = { HoldFirst };
 workToolCallPendingQ[ container_Symbol ] := KeyExistsQ[ container, "ActiveToolCall" ] && workGroupsQ @ container;
 workToolCallPendingQ // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsubsection::Closed:: *)
-(*staticDisplayPendingQ*)
-
-(* Whether the streaming display of the sidebar or the assistant window doesn't have the box yet that static parts are
-   written before (see activeAIAssistantDynamicModule, which gives it when it's first shown, possibly after the first
-   chunks). Until then, the text of a response with work groups is only collected (see writeChunk0), since writing a
-   group would stop the response (see writeWorkText): *)
-staticDisplayPendingQ // beginDefinition;
-staticDisplayPendingQ // Attributes = { HoldFirst };
-
-staticDisplayPendingQ[ container_Symbol ] := And[
-    ! TrueQ @ container[ "InPlace" ],
-    ! MatchQ[ container[ "DynamicBoxObject" ], _BoxObject ],
-    workGroupsQ @ container
-];
-
-staticDisplayPendingQ // endDefinition;
-
 
 (* The state of the work groups of a response that was refused, which the fallback response doesn't continue (see
    handleRefusal): *)
@@ -3676,7 +3660,9 @@ $$whitespaceOnly = _String? (StringMatchQ[ WhitespaceCharacter... ]);
 (*writeWorkText*)
 
 (* Writes items outside of the groups: before the tail of an in-place output, where `record` is what's kept for the
-   comparison with the whole response (see finishChatOutputInPlace), or before the streaming display: *)
+   comparison with the whole response (see finishChatOutputInPlace), or as a static part that the streaming display
+   shows (see createStaticParts). If that display was removed (e.g. its window was closed), the response stops here,
+   since nothing would show it (tool calls that follow in the same group don't check this): *)
 writeWorkText // beginDefinition;
 writeWorkText // Attributes = { HoldFirst };
 
@@ -3690,19 +3676,154 @@ writeWorkText[ container_Symbol, cell_CellObject, items_List, record_List ] /; T
     container[ "StaticWritten" ] = True
 );
 
-writeWorkText[ container_Symbol, cell_, items_List, _ ] :=
-    With[ { box = container[ "DynamicBoxObject" ] },
-        If[ ! MatchQ[ box, _BoxObject ] || FailureQ @ NotebookRead @ box, throwTop[ removeTask @ $lastTask; Null ] ];
-        NotebookWrite[
-            NotebookLocationSpecifier[ box, "Before" ],
-            RowBox @ { staticChunkCell @ items, "\n" },
-            None,
-            AutoScroll -> False
-        ];
-        container[ "DynamicUpdatePending" ] = True
-    ];
+writeWorkText[ container_Symbol, cell_, items_List, _ ] := (
+    If[ TrueQ @ container[ "OutputRemoved" ], throwTop[ removeTask @ $lastTask; Null ] ];
+    appendStaticPart[ container, { staticChunkCell @ items, "\n" } ]
+);
 
 writeWorkText // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*createStaticParts*)
+
+(* The static parts of a response with work groups in the sidebar and the assistant window (and other outputs that aren't
+   written in place) are shown by its streaming display, and the kernel doesn't write them into the cell while the
+   response streams. The front end formats the cell while it waits for the display's Dynamic, and it handles the
+   kernel's front end calls in the middle of that. Parts that were written into the cell then were sometimes left with a
+   parent that was freed when the cell was rewritten, so the front end crashed later (e.g. when a tooltip was shown), and
+   sometimes the front end and the kernel waited for each other until the front end was killed.
+
+   The parts are a linked list of symbols. A link is None until the next part arrives, and then it's the part's boxes
+   and the next link. Each link is shown by a Dynamic of its own (see staticPartsView), so a new part only updates the
+   Dynamic of the last link, and the part is sent to the front end once. Each link nests the rest one box deeper, and the
+   front end crashes when that's a few hundred boxes deep, so the list is split into chunks: a chunk is a symbol that's
+   None while it shows the links of its parts, and a full chunk shows all of its parts in one row (sending them again
+   once), followed by the next chunk (see appendStaticPart). So the parts are at most N/M + M boxes deep, with M parts in
+   a chunk ($staticPartsChunkSize).
+
+   The container has the symbols, so that they can be cleared after the response (see clearStreamingSymbols), and the
+   chunk and the link where the next part goes. Since the parts are in the kernel, quitting the kernel while the response
+   streams loses what was shown. *)
+createStaticParts // beginDefinition;
+createStaticParts // Attributes = { HoldFirst };
+
+createStaticParts[ container_ ] :=
+    With[ { chunk = newStaticPartSymbol[ ], link = newStaticPartSymbol[ ] },
+        If[ AssociationQ @ container,
+            container[ "StaticParts" ] = <|
+                "Symbols" -> { chunk, link },
+                "Chunk"   -> chunk,
+                "Link"    -> link,
+                "Parts"   -> { }
+            |>
+        ];
+        Join[ chunk, link ]
+    ];
+
+createStaticParts // endDefinition;
+
+
+$staticPartsChunkSize = 20;
+
+
+newStaticPartSymbol // beginDefinition;
+newStaticPartSymbol[ ] := Module[ { symbol }, symbol = None; HoldComplete @ symbol ];
+newStaticPartSymbol // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*appendStaticPart*)
+
+(* The last link gets the part and the next link, unless that fills the chunk: then the chunk gets all its parts and the
+   next chunk. The new symbols are in the container before they're shown, so that they're cleared with the others: *)
+appendStaticPart // beginDefinition;
+appendStaticPart // Attributes = { HoldFirst };
+
+appendStaticPart[ container_Symbol, boxes_List ] :=
+    With[ { state = container[ "StaticParts" ], parts = Append[ container[ "StaticParts", "Parts" ], boxes ] },
+        If[ Length @ parts < $staticPartsChunkSize,
+            With[ { link = newStaticPartSymbol[ ] },
+                container[ "StaticParts" ] = <|
+                    state,
+                    "Symbols" -> Append[ state[ "Symbols" ], link ],
+                    "Link"    -> link,
+                    "Parts"   -> parts
+                |>;
+                setStaticPart[ state[ "Link" ], { boxes, link } ]
+            ],
+            With[ { chunk = newStaticPartSymbol[ ], link = newStaticPartSymbol[ ] },
+                container[ "StaticParts" ] = <|
+                    "Symbols" -> Join[ state[ "Symbols" ], { chunk, link } ],
+                    "Chunk"   -> chunk,
+                    "Link"    -> link,
+                    "Parts"   -> { }
+                |>;
+                setStaticPart[ state[ "Chunk" ], { keepStreamingGroupsOpen[ Join @@ parts ], Join[ chunk, link ] } ]
+            ]
+        ]
+    ];
+
+appendStaticPart // endDefinition;
+
+
+setStaticPart // beginDefinition;
+setStaticPart[ HoldComplete[ symbol_Symbol ], value_ ] := (symbol = value; Null);
+setStaticPart // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*keepStreamingGroupsOpen*)
+
+(* When a full chunk shows its parts again, the front end makes their groups again, and they would be closed. The open
+   state of a group in progress is in a symbol too (see workGroupDynamicCell), so the groups that are open stay open: *)
+keepStreamingGroupsOpen // beginDefinition;
+
+keepStreamingGroupsOpen[ boxes_List ] := ReplaceAll[
+    boxes,
+    group: Cell[ __, "ChatWorkGroup", ___ ] /; ! FreeQ[ group, HoldPattern[ open_Symbol = TrueQ[ _CurrentValue ] ] /; TrueQ @ open ] :>
+        Append[ group, TaggingRules -> <| "WorkGroupOpen" -> True |> ]
+];
+
+keepStreamingGroupsOpen // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*staticPartsView*)
+
+(* What the streaming display shows: the parts from `chunk` on, followed by `tail`, the Dynamic of the text that isn't
+   static yet. A full chunk shows its parts, followed by the next chunk, and the chunk in progress shows its links. The
+   Dynamic of a chunk or a link only reads its own symbol, so it's only evaluated when the chunk is full or the link gets
+   its part. The front end then makes the Dynamics of what follows, so the tail's Dynamic is made again after each part
+   (its state is in symbols, see createDisplayState): *)
+staticPartsView // beginDefinition;
+staticPartsView // Attributes = { HoldRest };
+
+staticPartsView[ HoldComplete[ chunk_Symbol, link_Symbol ], tail_ ] :=
+    Dynamic[
+        Replace[
+            chunk,
+            {
+                { boxes_List, next_HoldComplete } :> RawBoxes @ RowBox @ Append[ boxes, ToBoxes @ staticPartsView[ next, tail ] ],
+                _ :> staticPartsView[ HoldComplete @ link, tail ]
+            }
+        ],
+        TrackedSymbols :> { chunk }
+    ];
+
+staticPartsView[ HoldComplete[ link_Symbol ], tail_ ] :=
+    Dynamic[
+        Replace[
+            link,
+            {
+                { boxes_List, next_HoldComplete } :> RawBoxes @ RowBox @ Append[ boxes, ToBoxes @ staticPartsView[ next, tail ] ],
+                _ :> tail
+            }
+        ],
+        TrackedSymbols :> { link }
+    ];
+
+staticPartsView // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
@@ -3749,7 +3870,7 @@ ensureWorkGroup[ container_Symbol, cell_CellObject ] /; ! workGroupActiveQ @ con
                 { id }
             ],
             (* The groups' symbols are kept until the response is finished, since the groups show them until then (see
-               clearWorkGroupStates): *)
+               clearStreamingSymbols): *)
             container[ "WorkGroupStates" ] = Append[ Replace[ Lookup[ container, "WorkGroupStates" ], Except[ _List ] -> { } ], state ];
             writeWorkText[ container, cell, { workGroupDynamicCell @ state }, { id } ]
         ]
@@ -3843,20 +3964,17 @@ writeWorkGroupHeader // endDefinition;
    there when blocks were written into the content of a group while the response streamed, e.g. into a box at its end
    (see "Work Groups"). Instead, Dynamics show its header and its blocks, which are in symbols that the chunk handlers
    set (see createWorkGroupState). The blocks are only shown while the group is open, which the front end tracks along
-   with the symbol. The whole cell is rewritten when the response is finished, and it's only read then to keep groups
-   open if one was shown open (see workGroupsMaybeOpenQ): *)
+   with the symbol, and the open state is kept in a symbol too, so that the group stays open when the cell is rewritten
+   at the end of the response (see workGroupOpenStates): *)
 workGroupDynamicCell // beginDefinition;
 
-workGroupDynamicCell[ HoldComplete[ header_Symbol, boxes_Symbol, opened_Symbol ] ] :=
+workGroupDynamicCell[ HoldComplete[ header_Symbol, boxes_Symbol, open_Symbol ] ] :=
     workGroupCell[
         DynamicBox[ workGroupHeaderBoxes @ header, TrackedSymbols :> { header } ],
         Cell[
             BoxData @ DynamicBox[
-                If[ TrueQ @ CurrentValue[ EvaluationCell[ ], { TaggingRules, "WorkGroupOpen" } ],
-                    opened = True;
-                    workGroupContentBoxes @ boxes,
-                    ""
-                ],
+                open = TrueQ @ CurrentValue[ EvaluationCell[ ], { TaggingRules, "WorkGroupOpen" } ];
+                If[ open, workGroupContentBoxes @ boxes, "" ],
                 TrackedSymbols :> { boxes }
             ],
             "ChatWorkGroupContent",
@@ -3871,15 +3989,15 @@ workGroupDynamicCell // endDefinition;
 (*createWorkGroupState*)
 
 (* The symbols of a group in progress in the sidebar or the assistant window: its header, its blocks (static parts, see
-   staticChunkCell), and whether its blocks were shown. The header and the blocks are separate, so that a new label
-   doesn't send the blocks of an open group again: *)
+   staticChunkCell), and whether it's open. The header and the blocks are separate, so that a new label doesn't send the
+   blocks of an open group again: *)
 createWorkGroupState // beginDefinition;
 
-createWorkGroupState[ header0_TemplateBox ] := Module[ { header, boxes, opened },
+createWorkGroupState[ header0_TemplateBox ] := Module[ { header, boxes, open },
     header = header0;
     boxes  = { };
-    opened = False;
-    HoldComplete[ header, boxes, opened ]
+    open   = False;
+    HoldComplete[ header, boxes, open ]
 ];
 
 createWorkGroupState // endDefinition;
@@ -3891,39 +4009,59 @@ appendWorkGroupBox // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
-(*clearWorkGroupStates*)
+(*clearStreamingSymbols*)
 
-(* The container outlives the response (see sendChat), so the symbols of its groups are cleared once the cell that showed
-   them is rewritten (see writeReformattedCell), which releases their blocks: *)
-clearWorkGroupStates // beginDefinition;
+(* The container outlives the response (see sendChat), so the symbols of its groups, static parts and display are cleared
+   once the cell that showed them is rewritten (see writeReformattedCell), which releases their boxes: *)
+clearStreamingSymbols // beginDefinition;
 
-clearWorkGroupStates[ container_Association ] :=
+clearStreamingSymbols[ container_Association ] :=
     Scan[
         Replace[ HoldComplete[ symbols__Symbol ] :> Clear @ symbols ],
-        Replace[ Lookup[ container, "WorkGroupStates" ], Except[ _List ] -> { } ]
+        Join[
+            Replace[ Lookup[ container, "WorkGroupStates" ], Except[ _List ] -> { } ],
+            Replace[ container[ "StaticParts", "Symbols" ], Except[ _List ] -> { } ],
+            { Lookup[ container, "DisplayState", Nothing ] }
+        ]
     ];
 
-clearWorkGroupStates // endDefinition;
+clearStreamingSymbols // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
 (*workGroupsMaybeOpenQ*)
 
-(* Whether a work group may have been opened while the response streamed, so the cell is read before it's rewritten (see
-   keepOpenWorkGroups). In place, a group can be opened at any time. In the sidebar and the assistant window, a group
-   that was opened has shown its blocks (see workGroupDynamicCell): *)
+(* Whether a work group of an in-place output may have been opened while the response streamed, so the cell is read
+   before it's rewritten (see keepOpenWorkGroups). A group can be opened at any time there. The sidebar and the
+   assistant window keep the open states in symbols instead (see workGroupOpenStates): *)
 workGroupsMaybeOpenQ // beginDefinition;
 
-workGroupsMaybeOpenQ[ container_Association ] /; TrueQ @ container[ "InPlace" ] :=
-    ListQ @ Lookup[ container, "WorkGroupTimes" ];
-
 workGroupsMaybeOpenQ[ container_Association ] :=
-    MemberQ[
-        Replace[ Lookup[ container, "WorkGroupStates" ], Except[ _List ] -> { } ],
-        HoldComplete[ _, _, opened_Symbol ] /; TrueQ @ opened
-    ];
+    TrueQ @ container[ "InPlace" ] && ListQ @ Lookup[ container, "WorkGroupTimes" ];
 
 workGroupsMaybeOpenQ // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*workGroupOpenStates*)
+
+(* Whether each group of the sidebar or the assistant window was open when the response finished (see
+   workGroupDynamicCell), or None if none was: *)
+workGroupOpenStates // beginDefinition;
+
+workGroupOpenStates[ container_Association ] :=
+    With[
+        {
+            open = Replace[
+                Replace[ Lookup[ container, "WorkGroupStates" ], Except[ _List ] -> { } ],
+                { HoldComplete[ _, _, o_Symbol ] :> TrueQ @ o, _ -> False },
+                { 1 }
+            ]
+        },
+        If[ MemberQ[ open, True ], open, None ]
+    ];
+
+workGroupOpenStates // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
@@ -5404,9 +5542,11 @@ prepareChatOutputPage[ target_CellObject, cell_Cell ] := Enclose[
                     (* legacy patterns *)
                     Cell[ BoxData[ TagBox[ _, "DynamicTextDisplay", ___ ] ], ___ ],
                     Cell[ BoxData[ StyleBox[ TagBox[ _, "DynamicTextDisplay", ___ ], ___ ] ], ___ ],
-                    (* modern pattern *)
+                    (* modern patterns *)
                     Cell[ BoxData[ DynamicModuleBox[ ___, BoxID -> "DynamicTextDisplay", ___ ] ], ___ ],
                     Cell[ BoxData[ StyleBox[ DynamicModuleBox[ ___, BoxID -> "DynamicTextDisplay", ___ ], ___ ] ], ___ ],
+                    (* see activeAIAssistantDynamicModule *)
+                    Cell[ BoxData[ GridBox[ { { DynamicModuleBox[ ___, BoxID -> "DynamicTextDisplay", ___ ], _ } }, ___ ] ], ___ ],
                     (* in-place output, see inPlaceTailDynamicModule *)
                     Cell[
                         TextData @ {
@@ -5718,87 +5858,177 @@ activeAIAssistantDynamicModule // beginDefinition;
 activeAIAssistantDynamicModule // Attributes = { HoldFirst };
 
 activeAIAssistantDynamicModule[ container_, settings_, task_, formatter_, reformat_ ] :=
-    activeAIAssistantDynamicModule[ container, settings, task, formatter, reformat, createDynamicTrigger @ container ];
+    activeAIAssistantDynamicModule[
+        container,
+        (* Only the sidebar follows the response as it streams (see scrollOutputQ): *)
+        TrueQ @ $SidebarChat && scrollOutputQ @ settings,
+        task,
+        formatter,
+        reformat,
+        createDynamicTrigger @ container,
+        createStaticParts @ container,
+        createDisplayState @ container
+    ];
 
-(* Let the writeResult function do the final rewrite of the cell; it also ensures the cell is editable before rewrite *)
+(* Let the writeResult function do the final rewrite of the cell; it also ensures the cell is editable before rewrite.
+   The display shows the static parts of the response (see createStaticParts), followed by the text that isn't static
+   yet (see activeTailDynamic). Before them, in a grid that looks the same as the parts alone, is a DynamicModule that
+   shows nothing: its Initialization and Deinitialization keep track of the display. If the display is removed while
+   the response streams (e.g. the assistant window was closed), the response stops at its next static part (see
+   writeWorkText).
+
+   The DynamicModule doesn't contain the rest of the display. Some boxes in the static parts have Dynamics that the
+   front end's "System" kernel evaluates (e.g. the header of a work group), and the front end initializes each
+   DynamicModule around such a Dynamic in that kernel, and then again in the main kernel for the next Dynamic there. In
+   the sidebar, that took about 0.2 s before each tool call.
+
+   The front end also makes the DynamicModule again sometimes while the response streams (e.g. when the stylesheet
+   changes), which runs the Deinitialization of the old one and the Initialization of the new one, in either order. So
+   the Deinitialization only counts as a removal for the DynamicModule that the container has, and the Initialization
+   undoes it: *)
 activeAIAssistantDynamicModule[
     container_,
-    settings_,
+    scroll_,
     task_,
     formatter_,
     reformat_,
-    HoldComplete[ trigger_Symbol ]
+    trigger_HoldComplete,
+    parts_HoldComplete,
+    state: HoldComplete[ _, _, _, scrollToEnd_Symbol, _ ]
 ] :=
-DynamicModule[ { kernelWasQuitQ = False, originalSessionID = $SessionID, dmBox, topCell, finishedSignal = False, cachedDynamicOutput, displayedContentHash = None, scrollPending = False, scrollToEnd = Function[ Null ], toolCallOpen = False },
-    DynamicWrapper[
-        PaneSelector[
+    With[ { tail = activeTailDynamic[ container, formatter, reformat, trigger, state ] },
+        RawBoxes @ GridBox[
             {
-                "Active" -> Dynamic[
-                    (* The chunk handlers can request an immediate update via the trigger (see updateDynamicDisplay): *)
-                    trigger;
-                    With[ { contentHash = Hash @ { container[ "DynamicContent" ], toolCallOpen } },
-                        Which[
-                            KeyExistsQ[ container, "FinishedCell" ],
-                                finishedSignal = True;
-                                cachedDynamicOutput,
-                            (* Nothing changed since the last update, so there's nothing to reformat: *)
-                            contentHash === displayedContentHash,
-                                (* Scrolling happens before new output is displayed, so scroll once more after it: *)
-                                If[ TrueQ @ scrollPending, scrollPending = False; scrollToEnd[ ] ];
-                                cachedDynamicOutput,
-                            True,
-                                scrollToEnd[ ];
-                                cachedDynamicOutput = catchTop @ withStreamingToolCallState[
-                                    container,
-                                    toolCallOpen,
-                                    dynamicTextDisplay[ container, formatter, reformat ]
-                                ];
-                                displayedContentHash = If[ FailureQ @ cachedDynamicOutput, None, contentHash ];
-                                scrollPending = True;
-                                cachedDynamicOutput
-                        ]
+                {
+                    ToBoxes @ DynamicModule[ { dmBox },
+                        "",
+                        BoxID            -> "DynamicTextDisplay",
+                        Deinitialization :> (
+                            Quiet @ TaskRemove @ task;
+                            If[ AssociationQ @ container && container[ "DynamicBoxObject" ] === dmBox,
+                                container[ "OutputRemoved" ] = True
+                            ]
+                        ),
+                        Initialization :> (
+                            dmBox = EvaluationBox[ ];
+                            (* The sidebar's scrolling cell has the symbol of its scroll position: *)
+                            If[ scroll,
+                                scrollToEnd = Lookup[
+                                    CurrentValue[ ParentCell @ ParentCell @ EvaluationCell[ ], TaggingRules ],
+                                    "ScrollPositionSymbol",
+                                    Function[ Null ],
+                                    Function[ x, Function[ x = { 0, Scaled[ 1. ] } ], HoldFirst ]
+                                ]
+                            ];
+                            If[ AssociationQ @ container,
+                                container[ "DynamicBoxObject" ] = dmBox;
+                                container[ "OutputRemoved"    ] = False
+                            ]
+                        )
                     ],
-                    TrackedSymbols :> { trigger, toolCallOpen },
-                    UpdateInterval -> 0.5
-                ],
-                "DeleteMe"   -> Spacer @ 0,                   (* hide content while we wait for the cell to delete *)
-                "FinalWrite" -> Dynamic @ cachedDynamicOutput (* show the last calculated display while we wait for the full rewrite *)
+                    ToBoxes @ staticPartsView[ parts, tail ]
+                }
             },
-            Dynamic @ Which[ kernelWasQuitQ, "DeleteMe", finishedSignal, "FinalWrite", True, "Active" ],
-            ImageSize -> Automatic
-        ],
-
-        If[ kernelWasQuitQ, NotebookDelete @ topCell ],
-
-        SynchronousUpdating -> False,
-        TrackedSymbols      :> { kernelWasQuitQ }
-    ],
-
-    BoxID            -> "DynamicTextDisplay",
-    Deinitialization :> Quiet @ TaskRemove @ task,
-    Initialization   :> (
-        dmBox = EvaluationBox[ ];
-        Which[
-            TrueQ @ $SidebarChat,
-                topCell = ParentCell @ EvaluationCell[ ];
-                If[ scrollOutputQ @ settings,
-                    scrollToEnd = Lookup[
-                        CurrentValue[ ParentCell @ topCell, TaggingRules ],
-                        "ScrollPositionSymbol",
-                        Function[ Null ],
-                        Function[ x, Function[ x = { 0, Scaled[ 1. ] } ], HoldFirst ]
-                    ]
-                ],
-            True,
-                (* Only the sidebar follows the response as it streams (see scrollOutputQ). In the assistant window,
-                   the display is in an inline cell of the chat output (its message box): *)
-                topCell = With[ { c = EvaluationCell[ ] }, Replace[ ParentCell @ c, Except[ _CellObject ] :> c ] ]
-        ];
-        If[ AssociationQ @ container, container[ "DynamicBoxObject" ] = dmBox ];
-        kernelWasQuitQ = (originalSessionID =!= $SessionID))  (* whenever the cell re-draws, check the $SessionID *)
-];
+            BaselinePosition -> { 1, 2 },
+            GridBoxAlignment -> { "Columns" -> { { Left } }, "Rows" -> { { Baseline } } },
+            GridBoxSpacings  -> { "Columns" -> { { 0 } }, "Rows" -> { { 0 } } },
+            RowMinHeight     -> 0
+        ]
+    ];
 
 activeAIAssistantDynamicModule // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*activeTailDynamic*)
+
+(* The Dynamic of the text that isn't static yet, which polls the container. Once the response is finished, it shows the
+   last text it formatted until the cell is rewritten. Its state is in symbols (see createDisplayState), since the
+   front end makes this Dynamic again after each static part (see staticPartsView).
+
+   Quitting the kernel while the response streams loses the static parts and the state, so the display's cell is then
+   deleted. The cell is deleted after this evaluation, since deleting the cell of the Dynamic that the front end is
+   waiting for could crash it: *)
+activeTailDynamic // beginDefinition;
+activeTailDynamic // Attributes = { HoldFirst };
+
+activeTailDynamic[
+    container_,
+    formatter_,
+    reformat_,
+    HoldComplete[ trigger_Symbol ],
+    HoldComplete[
+        cachedDynamicOutput_Symbol,
+        displayedContentHash_Symbol,
+        scrollPending_Symbol,
+        scrollToEnd_Symbol,
+        toolCallOpen_Symbol
+    ]
+] :=
+    With[ { sessionID = $SessionID },
+        Dynamic[
+            (* The chunk handlers can request an immediate update via the trigger (see updateDynamicDisplay): *)
+            trigger;
+            If[ $SessionID =!= sessionID,
+                With[ { c = EvaluationCell[ ] },
+                    With[ { cell = Replace[ ParentCell @ c, Except[ _CellObject ] :> c ] },
+                        SessionSubmit @ NotebookDelete @ cell
+                    ]
+                ];
+                "",
+                With[ { contentHash = Hash @ { container[ "DynamicContent" ], toolCallOpen } },
+                    Which[
+                        KeyExistsQ[ container, "FinishedCell" ],
+                            cachedDynamicOutput,
+                        (* Nothing changed since the last update, so there's nothing to reformat: *)
+                        contentHash === displayedContentHash,
+                            (* Scrolling happens before new output is displayed, so scroll once more after it: *)
+                            If[ TrueQ @ scrollPending, scrollPending = False; scrollToEnd[ ] ];
+                            cachedDynamicOutput,
+                        True,
+                            scrollToEnd[ ];
+                            cachedDynamicOutput = catchTop @ withStreamingToolCallState[
+                                container,
+                                toolCallOpen,
+                                dynamicTextDisplay[ container, formatter, reformat ]
+                            ];
+                            displayedContentHash = If[ FailureQ @ cachedDynamicOutput, None, contentHash ];
+                            scrollPending = True;
+                            cachedDynamicOutput
+                    ]
+                ]
+            ],
+            TrackedSymbols :> { trigger, toolCallOpen },
+            UpdateInterval -> 0.5
+        ]
+    ];
+
+activeTailDynamic // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*createDisplayState*)
+
+(* The state of the tail of a streaming display (see activeTailDynamic): the last text it formatted, the hash of what
+   that was formatted from, whether to scroll once more, the function that scrolls (see activeAIAssistantDynamicModule),
+   and whether a tool call that's streaming is open. The container has the symbols, so that they're cleared after the
+   response (see clearStreamingSymbols): *)
+createDisplayState // beginDefinition;
+createDisplayState // Attributes = { HoldFirst };
+
+createDisplayState[ container_ ] :=
+    Module[ { cachedDynamicOutput, displayedContentHash, scrollPending, scrollToEnd, toolCallOpen },
+        displayedContentHash = None;
+        scrollPending        = False;
+        scrollToEnd          = Function[ Null ];
+        toolCallOpen         = False;
+        With[ { state = HoldComplete[ cachedDynamicOutput, displayedContentHash, scrollPending, scrollToEnd, toolCallOpen ] },
+            If[ AssociationQ @ container, container[ "DisplayState" ] = state ];
+            state
+        ]
+    ];
+
+createDisplayState // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
@@ -6021,11 +6251,12 @@ writeReformattedCell // beginDefinition;
 writeReformattedCell[ settings_, container: KeyValuePattern[ "FullContent" -> string_ ], cell_CellObject ] :=
     Block[
         {
-            $keepOpenToolCalls  = TrueQ @ Lookup[ container, "StaticToolCallWritten" ] || workGroupsMaybeOpenQ @ container,
-            $workGroupDurations = containerWorkDurations @ container
+            $keepOpenToolCalls   = TrueQ @ Lookup[ container, "StaticToolCallWritten" ] || workGroupsMaybeOpenQ @ container,
+            $workGroupOpenStates = workGroupOpenStates @ container,
+            $workGroupDurations  = containerWorkDurations @ container
         },
         With[ { result = writeReformattedCell[ settings, string, cell ] },
-            clearWorkGroupStates @ container;
+            clearStreamingSymbols @ container;
             result
         ]
     ];
@@ -6062,6 +6293,7 @@ writeReformattedCell[ settings_, string0_String, cell_CellObject ] := Enclose[
             uuid     = createUUID[ ];
             new      = reformatCell[ settings, string, tag, open, label, pageData, cellTags, uuid ];
             If[ TrueQ @ $keepOpenToolCalls, new = keepOpenToolCalls[ cell, new ] ];
+            If[ ListQ @ $workGroupOpenStates, new = openWorkGroups[ new, $workGroupOpenStates ] ];
 
             $lastChatString    = string;
             $lastWorkDurations = Replace[ outputWorkDurations @ new, Inherited -> None ];
@@ -6121,7 +6353,8 @@ writeReformattedCell // endDefinition;
 
 (* Tool calls that were opened while the response streamed (see writePendingToolCallAsStatic) stay open when the cell
    is rewritten. They're found by their "ID" tagging rule. This is only done if writePendingToolCallAsStatic wrote a
-   tool call or a work group may have been opened ($keepOpenToolCalls, see workGroupsMaybeOpenQ): *)
+   tool call or a work group of an in-place output may have been opened ($keepOpenToolCalls, see
+   workGroupsMaybeOpenQ), since the cell is read for it: *)
 keepOpenToolCalls // beginDefinition;
 
 keepOpenToolCalls[ cell_CellObject, new_Cell ] :=
@@ -6158,28 +6391,36 @@ openToolCallIDs // endDefinition;
 (* ::Subsubsection::Closed:: *)
 (*keepOpenWorkGroups*)
 
-(* Work groups of the `old` cell that were opened while the response streamed (see "Work Groups") stay open. They have
-   no ids, so they're matched by their order, which is only known to be the same if the number of groups is (e.g. a
-   retried tool call merges two runs into one group, see groupWorkTokens). Otherwise, the groups are left closed: *)
+(* Work groups of the `old` cell that were opened while the response streamed (see "Work Groups") stay open: *)
 keepOpenWorkGroups // beginDefinition;
 
 keepOpenWorkGroups[ new_Cell, old_ ] :=
-    With[
-        {
-            positions = Position[ new, Cell[ _, "ChatWorkGroup", ___ ] ],
-            groups    = Cases[ old, Cell[ _, "ChatWorkGroup", ___ ], Infinity ]
-        },
-        If[ Length @ positions === Length @ groups,
-            MapAt[
-                Append[ #, TaggingRules -> <| "WorkGroupOpen" -> True |> ] &,
-                new,
-                Pick[ positions, MatchQ[ Cell[ ___, TaggingRules -> KeyValuePattern[ "WorkGroupOpen" -> True ], ___ ] ] /@ groups ]
-            ],
+    openWorkGroups[
+        new,
+        MatchQ[ Cell[ ___, TaggingRules -> KeyValuePattern[ "WorkGroupOpen" -> True ], ___ ] ] /@
+            Cases[ old, Cell[ _, "ChatWorkGroup", ___ ], Infinity ]
+    ];
+
+keepOpenWorkGroups // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*openWorkGroups*)
+
+(* Opens the work groups of `new` whose `open` state is True. The groups have no ids, so they're matched by their order,
+   which is only known to be the same if the number of groups is (e.g. a retried tool call merges two runs into one
+   group, see groupWorkTokens). Otherwise, the groups are left closed: *)
+openWorkGroups // beginDefinition;
+
+openWorkGroups[ new_Cell, open: { (True|False)... } ] :=
+    With[ { positions = Position[ new, Cell[ _, "ChatWorkGroup", ___ ] ] },
+        If[ Length @ positions === Length @ open,
+            MapAt[ Append[ #, TaggingRules -> <| "WorkGroupOpen" -> True |> ] &, new, Pick[ positions, open ] ],
             new
         ]
     ];
 
-keepOpenWorkGroups // endDefinition;
+openWorkGroups // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)

@@ -218,25 +218,70 @@ VerificationTest[
 (* ::Section::Closed:: *)
 (*activeAIAssistantDynamicModule*)
 
-(* Extracts the held body and options of the "Active" Dynamic in the streaming output DynamicModule: *)
-activeDynamic[ dm_ ] := First @ Cases[
-    dm,
-    ("Active" -> Verbatim[ Dynamic ][ body_, opts___ ]) :> { HoldComplete @ body, { opts } },
+(* Evaluates the Dynamics of a view of static parts (see staticPartsView) as the front end would, and gives their options
+   and what they show: *)
+walkStaticParts[ (Dynamic|DynamicBox)[ body_, opts___ ] ] := Prepend[ walkStaticParts @ body, { opts } ];
+walkStaticParts[ RawBoxes[ boxes_ ] ] := walkStaticParts @ boxes;
+walkStaticParts[ RowBox[ { parts___, box_DynamicBox } ] ] := Join[ { parts }, walkStaticParts @ box ];
+walkStaticParts[ other_ ] := { other };
+
+(* Extracts the held body and options of the Dynamic of the streaming text (the tail) in the streaming display. It's the
+   Dynamic that polls, shown after the static parts (see activeTailDynamic): *)
+activeDynamic[ display_ ] := First @ Cases[
+    display,
+    Verbatim[ Dynamic ][ body_, opts___, UpdateInterval -> u_ ] :> { HoldComplete @ body, { opts, UpdateInterval -> u } },
     Infinity
 ];
 
+(* Makes a display of the given content in a new container, and gives the held body of its tail, with the given
+   function to scroll to the end (see createDisplayState): *)
+SetAttributes[ newDisplay, HoldFirst ];
+newDisplay[ container_Symbol, content_, scroll_ ] := Module[ { body },
+    container = <| "DynamicContent" -> content, "FullContent" -> content, "UUID" -> "test" |>;
+    body = First @ activeDynamic @ Wolfram`Chatbook`SendChat`Private`activeAIAssistantDynamicModule[
+        container,
+        <| |>,
+        None,
+        #1 &,
+        True
+    ];
+    Replace[ container[ "DisplayState" ], HoldComplete[ _, _, _, scrollToEnd_Symbol, _ ] :> (scrollToEnd = scroll) ];
+    body
+];
+
+(* The DynamicModule of the display must not contain Dynamics, since the front end initializes a DynamicModule again
+   for each kernel that evaluates a Dynamic in it (see activeAIAssistantDynamicModule): *)
 VerificationTest[
-    Module[ { container, dm, body, opts },
+    Module[ { container, display },
         container = <| "DynamicContent" -> None, "FullContent" -> "", "UUID" -> "test" |>;
-        dm = Wolfram`Chatbook`SendChat`Private`activeAIAssistantDynamicModule[ container, <| |>, None, #1 &, True ];
-        { body, opts } = activeDynamic @ dm;
-        { Head @ dm, opts, container[ "DynamicTrigger" ] }
+        display = Wolfram`Chatbook`SendChat`Private`activeAIAssistantDynamicModule[ container, <| |>, None, #1 &, True ];
+        Replace[
+            ToBoxes @ display,
+            GridBox[ { { dm_DynamicModuleBox, view_ } }, ___ ] :> {
+                MemberQ[ dm, BoxID -> "DynamicTextDisplay" ],
+                FreeQ[ dm, Dynamic | DynamicBox ],
+                Head @ view,
+                FreeQ[ view, DynamicModule | DynamicModuleBox ]
+            }
+        ]
+    ],
+    { True, True, DynamicBox, True },
+    SameTest -> MatchQ,
+    TestID   -> "ActiveDynamic-Layout"
+]
+
+VerificationTest[
+    Module[ { container, display, body, opts },
+        container = <| "DynamicContent" -> None, "FullContent" -> "", "UUID" -> "test" |>;
+        display = Wolfram`Chatbook`SendChat`Private`activeAIAssistantDynamicModule[ container, <| |>, None, #1 &, True ];
+        { body, opts } = activeDynamic @ display;
+        { opts, container[ "DynamicTrigger" ], container[ "DisplayState" ] }
     ],
     (* The second tracked symbol opens a tool call whose arguments are streaming (see withStreamingToolCallState): *)
     {
-        DynamicModule,
-        { TrackedSymbols :> { t_Symbol, o_Symbol /; StringStartsQ[ SymbolName @ Unevaluated @ o, "toolCallOpen" ] }, UpdateInterval -> 0.5 },
-        HoldComplete[ t_Symbol ]
+        { TrackedSymbols :> { t_Symbol, o_Symbol }, UpdateInterval -> 0.5 },
+        HoldComplete[ t_Symbol ],
+        HoldComplete[ _Symbol, _Symbol, _Symbol, _Symbol, o_Symbol ]
     },
     SameTest -> MatchQ,
     TestID   -> "ActiveDynamic-TracksTrigger"
@@ -244,37 +289,29 @@ VerificationTest[
 
 (* The display state must be local to each output cell: *)
 VerificationTest[
-    Module[ { container, dm },
-        container = <| "DynamicContent" -> None, "FullContent" -> "", "UUID" -> "test" |>;
-        dm = Wolfram`Chatbook`SendChat`Private`activeAIAssistantDynamicModule[ container, <| |>, None, #1 &, True ];
-        Replace[
-            dm,
-            Verbatim[ DynamicModule ][ { vars___ }, ___ ] :>
-                Cases[ HoldComplete @ vars, HoldPattern[ s_Symbol = _ ] | s_Symbol :> SymbolName @ Unevaluated @ s ]
-        ]
+    Module[ { container1, container2 },
+        container1 = <| "DynamicContent" -> None, "FullContent" -> "", "UUID" -> "test1" |>;
+        container2 = <| "DynamicContent" -> None, "FullContent" -> "", "UUID" -> "test2" |>;
+        Wolfram`Chatbook`SendChat`Private`activeAIAssistantDynamicModule[ container1, <| |>, None, #1 &, True ];
+        Wolfram`Chatbook`SendChat`Private`activeAIAssistantDynamicModule[ container2, <| |>, None, #1 &, True ];
+        Intersection @@ Map[ List @@ (HoldComplete /@ #) &, { container1[ "DisplayState" ], container2[ "DisplayState" ] } ]
     ],
-    _List? (SubsetQ[ #, { "cachedDynamicOutput", "displayedContentHash", "scrollPending", "toolCallOpen" } ] &),
+    { },
     SameTest -> MatchQ,
-    TestID   -> "ActiveDynamic-LocalVariables"
+    TestID   -> "ActiveDynamic-LocalState"
 ]
 
 VerificationTest[
-    Module[ { container, dm, body, opts, calls = 0, scrolls = 0, tick, results },
-        container = <| "DynamicContent" -> None, "FullContent" -> "", "UUID" -> "test" |>;
-        dm = Wolfram`Chatbook`SendChat`Private`activeAIAssistantDynamicModule[ container, <| |>, None, #1 &, True ];
-        { body, opts } = activeDynamic @ dm;
+    Module[ { container, body, calls = 0, scrolls = 0, tick },
+        body = newDisplay[ container, None, (scrolls++) & ];
         Block[
             {
-                Wolfram`Chatbook`SendChat`Private`cachedDynamicOutput,
-                Wolfram`Chatbook`SendChat`Private`displayedContentHash = None,
-                Wolfram`Chatbook`SendChat`Private`scrollPending        = False,
-                Wolfram`Chatbook`SendChat`Private`finishedSignal       = False,
-                Wolfram`Chatbook`SendChat`Private`scrollToEnd          = (scrolls++) &,
-                Wolfram`Chatbook`SendChat`Private`dynamicTextDisplay   = Function[ Null, calls++; { "Formatted", #1[ "DynamicContent" ] }, HoldFirst ]
+                Wolfram`Chatbook`SendChat`Private`dynamicTextDisplay =
+                    Function[ Null, calls++; { "Formatted", #1[ "DynamicContent" ] }, HoldFirst ]
             },
             (* Evaluates the Dynamic once and returns its output with the running format and scroll counts: *)
             tick = Function[ { ReleaseHold @ body, calls, scrolls } ];
-            results = {
+            {
                 (* Waiting for content: *)
                 tick[ ],
                 tick[ ],
@@ -290,42 +327,33 @@ VerificationTest[
                 (* Finished: *)
                 container[ "FinishedCell" ] = Cell[ "Hello world" ];
                 tick[ ]
-            };
-            { results, Wolfram`Chatbook`SendChat`Private`finishedSignal }
+            }
         ]
     ],
     {
-        {
-            (* Each change is formatted and scrolled once, scrolled once more on the next tick, and then left alone: *)
-            { { "Formatted", None }, 1, 1 },
-            { { "Formatted", None }, 1, 2 },
-            { { "Formatted", None }, 1, 2 },
-            { { "Formatted", "Hello" }, 2, 3 },
-            { { "Formatted", "Hello" }, 2, 4 },
-            { { "Formatted", "Hello" }, 2, 4 },
-            { { "Formatted", "Hello world" }, 3, 5 },
-            { { "Formatted", "Hello world" }, 3, 6 },
-            { { "Formatted", "Hello world" }, 3, 6 }
-        },
-        True
+        (* Each change is formatted and scrolled once, scrolled once more on the next tick, and then left alone: *)
+        { { "Formatted", None }, 1, 1 },
+        { { "Formatted", None }, 1, 2 },
+        { { "Formatted", None }, 1, 2 },
+        { { "Formatted", "Hello" }, 2, 3 },
+        { { "Formatted", "Hello" }, 2, 4 },
+        { { "Formatted", "Hello" }, 2, 4 },
+        { { "Formatted", "Hello world" }, 3, 5 },
+        { { "Formatted", "Hello world" }, 3, 6 },
+        (* Once the response is finished, the last display stays until the cell is rewritten: *)
+        { { "Formatted", "Hello world" }, 3, 6 }
     },
     SameTest -> MatchQ,
     TestID   -> "ActiveDynamic-UnchangedContent"
 ]
 
 VerificationTest[
-    Module[ { container, dm, body, opts, calls = 0 },
-        container = <| "DynamicContent" -> "Hello", "FullContent" -> "Hello", "UUID" -> "test" |>;
-        dm = Wolfram`Chatbook`SendChat`Private`activeAIAssistantDynamicModule[ container, <| |>, None, #1 &, True ];
-        { body, opts } = activeDynamic @ dm;
+    Module[ { container, body, calls = 0 },
+        body = newDisplay[ container, "Hello", Null & ];
         Block[
             {
-                Wolfram`Chatbook`SendChat`Private`cachedDynamicOutput,
-                Wolfram`Chatbook`SendChat`Private`displayedContentHash = None,
-                Wolfram`Chatbook`SendChat`Private`scrollPending        = False,
-                Wolfram`Chatbook`SendChat`Private`finishedSignal       = False,
-                Wolfram`Chatbook`SendChat`Private`scrollToEnd          = Null &,
-                Wolfram`Chatbook`SendChat`Private`dynamicTextDisplay   = Function[ Null, calls++; Failure[ "Test", <| |> ], HoldFirst ]
+                Wolfram`Chatbook`SendChat`Private`dynamicTextDisplay =
+                    Function[ Null, calls++; Failure[ "Test", <| |> ], HoldFirst ]
             },
             (* Failed formatting is not cached, so it is retried on the next update: *)
             Do[ ReleaseHold @ body, { 3 } ];
@@ -339,21 +367,14 @@ VerificationTest[
 
 (* A Dynamic only updates for a tracked symbol that it reads, so every update must read the trigger: *)
 VerificationTest[
-    Module[ { container, dm, body, opts, reads = 0 },
-        container = <| "DynamicContent" -> "Hello", "FullContent" -> "Hello", "UUID" -> "test" |>;
-        dm = Wolfram`Chatbook`SendChat`Private`activeAIAssistantDynamicModule[ container, <| |>, None, #1 &, True ];
-        { body, opts } = activeDynamic @ dm;
+    Module[ { container, body, reads = 0 },
+        body = newDisplay[ container, "Hello", Null & ];
         Replace[
             container[ "DynamicTrigger" ],
             HoldComplete[ trigger_Symbol ] :> Block[
                 {
                     trigger,
-                    Wolfram`Chatbook`SendChat`Private`cachedDynamicOutput,
-                    Wolfram`Chatbook`SendChat`Private`displayedContentHash = None,
-                    Wolfram`Chatbook`SendChat`Private`scrollPending        = False,
-                    Wolfram`Chatbook`SendChat`Private`finishedSignal       = False,
-                    Wolfram`Chatbook`SendChat`Private`scrollToEnd          = Null &,
-                    Wolfram`Chatbook`SendChat`Private`dynamicTextDisplay   = Function[ Null, "Formatted", HoldFirst ]
+                    Wolfram`Chatbook`SendChat`Private`dynamicTextDisplay = Function[ Null, "Formatted", HoldFirst ]
                 },
                 trigger := reads++;
                 (* The first update formats the content, and the others find it unchanged: *)
@@ -365,6 +386,136 @@ VerificationTest[
     3,
     SameTest -> MatchQ,
     TestID   -> "ActiveDynamic-ReadsTrigger"
+]
+
+(* After the kernel is quit, the display shows nothing, and its output cell (the parent of the cell of the display in the
+   sidebar and the assistant window) is deleted after the Dynamic is evaluated: *)
+VerificationTest[
+    Module[ { container, body, calls = 0, submitted = { } },
+        body = newDisplay[ container, "Hello", Null & ];
+        Block[
+            {
+                $SessionID     = $SessionID + 1,
+                EvaluationCell = CellObject[ "Display" ] &,
+                ParentCell     = CellObject[ "Output" ] &,
+                SessionSubmit  = Function[ e, AppendTo[ submitted, HoldComplete @ e ], HoldAll ],
+                Wolfram`Chatbook`SendChat`Private`dynamicTextDisplay = Function[ Null, calls++; "Formatted", HoldFirst ]
+            },
+            { ReleaseHold @ body, calls, submitted }
+        ]
+    ],
+    { "", 0, { HoldComplete[ NotebookDelete[ CellObject[ "Output" ] ] ] } },
+    SameTest -> MatchQ,
+    TestID   -> "ActiveDynamic-KernelQuit"
+]
+
+(* The display shows the static parts in order, and then the tail. Each chunk and link of the parts has a Dynamic that
+   only tracks its own symbol (so it costs nothing while idle), a new part only changes the last link, and the parts are
+   released after the response (see clearStreamingSymbols): *)
+VerificationTest[
+    Module[ { container, view, values, before, symbols, shown },
+        container = <| |>;
+        view = Wolfram`Chatbook`SendChat`Private`staticPartsView[
+            Wolfram`Chatbook`SendChat`Private`createStaticParts @ container,
+            "Tail"
+        ];
+        values[ ] := Replace[ container[ "StaticParts", "Symbols" ], HoldComplete[ s_Symbol ] :> s, { 1 } ];
+        Wolfram`Chatbook`SendChat`Private`appendStaticPart[ container, { "Part 1", "\n" } ];
+        Wolfram`Chatbook`SendChat`Private`appendStaticPart[ container, { "Part 2", "\n" } ];
+        before = values[ ];
+        Wolfram`Chatbook`SendChat`Private`appendStaticPart[ container, { "Part 3", "\n" } ];
+        symbols = container[ "StaticParts", "Symbols" ];
+        shown = walkStaticParts @ view;
+        {
+            DeleteCases[ shown, _List ],
+            Cases[ shown, _List ],
+            (* Each Dynamic tracks the symbol of its own chunk or link: *)
+            Cases[ shown, { TrackedSymbols :> { s_Symbol } } :> HoldComplete @ s ] === symbols,
+            { Take[ values[ ], 3 ] === Take[ before, 3 ], before[[ 4 ]], values[ ][[ 4 ]] },
+            Wolfram`Chatbook`SendChat`Private`clearStreamingSymbols @ container;
+            walkStaticParts @ view
+        }
+    ],
+    {
+        { "Part 1", "\n", "Part 2", "\n", "Part 3", "\n", "\"Tail\"" },
+        { Repeated[ { TrackedSymbols :> { _Symbol } }, { 5 } ] },
+        True,
+        { True, None, { { "Part 3", "\n" }, HoldComplete[ _Symbol ] } },
+        { { TrackedSymbols :> { _Symbol } }, { TrackedSymbols :> { _Symbol } }, "Tail" }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "StaticParts-View"
+]
+
+(* A full chunk shows all of its parts in one row, followed by the next chunk, so the parts are never nested deeper than
+   the number of chunks plus the size of a chunk: the front end crashes when they're a few hundred boxes deep (see
+   createStaticParts): *)
+VerificationTest[
+    Block[ { Wolfram`Chatbook`SendChat`Private`$staticPartsChunkSize = 3 },
+        Module[ { container, view, shown },
+            container = <| |>;
+            view = Wolfram`Chatbook`SendChat`Private`staticPartsView[
+                Wolfram`Chatbook`SendChat`Private`createStaticParts @ container,
+                "Tail"
+            ];
+            Do[ Wolfram`Chatbook`SendChat`Private`appendStaticPart[ container, { "Part " <> ToString @ i, "\n" } ], { i, 7 } ];
+            shown = walkStaticParts @ view;
+            { DeleteCases[ shown, _List ], Count[ shown, _List ] }
+        ]
+    ],
+    {
+        Join[ Flatten @ Table[ { "Part " <> ToString @ i, "\n" }, { i, 7 } ], { "\"Tail\"" } ],
+        (* The first two chunks, the third one, which is in progress, and its two links: *)
+        5
+    },
+    SameTest -> MatchQ,
+    TestID   -> "StaticParts-Chunks"
+]
+
+(* A full chunk sends its parts to the front end again, which makes their groups again: the groups that were open
+   stay open (see keepStreamingGroupsOpen): *)
+VerificationTest[
+    Module[ { open, closed, boxes },
+        open   = Wolfram`Chatbook`SendChat`Private`createWorkGroupState @ TemplateBox[ { }, "Header" ];
+        closed = Wolfram`Chatbook`SendChat`Private`createWorkGroupState @ TemplateBox[ { }, "Header" ];
+        (* As the group's content Dynamic does when the group is open (see workGroupDynamicCell): *)
+        Replace[ open, HoldComplete[ _, _, o_Symbol ] :> (o = True) ];
+        boxes = Wolfram`Chatbook`SendChat`Private`keepStreamingGroupsOpen @ {
+            Cell[ TextData @ { Wolfram`Chatbook`SendChat`Private`workGroupDynamicCell @ open }, "ChatOutput" ],
+            "\n",
+            Cell[ TextData @ { Wolfram`Chatbook`SendChat`Private`workGroupDynamicCell @ closed }, "ChatOutput" ],
+            "\n"
+        };
+        MatchQ[ Cell[ ___, TaggingRules -> KeyValuePattern[ "WorkGroupOpen" -> True ], ___ ] ] /@
+            Cases[ boxes, Cell[ _, "ChatWorkGroup", ___ ], Infinity ]
+    ],
+    { True, False },
+    SameTest -> MatchQ,
+    TestID   -> "StaticParts-Chunks-Keep-Groups-Open"
+]
+
+(* The front end also makes the display again while the response streams (e.g. when the stylesheet changes), and the
+   Deinitialization of the old display can come after the Initialization of the new one. Only the removal of the
+   display that the container has stops the response (see activeAIAssistantDynamicModule): *)
+VerificationTest[
+    Module[ { container, dm, deinit, removedQ },
+        container = <| "DynamicContent" -> None, "FullContent" -> "", "UUID" -> "test" |>;
+        dm = Wolfram`Chatbook`SendChat`Private`activeAIAssistantDynamicModule[ container, <| |>, None, #1 &, True ];
+        deinit = First @ Cases[ dm, (Deinitialization :> d_) :> HoldComplete @ d, Infinity ];
+        removedQ[ current_, box_ ] := (
+            container[ "DynamicBoxObject" ] = current;
+            container[ "OutputRemoved"    ] = False;
+            ReleaseHold @ ReplaceAll[
+                deinit,
+                s_Symbol /; StringStartsQ[ SymbolName @ Unevaluated @ s, "dmBox" ] :> box
+            ];
+            container[ "OutputRemoved" ]
+        );
+        { removedQ[ "box 1", "box 1" ], removedQ[ "box 2", "box 1" ] }
+    ],
+    { True, False },
+    SameTest -> MatchQ,
+    TestID   -> "ActiveDynamic-Deinitialization-Removes-Output"
 ]
 
 (* ::**************************************************************************************************************:: *)
