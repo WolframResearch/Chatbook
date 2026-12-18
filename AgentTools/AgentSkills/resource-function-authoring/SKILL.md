@@ -33,18 +33,18 @@ Why the exact cell forms matter:
 
 ## Where you are working
 
-**Notebook Assistant** (Chatbook's AI assistant in the Wolfram desktop app) has the notebook tools (ListNotebooks, OpenNotebook, ReadCells, SearchNotebook, EditInCell, WriteCells) and a Wolfram Language evaluator that runs in the user's own kernel session, connected to their front end.
+**Notebook Assistant** (Chatbook's AI assistant in the Wolfram desktop app) has the notebook tools (ListNotebooks, OpenNotebook, GetOutline, ReadCells, SearchNotebook, EditInCell, WriteCells) and a Wolfram Language evaluator that runs in the user's own kernel session, connected to their front end.
 
-- When the user's notebook is a definition notebook, the notebook context gives the notebook's `NotebookObject[...]` to use in the evaluator. If the notebook you need is another one, this gives the user's open function definition notebooks (the visibility test leaves out the notebook tools' hidden copies); ask the user which one they mean if there are several:
+- **Read and write cells with the notebook tools**, the Title and the Description included. The user sees each edit as a change to accept or reject. Cells written from the evaluator (`NotebookWrite`) skip that review, so write only the [checkboxes](#the-checkbox-cells) that way.
+- **Use the evaluator for what the notebook tools can't do:** try code, create a notebook, set the checkboxes, check, deploy and save.
+- When the user's notebook is a definition notebook, the notebook context gives the notebook's `NotebookObject[...]` to use in the evaluator. If the notebook you need is another one, find it with ListNotebooks and GetOutline: a function definition notebook starts with a Title, a one-line description and a Definition section. Ask the user which one they mean if there are several. Its `NotebookObject` for the evaluator, from its id (here `3d89a628`):
 
   ```wl
-  Select[Notebooks[], TrueQ[CurrentValue[#, Visible]] && CurrentValue[#, {TaggingRules, "ResourceType"}] === "Function" &&
-    TrueQ[CurrentValue[#, {TaggingRules, "ResourceCreateNotebook"}]] &]
+  nbo = SelectFirst[Notebooks[], StringStartsQ[#[[2]], "3d89a628"] &]
   ```
-- Write cells with the notebook tools. The user sees each edit as a change to accept or reject.
-- Use the evaluator for the locked cells (Title, Description, checkboxes), to create notebooks, and to check and deploy. Its writes go straight into the notebook and are not shown as changes, so tell the user what you set.
 - The evaluator shares the user's session, so your variables and helpers land among theirs. Before you assign common names such as `nb`, `file` or `info`, check ``Names["Global`*"]`` and pick other names if the user has them.
-- If you have no evaluator tool (the user turned it off), you can still read and write the ordinary cells, but not set the locked cells, create a notebook, check or deploy. Say so, and that the user can turn the evaluator on in the assistant's tool settings.
+- If you have no evaluator tool (the user turned it off), you can still read and write every cell except the checkboxes, but not evaluate cells, create a notebook, check or deploy. Say so, and that the user can turn the evaluator on in the assistant's tool settings.
+- If you have no WriteCells tool there, the user has not turned on notebook editing, which is a preview in some versions and off until they do. Don't write into their notebook from the evaluator instead: say that they can turn on "Allow the AI Assistant to edit notebooks" in the AI Settings, under Notebooks. Until then, give them the content to put in. You can still create a new notebook, check and deploy.
 
 **Without the notebook tools** (other apps, for example Claude Code with the Wolfram MCP server) you have a Wolfram Language evaluator, usually in a separate kernel, and perhaps Markdown notebook tools that lose cell styles, tags and boxes. Read `references/evaluator-only.md` before you touch a notebook: you read the `.nb` file into the kernel with `Get`, change the `Notebook` expression, save it with `Export`, and use `UsingFrontEnd` with a hidden notebook to check and deploy. Ask the user for the file's path, and ask them to save and close the notebook before you change the file; otherwise their next save overwrites your work.
 
@@ -63,7 +63,7 @@ Read a reference when the task needs it, not all at once. In Notebook Assistant,
 
 | File | Read it when you |
 |---|---|
-| `references/notebook-structure.md` | write or change cells: every section in order, its placeholders, the exact cell of each kind, how to write it with the notebook tools, the evaluator helpers for locked cells |
+| `references/notebook-structure.md` | write or change cells: every section in order, its placeholders, the exact cell of each kind, how to write it with the notebook tools, the values of the checkboxes |
 | `references/style-guide.md` | write content or review a notebook: the repository's style rules and the pre-submission checklist |
 | `references/create-and-update.md` | create a notebook (empty, from a description, from session code), clean up template leftovers, open it for the user, or start an update of a published function |
 | `references/check-and-deploy.md` | run the checker, fix its hints, make and test a private deployment, clean up deployments, hand over for submission |
@@ -123,7 +123,12 @@ Cell[BoxData[GridBox[{
 
 ### Writing them with the notebook tools
 
-The cell syntax turns Markdown into chat-style cells, which is wrong for several of these styles, so write them this way. Here `c11` and `c12` stand for the template's usage placeholders and `c21` and `c22` for its Basic Examples caption and input; use the ids you read.
+The cell syntax turns Markdown into chat-style cells, which is wrong for several of these styles, so write them this way. Here `c1` and `c2` stand for the Title and the Description, `c11` and `c12` for the template's usage placeholders, and `c21` and `c22` for its Basic Examples caption and input; use the ids you read.
+
+```
+<cell id='c1'>StringCounts</cell>
+<cell id='c2'>Count the matches of several string patterns at once</cell>
+```
 
 ```
 <cell id='c11'><RawBoxes>RowBox[{"StringCounts", "[", RowBox[{StyleBox["str", "TI"], ",", StyleBox["patts", "TI"]}], "]"}]</RawBoxes></cell>
@@ -142,56 +147,43 @@ The cell syntax turns Markdown into chat-style cells, which is wrong for several
 
 Write the examples with `evaluate: true` once the Definition has been evaluated: the evaluation writes the Outputs and replaces the placeholder output after `c22`, and `after='c22'` puts the delimiter after that output.
 
+- The Title and the Description can be changed but not moved or deleted. Write plain text to their ids, without an `options` attribute: it would replace the `Deletable -> False` that they have.
 - A body that is exactly one `<RawBoxes>RowBox[...]</RawBoxes>` gives a BoxData `UsageInputs` cell. Plain text such as `StringCounts[str, patts]` gives a string cell, which fails the usage check. Give a new `UsageInputs` cell the `FontFamily` option as above, or it shows in a bold code font.
 - Double backticks in new text give an `InlineCode` cell, which renders as code rather than in the documentation style, and the checker doesn't notice. Write new arguments as `<RawBoxes>StyleBox["x", "TI"]</RawBoxes>` and code as an `InlineFormula` in `<RawBoxes>`. A TI argument already in a cell reads as ``x``; writing it back that way keeps it.
 - `*x*` gives italic text, not a TI argument. A Markdown table gives chat boxes, not a `TableNotes` grid: write `<cell style='TableNotes'><RawBoxes>GridBox[...]</RawBoxes></cell>`.
 - `<cell style='ExampleDelimiter'/>` gives the full delimiter cell. A System symbol link is `[StringCases](paclet:ref/StringCases)`.
 - Delete a placeholder with `<cell id='c25' delete='true'/>`.
 
-## Cells only the evaluator can change
+## The checkbox cells
 
-The notebook tools refuse to change cells that are not editable or not deletable: the Title and the Description (editable but not deletable) and the checkbox cells of Categories and Compatibility. Set them with the evaluator, on the `NotebookObject` from the notebook context.
+The checkboxes of Categories and Compatibility are in cells that are not editable, so the notebook tools can read them but refuse to change them.
 
-**Title and Description:** write the contents in place. Don't use `NotebookWrite[cellObject, Cell[...]]`: the old cell can't be deleted, so the notebook would get two titles.
+**Read them** with the notebook tools: SearchNotebook for `✓` lists every checked box of the notebook, and ReadCells shows a cell's boxes as `[✓]` and `[ ]` (give `full: true` for Categories, whose list is cut otherwise).
+
+**Set them** with the evaluator, and tell the user which boxes you set, since these writes are not shown as changes. A box is checked when the first argument of its `CheckboxBox` is its value, and unchecked when it is `False`. Writing into a locked cell does nothing, so read the cell, unlock it, and replace it with the rewritten copy, which brings the lock back:
 
 ```wl
 nbo = NotebookObject[...];  (* copy it from the notebook context *)
 
-setTemplateText[nbo_NotebookObject, tag : "Title" | "Description", text_String] :=
-  With[{cell = First @ Cells[nbo, CellTags -> tag]},
-    SelectionMove[cell, All, CellContents, AutoScroll -> False];
-    NotebookWrite[nbo, text]];
-
-setTemplateText[nbo, "Title", "StringCounts"];
-setTemplateText[nbo, "Description", "Count the matches of several string patterns at once"];
-```
-
-**Checkboxes:** a box is checked when the first argument of its `CheckboxBox` is its value, and unchecked when it is `False`. Writing into a locked cell does nothing, so read the cell, unlock it, and replace it with the rewritten copy, which brings the lock back:
-
-```wl
 setCheckboxes[nbo_NotebookObject, tag_String, rules_] :=
   Module[{cell = First @ Cells[nbo, CellTags -> tag], new},
     new = NotebookRead[cell] /. rules;
     SetOptions[cell, Editable -> True, Deletable -> True];
-    NotebookWrite[cell, new]];
-
-checkedValues[nbo_NotebookObject, tag_String] :=
-  Cases[NotebookRead[First @ Cells[nbo, CellTags -> tag]], CheckboxBox[v : Except[False], {False, v_}] :> v, Infinity];
+    NotebookWrite[cell, new];
+    Cases[new, CheckboxBox[v : Except[False], {False, v_}] :> v, Infinity]];
 
 (* check two categories *)
 setCheckboxes[nbo, "Categories-Checkboxes",
   CheckboxBox[False, {False, v : "Strings & Text" | "Programming Utilities"}] :> CheckboxBox[v, {False, v}]];
 (* uncheck two environments *)
 setCheckboxes[nbo, "CompatibilityEvaluationEnvironment-Checkboxes",
-  CheckboxBox[v : "WebAPI" | "Scheduled", {False, _}] :> CheckboxBox[False, {False, v}]];
-
-checkedValues[nbo, "Categories-Checkboxes"]
+  CheckboxBox[v : "WebAPI" | "Scheduled", {False, _}] :> CheckboxBox[False, {False, v}]]
 ```
 
+- `setCheckboxes` returns the values that are checked now. Go by that: while other edits wait for the user, the notebook tools may still show the old state.
 - The other checkbox cells are tagged `"CompatibilityOperatingSystem-Checkboxes"`, `"CompatibilityCloudSupport-Checkboxes"` and `"CompatibilityFeatures-Checkboxes"`. Their values are in the table in section 5 of `references/notebook-structure.md`, and the 27 category names under Categories in its section 6.
-- Read checkbox states with `checkedValues`: ReadCells cuts the Categories list in the middle.
 - The Wolfram Language version under Compatibility is an ordinary cell: change it with EditInCell.
-- With only an evaluator, change these cells in the `Notebook` expression instead (`references/evaluator-only.md`).
+- With only an evaluator, change the boxes in the `Notebook` expression instead (`references/evaluator-only.md`).
 
 ## Workflows
 
@@ -204,20 +196,20 @@ From a description, or from a function the user defined in their session ("make 
 3. Write the code (or take theirs) and try it in the evaluator. Fix what the style guide rules out, such as options named by new symbols, `Module`-local helper functions, or files and code loaded from elsewhere (`references/style-guide.md`).
 4. Build the notebook with ``DefinitionNotebookClient`GenerateDefinitionNotebook["Function", info]``, filling every section you can, and always giving `"Name"` and `"Description"`. For a session function, rename its symbol to the Title and pass its definitions. Then remove the template's leftovers and add cell IDs (`removeLeftovers`, `addCellIDs`).
 5. Open it. In Notebook Assistant, `NotebookPut[nb]` opens it, unsaved, in the user's front end; offer to save it. With only an evaluator, `Export` it to a file the user agrees to.
-6. Set what `info` can't, such as the Compatibility checkboxes (see [Cells only the evaluator can change](#cells-only-the-evaluator-can-change); with only an evaluator, in the expression before you export it). Go through the checklist in `references/style-guide.md`, then check it (workflow 3) and test it (workflow 4).
+6. Set what `info` can't, such as the Compatibility checkboxes (see [The checkbox cells](#the-checkbox-cells); with only an evaluator, in the expression before you export it). Go through the checklist in `references/style-guide.md`, then check it (workflow 3) and test it (workflow 4).
 
 If the user wants an empty notebook to fill in together, evaluate `CreateNotebook["FunctionResource"]` in Notebook Assistant: it opens one in the user's front end, the same as the menu item File > New > Resource/Repository Item > Function Resource. Fill it as in workflow 2. If they only want the function callable from their cloud account, without documentation, see "Quick deploy" in `references/create-and-update.md`.
 
 ### 2. Fill in or improve a definition notebook
 
 1. Read the notebook: the notebook context, then ReadCells for the cells it doesn't show. Note every placeholder and every section that is missing or below the style guide.
-2. Set the Title and Description (evaluator).
+2. Set the Title and the Description.
 3. Write the Definition into its Input cells and evaluate them before anything else: `evaluate: true` in the call that writes them, or a later WriteCells call that names only them (`<cell id='c4'/>`) with `evaluate: true`.
 4. Write the Usage pairs, then Details & Options.
 5. Write the examples, subsection by subsection, with `evaluate: true`. Delete placeholder examples and unused subsections.
 6. Fill in Contributed By, Keywords, Related Symbols, Related Resource Objects, Source/Reference Citation, Links and Tests (evaluated). Delete the placeholders of what stays empty, including Author Notes and Submission Notes.
-7. Set the Categories and Compatibility (evaluator; EditInCell for the version).
-8. Tell the user what you set with the evaluator, and ask them to review and accept your changes before you check.
+7. Set the checkboxes of Categories and Compatibility with the evaluator, and the Wolfram Language version with EditInCell.
+8. Tell the user which checkboxes you set, and ask them to review and accept your other changes before you check.
 
 The cells and placeholders of each section: `references/notebook-structure.md`. What good content is: `references/style-guide.md`.
 
@@ -232,7 +224,7 @@ The cells and placeholders of each section: `references/notebook-structure.md`. 
    ```
 
    With only an evaluator, check the saved file inside `UsingFrontEnd` (`references/evaluator-only.md`).
-3. Fix every Error and Warning; treat `UsageMissingSymbol` as an Error, which it becomes when the user submits. Fix the Suggestions that are right for this notebook. Find the cell of a hint with `NotebookRead[First[Cells[nbo, CellID -> id]]]`.
+3. Fix every Error and Warning; treat `UsageMissingSymbol` as an Error, which it becomes when the user submits. Fix the Suggestions that are right for this notebook. The tag and the message usually say which cell a hint is about; if not, read it with `NotebookRead[First[Cells[nbo, CellID -> id]]]`. Make the fixes with the notebook tools.
 4. Check again until only hints you can explain are left. `{}` means no hints.
 5. Review what the checker misses: leftover placeholders and subsections, outputs that don't match the current definition, the Compatibility defaults, the quality of the name and description, the formatting of Details & Options, and code that isn't self-contained. Use the checklist in `references/style-guide.md`.
 
@@ -263,7 +255,7 @@ The notebook came back with `ReviewerComment` cells, and its toolbar shows "Subm
 1. Work in the returned notebook itself and keep all of its TaggingRules: its `"SubmissionReviewData"` is what lets the user's update go to the same submission. Don't rebuild it or copy its content into a new template.
 2. Read every comment and the cells around it, plan a change for each, and agree with the user on the judgment calls.
 3. Make the changes inside the template sections, and evaluate the affected examples and tests again.
-4. Reply to each comment with an `AuthorComment` cell right after it (after its last reply, if it has some), written with the evaluator helper in the reference: short, specific, in the user's voice. Never edit, move or delete existing comments.
+4. Reply to each comment with an `AuthorComment` cell right after it (after its last reply, if it has some), written with WriteCells in the form that the reference gives: short, specific, in the user's voice. Never edit, move or delete existing comments.
 5. Summarize the round in Submission Notes if there were several changes. Then check, test and save, and ask the user to read your replies and press "Submit Update".
 
 ### 6. Update a published function

@@ -47,8 +47,8 @@ nbo = CreateNotebook["FunctionResource"]
 
 - This opens a new, visible definition notebook in the front end and returns its `NotebookObject`. It is the same notebook as the menu item File > New > Resource/Repository Item > Function Resource.
 - In Notebook Assistant the evaluator runs in the user's session, so the notebook opens in the user's front end. With only a separate evaluator kernel there is no front end for the user to see it in; build the notebook in the kernel instead (`references/evaluator-only.md`).
-- The notebook is new and unsaved. ListNotebooks lists it; give its id as the `notebook` parameter of ReadCells, WriteCells and EditInCell. Offer to save it (`NotebookSave[nbo, file]`, with a file name the user agrees to).
-- The notebook tools can't change the Title, the Description or the checkbox cells. Set those with the evaluator (`setTemplateText` and `setCheckboxes`, in SKILL.md under "Cells only the evaluator can change"). Fill in everything else with the notebook tools.
+- The notebook is new and unsaved. Offer to save it (`NotebookSave[nbo, file]`, with a file name the user agrees to).
+- Fill it in with the notebook tools, the Title and the Description too. They take the `NotebookObject[...]` that the evaluator returned, or the id from ListNotebooks, as `notebook`. Only the checkboxes need the evaluator (`setCheckboxes`, in SKILL.md under "The checkbox cells").
 
 ---
 
@@ -194,7 +194,7 @@ nbo = NotebookPut[nb]
 ```
 
 - This opens the notebook in a new, visible window of the user's front end. It is unsaved: offer to save it, with `NotebookSave[nbo, file]` and a file name the user agrees to.
-- From then on, work in it with the notebook tools: ListNotebooks gives its id, and ReadCells, WriteCells and EditInCell take that id as `notebook`.
+- From then on, work in it with the notebook tools, also for a small fix after a check: give them the `NotebookObject[...]` that `NotebookPut` returned, or the id from ListNotebooks, as `notebook`. Don't change its cells from the evaluator, where the user can't review the change.
 - Your notebook-tool edits are shown to the user as changes to accept or reject. Before you run the checker or a deploy, ask the user to accept them (`references/check-and-deploy.md`).
 
 **With only an evaluator** (no user front end): save the expression and tell the user where it is.
