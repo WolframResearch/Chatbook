@@ -81,7 +81,7 @@ Read a reference when the task needs it, not all at once. In Notebook Assistant,
 - **Write the function in examples by its bare name** (`StringCounts[...]`), and other resource functions as `ResourceFunction["Other"][...]`.
 - **Credit the right person in Contributed By**, whose name is published. Use the name the user gives, and keep one that is already there. If there is none, evaluate `$CloudAccountName`: if it is a string (the user is signed in to the Wolfram Cloud), use it as the initial default. Then tell the user and offer to change it, for example: "I used your cloud account name, Jane Doe, for Contributed By. Would you like me to credit a different name?" Otherwise ask for the name; don't guess it from `$Username`, an email address or anything else. Add a note that an AI helped only if the user wants one.
 - **Checking and deploying run the Definition code** in the kernel that calls them; in Notebook Assistant that is the user's session. Say so first if the code is slow, uses the network or has side effects.
-- **Test deployments are private**: the user's own cloud account with `Permissions -> "Private"`, unless the user asks otherwise. Remove them when testing is done, unless the user wants to keep one.
+- **Deploy with ``DefinitionNotebookClient`DeployResource``**, never by scraping the notebook yourself. Test deployments are private (`"CloudPrivate"`) unless the user asks otherwise. Remove them when testing is done, unless the user wants to keep one.
 - **Don't overwrite the user's files** without asking, and agree on a file name before you save a new notebook.
 
 ## The cell forms
@@ -236,18 +236,23 @@ Each hint's meaning and fix: `references/check-and-deploy.md`.
 A test deployment loads the function the way users will: from the notebook, not from the user's session. As for the check, the user must accept your notebook-tool edits first.
 
 ```wl
-rf = DefinitionNotebookClient`ScrapeResource["Function", nbo];
-co = CloudDeploy[rf, CloudObject["DeployedResources/Function/StringCounts"], Permissions -> "Private"];
-ResourceFunction[co]["hello world", {"l", "o"}]
-TestReport[ReleaseHold[ResourceObject[rf]["VerificationTests"]]]
+DefinitionNotebookClient`DeployResource[nbo, "CloudPrivate"]
+ResourceSystemClient`ResourceUnregister["StringCounts", {"KernelSession", "Local"}];   (* forget older versions of the name *)
+ResourceFunction["StringCounts"]["hello world", {"l", "o"}]
+TestReport[ReleaseHold[ResourceObject["StringCounts"]["VerificationTests"]]]
 ```
 
-1. `$CloudConnected` must be `True`. If it isn't, ask the user to sign in to their Wolfram Cloud account; never handle their password.
-2. Call every example input through `ResourceFunction[co]` and compare the results with the notebook's outputs. Run the tests. Try inputs the examples don't cover, and inputs the function should reject.
-3. Give the user the URL of `co`: its documentation page shows how the published function will look.
-4. Delete the deployment when testing is done, unless the user wants to keep it (`references/check-and-deploy.md`).
+`DeployResource` does the same as the toolbar's Deploy menu: it deploys the function, registers its name and opens its documentation page. So use plain `ResourceFunction["StringCounts"]`, in your tests and in what you tell the user, not the cloud object. The second line matters when the name already meant something, such as the version you deployed before or the published function: without it, `ResourceFunction["StringCounts"]` can still call that older version, with no warning.
 
-For a quick test without the cloud, call the scraped function itself: `rf["hello world", {"l", "o"}]`. Unlike a deployment, it registers no name, so there is nothing to clean up. Use the toolbar's deploys (including "In this session only") only when the user asks for them: they register the name, and some open windows or a browser. With only an evaluator, scrape and deploy inside one `UsingFrontEnd` call on a hidden notebook (`references/evaluator-only.md`); a scrape without a front end gives a function with no definition.
+The types are `"CloudPrivate"` (only the user's account), `"CloudPublic"` (anyone; only when the user asks for it), `"Local"` (this computer) and `"KernelSession"` (this session only: the quickest test, without the cloud and without a documentation page).
+
+1. For the cloud types, `$CloudConnected` must be `True`. If it isn't, ask the user to sign in to their Wolfram Cloud account; never handle their password.
+2. The function goes to `CloudObject["DeployedResources/Function/StringCounts"]` and replaces what is there. If `FileExistsQ` gives `True` for it and it isn't your own test deployment, ask the user first.
+3. Call every example input through `ResourceFunction["StringCounts"]` and compare the results with the notebook's outputs. Run the tests. Try inputs the examples don't cover, and inputs the function should reject.
+4. Tell the user that they can call `ResourceFunction["StringCounts"]`, and that the documentation page shows how the published function will look.
+5. Clean up when testing is done, unless the user wants to keep the deployment, and also before you deploy a changed notebook again (`references/check-and-deploy.md`).
+
+With only an evaluator, deploy inside one `UsingFrontEnd` call on a hidden notebook (`references/evaluator-only.md`).
 
 ### 5. Respond to reviewer comments
 

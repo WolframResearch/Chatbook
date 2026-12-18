@@ -243,13 +243,15 @@ When the user only wants the function callable from the cloud, without documenta
 
 ```wl
 rf = DefineResourceFunction[myCube, "CubeNonNegative"];
-co = CloudDeploy[rf, CloudObject["DeployedResources/Function/CubeNonNegative"], Permissions -> "Private"];
-ResourceFunction[co][2]
+CloudDeploy[rf, CloudObject["DeployedResources/Function/CubeNonNegative"], Permissions -> "Private"]
+ResourceRegister[rf, "Cloud", "StoreContent" -> False];   (* so that the name works *)
+ResourceFunction["CubeNonNegative"][2]
 ```
 
-- It works with any symbol name and bundles the function's definitions.
+- It works with any symbol name and bundles the function's definitions. There is no notebook, so ``DefinitionNotebookClient`DeployResource`` can't do it.
+- It replaces what is at that place. If `FileExistsQ` gives `True` for the cloud object, ask the user first.
 - `Permissions -> "Private"` means only the user's cloud account can use it. Deploy publicly only if the user asks for that explicitly.
-- Give the user the cloud object and the call: `ResourceFunction[CloudObject["https://www.wolframcloud.com/obj/.../CubeNonNegative"]][2]`.
+- Give the user the call by name, `ResourceFunction["CubeNonNegative"][2]`, which works in every session signed in to their account.
 - `DefineResourceFunction[myCube, "CubeNonNegative"]` alone gives a resource function for the current session only.
 
 The trade-off: there are no usage notes, examples, tests or checks, and the documentation page and bundled definition notebook hold only the name and the code (with the session's symbol name). It is not a starting point for a submission. When the user wants others to use the function, or to publish it, make a full notebook instead. Delete the deployment when it is no longer needed (`references/check-and-deploy.md`).

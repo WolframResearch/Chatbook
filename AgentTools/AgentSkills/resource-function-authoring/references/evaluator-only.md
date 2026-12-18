@@ -43,12 +43,12 @@ Never submit for the user: don't call ``DefinitionNotebookClient`SubmitRepositor
 ## Two ways to touch a notebook
 
 - **The `Notebook` expression** (use this for all content changes): `nb = Get[file]` reads it, `Replace`, `Insert` and `DeleteCases` change it, and `Export[file, addCellIDs[nb], "NB"]` saves it. No front end is needed, except to turn code strings into boxes.
-- **A hidden front end** (only to check, scrape and deploy): open the file hidden, do the work and close it, all in one `UsingFrontEnd` call:
+- **A hidden front end** (only to check and deploy): open the file hidden, do the work and close it, all in one `UsingFrontEnd` call:
 
   ```wl
   UsingFrontEnd[
     nbo = NotebookOpen[file, Visible -> False];
-    (* check, scrape, deploy *)
+    (* check, deploy *)
     NotebookClose[nbo]]
   ```
 
@@ -190,20 +190,20 @@ hints = UsingFrontEnd[DefinitionNotebookClient`CheckDefinitionNotebook[File[file
 
 ## Deploy and test
 
-Scrape and deploy from the hidden front end, in one call. A scrape of the plain expression, without a front end, gives a function with no definition.
+`DeployResource` needs an open notebook, so deploy from the hidden front end, in one call:
 
 ```wl
 UsingFrontEnd[
   nbo = NotebookOpen[file, Visible -> False];
-  rf = DefinitionNotebookClient`ScrapeResource["Function", nbo];
-  co = CloudDeploy[rf, CloudObject["DeployedResources/Function/StringCounts"], Permissions -> "Private"];
+  result = DefinitionNotebookClient`DeployResource[nbo, "CloudPrivate"];
   NotebookClose[nbo]];
 
-ResourceFunction[co]["hello world", {"l", "o"}]
-TestReport[ReleaseHold[ResourceObject[rf]["VerificationTests"]]]
+ResourceSystemClient`ResourceUnregister["StringCounts", {"KernelSession", "Local"}];   (* forget older versions of the name *)
+ResourceFunction["StringCounts"]["hello world", {"l", "o"}]
+TestReport[ReleaseHold[ResourceObject["StringCounts"]["VerificationTests"]]]
 ```
 
-Calling the deployed function and cleaning up need no front end. Testing and cleanup are in `references/check-and-deploy.md`.
+The deployment also opens the documentation page in a browser on the kernel's computer. Calling the deployed function and cleaning up need no front end. The other types, what to check first, testing and cleanup are in `references/check-and-deploy.md`.
 
 ---
 
