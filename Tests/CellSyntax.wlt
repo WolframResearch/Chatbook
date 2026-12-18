@@ -2899,6 +2899,26 @@ VerificationTest[
     TestID   -> "WriteCode-LongNames"
 ]
 
+(* Operators that a model escaped as in HTML are the operators, in a new cell and in an edit. Strings, comments and
+   Program cells keep the entities that they have (GH#2091). *)
+VerificationTest[
+    {
+        csCells[ "<cell style='Input'>\n0 &lt;= # &amp;&amp; # &gt; \"&amp;\" &amp; (*&lt;*)\n</cell>" ] ===
+            csCells[ "<cell style='Input'>\n0 <= # && # > \"&amp;\" & (*&lt;*)\n</cell>" ],
+        csCells[ "<cell style='Input'>\na &lt; \"&lt;\"\n</cell>" ],
+        csRoundTrip[ Cell[ BoxData @ RowBox @ { "a", "<", "2" }, "Input" ], StringReplace[ "a < 2" -> "a &lt; 3" ] ],
+        csCells[ "<cell style='Program'>\na &amp; b\n</cell>" ]
+    },
+    {
+        True,
+        { Cell[ BoxData @ RowBox @ { "a", "<", "\"&lt;\"" }, "Input" ] },
+        Cell[ BoxData @ RowBox @ { "a", "<", "3" }, "Input" ],
+        { Cell[ "a &amp; b", "Program" ] }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "WriteCode-HTMLEntities-GH#2091"
+]
+
 (* Boxes take the place of their tag as one token, whatever is next to them, and are not read as text: *)
 VerificationTest[
     csCells[ "<cell style='Input'>\nx<RawBoxes>SuperscriptBox[\"y\", \"2\"]</RawBoxes> + f[<RawBoxes>\"\\\"a, b + c\\\"\"</RawBoxes>, <RawBoxes>FractionBox[\"1\", \"2\"]</RawBoxes>]\n</cell>" ],

@@ -271,7 +271,7 @@ VerificationTest[
 (* A chat that has the notebook tools gets notebooks in the cell syntax (docs/cell-syntax.md). It is told what it needs
    to read cells and to name them, that it gets the user's notebooks this way, and that a change that the user asks for
    is made with the tools without asking first, since the user reviews it. Every request of such a chat carries the text,
-   so it stays short (698 characters when this test was last changed). Image links are explained by "ExpressionURIs". *)
+   so it stays short (737 characters when this test was last changed). Image links are explained by "ExpressionURIs". *)
 VerificationTest[
     Block[
         {
@@ -282,7 +282,8 @@ VerificationTest[
             {
                 StringContainsQ[ text, # ] & /@ {
                     "<cell id='c3' style='Input'>", "The id names the cell in the notebook tools", "Markdown",
-                    "Wolfram Language", "<RawBoxes>...</RawBoxes>", "copy it unchanged, with its tags",
+                    "Wolfram Language", "Do not escape code with HTML entities",
+                    "<RawBoxes>...</RawBoxes>", "copy it unchanged, with its tags",
                     "Output cells", "truncated='true'", "NEVER write these tags in replies to the user",
                     "without asking first: the user reviews the edits and accepts or rejects them"
                 },
