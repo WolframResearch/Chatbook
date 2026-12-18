@@ -153,7 +153,7 @@ The parser is lenient: it strips a byte order mark, normalizes line endings, and
 
 Skills listed in `$optInSkills` are excluded from `Automatic` and `ParentList`, so they are only used when requested by name or with `All`:
 
-- **`resource-function-authoring`** — creating, filling in, checking, test-deploying and updating [Wolfram Function Repository](https://resources.wolframcloud.com/FunctionRepository) definition notebooks, and answering reviewers' comments. Built-in personas that have the `WolframLanguageEvaluator` tool request it by name (see [Persona Overrides](#persona-overrides-1)), and it is [activated automatically](#notebook-skills) for function definition notebooks.
+- **`resource-function-authoring`** — creating, filling in, checking, test-deploying and updating [Wolfram Function Repository](https://resources.wolframcloud.com/FunctionRepository) definition notebooks, and answering reviewers' comments. Built-in personas that have the `WolframLanguageEvaluator` tool request it by name, except AgentOne and AgentOneCoder (see [Persona Overrides](#persona-overrides-1)), and it is [activated automatically](#notebook-skills) for function definition notebooks.
 
 Built-in skills are also offered to other AI apps through the `"AgentTools"` paclet extension in `PacletInfo.wl` (`"AgentSkills" -> {...}`), which is why they live in `AgentTools/AgentSkills`: `AgentTools` is the extension's default root. Validate the extension with ``Wolfram`AgentTools`ValidateAgentToolsPacletExtension[PacletObject["Wolfram/Chatbook"]]``. Validating and installing the skills needs AgentTools 2.2.37 or later: earlier versions, such as the 2.2.29 in Wolfram 16.0, list the extension but fail to read its skills. Skills exported this way can't rely on the Notebook Assistant's tools, so they need a section for apps that only have a Wolfram Language evaluator.
 
@@ -174,7 +174,7 @@ To add a notebook skill, add the notebook's `"ResourceType"` with the skill name
 ### Persona Overrides
 
 - **RawModel**: `None` (no skills)
-- **AgentOne**, **AgentOneCoder**, **Birdnardo**, **CodeAssistant**, **NotebookAssistant**, **Wolfie** and **WolframAIAssistant** (every built-in persona with the `WolframLanguageEvaluator` tool): `{"resource-function-authoring", ParentList}`, checked by the `PersonaSkills-EvaluatorPersonas` test
+- **Birdnardo**, **CodeAssistant**, **NotebookAssistant**, **Wolfie** and **WolframAIAssistant**: `{"resource-function-authoring", ParentList}`. Every built-in persona with the `WolframLanguageEvaluator` tool requests this skill, except AgentOne and AgentOneCoder, which run through an API without a notebook. The `PersonaSkills-EvaluatorPersonas` test checks this
 
 ### Integration Points
 
