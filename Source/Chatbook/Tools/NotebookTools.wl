@@ -179,9 +179,12 @@ notebookEditingPreviewQ // endDefinition;
    from the session and from $FrontEnd. Then the end of the turn presses the button that applies them (Apply in the bar
    of StagedNotebookEdits.wl, Accept All in CellDiff's toolbar), since only the writes of that button are one correct
    Undo step. The user sets it with the menu of the bar and the toolbar (approvalMenu), with a checkbox in the
-   preferences, and for one notebook in its Advanced Settings. *)
+   preferences, and for one notebook in its Advanced Settings. It is read without the chat's cache of settings, so that
+   a change that the user makes during the turn counts. After Stop, the edits wait for the user. *)
 autoApplyEditsQ // beginDefinition;
-autoApplyEditsQ[ nb_NotebookObject ] := TrueQ @ CurrentChatSettings[ nb, "AutoApplyNotebookEdits" ];
+autoApplyEditsQ[ nb_NotebookObject ] := ! chatStopRequestedQ[ ] && Block[ { $currentSettingsCache = None },
+    TrueQ @ CurrentChatSettings[ nb, "AutoApplyNotebookEdits" ]
+];
 autoApplyEditsQ // endDefinition;
 
 

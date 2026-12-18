@@ -585,7 +585,7 @@ withWaitingText[ handle_String, text_String ] := Replace[
     {
         KeyValuePattern @ { "Source" -> nb_NotebookObject, "Edits" -> _List } :> If[
             autoApplyEditsQ @ nb,
-            "The user lets your edits of this notebook be applied without review: they are applied when your turn ends. With your edits:\n\n",
+            "The user lets your edits of this notebook be applied without review: they are applied when your turn ends, unless the user stops it. With your edits:\n\n",
             "Proposed to the user, who applies or discards your edits after your turn. The notebook has not changed yet: say so in your reply. With your edits:\n\n"
         ] <> text,
         _ :> text

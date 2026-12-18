@@ -2432,6 +2432,7 @@ resetChatPreferences // beginDefinition;
 
 resetChatPreferences[ Dynamic[ dmPrefCache_ ], "Notebooks" ] := (
     unsetChatSettingsKeys[ $FrontEnd, $notebooksTabSettingKeys ];
+    CurrentChatSettings[ $FrontEndSession, "AutoApplyNotebookEdits" ] =.; (* its checkbox shows the session's value *)
     dmPrefCache = CurrentChatSettings[ $FrontEnd ];
     updateDynamics[ "Preferences" ];
     forceRefreshCloudPreferences[ ];

@@ -762,25 +762,26 @@ VerificationTest[
 (* ::Section::Closed:: *)
 (*Approval*)
 
-(* If the notebook's edits are approved ("AutoApplyNotebookEdits"), the result says that they are applied after the turn,
-   and the end of the turn presses the bar's Apply (pressButton). The click is evaluated when the turn has ended, which
-   sntClick stands for here, and the model is told that the edits were applied. Without approval nothing is pressed.
+(* If the edits are approved ("AutoApplyNotebookEdits"), here for the session, the result says that they are applied
+   after the turn, and the end of the turn presses the bar's Apply (pressButton). The click is evaluated when the turn
+   has ended, which sntClick stands for here, and the model is told that the edits were applied. Without approval
+   nothing is pressed.
    A turn gives the result of its edit, the numbers of hidden copies, and the buttons that were pressed, by the cell's
    content: the bar's. *)
 VerificationTest[
     sntWithNotebook[ $sntCells, Module[ { turn, approved, applied, asked },
         turn = Function[ approve, Module[ { pressed = { }, result, copies },
-            CurrentValue[ $snt, { TaggingRules, "ChatNotebookSettings", "AutoApplyNotebookEdits" } ] = approve;
+            Wolfram`Chatbook`ChatbookAction[ "AutoApplyNotebookEdits", $snt, approve ];
             Block[ { Wolfram`Chatbook`Tools`NotebookTools`Private`pressButton = AppendTo[ pressed, { ## } ] & },
-                result = sntFix[ "c2", If[ TrueQ @ approve, "first" -> "second", "second" -> "third" ] ];
+                result = sntFix[ "c2", If[ approve === "Session", "first" -> "second", "second" -> "third" ] ];
                 copies = sntEndTurn[ ]
             ];
             { result, copies, Replace[ pressed, { nb_, cell_, id_ } :> { nb === $snt, NotebookRead @ cell === NotebookRead @ First @ sntBars[ ], id }, { 1 } ] }
         ] ];
-        approved = turn[ True ];
+        approved = turn[ "Session" ];
         sntClick[ "Apply" ];
         applied = { sntContents[ ], snt[ "ReadCells" ], sntBars[ ] };
-        asked = turn[ Inherited ];
+        asked = turn[ "Ask" ];
         {
             StringStartsQ[ approved[[ 1 ]], "The user lets your edits of this notebook be applied without review" ],
             Rest @ approved,
@@ -799,6 +800,24 @@ VerificationTest[
     },
     SameTest -> MatchQ,
     TestID   -> "StagedNotebookEdits-Approved"
+]
+
+(* What the user changes during the turn counts, also if it isn't changed with CurrentChatSettings, which empties the
+   chat's cache of settings: the checkbox in the notebook's Advanced Settings. After Stop, the edits wait. *)
+VerificationTest[
+    sntWithNotebook[ $sntCells, Wolfram`Chatbook`Common`withChatState @ Module[ { approve, approvedQ },
+        approve   = (CurrentValue[ $snt, { TaggingRules, "ChatNotebookSettings", "AutoApplyNotebookEdits" } ] = #) &;
+        approvedQ = Wolfram`Chatbook`Tools`NotebookTools`Private`autoApplyEditsQ;
+        {
+            approvedQ @ $snt,
+            approve @ True; approvedQ @ $snt,
+            approve @ Inherited; approvedQ @ $snt,
+            approve @ True; Block[ { Wolfram`Chatbook`Common`$chatStopRequested = True }, approvedQ @ $snt ]
+        }
+    ] ],
+    { False, True, False, False },
+    SameTest -> MatchQ,
+    TestID   -> "StagedNotebookEdits-ApprovalDuringTurn"
 ]
 
 (* The bar's menu starts at the scope that approves the notebook's edits, if one does. A choice resets the setting for

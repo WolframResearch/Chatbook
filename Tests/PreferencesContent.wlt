@@ -611,4 +611,27 @@ VerificationTest[
     TestID   -> "AutoApplyNotebookEditsCheckbox"
 ]
 
+(* Unchecking it approves the edits for $FrontEnd. Checking it and the reset button ask again, also if the edits are
+   only approved for the session. Each value is whether they are approved then. *)
+VerificationTest[
+    UsingFrontEnd @ WithoutGlobalChatSetting[ "AutoApplyNotebookEdits", Module[ { cache, ask, reset, session, approved },
+        ask      = Wolfram`Chatbook`PreferencesContent`Private`askBeforeEdits;
+        reset    = Wolfram`Chatbook`PreferencesContent`Private`resetChatPreferences[ Dynamic @ cache, "Notebooks" ] &;
+        session  = (CurrentChatSettings[ $FrontEndSession, "AutoApplyNotebookEdits" ] = True) &;
+        approved = TrueQ @ CurrentChatSettings[ $FrontEndSession, "AutoApplyNotebookEdits" ] &;
+        Block[ { Wolfram`Chatbook`PreferencesContent`Private`$notebooksTabSettingKeys = { "AutoApplyNotebookEdits" } },
+            {
+                ask @ False; approved[ ],
+                ask @ True; approved[ ],
+                session[ ]; approved[ ],
+                ask @ True; approved[ ],
+                session[ ]; reset[ ]; approved[ ]
+            }
+        ]
+    ] ],
+    { True, False, True, False, False },
+    SameTest -> MatchQ,
+    TestID   -> "AutoApplyNotebookEditsCheckbox-AskAgain"
+]
+
 (* :!CodeAnalysis::EndBlock:: *)

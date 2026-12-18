@@ -19,7 +19,7 @@ Notebook editing is off until the user checks "Allow the AI Assistant to edit no
 4. **Apply** makes all edits, as one Undo step. **Discard** forgets them.
 5. The user can go on working while a proposal waits. If they change, move or delete a cell that the proposal edits too, their version stays and that edit is left out. The bar, the review and a notice after Apply say so.
 6. If the chat goes on before the user has decided, its next edits are added to the proposal.
-7. The bar's menu stops asking for all notebooks, for the session or for this notebook ([`"AutoApplyNotebookEdits"`](settings/setting-groups/tools.md#autoapplynotebookedits)). Then the end of a turn presses Apply itself, and the bar only shows until the click is evaluated.
+7. The bar's menu stops asking for all notebooks, for the session or for this notebook ([`"AutoApplyNotebookEdits"`](settings/setting-groups/tools.md#autoapplynotebookedits)). Then the end of a turn presses Apply itself (not after Stop), and the bar only shows until the click is evaluated.
 
 ## How It Works
 
