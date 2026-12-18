@@ -53,6 +53,7 @@ VerificationTest[
             Wolfram`Chatbook`$ChatHandlerData = <| "ChatNotebookSettings" -> $formatSettings |>,
             NotebookRead  = Null &,
             NotebookWrite = (Internal`StuffBag[ $staticWrites, #2 ]; Null) &,
+            ParentBox     = Identity,
             $reparseCount = 0,
             $staticWrites = Internal`Bag[ ]
         },

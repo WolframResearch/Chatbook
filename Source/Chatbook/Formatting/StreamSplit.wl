@@ -20,8 +20,7 @@ Needs[ "Wolfram`Chatbook`Common`" ];
    it doesn't propose splits in their contents. There's no split before a tool call: the text before it is written with
    the pending tool call (see writePendingToolCallAsStatic in SendChat.wl), and a separate static part before it wasn't
    shown in the sidebar while the tool call streamed in the first chat after the front end started. With work groups,
-   the text before a run is written when the run starts, once the sidebar's display has the box that static parts are
-   written before (see startWorkGroup in SendChat.wl).
+   the text before a run is written when the run starts (see startWorkGroup in SendChat.wl).
 
    The formatter decides whether a proposal is used: the uncommitted text is split once with the rules of
    $textDataFormatRules (see $streamSplitSpanRules), and the split point must not cut one of the formatted parts. The

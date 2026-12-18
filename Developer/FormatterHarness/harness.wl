@@ -240,7 +240,8 @@ SimulateStream[ text_String, size_Integer: $ChunkSize ] := Module[
             Wolfram`Chatbook`SendChat`Private`$dynamicSplit        = True,
             Wolfram`Chatbook`SendChat`Private`openChatCell         = Function[ Null ],
             NotebookRead  = Null &,
-            NotebookWrite = (Internal`StuffBag[ bag, #2 ]; Null) &
+            NotebookWrite = (Internal`StuffBag[ bag, #2 ]; Null) &,
+            ParentBox     = Identity
         },
         Map[
             Function[ chunk,
