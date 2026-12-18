@@ -85,10 +85,10 @@ VerificationTest[
 (* ::Section::Closed:: *)
 (*Built-in Skills*)
 VerificationTest[
-    $skillsAssetDirectory = PacletObject[ "Wolfram/Chatbook" ][ "AssetLocation", "Skills" ],
+    $builtInSkillsDirectory = Wolfram`Chatbook`Skills`Private`$builtInSkillsDirectory,
     _String? DirectoryQ,
     SameTest -> MatchQ,
-    TestID   -> "BuiltInSkills-AssetLocation"
+    TestID   -> "BuiltInSkills-Directory"
 ]
 
 VerificationTest[
@@ -98,40 +98,52 @@ VerificationTest[
     TestID   -> "BuiltInSkills-DefaultSkills"
 ]
 
-(* Every skill directory in Assets/AgentSkills should load successfully: *)
+(* Every skill directory in AgentTools/AgentSkills should load successfully: *)
 VerificationTest[
     Sort @ Keys @ $DefaultSkills,
-    Sort[ FileNameTake /@ FileNames[ All, $skillsAssetDirectory ] ],
+    Sort[ FileNameTake /@ FileNames[ All, $builtInSkillsDirectory ] ],
     SameTest -> SameQ,
     TestID   -> "BuiltInSkills-AllSkillsLoad"
 ]
 
+(* The "AgentTools" paclet extension offers the skills to other AI apps. It can only declare skills that exist, and has to
+   use the default root, which is the directory that Chatbook reads: *)
 VerificationTest[
-    $testSkill = $DefaultSkills[ "test-skill" ],
+    Cases[
+        PacletObject[ "Wolfram/Chatbook" ][ "Extensions" ],
+        { "AgentTools", "AgentSkills" -> skills_List } :> Complement[ skills, Keys @ $DefaultSkills ]
+    ],
+    { { } },
+    SameTest -> SameQ,
+    TestID   -> "BuiltInSkills-AgentToolsExtension"
+]
+
+VerificationTest[
+    $builtInSkill = $DefaultSkills[ "resource-function-authoring" ],
     HoldPattern @ LLMSkill[
         KeyValuePattern @ {
-            "Name"        -> "test-skill",
-            "Description" -> _String? (StringContainsQ[ "test skills" ]),
+            "Name"        -> "resource-function-authoring",
+            "Description" -> _String? (StringContainsQ[ "Wolfram Function Repository" ]),
             "Location"    -> File[ _String? DirectoryQ ],
-            "Body"        -> _String? (StringContainsQ[ #, "MAROON-ORCHID-7214" ] && StringFreeQ[ #, "---" ] &)
+            "Body"        -> _String? (StringStartsQ[ "# " ])
         },
         ___
     ],
     SameTest -> MatchQ,
-    TestID   -> "BuiltInSkills-TestSkill"
+    TestID   -> "BuiltInSkills-ResourceFunctionAuthoring"
 ]
 
 VerificationTest[
-    Wolfram`Chatbook`Skills`Private`skillDirectory @ $testSkill,
-    FileNameJoin @ { $skillsAssetDirectory, "test-skill" },
+    Wolfram`Chatbook`Skills`Private`skillDirectory @ $builtInSkill,
+    FileNameJoin @ { $builtInSkillsDirectory, "resource-function-authoring" },
     SameTest -> SameQ,
-    TestID   -> "BuiltInSkills-TestSkill-Directory"
+    TestID   -> "BuiltInSkills-ResourceFunctionAuthoring-Directory"
 ]
 
 (* Built-in skills are selected by directory name before they are imported, so names must match directory names: *)
 VerificationTest[
     Select[
-        FileNames[ "SKILL.md", $skillsAssetDirectory, { 2 } ],
+        FileNames[ "SKILL.md", $builtInSkillsDirectory, { 2 } ],
         Function[
             file,
             Wolfram`Chatbook`Skills`Private`parseSkillMarkdown[
@@ -312,26 +324,26 @@ VerificationTest[
     resolvedSkillNames[ Automatic ],
     { },
     SameTest -> SameQ,
-    TestID   -> "ResolveSkills-Automatic-TestSkillIsOptIn"
+    TestID   -> "ResolveSkills-Automatic-SkipsOptIn"
 ]
 
 VerificationTest[
-    MemberQ[ resolvedSkillNames[ All ], "test-skill" ],
+    MemberQ[ resolvedSkillNames[ All ], "resource-function-authoring" ],
     True,
     SameTest -> SameQ,
     TestID   -> "ResolveSkills-All"
 ]
 
 VerificationTest[
-    resolvedSkillNames /@ { None, { }, "test-skill", { "test-skill" } },
-    { { }, { }, { "test-skill" }, { "test-skill" } },
+    resolvedSkillNames /@ { None, { }, "resource-function-authoring", { "resource-function-authoring" } },
+    { { }, { }, { "resource-function-authoring" }, { "resource-function-authoring" } },
     SameTest -> SameQ,
     TestID   -> "ResolveSkills-Names"
 ]
 
 VerificationTest[
-    resolvedSkillNames @ { "test-skill", $sampleSkill, "test-skill" },
-    { "test-skill", "sample-skill" },
+    resolvedSkillNames @ { "resource-function-authoring", $sampleSkill, "resource-function-authoring" },
+    { "resource-function-authoring", "sample-skill" },
     SameTest -> SameQ,
     TestID   -> "ResolveSkills-LLMSkillObjects"
 ]
@@ -345,8 +357,8 @@ VerificationTest[
 ]
 
 VerificationTest[
-    resolvedSkillNames @ { "does-not-exist", "test-skill" },
-    { "test-skill" },
+    resolvedSkillNames @ { "does-not-exist", "resource-function-authoring" },
+    { "resource-function-authoring" },
     { Chatbook::SkillNotFound },
     SameTest -> SameQ,
     TestID   -> "ResolveSkills-NotFound"
@@ -402,7 +414,7 @@ VerificationTest[
 
     $automaticBuiltInSkills = DeleteCases[ Keys @ $DefaultSkills, Alternatives @@ Wolfram`Chatbook`Skills`Private`$optInSkills ];
 
-    MemberQ[ Wolfram`Chatbook`Skills`Private`$optInSkills, "test-skill" ],
+    MemberQ[ Wolfram`Chatbook`Skills`Private`$optInSkills, "resource-function-authoring" ],
     True,
     SameTest -> SameQ,
     TestID   -> "LazyBuiltInSkills-Definitions"
@@ -416,9 +428,11 @@ VerificationTest[
 ]
 
 VerificationTest[
-    importedBuiltInSkills /@ { "test-skill", { "test-skill" }, { { "test-skill" } }, { None, "test-skill" } },
+    With[ { name = "resource-function-authoring" },
+        importedBuiltInSkills /@ { name, { name }, { { name } }, { None, name } }
+    ],
     (* None in a list turns off every skill, so nothing is imported for it: *)
-    Append[ ConstantArray[ { { "test-skill" }, { "test-skill" } }, 3 ], { { }, { } } ],
+    Append[ ConstantArray[ { { "resource-function-authoring" }, { "resource-function-authoring" } }, 3 ], { { }, { } } ],
     SameTest -> SameQ,
     TestID   -> "LazyBuiltInSkills-Names"
 ]
@@ -517,7 +531,7 @@ VerificationTest[
 (* ::Section::Closed:: *)
 (*Skill Tool*)
 VerificationTest[
-    $skillTool = Wolfram`Chatbook`Skills`Private`makeSkillTool @ { $testSkill, $sampleSkill },
+    $skillTool = Wolfram`Chatbook`Skills`Private`makeSkillTool @ { $builtInSkill, $sampleSkill },
     HoldPattern[ _LLMTool ],
     SameTest -> MatchQ,
     TestID   -> "SkillTool-Create"
@@ -534,7 +548,7 @@ VerificationTest[
     $skillTool[ "JSONSchema" ],
     KeyValuePattern @ {
         "properties" -> KeyValuePattern @ {
-            "name" -> KeyValuePattern[ "enum" -> { "test-skill", "sample-skill" } ],
+            "name" -> KeyValuePattern[ "enum" -> { "resource-function-authoring", "sample-skill" } ],
             "path" -> KeyValuePattern[ "type" -> "string" ]
         },
         "required" -> { "name" }
@@ -663,18 +677,21 @@ VerificationTest[
     activate[ "does-not-exist" ],
     KeyValuePattern @ {
         "Result" -> Failure[ "SkillNotAvailable", _ ],
-        "String" -> _String? (StringContainsQ[ "Available skills: test-skill, sample-skill" ])
+        "String" -> _String? (StringContainsQ[ "Available skills: resource-function-authoring, sample-skill" ])
     },
     SameTest -> MatchQ,
     TestID   -> "SkillTool-SkillNotAvailable"
 ]
 
-(* The built-in test skill can read its own reference file: *)
+(* The files that a built-in skill's instructions refer to exist and can be read: *)
 VerificationTest[
-    activate[ "test-skill", "references/verification.md" ],
-    _String? (StringContainsQ[ "SLATE-HERON-3908" ]),
+    activate[ "resource-function-authoring", # ] & /@ Union @ StringCases[
+        activate[ "resource-function-authoring" ],
+        "references/" ~~ (WordCharacter|"-").. ~~ ".md"
+    ],
+    { _String? (StringStartsQ[ "<skill_file name=\"resource-function-authoring\" path=\"references/" ]).. },
     SameTest -> MatchQ,
-    TestID   -> "SkillTool-TestSkill-Reference"
+    TestID   -> "SkillTool-BuiltInSkill-References"
 ]
 
 (* Skills that were not loaded from a directory only have instructions: *)
@@ -712,10 +729,10 @@ VerificationTest[
 VerificationTest[
     GenerateLLMToolResponse[
         LLMConfiguration @ <| "Tools" -> { $skillTool } |>,
-        LLMToolRequest[ "activate_skill", { "name" -> "test-skill" } ]
+        LLMToolRequest[ "activate_skill", { "name" -> "sample-skill" } ]
     ][ "Output" ],
-    _String? (StringContainsQ[ "MAROON-ORCHID-7214" ]),
-    SameTest -> MatchQ,
+    $sampleInstructions,
+    SameTest -> SameQ,
     TestID   -> "SkillTool-GenerateLLMToolResponse"
 ]
 
@@ -860,7 +877,7 @@ VerificationTest[
     $skillsPrompt = Wolfram`Chatbook`Common`getSkillsPrompt @ <|
         "ToolsEnabled" -> True,
         "ToolMethod"   -> Automatic,
-        "Skills"       -> { $testSkill, $sampleSkill }
+        "Skills"       -> { $builtInSkill, $sampleSkill }
     |>,
     _String? (StringStartsQ[ "# Skills\n" ]),
     SameTest -> MatchQ,
@@ -871,10 +888,10 @@ VerificationTest[
     StringContainsQ[ $skillsPrompt, # ] & /@ {
         "activate_skill",
         "<available_skills>",
-        "<name>test-skill</name>",
+        "<name>resource-function-authoring</name>",
         "<name>sample-skill</name>",
         "<description>A sample skill for testing.</description>",
-        "MAROON-ORCHID-7214"
+        "Read references/guide.md for details."
     },
     { True, True, True, True, True, False },
     SameTest -> SameQ,
@@ -882,7 +899,7 @@ VerificationTest[
 ]
 
 VerificationTest[
-    Wolfram`Chatbook`Common`getSkillsPrompt @ <| "ToolsEnabled" -> True, "ToolMethod" -> "Simple", "Skills" -> { $testSkill } |>,
+    Wolfram`Chatbook`Common`getSkillsPrompt @ <| "ToolsEnabled" -> True, "ToolMethod" -> "Simple", "Skills" -> { $sampleSkill } |>,
     _String? (StringContainsQ[ "call the /skill tool" ]),
     SameTest -> MatchQ,
     TestID   -> "SkillsPrompt-SimpleToolMethod"
@@ -891,7 +908,7 @@ VerificationTest[
 VerificationTest[
     Wolfram`Chatbook`Common`getSkillsPrompt /@ {
         <| "ToolsEnabled" -> True, "Skills" -> { } |>,
-        <| "ToolsEnabled" -> False, "Skills" -> { $testSkill } |>,
+        <| "ToolsEnabled" -> False, "Skills" -> { $sampleSkill } |>,
         <| "Skills" -> Automatic |>
     },
     { _Missing, _Missing, _Missing },
@@ -934,13 +951,13 @@ VerificationTest[
     $skillSettings = Wolfram`Chatbook`Common`resolveAutoSettings @ <|
         Wolfram`Chatbook`Common`$defaultChatSettings,
         "LLMEvaluator" -> "PlainChat",
-        "Skills"       -> { "test-skill" }
+        "Skills"       -> { "resource-function-authoring" }
     |>;
     {
         Wolfram`Chatbook`Skills`Private`skillName /@ $skillSettings[ "Skills" ],
         MemberQ[ Wolfram`Chatbook`Common`toolName /@ $skillSettings[ "Tools" ], "ActivateSkill" ]
     },
-    { { "test-skill" }, True },
+    { { "resource-function-authoring" }, True },
     SameTest -> SameQ,
     TestID   -> "ChatSettings-ResolveSkills"
 ]
@@ -1020,18 +1037,18 @@ VerificationTest[
             ];
             GenerateLLMToolResponse[ LLMConfiguration @ <| "Tools" -> { $skillTool } |>, request ][ "Output" ]
         ];
-    simpleSkillToolCall[ "I'll check that skills are working.\n\n/skill\ntest-skill\n" ],
-    _String? (StringContainsQ[ "MAROON-ORCHID-7214" ]),
-    SameTest -> MatchQ,
+    simpleSkillToolCall[ "I'll use the sample skill.\n\n/skill\nsample-skill\n" ],
+    $sampleInstructions,
+    SameTest -> SameQ,
     TestID   -> "SimpleToolMethod-Instructions"
 ]
 
 VerificationTest[
     simpleSkillToolCall /@ {
-        "/skill\ntest-skill\nreferences/verification.md\n",
-        "/skill\nname: test-skill\npath: references/verification.md\n"
+        "/skill\nsample-skill\nreferences/guide.md\n",
+        "/skill\nname: sample-skill\npath: references/guide.md\n"
     },
-    { _String? (StringContainsQ[ "SLATE-HERON-3908" ]).. },
+    { _String? (StringContainsQ[ "The guide code is 12345." ]).. },
     SameTest -> MatchQ,
     TestID   -> "SimpleToolMethod-ReadFile"
 ]
@@ -1081,7 +1098,7 @@ VerificationTest[
 (* Built-in skills are imported in chats, so their frontmatter should not need the YAML importer: *)
 VerificationTest[
     Select[
-        FileNames[ "SKILL.md", $skillsAssetDirectory, { 2 } ],
+        FileNames[ "SKILL.md", $builtInSkillsDirectory, { 2 } ],
         Function[ file,
             With[
                 {
@@ -1145,8 +1162,8 @@ VerificationTest[
 (* The persona's list is merged with the chat's "Skills" setting: *)
 VerificationTest[
     resolvedSkillNames @ Wolfram`Chatbook`Common`mergeChatSettings[ { <| "Skills" -> # |>, <| "Skills" -> { "resource-function-authoring", ParentList } |> } ][ "Skills" ] & /@
-        { Automatic, { "test-skill" } },
-    { { "resource-function-authoring" }, { "resource-function-authoring", "test-skill" } },
+        { Automatic, { $sampleSkill } },
+    { { "resource-function-authoring" }, { "resource-function-authoring", "sample-skill" } },
     SameTest -> SameQ,
     TestID   -> "PersonaSkills-Merge"
 ]
@@ -1244,7 +1261,7 @@ VerificationTest[
 (*GenerateLLMConfiguration*)
 VerificationTest[
     $config = Quiet[
-        GenerateLLMConfiguration[ "NotebookAssistant", <| "Skills" -> { "test-skill" } |> ],
+        GenerateLLMConfiguration[ "NotebookAssistant", <| "Skills" -> { $sampleSkill } |> ],
         LLMServices`Defaults`Private`LLMFunctions::llmrstrt
     ],
     HoldPattern @ LLMConfiguration[ _Association? AssociationQ, ___ ],
@@ -1260,7 +1277,7 @@ VerificationTest[
 ]
 
 VerificationTest[
-    StringContainsQ[ StringJoin @ Select[ $config[ "Prompts" ], StringQ ], "<name>test-skill</name>" ],
+    StringContainsQ[ StringJoin @ Select[ $config[ "Prompts" ], StringQ ], "<name>sample-skill</name>" ],
     True,
     SameTest -> SameQ,
     TestID   -> "GenerateLLMConfiguration-Skills-Prompt"

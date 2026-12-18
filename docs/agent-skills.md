@@ -1,10 +1,10 @@
 # Built-in Agent Skills
 
-How to add an agent skill to Chatbook, and what we learned writing the first real one, `resource-function-authoring` (Wolfram Function Repository definition notebooks). The `"Skills"` setting, the skill tool and the skill catalog are described in [tools.md](settings/setting-groups/tools.md#skills).
+How to add an agent skill to Chatbook, and what we learned writing the first one, `resource-function-authoring` (Wolfram Function Repository definition notebooks). The `"Skills"` setting, the skill tool and the skill catalog are described in [tools.md](settings/setting-groups/tools.md#skills).
 
 ## Where a Skill Lives
 
-- **Files:** `Assets/AgentSkills/<name>/SKILL.md`, plus files the skill refers to (usually `references/*.md`). The directory name must be the skill's `name`.
+- **Files:** `AgentTools/AgentSkills/<name>/SKILL.md`, plus files the skill refers to (usually `references/*.md`). The directory name must be the skill's `name`. `AgentTools/` is the default root of the `"AgentTools"` paclet extension. Don't put skills in `Assets/` or declare them as an asset too: the paclet build copies the files of each extension, and fails with `CopyFile::eexist` when two extensions have the same file.
 - **Frontmatter:** keep it to `key: value` lines (and an indented `metadata:` map) without escapes, so that `simpleYAML` reads it. Anything else loads the YAML importer, which costs about 0.6 s on the first chat of a session. The `SimpleYAML-BuiltInSkills` test checks this.
 - **Who gets it:**
   - Add the name to `$optInSkills` (`Skills.wl`) unless every chat should have it. A skill in the catalog costs tokens in every request: for the authoring skill, its catalog entry and the skill tool add about 2,000 characters (500 tokens) to the system prompt. Importing the skill adds about 30 ms to the first chat of a session; later chats reuse it.
