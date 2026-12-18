@@ -1895,9 +1895,8 @@ VerificationTest[
 ]
 
 (* A cell with many graphics, which the default markdown shows as one image of the cell, has a link for each of them.
-   What a cell tag writes is not kept for the default serialization: a TraditionalForm output with a graphic (whose
-   text the serializer keeps for its boxes) reads without cell tags as it does in a kernel that never read it with
-   them. *)
+   What a cell tag writes is not kept for the default serialization: a TraditionalForm output with a graphic reads
+   without cell tags as it does in a kernel that never read it with them. *)
 VerificationTest[
     csStores @ With[
         {

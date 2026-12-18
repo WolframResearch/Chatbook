@@ -115,7 +115,7 @@ VerificationTest[
 (* :!CodeAnalysis::Disable::PrivateContextSymbol:: *)
 
 (* Display and inline math (including math nested in other formatting) use their stored TeX, so serializing them does
-   not need to export the boxes as TeX: *)
+   not need serializeTraditionalForm: *)
 VerificationTest[
     Module[ { count = 0, strings },
         strings = Block[
