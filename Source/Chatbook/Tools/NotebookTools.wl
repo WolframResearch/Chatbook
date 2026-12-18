@@ -744,16 +744,16 @@ notebookFrontEnd // endDefinition;
 
 frontEndWrite // beginDefinition;
 
-frontEndWrite[ nb_, { "Replace", uuid_String, cell_Cell } ] := (
-    NotebookWrite[ uuidCell[ nb, uuid ], cell, All ];
+frontEndWrite[ nb_, { "Replace", uuid_String, cell_Cell } ] := With[ { old = uuidCell[ nb, uuid ] },
+    FrontEndExecute @ { unlockPacket @ old, FrontEnd`NotebookWrite[ old, cell, All ] };
     KeyDropFrom[ $writeCells, uuid ];
     rememberSelectedCells @ nb
-);
+];
 
-frontEndWrite[ nb_, { "Delete", uuids: { __String } } ] := (
-    NotebookDelete[ uuidCell[ nb, # ] & /@ uuids ];
+frontEndWrite[ nb_, { "Delete", uuids: { __String } } ] := With[ { old = uuidCell[ nb, # ] & /@ uuids },
+    FrontEndExecute @ { unlockPacket /@ old, FrontEnd`NotebookDelete @ old };
     KeyDropFrom[ $writeCells, uuids ]
-);
+];
 
 frontEndWrite[ nb_, { "Insert", anchor_, position: "After" | "Before", cells: { __Cell } } ] := (
     If[ StringQ @ anchor,
@@ -765,6 +765,15 @@ frontEndWrite[ nb_, { "Insert", anchor_, position: "After" | "Before", cells: { 
 );
 
 frontEndWrite // endDefinition;
+
+
+(* What goes before a write to a cell, or its deletion: the front end does not delete a cell that is not deletable, so a
+   write would leave the old cell next to the new one. The new cell has the options that it is written with, so it is as
+   locked as it says itself. What the model may do to such a cell is checked before (requireUnlocked). It can still be
+   deleted here: if the model moves the cells around it, inPlaceSets can take this one for the cell that moved. *)
+unlockPacket // beginDefinition;
+unlockPacket[ cell_CellObject ] := FrontEnd`SetOptions[ cell, Deletable -> True ];
+unlockPacket // endDefinition;
 
 
 (* The writes of one call find their cells in $writeCells, which has the CellObjects of the notebook by their
@@ -913,8 +922,8 @@ showDiffInPlace[ nb_NotebookObject, snapshot_NotebookObject, edited_List, start_
             },
             { 1 }
         ],
-        FrontEnd`NotebookWrite[ objects[ #1 ], #2, None ] & @@@ plan[ "Replace" ],
-        FrontEnd`NotebookDelete[ objects @ #, AutoScroll -> False ] & /@ plan[ "Delete" ]
+        { unlockPacket @ objects[ #1 ], FrontEnd`NotebookWrite[ objects[ #1 ], #2, None ] } & @@@ plan[ "Replace" ],
+        { unlockPacket @ objects @ #, FrontEnd`NotebookDelete[ objects @ #, AutoScroll -> False ] } & /@ plan[ "Delete" ]
     ];
     If[ packets =!= { }, FrontEndExecute @ packets ];
     (* what a cell shows is recorded as the front end has it, which userChanges compares the cell with later (the
@@ -1218,7 +1227,9 @@ toolbarMenuLabel // endDefinition;
 
 (* The files in Assets/CellDiff (CellDiffNotebookDiff.wl, which loads CellDiffControlStyles.wl from its own directory)
    are copied from the FE repository's docs/CellDiff (as of its commit cb4e2cdb163) until the front end ships
-   the comparison; keep them in sync. The edits of an open notebook are written with private functions of
+   the comparison; keep them in sync. The copy has one change that the FE repository does not have yet, and that a new
+   copy must not drop: cells that are not deletable are made deletable before they are written over (unlockPacket in
+   CellDiffNotebookDiff.wl). The edits of an open notebook are written with private functions of
    CellDiffNotebookDiff.wl, by their names (cellDiff), which a new copy must still have. They are loaded once per
    session, when edits are first shown, with their contexts kept off $ContextPath; the function is kept only once it
    is defined. *)
@@ -2098,16 +2109,14 @@ with evaluate: true, which replaces its outputs. A tag without content moves a g
 (<cell id='c48' after='c47'/>) or deletes it (<cell id='c48' delete='true'/>). Nothing was written.";
 
 
-(* Ends the tool if one of the cells (entries) is locked in the notebook: it is not deletable, or not editable, as the
-   front end resolves the two options (the cell's own, or those of its notebook or stylesheet). The front end does
-   not delete a cell that is not deletable, so a write to one would leave the old cell next to the new one. *)
+(* Ends the tool if one of the cells (entries) is locked in the notebook for what the call does to it (lockedEntries) *)
 requireUnlocked // beginDefinition;
 
-requireUnlocked[ record_Association, entries_List ] := Replace[
-    lockedEntries[ record, entries ],
+requireUnlocked[ record_Association, entries_List, removed_List ] := Replace[
+    lockedEntries[ record, entries, removed ],
     locked: { __ } :> toolError[
-        "Locked in `1`: `2`. A cell that the user or the author of the notebook made not editable or not deletable \
-is not changed, moved or deleted. Nothing was written.",
+        "Locked in `1`: `2`. A cell that the user or the author of the notebook made not editable is not changed, \
+moved or deleted. One that is only not deletable can be changed in its place, but not moved or deleted. Nothing was written.",
         notebookLabel @ record,
         StringRiffle[ DeleteDuplicates @ locked[[ All, "ID" ]], ", " ]
     ]
@@ -2132,18 +2141,28 @@ is added to it. Nothing was written.",
 requireNotebookUnlocked // endDefinition;
 
 
-(* Those of the entries that are locked. Some generated cells are not editable by their style (a Message), and none is
-   edited by hand: a generated cell is only locked if it is not deletable. *)
+(* Those of the entries that are locked, as the front end resolves the options Editable and Deletable (the cell's own, or
+   those of its notebook or stylesheet). A cell that is not editable is locked. One that is only not deletable is locked
+   if the call deletes or moves it, which the ids removed tell (a move deletes the cell and inserts it again). Some
+   generated cells are not editable by their style (a Message), and none is edited by hand, so that alone does not lock
+   them. *)
 lockedEntries // beginDefinition;
 
-lockedEntries[ _Association, { } ] := { };
+lockedEntries[ _Association, { }, _List ] := { };
 
-lockedEntries[ record_Association, entries: { __Association } ] := With[
+lockedEntries[ record_Association, entries: { __Association }, removed_List ] := With[
     { locks = notebookFrontEnd[ "Locks", record[ "Notebook" ], entries[[ All, "Object" ]] ] },
     Pick[
         entries,
         MapThread[
-            Function[ { entry, lock }, Last @ lock === False || (First @ lock === False && ! generatedCellQ @ entry[ "Cell" ]) ],
+            Function[ { entry, lock },
+                Switch[ lock,
+                    { False, False }, True,
+                    { False, _ }, ! generatedCellQ @ entry[ "Cell" ],
+                    { _, False }, MemberQ[ removed, entry[ "ID" ] ],
+                    _, False
+                ]
+            ],
             { entries, locks }
         ]
     ]
@@ -2503,7 +2522,7 @@ editInCell[ args_Association ] := withSnapshot[ args[ "notebook" ], Function[ re
         uuid     = entry[ "UUID" ];
         cellName = id <> " of " <> notebookLabel @ record;
         If[ generatedCellQ @ entry[ "Cell" ], toolError[ $generatedCellText, cellName ] ];
-        requireUnlocked[ record, { entry } ];
+        requireUnlocked[ record, { entry }, { } ];
         body     = Fold[ editedText[ cellName, ## ] &, entry[ "Body" ], editsArgument @ args[ "edits" ] ];
         (* The body is read as WriteCells reads it, so code can have a </cell> in a string or a comment. Edits that
            make more than one cell tag of it are the model's: *)
@@ -2642,7 +2661,7 @@ writeCells[ args_Association ] := withSnapshot[ args[ "notebook" ], Function[ re
     Module[ { evaluate, plan, parts, evaluated },
         evaluate  = booleanArgument[ args[ "evaluate" ], "evaluate" ];
         plan      = writePlan[ record, notebookCells @ record, Replace[ args[ "cells" ], Except[ _String ] :> missingArgument[ "cells" ] ] ];
-        requireUnlocked[ record, plan[ "Touched" ] ];
+        requireUnlocked[ record, plan[ "Touched" ], Join[ plan[ "Moved" ], plan[ "Deleted" ] ] ];
         If[ plan[ "New" ] =!= <| |>, requireNotebookUnlocked @ record ];
         applyWrites[ record, plan[ "Writes" ], plan[ "Edited" ] ];
         If[ plan[ "Deleted" ] =!= { },
@@ -2704,7 +2723,8 @@ newCellPlaces // endDefinition;
      "Edited"   the ExpressionUUIDs of the cells that read differently afterwards, which a later tag may not write
                 (planTag)
      "Written"  those of the cells that the text names or makes, which evaluate evaluates
-     "Touched"  the entries of the cells that the writes replace, move or delete, which must not be locked
+     "Touched"  the entries of the cells that the writes replace, move or delete, which must not be locked for that
+                (requireUnlocked)
      "Changed", "Moved", "Deleted"  their ids, for the result
      "New"      ExpressionUUID -> "id (styles)" of the new cells, for the result
      "Order"    the ExpressionUUIDs of the notebook's cells as the writes so far leave them
@@ -3108,7 +3128,7 @@ evaluateCell[ record_Association, entry_Association ] := Module[
     { id, outputs, result, cells, missing, labels, new },
     id      = entry[ "ID" ];
     outputs = outputEntries[ record, entry ];
-    If[ lockedEntries[ record, outputs ] =!= { },
+    If[ lockedEntries[ record, outputs, outputs[[ All, "ID" ]] ] =!= { },
         Return[ id <> " was not evaluated: an output of it is locked in the notebook (not deletable), so it can't be replaced.", Module ]
     ];
     result  = evaluateToCells @ cellCode @ entry;

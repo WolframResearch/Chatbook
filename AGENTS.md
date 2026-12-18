@@ -149,7 +149,7 @@ UI colors are `LightDarkSwitched` pairs looked up by name with `color["Name"]` (
 - `Assets/Snippets/Streamable/` — Documentation snippets downloaded during build (not in repo)
 - `Assets/Tokenizers/` — Token counting resources
 - `Assets/AIAssistant/` — AI assistant configurations
-- `Assets/CellDiff/` — CellDiff's notebook comparison (a copy of the FE repository's `docs/CellDiff`; keep it in sync), used to show the notebook tools' edits, declared as the `"CellDiff"` asset in PacletInfo.wl
+- `Assets/CellDiff/` — CellDiff's notebook comparison (a copy of the FE repository's `docs/CellDiff`; keep it in sync, see [notebook-tools.md](docs/notebook-tools.md#snapshots-the-front-end-and-celldiff) for the change that only our copy has), used to show the notebook tools' edits, declared as the `"CellDiff"` asset in PacletInfo.wl
 - `AgentTools/AgentSkills/` — Built-in agent skills (`<name>/SKILL.md` plus supporting files), outside of `Assets/`: `AgentTools/` is the directory of the `"AgentTools"` extension in PacletInfo.wl, which offers the skills it lists to other AI apps
 
 ## Code Conventions

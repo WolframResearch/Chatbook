@@ -32,10 +32,11 @@ Write SKILL.md for both. Say how to tell them apart, and put the evaluator-only 
 
 **Say what the model must never do,** and guard it in every kernel you test in. The authoring skill never submits to the repository: the trial kernels had the submit functions and the submission requests replaced. Deployments for testing are private and are deleted afterwards.
 
-**Know what the notebook tools can't write,** and give the evaluator recipe for it instead:
+**Know what the notebook tools can't do,** and give an evaluator recipe only for that:
 
-- The tools refuse cells that aren't editable or deletable (in definition notebooks: the Title, the Description and the checkboxes). Write the contents of such a cell in place with `SelectionMove[cell, All, CellContents]` and `NotebookWrite`. `NotebookWrite[cellObject, ...]` on a cell that can't be deleted leaves the old cell, so you get two.
-- Evaluator writes are not shown to the user as changes to accept, so the model should say what it set.
+- Evaluator writes are not shown to the user as changes to accept or reject. So the skill should use a notebook tool where there is one, and the model should say what it set with the evaluator.
+- The tools refuse to change cells that aren't editable (in definition notebooks: the checkboxes). Cells that are only not deletable (the Title and the Description) are changed in place ([notebook-tools.md](notebook-tools.md)). With the evaluator, read the locked cell, unlock it with `SetOptions`, and write the changed copy over it, which is locked again. `NotebookWrite[cellObject, ...]` without the unlocking does nothing, or leaves the old cell next to the new one if the cell is only not deletable.
+- The `options` of a cell tag are evaluated if the evaluator is the user's session, so a cell with a computed option doesn't need the evaluator tool either (the label of the authoring skill's replies to reviewers).
 - Cell syntax that is right for chat cells can be wrong for other styles:
   - ``` ``x`` ``` gives an `InlineCode` cell. Arguments in documentation are `StyleBox["x", "TI"]`, written as `<RawBoxes>StyleBox["x", "TI"]</RawBoxes>`.
   - A Markdown table gives chat boxes.

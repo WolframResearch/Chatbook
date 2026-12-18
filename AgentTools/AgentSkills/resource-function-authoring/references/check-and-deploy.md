@@ -64,7 +64,7 @@ A result looks like this:
 
 ## Find the cell a hint is about
 
-The `CellID` in a hint is the cell's `CellID` option. The notebook tools don't show it, so find the cell from the evaluator:
+Often the hint says it: its tag names the cell (the Title, the Description), or its message and parameters quote text that SearchNotebook finds. Otherwise use its `CellID`, which is the cell's `CellID` option. The notebook tools don't show that option, so look the cell up in the evaluator:
 
 ```wl
 cell = First[Cells[nbo, CellID -> 328649540]];
@@ -87,7 +87,7 @@ Messages are shown as the checker writes them; `...` stands for a parameter.
 
 | Tag | Level | Message | Fix |
 |---|---|---|---|
-| TitleNotSet | Warning | Name not set | Set the Title (evaluator: `setTemplateText` in SKILL.md). |
+| TitleNotSet | Warning | Name not set | Write the function's name into the Title cell. |
 | TitleInvalid | Error | The title is not a valid symbol name | Letters and digits only, starting with a capital letter. |
 | TitleNotString | Warning | The title should be a plain string (avoid using formatting) | Write plain text into the Title cell. |
 | TitleRenamed | Warning | Names are automatically converted to camel-case | Write the name in CamelCase yourself. |

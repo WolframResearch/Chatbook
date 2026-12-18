@@ -8,7 +8,7 @@ Contents
 2. [How the notebook is built](#2-how-the-notebook-is-built)
 3. [The toolbar](#3-the-toolbar)
 4. [Reading and writing cells with the notebook tools](#4-reading-and-writing-cells-with-the-notebook-tools)
-5. [Locked cells: use the evaluator](#5-locked-cells-use-the-evaluator)
+5. [The checkbox cells](#5-the-checkbox-cells)
 6. [The sections, in order](#6-the-sections-in-order)
    - [Title](#title) · [Description](#description) · [Definition](#definition)
    - [Usage](#usage) · [Details & Options](#details--options)
@@ -23,7 +23,9 @@ In the cell expressions below, `...` stands for options that don't matter (`Cell
 
 ## 1. Recognizing a definition notebook
 
-A function definition notebook has the notebook option `TaggingRules` with `"ResourceType" -> "Function"` and `"ResourceCreateNotebook" -> True`:
+In Notebook Assistant the notebook context says `ResourceType: Function (a resource definition notebook)` and gives the notebook's `NotebookObject[...]` to use in the evaluator tool. For another open notebook, GetOutline is enough: a function definition notebook starts with a Title, a one-line description (Text) and the sections Definition and Documentation.
+
+What makes it one is the notebook option `TaggingRules` with `"ResourceType" -> "Function"` and `"ResourceCreateNotebook" -> True`, which you can read in the evaluator:
 
 ```wl
 CurrentValue[nbo, {TaggingRules, "ResourceType"}] === "Function" &&
@@ -32,7 +34,6 @@ CurrentValue[nbo, {TaggingRules, "ResourceType"}] === "Function" &&
 
 - These are cheap front end calls. A plain notebook gives `Inherited`. Other resource types (Data, Paclet, ...) give other strings, so compare with `"Function"`.
 - The preview of a definition notebook (its toolbar's Preview) and the documentation notebook of a deployed function also have `"ResourceType" -> "Function"`, but not `"ResourceCreateNotebook" -> True`. They are made from the definition notebook, so edit the definition notebook instead.
-- In Notebook Assistant the notebook context says `ResourceType: Function (a resource definition notebook)` and gives the notebook's `NotebookObject[...]` to use in the evaluator tool.
 - For a `Notebook` expression (from `Get` or `Import`), ``DefinitionNotebookClient`NotebookResourceType[nb]`` gives `"Function"`.
 
 The other TaggingRules (`"ResourceCreateNotebook"`, `"TemplateVersion"`, `"SubmissionReviewData"`, `"VersionInformation"`, ...) and the embedded `StyleDefinitions` carry the notebook's identity, its review state and its toolbar, so leave the notebook's options alone. A notebook that went through review depends on its `"SubmissionReviewData"` (see `references/review-comments.md`).
@@ -55,8 +56,8 @@ The other TaggingRules (`"ResourceCreateNotebook"`, `"TemplateVersion"`, `"Submi
 | Cell | Editable | Deletable | How to change it |
 |---|---|---|---|
 | Section, template Subsection and Compatibility Subsubsection headers | no | no | Don't |
-| Title, Description | yes | no | Evaluator, [section 5](#5-locked-cells-use-the-evaluator) |
-| Checkbox cells (Categories, Operating System, Environments, Cloud Support, Required Features) | no | no | Evaluator, [section 5](#5-locked-cells-use-the-evaluator) |
+| Title, Description | yes | no | Notebook tools: change the text, don't move or delete the cell |
+| Checkbox cells (Categories, Operating System, Environments, Cloud Support, Required Features) | no | no | Evaluator, [section 5](#5-the-checkbox-cells) |
 | Everything else (placeholders, your content, example subsection headers) | yes | yes | Notebook tools |
 
 **Placeholders.** A fresh notebook holds placeholder cells (for example `"keyword 1"`), tagged `"DefaultContent"`. A placeholder is recognized by its exact text and style, not by the tag: a cell you edited still carries the tag and counts as real content. Most unchanged placeholders are silently ignored when the notebook is checked, deployed or submitted, so the check does not tell you they are still there. Replace or delete every one you meet. The exceptions are listed per section below (Definition and Usage placeholders are used as written; the Related Symbols placeholder gives a warning).
@@ -117,7 +118,7 @@ This section is for Notebook Assistant, which has ReadCells, EditInCell and Writ
 | A System-symbol link made by Template Input, in text | `![Cell](expression://content-...)`: the link target is hidden |
 | Input | The code; an Output cell shows its result |
 | Item, Text | Plain text; hyperlinks as `[label](url)` |
-| Checkbox cell | `style='Output' CellTags='Categories,Categories-Checkboxes,CheckboxCell' options='Editable -> False, Deletable -> False' truncated='true'`, a line per box such as `[ ] Cloud & Deployment`. The list is cut in the middle, so read the state with the evaluator ([section 5](#5-locked-cells-use-the-evaluator)). |
+| Checkbox cell | `style='Output' CellTags='Categories,Categories-Checkboxes,CheckboxCell' options='Editable -> False, Deletable -> False'`, a line per box: `[✓] Strings & Text` is checked, `[ ] Images` is not. The Categories list is cut in the middle (`truncated='true'`) unless you give `full: true`. SearchNotebook for `✓` lists the checked boxes of the whole notebook. |
 
 The usage placeholders of a fresh notebook read like this:
 
@@ -139,6 +140,7 @@ The cell syntax turns Markdown into chat-style cells, which is wrong for several
 
 | To write | Write | Result |
 |---|---|---|
+| The Title or the Description | `<cell id='c1'>StringCounts</cell>`: plain text to the cell's id, and no `options` attribute | The new text in the same cell, with its tags and options |
 | A new usage input | `<cell style='UsageInputs' options='FontFamily -> "Source Sans Pro"'><RawBoxes>RowBox[{"StringCounts", "[", RowBox[{StyleBox["str", "TI"], ",", StyleBox["patt", "TI"]}], "]"}]</RawBoxes></cell>` | `Cell[BoxData[RowBox[...]], "UsageInputs", FontFamily -> "Source Sans Pro"]`. Without the FontFamily option the input shows in a bold code font. |
 | The template's usage input | The same `<RawBoxes>` body with the placeholder's id | BoxData, options kept |
 | An argument in new text | `<RawBoxes>StyleBox["str", "TI"]</RawBoxes>` | `StyleBox["str", "TI"]` in the TextData |
@@ -164,15 +166,11 @@ Avoid these, which give the wrong cells:
 
 ---
 
-## 5. Locked cells: use the evaluator
+## 5. The checkbox cells
 
-The notebook tools refuse to change cells that are not editable or not deletable: the Title, the Description and the checkbox cells. Change them with the Wolfram Language evaluator, which in Notebook Assistant runs in the user's kernel and can act on the notebook through its `NotebookObject` from the notebook context. These changes are not shown to the user as a diff, so tell the user what you set.
+The checkbox cells are not editable, so the notebook tools can read them but refuse to change them. Set the boxes with the Wolfram Language evaluator, which in Notebook Assistant runs in the user's kernel and can act on the notebook through its `NotebookObject`. These changes are not shown to the user as a diff, so tell the user what you set. The helper `setCheckboxes` is in SKILL.md, under "The checkbox cells". This section has the details behind it.
 
-The helpers `setTemplateText`, `setCheckboxes` and `checkedValues` are in SKILL.md, under "Cells only the evaluator can change". This section has the details behind them.
-
-**Title and Description.** `setTemplateText` writes the contents in place. Don't use `NotebookWrite[cellObject, Cell[...]]`: the old cell can't be deleted, so you would get two titles. The cells keep their options and tags: `Cell["StringCounts", "Title", Deletable -> False, CellTags -> {"Name", "TemplateCell", "Title", "TabNext"}, ...]`.
-
-**Checkboxes.** A box is checked when the first argument of its `CheckboxBox` is its value, and unchecked when it is `False`:
+A box is checked when the first argument of its `CheckboxBox` is its value, and unchecked when it is `False`:
 
 ```wl
 CheckboxBox["Strings & Text", {False, "Strings & Text"}]   (* checked *)
@@ -210,7 +208,7 @@ The user can also click the boxes themselves; asking them to is fine when you ar
 Cell["StringCounts", "Title", Deletable -> False, CellTags -> {"Name", "TemplateCell", "Title", "TabNext"}, ...]
 ```
 
-**Write it:** with the evaluator, `setTemplateText[nbo, "Title", "StringCounts"]` ([section 5](#5-locked-cells-use-the-evaluator)). Naming rules: `references/style-guide.md`.
+**Write it:** `<cell id='c1'>StringCounts</cell>` with the cell's id, or EditInCell on the placeholder. Naming rules: `references/style-guide.md`.
 
 ### Description
 
@@ -225,7 +223,7 @@ Cell["Count the matches of several string patterns at once", "Text", Deletable -
   CellTags -> {"DefaultContent", "Description", "TabNext", "TemplateCell"}, ...]
 ```
 
-**Write it:** with the evaluator, `setTemplateText[nbo, "Description", "..."]`.
+**Write it:** in the same way as the Title, as plain text to the cell's id.
 
 ### Definition
 
@@ -434,7 +432,7 @@ Cell["counting", "Item"]
 - Visualization & Graphics
 - Wolfram Physics Project
 
-**Write it:** with the evaluator, `setCheckboxes[nbo, "Categories-Checkboxes", ...]` ([section 5](#5-locked-cells-use-the-evaluator)). Spell the names exactly as above.
+**Set it:** with the evaluator, `setCheckboxes[nbo, "Categories-Checkboxes", ...]` ([section 5](#5-the-checkbox-cells)). Spell the names exactly as above.
 
 ### Related Symbols
 

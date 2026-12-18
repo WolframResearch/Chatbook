@@ -18,18 +18,13 @@ Comment cells are never part of the function: the scrape ignores cells in the st
 - `AuthorComment` cells have a blue frame and a label with the author's Wolfram ID (an email address) or "Author", a date and a "Reply »" button.
 - The label is the cell's `CellFrameLabels` option. A comment's text is usually a string, sometimes `TextData` with inline code.
 
-With the notebook tools, ReadCells shows them as cells of style `ReviewerComment` and `AuthorComment`, in their place among the cells they discuss; SearchNotebook finds them by their text. From the evaluator, list the reviewer comments and their text:
-
-```wl
-comments = Cells[nbo, CellStyle -> "ReviewerComment"];
-First[NotebookRead[#]] & /@ comments
-```
+With the notebook tools, ReadCells shows them as cells of style `ReviewerComment` and `AuthorComment`, in their place among the cells they discuss; To list them all with their ids, use SearchNotebook with the query `.+`, `regex: true` and the styles `ReviewerComment, AuthorComment`.
 
 ## The steps
 
 1. **Read every comment** and the cells around it. A comment followed by an `AuthorComment` reply was answered in an earlier round; it needs a new answer only if a newer reviewer comment follows that reply.
 2. **Plan a change for each comment** and show the plan to the user. Ask before acting on judgment calls: renaming the function, removing a feature, changing behavior users rely on, or disagreeing with the reviewer. A reply can also explain why something stays as it is.
-3. **Make the changes inside the template sections**, with the notebook tools, or with the evaluator for the locked cells (SKILL.md, "Cells only the evaluator can change"). New content outside the template sections gives the `OrphanedCells` error and is not used. After changing the definition, evaluate the affected examples and tests again.
+3. **Make the changes inside the template sections**, with the notebook tools (the checkboxes with the evaluator: SKILL.md, "The checkbox cells"). New content outside the template sections gives the `OrphanedCells` error and is not used. After changing the definition, evaluate the affected examples and tests again.
 4. **Reply to each comment** ([below](#write-a-reply)). Keep replies short and specific: what changed and where, or why nothing changed. For example: "Renamed the option to \"MaxItems\" and documented it in Details & Options."
 5. **Summarize the round in Submission Notes** if there were several changes, so reviewers can see what changed at a glance.
 6. **Check and test.** Ask the user to accept your notebook-tool edits, run the checker, make a private test deployment and clean it up (`references/check-and-deploy.md`).
@@ -41,7 +36,20 @@ Never submit for the user: don't call ``DefinitionNotebookClient`SubmitRepositor
 
 ## Write a reply
 
-Write replies with the evaluator, as complete comment cells. A cell written with WriteCells as `<cell style='AuthorComment'>...</cell>` would have no label: reviewers could not see who wrote it or when, and it would have no "Reply »" button.
+A reply is an `AuthorComment` cell with a label, like the one that the toolbar's "Insert comment for reviewer" and "Reply »" make: the label shows the user's Wolfram ID (or "Author" when they are not signed in), the current time and a "Reply »" button. Put the reply directly after the comment it answers. If the comment already has replies, put it after the last one. Write it in the user's voice ("I added ...", "Renamed ..."), as it will be read as the user's.
+
+**With the notebook tools,** write the reply with WriteCells, with the label in the `options` attribute exactly as here. `c3` stands for the id of the comment or of its last reply:
+
+```
+<cell style='AuthorComment' after='c3' CellTags='AuthorComment, CommentCell' options='CellFrameLabels -> {{None, Cell[BoxData[TemplateBox[{StyleBox[ToString[Replace[$WolframID, Except[_String] -> "Author"], InputForm], ShowStringCharacters -> False, StripOnInput -> False], AbsoluteTime[TimeZone -> 0]}, "CommentCellLabelTemplate"]], Background -> None]}, {None, None}}'>Added an example of symbolic input under Scope.</cell>
+```
+
+- The code in `options` is evaluated in the user's session when the cell is written, which fills in the ID and the time. Don't fill them in yourself. Without the label, reviewers could not see who replied or when.
+- Several replies can go in one call, each with its own `after` and `options`.
+- The user sees each reply as a change to accept, like your other edits.
+- If you have no evaluator tool, WriteCells refuses the label. Give the user the text of each reply, and ask them to press "Reply »" on the comment and put it in.
+
+**In a `Notebook` expression** (`references/evaluator-only.md`), make the same cell and insert it after the comment's position:
 
 ```wl
 authorComment[text_String] := Cell[text, "AuthorComment",
@@ -50,25 +58,7 @@ authorComment[text_String] := Cell[text, "AuthorComment",
           ShowStringCharacters -> False, StripOnInput -> False],
         AbsoluteTime[TimeZone -> 0]}, "CommentCellLabelTemplate"]], Background -> None]}, {None, None}},
   CellTags -> {"AuthorComment", "CommentCell"}];
-```
 
-This is the cell the toolbar's "Insert comment for reviewer" and "Reply »" make: the label shows the user's Wolfram ID (or "Author" when they are not signed in) and the current time.
-
-Insert the reply directly after the comment it answers. If the comment already has replies, insert it after the last one.
-
-```wl
-target = comments[[1]];                 (* the comment, or its last reply *)
-SelectionMove[target, After, Cell];
-NotebookWrite[nbo, authorComment["Added an example of symbolic input under Scope."]]
-```
-
-- This writes straight into the user's notebook; it is not shown as a change to accept. Tell the user which replies you wrote.
-- The front end gives the new cell a `CellID`.
-- Write replies in the user's voice ("I added ...", "Renamed ..."), as they will be read as the user's.
-
-In a `Notebook` expression (`references/evaluator-only.md`), insert the cell after the comment's position:
-
-```wl
 pos = Position[nb, Cell[_, "ReviewerComment", ___]];
 nb = Insert[nb, authorComment["Added an example of symbolic input under Scope."], MapAt[# + 1 &, pos[[1]], -1]];
 ```

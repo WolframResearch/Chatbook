@@ -226,6 +226,42 @@ VerificationTest[
     TestID   -> "StagedNotebookEdits-Apply"
 ]
 
+(* A cell that is not deletable is changed in its place, also one that the notebook locks, and is locked as before *)
+VerificationTest[
+    Table[
+        sntWithNotebook[ Cell[ "Some text", "Text", ## ] & @@@ { { Deletable -> False }, { } },
+            SetOptions[ $snt, options ];
+            snt[ "ReadCells" ];
+            {
+                sntFix[ "c1", "Some" -> "More" ]; sntFix[ "c2", "Some" -> "Other" ]; sntEndTurn[ ]; sntClick[ "Apply" ];
+                Rest /@ NotebookRead @ Cells @ $snt,
+                sntContents[ ],
+                StringContainsQ[ sntWrite[ "<cell id='c1' delete='true'/>" ], "Locked in " ]
+            }
+        ],
+        { options, { { }, { Deletable -> False } } }
+    ],
+    { Repeated[ { { Cell[ "Text", OrderlessPatternSequence[ Deletable -> False, ___ ] ], Cell[ "Text", Except[ Deletable -> _ ]... ] }, { "More text", "Other text" }, True }, { 2 } ] },
+    SameTest -> MatchQ,
+    TestID   -> "StagedNotebookEdits-Apply-NotDeletable"
+]
+
+(* Cells that go before one that is not deletable: the writes move that one (inPlaceSets), in the next copy and at Apply *)
+VerificationTest[
+    sntWithNotebook[ { Cell[ "Locked", "Text", Deletable -> False ], Cell[ "a", "Text" ], Cell[ "b", "Text" ] },
+        snt[ "ReadCells" ];
+        sntWrite[ "<cell id='c2' before='c1'/>\n<cell id='c3' before='c1'/>" ];
+        sntEndTurn[ ];
+        sntFix[ "c2", "a" -> "A" ];
+        sntEndTurn[ ];
+        sntClick[ "Apply" ];
+        { sntContents[ ], AbsoluteCurrentValue[ Cells @ $snt, Deletable ] }
+    ],
+    { { "A", "b", "Locked" }, { True, True, False } },
+    SameTest -> MatchQ,
+    TestID   -> "StagedNotebookEdits-Apply-NotDeletable-Moves"
+]
+
 (* Apply compares with the notebook as it is at the click. A cell that the user added stays. The user's version wins: an
    edit of a cell that the user has typed in, split, locked, cut and pasted or deleted since is left out, whether it
    changes, moves or deletes the cell. Review shows it (the user's version, then a changed one as proposed), the user is
