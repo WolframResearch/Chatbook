@@ -217,7 +217,7 @@ notebookInformation[ All ] :=
     notebookInformation @ Notebooks[ ];
 
 notebookInformation[ nbo_NotebookObject ] := Enclose[
-    Catch @ Module[ { throwIfClosed, info, visible, windowFrame, selected, input, settings },
+    Catch @ Module[ { throwIfClosed, info, visible, windowFrame, resourceType, selected, input, settings },
 
         throwIfClosed = Replace[ Missing[ "NotebookClosed", ___ ] | $Failed :> Throw @ missingNotebook @ nbo ];
 
@@ -234,6 +234,8 @@ notebookInformation[ nbo_NotebookObject ] := Enclose[
             _String|$$unspecified,
             "WindowFrame"
         ];
+
+        resourceType = throwIfClosed @ CurrentValue[ nbo, { TaggingRules, "ResourceType" } ];
 
         selected = SelectedNotebook[ ] === nbo;
         input    = InputNotebook[ ]    === nbo;
@@ -256,6 +258,7 @@ notebookInformation[ nbo_NotebookObject ] := Enclose[
                 "SelectedNotebook"     -> TrueQ @ selected,
                 "Visible"              -> TrueQ @ visible,
                 "WindowFrame"          -> windowFrame,
+                "ResourceType"         -> definitionNotebookType[ nbo, resourceType ],
                 info
             |>,
             AssociationQ,
@@ -295,7 +298,10 @@ notebooksInformation[ { } ] := { };
 
 notebooksInformation[ notebooks: { __NotebookObject } ] := Enclose[
     Module[
-        { nbObjects, visible, windowFrame, selected, input, id, settings, feSettings, info, transposed, result },
+        {
+            nbObjects, visible, windowFrame, resourceType, selected, input, id,
+            settings, feSettings, info, transposed, result
+        },
 
         nbObjects   = Thread[ "NotebookObject"   -> notebooks ];
         visible     = Thread[ "Visible"          -> AbsoluteCurrentValue[ notebooks, Visible ] ];
@@ -303,6 +309,13 @@ notebooksInformation[ notebooks: { __NotebookObject } ] := Enclose[
         selected    = Thread[ "SelectedNotebook" -> Map[ SameAs @ SelectedNotebook[ ], notebooks ] ];
         input       = Thread[ "InputNotebook"    -> Map[ SameAs @ InputNotebook[ ], notebooks ] ];
         id          = Thread[ "ShortID"          -> tinyHash /@ notebooks ];
+
+        resourceType = Thread[
+            "ResourceType" -> MapThread[
+                definitionNotebookType,
+                { notebooks, CurrentValue[ notebooks, { TaggingRules, "ResourceType" } ] }
+            ]
+        ];
 
         settings = Thread[
             "ChatNotebookSettings" -> AbsoluteCurrentValue[ notebooks, { TaggingRules, "ChatNotebookSettings" } ]
@@ -326,7 +339,7 @@ notebooksInformation[ notebooks: { __NotebookObject } ] := Enclose[
         info = notebookInformation0 /@ notebooks;
 
         transposed = ConfirmBy[
-            Transpose @ { nbObjects, info, visible, windowFrame, selected, input, id, settings },
+            Transpose @ { nbObjects, info, visible, windowFrame, resourceType, selected, input, id, settings },
             ListQ,
             "Transpose"
         ];
@@ -345,6 +358,26 @@ notebooksInformation[ notebooks: { __NotebookObject } ] := Enclose[
 ];
 
 notebooksInformation // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*definitionNotebookType*)
+(* The resource type of a resource definition notebook, e.g. "Function" for the Function Repository (see
+   $notebookTypeSkills). The preview of a definition notebook and the documentation notebook of a deployed resource also
+   have a "ResourceType", but not "ResourceCreateNotebook". That rule is only read for notebooks that have a
+   "ResourceType", so other notebooks need one front end call. *)
+definitionNotebookType // beginDefinition;
+
+definitionNotebookType[ nbo_NotebookObject ] :=
+    definitionNotebookType[ nbo, CurrentValue[ nbo, { TaggingRules, "ResourceType" } ] ];
+
+definitionNotebookType[ nbo_NotebookObject, type_String ] /;
+    TrueQ @ CurrentValue[ nbo, { TaggingRules, "ResourceCreateNotebook" } ] :=
+        type;
+
+definitionNotebookType[ _NotebookObject, _ ] := Missing[ "NotAvailable" ];
+
+definitionNotebookType // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)

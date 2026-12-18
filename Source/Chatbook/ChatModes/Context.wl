@@ -538,7 +538,7 @@ getNotebookMetadataString // endDefinition;
 getNotebookMetadataString0 // beginDefinition;
 
 getNotebookMetadataString0[ info_Association ] := Enclose[
-    Module[ { modified, date, dateString, modificationInfo, nbo, nboString },
+    Module[ { modified, date, dateString, modificationInfo, nbo, nboString, resourceType },
 
         modified = TrueQ @ info[ "ModifiedInMemory" ];
         date     = info[ "MemoryModificationTime" ];
@@ -562,12 +562,15 @@ getNotebookMetadataString0[ info_Association ] := Enclose[
 
         nboString = ToString[ nbo, InputForm ] <> " (Use this to reference the user's notebook in the evaluator tool)";
 
+        resourceType = Replace[ info[ "ResourceType" ], type_String :> type <> " (a resource definition notebook)" ];
+
         StringRiffle[
             KeyValueMap[
                 ToString[ #1 ] <> ": " <> ToString[ #2 ] &,
                 Association[
                     "NotebookObject" -> nboString,
                     KeyTake[ info, { "WindowTitle", "FileName" } ],
+                    If[ StringQ @ resourceType, "ResourceType" -> resourceType, Nothing ],
                     modificationInfo
                 ]
             ],
@@ -1289,10 +1292,32 @@ notebookContextTurnMessages // endDefinition;
 notebookContextTurnMessages0 // beginDefinition;
 
 notebookContextTurnMessages0[ settings_Association, messages_List ] := Enclose[
-    Catch @ Module[ { data, previous, state, changes },
+    Module[ { data },
         data = ConfirmMatch[ notebookSelectionData @ settings, _Association|None, "Data" ];
-        If[ data === None, Throw @ { } ];
+        If[ data === None,
+            { },
+            Join[
+                ConfirmMatch[ notebookContextMessages[ settings, messages, data ], { ___Association }, "Context" ],
+                ConfirmMatch[
+                    notebookSkillMessages[ settings, messages, data[ "Notebook" ], data[ "Info" ] ],
+                    { ___Association },
+                    "Skills"
+                ]
+            ]
+        ]
+    ],
+    throwInternalFailure
+];
 
+notebookContextTurnMessages0 // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*notebookContextMessages*)
+notebookContextMessages // beginDefinition;
+
+notebookContextMessages[ settings_Association, messages_List, data_Association ] := Enclose[
+    Catch @ Module[ { previous, state, changes },
         If[ ! MemberQ[ messages, KeyValuePattern[ "NotebookContext" -> True ] ],
             Throw @ fullNotebookContextMessages[ settings, data ]
         ];
@@ -1327,7 +1352,7 @@ notebookContextTurnMessages0[ settings_Association, messages_List ] := Enclose[
     throwInternalFailure
 ];
 
-notebookContextTurnMessages0 // endDefinition;
+notebookContextMessages // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)

@@ -1,6 +1,6 @@
 ---
 name: resource-function-authoring
-description: Create, fill in, check, test-deploy and update Wolfram Function Repository function definition notebooks, and answer reviewer comments on a submission. Use this skill whenever the user wants to turn Wolfram Language code into a resource function or ResourceFunction ("make this a resource function"), write or fix a function definition notebook, publish, share or deploy a function, prepare a submission to the Wolfram Function Repository, respond to reviewer comments on a submission, or update a published resource function. Use it even when the user only says "publish my function" or "submit this".
+description: Create, fill in, check, test-deploy and update Wolfram Function Repository function definition notebooks, and answer reviewer comments on a submission. Use this skill whenever the user wants to turn Wolfram Language code into a resource function or ResourceFunction ("make this a resource function"), write or fix a function definition notebook, publish, share or deploy a function, prepare a submission to the Wolfram Function Repository, respond to reviewer comments on a submission, or update a published resource function. Use it even when the user only says "publish my function" or "submit this", and whenever the notebook context says the user's notebook is a resource definition notebook.
 license: MIT
 metadata:
   author: Wolfram Research
@@ -35,7 +35,7 @@ Why the exact cell forms matter:
 
 **Notebook Assistant** (Chatbook's AI assistant in the Wolfram desktop app) has the notebook tools (ListNotebooks, OpenNotebook, ReadCells, SearchNotebook, EditInCell, WriteCells) and a Wolfram Language evaluator that runs in the user's own kernel session, connected to their front end.
 
-- When the user's notebook is a definition notebook, the notebook context gives the notebook's `NotebookObject[...]` to use in the evaluator. If the notebook you need is another one, this gives the user's open function definition notebooks (the visibility test leaves out the notebook tools' hidden copies); ask the user which one they mean if there are several:
+- When the user's notebook is a definition notebook, the notebook context says `ResourceType: Function (a resource definition notebook)` and gives the notebook's `NotebookObject[...]` to use in the evaluator. If the notebook you need is another one, this gives the user's open function definition notebooks (the visibility test leaves out the notebook tools' hidden copies); ask the user which one they mean if there are several:
 
   ```wl
   Select[Notebooks[], TrueQ[CurrentValue[#, Visible]] && CurrentValue[#, {TaggingRules, "ResourceType"}] === "Function" &&

@@ -32,7 +32,7 @@ CurrentValue[nbo, {TaggingRules, "ResourceType"}] === "Function" &&
 
 - These are cheap front end calls. A plain notebook gives `Inherited`. Other resource types (Data, Paclet, ...) give other strings, so compare with `"Function"`.
 - The preview of a definition notebook (its toolbar's Preview) and the documentation notebook of a deployed function also have `"ResourceType" -> "Function"`, but not `"ResourceCreateNotebook" -> True`. They are made from the definition notebook, so edit the definition notebook instead.
-- In Notebook Assistant the notebook context gives the notebook's `NotebookObject[...]` to use in the evaluator tool.
+- In Notebook Assistant the notebook context says `ResourceType: Function (a resource definition notebook)` and gives the notebook's `NotebookObject[...]` to use in the evaluator tool.
 - For a `Notebook` expression (from `Get` or `Import`), ``DefinitionNotebookClient`NotebookResourceType[nb]`` gives `"Function"`.
 
 The other TaggingRules (`"ResourceCreateNotebook"`, `"TemplateVersion"`, `"SubmissionReviewData"`, `"VersionInformation"`, ...) and the embedded `StyleDefinitions` carry the notebook's identity, its review state and its toolbar, so leave the notebook's options alone. A notebook that went through review depends on its `"SubmissionReviewData"` (see `references/review-comments.md`).
