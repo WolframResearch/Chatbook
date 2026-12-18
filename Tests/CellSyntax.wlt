@@ -17,6 +17,7 @@ VerificationTest[
 
 (* :!CodeAnalysis::BeginBlock:: *)
 (* :!CodeAnalysis::Disable::PrivateContextSymbol:: *)
+(* :!CodeAnalysis::Disable::SuspiciousSessionSymbol:: *)
 
 (* Tests for the cell syntax of docs/cell-syntax.md: reading with CellToString ("IncludeXML" for cell tags and
    "PreserveBoxes" for exact bodies), writing with cellsFromString, and round trips. Reading needs no front end. Writing
@@ -3295,8 +3296,6 @@ VerificationTest[
 (* Cells of resource definition notebooks: a new UsageInputs cell with one piece holds boxes, like the cell that the
    notebook's Template Input button writes, and a new ExampleDelimiter cell, or a cell given that style, gets the content
    of its Delimiter button, which starts the line numbers of the next example again from 1: *)
-(* :!CodeAnalysis::BeginBlock:: *)
-(* :!CodeAnalysis::Disable::SuspiciousSessionSymbol:: *)
 VerificationTest[
     With[ { usage = RowBox @ { "StringCounts", "[", RowBox @ { StyleBox[ "str", "TI" ], ",", StyleBox[ "patt", "TI" ] }, "]" } },
         {
@@ -3321,7 +3320,6 @@ VerificationTest[
     SameTest -> SameQ,
     TestID   -> "WriteText-ResourceDefinitionCells"
 ]
-(* :!CodeAnalysis::EndBlock:: *)
 
 (* A table that is not changed is the grid that it was read from, also when text next to it changes. A table that is
    changed is the table that the chat formatter makes: *)
