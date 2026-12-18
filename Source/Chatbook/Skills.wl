@@ -742,8 +742,8 @@ $notebookTypeSkills = <|
 
 $notebookSkillTemplate = StringTemplate[ "\
 <system-hint>
-The user's notebook is a `Description`, so the `Name` skill was activated for you. Follow its instructions when you \
-work with this notebook.
+The user's notebook is a `Description`, so the `Name` skill is already active. Follow its instructions when you \
+work with this notebook, and only activate it again to read one of its other files.
 
 `Content`
 </system-hint>" ];
