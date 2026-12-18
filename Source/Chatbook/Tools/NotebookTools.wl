@@ -1820,7 +1820,7 @@ withCellTable // endDefinition;
 
 (* The ids of the cells whose whole body a result gives the model: those of its cell tags that do not say truncated
    (an outline line and a search line are no tags). Known gap: the notebook context that is only made for the prompts
-   of searches (notebookContextTurnMessages0) counts too, though it is not sent. *)
+   of searches (notebookContextMessages) counts too, though it is not sent. *)
 wholeCells // beginDefinition;
 wholeCells[ text_String ] := StringCases[ text, $$wholeCellTag :> "$1" ];
 wholeCells[ { text_String, ___ } ] := wholeCells @ text;

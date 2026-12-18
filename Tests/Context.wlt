@@ -843,12 +843,12 @@ VerificationTest[
    before input i + 1. A change can also give settings to update for the later inputs. Each request gets the earlier
    requests' messages as history, including their turn messages, and starts without the context prompts for searches,
    like a new chat evaluation. Gives the requests, the context prompt for searches after the last request, and the last
-   request built again (like regenerating its response): *)
+   request built again (like regenerating its response). The cells can also be a Notebook expression: *)
 workspaceInputs // Attributes = { HoldRest };
 workspaceInputs[ cells_, settings0_Association, changes_List ] := UsingFrontEnd @ Module[
     { nb, settings, history, requests, request, data, contextPrompt },
     WithCleanup[
-        nb = NotebookPut @ Notebook @ cells;
+        nb = NotebookPut @ Replace[ cells, c: Except[ _Notebook ] :> Notebook @ c ];
         SelectionMove[ First @ Cells @ nb, All, Cell ];
         settings = <|
             AbsoluteCurrentChatSettings @ nb,
@@ -1094,6 +1094,45 @@ VerificationTest[
     { 1, True },
     SameTest -> MatchQ,
     TestID   -> "PromptCache-NotebookContextWithoutReader"
+]
+
+(* The resource-function-authoring skill is activated for a function definition notebook: its instructions are added
+   once and kept in later turns. With PromptCacheOptimization off, only the metadata line names the notebook type. The
+   preview of a definition notebook has its "ResourceType", but is not one: *)
+VerificationTest[
+    (* With, since workspaceInputs holds its settings: *)
+    With[
+        {
+            skills = <| "Skills" -> Wolfram`Chatbook`Skills`Private`getSkills @ { "resource-function-authoring" } |>,
+            tags   = { "ResourceType" -> "Function", "ResourceCreateNotebook" -> True }
+        },
+        Module[ { skillCounts, metadataQ },
+            skillCounts = StringCount[
+                StringJoin[ contentString /@ # ],
+                "<skill_content name=\"resource-function-authoring\">"
+            ] &;
+            metadataQ = StringContainsQ[
+                StringJoin[ contentString /@ First @ # ],
+                "ResourceType: Function (a resource definition notebook)"
+            ] &;
+            Map[
+                { skillCounts /@ #, metadataQ @ # } &,
+                {
+                    First @ workspaceInputs[ Notebook[ $codenameCells, TaggingRules -> tags ], skills, { Identity, Identity } ],
+                    twoWorkspaceInputs[
+                        Notebook[ $codenameCells, TaggingRules -> tags ],
+                        <| skills, "PromptCacheOptimization" -> False |>,
+                        Identity
+                    ],
+                    twoWorkspaceInputs[ $codenameCells, skills, Identity ],
+                    twoWorkspaceInputs[ Notebook[ $codenameCells, TaggingRules -> Most @ tags ], skills, Identity ]
+                }
+            ]
+        ]
+    ],
+    { { { 1, 1, 1 }, True }, { { 0, 0 }, True }, { { 0, 0 }, False }, { { 0, 0 }, False } },
+    SameTest -> MatchQ,
+    TestID   -> "PromptCache-NotebookSkill"
 ]
 
 (* The context is built without relative times, since it is sent again unchanged in later requests: *)

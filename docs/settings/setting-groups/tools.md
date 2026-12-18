@@ -153,9 +153,23 @@ The parser is lenient: it strips a byte order mark, normalizes line endings, and
 
 Skills listed in `$optInSkills` are excluded from `Automatic` and `ParentList`, so they are only used when requested by name or with `All`:
 
-- **`resource-function-authoring`** — creating, filling in, checking, test-deploying and updating [Wolfram Function Repository](https://resources.wolframcloud.com/FunctionRepository) definition notebooks, and answering reviewers' comments. Built-in personas that have the `WolframLanguageEvaluator` tool request it by name, except AgentOne and AgentOneCoder (see [Persona Overrides](#persona-overrides-1)).
+- **`resource-function-authoring`** — creating, filling in, checking, test-deploying and updating [Wolfram Function Repository](https://resources.wolframcloud.com/FunctionRepository) definition notebooks, and answering reviewers' comments. Built-in personas that have the `WolframLanguageEvaluator` tool request it by name, except AgentOne and AgentOneCoder (see [Persona Overrides](#persona-overrides-1)), and it is [activated automatically](#notebook-skills) for function definition notebooks.
 
 Built-in skills are also offered to other AI apps through the `"AgentTools"` paclet extension in `PacletInfo.wl` (`"AgentSkills" -> {...}`), which is why they live in `AgentTools/AgentSkills`: `AgentTools` is the extension's default root. Validate the extension with ``Wolfram`AgentTools`ValidateAgentToolsPacletExtension[PacletObject["Wolfram/Chatbook"]]``. Validating and installing the skills needs AgentTools 2.2.37 or later: earlier versions, such as the 2.2.29 in Wolfram 16.0, list the extension but fail to read its skills. Skills exported this way can't rely on the Notebook Assistant's tools, so they need a section for apps that only have a Wolfram Language evaluator.
+
+### Notebook Skills
+
+Some skills belong to a kind of notebook. When the notebook that a Notebook Assistant window or sidebar chat is about (its notebook context, see [`"AllowSelectionContext"`](personas-and-ui.md#allowselectioncontext)) is a resource definition notebook whose `"ResourceType"` tagging rule is in `$notebookTypeSkills` (`Skills.wl`), and the chat's resolved skills include that type's skill, `notebookSkillMessages` adds the skill's instructions as a system message, as if the model had called the skill tool, so that the model doesn't have to recognize the notebook itself:
+
+| `"ResourceType"` | Skill |
+| --- | --- |
+| `"Function"` | `resource-function-authoring` |
+
+A resource definition notebook also has the tagging rule `"ResourceCreateNotebook" -> True` (`definitionNotebookType` in `FrontEnd.wl`). The preview of a definition notebook and the documentation notebook of a deployed resource have a `"ResourceType"` without it, so they don't count.
+
+The message is a prompt cache turn message (`notebookContextTurnMessages` in `ChatModes/Context.wl`, see [`"PromptCacheOptimization"`](prompting.md#promptcacheoptimization)), so it is kept in later requests of the same turn and replayed in later turns. It is added once per conversation: `skillActivatedQ` looks for the skill's `<skill_content name="...">` marker in the turn messages. A model that called the skill tool itself in an earlier turn still gets the message, since the tool's result is in a chat output cell, which is cut to [`"MaxCellStringLength"`](chat-behavior.md#maxcellstringlength) in the history. With `"PromptCacheOptimization"` off (as it is for some services and models), the message isn't added, but the notebook metadata line still names the resource type (`"ResourceType"` in `notebookInformation`), so the model can activate the skill itself. Without notebook context, the model only has the skill catalog.
+
+To add a notebook skill, add the notebook's `"ResourceType"` with the skill name and a short description of the notebook to `$notebookTypeSkills`. Costs: reading the tagging rules is one front end call, and a second one for notebooks that have a `"ResourceType"`. A call takes about 0.15 ms when the front end is idle, but in a chat it can wait for the front end, from 0.2 ms to tens of ms. `notebookInformation` and `notebooksInformation` make these calls, and so does `notebookSkillMessages` in the first turn of a sidebar chat, where the notebook information isn't known (the sidebar's notebook doesn't change, so later turns don't read it). Building the message takes about 4 to 6 ms, once per conversation.
 
 ### Persona Overrides
 

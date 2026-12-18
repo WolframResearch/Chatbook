@@ -1171,6 +1171,101 @@ VerificationTest[
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
+(*Notebook Skills*)
+(* In sidebar and workspace chats, the skill of a resource definition notebook is activated with a turn message, once: *)
+VerificationTest[
+    notebookSkillMessages // ClearAll;
+    notebookSkillMessages[ settings_, messages_, info_ ] :=
+        Wolfram`Chatbook`Common`notebookSkillMessages[ settings, messages, NotebookObject[ "nb", "nb" ], info ];
+    $rfaSettings = <| "Skills" -> Wolfram`Chatbook`Skills`Private`getSkills @ { "resource-function-authoring" } |>;
+    $userMessages = { <| "Role" -> "User", "Content" -> "Add an example" |> };
+    $rfaMessages = notebookSkillMessages[ $rfaSettings, $userMessages, <| "ResourceType" -> "Function" |> ],
+    {
+        KeyValuePattern @ {
+            "Role"        -> "System",
+            "Content"     -> _String? (StringContainsQ[ "<skill_content name=\"resource-function-authoring\">" ]),
+            "Temporary"   -> True,
+            "PromptCache" -> True
+        }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "NotebookSkills-Activate"
+]
+
+(* Its files are read with the skill tool, which the message names for the chat's tool method: *)
+VerificationTest[
+    {
+        StringContainsQ[ $rfaMessages[[ 1, "Content" ]], "use the activate_skill tool with the skill's name" ],
+        StringContainsQ[
+            notebookSkillMessages[ <| $rfaSettings, "ToolMethod" -> "Simple" |>, $userMessages, <| "ResourceType" -> "Function" |> ][[ 1, "Content" ]],
+            "use the /skill tool with the skill's name"
+        ]
+    },
+    { True, True },
+    SameTest -> SameQ,
+    TestID   -> "NotebookSkills-SkillTool"
+]
+
+VerificationTest[
+    {
+        (* already added in an earlier turn: *)
+        notebookSkillMessages[ $rfaSettings, Join[ $userMessages, $rfaMessages ], <| "ResourceType" -> "Function" |> ],
+        (* another kind of notebook: *)
+        notebookSkillMessages[ $rfaSettings, $userMessages, <| "ResourceType" -> "Prompt" |> ],
+        notebookSkillMessages[ $rfaSettings, $userMessages, <| |> ],
+        (* the chat doesn't have the skill: *)
+        notebookSkillMessages[ <| "Skills" -> { } |>, $userMessages, <| "ResourceType" -> "Function" |> ],
+        notebookSkillMessages[ <| |>, $userMessages, Automatic ]
+    },
+    ConstantArray[ { }, 5 ],
+    SameTest -> SameQ,
+    TestID   -> "NotebookSkills-NotActivated"
+]
+
+(* The result of an earlier activate_skill tool call is cut in the chat history, so the instructions are added again: *)
+VerificationTest[
+    notebookSkillMessages[
+        $rfaSettings,
+        Append[ $userMessages, <| "Role" -> "Assistant", "Content" -> "<skill_content name=\"resource-function-authoring\">\n..." |> ],
+        <| "ResourceType" -> "Function" |>
+    ],
+    $rfaMessages,
+    SameTest -> SameQ,
+    TestID   -> "NotebookSkills-EarlierToolCall"
+]
+
+(* Without the notebook information (a sidebar chat), the notebook's type is read from the front end in the first turn
+   only, since the chat is about the notebook that it belongs to: *)
+VerificationTest[
+    Block[ { Wolfram`Chatbook`Common`definitionNotebookType, reads = 0 },
+        Wolfram`Chatbook`Common`definitionNotebookType[ _NotebookObject ] := (reads++; "Function");
+        {
+            Length @ notebookSkillMessages[ $rfaSettings, $userMessages, Automatic ],
+            notebookSkillMessages[
+                $rfaSettings,
+                Append[ $userMessages, <| "Role" -> "System", "Content" -> "...", "NotebookContext" -> True |> ],
+                Automatic
+            ],
+            reads
+        }
+    ],
+    { 1, { }, 1 },
+    SameTest -> SameQ,
+    TestID   -> "NotebookSkills-SidebarFirstTurn"
+]
+
+(* The notebook context says what kind of notebook it is: *)
+VerificationTest[
+    Wolfram`Chatbook`ChatModes`Context`Private`getNotebookMetadataString0[
+        <| "NotebookObject" -> NotebookObject[ "nb", "nb" ], "WindowTitle" -> "MyFunction.nb", "ResourceType" -> "Function" |>
+    ],
+    _String? (StringContainsQ[ "\nResourceType: Function (a resource definition notebook)" ]),
+    SameTest -> MatchQ,
+    TestID   -> "NotebookSkills-Metadata"
+]
+
+(* ::**************************************************************************************************************:: *)
+(* ::Section::Closed:: *)
 (*GenerateLLMConfiguration*)
 VerificationTest[
     $config = Quiet[

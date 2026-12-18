@@ -1,6 +1,6 @@
 ---
 name: resource-function-authoring
-description: Create, fill in, check, test-deploy and update Wolfram Function Repository function definition notebooks, and answer reviewer comments on a submission. Use this skill whenever the user wants to turn Wolfram Language code into a resource function or ResourceFunction ("make this a resource function"), write or fix a function definition notebook, publish, share or deploy a function, prepare a submission to the Wolfram Function Repository, respond to reviewer comments on a submission, or update a published resource function. Use it even when the user only says "publish my function" or "submit this".
+description: Create, fill in, check, test-deploy and update Wolfram Function Repository function definition notebooks, and answer reviewer comments on a submission. Use this skill whenever the user wants to turn Wolfram Language code into a resource function or ResourceFunction ("make this a resource function"), write or fix a function definition notebook, publish, share or deploy a function, prepare a submission to the Wolfram Function Repository, respond to reviewer comments on a submission, or update a published resource function. Use it even when the user only says "publish my function" or "submit this", and whenever the notebook context says the user's notebook has ResourceType Function.
 license: MIT
 metadata:
   author: Wolfram Research
@@ -37,7 +37,7 @@ Why the exact cell forms matter:
 
 - **Read and write cells with the notebook tools**, the Title and the Description included. The user sees each edit as a change to accept or reject. Cells written from the evaluator (`NotebookWrite`) skip that review, so write only the [checkboxes](#the-checkbox-cells) that way.
 - **Use the evaluator for what the notebook tools can't do:** try code, create a notebook, set the checkboxes, check, deploy and save.
-- When the user's notebook is a definition notebook, the notebook context gives the notebook's `NotebookObject[...]` to use in the evaluator. If the notebook you need is another one, find it with ListNotebooks and GetOutline: a function definition notebook starts with a Title, a one-line description and a Definition section. Ask the user which one they mean if there are several. Its `NotebookObject` for the evaluator, from its id (here `3d89a628`):
+- When the user's notebook is a definition notebook, the notebook context says `ResourceType: Function (a resource definition notebook)` and gives the notebook's `NotebookObject[...]` to use in the evaluator. If the notebook you need is another one, find it with ListNotebooks and GetOutline: a function definition notebook starts with a Title, a one-line description and a Definition section. Ask the user which one they mean if there are several. Its `NotebookObject` for the evaluator, from its id (here `3d89a628`):
 
   ```wl
   nbo = SelectFirst[Notebooks[], StringStartsQ[#[[2]], "3d89a628"] &]

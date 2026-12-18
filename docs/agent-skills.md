@@ -10,6 +10,7 @@ How to add an agent skill to Chatbook, and what we learned writing the first one
   - Add the name to `$optInSkills` (`Skills.wl`) unless every chat should have it. A skill in the catalog costs tokens in every request: for the authoring skill, its catalog entry and the skill tool add about 2,000 characters (500 tokens) to the system prompt. Importing the skill adds about 30 ms to the first chat of a session; later chats reuse it.
   - Request it by name in the personas that should have it (`"Skills" -> {"name", ParentList}`), and add a test like `PersonaSkills-EvaluatorPersonas`. The persona's skill stays when the user's tool selection leaves out a tool the skill uses (for the authoring skill, the evaluator), so say in the skill what to do without it.
 - **Other AI apps:** list the skill in the `"AgentTools"` extension of `PacletInfo.wl` (`"AgentSkills" -> {...}`), and check the extension with ``Wolfram`AgentTools`ValidateAgentToolsPacletExtension`` (AgentTools 2.2.37 or later).
+- **A kind of resource definition notebook:** add its `"ResourceType"` to `$notebookTypeSkills` (`Skills.wl`). The skill's instructions are then added to chats about such a notebook without a tool call (see [Notebook Skills](settings/setting-groups/tools.md#notebook-skills)).
 
 ## Writing It
 
@@ -48,6 +49,7 @@ Write SKILL.md for both. Say how to tell them apart, and put the evaluator-only 
 - **Unit tests** (`Skills.wlt`):
   - the frontmatter parses with `simpleYAML`
   - the personas request the skill
+  - a notebook skill is added once, and only for its notebook type
 - **Real chats** decide whether the skill works:
   - Run the Notebook Assistant window in a front end with a real model, on fixture notebooks, with and without the skill (a checkout without it).
   - One turn per scenario is enough to see most problems: give each the kind of request a user would make (fill in, create from session code, check and fix, answer reviewers, deploy, a general question about the notebook).

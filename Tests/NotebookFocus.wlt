@@ -114,15 +114,22 @@ VerificationTest[
     TestID   -> "IncludedNotebookQ-MatchesSourceNotebookObjectInformation"
 ]
 
-(* Same check through the real notebookInformation code, with only the front end primitives stubbed: *)
+(* Same check through the real notebookInformation code, with only the front end primitives stubbed. Also checks the
+   "ResourceType" of a resource definition notebook ($userNB2), which the preview of one ($userNB1) doesn't get: *)
 VerificationTest[
-    Module[ { notebooks, settings, acv },
+    Module[ { notebooks, settings, tags, acv, cv },
         notebooks = $defaultNotebooks[[ All, "NotebookObject" ]];
         settings  = <|
             $chatNB     -> <| "WorkspaceChat" -> True |>,
             $excludedNB -> { "ExcludeFromChat" -> True },
             $userNB2    -> <| "Model" -> "TestModel" |>
         |>;
+        tags = <|
+            $userNB1 -> <| "ResourceType" -> "Function" |>,
+            $userNB2 -> <| "ResourceType" -> "Function", "ResourceCreateNotebook" -> True |>
+        |>;
+        cv[ nbos_List, spec_ ] := cv[ #, spec ] & /@ nbos;
+        cv[ nbo_NotebookObject, { TaggingRules, key_String } ] := Lookup[ Lookup[ tags, nbo, <| |> ], key, Inherited ];
         acv[ nbos_List, spec_ ] := acv[ #, spec ] & /@ nbos;
         acv[ nbo_NotebookObject, Visible ] := nbo =!= $hiddenNB;
         acv[ nbo_NotebookObject, WindowFrame ] := If[ nbo === $paletteNB, "Palette", "Normal" ];
@@ -133,16 +140,24 @@ VerificationTest[
                 Notebooks            = notebooks &,
                 NotebookInformation  = { "WindowTitle" -> "Title", "ModifiedInMemory" -> False } &,
                 AbsoluteCurrentValue = acv,
+                CurrentValue         = cv,
                 SelectedNotebook     = $userNB1 &,
                 InputNotebook        = $userNB1 &
             },
             {
                 Wolfram`Chatbook`ChatModes`Common`includedNotebookQ /@ notebooks,
-                Lookup[ Association[ #NotebookObject -> #Included & /@ SourceNotebookObjectInformation[ ] ], notebooks, False ]
+                Lookup[ Association[ #NotebookObject -> #Included & /@ SourceNotebookObjectInformation[ ] ], notebooks, False ],
+                Lookup[ Wolfram`Chatbook`Common`notebookInformation @ notebooks, "ResourceType" ],
+                Lookup[ Wolfram`Chatbook`Common`notebookInformation /@ notebooks, "ResourceType" ]
             }
         ]
     ],
-    { { False, True, False, False, False, True }, { False, True, False, False, False, True } },
+    {
+        { False, True, False, False, False, True },
+        { False, True, False, False, False, True },
+        { _Missing, _Missing, _Missing, _Missing, _Missing, "Function" },
+        { _Missing, _Missing, _Missing, _Missing, _Missing, "Function" }
+    },
     SameTest -> MatchQ,
     TestID   -> "IncludedNotebookQ-MatchesSourceNotebookObjectInformation-FrontEndStubs"
 ]
@@ -158,8 +173,11 @@ VerificationTest[
    real notebookInformation code. For a closed notebook, the front end gives $Failed from NotebookInformation and leaves
    AbsoluteCurrentValue unevaluated: *)
 VerificationTest[
-    Module[ { notebooks, acv },
+    Module[ { notebooks, acv, cv },
         notebooks = { $userNB1, $closedNB };
+        cv[ nbos_List, spec_ ] := cv[ #, spec ] & /@ nbos;
+        cv[ nbo_NotebookObject, spec_ ] /; nbo === $closedNB := FrontEnd`CurrentValue[ nbo, spec ];
+        cv[ nbo_NotebookObject, { TaggingRules, _String } ] := Inherited;
         acv[ nbos_List, spec_ ] := acv[ #, spec ] & /@ nbos;
         acv[ nbo_NotebookObject, spec_ ] /; nbo === $closedNB := FrontEnd`AbsoluteCurrentValue[ nbo, spec ];
         acv[ nbo_NotebookObject, Visible ] := True;
@@ -171,6 +189,7 @@ VerificationTest[
                 Notebooks            = notebooks &,
                 NotebookInformation  = If[ # === $closedNB, $Failed, { "WindowTitle" -> "Title" } ] &,
                 AbsoluteCurrentValue = acv,
+                CurrentValue         = cv,
                 SelectedNotebook     = $userNB1 &,
                 InputNotebook        = $userNB1 &
             },

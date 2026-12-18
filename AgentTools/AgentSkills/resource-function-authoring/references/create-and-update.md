@@ -194,7 +194,7 @@ nbo = NotebookPut[nb]
 ```
 
 - This opens the notebook in a new, visible window of the user's front end. It is unsaved: offer to save it, with `NotebookSave[nbo, file]` and a file name the user agrees to.
-- From then on, work in it with the notebook tools, also for a small fix after a check: give them the `NotebookObject[...]` that `NotebookPut` returned, or the id from ListNotebooks, as `notebook`. Don't change its cells from the evaluator, where the user can't review the change.
+- From then on, work in it with the notebook tools, also for a small fix after a check: give them the `NotebookObject[...]` that `NotebookPut` returned, or the id from ListNotebooks, as `notebook`. Don't change its cells from the evaluator, where the user can't review the change. Once it has the focus, its notebook context says `ResourceType: Function (a resource definition notebook)`.
 - Your notebook-tool edits are shown to the user as changes to accept or reject. Before you run the checker or a deploy, ask the user to accept them (`references/check-and-deploy.md`).
 
 **With only an evaluator** (no user front end): save the expression and tell the user where it is.

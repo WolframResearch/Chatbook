@@ -23,7 +23,7 @@ In the cell expressions below, `...` stands for options that don't matter (`Cell
 
 ## 1. Recognizing a definition notebook
 
-In Notebook Assistant the notebook context gives the notebook's `NotebookObject[...]` to use in the evaluator tool. For another open notebook, GetOutline is enough: a function definition notebook starts with a Title, a one-line description (Text) and the sections Definition and Documentation.
+In Notebook Assistant the notebook context says `ResourceType: Function (a resource definition notebook)` and gives the notebook's `NotebookObject[...]` to use in the evaluator tool. For another open notebook, GetOutline is enough: a function definition notebook starts with a Title, a one-line description (Text) and the sections Definition and Documentation.
 
 What makes it one is the notebook option `TaggingRules` with `"ResourceType" -> "Function"` and `"ResourceCreateNotebook" -> True`, which you can read in the evaluator:
 
