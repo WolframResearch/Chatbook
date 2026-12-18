@@ -263,7 +263,7 @@ Other parts of an input template (all accepted by the check):
 | Indexed arguments and a sequence | `RowBox[{"{", RowBox[{SubscriptBox[StyleBox["patt", "TI"], StyleBox["1", "TR"]], ",", SubscriptBox[StyleBox["patt", "TI"], StyleBox["2", "TR"]], ",", StyleBox["\[Ellipsis]", "TR"]}], "}"}]` |
 | Operator form | `RowBox[{RowBox[{"StringCounts", "[", StyleBox["patts", "TI"], "]"}], "[", StyleBox["str", "TI"], "]"}]` |
 | A literal string | `"\"Words\""` |
-| A string whose content is an argument | `"\"\!\(\*StyleBox[\"prop\",\"TI\"]\)\""` |
+| A string whose content is an argument (only in a `Notebook` expression: the notebook tools refuse it) | `"\"\!\(\*StyleBox[\"prop\",\"TI\"]\)\""` |
 | A System symbol | the plain string `"Automatic"`, or a link `ButtonBox["All", BaseStyle -> "Link", ButtonData -> "paclet:ref/All"]` (Template Input writes a link `TagBox`) |
 
 Keep `,`, `{`, `}`, `[` and `]` out of a TI `StyleBox` and style each argument separately; the check flags them (`ExcessiveArgFormat`).

@@ -18,7 +18,7 @@ Comment cells are never part of the function: the scrape ignores cells in the st
 - `AuthorComment` cells have a blue frame and a label with the author's Wolfram ID (an email address) or "Author", a date and a "Reply »" button.
 - The label is the cell's `CellFrameLabels` option. A comment's text is usually a string, sometimes `TextData` with inline code.
 
-With the notebook tools, ReadCells shows them as cells of style `ReviewerComment` and `AuthorComment`, in their place among the cells they discuss; To list them all with their ids, use SearchNotebook with the query `.+`, `regex: true` and the styles `ReviewerComment, AuthorComment`.
+With the notebook tools, ReadCells shows them as cells of style `ReviewerComment` and `AuthorComment`, in their place among the cells they discuss. To list them all with their ids, use SearchNotebook with the query `.+`, `regex: true` and the styles `ReviewerComment, AuthorComment`.
 
 ## The steps
 
