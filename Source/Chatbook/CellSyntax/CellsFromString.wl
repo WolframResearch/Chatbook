@@ -182,10 +182,14 @@ $tagPieceRules := $tagPieceRules = {
 $$strayTag = RegularExpression[ "(?i)<(/?)(RawBoxes|MakeBoxes|ToBoxes)\\b" ];
 
 (* The pieces of code. A string and a comment are text whatever they hold: no tag, URI or selection marker is read in
-   them. A marker of a selection is not content. *)
+   them. A marker of a selection is not content. Models sometimes escape operators as in HTML, which is valid code with
+   another meaning (# < 2 &amp;] is a function times a symbol amp), so these are read as the operators (GH#2091). *)
 $codePieceRules := $codePieceRules = Flatten @ {
     text: $$stringOrComment :> literal @ text,
     $$selectionMarker :> "",
+    "&amp;" :> "&",
+    "&lt;"  :> "<",
+    "&gt;"  :> ">",
     $tagPieceRules
 };
 
