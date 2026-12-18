@@ -181,94 +181,80 @@ Review these yourself, with `references/style-guide.md`:
 
 ## Test deployments
 
-A test deployment shows that the function works when it is loaded the way users will load it: from the scraped notebook, not from the user's session.
-
-Scraping needs a front end. A `Notebook` expression scraped in a kernel without one gives a `ResourceFunction` with no definition; deploying that "succeeds" but deploys a broken function.
-
-### Private cloud deployment (recommended)
+A test deployment shows that the function works when it is loaded the way users will load it: from the notebook, not from the user's session. Deploy with `DeployResource`, the function behind the toolbar's Deploy menu:
 
 ```wl
-rf = DefinitionNotebookClient`ScrapeResource["Function", nbo];
-co = CloudDeploy[rf, CloudObject["DeployedResources/Function/StringCounts"], Permissions -> "Private"];
-ResourceFunction[co]["hello world", {"l", "o"}]
+DefinitionNotebookClient`DeployResource[nbo, "CloudPrivate"]
+ResourceSystemClient`ResourceUnregister["StringCounts", {"KernelSession", "Local"}];
+ResourceFunction["StringCounts"]["hello world", {"l", "o"}]
 ```
 
-- Use the function's name as the last part of the path.
-- `$CloudConnected` must be `True`. If it isn't, ask the user to sign in to their Wolfram Cloud account; don't handle passwords yourself.
-- `Permissions -> "Private"` means only the user's account can use it. Deploy publicly only if the user asks for that.
-- It takes about 10 seconds. It opens no browser window and doesn't register the name, so `ResourceFunction["StringCounts"]` still means the published function, if there is one. Call the deployment with `ResourceFunction[co]`.
-- It creates the cloud object (a folder with the documentation page `index.html`, the definition and example notebooks and `ResourceObject.wl`) and a folder under `Resources/` with the function's code. Give the user the URL of `co`: the documentation page shows how the function will look when published.
-- In a kernel without a user front end, open the file hidden and do the scrape and deploy in one `UsingFrontEnd` call (`references/evaluator-only.md`).
-
-### Quick test in the session
-
-```wl
-rf = DefinitionNotebookClient`ScrapeResource["Function", nbo];
-rf["hello world", {"l", "o"}]
-```
-
-The scraped `ResourceFunction` works in this session without a deployment. It is the quickest test and needs no cloud, but it builds no documentation page. It registers no name, so `ResourceFunction["StringCounts"]` still means the published function, if there is one, and there is nothing to clean up. The toolbar's "In this session only" deploy (`DeployResource[nbo, "KernelSession"]`) registers the name in the session; use it only when the user asks for it.
-
-### The toolbar's Deploy menu
-
-You can call the same functions as the toolbar's Deploy menu. Prefer the private cloud deployment above, which has none of these side effects; use the menu items when the user asks for them.
-
-| Menu item | Call | Side effects |
+| Type | Menu item | What it does |
 |---|---|---|
-| In this session only (without documentation) | `DeployResource[nbo, "KernelSession"]` | Registers the name in this session only. |
-| Locally on this computer | `DeployResource[nbo, "Local"]` | Stores the function in the user's local resource store, registers the name for every new session on this computer, and opens the documentation and example notebooks in two windows. |
-| For my cloud account | `DeployResource[nbo, "CloudPrivate"]` | Private cloud deployment at `DeployedResources/Function/<Name>`, registers the name for the user's cloud account, and opens the documentation page in a browser. |
-| Publicly in the cloud | `DeployResource[nbo, "CloudPublic"]` | The same, but anyone with the URL can use it. Only when the user explicitly asks for a public deployment. |
+| `"CloudPrivate"` | For my cloud account | Deploys to the user's cloud account, for that account only, registers the name for the account, and opens the documentation page in a browser. Use this for a full test. |
+| `"CloudPublic"` | Publicly in the cloud | The same, but anyone with the URL can use it, and the function is listed on the user's public page `DeployedResources/index.html`. Only when the user asks for a public deployment. |
+| `"Local"` | Locally on this computer | Stores the function in the user's local resource store, registers the name for every session on this computer, and opens the documentation and example notebooks in two windows. |
+| `"KernelSession"` | In this session only (without documentation) | Registers the function and its name in this session only. The quickest test: it needs no cloud and builds no documentation page. |
 
-All are ``DefinitionNotebookClient`DeployResource``. The toolbar's Preview button (``DefinitionNotebookClient`PreviewResource[nbo, "Notebook"]``) opens the documentation page as a notebook window and adds a `"PreviewNotebook"` entry to the notebook's TaggingRules; that entry is harmless.
+- **It needs an open notebook**, a `NotebookObject`. In a kernel without a user front end, open the file hidden and deploy in one `UsingFrontEnd` call (`references/evaluator-only.md`).
+- **The cloud types need `$CloudConnected` to be `True`.** If it isn't, ask the user to sign in to their Wolfram Cloud account; don't handle passwords yourself.
+- **The place is fixed:** `CloudObject["DeployedResources/Function/StringCounts"]`, with the function's name at the end. A deployment replaces what is there. Check with `FileExistsQ` before the first one, and ask the user if something is there that you didn't deploy.
+- A cloud deployment takes about 15 seconds. It is a folder with the documentation page, the definition and example notebooks and `ResourceObject.wl`, plus a folder under `Resources/` with the function's code.
+- It gives an association with a `"ResultMessage"`, such as "Deployed for this cloud account".
+
+### Call it by name
+
+A deployment registers the function's name, so `ResourceFunction["StringCounts"]` is the deployed function, for the cloud types in every session that is signed in to the account. Use this form in your tests and in the code you give the user.
+
+A name that was used before keeps its older meaning, with no warning: in a session that has already called `ResourceFunction["StringCounts"]`, it is still the version from before the new deployment. A published function's name is also kept on the computer once it was used, so after a private deployment of an update the name can still call the published version. The `ResourceUnregister` line clears both, and the next call finds the deployment. After a `"Local"` deployment, clear only `"KernelSession"`; a `"KernelSession"` deployment needs no such line. Another open session of the user needs the line too, or a new kernel.
 
 ---
 
 ## Test the deployed function
 
-- Call every example input with `ResourceFunction[co]` in place of the function name, and compare the results with the outputs in the notebook.
+- Call every example input with `ResourceFunction["StringCounts"]` in place of the function name, and compare the results with the outputs in the notebook.
 - Run the tests:
 
   ```wl
-  TestReport[ReleaseHold[ResourceObject[rf]["VerificationTests"]]]
+  TestReport[ReleaseHold[ResourceObject["StringCounts"]["VerificationTests"]]]
   ```
 
-  Use `ResourceObject[rf][prop]` for properties: `rf[...]` calls the function, so `rf["VerificationTests"]` passes the string to it.
+  Use `ResourceObject["StringCounts"][prop]` for properties: `ResourceFunction["StringCounts"][...]` calls the function.
 - Try a few inputs the examples don't cover, and inputs the function should reject: it should return unevaluated or issue a message, not give a wrong result.
-- `ResourceFunction[co]` also works from a new session, which shows that the function doesn't depend on definitions in the user's session.
 
 ## Clean up
 
-Remove test deployments when testing is done, unless the user wants to keep one (to share it privately, for example). Ask if you are unsure.
+Remove test deployments when testing is done, unless the user wants to keep one (to share it privately, for example). Ask if you are unsure, and only delete what you deployed. Clean up before you deploy a changed notebook again, too: each cloud deployment stores its code in a new folder, and the old one would stay.
 
-**Private cloud deployment:**
+**`"CloudPrivate"` and `"CloudPublic"`:**
 
 ```wl
+co = CloudObject["DeployedResources/Function/StringCounts"];
 ro = ResourceObject[co];
-DeleteDirectory[#, DeleteContents -> True] & /@ ro["ResourceLocations"];   (* the code under Resources/ *)
-DeleteDirectory[co, DeleteContents -> True];                               (* the deployment *)
-ResourceRemove[ro["UUID"]];                                                (* the local cached copy *)
+ResourceSystemClient`ResourceUnregister["StringCounts", {"KernelSession", "Local", "Cloud"}];
+DeleteDirectory[#, DeleteContents -> True] & /@ Cases[ro["ResourceLocations"], _CloudObject];   (* the code under Resources/ *)
+DeleteDirectory[co, DeleteContents -> True];                                                    (* the deployment *)
+ResourceRemove[ro["UUID"]];                                                                     (* the local cached copy *)
 ```
 
 Don't delete the parent `Resources/<xx>` folder: it holds the user's other resources.
 
-**The toolbar's "In this session only" deployment:**
+**`"Local"`:**
+
+```wl
+uuid = ResourceObject["StringCounts"]["UUID"];   (* note it before unregistering *)
+ResourceSystemClient`ResourceUnregister["StringCounts", {"KernelSession", "Local"}];
+DeleteObject[ResourceObject[uuid]];
+DeleteObject[LocalObject["DeployedResources/Function/StringCounts"]];
+```
+
+**`"KernelSession"`:**
 
 ```wl
 ResourceSystemClient`ResourceUnregister["StringCounts", "KernelSession"]
 ```
 
-**Toolbar deployments** (Local, CloudPrivate) also register the name, on this computer or for the cloud account:
-
-```wl
-uuid = ResourceObject[ResourceFunction["StringCounts"]]["UUID"];   (* note it before unregistering *)
-ResourceSystemClient`ResourceUnregister["StringCounts", {"KernelSession", "Local", "Cloud"}];
-DeleteObject[ResourceObject[uuid]]                                  (* the Local copy *)
-```
-
-A Local deployment also stores the resource object at `LocalObject["DeployedResources/Function/StringCounts"]` (spaces in the name become `-`). Delete it too: `DeleteObject[LocalObject["DeployedResources/Function/StringCounts"]]`.
-
-For a CloudPrivate deployment, also delete its cloud objects as for the private cloud deployment, with `co = CloudObject["DeployedResources/Function/StringCounts"]`.
+For a published function, `ResourceFunction["StringCounts"]` is the published version again after the cleanup.
 
 ---
 
