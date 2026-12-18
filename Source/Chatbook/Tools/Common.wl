@@ -797,7 +797,7 @@ toolRequestParser // beginDefinition;
 toolRequestParser[ content_String ] /; ! StringEndsQ[ content, "ENDARGUMENTS" ~~ WhitespaceCharacter... ] := None;
 
 toolRequestParser[ content_String ] := Enclose[
-    Catch @ Module[ { calls, toolName, paramsJSON, rawCallString, callPosition, bag, params },
+    Catch @ Module[ { calls, toolName, paramsJSON, untrimmed, rawCallString, start, callPosition, bag, params },
 
         calls = StringCases[
             content,
@@ -813,12 +813,18 @@ toolRequestParser[ content_String ] := Enclose[
                     WhitespaceCharacter...,
                     EndOfString
                 ]
-            ] :> { StringTrim @ toolNameStr, paramsStr, StringTrim @ callString }
+            ] :> { StringTrim @ toolNameStr, paramsStr, callString }
         ];
 
         If[ Length @ calls =!= 1, Throw @ None ];
-        { toolName, paramsJSON, rawCallString } = First @ calls;
-        callPosition = Last @ StringPosition[ content, rawCallString ];
+        { toolName, paramsJSON, untrimmed } = First @ calls;
+        rawCallString = StringTrim @ untrimmed;
+
+        (* The call is at the end of the content, so its position follows from the lengths. Searching for it with
+           StringPosition takes time that grows with the square of its length: *)
+        start = StringLength @ content - StringLength @ untrimmed + 1;
+        callPosition = { start, start + StringLength @ rawCallString - 1 };
+
         bag = Internal`Bag[ ];
 
         params = Quiet @ Internal`HandlerBlock[ { "Message", jsonMessageHandler @ bag },
@@ -925,7 +931,8 @@ simpleToolRequestParser[ string_String ] := Enclose[
 
         { command, argString, callString } = ConfirmMatch[ First @ calls, { _String, _String, _String }, "CallParts" ];
 
-        callPos = ConfirmMatch[ Last[ StringPosition[ string, callString ], $Failed ], { __Integer }, "CallPosition" ];
+        (* The call is at the end of the string (see toolRequestParser): *)
+        callPos = { StringLength @ string - StringLength @ callString + 1, StringLength @ string };
         tool = ConfirmMatch[ AssociationThread[ commands -> tools ][ command ], _LLMTool, "Tool" ];
 
         name = ConfirmBy[ tool[ "Name" ], StringQ, "ToolName" ];
