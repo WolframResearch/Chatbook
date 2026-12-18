@@ -24,6 +24,18 @@ $cellTagSeconds = 30;
 (* Characters of the model's text that a message repeats *)
 $maxQuotedLength = 80;
 
+(* Styles of cells that hold boxes, so that a body of one piece that is not text gives BoxData (see textContent).
+   UsageInputs cells of resource definition notebooks hold a function's usage template. *)
+$boxContentStyles = { "DisplayFormula", "DisplayFormulaNumbered", "Picture", "UsageInputs" };
+
+(* The content of an example delimiter in documentation and resource definition notebooks (see cellContent). Its
+   interpretation, which starts the input line numbers of the next example again from 1, is held, as in the cell that a
+   definition notebook's Delimiter button writes. *)
+(* :!CodeAnalysis::BeginBlock:: *)
+(* :!CodeAnalysis::Disable::SuspiciousSessionSymbol:: *)
+$exampleDelimiterContent = BoxData @ InterpretationBox[ Cell[ "\t", "ExampleDelimiter" ], $Line = 0; Null ];
+(* :!CodeAnalysis::EndBlock:: *)
+
 (* A symbol that the kernel reads from <RawBoxes> or options and that the scan before it did not see is made in this
    context, where it is refused, and not in a context of the user *)
 $dataContext = "Wolfram`Chatbook`CellSyntax`Data`";
@@ -543,6 +555,10 @@ cellContent // beginDefinition;
 (* A delimiter has an empty body whatever its content is *)
 cellContent[ "", old: Cell[ content_, ___ ], _ ] /; MatchQ[ old, Cell[ __, $$delimiterStyle, ___ ] ] := content;
 
+(* Another cell, new or given the style, gets the content that documentation and resource definition notebooks give an
+   example delimiter, since a model can't be expected to know it *)
+cellContent[ "", _, styles_List ] /; MemberQ[ styles, "ExampleDelimiter" ] := $exampleDelimiterContent;
+
 (* A body that is what CellToString writes for the existing cell gives its content back, whatever it holds. Any other
    body of a cell whose style makes it code is checked for a fence, also when the cell holds a string or text. *)
 cellContent[ body_String, old_, styles_List ] :=
@@ -663,14 +679,15 @@ textContent // beginDefinition;
 
 (* A marker of the default markdown at the start of the body says what the style of the cell says already ("## " in a
    heading, "- " in an item), and is not content. One piece that is not text is the content of a cell of boxes, which
-   CellToString writes that way (a formula in a DisplayFormula cell). Other content has the form that the cell had: a
-   string, TextData of one item, or TextData of a list. *)
+   CellToString writes that way (a formula in a DisplayFormula cell, or the template of a function's usage in a
+   UsageInputs cell of a resource definition notebook). Other content has the form that the cell had: a string, TextData
+   of one item, or TextData of a list. *)
 textContent[ body_String, old_, styles_List ] :=
     With[ { items = checkedItems @ textItems @ StringDelete[ StringDelete[ body, $$selectionMarker ], StartOfString ~~ bodyMarker @ styles ] },
         Which[
             items === { },
                 "",
-            MatchQ[ items, { Except[ _String ] } ] && (MatchQ[ old, Cell[ _BoxData, ___ ] ] || IntersectingQ[ styles, { "DisplayFormula", "DisplayFormulaNumbered", "Picture" } ]),
+            MatchQ[ items, { Except[ _String ] } ] && (MatchQ[ old, Cell[ _BoxData, ___ ] ] || IntersectingQ[ styles, $boxContentStyles ]),
                 Replace[ First @ items, { Cell[ content_BoxData, ___ ] :> content, box_ :> BoxData @ box } ],
             MatchQ[ items, { _String } ] && ! MatchQ[ old, Cell[ _TextData, ___ ] ],
                 First @ items,

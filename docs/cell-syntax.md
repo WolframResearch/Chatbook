@@ -138,7 +138,7 @@ Boxes with graphics (`GraphicsBox`, `Graphics3DBox`, `RasterBox`, `Raster3DBox`)
 
 - The boxes of tags and URIs are tokens of code. An operator with limits (`∫`, `∑`, `∂` in a script box) is that operator, so that it is grouped with its operand.
 - An item of `TextData` is text: a string, an inline cell, or a `StyleBox` or a link that holds those. Other boxes go into an inline cell, since the front end corrupts a cell that has them directly in its text.
-- The content of a text cell is a string, `TextData` of one item or `TextData` of a list, as the cell had it. A body that is one piece gives `BoxData` for a cell that had boxes, and for a new `DisplayFormula`, `DisplayFormulaNumbered` or `Picture` cell.
+- The content of a text cell is a string, `TextData` of one item or `TextData` of a list, as the cell had it. A body that is one piece gives `BoxData` for a cell that had boxes, and for a cell of a style that holds boxes (`$boxContentStyles`: `DisplayFormula`, `DisplayFormulaNumbered`, `Picture` and `UsageInputs`, the usage template of a resource definition notebook). An `ExampleDelimiter` cell with an empty body that wasn't a delimiter before gets the content that a definition notebook's Delimiter button gives it (`$exampleDelimiterContent`), since a model can't be expected to know it. That content is Chatbook's own: it holds `$Line = 0` unevaluated, as the button's cell does, and a model can't write it with `<RawBoxes>` outside the user's session.
 
 | Tag in a body | Meaning |
 |---|---|
