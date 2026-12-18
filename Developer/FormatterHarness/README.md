@@ -144,11 +144,12 @@ than in the golden run (this needed the `$CloudBase` and serialization fixes bel
 * `$CloudBase` is set to its resolved default (`https://www.wolframcloud.com/`) if it is still `Automatic`. It is
   resolved as a side effect of formatting `ResourceFunction` boxes, and until then, images that fail to import are not
   looked up as cloud objects (`cloudURLQ`), so results could depend on which files ran before.
-* Before each `CellToString` call, the memoized values of `serializeTraditionalForm` and
-  `serializeStandardFormString` (Serialization.wl) are cleared. They cache results that depend on Block-scoped flags
-  at the time of the first call, so the same math box serializes differently depending on where it was first seen
-  in the session: `$O(1)$` in a table cell of `p04-mid-table.md` (streaming) gives `O(1)` normally, but `` ``O``(1) ``
-  after `l11-api-reference.md`, which has `$O(1)$` in running text. That is also how it behaves in a real session.
+* Before each `CellToString` call, the memoized values of `serializeStandardFormString` (Serialization.wl) are
+  cleared. It caches results that depend on Block-scoped flags at the time of the first call, so a string can
+  serialize differently depending on where it was first seen in the session. Older checkouts also memoize
+  `serializeTraditionalForm`, which is cleared too. There, the same math box serializes differently depending on
+  where it was first seen: `$O(1)$` in a table cell of `p04-mid-table.md` (streaming) gives `O(1)` normally, but
+  `` ``O``(1) `` after `l11-api-reference.md`, which has `$O(1)$` in running text.
 * The attachments that the corpus refers to (`attachment://content-61m1i`, `content-yyd33`, `expression://...`) are
   registered with `MakeExpressionURI` before formatting.
 * `$ChatHandlerData` gets `"ChatNotebookSettings"` (`"AutoFormat" -> True`, `"ToolMethod" -> "Service"`) and
@@ -171,8 +172,8 @@ The harness only calls public functions for the one-shot formatting (`FormatChat
 * ``Wolfram`Chatbook`Common` ``: `$resultCellCache`, `$staticCodeBlockCache`, `$useStaticCodeBlockCache`,
   `$dynamicText`, `$thinkingStart`, `$thinkingEnd`, `$alwaysOpen`, `toolShortName`, `clickToCopy`, `trRaw`,
   `$thisPaclet`
-* ``Wolfram`Chatbook`Serialization`Private` ``: `serializeTraditionalForm`, `serializeStandardFormString` (memos
-  cleared)
+* ``Wolfram`Chatbook`Serialization`Private` ``: `serializeStandardFormString` (memo cleared), and
+  `serializeTraditionalForm` (memo cleared in older checkouts)
 
 `profile.wls` instruments private functions of the `Formatting/` files by name; it is meant for the current code and
 skips functions that don't exist.

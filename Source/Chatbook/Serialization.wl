@@ -2301,8 +2301,8 @@ boxToString[ FormBox[
     ___
 ] ] := "TeX";
 
-(* Formatted assistant math keeps the TeX it was created from, so serialize that directly instead of exporting the boxes
-   with serializeTraditionalForm (which is slow, especially the first time in a session): *)
+(* Formatted assistant math keeps the TeX it was created from, so serialize that directly instead of writing the boxes
+   with serializeTraditionalForm: *)
 boxToString[ FormBox[
     box: TemplateBox[ KeyValuePattern[ "input" -> _String ], "TeXAssistantTemplate", ___ ],
     TraditionalForm,
@@ -2313,11 +2313,6 @@ boxToString[ FormBox[
 (* ::Subsubsubsection::Closed:: *)
 (*FormBox*)
 boxToString[ FormBox[ box: $$notTraditionalForm, TraditionalForm, ___ ] ] :=
-    boxToString @ box;
-
-(* A formula with a graphic is not LaTeX. serializeTraditionalForm keeps what it gives for a box, which must not be the
-   image link of a cell tag (see $graphicsLinks): *)
-boxToString[ FormBox[ box_, TraditionalForm, ___ ] ] /; TrueQ @ $graphicsLinks && ! FreeQ[ box, $$graphicsBox ] :=
     boxToString @ box;
 
 boxToString[ box: FormBox[ _, TraditionalForm, ___ ] ] :=
@@ -2336,31 +2331,12 @@ serializeTraditionalForm[ FormBox[ StyleBox[ a_String, "TI", ___ ], TraditionalF
         "$$" <> b <> "$$" /; StringLength @ b === 1
     ];
 
-serializeTraditionalForm[ box0: FormBox[ inner_, ___ ] ] := serializeTraditionalForm[ box0 ] =
-    Module[ { box, string },
-        box = preprocessTraditionalForm @ box0;
-        string = Quiet @ ExportString[ Cell @ BoxData @ box, "TeXFragment" ];
-        If[ StringQ @ string && StringMatchQ[ string, "\\("~~__~~"\\)"~~WhitespaceCharacter... ],
-            fixLineEndings @ StringReplace[
-                StringTrim @ string,
-                StartOfString~~"\\("~~math__~~"\\)"~~EndOfString :> "$$"<>math<>"$$"
-            ],
-            boxToString @ inner
-        ]
-    ];
+(* The boxes are written as they are. Exporting them to "TeXFragment" gave no LaTeX for a cell without a style: only
+   an empty "\(\)", with or without a front end, in 15.0 and 16.0. It started a front end in a kernel without one,
+   which took about 4 s: *)
+serializeTraditionalForm[ FormBox[ inner_, ___ ] ] := boxToString @ inner;
 
 serializeTraditionalForm // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsubsubsubsection::Closed:: *)
-(*preprocessTraditionalForm*)
-preprocessTraditionalForm // beginDefinition;
-
-preprocessTraditionalForm[ box_ ] := box //. {
-    "\[InvisiblePrefixScriptBase]" :> " "
-};
-
-preprocessTraditionalForm // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsubsection::Closed:: *)
