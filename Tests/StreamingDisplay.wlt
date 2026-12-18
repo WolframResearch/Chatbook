@@ -245,12 +245,13 @@ newDisplay[ container_Symbol, content_, scroll_ ] := Module[ { body },
         #1 &,
         True
     ];
-    Replace[ container[ "DisplayState" ], HoldComplete[ _, _, _, scrollToEnd_Symbol, _ ] :> (scrollToEnd = scroll) ];
+    Replace[ container[ "DisplayState" ], HoldComplete[ _, _, _, scrollToEnd_Symbol ] :> (scrollToEnd = scroll) ];
     body
 ];
 
 (* The DynamicModule of the display must not contain Dynamics, since the front end initializes a DynamicModule again
-   for each kernel that evaluates a Dynamic in it (see activeAIAssistantDynamicModule): *)
+   for each kernel that evaluates a Dynamic in it (see activeAIAssistantDynamicModule). The only other DynamicModule is
+   the one around the tail, which has no Initialization or Deinitialization (see activeTailDynamic): *)
 VerificationTest[
     Module[ { container, display },
         container = <| "DynamicContent" -> None, "FullContent" -> "", "UUID" -> "test" |>;
@@ -261,11 +262,13 @@ VerificationTest[
                 MemberQ[ dm, BoxID -> "DynamicTextDisplay" ],
                 FreeQ[ dm, Dynamic | DynamicBox ],
                 Head @ view,
-                FreeQ[ view, DynamicModule | DynamicModuleBox ]
+                Cases[ view, Verbatim[ DynamicModule ][ ___, (Initialization|Deinitialization) :> _, ___ ], Infinity ],
+                (* The tail is in both branches of the Dynamic of a link (see staticPartsView): *)
+                Length @ Union @ Cases[ view, _DynamicModule | _DynamicModuleBox, Infinity ]
             }
         ]
     ],
-    { True, True, DynamicBox, True },
+    { True, True, DynamicBox, { }, 1 },
     SameTest -> MatchQ,
     TestID   -> "ActiveDynamic-Layout"
 ]
@@ -275,16 +278,52 @@ VerificationTest[
         container = <| "DynamicContent" -> None, "FullContent" -> "", "UUID" -> "test" |>;
         display = Wolfram`Chatbook`SendChat`Private`activeAIAssistantDynamicModule[ container, <| |>, None, #1 &, True ];
         { body, opts } = activeDynamic @ display;
-        { opts, container[ "DynamicTrigger" ], container[ "DisplayState" ] }
+        {
+            opts,
+            container[ "DynamicTrigger" ],
+            Union @ Cases[ display, Verbatim[ DynamicModule ][ { HoldPattern[ o_Symbol = False ] }, ___ ] :> HoldComplete @ o, Infinity ]
+        }
     ],
-    (* The second tracked symbol opens a tool call whose arguments are streaming (see withStreamingToolCallState): *)
+    (* The second tracked symbol opens a tool call whose arguments are streaming (see withStreamingToolCallState). The
+       front end toggles it, so it's a variable of the DynamicModule around the tail (see activeTailDynamic): *)
     {
         { TrackedSymbols :> { t_Symbol, o_Symbol }, UpdateInterval -> 0.5 },
         HoldComplete[ t_Symbol ],
-        HoldComplete[ _Symbol, _Symbol, _Symbol, _Symbol, o_Symbol ]
+        { HoldComplete[ o_Symbol ] }
     },
     SameTest -> MatchQ,
     TestID   -> "ActiveDynamic-TracksTrigger"
+]
+
+(* The tail of a response with work groups doesn't show its tool calls, so it has no DynamicModule for their open state,
+   which the front end would make again after each static part (see activeTailDynamic): *)
+VerificationTest[
+    Block[ { Wolfram`Chatbook`Common`$headlessChat = False },
+        Map[
+            Function[ settings,
+                Module[ { container, display },
+                    container = <| "DynamicContent" -> None, "FullContent" -> "", "UUID" -> "test" |>;
+                    display = Wolfram`Chatbook`SendChat`Private`activeAIAssistantDynamicModule[ container, settings, None, #1 &, True ];
+                    {
+                        Length @ Union @ Cases[ display, _DynamicModule, Infinity ],
+                        activeDynamic[ display ][[ 2, 1 ]]
+                    }
+                ]
+            ],
+            {
+                <| "AutoFormat" -> True |>,
+                <| "AutoFormat" -> True, "StreamingOutputMethod" -> "FullDynamic" |>,
+                <| "AutoFormat" -> False |>
+            }
+        ]
+    ],
+    {
+        { 0, TrackedSymbols :> { _Symbol, None } },
+        { 1, TrackedSymbols :> { _Symbol, Except[ None, _Symbol ] } },
+        { 1, TrackedSymbols :> { _Symbol, Except[ None, _Symbol ] } }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "ActiveDynamic-No-Tool-Call-State-With-Work-Groups"
 ]
 
 (* The display state must be local to each output cell: *)
@@ -498,22 +537,36 @@ VerificationTest[
    Deinitialization of the old display can come after the Initialization of the new one. Only the removal of the
    display that the container has stops the response (see activeAIAssistantDynamicModule): *)
 VerificationTest[
-    Module[ { container, dm, deinit, removedQ },
+    Module[ { container, dm, init, deinit, run, removedQ, newBox },
         container = <| "DynamicContent" -> None, "FullContent" -> "", "UUID" -> "test" |>;
         dm = Wolfram`Chatbook`SendChat`Private`activeAIAssistantDynamicModule[ container, <| |>, None, #1 &, True ];
+        init   = First @ Cases[ dm, (Initialization   :> i_) :> HoldComplete @ i, Infinity ];
         deinit = First @ Cases[ dm, (Deinitialization :> d_) :> HoldComplete @ d, Infinity ];
+        (* Runs the code with the DynamicModule's variable for its box replaced: *)
+        run[ code_, box_ ] := ReleaseHold @ ReplaceAll[
+            code,
+            s_Symbol /; StringStartsQ[ SymbolName @ Unevaluated @ s, "dmBox" ] :> box
+        ];
         removedQ[ current_, box_ ] := (
             container[ "DynamicBoxObject" ] = current;
             container[ "OutputRemoved"    ] = False;
-            ReleaseHold @ ReplaceAll[
-                deinit,
-                s_Symbol /; StringStartsQ[ SymbolName @ Unevaluated @ s, "dmBox" ] :> box
-            ];
+            run[ deinit, box ];
             container[ "OutputRemoved" ]
         );
-        { removedQ[ "box 1", "box 1" ], removedQ[ "box 2", "box 1" ] }
+        {
+            (* The Deinitialization of the old display comes after the Initialization of the new one: *)
+            removedQ[ "box 1", "box 1" ],
+            removedQ[ "box 2", "box 1" ],
+            (* The Deinitialization of the old display comes first: *)
+            {
+                removedQ[ "box 1", "box 1" ],
+                Block[ { EvaluationBox = "box 2" & }, run[ init, newBox ] ];
+                container[ "OutputRemoved" ],
+                container[ "DynamicBoxObject" ]
+            }
+        }
     ],
-    { True, False },
+    { True, False, { True, False, "box 2" } },
     SameTest -> MatchQ,
     TestID   -> "ActiveDynamic-Deinitialization-Removes-Output"
 ]

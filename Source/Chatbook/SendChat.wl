@@ -3479,19 +3479,25 @@ workGroupsQ // Attributes = { HoldFirst };
 
 workGroupsQ[ container_Symbol ] := (
     If[ ! KeyExistsQ[ container, "WorkGroups" ],
-        container[ "WorkGroups" ] = TrueQ @ And[
-            $workGroups,
-            $dynamicSplit,
-            ! $cloudNotebooks,
-            AssociationQ @ $settings,
-            $settings[ "AutoFormat" ],
-            getProcessingFunction[ $settings, "FormatChatOutput" ] === FormatChatOutput
-        ]
+        container[ "WorkGroups" ] = TrueQ @ And[ $dynamicSplit, AssociationQ @ $settings, workGroupSettingsQ @ $settings ]
     ];
     container[ "WorkGroups" ]
 );
 
 workGroupsQ // endDefinition;
+
+(* The rest of what work groups need. The streaming display also checks it before the response starts (see
+   activeAIAssistantDynamicModule): *)
+workGroupSettingsQ // beginDefinition;
+
+workGroupSettingsQ[ settings_Association ] := TrueQ @ And[
+    $workGroups,
+    ! $cloudNotebooks,
+    settings[ "AutoFormat" ],
+    getProcessingFunction[ settings, "FormatChatOutput" ] === FormatChatOutput
+];
+
+workGroupSettingsQ // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
@@ -4012,7 +4018,8 @@ appendWorkGroupBox // endDefinition;
 (*clearStreamingSymbols*)
 
 (* The container outlives the response (see sendChat), so the symbols of its groups, static parts and display are cleared
-   once the cell that showed them is rewritten (see writeReformattedCell), which releases their boxes: *)
+   once the cell that showed them is rewritten (see writeReformattedCell), which releases their boxes (the container
+   still has the parts of the last chunk, as it has the finished cell): *)
 clearStreamingSymbols // beginDefinition;
 
 clearStreamingSymbols[ container_Association ] :=
@@ -5821,13 +5828,18 @@ inPlaceTailDynamicModule // endDefinition;
 (*withStreamingToolCallState*)
 
 (* Evaluates the streaming display `eval` with the open state of a tool call whose arguments are still streaming (see
-   streamingToolCallView in Formatting/ToolCalls.wl). The state is the variable `open` of the display's DynamicModule,
-   which the front end toggles, and which it sends to the kernel when the display is refreshed. The display gives it to
-   the chunk handlers in the container, so that the pending tool call can be opened if it was (see
-   pendingToolCallItems), and the chunk handlers request a reset to closed once the tool call has been written, since the
-   next tool call is shown in the same display (in the sidebar and assistant window). *)
+   streamingToolCallView in Formatting/ToolCalls.wl). The state is the variable `open` of a DynamicModule around the
+   display (see activeTailDynamic), which the front end toggles, and which it sends to the kernel when the display is
+   refreshed. The display gives it to the chunk handlers in the container, so that the pending tool call can be opened
+   if it was (see pendingToolCallItems), and the chunk handlers request a reset to closed once the tool call has been
+   written, since the next tool call is shown in the same display (in the sidebar and assistant window). *)
 withStreamingToolCallState // beginDefinition;
 withStreamingToolCallState // Attributes = { HoldAll };
+
+(* Without a variable for the open state, a tool call whose arguments are streaming can't be opened (see
+   activeTailDynamic): *)
+withStreamingToolCallState[ container_, None, eval_ ] :=
+    eval;
 
 withStreamingToolCallState[ container_, open_Symbol, eval_ ] :=
     withStreamingToolCallState[ container, open, eval, { "StreamingToolCallOpen", "ResetStreamingToolCall" } ];
@@ -5867,7 +5879,10 @@ activeAIAssistantDynamicModule[ container_, settings_, task_, formatter_, reform
         reformat,
         createDynamicTrigger @ container,
         createStaticParts @ container,
-        createDisplayState @ container
+        createDisplayState @ container,
+        (* Work groups show tool calls in their headers, so only a response without them opens one in the tail (see
+           activeTailDynamic): *)
+        ! TrueQ[ dynamicSplitQ @ settings && workGroupSettingsQ @ settings ]
     ];
 
 (* Let the writeResult function do the final rewrite of the cell; it also ensures the cell is editable before rewrite.
@@ -5894,9 +5909,10 @@ activeAIAssistantDynamicModule[
     reformat_,
     trigger_HoldComplete,
     parts_HoldComplete,
-    state: HoldComplete[ _, _, _, scrollToEnd_Symbol, _ ]
+    state: HoldComplete[ _, _, _, scrollToEnd_Symbol ],
+    toolCallOpenerQ_
 ] :=
-    With[ { tail = activeTailDynamic[ container, formatter, reformat, trigger, state ] },
+    With[ { tail = activeTailDynamic[ container, formatter, reformat, trigger, state, toolCallOpenerQ ] },
         RawBoxes @ GridBox[
             {
                 {
@@ -5946,13 +5962,33 @@ activeAIAssistantDynamicModule // endDefinition;
    last text it formatted until the cell is rewritten. Its state is in symbols (see createDisplayState), since the
    front end makes this Dynamic again after each static part (see staticPartsView).
 
+   The open state of a tool call whose arguments are streaming is the exception: the front end toggles it, so it's a
+   variable of a DynamicModule around the Dynamic (see withStreamingToolCallState), which closes the tool call again
+   when a static part is added. The front end makes that DynamicModule again after each static part too, which made the
+   sidebar about 50 ms slower to start each tool. So it's only there for a response without work groups (the tail of a
+   response with them doesn't show its tool calls), and otherwise the open state is None.
+
    Quitting the kernel while the response streams loses the static parts and the state, so the display's cell is then
    deleted. The cell is deleted after this evaluation, since deleting the cell of the Dynamic that the front end is
    waiting for could crash it: *)
 activeTailDynamic // beginDefinition;
-activeTailDynamic // Attributes = { HoldFirst };
+activeTailDynamic // Attributes = { HoldAll };
 
-activeTailDynamic[
+activeTailDynamic[ container_, formatter_, reformat_, trigger_, state_, True ] :=
+    DynamicModule[ { toolCallOpen = False },
+        Evaluate @ activeTailDynamic0[ container, formatter, reformat, trigger, state, toolCallOpen ]
+    ];
+
+activeTailDynamic[ container_, formatter_, reformat_, trigger_, state_, False ] :=
+    activeTailDynamic0[ container, formatter, reformat, trigger, state, None ];
+
+activeTailDynamic // endDefinition;
+
+
+activeTailDynamic0 // beginDefinition;
+activeTailDynamic0 // Attributes = { HoldAll };
+
+activeTailDynamic0[
     container_,
     formatter_,
     reformat_,
@@ -5961,9 +5997,9 @@ activeTailDynamic[
         cachedDynamicOutput_Symbol,
         displayedContentHash_Symbol,
         scrollPending_Symbol,
-        scrollToEnd_Symbol,
-        toolCallOpen_Symbol
-    ]
+        scrollToEnd_Symbol
+    ],
+    toolCallOpen_Symbol
 ] :=
     With[ { sessionID = $SessionID },
         Dynamic[
@@ -6003,26 +6039,25 @@ activeTailDynamic[
         ]
     ];
 
-activeTailDynamic // endDefinition;
+activeTailDynamic0 // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
 (*createDisplayState*)
 
 (* The state of the tail of a streaming display (see activeTailDynamic): the last text it formatted, the hash of what
-   that was formatted from, whether to scroll once more, the function that scrolls (see activeAIAssistantDynamicModule),
-   and whether a tool call that's streaming is open. The container has the symbols, so that they're cleared after the
-   response (see clearStreamingSymbols): *)
+   that was formatted from, whether to scroll once more, and the function that scrolls (see
+   activeAIAssistantDynamicModule). The container has the symbols, so that they're cleared after the response (see
+   clearStreamingSymbols): *)
 createDisplayState // beginDefinition;
 createDisplayState // Attributes = { HoldFirst };
 
 createDisplayState[ container_ ] :=
-    Module[ { cachedDynamicOutput, displayedContentHash, scrollPending, scrollToEnd, toolCallOpen },
+    Module[ { cachedDynamicOutput, displayedContentHash, scrollPending, scrollToEnd },
         displayedContentHash = None;
         scrollPending        = False;
         scrollToEnd          = Function[ Null ];
-        toolCallOpen         = False;
-        With[ { state = HoldComplete[ cachedDynamicOutput, displayedContentHash, scrollPending, scrollToEnd, toolCallOpen ] },
+        With[ { state = HoldComplete[ cachedDynamicOutput, displayedContentHash, scrollPending, scrollToEnd ] },
             If[ AssociationQ @ container, container[ "DisplayState" ] = state ];
             state
         ]

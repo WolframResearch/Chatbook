@@ -1200,10 +1200,16 @@ VerificationTest[
                 { pending, finished },
             Count[ finished, TemplateBox[ _, "ChatToolCallPending", ___ ], Infinity ],
             Cases[ finished, TemplateBox[ { _, _, _, _, state_ }, "ChatToolCall", ___ ] :> state, Infinity ],
-            Count[ finished, BoxID -> "DynamicTextDisplay", Infinity ]
+            Count[ finished, BoxID -> "DynamicTextDisplay", Infinity ],
+            (* The tool call is before the display's grid, not in it (see activeAIAssistantDynamicModule): *)
+            Cases[
+                finished,
+                g_GridBox /; ! FreeQ[ g, BoxID -> "DynamicTextDisplay" ] :> FreeQ[ g, "InlineToolCall" ],
+                Infinity
+            ]
         }
     ], { } ],
-    { False, 1, { 1, 1 }, 0, { "Finished" }, 1 },
+    { False, 1, { 1, 1 }, 0, { "Finished" }, 1, { True } },
     SameTest -> MatchQ,
     TestID   -> "FrontEnd-Pending-Tool-Call-Sidebar"
 ]
