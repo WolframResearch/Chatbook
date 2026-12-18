@@ -373,8 +373,10 @@ writeVisible[ nb_NotebookObject, writes_List ] := Module[ { objects, groups, now
     FrontEndExecute @ Flatten @ Replace[
         writes,
         {
-            { "Delete", uuids_ } :> (FrontEnd`NotebookDelete[ objects @ #, AutoScroll -> False ] & /@ uuids),
-            { "Replace", uuid_, cell_ } :> FrontEnd`NotebookWrite[ objects @ uuid, { cell }, None, AutoScroll -> False ],
+            { "Delete", uuids_ } :>
+                ({ unlockPacket @ objects @ #, FrontEnd`NotebookDelete[ objects @ #, AutoScroll -> False ] } & /@ uuids),
+            { "Replace", uuid_, cell_ } :>
+                { unlockPacket @ objects @ uuid, FrontEnd`NotebookWrite[ objects @ uuid, { cell }, None, AutoScroll -> False ] },
             { "Insert", None, _, cells_ } :> {
                 FrontEnd`SelectionMove[ nb, After, Notebook, AutoScroll -> False ],
                 FrontEnd`NotebookWrite[ nb, cells, None, AutoScroll -> False ]

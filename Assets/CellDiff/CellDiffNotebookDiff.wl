@@ -31,7 +31,8 @@
 	shown as a deletion and an insertion, and a changed cell that neither editor can diff is shown whole behind a red
 	or green left frame. Unchanged cells are left alone, so a cell that only moved is not marked. A cell whose only
 	change is its cell tags, such as the target of a new hyperlink, is written as the new cell and not marked: tags
-	are not shown, and resolving a host keeps its new tags whichever side it takes.
+	are not shown, and resolving a host keeps its new tags whichever side it takes. Cells with Deletable -> False are
+	replaced like any others, and keep that option.
 
 	A toolbar at the top right of the window, attached as the find toolbar is, steps the selection to the previous or
 	next changed cell and accepts or rejects every change. Accept All keeps each host's live cell and Reject All puts
@@ -282,14 +283,18 @@ $rejectedCell = With[{accepted = $acceptedCell},
 
 (* The writes of one kernel evaluation are one undo step. NotebookRead leaves out ExpressionUUIDs unless asked. The
    cells are read in one call and written by one list of front end packets without scrolling, so the window is drawn
-   once rather than after every cell. The notebook's own stylesheet and dynamic expression, given as restore, come
-   back afterwards, and the toolbar goes. *)
+   once rather than after every cell. A cell that goes is made deletable first (see unlockPacket, which is not used here
+   since the evaluating kernel need not have it), but only after it was read, so that a live cell keeps that option. The
+   notebook's own stylesheet and dynamic expression, given as restore, come back afterwards, and the toolbar goes. *)
 resolveButton[glyph_, label_, obsoleteTag_, resolved_, restore_, tooltip_] := With[{tag = $diffTag, toolbarTag = $toolbarTag},
 	CellDiffToolbarGroup @ toolbarButton[labeledGlyph[glyph, label], tooltip,
 		ButtonFunction :> With[{notebook = EvaluationNotebook[]},
-			NotebookDelete[Cells[notebook, CellTags -> obsoleteTag]];
+			With[{cells = Cells[notebook, CellTags -> obsoleteTag]},
+				FrontEndExecute[FrontEnd`SetOptions[#, Deletable -> True] & /@ cells];
+				NotebookDelete[cells]];
 			With[{cells = Cells[notebook, CellTags -> tag]},
-				FrontEndExecute[MapThread[FrontEnd`NotebookWrite[#1, resolved[#2], AutoScroll -> False] &,
+				FrontEndExecute[MapThread[{FrontEnd`SetOptions[#1, Deletable -> True],
+						FrontEnd`NotebookWrite[#1, resolved[#2], AutoScroll -> False]} &,
 					{cells, NotebookRead[cells, "IncludeUUIDs" -> True]}]]];
 			SetOptions[notebook, restore];
 			NotebookDelete[Cells[notebook, AttachedCell -> True, CellTags -> toolbarTag]]],
@@ -442,6 +447,11 @@ editedSpans[notebook_NotebookObject, snapshot_NotebookObject, edited_List, mode_
 		unmatched[Length[old]];
 		{changeSpans[entries, mode], old}];
 
+(* The front end does not delete a cell that is not deletable, so a write over one would leave it next to the new cell.
+   This goes before such a write. The new cell has the options it is written with. The write of a whole notebook only
+   sends it for the cells that need it, which is faster than for every cell. *)
+unlockPacket[cell_CellObject] := FrontEnd`SetOptions[cell, Deletable -> True];
+
 (* The packets that write the changes of spans into a notebook whose cells are objects (Cells[notebook], one per old
    cell): each run of changed old cells is replaced where it stands, and an insertion goes after the kept cell before
    it (or before the kept cell after it). None unless the spans list every old cell once, in order (cells that moved
@@ -457,6 +467,7 @@ spanPackets[notebook_NotebookObject, spans_List, objects_List] :=
 					Which[
 						span[[2]] =!= {},
 							packets = Join[packets,
+								unlockPacket /@ objects[[span[[2]]]],
 								{FrontEnd`SelectionMove[objects[[First[span[[2]]]]], All, Cell, AutoScroll -> False],
 									FrontEnd`NotebookWrite[notebook, span[[3]], After, AutoScroll -> False]},
 								Join @@ ({FrontEnd`SelectionMove[objects[[#]], All, Cell, AutoScroll -> False],
@@ -488,6 +499,7 @@ ShowNotebookDiff[source_, snapshot_, mode : "Inline" | "Lines" : "Lines"] := Rep
 							spanPackets[notebook, diffSpans[oldCells, newCells, mode], objects],
 							None],
 						None :> {
+							unlockPacket /@ Pick[objects, AbsoluteCurrentValue[objects, Deletable], False],
 							FrontEnd`SelectionMove[notebook, All, Notebook, 1, AutoScroll -> False],
 							FrontEnd`NotebookWrite[notebook, diffCells[oldCells, newCells, mode], After, AutoScroll -> False]}],
 					{FrontEnd`SelectionMove[notebook, Before, Notebook, 1, AutoScroll -> True]}]];

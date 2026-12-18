@@ -150,7 +150,7 @@ UI colors are `LightDarkSwitched` pairs looked up by name with `color["Name"]` (
 - `Assets/Tokenizers/` — Token counting resources
 - `Assets/AIAssistant/` — AI assistant configurations
 - `Assets/Skills/` — Built-in agent skills (`<name>/SKILL.md` plus supporting files), declared as the `"Skills"` asset in PacletInfo.wl
-- `Assets/CellDiff/` — CellDiff's notebook comparison (a copy of the FE repository's `docs/CellDiff`; keep it in sync), used to show the notebook tools' edits, declared as the `"CellDiff"` asset in PacletInfo.wl
+- `Assets/CellDiff/` — CellDiff's notebook comparison (a copy of the FE repository's `docs/CellDiff`; keep it in sync, see [notebook-tools.md](docs/notebook-tools.md#snapshots-the-front-end-and-celldiff) for the change that only our copy has), used to show the notebook tools' edits, declared as the `"CellDiff"` asset in PacletInfo.wl
 
 ## Code Conventions
 
