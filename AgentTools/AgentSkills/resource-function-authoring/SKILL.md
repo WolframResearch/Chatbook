@@ -48,7 +48,7 @@ Why the exact cell forms matter:
 
 **Without the notebook tools** (other apps, for example Claude Code with the Wolfram MCP server) you have a Wolfram Language evaluator, usually in a separate kernel, and perhaps Markdown notebook tools that lose cell styles, tags and boxes. Read `references/evaluator-only.md` before you touch a notebook: you read the `.nb` file into the kernel with `Get`, change the `Notebook` expression, save it with `Export`, and use `UsingFrontEnd` with a hidden notebook to check and deploy. Ask the user for the file's path, and ask them to save and close the notebook before you change the file; otherwise their next save overwrites your work.
 
-In both, load the paclets in the evaluator first:
+Before you build, check or deploy a notebook, load the paclets in the evaluator:
 
 ```wl
 Needs["DefinitionNotebookClient`" -> None];
@@ -225,14 +225,14 @@ The cells and placeholders of each section: `references/notebook-structure.md`. 
 
    With only an evaluator, check the saved file inside `UsingFrontEnd` (`references/evaluator-only.md`).
 3. Fix every Error and Warning; treat `UsageMissingSymbol` as an Error, which it becomes when the user submits. Fix the Suggestions that are right for this notebook. The tag and the message usually say which cell a hint is about; if not, read it with `NotebookRead[First[Cells[nbo, CellID -> id]]]`. Make the fixes with the notebook tools.
-4. Check again until only hints you can explain are left. `{}` means no hints.
+4. Repeat from step 1 until only hints you can explain are left. `{}` means no hints.
 5. Review what the checker misses: leftover placeholders and subsections, outputs that don't match the current definition, the Compatibility defaults, the quality of the name and description, the formatting of Details & Options, and code that isn't self-contained. Use the checklist in `references/style-guide.md`.
 
 Each hint's meaning and fix: `references/check-and-deploy.md`.
 
 ### 4. Deploy a private test copy and try it
 
-A test deployment loads the function the way users will: from the notebook, not from the user's session.
+A test deployment loads the function the way users will: from the notebook, not from the user's session. As for the check, the user must accept your notebook-tool edits first.
 
 ```wl
 rf = DefinitionNotebookClient`ScrapeResource["Function", nbo];
