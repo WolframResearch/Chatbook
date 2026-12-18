@@ -37,7 +37,8 @@ VerificationTest[
     sntFix[ cell_String, old_String -> new_String ] := snt[ "EditInCell", <| "cell" -> cell, "edits" -> { <| "oldText" -> old, "newText" -> new |> } |> ];
 
     (* Evaluates with a new notebook of these cells as the user's only notebook, in the chat "chat1", with nothing left
-       of the tools' state or of other notebooks afterwards. The notebook is $snt. *)
+       of the tools' state or of other notebooks afterwards, and with no "AutoApplyNotebookEdits" of the session or
+       $FrontEnd. The notebook is $snt. *)
     sntWithNotebook // Attributes = { HoldRest };
     sntWithNotebook[ cells_List, eval_ ] := UsingFrontEnd @ Block[
         {
@@ -57,7 +58,7 @@ VerificationTest[
         WithCleanup[
             $snt       = NotebookPut @ Notebook @ cells;
             $sntListed = { <| "NotebookObject" -> $snt, "ID" -> "abcdef11", "Title" -> "Test", "File" -> None, "Modified" -> False |> };
-            eval,
+            WithoutGlobalChatSetting[ "AutoApplyNotebookEdits", eval ],
             NotebookClose /@ Complement[ Notebooks[ ], $sntBefore ]
         ]
     ];
@@ -755,6 +756,118 @@ VerificationTest[
     },
     SameTest -> MatchQ,
     TestID   -> "StagedNotebookEdits-Results"
+]
+
+(* ::**************************************************************************************************************:: *)
+(* ::Section::Closed:: *)
+(*Approval*)
+
+(* If the edits are approved ("AutoApplyNotebookEdits"), here for the session, the result says that they are applied
+   after the turn, and the end of the turn presses the bar's Apply (pressButton). The click is evaluated when the turn
+   has ended, which sntClick stands for here, and the model is told that the edits were applied. Without approval
+   nothing is pressed.
+   A turn gives the result of its edit, the numbers of hidden copies, and the buttons that were pressed, by the cell's
+   content: the bar's. *)
+VerificationTest[
+    sntWithNotebook[ $sntCells, Module[ { turn, approved, applied, asked },
+        turn = Function[ approve, Module[ { pressed = { }, result, copies },
+            Wolfram`Chatbook`ChatbookAction[ "AutoApplyNotebookEdits", $snt, approve ];
+            Block[ { Wolfram`Chatbook`Tools`NotebookTools`Private`pressButton = AppendTo[ pressed, { ## } ] & },
+                result = sntFix[ "c2", If[ approve === "Session", "first" -> "second", "second" -> "third" ] ];
+                copies = sntEndTurn[ ]
+            ];
+            { result, copies, Replace[ pressed, { nb_, cell_, id_ } :> { nb === $snt, NotebookRead @ cell === NotebookRead @ First @ sntBars[ ], id }, { 1 } ] }
+        ] ];
+        approved = turn[ "Session" ];
+        sntClick[ "Apply" ];
+        applied = { sntContents[ ], snt[ "ReadCells" ], sntBars[ ] };
+        asked = turn[ "Ask" ];
+        {
+            StringStartsQ[ approved[[ 1 ]], "The user lets your edits of this notebook be applied without review" ],
+            Rest @ approved,
+            applied[[ 1 ]],
+            StringStartsQ[ applied[[ 2 ]], "Notebook abcdef11: The edits of your earlier turn were applied." ],
+            applied[[ 3 ]],
+            StringStartsQ[ asked[[ 1 ]], "Proposed to the user" ],
+            Rest @ asked,
+            Length @ sntBars[ ]
+        }
+    ] ],
+    {
+        True, { { 1, 0 }, { { True, True, "NotebookEditsApply" } } },
+        { "Title", "The second text", _, "The last text" }, True, { },
+        True, { { 1, 0 }, { } }, 1
+    },
+    SameTest -> MatchQ,
+    TestID   -> "StagedNotebookEdits-Approved"
+]
+
+(* What the user changes during the turn counts, also if it isn't changed with CurrentChatSettings, which empties the
+   chat's cache of settings: the checkbox in the notebook's Advanced Settings. After Stop, the edits wait. *)
+VerificationTest[
+    sntWithNotebook[ $sntCells, Wolfram`Chatbook`Common`withChatState @ Module[ { approve, approvedQ },
+        approve   = (CurrentValue[ $snt, { TaggingRules, "ChatNotebookSettings", "AutoApplyNotebookEdits" } ] = #) &;
+        approvedQ = Wolfram`Chatbook`Tools`NotebookTools`Private`autoApplyEditsQ;
+        {
+            approvedQ @ $snt,
+            approve @ True; approvedQ @ $snt,
+            approve @ Inherited; approvedQ @ $snt,
+            approve @ True; Block[ { Wolfram`Chatbook`Common`$chatStopRequested = True }, approvedQ @ $snt ]
+        }
+    ] ],
+    { False, True, False, False },
+    SameTest -> MatchQ,
+    TestID   -> "StagedNotebookEdits-ApprovalDuringTurn"
+]
+
+(* The bar's menu starts at the scope that approves the notebook's edits, if one does. A choice resets the setting for
+   the notebook, the session and $FrontEnd, and sets it for the scope chosen, so that it is what the menu says whatever
+   another menu set, and its label shows the choice. sntWithNotebook restores the values of $FrontEnd and the session,
+   which outlast the test. *)
+VerificationTest[
+    sntWithNotebook[ $sntCells, Module[ { key, setting, choose, menu },
+        key     = { TaggingRules, "ChatNotebookSettings", "AutoApplyNotebookEdits" };
+        setting = { CurrentValue[ $snt, key ], CurrentValue[ $FrontEndSession, key ], CurrentValue[ $FrontEnd, key ] } &;
+        choose  = Wolfram`Chatbook`ChatbookAction[ "AutoApplyNotebookEdits", $snt, # ] &;
+        (* the text that the menu's label starts with, and the text and choice of each item, with whether the item
+           sets the menu's own variable, which the label shows, to its text *)
+        menu    = Function[
+            sntFix[ "c2", "first" -> "second" ];
+            Block[ { Wolfram`Chatbook`Tools`NotebookTools`Private`pressButton = Null & }, sntEndTurn[ ] ];
+            WithCleanup[
+                Cases[
+                    NotebookRead @ sntBars[ ],
+                    DynamicModuleBox[ { Verbatim[ Set ][ var_Symbol, start_String ] }, body_, ___ ] :> {
+                        start,
+                        Cases[
+                            body,
+                            HoldPattern[ key_String :> CompoundExpression[ ___, _[ "AutoApplyNotebookEdits", _, choice_String ], Verbatim[ Set ][ v_Symbol, shown_String ] ] ] :>
+                                { ToExpression @ key, choice, HoldComplete @ v === HoldComplete @ var && ToExpression @ key === shown },
+                            Infinity
+                        ]
+                    },
+                    Infinity
+                ],
+                sntClick[ "Discard" ]
+            ]
+        ];
+        {
+            menu[ ],
+            choose[ "Session" ]; setting[ ],
+            CurrentValue[ $snt, key ] = True; menu[ ],
+            choose[ "Always" ]; setting[ ],
+            choose[ "Ask" ]; setting[ ]
+        }
+    ] ],
+    {
+        { { "Always ask", { { "Always ask", "Ask", True }, { "Don't ask again", "Always", True }, { "Don't ask again this session", "Session", True }, { "Don't ask again for this notebook", "Notebook", True } } } },
+        { Inherited, True, Inherited },
+        { { "Don't ask again for this notebook", { { "Always ask", "Ask", True }, { "Don't ask again", "Always", True }, { "Don't ask again this session", "Session", True }, { "Don't ask again for this notebook", "Notebook", True } } } },
+        { Inherited, Inherited, True },
+        { Inherited, Inherited, Inherited }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "StagedNotebookEdits-ApprovalMenu"
 ]
 
 (* :!CodeAnalysis::EndBlock:: *)

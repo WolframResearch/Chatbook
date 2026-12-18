@@ -117,6 +117,7 @@ See additional details in [Prompting Settings](setting-groups/prompting.md).
 | `"Skills"` | `Automatic` | Agent skills available to the LLM, resolved as a list of `LLMSkill` objects. Skills are listed in the system prompt and loaded with the `ActivateSkill` tool. |
 | `"ToolsEnabled"` | `Automatic` | Whether tools are enabled for the current chat. |
 | `"NotebookEditing"` | `Automatic` | Whether the sidebar and the Notebook Assistant window get the notebook editing tools. `Automatic` is on, except in a front end without snapshots (15.0 and the stock 16.0.0), where notebook editing is a preview that the user turns on. |
+| `"AutoApplyNotebookEdits"` | `Automatic` | Whether the notebook tools' edits of a notebook are applied without asking when the chat's turn ends (`True`), or wait for the user (anything else). Read for the edited notebook, so it can be set for `$FrontEnd`, `$FrontEndSession` or one notebook. |
 | `"ToolMethod"` | `Automatic` | Mechanism for tool calling (`"Service"`, `"Simple"`, `"Textual"`, `"JSON"`, or `Automatic`). |
 | `"HybridToolMethod"` | `Automatic` | Whether to combine service-level and prompt-based tool calling. |
 | `"ToolOptions"` | `$DefaultToolOptions` | Per-tool option overrides mapping tool names to option associations. |

@@ -78,6 +78,7 @@ chatbookAction[ "AssistantMessageLabel"           , args___ ] := assistantMessag
 chatbookAction[ "AttachAssistantMessageButtons"   , args___ ] := attachAssistantMessageButtons @ args;
 chatbookAction[ "AttachCodeButtons"               , args___ ] := AttachCodeButtons @ args;
 chatbookAction[ "AttachWorkspaceChatInput"        , args___ ] := attachWorkspaceChatInput @ args;
+chatbookAction[ "AutoApplyNotebookEdits"          , args___ ] := setEditApproval @ args;
 chatbookAction[ "CodeBlockButton"                 , args___ ] := codeBlockButtonAction @ args;
 chatbookAction[ "CodeBlockTargetLabel"            , args___ ] := targetNotebookLabel @ args;
 chatbookAction[ "CopyChatObject"                  , args___ ] := CopyChatObject @ args;

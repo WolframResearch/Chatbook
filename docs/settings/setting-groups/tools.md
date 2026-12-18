@@ -233,6 +233,33 @@ Whether the sidebar and the Notebook Assistant window get the [notebook tools](#
 
 Exposed via `makeNotebookEditingCheckbox` (`PreferencesContent.wl`) as the checkbox "Allow the AI Assistant to edit notebooks" in the Features section of the Notebooks tab, labeled "Preview" where notebook editing is a preview. Not shown in the cloud. The tab's reset button resets it.
 
+## `"AutoApplyNotebookEdits"`
+
+Whether the edits that the [notebook tools](#notebook-tools) make to a notebook are applied without asking the user.
+
+### Accepted Values
+
+`Automatic` (default) or `True`. Any value other than `True` asks.
+
+### Resolution
+
+`autoApplyEditsQ` (`Tools/NotebookTools.wl`) reads it with `CurrentChatSettings[nb, "AutoApplyNotebookEdits"]` for the edited notebook, not for the chat, so a notebook inherits it from `$FrontEndSession` and `$FrontEnd`. It reads it without the chat's cache of settings, so a change that the user makes during a turn counts for that turn. With `True`, the end of the chat's turn presses the button that applies the edits: Apply in the bar of [Notebook Edits Without Snapshots](../../staged-notebook-edits.md), or Accept All in CellDiff's toolbar ([Showing the Edits](../../notebook-tools.md#showing-the-edits)). The button's evaluation runs after the turn, and its writes are one Undo step, as when the user clicks it. If the user stopped the chat with its stop button, the edits wait for the user instead. An abort or a failed request doesn't count as that. Without snapshots, the result of a writing tool tells the model that its edits are applied after the turn, rather than that they wait.
+
+### Preferences UI
+
+- **The bar and the toolbar** have a menu (`approvalMenu`): "Always ask", "Don't ask again" (`$FrontEnd`), "Don't ask again this session" (`$FrontEndSession`) and "Don't ask again for this notebook" (the notebook's own `TaggingRules`, saved with it). It starts at the narrowest of these scopes that has `True` (`approvalChoice`). A choice resets the setting for the notebook, the session and `$FrontEnd`, and sets `True` for its own scope right away (`setEditApproval`, the `ChatbookAction` `"AutoApplyNotebookEdits"`), so the setting is what the menu says. Apply, Discard, Accept All and Reject All still decide the edits that are shown. Only the toolbar that is attached at the end of the turn has the menu: the copy that the notebook's dynamic expression attaches when the notebook is opened again is CellDiff's own, which needs no Chatbook. Like the Tool Manager's scope menu (`scopeSelector`), the menu is an `ActionMenu` whose label shows the choice and an arrow in the look of the buttons beside it: Review and Discard in the bar (`editsButtonFace`), and a framed button of CellDiff's in the toolbar (`toolbarMenuLabel`, with CellDiff's `CellDiffToolbarButton` and `CellDiffToolbarGroup`).
+- **The preferences**: `makeAutoApplyNotebookEditsCheckbox` (`PreferencesContent.wl`) shows "Ask before applying the AI Assistant's notebook edits" under the notebook editing checkbox, checked unless the setting is `True` for `$FrontEndSession` (which inherits `$FrontEnd`). Checking it resets both, and unchecking it sets `True` for `$FrontEnd`. Not shown in the cloud. The tab's reset button resets both too.
+- **One notebook**: the Advanced Settings of its Notebook Properties (`createMenuAdvancedSettings` in `UI.wl`) have the checkbox "Apply without asking" under "AI Assistant Edits", for the notebook's own value. Unchecked, the notebook inherits the setting. Not shown for a cell or in the cloud. Once a notebook's edits are approved, a bar or toolbar only waits in it after Stop, so this checkbox (or the preferences, for the session and `$FrontEnd`) is how the user asks again.
+
+### Known Gaps
+
+- A notebook's own `True` is saved with it, so whoever opens a copy of the file has its edits applied without asking too.
+- After Stop, the edits only wait until the chat's next turn that edits the notebook, whose end applies them with its own. Without snapshots, a turn that only reads the notebook applies them too.
+- The notebook's checkbox only shows its own value: it is unchecked while `$FrontEnd` or the session approves edits.
+- A file that wasn't open when the snapshot was made is shown as a comparison with CellDiff's own toolbar, without the menu, and is not accepted automatically.
+- With snapshots, the model is not told that its edits are accepted when the turn ends: the descriptions of EditInCell and WriteCells and the `"CellSyntax"` prompt say that the user accepts or rejects them. The user still sees the changes during the turn, and can reject one with the controls of its cell.
+- Undo of an automatic Accept All gives back the changes as CellDiff shows them, without the toolbar, as Undo of a click on Accept All does.
+
 ## `"ToolMethod"`
 
 Controls the mechanism by which the LLM invokes tools.

@@ -14,7 +14,8 @@ Needs[ "Wolfram`Chatbook`Common`" ];
    * A bar attached to the notebook offers Review, Discard and Apply. Apply is the only thing that writes to the user's
      notebook. It has to be a button in a cell that is attached to that notebook: only its writes are one correct Undo
      step. Writes of the chat's own evaluation are undone in a wrong order, or not at all (sidebar), and those of a
-     button in another window too. So Apply in the review window presses the bar's button.
+     button in another window too. So Apply in the review window presses the bar's button, and so does the end of the
+     turn if the user lets the notebook's edits be applied without asking (autoApplyEditsQ, the bar's menu).
    * The user's version wins: whenever a proposal is used, it is compared with the notebook as it is then, and an edit of
      a cell that the user changed, moved or deleted since the copy was made is left out (editPlan).
    * The chat's next call for the notebook goes on from the proposal (replayEdits), and the model is told what the user
@@ -105,7 +106,7 @@ withSnapshot[ spec_, function_ ] /; $stagedEdits := With[ { target = resolveNote
 ];
 
 closeNotebook[ args_Association ] /; $stagedEdits && MatchQ[ $snapshots[ resolveNotebook[ args[ "notebook" ], False ], "Source" ], _NotebookObject ] :=
-    toolError[ "This is an open notebook, so there is nothing to close. Your edits of it stay: the user reviews them after your turn." ];
+    toolError[ "This is an open notebook, so there is nothing to close. Your edits of it stay, as the results of your edits said." ];
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
@@ -183,7 +184,8 @@ cellObjects // endDefinition;
 
 
 (* At the end of a turn (showEdits, which then closes the copy): keeps what the turn's calls did to the hidden copy of
-   an open notebook as a proposal, and shows its bar *)
+   an open notebook as a proposal, and shows its bar. If the notebook's edits are approved (autoApplyEditsQ), the bar's
+   Apply is pressed, which runs when the turn has ended. *)
 offerEdits // beginDefinition;
 
 offerEdits[ record_Association ] := Module[ { objects, start, final, edits, plan },
@@ -205,7 +207,11 @@ offerEdits[ record_Association ] := Module[ { objects, start, final, edits, plan
         "Left"      -> KeyDrop[ Lookup[ record, "Left", <| |> ], record[ "Edits" ] ]
     |>;
     plan    = editPlan @ edits;
-    If[ ! emptyPlanQ @ plan, keepEdits[ edits, plan ] ]
+    If[ ! emptyPlanQ @ plan,
+        With[ { bar = keepEdits[ edits, plan ] },
+            If[ autoApplyEditsQ @ edits[ "Notebook" ], pressButton[ edits[ "Notebook" ], bar, "NotebookEditsApply" ] ]
+        ]
+    ]
 ];
 
 offerEdits // endDefinition;
@@ -463,7 +469,11 @@ notebookEditsAction[ "Apply", edits_Association ] := Module[ { plan, writes, lef
     plan   = editPlan @ edits;
     writes = editWrites @ plan;
     left   = plan[ "Left" ];
-    how    = If[ writes === { } && left =!= <| |>, "NotApplied", "Applied" ];
+    how    = Which[
+        writes === { } && left =!= <| |>, "NotApplied",
+        autoApplyEditsQ @ edits[ "Notebook" ], "AutoApplied",
+        True, "Applied"
+    ];
     writeVisible[ edits[ "Notebook" ], writes ];
     dropEdits[ edits, how, Keys @ left ];
     If[ left =!= <| |>, attachBar[ edits[ "Notebook" ], leftOutNotice[ how, left ], { "MouseClickOutside" } ] ]
@@ -478,8 +488,7 @@ notebookEditsAction[ "ReviewApply", edits_Association ] := With[ { nb = edits[ "
                 (* Ctrl+Z should then reach the notebook. A click during a turn is evaluated when the turn ends: if the
                    user has gone on in another window by then, that one keeps the keyboard. *)
                 If[ SelectedNotebook[ ] === EvaluationNotebook[ ], SetSelectedNotebook @ nb ];
-                MathLink`CallFrontEnd @ FrontEnd`TriggerControlBoxObject @ MathLink`CallFrontEnd @
-                    FrontEnd`BoxReferenceBoxObject[ FE`BoxReference[ nb, { { "NotebookEditsApply" } } ], FE`SearchStart -> bar, FE`SearchStop -> bar ]
+                pressButton[ nb, bar, "NotebookEditsApply" ]
             ),
             (* the notebook was closed *)
             _ :> dropEdits[ edits, None ]
@@ -559,20 +568,28 @@ editNote[ edits_Association, how_String, left_List ] := StringJoin[
 editNote // endDefinition;
 
 $editNoteTexts = <|
-    "Waiting"    -> "The user has not applied your earlier edits yet. The tools show the notebook with them.",
-    "Applied"    -> "The user applied the edits of your earlier turn. New edits wait for the user again.",
-    "NotApplied" -> "None of the edits of your earlier turn were applied.",
-    "Discarded"  -> "The user discarded the edits of your earlier turn. The notebook is as it was. Don't make these changes again unless the user asks for them."
+    "Waiting"     -> "The user has not applied your earlier edits yet. The tools show the notebook with them.",
+    "Applied"     -> "The user applied the edits of your earlier turn. New edits wait for the user again.",
+    "AutoApplied" -> "The edits of your earlier turn were applied.",
+    "NotApplied"  -> "None of the edits of your earlier turn were applied.",
+    "Discarded"   -> "The user discarded the edits of your earlier turn. The notebook is as it was. Don't make these changes again unless the user asks for them."
 |>;
 
 
-(* The text that a writing tool gives (withSnapshot). After edits of an open notebook it says first that they wait. *)
+(* The text that a writing tool gives (withSnapshot). After edits of an open notebook it says first that they wait, or
+   that they are applied after the turn if they are approved. *)
 withWaitingText // beginDefinition;
 
-withWaitingText[ handle_String, text_String ] := If[
-    MatchQ[ $snapshots @ handle, KeyValuePattern @ { "Source" -> _NotebookObject, "Edits" -> _List } ],
-    "Proposed to the user, who applies or discards your edits after your turn. The notebook has not changed yet: say so in your reply. With your edits:\n\n" <> text,
-    text
+withWaitingText[ handle_String, text_String ] := Replace[
+    $snapshots @ handle,
+    {
+        KeyValuePattern @ { "Source" -> nb_NotebookObject, "Edits" -> _List } :> If[
+            autoApplyEditsQ @ nb,
+            "The user lets your edits of this notebook be applied without review: they are applied when your turn ends, unless the user stops it. With your edits:\n\n",
+            "Proposed to the user, who applies or discards your edits after your turn. The notebook has not changed yet: say so in your reply. With your edits:\n\n"
+        ] <> text,
+        _ :> text
+    }
 ];
 
 withWaitingText // endDefinition;
@@ -582,12 +599,10 @@ withWaitingText // endDefinition;
 (*The Bar*)
 
 (* A text of the bar or the review window, with its slots filled in. They don't outlive the session, so plain strings do.
-   In English if the front end doesn't have the text (see templatedToolCallLabels). *)
+   In English if the front end doesn't have the text (frontEndText). *)
 editsText // beginDefinition;
 
-editsText[ name_String, values___ ] := With[ { resource = "NotebookEdits" <> name },
-    TemplateApply[ Replace[ Quiet @ FrontEndResource[ "ChatbookStrings", resource ], Except[ _String ] :> trPaclet @ resource ], { values } ]
-];
+editsText[ name_String, values___ ] := TemplateApply[ frontEndText[ "NotebookEdits" <> name ], { values } ];
 
 editsText // endDefinition;
 
@@ -650,7 +665,8 @@ editsBar[ edits_Association, plan_Association ] := {
         {
             editsButton[ edits, "Review" -> "Review", False ],
             editsButton[ edits, "Discard" -> "Discard", False ],
-            editsButton[ edits, "Apply" -> "Apply", True ]
+            editsButton[ edits, "Apply" -> "Apply", True ],
+            approvalMenu[ edits[ "Notebook" ], editsButtonFace[ #, False ] & ]
         },
         Spacer[ 6 ]
     ]
@@ -676,12 +692,12 @@ editsSummary[ plan_Association ] := With[ { n = Length /@ plan },
 editsSummary // endDefinition;
 
 
-(* After Apply ("Applied", or "NotApplied" if nothing was left to apply), until the next click: the cells whose edits were
-   left out *)
+(* After Apply ("Applied" or "AutoApplied", or "NotApplied" if nothing was left to apply), until the next click: the
+   cells whose edits were left out *)
 leftOutNotice // beginDefinition;
 
 leftOutNotice[ how_String, left_Association ] := {
-    barTitle @ editsText @ If[ how === "Applied", "PartlyApplied", "NotApplied" ],
+    barTitle @ editsText @ If[ how === "NotApplied", "NotApplied", "PartlyApplied" ],
     editsText[ "LeftOutTemplate", Length @ left ],
     Splice[ preview @ cellBody @ cellText[ #, $cellLength ] & /@ Take[ Values @ left, UpTo[ 5 ] ] ],
     If[ Length @ left > 5, "...", Nothing ]
@@ -700,10 +716,7 @@ editsButton[ edits_Association, action_String -> name_String, default_ ] := With
     { label = editsText @ name, window = windowID @ edits[ "Notebook" ], serial = edits[ "Serial" ], evaluator = edits[ "Evaluator" ] },
     Tooltip[
         Button[
-            Mouseover[
-                editsButtonLabel[ label, If[ default, color @ "Red_DD1100_EE1F22", color @ "Gray90_33" ], default ],
-                editsButtonLabel[ label, If[ default, color @ "Red_ED6541_A72F1E", color @ "Gray82_46" ], default ]
-            ],
+            editsButtonFace[ label, default ],
             Needs[ "Wolfram`Chatbook`" -> None ];
             Symbol[ "Wolfram`Chatbook`ChatbookAction" ][ "NotebookEdits", action, window, serial ],
             Appearance -> "Suppressed",
@@ -718,9 +731,20 @@ editsButton[ edits_Association, action_String -> name_String, default_ ] := With
 editsButton // endDefinition;
 
 
+(* How a button of the bar looks, also the label of its menu (approvalMenu) *)
+editsButtonFace // beginDefinition;
+
+editsButtonFace[ label_, default_ ] := Mouseover[
+    editsButtonLabel[ label, If[ default, color @ "Red_DD1100_EE1F22", color @ "Gray90_33" ], default ],
+    editsButtonLabel[ label, If[ default, color @ "Red_ED6541_A72F1E", color @ "Gray82_46" ], default ]
+];
+
+editsButtonFace // endDefinition;
+
+
 editsButtonLabel // beginDefinition;
 
-editsButtonLabel[ label_String, background_, default_ ] := Framed[
+editsButtonLabel[ label_, background_, default_ ] := Framed[
     Style[ label, FontColor -> If[ default, White, color @ "Gray20_94" ], FontWeight -> If[ default, "DemiBold", Plain ] ],
     Background     -> background,
     FrameMargins   -> { { 10, 10 }, { 4, 4 } },

@@ -1209,7 +1209,7 @@ makeMergeMessagesCheckbox // endDefinition;
 makeFeaturesContent // beginDefinition;
 
 makeFeaturesContent[ Dynamic[ dmPrefCache_ ] ] := Enclose[
-    Module[ { multimodal, toolsEnabled, toolFrequency, notebookEditing },
+    Module[ { multimodal, toolsEnabled, toolFrequency, notebookEditing, autoApplyEdits },
 
         multimodal      = ConfirmMatch[ makeMultimodalMenu[ Dynamic @ dmPrefCache ]           , _Style, "Multimodal"    ];
         toolsEnabled    = ConfirmMatch[ makeToolsEnabledMenu[ Dynamic @ dmPrefCache ]         , _Style, "ToolsEnabled"  ];
@@ -1219,9 +1219,14 @@ makeFeaturesContent[ Dynamic[ dmPrefCache_ ] ] := Enclose[
             _Style|Nothing,
             "NotebookEditing"
         ];
+        autoApplyEdits = ConfirmMatch[
+            makeAutoApplyNotebookEditsCheckbox[ Dynamic @ dmPrefCache ],
+            _Style|Nothing,
+            "AutoApplyNotebookEdits"
+        ];
 
         Grid[
-            List /@ { multimodal, toolsEnabled, toolFrequency, notebookEditing },
+            List /@ { multimodal, toolsEnabled, toolFrequency, notebookEditing, autoApplyEdits },
             Alignment -> { Left, Baseline },
             Spacings  -> { 0, 0.7 }
         ]
@@ -1418,6 +1423,48 @@ notebookEditingLabel[ True ] := Row @ {
 };
 
 notebookEditingLabel // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*makeAutoApplyNotebookEditsCheckbox*)
+makeAutoApplyNotebookEditsCheckbox // beginDefinition;
+
+(* Whether the AI Assistant's notebook edits wait for the user ("AutoApplyNotebookEdits", autoApplyEditsQ in
+   Tools/NotebookTools.wl). The menu of the edits can stop asking for every notebook or for the session, which this
+   checkbox shows, and checking it asks again in both. A notebook's own value is in its Advanced Settings (UI.wl). Not
+   in the cloud, which doesn't have the notebook tools. *)
+makeAutoApplyNotebookEditsCheckbox[ Dynamic[ dmPrefCache_ ] ] :=
+    If[ TrueQ @ $cloudNotebooks,
+        Nothing,
+        highlightControl[
+            prefsCheckbox[
+                Function[ dmPrefCache[ "AutoApplyNotebookEdits" ] = askBeforeEdits @ # ],
+                infoTooltip[
+                    tr[ "PreferencesContentAutoApplyNotebookEditsLabel" ],
+                    tr[ "PreferencesContentAutoApplyNotebookEditsTooltip" ]
+                ],
+                Hold[ ! TrueQ @ CurrentChatSettings[ $FrontEndSession, "AutoApplyNotebookEdits" ] ]
+            ],
+            "Notebooks",
+            "AutoApplyNotebookEdits"
+        ]
+    ];
+
+makeAutoApplyNotebookEditsCheckbox // endDefinition;
+
+
+(* Sets the setting for the checkbox, and gives the value for $FrontEnd *)
+askBeforeEdits // beginDefinition;
+
+askBeforeEdits[ True ] := (
+    CurrentChatSettings[ $FrontEndSession, "AutoApplyNotebookEdits" ] =.;
+    CurrentChatSettings[ $FrontEnd, "AutoApplyNotebookEdits" ] =.;
+    Automatic
+);
+
+askBeforeEdits[ False ] := (CurrentChatSettings[ $FrontEnd, "AutoApplyNotebookEdits" ] = True; True);
+
+askBeforeEdits // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
@@ -2362,6 +2409,7 @@ $notebooksTabSettingKeys = {
     (* The "Assistance" checkbox is currently hidden (see makeDefaultSettingsContent), but versions that showed it may
        have stored "Assistance" -> True globally, and this reset is the only way to clear that from the UI: *)
     "Assistance",
+    "AutoApplyNotebookEdits",
     "AutoFormat",
     "ChatHistoryLength",
     "IncludeHistory",
@@ -2384,6 +2432,7 @@ resetChatPreferences // beginDefinition;
 
 resetChatPreferences[ Dynamic[ dmPrefCache_ ], "Notebooks" ] := (
     unsetChatSettingsKeys[ $FrontEnd, $notebooksTabSettingKeys ];
+    CurrentChatSettings[ $FrontEndSession, "AutoApplyNotebookEdits" ] =.; (* its checkbox shows the session's value *)
     dmPrefCache = CurrentChatSettings[ $FrontEnd ];
     updateDynamics[ "Preferences" ];
     forceRefreshCloudPreferences[ ];

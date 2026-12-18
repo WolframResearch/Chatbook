@@ -522,21 +522,7 @@ With[
 		initFrequency = currentChatSettings[ targetObj, "ToolCallFrequency" ]
 	},
 	Module[ { checkboxUpdate, checkboxLabel },
-		checkboxLabel =
-			Style[
-				tr @ "UIAdvancedChooseAutomatically",
-				"ChatMenuLabel",
-				If[ MatchQ[ appContainer, _CellObject ],
-					FontColor -> (Dynamic[ If[ CurrentValue[ "MouseOver" ], #1, #2 ] ]&[
-						color @ "Blue_2FA7DC_87D0F9",
-						color @ "Gray20_94"
-					]),
-					FontColor -> (Dynamic[ If[ CurrentValue[ "MouseOver" ], #1, #2 ] ]&[
-						color @ "Gray54_71",
-						color @ "Gray0_100"
-					])
-				]
-			];
+		checkboxLabel = advancedMenuLabel[ tr @ "UIAdvancedChooseAutomatically", appContainer ];
 
 		Pane[
 			DynamicModule[ { autoQ, value },
@@ -587,6 +573,49 @@ With[
 	]
 ];
 
+(*====================================*)
+
+(* The label of a checkbox of the advanced settings, in the sidebar (appContainer is its cell) or a menu *)
+advancedMenuLabel // beginDefinition;
+
+advancedMenuLabel[ label_, appContainer_ ] := Style[
+	label,
+	"ChatMenuLabel",
+	If[ MatchQ[ appContainer, _CellObject ],
+		FontColor -> (Dynamic[ If[ CurrentValue[ "MouseOver" ], #1, #2 ] ]&[
+			color @ "Blue_2FA7DC_87D0F9",
+			color @ "Gray20_94"
+		]),
+		FontColor -> (Dynamic[ If[ CurrentValue[ "MouseOver" ], #1, #2 ] ]&[
+			color @ "Gray54_71",
+			color @ "Gray0_100"
+		])
+	]
+];
+
+advancedMenuLabel // endDefinition;
+
+(*====================================*)
+
+(* The notebook's own "AutoApplyNotebookEdits": whether the AI Assistant's edits of it are applied without asking
+   (autoApplyEditsQ in Tools/NotebookTools.wl). Unchecked, the notebook inherits the setting. *)
+makeNotebookApprovalCheckbox // beginDefinition;
+
+makeNotebookApprovalCheckbox[ nbo_NotebookObject, appContainer_ ] := Pane[
+	labeledCheckbox[
+		TrueQ @ CurrentValue[ nbo, { TaggingRules, "ChatNotebookSettings", "AutoApplyNotebookEdits" } ],
+		Function[ setCurrentValue[ nbo, { TaggingRules, "ChatNotebookSettings", "AutoApplyNotebookEdits" }, If[ #, True, Inherited ] ] ],
+		advancedMenuLabel[ tr @ "UIAdvancedAutoApplyNotebookEdits", appContainer ],
+		True,
+		155
+	],
+	ImageMargins -> { { 5, 0 }, { 5, 5 } }
+];
+
+makeNotebookApprovalCheckbox // endDefinition;
+
+(*====================================*)
+
 SetFallthroughError[makeTemperatureSlider]
 
 makeTemperatureSlider[ targetObj_, appContainer_ ] :=
@@ -595,21 +624,7 @@ With[
 		initTemperature = currentChatSettings[ targetObj, "Temperature" ]
 	},
 	Module[ { checkboxUpdate, checkboxLabel },
-		checkboxLabel =
-			Style[
-				tr @ "UIAdvancedChooseAutomatically",
-				"ChatMenuLabel",
-				If[ MatchQ[ appContainer, _CellObject ],
-					FontColor -> (Dynamic[ If[ CurrentValue[ "MouseOver" ], #1, #2 ] ]&[
-						color @ "Blue_2FA7DC_87D0F9",
-						color @ "Gray20_94"
-					]),
-					FontColor -> (Dynamic[ If[ CurrentValue[ "MouseOver" ], #1, #2 ] ]&[
-						color @ "Gray54_71",
-						color @ "Gray0_100"
-					])
-				]
-			];
+		checkboxLabel = advancedMenuLabel[ tr @ "UIAdvancedChooseAutomatically", appContainer ];
 
 		Pane[
 			DynamicModule[ { autoQ, value },
@@ -1704,6 +1719,14 @@ With[
 				{ "User",   chatbookIcon[ "ChatIconUser", False ] },
 				{ "System", chatbookIcon[ "RoleSystem", False ] }
 			}
+		],
+		(* The AI Assistant's notebook tools, which the cloud doesn't have, edit notebooks: *)
+		If[ MatchQ[ targetObj, _NotebookObject ] && ! TrueQ @ $cloudNotebooks,
+			{
+				<| "Type" -> "Header", "Label"   -> tr @ "UIAdvancedNotebookEdits" |>,
+				<| "Type" -> "Custom", "Content" -> makeNotebookApprovalCheckbox[ targetObj, appContainer ] |>
+			},
+			{ }
 		]
 	]
 ];

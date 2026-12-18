@@ -61,12 +61,13 @@ $maxCellTables    = 20;    (* tables of cell ids that are kept: one for each cha
 $ignoreFileCase := $OperatingSystem =!= "Unix";
 
 (* The function of CellDiff's notebook comparison (Assets/CellDiff/CellDiffNotebookDiff.wl, see notebookDiffFunction),
-   the cell tag that it gives every cell that shows a change, and the tags of a cell that only shows a deletion or an
-   insertion *)
+   the cell tag that it gives every cell that shows a change, the tags of a cell that only shows a deletion or an
+   insertion, and the tag of its toolbar *)
 $notebookDiffFunction = "CellDiffNotebookDiff`ShowNotebookDiff";
 $diffTag              = "NotebookDiff";
 $deletedTag           = "NotebookDiffDeleted";
 $insertedTag          = "NotebookDiffInserted";
+$toolbarTag           = "NotebookDiffToolbar";
 
 $toolErrorTag = "Wolfram`Chatbook`Tools`NotebookTools`ToolError";
 $writeTag     = "Wolfram`Chatbook`Tools`NotebookTools`Write";
@@ -169,6 +170,106 @@ notebookEditingQ // endDefinition;
 notebookEditingPreviewQ // beginDefinition;
 notebookEditingPreviewQ[ ] := $stagedEdits;
 notebookEditingPreviewQ // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*Approval*)
+
+(* Whether the edits of a notebook are applied without asking: its "AutoApplyNotebookEdits" setting, which it inherits
+   from the session and from $FrontEnd. Then the end of the turn presses the button that applies them (Apply in the bar
+   of StagedNotebookEdits.wl, Accept All in CellDiff's toolbar), since only the writes of that button are one correct
+   Undo step. The user sets it with the menu of the bar and the toolbar (approvalMenu), with a checkbox in the
+   preferences, and for one notebook in its Advanced Settings. It is read without the chat's cache of settings, so that
+   a change that the user makes during the turn counts. After Stop, the edits wait for the user. *)
+autoApplyEditsQ // beginDefinition;
+autoApplyEditsQ[ nb_NotebookObject ] := ! chatStopRequestedQ[ ] && Block[ { $currentSettingsCache = None },
+    TrueQ @ CurrentChatSettings[ nb, "AutoApplyNotebookEdits" ]
+];
+autoApplyEditsQ // endDefinition;
+
+
+(* The menu of the bar and the toolbar, which starts at the narrowest scope that the setting is True for in the
+   notebook (approvalChoice). A choice resets the setting for the notebook, the session and $FrontEnd, and sets it for
+   the scope chosen (setEditApproval), so that the setting is what the menu says. The menu evaluates in the kernel of the
+   bar or the toolbar, and its texts are plain strings (frontEndText): it is made in the chat's kernel. As the scope menu
+   of the tool manager (scopeSelector), it is an ActionMenu whose label shows the choice and an arrow, in the look of
+   the buttons beside it, which label gives (editsButtonFace, toolbarMenuLabel). The label shows the text of the choice
+   (shown), which the front end draws by itself, without a kernel. A PaneSelector of the texts would also, but it puts
+   them a pixel low in the toolbar. *)
+approvalMenu // beginDefinition;
+
+approvalMenu[ nb_NotebookObject, label_ ] := DynamicModule[ { shown = approvalText @ approvalChoice @ nb },
+    Tooltip[
+        ActionMenu[
+            label @ Row @ { Dynamic[ shown, Evaluator -> None ], " \[DownPointer]" },
+            Function[ scope,
+                With[ { text = approvalText @ scope },
+                    text :> (
+                        Needs[ "Wolfram`Chatbook`" -> None ];
+                        Symbol[ "Wolfram`Chatbook`ChatbookAction" ][ "AutoApplyNotebookEdits", EvaluationNotebook[ ], scope ];
+                        shown = text
+                    )
+                ]
+            ] /@ { "Ask", "Always", "Session", "Notebook" },
+            Appearance       -> "Frameless",
+            BaselinePosition -> Baseline
+        ],
+        frontEndText[ "AutoApplyNotebookEditsTooltip" ]
+    ]
+];
+
+approvalMenu // endDefinition;
+
+
+approvalText // beginDefinition;
+approvalText[ scope_String ] := frontEndText[ "AutoApplyNotebookEdits" <> scope ];
+approvalText // endDefinition;
+
+
+approvalChoice // beginDefinition;
+
+approvalChoice[ nb_NotebookObject ] := SelectFirst[
+    { "Notebook", "Session", "Always" },
+    TrueQ @ CurrentValue[ approvalScope[ nb, # ], { TaggingRules, "ChatNotebookSettings", "AutoApplyNotebookEdits" } ] &,
+    "Ask"
+];
+
+approvalChoice // endDefinition;
+
+
+setEditApproval // beginDefinition;
+
+setEditApproval[ nb_NotebookObject, choice_String ] := (
+    Scan[ (CurrentChatSettings[ approvalScope[ nb, # ], "AutoApplyNotebookEdits" ] =.) &, { "Notebook", "Session", "Always" } ];
+    If[ choice =!= "Ask", CurrentChatSettings[ approvalScope[ nb, choice ], "AutoApplyNotebookEdits" ] = True ];
+);
+
+setEditApproval // endDefinition;
+
+
+approvalScope // beginDefinition;
+approvalScope[ _, "Always" ] := $FrontEnd;
+approvalScope[ _, "Session" ] := $FrontEndSession;
+approvalScope[ nb_NotebookObject, "Notebook" ] := nb;
+approvalScope // endDefinition;
+
+
+(* A text of the front end as a plain string, in English if the front end doesn't have it: its resources can be older
+   than the paclet in the kernel (see templatedToolCallLabels) *)
+frontEndText // beginDefinition;
+frontEndText[ name_String ] := Replace[ Quiet @ FrontEndResource[ "ChatbookStrings", name ], Except[ _String ] :> trPaclet @ name ];
+frontEndText // endDefinition;
+
+
+(* Presses a button of a cell that is attached to a notebook, as a click does. The evaluation of a "Queued" button waits
+   for the one that presses it (e.g. the chat's turn). *)
+pressButton // beginDefinition;
+
+pressButton[ nb_NotebookObject, cell_CellObject, id_String ] :=
+    MathLink`CallFrontEnd @ FrontEnd`TriggerControlBoxObject @ MathLink`CallFrontEnd @
+        FrontEnd`BoxReferenceBoxObject[ FE`BoxReference[ nb, { { id } } ], FE`SearchStart -> cell, FE`SearchStop -> cell ];
+
+pressButton // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
@@ -796,11 +897,11 @@ showDiffInPlace[ nb_NotebookObject, snapshot_NotebookObject, edited_List, start_
            would also resolve the changes of this turn, and the options that it restores are the notebook's own: *)
         If[ MissingQ @ options && plan[ "Shown" ] =!= <| |>,
             options = Options[ nb, { StyleDefinitions, NotebookDynamicExpression } ];
-            If[ FreeQ[ options, "NotebookDiffToolbar" ],
+            If[ FreeQ[ options, $toolbarTag ],
                 { FrontEnd`SetOptions[ nb, StyleDefinitions -> cellDiff[ "CellDiffStyleDefinitions" ][
                     Lookup[ cellDiff[ "restoreOptions" ][ options ], StyleDefinitions ] ] ] },
                 options = toolbarOptions @ options;
-                FrontEnd`NotebookDelete[ #, AutoScroll -> False ] & /@ Cells[ nb, AttachedCell -> True, CellTags -> "NotebookDiffToolbar" ]
+                FrontEnd`NotebookDelete[ #, AutoScroll -> False ] & /@ Cells[ nb, AttachedCell -> True, CellTags -> $toolbarTag ]
             ],
             { }
         ],
@@ -1037,7 +1138,8 @@ stableCell // endDefinition;
    it resolves them, are used as they are *)
 cellDiff // beginDefinition;
 
-cellDiff[ name: "CellDiffStyleDefinitions" ] := (notebookDiffFunction[ ]; Symbol[ "CellDiffControlStyles`" <> name ]);
+cellDiff[ name: "CellDiffStyleDefinitions"|"CellDiffToolbarButton"|"CellDiffToolbarGroup" ] :=
+    (notebookDiffFunction[ ]; Symbol[ "CellDiffControlStyles`" <> name ]);
 cellDiff[ name_String ] := (notebookDiffFunction[ ]; Symbol[ "CellDiffNotebookDiff`Private`" <> name ]);
 
 cellDiff // endDefinition;
@@ -1050,7 +1152,10 @@ cellDiff // endDefinition;
    Accept All and Reject All give it its own options back, and which its dynamic expression attaches again when the
    notebook is opened again (as CellDiff's show does). If the user resolved them all already, it gets its own
    options back now, as Accept All gives them (also the dynamic expression, which may still have the toolbar of an
-   earlier comparison). options are the notebook's own options, or None if the turn showed no change in it. *)
+   earlier comparison). options are the notebook's own options, or None if the turn showed no change in it.
+   The toolbar that is attached has the menu of approvalMenu too. The one that the dynamic expression attaches when the
+   notebook is opened again doesn't, so that it needs no Chatbook, as CellDiff's own. If the notebook's edits are
+   approved, Accept All is pressed, which runs when the turn has ended. *)
 finishShownDiff // beginDefinition;
 
 finishShownDiff[ _NotebookObject, None ] := Null;
@@ -1059,13 +1164,56 @@ finishShownDiff[ nb_NotebookObject, options_List ] := With[ { restore = cellDiff
     If[ Cells[ nb, CellTags -> $diffTag ] === { },
         SetOptions[ nb, restore ],
         With[ { toolbar = cellDiff[ "diffToolbar" ][ restore, False ] },
+            (* first, since setting the dynamic expression can evaluate it, which attaches its own toolbar: *)
+            cellDiff[ "$attachToolbar" ][ nb, withApprovalMenu[ toolbar, nb ] ];
             SetOptions[ nb, Select[ cellDiff[ "diffOptions" ][ restore, toolbar ], MatchQ[ NotebookDynamicExpression -> _ ] ] ];
-            cellDiff[ "$attachToolbar" ][ nb, toolbar ]
+            If[ autoApplyEditsQ @ nb,
+                Replace[
+                    Cells[ nb, AttachedCell -> True, CellTags -> $toolbarTag ],
+                    { cell_CellObject, ___ } :> pressButton[ nb, cell, $diffTag <> "AcceptAll" ]
+                ]
+            ]
         ]
     ]
 ];
 
 finishShownDiff // endDefinition;
+
+
+(* CellDiff's toolbar with approvalMenu after its buttons, in a frame of its own as they are. A toolbar of another form
+   stays as it is. *)
+withApprovalMenu // beginDefinition;
+
+withApprovalMenu[ toolbar_Cell, nb_NotebookObject ] := Replace[
+    toolbar,
+    Cell[ BoxData @ FrameBox[ GridBox[ { row_List }, grid___ ], frame___ ], cell___ ] :> Cell[
+        BoxData @ FrameBox[
+            GridBox[ { Append[ row, cellDiff[ "CellDiffToolbarGroup" ][ ToBoxes @ approvalMenu[ nb, toolbarMenuLabel ] ] ] }, grid ],
+            frame
+        ],
+        cell
+    ]
+];
+
+withApprovalMenu // endDefinition;
+
+
+(* The label of the toolbar's menu: the frame of a button of CellDiff's toolbar, without the button, with the size and
+   color of the text of its buttons. The text is in a grid as theirs is (labeledGlyph), which puts it on their baseline:
+   a plain string sits a pixel lower. *)
+toolbarMenuLabel // beginDefinition;
+
+toolbarMenuLabel[ content_ ] := RawBoxes @ First @ cellDiff[ "CellDiffToolbarButton" ][
+    GridBox[
+        { { ToBoxes @ Style[ content, FontSize -> 12, FontColor -> cellDiff[ "$toolbarInk" ] ] } },
+        GridBoxAlignment -> { "Columns" -> { { Center } }, "Rows" -> { { Center } } },
+        GridBoxSpacings  -> { "Columns" -> { { 0 } }, "Rows" -> { { 0 } } }
+    ],
+    Automatic,
+    Automatic
+];
+
+toolbarMenuLabel // endDefinition;
 
 
 (* The files in Assets/CellDiff (CellDiffNotebookDiff.wl, which loads CellDiffControlStyles.wl from its own directory)

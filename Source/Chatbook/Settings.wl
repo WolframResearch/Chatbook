@@ -22,6 +22,7 @@ $defaultChatSettings = <|
     "AppName"                        -> Automatic,
     "Assistance"                     -> Automatic,
     "Authentication"                 -> Automatic,
+    "AutoApplyNotebookEdits"         -> Automatic,
     "AutoFormat"                     -> True,
     "AutoSaveConversations"          -> Automatic,
     "BasePrompt"                     -> Automatic,
