@@ -202,7 +202,7 @@ VerificationTest[
         Last @ Wolfram`Chatbook`Common`simpleToolRequestParser @ text
     ];
 
-    (* The real front end with a hidden copy of the notebook as its snapshot, and with no "ApproveNotebookEdits" of the
+    (* The real front end with a hidden copy of the notebook as its snapshot, and with no "AutoApplyNotebookEdits" of the
        session or $FrontEnd. copies is a symbol that gets the copies, which the test closes. *)
     nbtRealFE // Attributes = { HoldAll };
     nbtRealFE[ copies_Symbol, eval_ ] := UsingFrontEnd @ Block[
@@ -225,7 +225,7 @@ VerificationTest[
                     ]
                 ]
             ];
-            WithoutGlobalChatSetting[ "ApproveNotebookEdits", eval ]
+            WithoutGlobalChatSetting[ "AutoApplyNotebookEdits", eval ]
         ]
     ];
 
@@ -2714,12 +2714,12 @@ VerificationTest[
    expression attaches when it is opened again has no menu. If the notebook's edits are approved, its Accept All is
    pressed, which is evaluated when the turn has ended. This needs no snapshots, so it runs where CI runs. *)
 VerificationTest[
-    UsingFrontEnd @ WithoutGlobalChatSetting[ "ApproveNotebookEdits", Module[ { nb, options, finish },
+    UsingFrontEnd @ WithoutGlobalChatSetting[ "AutoApplyNotebookEdits", Module[ { nb, options, finish },
         WithCleanup[
             nb      = NotebookPut @ Notebook @ { Cell[ "Changed", "Text", CellTags -> { "NotebookDiff" } ] };
             options = Options[ nb, { StyleDefinitions, NotebookDynamicExpression } ];
             finish  = Function[ approve, Module[ { pressed = { }, toolbars },
-                CurrentValue[ nb, { TaggingRules, "ChatNotebookSettings", "ApproveNotebookEdits" } ] = approve;
+                CurrentValue[ nb, { TaggingRules, "ChatNotebookSettings", "AutoApplyNotebookEdits" } ] = approve;
                 NotebookDelete @ Cells[ nb, AttachedCell -> True ];
                 Block[ { Wolfram`Chatbook`Tools`NotebookTools`Private`pressButton = AppendTo[ pressed, { ## } ] & },
                     Wolfram`Chatbook`Tools`NotebookTools`Private`finishShownDiff[ nb, options ]
@@ -2731,7 +2731,7 @@ VerificationTest[
                         NotebookRead @ toolbars,
                         ActionMenuBox[ _, items_List, ___ ] :> Cases[
                             items,
-                            HoldPattern[ key_String :> CompoundExpression[ ___, _[ "ApproveNotebookEdits", _, choice_String ], ___ ] ] :> { ToExpression @ key, choice }
+                            HoldPattern[ key_String :> CompoundExpression[ ___, _[ "AutoApplyNotebookEdits", _, choice_String ], ___ ] ] :> { ToExpression @ key, choice }
                         ],
                         Infinity
                     ],

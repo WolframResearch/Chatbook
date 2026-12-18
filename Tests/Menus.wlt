@@ -203,7 +203,7 @@ VerificationTest[
 (*Advanced Settings*)
 
 (* The advanced settings of a notebook (its Notebook Properties in the sidebar) have a checkbox for its own
-   "ApproveNotebookEdits". Not for a cell, nor in the cloud, which has no notebook tools. *)
+   "AutoApplyNotebookEdits". Not for a cell, nor in the cloud, which has no notebook tools. *)
 VerificationTest[
     UsingFrontEnd @ Module[ { nb, headers },
         WithCleanup[

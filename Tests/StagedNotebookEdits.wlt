@@ -37,7 +37,7 @@ VerificationTest[
     sntFix[ cell_String, old_String -> new_String ] := snt[ "EditInCell", <| "cell" -> cell, "edits" -> { <| "oldText" -> old, "newText" -> new |> } |> ];
 
     (* Evaluates with a new notebook of these cells as the user's only notebook, in the chat "chat1", with nothing left
-       of the tools' state or of other notebooks afterwards, and with no "ApproveNotebookEdits" of the session or
+       of the tools' state or of other notebooks afterwards, and with no "AutoApplyNotebookEdits" of the session or
        $FrontEnd. The notebook is $snt. *)
     sntWithNotebook // Attributes = { HoldRest };
     sntWithNotebook[ cells_List, eval_ ] := UsingFrontEnd @ Block[
@@ -58,7 +58,7 @@ VerificationTest[
         WithCleanup[
             $snt       = NotebookPut @ Notebook @ cells;
             $sntListed = { <| "NotebookObject" -> $snt, "ID" -> "abcdef11", "Title" -> "Test", "File" -> None, "Modified" -> False |> };
-            WithoutGlobalChatSetting[ "ApproveNotebookEdits", eval ],
+            WithoutGlobalChatSetting[ "AutoApplyNotebookEdits", eval ],
             NotebookClose /@ Complement[ Notebooks[ ], $sntBefore ]
         ]
     ];
@@ -762,7 +762,7 @@ VerificationTest[
 (* ::Section::Closed:: *)
 (*Approval*)
 
-(* If the notebook's edits are approved ("ApproveNotebookEdits"), the result says that they are applied after the turn,
+(* If the notebook's edits are approved ("AutoApplyNotebookEdits"), the result says that they are applied after the turn,
    and the end of the turn presses the bar's Apply (pressButton). The click is evaluated when the turn has ended, which
    sntClick stands for here, and the model is told that the edits were applied. Without approval nothing is pressed.
    A turn gives the result of its edit, the numbers of hidden copies, and the buttons that were pressed, by the cell's
@@ -770,7 +770,7 @@ VerificationTest[
 VerificationTest[
     sntWithNotebook[ $sntCells, Module[ { turn, approved, applied, asked },
         turn = Function[ approve, Module[ { pressed = { }, result, copies },
-            CurrentValue[ $snt, { TaggingRules, "ChatNotebookSettings", "ApproveNotebookEdits" } ] = approve;
+            CurrentValue[ $snt, { TaggingRules, "ChatNotebookSettings", "AutoApplyNotebookEdits" } ] = approve;
             Block[ { Wolfram`Chatbook`Tools`NotebookTools`Private`pressButton = AppendTo[ pressed, { ## } ] & },
                 result = sntFix[ "c2", If[ TrueQ @ approve, "first" -> "second", "second" -> "third" ] ];
                 copies = sntEndTurn[ ]
@@ -807,9 +807,9 @@ VerificationTest[
    which outlast the test. *)
 VerificationTest[
     sntWithNotebook[ $sntCells, Module[ { key, setting, choose, menu },
-        key     = { TaggingRules, "ChatNotebookSettings", "ApproveNotebookEdits" };
+        key     = { TaggingRules, "ChatNotebookSettings", "AutoApplyNotebookEdits" };
         setting = { CurrentValue[ $snt, key ], CurrentValue[ $FrontEndSession, key ], CurrentValue[ $FrontEnd, key ] } &;
-        choose  = Wolfram`Chatbook`ChatbookAction[ "ApproveNotebookEdits", $snt, # ] &;
+        choose  = Wolfram`Chatbook`ChatbookAction[ "AutoApplyNotebookEdits", $snt, # ] &;
         (* the text that the menu's label starts with, and the text and choice of each item, with whether the item
            sets the menu's own variable, which the label shows, to its text *)
         menu    = Function[
@@ -822,7 +822,7 @@ VerificationTest[
                         start,
                         Cases[
                             body,
-                            HoldPattern[ key_String :> CompoundExpression[ ___, _[ "ApproveNotebookEdits", _, choice_String ], Verbatim[ Set ][ v_Symbol, shown_String ] ] ] :>
+                            HoldPattern[ key_String :> CompoundExpression[ ___, _[ "AutoApplyNotebookEdits", _, choice_String ], Verbatim[ Set ][ v_Symbol, shown_String ] ] ] :>
                                 { ToExpression @ key, choice, HoldComplete @ v === HoldComplete @ var && ToExpression @ key === shown },
                             Infinity
                         ]

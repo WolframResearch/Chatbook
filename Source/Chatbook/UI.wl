@@ -597,15 +597,15 @@ advancedMenuLabel // endDefinition;
 
 (*====================================*)
 
-(* The notebook's own "ApproveNotebookEdits": whether the AI Assistant's edits of it are applied without asking
-   (approvedEditsQ in Tools/NotebookTools.wl). Unchecked, the notebook inherits the setting. *)
+(* The notebook's own "AutoApplyNotebookEdits": whether the AI Assistant's edits of it are applied without asking
+   (autoApplyEditsQ in Tools/NotebookTools.wl). Unchecked, the notebook inherits the setting. *)
 makeNotebookApprovalCheckbox // beginDefinition;
 
 makeNotebookApprovalCheckbox[ nbo_NotebookObject, appContainer_ ] := Pane[
 	labeledCheckbox[
-		TrueQ @ CurrentValue[ nbo, { TaggingRules, "ChatNotebookSettings", "ApproveNotebookEdits" } ],
-		Function[ setCurrentValue[ nbo, { TaggingRules, "ChatNotebookSettings", "ApproveNotebookEdits" }, If[ #, True, Inherited ] ] ],
-		advancedMenuLabel[ tr @ "UIAdvancedApproveNotebookEdits", appContainer ],
+		TrueQ @ CurrentValue[ nbo, { TaggingRules, "ChatNotebookSettings", "AutoApplyNotebookEdits" } ],
+		Function[ setCurrentValue[ nbo, { TaggingRules, "ChatNotebookSettings", "AutoApplyNotebookEdits" }, If[ #, True, Inherited ] ] ],
+		advancedMenuLabel[ tr @ "UIAdvancedAutoApplyNotebookEdits", appContainer ],
 		True,
 		155
 	],

@@ -589,9 +589,9 @@ VerificationTest[
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
-(*ApproveNotebookEdits*)
+(*AutoApplyNotebookEdits*)
 
-(* Below it, a checkbox that asks before the AI Assistant's notebook edits are applied ("ApproveNotebookEdits"), which
+(* Below it, a checkbox that asks before the AI Assistant's notebook edits are applied ("AutoApplyNotebookEdits"), which
    the tab's reset button resets. Not in the cloud either. *)
 VerificationTest[
     {
@@ -599,16 +599,16 @@ VerificationTest[
             Block[ { Wolfram`Chatbook`Common`$cloudNotebooks = cloud },
                 StringContainsQ[
                     ToString[ Wolfram`Chatbook`PreferencesContent`Private`makeFeaturesContent[ Dynamic @ cache ], InputForm ],
-                    "\"PreferencesContentApproveNotebookEditsLabel\""
+                    "\"PreferencesContentAutoApplyNotebookEditsLabel\""
                 ]
             ],
             { cloud, { False, True } }
         ],
-        MemberQ[ Wolfram`Chatbook`PreferencesContent`Private`$notebooksTabSettingKeys, "ApproveNotebookEdits" ]
+        MemberQ[ Wolfram`Chatbook`PreferencesContent`Private`$notebooksTabSettingKeys, "AutoApplyNotebookEdits" ]
     },
     { { True, False }, True },
     SameTest -> MatchQ,
-    TestID   -> "ApproveNotebookEditsCheckbox"
+    TestID   -> "AutoApplyNotebookEditsCheckbox"
 ]
 
 (* :!CodeAnalysis::EndBlock:: *)

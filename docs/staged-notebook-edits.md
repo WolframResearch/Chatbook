@@ -19,7 +19,7 @@ Notebook editing is off until the user checks "Allow the AI Assistant to edit no
 4. **Apply** makes all edits, as one Undo step. **Discard** forgets them.
 5. The user can go on working while a proposal waits. If they change, move or delete a cell that the proposal edits too, their version stays and that edit is left out. The bar, the review and a notice after Apply say so.
 6. If the chat goes on before the user has decided, its next edits are added to the proposal.
-7. The bar's menu stops asking for all notebooks, for the session or for this notebook ([`"ApproveNotebookEdits"`](settings/setting-groups/tools.md#approvenotebookedits)). Then the end of a turn presses Apply itself, and the bar only shows until the click is evaluated.
+7. The bar's menu stops asking for all notebooks, for the session or for this notebook ([`"AutoApplyNotebookEdits"`](settings/setting-groups/tools.md#autoapplynotebookedits)). Then the end of a turn presses Apply itself, and the bar only shows until the click is evaluated.
 
 ## How It Works
 
@@ -28,7 +28,7 @@ Notebook editing is off until the user checks "Allow the AI Assistant to edit no
 - **The copy** (`hiddenCopy`) is a hidden notebook with the cells of the user's notebook under the same `ExpressionUUID`s.
 - **The proposal** (`$pendingEdits`) is kept in the kernel at the end of the turn, and the copy is closed. It has the cells as they were, the order at the end of the turn, and the cells that were changed or made.
 - **The plan** (`editPlan`) compares a proposal with the notebook as it is now, each time that it is shown, applied or continued. A cell and its outputs are one unit: if the edit of a cell is left out, so is what the proposal does to its outputs.
-- **Undo.** Only the writes of a `Method -> "Queued"` button in a cell that is attached to the edited notebook are one correct Undo step. Writes of the chat's evaluation, or of a button in another window, are undone in a wrong order or not at all. So Apply in the review window presses the Apply button of the bar (`pressButton`), and so does the end of the turn when the edits are approved (`approvedEditsQ` in `offerEdits`). A pressed button is evaluated when the evaluation that pressed it has ended.
+- **Undo.** Only the writes of a `Method -> "Queued"` button in a cell that is attached to the edited notebook are one correct Undo step. Writes of the chat's evaluation, or of a button in another window, are undone in a wrong order or not at all. So Apply in the review window presses the Apply button of the bar (`pressButton`), and so does the end of the turn when the edits are approved (`autoApplyEditsQ` in `offerEdits`). A pressed button is evaluated when the evaluation that pressed it has ended.
 - **The model** is told with each edit that it waits for the user, or that it is applied when the turn ends if the edits are approved (`withWaitingText`). At its next call for the notebook, it is told whether the user applied or discarded the edits, and which ones were left out (`$editNotes`).
 - **Regenerate** takes back the waiting edits of the answer that it replaces (`undoTurnEdits`).
 - **Other chats** can read a notebook with waiting edits, but not edit it (`requireEditable`).

@@ -15,7 +15,7 @@ Needs[ "Wolfram`Chatbook`Common`" ];
      notebook. It has to be a button in a cell that is attached to that notebook: only its writes are one correct Undo
      step. Writes of the chat's own evaluation are undone in a wrong order, or not at all (sidebar), and those of a
      button in another window too. So Apply in the review window presses the bar's button, and so does the end of the
-     turn if the user lets the notebook's edits be applied without asking (approvedEditsQ, the bar's menu).
+     turn if the user lets the notebook's edits be applied without asking (autoApplyEditsQ, the bar's menu).
    * The user's version wins: whenever a proposal is used, it is compared with the notebook as it is then, and an edit of
      a cell that the user changed, moved or deleted since the copy was made is left out (editPlan).
    * The chat's next call for the notebook goes on from the proposal (replayEdits), and the model is told what the user
@@ -184,7 +184,7 @@ cellObjects // endDefinition;
 
 
 (* At the end of a turn (showEdits, which then closes the copy): keeps what the turn's calls did to the hidden copy of
-   an open notebook as a proposal, and shows its bar. If the notebook's edits are approved (approvedEditsQ), the bar's
+   an open notebook as a proposal, and shows its bar. If the notebook's edits are approved (autoApplyEditsQ), the bar's
    Apply is pressed, which runs when the turn has ended. *)
 offerEdits // beginDefinition;
 
@@ -209,7 +209,7 @@ offerEdits[ record_Association ] := Module[ { objects, start, final, edits, plan
     plan    = editPlan @ edits;
     If[ ! emptyPlanQ @ plan,
         With[ { bar = keepEdits[ edits, plan ] },
-            If[ approvedEditsQ @ edits[ "Notebook" ], pressButton[ edits[ "Notebook" ], bar, "NotebookEditsApply" ] ]
+            If[ autoApplyEditsQ @ edits[ "Notebook" ], pressButton[ edits[ "Notebook" ], bar, "NotebookEditsApply" ] ]
         ]
     ]
 ];
@@ -471,7 +471,7 @@ notebookEditsAction[ "Apply", edits_Association ] := Module[ { plan, writes, lef
     left   = plan[ "Left" ];
     how    = Which[
         writes === { } && left =!= <| |>, "NotApplied",
-        approvedEditsQ @ edits[ "Notebook" ], "AutoApplied",
+        autoApplyEditsQ @ edits[ "Notebook" ], "AutoApplied",
         True, "Applied"
     ];
     writeVisible[ edits[ "Notebook" ], writes ];
@@ -584,7 +584,7 @@ withWaitingText[ handle_String, text_String ] := Replace[
     $snapshots @ handle,
     {
         KeyValuePattern @ { "Source" -> nb_NotebookObject, "Edits" -> _List } :> If[
-            approvedEditsQ @ nb,
+            autoApplyEditsQ @ nb,
             "The user lets your edits of this notebook be applied without review: they are applied when your turn ends. With your edits:\n\n",
             "Proposed to the user, who applies or discards your edits after your turn. The notebook has not changed yet: say so in your reply. With your edits:\n\n"
         ] <> text,

@@ -175,14 +175,14 @@ notebookEditingPreviewQ // endDefinition;
 (* ::Subsection::Closed:: *)
 (*Approval*)
 
-(* Whether the edits of a notebook are applied without asking: its "ApproveNotebookEdits" setting, which it inherits
+(* Whether the edits of a notebook are applied without asking: its "AutoApplyNotebookEdits" setting, which it inherits
    from the session and from $FrontEnd. Then the end of the turn presses the button that applies them (Apply in the bar
    of StagedNotebookEdits.wl, Accept All in CellDiff's toolbar), since only the writes of that button are one correct
    Undo step. The user sets it with the menu of the bar and the toolbar (approvalMenu), with a checkbox in the
    preferences, and for one notebook in its Advanced Settings. *)
-approvedEditsQ // beginDefinition;
-approvedEditsQ[ nb_NotebookObject ] := TrueQ @ CurrentChatSettings[ nb, "ApproveNotebookEdits" ];
-approvedEditsQ // endDefinition;
+autoApplyEditsQ // beginDefinition;
+autoApplyEditsQ[ nb_NotebookObject ] := TrueQ @ CurrentChatSettings[ nb, "AutoApplyNotebookEdits" ];
+autoApplyEditsQ // endDefinition;
 
 
 (* The menu of the bar and the toolbar, which starts at the narrowest scope that the setting is True for in the
@@ -203,7 +203,7 @@ approvalMenu[ nb_NotebookObject, label_ ] := DynamicModule[ { shown = approvalTe
                 With[ { text = approvalText @ scope },
                     text :> (
                         Needs[ "Wolfram`Chatbook`" -> None ];
-                        Symbol[ "Wolfram`Chatbook`ChatbookAction" ][ "ApproveNotebookEdits", EvaluationNotebook[ ], scope ];
+                        Symbol[ "Wolfram`Chatbook`ChatbookAction" ][ "AutoApplyNotebookEdits", EvaluationNotebook[ ], scope ];
                         shown = text
                     )
                 ]
@@ -211,7 +211,7 @@ approvalMenu[ nb_NotebookObject, label_ ] := DynamicModule[ { shown = approvalTe
             Appearance       -> "Frameless",
             BaselinePosition -> Baseline
         ],
-        frontEndText[ "ApproveNotebookEditsTooltip" ]
+        frontEndText[ "AutoApplyNotebookEditsTooltip" ]
     ]
 ];
 
@@ -219,7 +219,7 @@ approvalMenu // endDefinition;
 
 
 approvalText // beginDefinition;
-approvalText[ scope_String ] := frontEndText[ "ApproveNotebookEdits" <> scope ];
+approvalText[ scope_String ] := frontEndText[ "AutoApplyNotebookEdits" <> scope ];
 approvalText // endDefinition;
 
 
@@ -227,7 +227,7 @@ approvalChoice // beginDefinition;
 
 approvalChoice[ nb_NotebookObject ] := SelectFirst[
     { "Notebook", "Session", "Always" },
-    TrueQ @ CurrentValue[ approvalScope[ nb, # ], { TaggingRules, "ChatNotebookSettings", "ApproveNotebookEdits" } ] &,
+    TrueQ @ CurrentValue[ approvalScope[ nb, # ], { TaggingRules, "ChatNotebookSettings", "AutoApplyNotebookEdits" } ] &,
     "Ask"
 ];
 
@@ -237,8 +237,8 @@ approvalChoice // endDefinition;
 setEditApproval // beginDefinition;
 
 setEditApproval[ nb_NotebookObject, choice_String ] := (
-    Scan[ (CurrentChatSettings[ approvalScope[ nb, # ], "ApproveNotebookEdits" ] =.) &, { "Notebook", "Session", "Always" } ];
-    If[ choice =!= "Ask", CurrentChatSettings[ approvalScope[ nb, choice ], "ApproveNotebookEdits" ] = True ];
+    Scan[ (CurrentChatSettings[ approvalScope[ nb, # ], "AutoApplyNotebookEdits" ] =.) &, { "Notebook", "Session", "Always" } ];
+    If[ choice =!= "Ask", CurrentChatSettings[ approvalScope[ nb, choice ], "AutoApplyNotebookEdits" ] = True ];
 );
 
 setEditApproval // endDefinition;
@@ -1164,7 +1164,7 @@ finishShownDiff[ nb_NotebookObject, options_List ] := With[ { restore = cellDiff
             (* first, since setting the dynamic expression can evaluate it, which attaches its own toolbar: *)
             cellDiff[ "$attachToolbar" ][ nb, withApprovalMenu[ toolbar, nb ] ];
             SetOptions[ nb, Select[ cellDiff[ "diffOptions" ][ restore, toolbar ], MatchQ[ NotebookDynamicExpression -> _ ] ] ];
-            If[ approvedEditsQ @ nb,
+            If[ autoApplyEditsQ @ nb,
                 Replace[
                     Cells[ nb, AttachedCell -> True, CellTags -> $toolbarTag ],
                     { cell_CellObject, ___ } :> pressButton[ nb, cell, $diffTag <> "AcceptAll" ]
