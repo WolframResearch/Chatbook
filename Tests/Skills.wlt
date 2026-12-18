@@ -1208,13 +1208,8 @@ VerificationTest[
 
 VerificationTest[
     {
-        (* already in the conversation, from an earlier turn or an activate_skill tool call: *)
+        (* already added in an earlier turn: *)
         notebookSkillMessages[ $rfaSettings, Join[ $userMessages, $rfaMessages ], <| "ResourceType" -> "Function" |> ],
-        notebookSkillMessages[
-            $rfaSettings,
-            Append[ $userMessages, <| "Role" -> "Assistant", "Content" -> "<skill_content name=\"resource-function-authoring\">\n..." |> ],
-            <| "ResourceType" -> "Function" |>
-        ],
         (* another kind of notebook: *)
         notebookSkillMessages[ $rfaSettings, $userMessages, <| "ResourceType" -> "Prompt" |> ],
         notebookSkillMessages[ $rfaSettings, $userMessages, <| |> ],
@@ -1222,9 +1217,21 @@ VerificationTest[
         notebookSkillMessages[ <| "Skills" -> { } |>, $userMessages, <| "ResourceType" -> "Function" |> ],
         notebookSkillMessages[ <| |>, $userMessages, Automatic ]
     },
-    ConstantArray[ { }, 6 ],
+    ConstantArray[ { }, 5 ],
     SameTest -> SameQ,
     TestID   -> "NotebookSkills-NotActivated"
+]
+
+(* The result of an earlier activate_skill tool call is cut in the chat history, so the instructions are added again: *)
+VerificationTest[
+    notebookSkillMessages[
+        $rfaSettings,
+        Append[ $userMessages, <| "Role" -> "Assistant", "Content" -> "<skill_content name=\"resource-function-authoring\">\n..." |> ],
+        <| "ResourceType" -> "Function" |>
+    ],
+    $rfaMessages,
+    SameTest -> SameQ,
+    TestID   -> "NotebookSkills-EarlierToolCall"
 ]
 
 (* Without the notebook information (a sidebar chat), the notebook's type is read from the front end in the first turn

@@ -1,6 +1,6 @@
 ---
 name: resource-function-authoring
-description: Create, fill in, check, test-deploy and update Wolfram Function Repository function definition notebooks, and answer reviewer comments on a submission. Use this skill whenever the user wants to turn Wolfram Language code into a resource function or ResourceFunction ("make this a resource function"), write or fix a function definition notebook, publish, share or deploy a function, prepare a submission to the Wolfram Function Repository, respond to reviewer comments on a submission, or update a published resource function. Use it even when the user only says "publish my function" or "submit this", and whenever the notebook context says the user's notebook is a resource definition notebook.
+description: Create, fill in, check, test-deploy and update Wolfram Function Repository function definition notebooks, and answer reviewer comments on a submission. Use this skill whenever the user wants to turn Wolfram Language code into a resource function or ResourceFunction ("make this a resource function"), write or fix a function definition notebook, publish, share or deploy a function, prepare a submission to the Wolfram Function Repository, respond to reviewer comments on a submission, or update a published resource function. Use it even when the user only says "publish my function" or "submit this", and whenever the notebook context says the user's notebook has ResourceType Function.
 license: MIT
 metadata:
   author: Wolfram Research

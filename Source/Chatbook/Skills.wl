@@ -752,9 +752,9 @@ work with this notebook.
 (* ::Subsection::Closed:: *)
 (*notebookSkillMessages*)
 (* Gives a turn message with the instructions of the skill for the notebook nbo, unless the skill is not enabled in the
-   chat or the messages already have its instructions (from an earlier turn or an activate_skill tool call). The message is
-   kept with the turn messages, so later turns see it in the history (see addTurnMessages in PromptCache.wl). The info
-   is the notebook's information from notebookInformation, or Automatic if it hasn't been read (a sidebar chat). *)
+   chat or an earlier turn already added them (see skillActivatedQ). The message is kept with the turn messages, so later
+   turns see it in the history (see addTurnMessages in PromptCache.wl). The info is the notebook's information from
+   notebookInformation, or Automatic if it hasn't been read (a sidebar chat). *)
 notebookSkillMessages // beginDefinition;
 
 notebookSkillMessages[ settings_Association, messages_List, nbo_NotebookObject, info_ ] := Enclose[
@@ -819,12 +819,13 @@ notebookSkillContent // endDefinition;
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
 (*skillActivatedQ*)
-(* The instructions in the chat history are the only record of an activated skill: *)
+(* Whether an earlier turn message has the skill's instructions. An activate_skill tool call doesn't count: its result is
+   part of a chat output cell, which is cut in the middle in later turns (see "MaxCellStringLength"). *)
 skillActivatedQ // beginDefinition;
 
 skillActivatedQ[ messages_List, name_String ] :=
     With[ { marker = "<skill_content name=\"" <> escapeXML @ name <> "\">" },
-        ! FreeQ[ messages, s_String /; StringContainsQ[ s, marker ] ]
+        ! FreeQ[ Select[ messages, promptCacheMessageQ ], s_String /; StringContainsQ[ s, marker ] ]
     ];
 
 skillActivatedQ // endDefinition;
