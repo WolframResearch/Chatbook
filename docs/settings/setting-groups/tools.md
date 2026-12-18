@@ -106,7 +106,7 @@ Exposed indirectly via the "Tools" tab (`PreferencesContent.wl`), which renders 
 - **`None`** — no skills, also none of the skills that the persona requests
 - **`All`** — all built-in skills, including opt-in skills
 - **`Inherited`** — inherit from parent scope
-- **A skill name** — e.g., `"test-skill"`, or a list of names
+- **A skill name** — e.g., `"resource-function-authoring"`, or a list of names
 - **List of `LLMSkill` objects**
 - **Mixed list** — names, `LLMSkill` objects, and `ParentList` (which includes the default skills)
 
@@ -143,7 +143,7 @@ Skills whose `"Location"` is not a directory containing a `SKILL.md` file (e.g.,
 
 ### Built-in Skills
 
-Built-in skills live in `Assets/AgentSkills/<name>/SKILL.md` and are declared as the `"Skills"` asset in `PacletInfo.wl`. They are loaded by `getBuiltInSkills` and available as `$DefaultSkills`, an association of skill names to `LLMSkill` objects. Parsed skills are cached until their `SKILL.md` file is modified.
+Built-in skills live in `AgentTools/AgentSkills/<name>/SKILL.md` in the paclet. They are loaded by `getBuiltInSkills` and available as `$DefaultSkills`, an association of skill names to `LLMSkill` objects. Parsed skills are cached until their `SKILL.md` file is modified.
 
 `getSkills` only imports the built-in skills that the setting can use (`builtInSkillPattern`): `Automatic` skips the directories of `$optInSkills`, names only import the matching directories, `All` imports everything, and `None` doesn't look for built-in skills at all. Built-in skills are selected by directory name before they are imported, so a built-in skill's `name` must match its directory name (checked by the `BuiltInSkills-NamesMatchDirectories` test).
 
@@ -154,9 +154,8 @@ The parser is lenient: it strips a byte order mark, normalizes line endings, and
 Skills listed in `$optInSkills` are excluded from `Automatic` and `ParentList`, so they are only used when requested by name or with `All`:
 
 - **`resource-function-authoring`** — creating, filling in, checking, test-deploying and updating [Wolfram Function Repository](https://resources.wolframcloud.com/FunctionRepository) definition notebooks, and answering reviewers' comments. Built-in personas that have the `WolframLanguageEvaluator` tool request it by name (see [Persona Overrides](#persona-overrides-1)).
-- **`test-skill`** — used to check that skills work from end to end. Its instructions contain an activation code, and its `references/verification.md` file contains a verification code, so a chat can confirm that both the instructions and a bundled file were read. Enable it with `"Skills" -> {"test-skill"}`.
 
-Built-in skills are also offered to other AI apps through the `"AgentTools"` paclet extension in `PacletInfo.wl` (`"Root" -> "Assets"`, `"AgentSkills" -> {...}`), which is why they live in `Assets/AgentSkills`. Validate the extension with ``Wolfram`AgentTools`ValidateAgentToolsPacletExtension[PacletObject["Wolfram/Chatbook"]]``. Validating and installing the skills needs AgentTools 2.2.37 or later: earlier versions, such as the 2.2.29 in Wolfram 16.0, list the extension but fail to read its skills. Skills exported this way can't rely on the Notebook Assistant's tools, so they need a section for apps that only have a Wolfram Language evaluator.
+Built-in skills are also offered to other AI apps through the `"AgentTools"` paclet extension in `PacletInfo.wl` (`"AgentSkills" -> {...}`), which is why they live in `AgentTools/AgentSkills`: `AgentTools` is the extension's default root. Validate the extension with ``Wolfram`AgentTools`ValidateAgentToolsPacletExtension[PacletObject["Wolfram/Chatbook"]]``. Validating and installing the skills needs AgentTools 2.2.37 or later: earlier versions, such as the 2.2.29 in Wolfram 16.0, list the extension but fail to read its skills. Skills exported this way can't rely on the Notebook Assistant's tools, so they need a section for apps that only have a Wolfram Language evaluator.
 
 ### Persona Overrides
 

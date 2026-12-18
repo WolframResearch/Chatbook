@@ -24,7 +24,7 @@ $maxSkillFileBytes     = 2^22;
 $maxSkillFileLength    = 2^16;
 
 (* Built-in skills that are only used when requested by name (e.g. in a persona's "Skills" list) or with "Skills" -> All: *)
-$optInSkills = { "resource-function-authoring", "test-skill" };
+$optInSkills = { "resource-function-authoring" };
 
 (* Directories that are never listed or read from skills (in addition to hidden files): *)
 $ignoredSkillFileNames = { "__pycache__", "node_modules" };
@@ -88,7 +88,8 @@ Omit this to read SKILL.md, which contains the skill's main instructions.";
 (*Built-in Skills*)
 $DefaultSkills := getBuiltInSkills[ ];
 
-$builtInSkillsDirectory := $thisPaclet[ "AssetLocation", "Skills" ];
+(* This is the directory where the "AgentTools" paclet extension looks for the skills that it offers to other AI apps: *)
+$builtInSkillsDirectory := FileNameJoin @ { $thisPaclet[ "Location" ], "AgentTools", "AgentSkills" };
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
