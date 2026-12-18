@@ -529,4 +529,42 @@ VerificationTest[
     TestID   -> "ToolRequestParser-LongResultWithoutCall"
 ]
 
+(* The position is that of the last call, also when the same call was made before. It leaves out whitespace after the
+   call, except with the "Simple" tool method, where that is part of the call: *)
+VerificationTest[
+    Module[ { json, simple, content, position },
+        json   = "TOOLCALL: read_file\n{\"path\": \"a.md\"}\nENDARGUMENTS";
+        simple = "/wl\n1 + 1\n";
+        {
+            content  = json <> "\nENDTOOLCALL\nRESULT\nx\nENDRESULT\n\n" <> json <> " \n\n";
+            position = First @ Wolfram`Chatbook`Common`toolRequestParser @ content;
+            { position, StringTake[ content, position ] === json },
+            content  = simple <> "/exec\nRESULT\n2\nENDRESULT\n\n" <> simple;
+            position = First @ Wolfram`Chatbook`Common`simpleToolRequestParser @ content;
+            { position, StringTake[ content, position ] === simple }
+        }
+    ],
+    { { { 83, 131 }, True }, { { 37, 46 }, True } },
+    SameTest -> SameQ,
+    TestID   -> "ToolRequestParser-CallPosition"
+]
+
+(* Parsing a call with long arguments, such as the contents of a file, takes time in proportion to its length. Each of
+   these took about 3 s when the position was found with StringPosition: *)
+VerificationTest[
+    Module[ { code },
+        code = StringRepeat[ "Table[ f @ i, { i, 10 } ]; ", 4000 ];
+        Wolfram`Chatbook`Common`simpleToolRequestParser[ "/wl\n1 + 1" ]; (* Looks up the tools *)
+        {
+            First @ AbsoluteTiming @ Wolfram`Chatbook`Common`toolRequestParser[
+                "TOOLCALL: write_file\n{\"content\": \"" <> code <> "\"}\nENDARGUMENTS\n"
+            ],
+            First @ AbsoluteTiming @ Wolfram`Chatbook`Common`simpleToolRequestParser[ "/wl\n" <> code ]
+        }
+    ],
+    { _? (LessThan[ 1 ]), _? (LessThan[ 1 ]) },
+    SameTest -> MatchQ,
+    TestID   -> "ToolRequestParser-LongArguments"
+]
+
 (* :!CodeAnalysis::EndBlock:: *)
