@@ -5,6 +5,7 @@
     "Hidden"           -> True,
     "Icon"             -> Dynamic @ RawBoxes @ FEPrivate`FrontEndResource[ "ChatbookExpressions", "ChatOutputCellDingbat" ],
     "PromptGenerators" -> { "RelatedDocumentationList", ParentList },
+    "Skills"           -> { "resource-function-authoring", ParentList },
     "Tools"            -> {
         "WolframLanguageEvaluator",
         "DocumentationSearcher",

@@ -103,10 +103,10 @@ Exposed indirectly via the "Tools" tab (`PreferencesContent.wl`), which renders 
 ### Accepted Values
 
 - **`Automatic`** (default) — the built-in skills that are enabled by default (currently none; see [Built-in Skills](#built-in-skills))
-- **`None`** — no skills
+- **`None`** — no skills, also none of the skills that the persona requests
 - **`All`** — all built-in skills, including opt-in skills
 - **`Inherited`** — inherit from parent scope
-- **A skill name** — e.g., `"test-skill"`, or a list of names
+- **A skill name** — e.g., `"resource-function-authoring"`, or a list of names
 - **List of `LLMSkill` objects**
 - **Mixed list** — names, `LLMSkill` objects, and `ParentList` (which includes the default skills)
 
@@ -143,25 +143,30 @@ Skills whose `"Location"` is not a directory containing a `SKILL.md` file (e.g.,
 
 ### Built-in Skills
 
-Built-in skills live in `Assets/Skills/<name>/SKILL.md` and are declared as the `"Skills"` asset in `PacletInfo.wl`. They are loaded by `getBuiltInSkills` and available as `$DefaultSkills`, an association of skill names to `LLMSkill` objects. Parsed skills are cached until their `SKILL.md` file is modified.
+Built-in skills live in `AgentTools/AgentSkills/<name>/SKILL.md` in the paclet. They are loaded by `getBuiltInSkills` and available as `$DefaultSkills`, an association of skill names to `LLMSkill` objects. Parsed skills are cached until their `SKILL.md` file is modified.
 
-Importing a skill is slow (the first YAML import loads the importer), so `getSkills` only imports the built-in skills that the setting can use (`builtInSkillPattern`): `Automatic` skips the directories of `$optInSkills`, names only import the matching directories, `All` imports everything, and `None` doesn't look for built-in skills at all. Built-in skills are selected by directory name before they are imported, so a built-in skill's `name` must match its directory name (checked by the `BuiltInSkills-NamesMatchDirectories` test).
+`getSkills` only imports the built-in skills that the setting can use (`builtInSkillPattern`): `Automatic` skips the directories of `$optInSkills`, names only import the matching directories, `All` imports everything, and `None` doesn't look for built-in skills at all. Built-in skills are selected by directory name before they are imported, so a built-in skill's `name` must match its directory name (checked by the `BuiltInSkills-NamesMatchDirectories` test).
+
+The frontmatter is read by `simpleYAML`, a small parser for the usual form: `key: value` lines with plain, single-quoted or double-quoted (without escapes) string values, and keys such as `metadata:` followed by an indented map of the same. Anything else (block scalars, lists, escapes, values that YAML would read as numbers, booleans or null, ...) goes to `ImportString[yaml, "YAML"]`. The first YAML import in a session loads the importer, which takes about 0.6 s, so keep the frontmatter of built-in skills in the simple form (checked by the `SimpleYAML-BuiltInSkills` test).
 
 The parser is lenient: it strips a byte order mark, normalizes line endings, and retries YAML with unquoted colons in values (e.g. `description: Use when: ...`) as block scalars. The name falls back to the directory name. A skill without a description is skipped.
 
-Skills listed in `$optInSkills` are excluded from `Automatic`, so they are only used when requested by name or with `All`:
+Skills listed in `$optInSkills` are excluded from `Automatic` and `ParentList`, so they are only used when requested by name or with `All`:
 
-- **`test-skill`** — used to check that skills work from end to end. Its instructions contain an activation code, and its `references/verification.md` file contains a verification code, so a chat can confirm that both the instructions and a bundled file were read. Enable it with `"Skills" -> {"test-skill"}`.
+- **`resource-function-authoring`** — creating, filling in, checking, test-deploying and updating [Wolfram Function Repository](https://resources.wolframcloud.com/FunctionRepository) definition notebooks, and answering reviewers' comments. Built-in personas that have the `WolframLanguageEvaluator` tool request it by name, except AgentOne and AgentOneCoder (see [Persona Overrides](#persona-overrides-1)).
+
+Built-in skills are also offered to other AI apps through the `"AgentTools"` paclet extension in `PacletInfo.wl` (`"AgentSkills" -> {...}`), which is why they live in `AgentTools/AgentSkills`: `AgentTools` is the extension's default root. Validate the extension with ``Wolfram`AgentTools`ValidateAgentToolsPacletExtension[PacletObject["Wolfram/Chatbook"]]``. Validating and installing the skills needs AgentTools 2.2.37 or later: earlier versions, such as the 2.2.29 in Wolfram 16.0, list the extension but fail to read its skills. Skills exported this way can't rely on the Notebook Assistant's tools, so they need a section for apps that only have a Wolfram Language evaluator.
 
 ### Persona Overrides
 
 - **RawModel**: `None` (no skills)
+- **Birdnardo**, **CodeAssistant**, **NotebookAssistant**, **Wolfie** and **WolframAIAssistant**: `{"resource-function-authoring", ParentList}`. Every built-in persona with the `WolframLanguageEvaluator` tool requests this skill, except AgentOne and AgentOneCoder, which run through an API without a notebook. The `PersonaSkills-EvaluatorPersonas` test checks this
 
 ### Integration Points
 
 - **Dependencies**: Resolved after `"ToolsEnabled"` in `resolveAutoSettings0`.
 - **LLM passthrough**: Not passed to `LLMConfiguration` as `"Skills"`. The skill tool is included in `"Tools"` and the catalog in the system prompt, so `GenerateLLMConfiguration` includes both.
-- **Persona inheritance**: Not listed in `$nonInheritedPersonaValues`, so it is inherited from persona configurations. `makeCurrentRole` drops the persona's unresolved `"Skills"` value along with `"Tools"` when building the system prompt.
+- **Persona inheritance**: Not listed in `$nonInheritedPersonaValues`, so it is inherited from persona configurations. A persona's list is merged with the chat's value like other persona settings: `ParentList` in the persona's list stands for the chat's value when that is set, and for the default skills otherwise. A chat value of `None` gives no skills, also with a persona's list (`toSkillRules`), so it turns off the skills that a persona requests. `makeCurrentRole` drops the persona's unresolved `"Skills"` value along with `"Tools"` when building the system prompt.
 
 ### Preferences UI
 

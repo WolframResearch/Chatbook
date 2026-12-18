@@ -38,12 +38,14 @@ PacletObject[ <|
                 { "CellDiff"            , "CellDiff"                 },
                 { "DisplayFunctions"    , "DisplayFunctions.wxf"     },
                 { "Snippets"            , "Snippets"                 },
-                { "Skills"              , "Skills"                   },
                 { "TemplateBoxOptions"  , "TemplateBoxOptions.wxf"   },
                 { "Tokenizers"          , "Tokenizers"               },
                 { "SyntaxInformation"   , "SyntaxArguments.wxf"      },
                 { "SyntaxOptions"       , "SyntaxOptions.wxf"        }
             }
+        },
+        { "AgentTools",
+            "AgentSkills" -> { "resource-function-authoring" }
         },
         { "LLMConfiguration",
             "Personas" -> {
