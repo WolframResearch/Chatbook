@@ -819,13 +819,17 @@ notebookSkillContent // endDefinition;
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
 (*skillActivatedQ*)
-(* Whether an earlier turn message has the skill's instructions. An activate_skill tool call doesn't count: its result is
-   part of a chat output cell, which is cut in the middle in later turns (see "MaxCellStringLength"). *)
+(* A skill can come from the notebook or from an earlier tool call. A partial result from an older chat
+   (or a user quoting the marker) is not an activation. *)
 skillActivatedQ // beginDefinition;
 
 skillActivatedQ[ messages_List, name_String ] :=
     With[ { marker = "<skill_content name=\"" <> escapeXML @ name <> "\">" },
-        ! FreeQ[ Select[ messages, promptCacheMessageQ ], s_String /; StringContainsQ[ s, marker ] ]
+        AnyTrue[
+            messages,
+            (promptCacheMessageQ @ # || #[ "Role" ] === "Assistant" || toolMessageQ @ #) &&
+                ! FreeQ[ #[ "Content" ], s_String /; StringContainsQ[ s, marker ~~ ___ ~~ "</skill_content>" ] ] &
+        ]
     ];
 
 skillActivatedQ // endDefinition;
@@ -897,7 +901,9 @@ makeSkillTool0 // endDefinition;
 
 
 activateSkillFunction // beginDefinition;
-activateSkillFunction[ lookup_Association ] := Function[ params, activateSkill[ lookup, params ] ];
+activateSkillFunction[ lookup_Association ] := Function[ params,
+    Block[ { $toolResultStringLength = Infinity }, activateSkill[ lookup, params ] ]
+];
 activateSkillFunction // endDefinition;
 
 (* ::**************************************************************************************************************:: *)

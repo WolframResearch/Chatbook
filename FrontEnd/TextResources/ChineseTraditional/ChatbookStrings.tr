@@ -401,6 +401,7 @@
 "ProgressTextDownloadingDocumentation" -> "\:4e0b\:8f09\:4e2d||\:64f7\:53d6\:4e2d||\:8f09\:5165\:4e2d||\:6aa2\:7d22\:4e2d||\:532f\:96c6\:4e2d||\:6536\:96c6\:4e2d",
 "ProgressTextCheckingDocumentation" -> "\:6aa2\:67e5\:4e2d||\:5be9\:95b1\:4e2d||\:6383\:63cf\:4e2d||\:9a57\:8b49\:4e2d||\:8b80\:53d6\:4e2d||\:6aa2\:67e5\:4e2d||\:641c\:5c0b\:4e2d||\:5448\:73fe\:4e2d",
 "ProgressTextChoosingDocumentation" -> "\:9078\:64c7\:4e2d||\:7be9\:9078\:4e2d||\:904e\:6ffe\:4e2d||\:5339\:914d\:4e2d||\:6311\:9078\:4e2d||\:6392\:5e8f\:4e2d||\:6392\:540d\:4e2d||\:7e2e\:5c0f\:7bc4\:570d\:4e2d||\:5206\:6790\:4e2d",
+"ProgressTextCompactingContext" -> "Compacting conversation history",
 "ProgressTextCreatingMessages" -> "\:5275\:5efa\:4e2d||\:5efa\:69cb\:4e2d||\:69cb\:601d\:4e2d||\:6e96\:5099\:4e2d||\:64b0\:5beb\:4e2d||\:5f59\:6574\:4e2d||\:67b6\:69cb\:4e2d",
 "ProgressTextSendingChat" -> "\:767c\:9001\:4e2d||\:63d0\:4ea4\:4e2d||\:50b3\:9001\:4e2d||\:8f49\:5bc4\:4e2d||\:50b3\:8f38\:4e2d||\:8f49\:767c\:4e2d||\:8abf\:5ea6\:4e2d",
 "ProgressTextWaitingForResponse" -> "\:7b49\:5f85\:4e2d||\:63a5\:6536\:4e2d||\:6536\:807d\:4e2d||\:5f85\:547d\:4e2d||\:8655\:7406\:4e2d||\:6aa2\:67e5\:4e2d",

@@ -473,20 +473,24 @@ VerificationTest[
             ],
             $storedReasoning
         ];
-        withReasoningData @ Wolfram`Chatbook`Common`convertReasoningMessages[
-            $openAISettings,
-            { CellToChatMessage @ cell }
+        Table[
+            withReasoningData @ Wolfram`Chatbook`Common`convertReasoningMessages[
+                $openAISettings,
+                { CellToChatMessage[ cell, settings ] }
+            ],
+            { settings, { <| |>, <| "PromptCacheOptimization" -> True, "HistoryPosition" -> 1 |> } }
         ]
     ],
-    {
-        <|
+    ConstantArray[
+        { <|
             "Role"    -> "Assistant",
             "Content" -> {
                 <| "Type" -> "Reasoning", "Signature" -> $signature, "CallID" -> "rs_123" |>,
                 <| "Type" -> "Text", "Data" -> "The answer is 391." |>
             }
-        |>
-    },
+        |> },
+        2
+    ],
     SameTest -> MatchQ,
     TestID   -> "ChatOutput-Cell-Message-Restores-Signature"
 ]

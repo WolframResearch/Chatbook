@@ -598,7 +598,11 @@ downScaledSettings // endDefinition;
 notebookContextLimits // beginDefinition;
 
 notebookContextLimits[ settings: KeyValuePattern[ "MaxContextTokens" -> n_? NumberQ ] ] :=
-    <| settings, "MaxContextTokens" -> Min[ n, $maxNotebookContextTokens ] |>;
+    <|
+        settings,
+        "MaxContextTokens" -> Min[ n, $maxNotebookContextTokens ],
+        If[ settings[ "MaxCellStringLength" ] === Infinity, "MaxCellStringLength" -> 2^14, Nothing ]
+    |>;
 
 notebookContextLimits[ settings_Association ] := settings;
 
@@ -616,9 +620,10 @@ withNotebookContextBudget // Attributes = { HoldFirst };
 withNotebookContextBudget[ eval_ ] :=
     Block[
         {
-            $tokenBudget      = $maxNotebookContextTokens,
-            $tokenPressure    = 0.0,
-            $cellStringBudget = $initialCellStringBudget
+            $tokenBudget             = $maxNotebookContextTokens,
+            $tokenPressure           = 0.0,
+            $initialCellStringBudget = Min[ $initialCellStringBudget, 2^14 ],
+            $cellStringBudget        = Min[ $initialCellStringBudget, 2^14 ]
         },
         eval
     ];

@@ -395,7 +395,7 @@ VerificationTest[
         _TextData? (! FreeQ[ #, TemplateBox[ { 12 }, "ChatWorkGroupHeader", ___ ] ] &),
         "ChatOutput",
         ___,
-        TaggingRules -> <| "WorkDurations" -> { 12 } |>,
+        TaggingRules -> KeyValuePattern @ { "CellToStringData" -> "Intro.\n\n<think>x</think>\n\nDone.", "WorkDurations" -> { 12 } },
         ___
     ],
     SameTest -> MatchQ,

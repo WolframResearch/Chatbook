@@ -401,6 +401,7 @@
 "ProgressTextDownloadingDocumentation" -> "Descargando||Obteniendo||Cargando||Recuperando||Recopilando||Recolectando",
 "ProgressTextCheckingDocumentation" -> "Comprobando||Revisando||Escaneando||Verificando||Leyendo||Inspeccionando||Buscando||Emergiendo",
 "ProgressTextChoosingDocumentation" -> "Eligiendo||Seleccionando||Filtrando||Coincidiendo||Escogiendo||Organizando||Clasificando||Reduciendo||Analizando",
+"ProgressTextCompactingContext" -> "Compacting conversation history",
 "ProgressTextCreatingMessages" -> "Creando||Construyendo||Componiendo||Preparando||Escribiendo||Reuniendo||Estructurando",
 "ProgressTextSendingChat" -> "Mandando||Enviando||Entregando||Remitiendo||Transmitiendo||Comunicando||Despachando",
 "ProgressTextWaitingForResponse" -> "Esperando||Recibiendo||Escuchando||En espera||Procesando||Verificando",

@@ -402,6 +402,7 @@
 "ProgressTextDownloadingDocumentation" -> "Downloading||Fetching||Loading||Retrieving||Gathering||Collecting",
 "ProgressTextCheckingDocumentation" -> "Checking||Reviewing||Scanning||Verifying||Reading||Inspecting||Searching||Surfacing",
 "ProgressTextChoosingDocumentation" -> "Choosing||Selecting||Filtering||Matching||Picking||Sorting||Ranking||Narrowing||Analyzing",
+"ProgressTextCompactingContext" -> "Compacting conversation history",
 "ProgressTextCreatingMessages" -> "Creating||Building||Composing||Preparing||Writing||Assembling||Structuring",
 "ProgressTextSendingChat" -> "Sending||Submitting||Delivering||Forwarding||Transmitting||Relaying||Dispatching",
 "ProgressTextWaitingForResponse" -> "Waiting||Receiving||Listening||Holding||Processing||Checking",

@@ -1222,7 +1222,31 @@ VerificationTest[
     TestID   -> "NotebookSkills-NotActivated"
 ]
 
-(* The result of an earlier activate_skill tool call is cut in the chat history, so the instructions are added again: *)
+(* The result of an earlier activate_skill call counts, even with a small evaluator output limit. *)
+VerificationTest[
+    Block[ { Wolfram`Chatbook`Common`$toolResultStringLength = 32 },
+        Module[ { tool, result },
+            tool = Wolfram`Chatbook`Skills`Private`makeSkillTool @ $rfaSettings[ "Skills" ];
+            result = Wolfram`Chatbook`SendChat`Private`toolResponseString @ GenerateLLMToolResponse[
+                LLMConfiguration @ <| "Tools" -> { tool } |>,
+                LLMToolRequest[ "activate_skill", { "name" -> "resource-function-authoring" } ]
+            ];
+            {
+                StringLength @ result > 8192 && StringEndsQ[ result, "</skill_content>" ],
+                notebookSkillMessages[
+                    $rfaSettings,
+                    Append[ $userMessages, <| "Role" -> "Assistant", "Content" -> result |> ],
+                    <| "ResourceType" -> "Function" |>
+                ]
+            }
+        ]
+    ],
+    { True, { } },
+    SameTest -> SameQ,
+    TestID   -> "NotebookSkills-CompleteToolCall-GH#2129"
+]
+
+(* Older chats may still contain a partial result. *)
 VerificationTest[
     notebookSkillMessages[
         $rfaSettings,

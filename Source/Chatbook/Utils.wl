@@ -559,7 +559,12 @@ basicProgressPanel // beginDefinition;
 
 (* Include progress text above progress indicator bar: *)
 basicProgressPanel[ expr_, p_ ] := Module[ { rawString = None, progressStyle },
-    If[ StringQ @ expr, rawString = trRaw[ "ProgressText" <> expr ] ];
+    (* The front end may still have an older version of the paclet's progress labels. *)
+    If[ StringQ @ expr,
+        With[ { name = "ProgressText" <> expr },
+            rawString = Replace[ Quiet @ catchAlways @ trRaw @ name, Except[ _String ] :> trPaclet @ name ]
+        ]
+    ];
 
     progressStyle =
         Style[

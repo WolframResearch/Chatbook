@@ -157,15 +157,22 @@ When `Automatic`, resolved by `autoMaxContextTokens` (`Settings.wl`), which disp
 
 ### Token Budgeting
 
-The resolved value is used to initialize the token budget in `makeTokenBudget` (`ChatMessages.wl`), which multiplies it by `TokenBudgetMultiplier` to produce the working budget. During message construction:
+Chatbook estimates the tokens in each outgoing request after assembling the system prompt, generated prompts and history. The check runs on the initial request and again after tool calls, including batched tool results. The working window is the smaller of `"MaxContextTokens"` and the budget from [`"TokenBudgetMultiplier"`](#tokenbudgetmultiplier). An unlimited window skips compaction.
 
-- Token pressure is tracked as `1.0 - ($tokenBudget / MaxContextTokens)`.
-- The cell string budget (`$cellStringBudget`) is dynamically reduced as pressure increases, dropping to `0` when fewer than `$reservedTokens` (500) remain. When `"PromptCacheOptimization"` is `True`, it stays at its initial value for chat history instead (see [`"PromptCacheOptimization"`](prompting.md#promptcacheoptimization)).
+### Context compaction
+
+Chatbook reserves 15% of the working window, up to 16,384 tokens, for the reply, tool definitions and estimation error. When the request crosses this threshold, the output cell shows **Compacting conversation history** while Chatbook asks the configured chat model for a handoff. This extra request uses the chat's authentication, has no tools, and can incur provider charges. It asks for the user's goals, constraints, decisions, progress, tool results and outstanding work. The transcript is text only and may be shortened to fit.
+
+Chatbook keeps the system prompt, latest user input and recent complete exchanges. It keeps the original notebook snapshot and its images together when they fit with the question. During a long tool loop, completed calls can be summarized while the live request and result stay paired. If that pair alone is too large, the summary covers both. Generated context can be dropped and an oversized current input shortened when even the current turn exceeds the available space.
+
+The summary targets at most one eighth of the input budget or 4,096 tokens, whichever is smaller. Chatbook keeps up to 64 summaries in memory, keyed by model, budget and the exact turns covered. A later compaction incorporates the previous summary. Editing a covered turn invalidates its summary. The original notebook and saved conversation retain the full history.
+
+A failed or timed-out summary request falls back to clearly labeled excerpts. Standalone prompt construction, legacy HTTP requests and chats with a custom `"ChatSubmit"` function use excerpts to avoid making an independent provider request. See `ContextCompaction.wl` and [prompt caching](prompting.md#promptcacheoptimization).
 
 ### Dependent Settings
 
-- `MaxCellStringLength` depends on `MaxContextTokens`: `chooseMaxCellStringLength` (`Settings.wl`) scales the character limit proportionally via `Min[Ceiling[$defaultMaxCellStringLength * tokens / 2^14], 2^14]`.
-- `MaxOutputCellStringLength` in turn depends on the resolved `MaxCellStringLength`.
+- [`"MaxCellStringLength"`](chat-behavior.md#maxcellstringlength) depends on the context window and prompt caching.
+- `"MaxOutputCellStringLength"` in turn depends on the resolved `"MaxCellStringLength"`.
 
 ### Chat Mode Overrides
 
@@ -340,7 +347,7 @@ Any non-negative numeric value (`$$size` pattern: non-negative `_Integer` or `_R
 
 The token budget is computed by `makeTokenBudget` (`ChatMessages.wl`): `Ceiling[MaxContextTokens * TokenBudgetMultiplier]`. When set to an unspecified value (`Missing`, `Automatic`, or `Inherited`), the token budget equals `MaxContextTokens` unchanged.
 
-This budget is assigned to `$tokenBudget` in `makeChatMessages` (`ChatMessages.wl`) and is decremented as each message is added to the context. When a message's token count exceeds the remaining budget, it is truncated via `cutMessageContent`. Token pressure is tracked as `1.0 - ($tokenBudget / MaxContextTokens)`, and the cell string budget (`$cellStringBudget`) dynamically decreases as pressure rises, dropping to `0` when fewer than `$reservedTokens` (500) tokens remain (see `"PromptCacheOptimization"` for how this differs with prompt cache optimization).
+Chat submissions use this budget for [context compaction](#context-compaction). Notebook reads still spend their own token budget one cell at a time, reducing the cell string budget as the remaining space decreases.
 
 ### Integration Points
 

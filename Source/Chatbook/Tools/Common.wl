@@ -58,7 +58,8 @@ $ToolFunctions = <|
 (* ::Section::Closed:: *)
 (*Tool Configuration*)
 $defaultWebTextLength    = 2^16;
-$toolResultStringLength := Ceiling[ $initialCellStringBudget/2 ];
+(* The chat history can be unbounded. Keep evaluator values and FileReader pages bounded independently. *)
+$toolResultStringLength := Min[ 2^13, Ceiling[ $initialCellStringBudget/2 ] ];
 $webSessionVisible       = False;
 
 $DefaultToolOptions = <|

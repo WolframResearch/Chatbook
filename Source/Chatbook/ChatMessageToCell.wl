@@ -54,19 +54,18 @@ chatMessageToCell // beginDefinition;
 chatMessageToCell[ _? toolMessageQ     , _ ] := Nothing;
 chatMessageToCell[ _? temporaryMessageQ, _ ] := Nothing;
 
-(* A saved assistant message has the time of each work group in its output (see addWorkDurations in ChatMessages.wl),
-   which the restored cell keeps in its tagging rules, so that the chat keeps it when it's saved again. A ChatObject
-   moves it into the message's "Metadata", which is how chats are saved: *)
-chatMessageToCell[
-    message: KeyValuePattern[ "WorkDurations" -> durations: { __ } ] |
-        KeyValuePattern[ "Metadata" -> KeyValuePattern[ "WorkDurations" -> durations: { __ } ] ],
-    format_
-] :=
-    Block[ { $workGroupDurations = durations },
-        Replace[
-            chatMessageToCell[ message[ "Role" ], message[ "Content" ], format ],
-            Cell[ a__, opts: OptionsPattern[ ] ] /; FreeQ[ { opts }, TaggingRules ] :>
-                Cell[ a, opts, TaggingRules -> <| "WorkDurations" -> durations |> ]
+(* Restoring a chat must keep the original reply for prompt caching, just like a newly generated output
+   (makeReformattedCellTaggingRules). ChatObject puts the work durations in Metadata. *)
+chatMessageToCell[ message: KeyValuePattern @ { "Role" -> "Assistant", "Content" -> string_String }, format_ ] :=
+    With[ { durations = Lookup[ message, "WorkDurations", message[ "Metadata", "WorkDurations" ] ] },
+        Block[ { $workGroupDurations = Replace[ durations, Except[ _List ] -> { } ] },
+            Append[
+                chatMessageToCell[ "Assistant", string, format ],
+                TaggingRules -> <|
+                    "CellToStringData" -> string,
+                    If[ MatchQ[ durations, { __ } ], "WorkDurations" -> durations, Nothing ]
+                |>
+            ]
         ]
     ];
 

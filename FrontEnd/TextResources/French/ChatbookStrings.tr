@@ -401,6 +401,7 @@
 "ProgressTextDownloadingDocumentation" -> "T\[EAcute]l\[EAcute]chargement||Extraction||Chargement||R\[EAcute]cup\[EAcute]ration||Rassemblement||Collecte",
 "ProgressTextCheckingDocumentation" -> "V\[EAcute]rification||R\[EAcute]vision||Balayage||V\[EAcute]rification||Lecture||Inspection||Recherche||Apparition",
 "ProgressTextChoosingDocumentation" -> "Choix||S\[EAcute]lection||Filtrage||Correspondance||Pr\[EAcute]l\[EGrave]vement||Tri||Classement||R\[EAcute]duction||Analyse",
+"ProgressTextCompactingContext" -> "Compacting conversation history",
 "ProgressTextCreatingMessages" -> "Cr\[EAcute]ation||Construction||Composition||Pr\[EAcute]paration||\[CapitalEAcute]criture||Assemblage||Structuration",
 "ProgressTextSendingChat" -> "Envoi||Soumission||Livraison||Redirection||Transmission||Relais||R\[EAcute]partition",
 "ProgressTextWaitingForResponse" -> "Attente||R\[EAcute]ception||\[CapitalEAcute]coute||Maintien||Traitement||V\[EAcute]rification",

@@ -105,7 +105,7 @@ sendChatHeadless[ messages0_, settings0_ ] := Enclose[
 
         { messages, data } = Reap[
             ConfirmMatch[
-                LogChatTiming @ AugmentChatMessages[ messages0, settings ],
+                LogChatTiming @ Block[ { $compactChatContext = True }, AugmentChatMessages[ messages0, settings ] ],
                 { __Association },
                 "ConstructMessages"
             ],
@@ -236,7 +236,7 @@ sendChat[ evalCell_CellObject, nbo_NotebookObject, appContainer_, settings0_ ] /
 
         { messages, data } = Reap[
             ConfirmMatch[
-                constructMessages[ settings, cells ] // LogChatTiming[ "ConstructMessages" ],
+                Block[ { $compactChatContext = True }, constructMessages[ settings, cells ] ] // LogChatTiming[ "ConstructMessages" ],
                 { __Association },
                 "ConstructMessages"
             ],
@@ -580,14 +580,14 @@ prepareMessagesForLLM[ settings_, messages0_ ] := Enclose[
             "Messages"
         ];
         cleanAdded    = ConfirmMatch[ removeAddedPromptTags @ messages, { ___Association }, "CleanAdded" ];
-        newRoles      = ConfirmMatch[ rewriteMessageRoles[ settings, cleanAdded ], { ___Association }, "NewRoles" ];
+        cleanBase     = ConfirmMatch[ removeBasePromptTags @ cleanAdded, { ___Association }, "CleanBase" ];
+        newRoles      = ConfirmMatch[ rewriteMessageRoles[ settings, cleanBase ], { ___Association }, "NewRoles" ];
         replaced      = ConfirmMatch[ replaceUnicodeCharacters[ settings, newRoles ], { ___Association }, "Replaced" ];
         split         = ConfirmMatch[ splitToolResponses[ settings, replaced ], { ___Association }, "Split" ];
         stringResults = ConfirmMatch[ makeStringResults[ settings, split ], { ___Association }, "StringResults" ];
         noToolText    = ConfirmMatch[ dropToolResponseText[ settings, stringResults ], { ___Association }, "NoToolText" ];
         noSources     = ConfirmMatch[ removeSources @ noToolText, { ___Association }, "NoSources" ];
-        cleanBase     = ConfirmMatch[ removeBasePromptTags @ noSources, { ___Association }, "CleanBase" ];
-        reasoning     = ConfirmMatch[ convertReasoningMessages[ settings, cleanBase ], { ___Association }, "Reasoning" ];
+        reasoning     = ConfirmMatch[ convertReasoningMessages[ settings, noSources ], { ___Association }, "Reasoning" ];
 
         addHandlerArguments[ "SubmittedMessages" -> reasoning ];
 
@@ -656,12 +656,13 @@ $toolCallWhitespaceRules = {
 (*removeBasePromptTags*)
 removeBasePromptTags // beginDefinition;
 
-removeBasePromptTags[ messages_ ] := ReplaceAll[
+removeBasePromptTags[ messages_ ] := Replace[
     messages,
-    s_String :> RuleCondition @ StringTrim @ StringReplace[
-        s,
-        Shortest[ "<base-prompt>"~~base___~~"</base-prompt>" ] :> base
-    ]
+    message: KeyValuePattern[ "Role"|"role" -> "System"|"system" ] :>
+        (message /. s_String :> RuleCondition @ StringTrim @ StringReplace[
+            s, Shortest[ "<base-prompt>"~~base___~~"</base-prompt>" ] :> base
+        ]),
+    { 1 }
 ];
 
 removeBasePromptTags // endDefinition;
@@ -4372,12 +4373,14 @@ toolEvaluation[ settings_, container_Symbol, cell_, as_Association ] := Enclose[
 
         req = If[ TrueQ @ $useLLMServices,
                   ConfirmMatch[
-                      prepareMessagesForLLM[ settings, constructToolResponseMessages[ settings, newMessages ] ],
+                      Block[ { $compactChatContext = True, $progressContainer = HoldComplete @ container[ "DynamicContent" ] },
+                          prepareMessagesForLLM[ settings, constructToolResponseMessages[ settings, newMessages ] ]
+                      ],
                       { __Association },
                       "ConstructMessages"
                   ],
                   (* TODO: this path will be obsolete when LLMServices is widely available *)
-                  ConfirmMatch[ makeHTTPRequest[ settings, newMessages ], _HTTPRequest, "HTTPRequest" ]
+                  ConfirmMatch[ makeHTTPRequest[ settings, compactContext[ settings, newMessages ] ], _HTTPRequest, "HTTPRequest" ]
               ];
 
         (* Stopped while the messages were constructed: *)
@@ -4549,6 +4552,9 @@ batchToolMessages[ messages_List ] := {
 };
 
 batchToolMessages // endDefinition;
+
+(* The content used to budget a batch, whose Tool message has no text of its own. *)
+batchToolResponseText[ responses_List ] := StringRiffle[ toolResponseString /@ responses, "\n" ];
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)

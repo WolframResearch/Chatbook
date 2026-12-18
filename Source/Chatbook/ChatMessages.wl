@@ -275,11 +275,15 @@ constructMessages[ settings_Association? AssociationQ, messages0: { __Associatio
             "BasePrompt"
         ];
 
-        combined = combined /.
-            s_String :> RuleCondition @ StringTrim @ StringReplace[
-                s,
-                Shortest[ "<base-prompt>"~~___~~"</base-prompt>" ] -> base
-            ];
+        (* Only the system prompt has a base-prompt placeholder. A reply may quote the tags literally. *)
+        combined = Replace[
+            combined,
+            message: KeyValuePattern[ "Role" -> "System" ] :>
+                (message /. s_String :> RuleCondition @ StringTrim @ StringReplace[
+                    s, Shortest[ "<base-prompt>"~~___~~"</base-prompt>" ] -> base
+                ]),
+            { 1 }
+        ];
 
         processed = applyProcessingFunction[ settings, "ChatMessages", HoldComplete[ combined, $ChatHandlerData ] ];
 
@@ -297,7 +301,9 @@ constructMessages[ settings_Association? AssociationQ, messages0: { __Associatio
         $lastSettings = settings;
         $lastMessages = processed;
 
-        outgoing = foldContextImageMessage @ processed;
+        (* The notebook, saved history and the tool loop keep the originals. Only the outgoing request is compacted. *)
+        outgoing = If[ budgetWholeRequestQ @ settings, compactContext[ settings, processed ], processed ];
+        outgoing = foldContextImageMessage @ outgoing;
         (* LLMConnections already gives consecutive Anthropic messages with the same role one message with a content
            block for each. Merging them here would put a hint that is added after a tool call (updateTurnMessages) in
            the block of the other turn messages, so the next request would no longer start with the blocks of this one.
@@ -759,21 +765,24 @@ makeChatMessages // beginDefinition;
 makeChatMessages[ settings_, cells_ ] :=
     makeChatMessages[ settings, cells, True ];
 
-makeChatMessages[ settings_, cells_, includeSystem_ ] /; $chatState :=
-    Block[ { $chatInputIndicator = mixedContentQ @ cells },
-        If[ includeSystem && settings[ "BasePrompt" ] =!= None, tokenCheckedMessage[ settings, $fullBasePrompt ] ];
-        (* FIXME: need to account for persona/tool prompting as well *)
-        makeChatMessages0[ settings, cells, includeSystem ]
-    ];
+(* For chat requests the budget is applied after adding the actual system prompt, generated context and
+   tool results. Notebook reads and other cell conversions still spend their own budget newest first. *)
+makeChatMessages[ settings_, cells_, includeSystem_ ] /; ! TrueQ @ $chatState :=
+    withTokenBudget[ settings, makeChatMessagesWithBudget[ settings, cells, includeSystem ] ];
 
 makeChatMessages[ settings_, cells_, includeSystem_ ] :=
-    withTokenBudget[
-        settings,
-        Block[ { $chatInputIndicator = mixedContentQ @ cells },
-            If[ includeSystem && settings[ "BasePrompt" ] =!= None, tokenCheckedMessage[ settings, $fullBasePrompt ] ];
-            (* FIXME: need to account for persona/tool prompting as well *)
-            makeChatMessages0[ settings, cells, includeSystem ]
-        ]
+    makeChatMessagesWithBudget[ settings, cells, includeSystem ];
+
+makeChatMessagesWithBudget[ settings_, cells_, includeSystem_ ] :=
+    Block[
+        {
+            $chatInputIndicator = mixedContentQ @ cells,
+            $budgetWholeRequest = includeSystem && budgetWholeRequestQ @ settings
+        },
+        If[ includeSystem && ! $budgetWholeRequest && settings[ "BasePrompt" ] =!= None,
+            tokenCheckedMessage[ settings, $fullBasePrompt ]
+        ];
+        makeChatMessages0[ settings, cells, includeSystem ]
     ];
 
 makeChatMessages // endDefinition;
@@ -806,7 +815,7 @@ makeChatMessages0[ settings0_, cells_List, includeSystem_ ] := Enclose[
 
         toMessage = Function @ With[
             { msg = toMessage0[ #1, <| #2, "TokenBudget" -> $tokenBudget, "TokenPressure" -> $tokenPressure |> ] },
-            tokenCheckedMessage[ #2, msg ]
+            If[ $budgetWholeRequest, msg, tokenCheckedMessage[ #2, msg ] ]
         ];
 
         message = ConfirmMatch[
@@ -816,18 +825,14 @@ makeChatMessages0[ settings0_, cells_List, includeSystem_ ] := Enclose[
             "Message"
         ];
 
-        (* Cells are converted newest first, so that older cells are the first to be shortened by the token budget: *)
+        (* Newest first for the callers that still spend their budget one cell at a time. *)
         history = ConfirmMatch[
-            Flatten @ Reverse @ blockTrimmedHistory[
-                settings,
-                MapIndexed[
-                    withTurnMessages[
-                        settings,
-                        #1,
-                        toMessage[ #1, <| settings, "HistoryPosition" -> First[ #2 ] |> ]
-                    ] &,
-                    Reverse @ Most @ cells
-                ]
+            Flatten @ Reverse @ MapIndexed[
+                {
+                    promptCacheHistoryMessages[ settings, #1 ],
+                    toMessage[ #1, <| settings, "HistoryPosition" -> First[ #2 ] |> ]
+                } &,
+                Reverse @ Most @ cells
             ],
             $$validMessageResults,
             "History"
@@ -841,105 +846,6 @@ makeChatMessages0[ settings0_, cells_List, includeSystem_ ] := Enclose[
 ];
 
 makeChatMessages0 // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsubsection::Closed:: *)
-(*blockTrimmedHistory*)
-(* With prompt cache optimization, the cells that don't fit in the token budget are left out in blocks counted from the
-   start of the conversation. Otherwise, the oldest message that is sent (and the number of excised cells) would change
-   with every new message, and each request would miss the cache after the system prompt. This way, the history stays
-   the same for several requests. Blocks are larger for larger budgets (one cell for each 2^13 tokens, but at least
-   $historyTrimBlockSize cells). The history is given as one group of messages per cell, newest first: *)
-$historyTrimBlockSize = 8;
-
-blockTrimmedHistory // beginDefinition;
-
-blockTrimmedHistory[ settings_? promptCacheOptimizationQ, groups_List ] /; $cellStringBudget === 0 :=
-    Module[ { count, kept, size, dropped },
-        count   = Length @ groups;
-        (* The oldest cell that was kept may be missing turn messages that didn't fit, so it is left out too: *)
-        kept    = Max[ 0, LengthWhile[ groups, ! excisedCellGroupQ @ # & ] - 1 ];
-        size    = historyTrimBlockSize @ settings;
-        dropped = Min[ count, size * Ceiling[ (count - kept) / size ] ];
-        Join[ Take[ groups, count - dropped ], ConstantArray[ $excisedCellMessage, dropped ] ]
-    ];
-
-blockTrimmedHistory[ settings_, groups_List ] := groups;
-
-blockTrimmedHistory // endDefinition;
-
-
-historyTrimBlockSize // beginDefinition;
-
-historyTrimBlockSize[ KeyValuePattern[ "MaxContextTokens" -> n_? NumberQ ] ] :=
-    Max[ $historyTrimBlockSize, Ceiling[ n / 2^13 ] ];
-
-historyTrimBlockSize[ _ ] := $historyTrimBlockSize;
-
-historyTrimBlockSize // endDefinition;
-
-
-$excisedCellMessage = <| "Role" -> "System", "Content" -> "[Cell Excised]" |>;
-
-excisedCellGroupQ // beginDefinition;
-
-excisedCellGroupQ[ group_ ] :=
-    MatchQ[ Last[ Flatten @ { group }, None ], KeyValuePattern[ "Content" -> "[Cell Excised]" ] ];
-
-excisedCellGroupQ // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsubsection::Closed:: *)
-(*withTurnMessages*)
-(* Inserts the messages that were added to the turn of a chat output cell (see PromptCache.wl) before the cell's message.
-   The cell's message has already been converted, so it is counted against the token budget before these messages: *)
-withTurnMessages // beginDefinition;
-
-withTurnMessages[ settings_, cell_Cell, message_ ] :=
-    With[ { turnMessages = promptCacheHistoryMessages[ settings, cell ] },
-        If[ turnMessages === { },
-            message,
-            Flatten @ {
-                dropOrphanContextImages @ Reverse[ fittedTurnMessage[ settings, # ] & /@ Reverse @ turnMessages ],
-                message
-            }
-        ]
-    ];
-
-withTurnMessages // endDefinition;
-
-(* The images of a notebook context are a separate message (see fullNotebookContextMessages in ChatModes/Context.wl).
-   They are smaller than the context message, so they can fit in the token budget when it doesn't. They are left out
-   then, so that the conversation doesn't seem to have a notebook context, which is then sent again. Their tokens have
-   already been counted against the budget, which only makes the budget a bit smaller in this rare case: *)
-dropOrphanContextImages // beginDefinition;
-
-dropOrphanContextImages[ messages_List ] :=
-    If[ MemberQ[ messages, KeyValuePattern @ { "Role" -> "System", "NotebookContext" -> True } ],
-        messages,
-        DeleteCases[ messages, KeyValuePattern[ "NotebookContext" -> True ] ]
-    ];
-
-dropOrphanContextImages // endDefinition;
-
-(* Turn messages are only included when they fit in the token budget as they are. Shortening them would give different
-   text in every request, and they are not needed without the messages they were made for. When one doesn't fit, the
-   history ends there, so that smaller older messages don't take its place: *)
-fittedTurnMessage // beginDefinition;
-
-fittedTurnMessage[ settings_, message_ ] :=
-    Which[
-        $cellStringBudget === 0, Nothing,
-        TrueQ[ tokenCount[ settings, message ] > $tokenBudget ], endHistory[ ]; Nothing,
-        True, tokenCheckedMessage[ settings, message ]
-    ];
-
-fittedTurnMessage // endDefinition;
-
-(* No more history messages are added (older cells are excised): *)
-endHistory // beginDefinition;
-endHistory[ ] := ( $tokenBudget = 0; $cellStringBudget = 0; );
-endHistory // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
@@ -1052,7 +958,7 @@ tokenCheckedMessage[
         tokenCheckedMessage[ as, message ] /; MatchQ[ message, KeyValuePattern[ "Content" -> _String ] ]
     ];
 
-tokenCheckedMessage[ as_Association, message_ ] /; $cellStringBudget === Infinity := message;
+tokenCheckedMessage[ as_Association, message_ ] /; $tokenBudget === Infinity := message;
 
 tokenCheckedMessage[ as_Association, message_ ] := Enclose[
     Catch @ Module[ { count, budget, resized },
@@ -1061,12 +967,6 @@ tokenCheckedMessage[ as_Association, message_ ] := Enclose[
         budget = ConfirmMatch[ $tokenBudget, $$size, "Budget" ];
 
         If[ count > budget,
-            (* With prompt cache optimization, a history message is not shortened to fit, since it would be shortened by
-               a different amount in every request. It is left out with all older messages instead: *)
-            If[ cachedHistoryMessageQ[ as, message ],
-                endHistory[ ];
-                Throw @ <| KeyTake[ message, "Role" ], "Content" -> "[Cell Excised]" |>
-            ];
             resized = cutMessageContent[ as, message, count, budget ];
             ConfirmAssert[ resized =!= message, "Resized" ];
             Throw @ tokenCheckedMessage[ as, resized ]
@@ -1078,7 +978,7 @@ tokenCheckedMessage[ as_Association, message_ ] := Enclose[
                                 $tokenBudget < $reservedTokens, 0,
                                 (* Older messages would be shortened by a different amount after every new message,
                                    so they wouldn't be sent the same way in later requests: *)
-                                promptCacheOptimizationQ @ as, $initialCellStringBudget,
+                                promptCacheOptimizationQ @ as || $initialCellStringBudget === Infinity, $initialCellStringBudget,
                                 True, Ceiling[ (1 - $tokenPressure) * $initialCellStringBudget ]
                             ];
 
@@ -1102,16 +1002,6 @@ tokenCheckedMessage[ as_Association, message_ ] := Enclose[
 tokenCheckedMessage // endDefinition;
 
 $tokenBudgetLog = Internal`Bag[ ];
-
-
-cachedHistoryMessageQ // beginDefinition;
-
-cachedHistoryMessageQ[ as_? promptCacheOptimizationQ, _Association ] :=
-    TrueQ[ as[ "HistoryPosition" ] > 0 ];
-
-cachedHistoryMessageQ[ _, _ ] := False;
-
-cachedHistoryMessageQ // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
@@ -1615,9 +1505,24 @@ makeCurrentCellMessage // endDefinition;
 (*makeMessageContent*)
 makeMessageContent // beginDefinition;
 
+(* The output cell stores the original reply, including tool calls, results, IDs and reasoning. Re-serializing
+   the displayed boxes can change it even when there is no length limit. *)
+makeMessageContent[
+    Cell[ boxes_, __, TaggingRules -> KeyValuePattern[ "CellToStringData" -> string_String ], ___ ],
+    "Assistant",
+    settings_? promptCacheOptimizationQ
+] := (
+    (* After a kernel restart, the signed reasoning items may only be present in the display boxes. *)
+    If[ AnyTrue[ reasoningIDs @ string, ! KeyExistsQ[ $reasoningData, # ] & ],
+        Cases[ boxes, TemplateBox[ { _, _, meta_Association, ___ }, "ThinkingOpener"|"ThoughtsOpener"|"EmptyThoughts", ___ ] :>
+            restoreReasoningData @ meta, Infinity ]
+    ];
+    string
+);
+
 makeMessageContent[ cell_Cell, role_String, settings_ ] /; $multimodalMessages := Enclose[
     Module[ { string, roles },
-        string = ConfirmBy[ cellToString @ cell, StringQ, "CellToString" ];
+        string = ConfirmBy[ cellToString[ cell, settings ], StringQ, "CellToString" ];
         roles = ConfirmMatch[ allowedMultimodalRoles @ settings, All | { ___String }, "Roles" ];
         If[ MatchQ[ roles, All | { ___, role, ___ } ],
             expandMultimodalString @ string,
@@ -1628,7 +1533,7 @@ makeMessageContent[ cell_Cell, role_String, settings_ ] /; $multimodalMessages :
 ];
 
 makeMessageContent[ cell_Cell, role_, settings_ ] :=
-    cellToString @ cell;
+    cellToString[ cell, settings ];
 
 makeMessageContent // endDefinition;
 
@@ -1765,11 +1670,18 @@ $$graphicsURI = Repeated[ LetterCharacter.. ~~ "://", { 0, 1 } ] ~~ "content-" ~
 cellToString // beginDefinition;
 
 (* Images, audio and video are links, without the boxes of other CellToString output (see $uriBoxWrappers): *)
-cellToString[ cell_Cell ] := Block[ { $uriBoxWrappers = False },
+cellToString[ cell_Cell, settings_: <| |> ] := Block[ { $uriBoxWrappers = False },
     CellToString[
         cell,
         "ContentTypes"        -> If[ TrueQ @ $multimodalMessages, { "Text", "Image" }, Automatic ],
-        "MaxCellStringLength" -> $cellStringBudget
+        "MaxCellStringLength" -> $cellStringBudget,
+        (* Only change the limit on output cells themselves. It also controls whether graphics in
+           other kinds of cells are expanded to InputForm. *)
+        "MaxOutputCellStringLength" -> If[
+            promptCacheOptimizationQ @ settings && MatchQ[ cell, Cell[ _, "Output"|"Print"|"Echo", ___ ] ],
+            settings[ "MaxOutputCellStringLength" ],
+            Automatic
+        ]
     ]
 ];
 
@@ -2655,6 +2567,11 @@ temporaryMessageQ[ KeyValuePattern[ "Temporary" -> True ] ] := True;
 temporaryMessageQ[ KeyValuePattern[ "Metadata" -> meta_Association ] ] := temporaryMessageQ @ meta;
 temporaryMessageQ[ _ ] := False;
 temporaryMessageQ // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Section::Closed:: *)
+(*Context Compaction*)
+Get[ "Wolfram`Chatbook`ContextCompaction`" ];
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)

@@ -414,10 +414,7 @@ VerificationTest[
 (* Each request of a chat starts with a new chat state: *)
 cacheRequest[ extra_, cells_ ] := withCacheSettings[ extra, constructWithData[ $settings, cells ] ];
 
-(* Turn messages in the history that don't fit in the token budget are left out instead of being shortened. History
-   is dropped in blocks, so of the 9 turn messages here either 1 (only the current turn), 5 or 9 are sent. The budget
-   is inside the range that gives 5 (6500 to 8000 do, 6000 gives 1 and 9000 gives 9; the range moves with the size of
-   the base prompt). A budget of 4000 only fit the current turn, which shows nothing about the history: *)
+(* Generated prompts in retained turns must be complete. The older ones should be compacted. *)
 VerificationTest[
     Module[ { extra, cells, data, messages, kept },
         extra = <|
@@ -442,12 +439,12 @@ VerificationTest[
         ];
         {
             MatchQ[ messages, { __Association } ],
-            Length @ kept,
+            1 < Length @ kept < 9,
             (* The ones that are sent are complete: *)
             Union @ kept === { StringTrim @ StringRepeat[ "generated ", 300 ] }
         }
     ],
-    { True, 5, True },
+    { True, True, True },
     SameTest -> MatchQ,
     TestID   -> "TurnMessages-HistoryOverBudget"
 ]
@@ -803,70 +800,110 @@ trimmedHistoryRequests[ ] := Module[ { extra, cells, requests, request, data },
     requests
 ];
 
-excisedCellCount[ messages_ ] := Total @ Flatten @ StringCases[
-    Cases[ messages, KeyValuePattern[ "Content" -> s_String ] :> s ],
-    "[" ~~ n: DigitCharacter.. ~~ " Cells Excised]" :> ToExpression @ n
-];
-
-(* Once the history doesn't fit, cells are left out in blocks counted from the start of the conversation, so the
-   requests in between are prefixes of each other: *)
+(* Rebuilding from cells should keep the same summary and recent turns until the next compaction. *)
 VerificationTest[
-    Module[ { requests, counts, pairs },
-        requests = trimmedHistoryRequests[ ];
-        counts   = excisedCellCount /@ requests;
-        pairs    = Select[
-            Transpose @ { Most @ requests, Rest @ requests, Most @ counts, Rest @ counts },
-            #[[ 3 ]] === #[[ 4 ]] && #[[ 3 ]] > 0 &
-        ];
+    Block[
         {
-            Max @ counts > 0,
-            AllTrue[ counts, Divisible[ #, 8 ] & ],
-            OrderedQ @ counts,
-            Length @ pairs >= 2,
-            AllTrue[ pairs, Take[ #[[ 2 ]], Length @ #[[ 1 ]] ] === #[[ 1 ]] & ]
-        }
+            Wolfram`Chatbook`Common`$compactChatContext = True,
+            Wolfram`Chatbook`ChatMessages`Private`$contextSummaries = <| |>,
+            Wolfram`Chatbook`ChatMessages`Private`summarizeContext,
+            summaries = { }
+        },
+        Wolfram`Chatbook`ChatMessages`Private`summarizeContext[ _, transcript_, _ ] := (
+            AppendTo[ summaries, transcript ];
+            "Checkpoint " <> ToString @ Length @ summaries
+        );
+        Module[ { requests, ids, pairs },
+            requests = trimmedHistoryRequests[ ];
+            ids = StringCases[ ToString @ #, "Checkpoint " ~~ n: DigitCharacter.. :> FromDigits @ n ] & /@ requests;
+            pairs = Select[
+                Partition[ Transpose @ { requests, ids }, 2, 1 ],
+                #[[ 1, 2 ]] =!= { } && #[[ 1, 2 ]] === #[[ 2, 2 ]] &
+            ];
+            {
+                Length @ summaries >= 2,
+                StringContainsQ[ summaries[[ 2 ]], "Checkpoint 1" ],
+                Length @ pairs >= 2,
+                AllTrue[ pairs, Take[ #[[ 2, 1 ]], Length @ #[[ 1, 1 ]] ] === #[[ 1, 1 ]] & ]
+            }
+        ]
     ],
-    { True, True, True, True, True },
+    { True, True, True, True },
     SameTest -> MatchQ,
-    TestID   -> "History-BlockTrimming"
+    TestID   -> "History-StableCompaction-GH#2131"
 ]
 
-(* A history message that doesn't fit is left out with all older ones instead of being shortened, which would give a
-   different message in every request: *)
+(* Every cell from the issue, including an untagged answer with a tool result. *)
 VerificationTest[
-    Module[ { request },
+    Module[ { text, extra, first, next, cells, data, answer },
+        text = StringRiffle[ Table[ "line " <> IntegerString[ i, 10, 4 ] <> " with some words", { i, 1000 } ], "\n" ];
+        extra = <| "MaxContextTokens" -> 2^18, "PromptGenerators" -> { }, "MergeMessages" -> False |>;
+        cells = {
+            Cell[ text, "ChatInput" ],
+            Cell[ text, "ChatOutput" ],
+            Cell[ text, "Text" ],
+            Cell[ BoxData @ text, "Input" ],
+            Cell[ BoxData @ text, "Output" ],
+            Cell[ "/wl\n1+1\n/exec\nRESULT\n" <> text <> "\nENDRESULT(abcdefghi)\n\nDone", "ChatOutput" ],
+            Cell[ text, "ChatInput" ]
+        };
+        { first, data } = cacheRequest[ extra, cells ];
+        answer = Cell[ "OK", "ChatOutput", TaggingRules -> <| "PromptCacheID" -> data[ "PromptCacheID" ] |> ];
+        next = First @ cacheRequest[ extra, Join[ cells, { answer, Cell[ "Again", "ChatInput" ] } ] ];
+        {
+            StringCount[ contentString @ #, "with some words" ] & /@ Take[ Rest @ first, Length @ cells ],
+            Take[ next, Length @ first ] === first,
+            withCacheSettings[ extra, Wolfram`Chatbook`Common`$toolResultStringLength ]
+        }
+    ],
+    { { 1000, 1000, 1000, 1000, 1000, 1000, 1000 }, True, 8192 },
+    SameTest -> SameQ,
+    TestID   -> "History-LongCells-GH#2129"
+]
+
+(* A formatted cell's boxes may have lost the exact Markdown, tool IDs or skill content. The raw response
+   is authoritative even with an explicit limit on the serialization of notebook cells. *)
+VerificationTest[
+    Module[ { original, request },
+        original = "Here is <base-prompt>an example</base-prompt>.\n/skill\nsample\n/exec\nRESULT\n<skill_content name=\"sample\">\n" <>
+            StringRepeat[ "some instructions\n", 1500 ] <> "</skill_content>\nENDRESULT(abcdefghi)\n\n**Done**";
         request = First @ cacheRequest[
-            <| "MaxContextTokens" -> 9000, "MaxCellStringLength" -> 16000, "PromptGenerators" -> { } |>,
+            <| "MaxCellStringLength" -> 200, "PromptGenerators" -> { } |>,
             {
-                Cell[ "question 1", "ChatInput" ],
-                Cell[ StringRepeat[ "y ", 50 ], "ChatOutput" ],
-                Cell[ "question 2", "ChatInput" ],
-                Cell[ StringRepeat[ "x ", 7900 ], "ChatOutput" ],
-                Cell[ "question 3", "ChatInput" ]
+                Cell[ StringRepeat[ "question ", 500 ], "ChatInput" ],
+                Cell[ TextData @ { "Done" }, "ChatOutput", TaggingRules -> <| "CellToStringData" -> original |> ],
+                Cell[ "next", "ChatInput" ]
             }
         ];
-        {
-            FreeQ[ request, s_String /; StringStartsQ[ s, "x x" ] && StringLength @ s < 15800 ],
-            FreeQ[ request, "question 1" ],
-            excisedCellCount @ request
-        }
+        { StringLength @ contentString @ request[[ 2 ]] <= 200, contentString @ request[[ 3 ]] === original }
     ],
-    { True, True, 4 },
-    SameTest -> MatchQ,
-    TestID   -> "History-NoShortenedMessages"
+    { True, True },
+    SameTest -> SameQ,
+    TestID   -> "History-OriginalAssistantContent-GH#2129"
 ]
 
-(* Blocks are larger for larger budgets, so that a long history doesn't change more often: *)
 VerificationTest[
-    Wolfram`Chatbook`ChatMessages`Private`historyTrimBlockSize /@ {
-        <| "MaxContextTokens" -> 6000 |>,
-        <| "MaxContextTokens" -> 2^15 |>,
-        <| "MaxContextTokens" -> 2^18 |>,
-        <| "MaxContextTokens" -> Infinity |>
-    },
-    { 8, 8, 32, 8 },
-    SameTest -> MatchQ,
-    TestID   -> "History-BlockSize"
+    withCacheSettings[
+        <| "MaxContextTokens" -> 9000, "MaxCellStringLength" -> Infinity, "PromptGenerators" -> { }, "MergeMessages" -> False |>,
+        Module[ { cells, request, data, long },
+            long = StringRepeat[ "long answer ", 6000 ];
+            cells = {
+                Cell[ "question 1", "ChatInput" ], Cell[ long, "ChatOutput" ],
+                Cell[ "question 2", "ChatInput" ], Cell[ "recent answer", "ChatOutput" ],
+                Cell[ "question 3", "ChatInput" ]
+            };
+            { request, data } = constructWithData[ $settings, cells ];
+            {
+                Lookup[ Take[ request, -3 ], "Content" ],
+                MemberQ[ request, KeyValuePattern[ "ContextSummary" -> True ] ],
+                Wolfram`Chatbook`ChatMessages`Private`tokenCount[ $settings, request ] < 9000,
+                data[ "Messages" ][[ 3, "Content" ]] === StringTrim @ long
+            }
+        ]
+    ],
+    { { "question 2", "recent answer", "question 3" }, True, True, True },
+    SameTest -> SameQ,
+    TestID   -> "History-CompactionPreservesNotebookAndRecentMessages-GH#2131"
 ]
 
 (* Cells that are serialized for something other than chat history (e.g. the notebook context) are shortened with the
@@ -1104,8 +1141,7 @@ VerificationTest[
 (* ::Section::Closed:: *)
 (*Notebook Context*)
 
-(* When the notebook context of a turn doesn't fit in the token budget, the history ends there, and its images are left
-   out with it, so that the context is sent again (see notebookContextTurnMessages in ChatModes/Context.wl): *)
+(* When the snapshot itself is larger than the window, its images must not be sent on their own. *)
 VerificationTest[
     Module[ { id, cells },
         id = Wolfram`Chatbook`PromptCache`Private`setPromptCacheRecord[
@@ -1138,7 +1174,7 @@ VerificationTest[
             KeyValuePattern[ "Content" -> c_String ] :> c
         ]
     ],
-    { _, "[2 Cells Excised]", "Next", "Generated prompt 1" },
+    { _, _String? (StringStartsQ[ "Excerpts from earlier conversation" ]), "Next", "Generated prompt 1" },
     SameTest -> MatchQ,
     TestID   -> "NotebookContext-OrphanImages"
 ]

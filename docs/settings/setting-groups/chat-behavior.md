@@ -60,15 +60,17 @@ Exposed in the notebook preferences UI as a "Merge chat messages" checkbox under
 
 ## `"MaxCellStringLength"`
 
-Maximum string length for cell content included in the LLM context, scaling proportionally to the model's context window.
+Maximum number of characters to serialize from one cell for a chat request.
 
 ### Resolution
 
-When `Automatic`, resolved by `chooseMaxCellStringLength` (`Settings.wl`): if `MaxContextTokens` is `Infinity`, returns `Infinity`; otherwise computes `Min[Ceiling[$defaultMaxCellStringLength * tokens / 2^14], 2^14]`, where `$defaultMaxCellStringLength` is `10000` (`Serialization.wl`) and `tokens` is the resolved `MaxContextTokens` value. This scales the character limit proportionally to the model's context window, capping at 16,384 characters.
+With [`"PromptCacheOptimization"`](prompting.md#promptcacheoptimization) on, `Automatic` resolves to `Infinity`. Chatbook checks the [token budget of the complete request](llm-parameters.md#context-compaction), including the current input, earlier replies and tool results. An explicit character limit still applies to serialized cells. For a generated or restored reply that carries the original assistant text in `"CellToStringData"`, Chatbook replays that text intact while the turn is retained.
+
+With prompt caching off, `chooseMaxCellStringLength` in `Settings.wl` resolves `Automatic` to `Min[Ceiling[10000 * tokens / 2^14], 2^14]` for a finite `"MaxContextTokens"` value and to `Infinity` for an unlimited window.
 
 ### Implementation
 
-The resolved value is used as the initial `$cellStringBudget` in `makeChatMessages` (`ChatMessages.wl`), which dynamically decreases the budget as messages are added based on token pressure: `$cellStringBudget = Ceiling[(1 - $tokenPressure) * $initialCellStringBudget]`, dropping to `0` when the remaining token budget falls below `$reservedTokens` (500). When `"PromptCacheOptimization"` is `True`, the budget stays at its initial value for chat history instead (see [`"PromptCacheOptimization"`](prompting.md#promptcacheoptimization)). Each cell is serialized via `CellToString` with `"MaxCellStringLength" -> $cellStringBudget` (`ChatMessages.wl`), which truncates cell content exceeding this limit.
+`CellToString` receives the resolved limit. Notebook context and notebook reader pages keep their own budgets. The evaluator and file reader use `$toolResultStringLength`, capped at 8,192 characters, even when chat cells have no character limit. Activating a skill delivers the full instructions.
 
 ### Dependent Settings
 
@@ -96,7 +98,7 @@ Controls how aggressively output cells (styles matching `"Output"` and `"Print"`
 
 ### Resolution
 
-When `Automatic`, resolved by `chooseMaxOutputCellStringLength` (`Settings.wl`): computes `Min[Ceiling[MaxCellStringLength / 10], 1000]`, producing a value that is one-tenth of the resolved `MaxCellStringLength`, capped at 1,000 characters. The fallback constant `$defaultMaxOutputCellStringLength` (`Serialization.wl`) is `500`, used when the option value is `Automatic` at the `CellToString` level.
+With prompt caching on, `Automatic` follows `"MaxCellStringLength"` for `Output`, `Print` and `Echo` cells in the chat. An explicit output limit can further shorten those cells. With caching off, the resolved setting is `Min[Ceiling[MaxCellStringLength / 10], 1000]`. A standalone `CellToString` call defaults to 500 characters.
 
 ### Implementation
 

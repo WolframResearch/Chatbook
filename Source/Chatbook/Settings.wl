@@ -1108,9 +1108,9 @@ $autoSettingKeyDependencies = <|
     "ForceSynchronous"           -> "Model",
     "HandlerFunctionsKeys"       -> "EnableLLMServices",
     "HybridToolMethod"           -> { "Model", "ToolsEnabled", "ToolMethod" },
-    "MaxCellStringLength"        -> { "Model", "MaxContextTokens" },
+    "MaxCellStringLength"        -> { "Model", "MaxContextTokens", "PromptCacheOptimization" },
     "MaxContextTokens"           -> { "Authentication", "Model" },
-    "MaxOutputCellStringLength"  -> "MaxCellStringLength",
+    "MaxOutputCellStringLength"  -> { "MaxCellStringLength", "PromptCacheOptimization" },
     "MaxTokens"                  -> "Model",
     "MaxToolResponses"           -> "PromptCacheOptimization",
     "Multimodal"                 -> { "EnableLLMServices", "Model" },
@@ -1420,8 +1420,9 @@ styleStopTokens // endDefinition;
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
 (*chooseMaxCellStringLength*)
-(* FIXME: need to hook into token pressure to gradually decrease limits *)
 chooseMaxCellStringLength // beginDefinition;
+(* Chat history is budgeted as a whole. A fixed character limit is only applied when explicitly requested. *)
+chooseMaxCellStringLength[ as_? promptCacheOptimizationQ ] := Infinity;
 chooseMaxCellStringLength[ as_Association ] := chooseMaxCellStringLength[ as, as[ "MaxContextTokens" ] ];
 chooseMaxCellStringLength[ as_, Infinity ] := Infinity;
 chooseMaxCellStringLength[ as_, tokens: $$size ] := Min[ Ceiling[ $defaultMaxCellStringLength * tokens / 2^14 ], 2^14 ];
@@ -1431,6 +1432,7 @@ chooseMaxCellStringLength // endDefinition;
 (* ::Subsubsection::Closed:: *)
 (*chooseMaxOutputCellStringLength*)
 chooseMaxOutputCellStringLength // beginDefinition;
+chooseMaxOutputCellStringLength[ as_? promptCacheOptimizationQ ] := as[ "MaxCellStringLength" ];
 chooseMaxOutputCellStringLength[ as_Association ] := chooseMaxOutputCellStringLength[ as, as[ "MaxCellStringLength" ] ];
 chooseMaxOutputCellStringLength[ as_, size: $$size ] := Min[ Ceiling[ size / 10 ], 1000 ];
 chooseMaxOutputCellStringLength // endDefinition;
