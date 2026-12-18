@@ -17,6 +17,7 @@ VerificationTest[
 
 (* :!CodeAnalysis::BeginBlock:: *)
 (* :!CodeAnalysis::Disable::PrivateContextSymbol:: *)
+(* :!CodeAnalysis::Disable::SuspiciousSessionSymbol:: *)
 
 (* Tests for the cell syntax of docs/cell-syntax.md: reading with CellToString ("IncludeXML" for cell tags and
    "PreserveBoxes" for exact bodies), writing with cellsFromString, and round trips. Reading needs no front end. Writing
@@ -3290,6 +3291,34 @@ VerificationTest[
     },
     SameTest -> MatchQ,
     TestID   -> "WriteText-BoxesInCellsOfText"
+]
+
+(* Cells of resource definition notebooks: a new UsageInputs cell with one piece holds boxes, like the cell that the
+   notebook's Template Input button writes, and a new ExampleDelimiter cell, or a cell given that style, gets the content
+   of its Delimiter button, which starts the line numbers of the next example again from 1: *)
+VerificationTest[
+    With[ { usage = RowBox @ { "StringCounts", "[", RowBox @ { StyleBox[ "str", "TI" ], ",", StyleBox[ "patt", "TI" ] }, "]" } },
+        {
+            csCells @ StringJoin[
+                "<cell style='UsageInputs'>\n<RawBoxes>", ToString[ usage, InputForm ], "</RawBoxes>\n</cell>\n",
+                "<cell style='UsageInputs'>\n<RawBoxes>", ToString[ Cell @ BoxData @ usage, InputForm ], "</RawBoxes>\n</cell>"
+            ],
+            csCells[ "<cell style='ExampleDelimiter'>\n\n</cell>\n<cell style='ExampleDelimiter'/>" ],
+            csCells[ "<cell id='c1' style='ExampleDelimiter'>\n\n</cell>", "Cells" -> <| "c1" -> Cell[ "Text to replace", "Text" ] |> ],
+            (* Text in a new UsageInputs cell, and an existing delimiter, are written as before: *)
+            csCells[ "<cell style='UsageInputs'>\nStringCounts[str, patt]\n</cell>" ],
+            csCells[ "<cell id='c1'>\n\n</cell>", "Cells" -> <| "c1" -> Cell[ "\t", "ExampleDelimiter" ] |> ]
+        } === {
+            ConstantArray[ Cell[ BoxData @ usage, "UsageInputs" ], 2 ],
+            ConstantArray[ Cell[ BoxData @ InterpretationBox[ Cell[ "\t", "ExampleDelimiter" ], $Line = 0; Null ], "ExampleDelimiter" ], 2 ],
+            { Cell[ BoxData @ InterpretationBox[ Cell[ "\t", "ExampleDelimiter" ], $Line = 0; Null ], "ExampleDelimiter" ] },
+            { Cell[ "StringCounts[str, patt]", "UsageInputs" ] },
+            { Cell[ "\t", "ExampleDelimiter" ] }
+        }
+    ],
+    True,
+    SameTest -> SameQ,
+    TestID   -> "WriteText-ResourceDefinitionCells"
 ]
 
 (* A table that is not changed is the grid that it was read from, also when text next to it changes. A table that is
