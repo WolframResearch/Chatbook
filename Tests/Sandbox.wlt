@@ -454,6 +454,47 @@ VerificationTest[
     TestID         -> "ExpressionURIs-LabelBrackets-GH#1923"
 ]
 
+(* Import["uri"] and Get["uri"] with a plain URI, and <!uri! without the final ">" (also as Import["<!uri!"]), are also
+   the expression of the URI. Such a reference next to complete ones is still its own, and a reference without "!" doesn't
+   reach into a later string: *)
+VerificationTest[
+    Block[ { Wolfram`Chatbook`Common`$attachments = <| |> },
+        With[
+            {
+                gfx  = First @ StringCases[
+                    Wolfram`Chatbook`MakeExpressionURI @ Graphics @ Disk[ ],
+                    "attachment://" ~~ key: ("content-" ~~ WordCharacter..) :> key
+                ],
+                data = First @ StringCases[
+                    Wolfram`Chatbook`MakeExpressionURI[ "expression", "data", { 1, 2, 3 } ],
+                    "expression://" ~~ key: ("content-" ~~ WordCharacter..) :> key
+                ]
+            },
+            Wolfram`Chatbook`WolframLanguageToolEvaluate[ #, "Result", "Method" -> "Session" ] & /@ {
+                "Head[Import[\"attachment://" <> gfx <> "\"]]",
+                "Head[Get[\"expression://" <> gfx <> "\"]]",
+                "Head[<!attachment://" <> gfx <> "!]",
+                "Import[\"<!attachment://" <> gfx <> "!\"] === Graphics[Disk[]]",
+                "Length /@ {<!attachment://" <> gfx <> "!>, <!expression://" <> data <> "!}",
+                "Length /@ {<!attachment://" <> gfx <> "!, <!expression://" <> data <> "!>}",
+                "Last @ {Quiet @ Import[\"<!attachment://" <> gfx <> "\"], StringLength[\"Done!\"]}"
+            }
+        ]
+    ],
+    {
+        HoldCompleteForm[ Graphics ],
+        HoldCompleteForm[ Graphics ],
+        HoldCompleteForm[ Graphics ],
+        HoldCompleteForm[ True ],
+        HoldCompleteForm[ { 1, 3 } ],
+        HoldCompleteForm[ { 1, 3 } ],
+        HoldCompleteForm[ 5 ]
+    },
+    SameTest       -> MatchQ,
+    TimeConstraint -> 60,
+    TestID         -> "ExpressionURIs-ImportAndOpenReference"
+]
+
 (* The boxes are read in the kernel that evaluates the code *)
 If[ $localEvaluatorAvailable,
     VerificationTest[

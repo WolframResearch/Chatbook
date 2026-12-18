@@ -31,7 +31,8 @@ VerificationTest[
     (* CI runs every test file in one kernel and one context: these helpers are only defined here *)
     ClearAll[
         csTag, csExact, csBody, csExactBody, csCode, csText, csStores, csKey, csWrite, csCells, csFailureMessage, csMessage,
-        csRoundTrip, csSelected, csSelectedRoundTrip, csFormula, csFrontEnd, csEvaluator, csHeld, csRefusal, csNotRefused
+        csRoundTrip, csSelected, csSelectedRoundTrip, csFormula, csFrontEnd, csEvaluator, csHeld, csRefusal, csNotRefused,
+        csList
     ];
 
     (* Cells in cell tags, with lossy and with exact bodies *)
@@ -52,6 +53,9 @@ VerificationTest[
     (* The exact body of an Input cell with these boxes, and of a Text cell with these items *)
     csCode[ boxes_ ] := csExactBody @ Cell[ BoxData @ boxes, "Input" ];
     csText[ items_ ] := csExactBody @ Cell[ TextData @ items, "Text" ];
+
+    (* The boxes of a list literal with these items, as the front end makes them *)
+    csList[ items_List ] := RowBox @ { "{", RowBox @ Riffle[ items, "," ], "}" };
 
     (* Evaluates with empty stores *)
     csStores // Attributes = { HoldFirst };
@@ -1490,6 +1494,200 @@ VerificationTest[
     TestID   -> "URI-LargeBoxes"
 ]
 
+(* A list literal of data whose tokens are longer than 2000 characters is a link with a preview of its items, the same
+   for every reader. The link stands for the boxes of the list, as for other boxes: *)
+VerificationTest[
+    csStores @ Module[ { list, body, key },
+        list = csList[ ToString /@ Range[ 1000 ] ];
+        body = csCode @ RowBox @ { "data", "=", list };
+        key = csKey @ body;
+        {
+            body === "data = ![List of 1,000 numbers: 1, 2, 3, 4, \[Ellipsis], 999, 1000](expression://" <> key <> ")",
+            Wolfram`Chatbook`Common`$attachments[ key ] === With[ { boxes = list }, HoldComplete @ RawBoxes @ boxes ],
+            Keys @ Wolfram`Chatbook`Common`$notebookAttachments === { key }
+        }
+    ],
+    { True, True, True },
+    SameTest -> MatchQ,
+    TestID   -> "URI-LongData"
+]
+
+(* A list of data of 2000 characters is code, and one of 2001 is a link: *)
+VerificationTest[
+    csStores @ {
+        csCode @ csList @ Append[ ConstantArray[ "1", 998 ], "10" ],
+        csCode @ csList @ ConstantArray[ "1", 1000 ]
+    },
+    {
+        "{" <> StringRiffle[ Append[ ConstantArray[ "1", 998 ], "10" ], ", " ] <> "}",
+        _String? (StringMatchQ[ "![List of 1,000 numbers: 1, 1, 1, 1, \[Ellipsis], 1, 1](expression://content-" ~~ WordCharacter.. ~~ ")" ])
+    },
+    SameTest -> MatchQ,
+    TestID   -> "URI-ShortData"
+]
+
+(* The preview says what kind of items the list has: numbers (also negative ones and numbers with marks), strings,
+   lists, or items of more than one kind. An item that is longer than 24 characters is cut to its first 20 (with the
+   quote that closes a string that the cut left open), and one that has a character that could end the label is an
+   ellipsis. *)
+VerificationTest[
+    csStores @ Map[
+        First[ StringCases[ csCode @ #, StartOfString ~~ "![" ~~ label: Except[ "]" ].. ~~ "](expression://" :> label ], None ] &,
+        {
+            ToBoxes @ Partition[ Range[ 1200 ], 3 ],
+            csList @ Join[ { RowBox @ { "-", "1.5" }, "2.5`*^-7" }, ToString /@ Range[ 1000 ] ],
+            csList @ Table[ "\"abc" <> ToString @ i <> "\"", { i, 400 } ],
+            csList @ Join[ { "True" }, ToString /@ Range[ 1000 ] ],
+            csList @ Join[ { "\"" <> StringRepeat[ "x", 30 ] <> "\"", "\"a]b\"" }, ConstantArray[ "\"s\"", 1000 ] ],
+            csList @ ConstantArray[ csList @ { "0.1718633298948895`", "0.25008688795950684`" }, 100 ],
+            csList @ ConstantArray[ "0.14285714285714285714`20.", 200 ],
+            csList @ ConstantArray[ csList @ { "\"abcdefghij\"", "\"klmnopqrstuvwxyz\"" }, 100 ]
+        }
+    ],
+    {
+        "List of 400 lists: {1, 2, 3}, {4, 5, 6}, {7, 8, 9}, {10, 11, 12}, \[Ellipsis], {1195, 1196, 1197}, {1198, 1199, 1200}",
+        "List of 1,002 numbers: -1.5, 2.5`*^-7, 1, 2, \[Ellipsis], 999, 1000",
+        "List of 400 strings: \"abc1\", \"abc2\", \"abc3\", \"abc4\", \[Ellipsis], \"abc399\", \"abc400\"",
+        "List of 1,001 items: True, 1, 2, 3, \[Ellipsis], 999, 1000",
+        "List of 1,002 strings: \"xxxxxxxxxxxxxxxxxxx\[Ellipsis]\", \[Ellipsis], \"s\", \"s\", \[Ellipsis], \"s\", \"s\"",
+        "List of 100 lists: {0.1718633298948895`\[Ellipsis], {0.1718633298948895`\[Ellipsis], {0.1718633298948895`\[Ellipsis], {0.1718633298948895`\[Ellipsis], \[Ellipsis], {0.1718633298948895`\[Ellipsis], {0.1718633298948895`\[Ellipsis]",
+        "List of 200 numbers: 0.142857142857142857\[Ellipsis], 0.142857142857142857\[Ellipsis], 0.142857142857142857\[Ellipsis], 0.142857142857142857\[Ellipsis], \[Ellipsis], 0.142857142857142857\[Ellipsis], 0.142857142857142857\[Ellipsis]",
+        "List of 100 lists: {\"abcdefghij\", \"klmn\[Ellipsis]\", {\"abcdefghij\", \"klmn\[Ellipsis]\", {\"abcdefghij\", \"klmn\[Ellipsis]\", {\"abcdefghij\", \"klmn\[Ellipsis]\", \[Ellipsis], {\"abcdefghij\", \"klmn\[Ellipsis]\", {\"abcdefghij\", \"klmn\[Ellipsis]\""
+    },
+    SameTest -> MatchQ,
+    TestID   -> "URI-DataKinds"
+]
+
+(* So a label has no open string, and a cell tag after the link on the same line is still read as one, even if a quote
+   follows it: *)
+VerificationTest[
+    csStores @ Module[ { body },
+        body = csCode @ csList @ Prepend[ ConstantArray[ "\"s\"", 700 ], "\"" <> StringRepeat[ "a", 30 ] <> "\"" ];
+        {
+            StringContainsQ[ body, "\"aaaaaaaaaaaaaaaaaaa\[Ellipsis]\", " ],
+            Cases[
+                csCells[ "<cell style='Input'>" <> body <> "</cell><cell style='Text'>Say \"hi\"</cell>" ],
+                Cell[ _, style_String, ___ ] :> style
+            ]
+        }
+    ],
+    { True, { "Input", "Text" } },
+    SameTest -> MatchQ,
+    TestID   -> "URI-DataLabelOneLine"
+]
+
+(* A long list with anything but data in it is code as before: a symbol, a call, strings of more than 100 characters,
+   or digits that are not ASCII (which are a symbol) *)
+VerificationTest[
+    csStores @ Module[ { lists },
+        lists = {
+            Prepend[ ToString /@ Range[ 1000 ], "x" ],
+            Prepend[ ToString /@ Range[ 1000 ], RowBox @ { "f", "[", "1", "]" } ],
+            ConstantArray[ "\"" <> StringRepeat[ "y", 120 ] <> "\"", 30 ],
+            ConstantArray[ "\:0663\:0664", 1000 ]
+        };
+        {
+            (csCode @ csList @ # &) /@ lists === ("{" <> StringRiffle[ Replace[ #, RowBox @ { "f", "[", "1", "]" } -> "f[1]", { 1 } ], ", " ] <> "}" &) /@ lists,
+            Wolfram`Chatbook`Common`$attachments
+        }
+    ],
+    { True, <| |> },
+    SameTest -> MatchQ,
+    TestID   -> "URI-LongNonData"
+]
+
+(* So is a long list with an empty item, whose value has a Null that a preview would not count: a comma at the end, at
+   the start or twice *)
+VerificationTest[
+    csStores @ Module[ { items },
+        items = Riffle[ ToString /@ Range[ 1000 ], "," ];
+        {
+            StringFreeQ[ csCode @ RowBox @ { "{", RowBox @ Append[ items, "," ], "}" }, "://" ],
+            StringFreeQ[ csCode @ RowBox @ { "{", RowBox @ Prepend[ items, "," ], "}" }, "://" ],
+            StringFreeQ[ csCode @ RowBox @ { "{", RowBox @ Insert[ items, ",", 2 ], "}" }, "://" ],
+            Wolfram`Chatbook`Common`$attachments
+        }
+    ],
+    { True, True, True, <| |> },
+    SameTest -> MatchQ,
+    TestID   -> "URI-DataEmptyItems"
+]
+
+(* Only the list is a link: *)
+VerificationTest[
+    csStores @ csCode @ RowBox @ { "ListPlot", "[", csList[ ToString /@ Range[ 1000 ] ], "]" },
+    _String? (StringMatchQ[ "ListPlot[![List of 1,000 numbers: 1, 2, 3, 4, \[Ellipsis], 999, 1000](expression://content-" ~~ WordCharacter.. ~~ ")]" ]),
+    SameTest -> MatchQ,
+    TestID   -> "URI-DataInCall"
+]
+
+(* A list typed over several lines has white space next to its brackets, at any level: here the rows of a matrix are on
+   lines of their own, and then also their brackets. Such a list is data, and its link stands for its boxes as they
+   were: *)
+VerificationTest[
+    csStores @ Module[ { rows, lines, lists },
+        rows = Table[ RowBox @ Riffle[ ToString /@ Range[ 3 i - 2, 3 i ], "," ], { i, 500 } ];
+        lines[ items_List ] := RowBox @ Flatten @ Riffle[ items, { { ",", "\n", "  " } } ];
+        lists = {
+            RowBox @ { "{", "\n", "  ", lines[ RowBox @ { "{", #, "}" } & /@ rows ], "\n", "}" },
+            RowBox @ {
+                "{",
+                "\[IndentingNewLine]",
+                "  ",
+                lines[ RowBox @ { "{", "\[IndentingNewLine]", "    ", #, "\[IndentingNewLine]", "  ", "}" } & /@ rows ],
+                "\[IndentingNewLine]",
+                "}"
+            }
+        };
+        Map[
+            Function[ list,
+                With[ { cell = Cell[ BoxData @ RowBox @ { "data", "=", list }, "Input" ] },
+                    With[ { key = csKey @ csExactBody @ cell },
+                        {
+                            csExactBody @ cell === StringJoin[
+                                "data = ![List of 500 lists: {1, 2, 3}, {4, 5, 6}, {7, 8, 9}, {10, 11, 12}, \[Ellipsis], ",
+                                "{1495, 1496, 1497}, {1498, 1499, 1500}](expression://",
+                                key,
+                                ")"
+                            ],
+                            Wolfram`Chatbook`Common`$attachments[ key ] === HoldComplete @ RawBoxes @ list,
+                            csRoundTrip[ cell, StringReplace[ "\ndata = " -> "\nvalues = " ] ] ===
+                                Cell[ BoxData @ RowBox @ { "values", "=", list }, "Input" ]
+                        }
+                    ]
+                ]
+            ],
+            lists
+        ]
+    ],
+    { { True, True, True }, { True, True, True } },
+    SameTest -> MatchQ,
+    TestID   -> "URI-LongDataOnLines"
+]
+
+(* A caret or a selection that ends next to a bracket of a long list of data (before the list, right after its "{",
+   after the list) is written next to its link. One inside the list keeps the list code. *)
+VerificationTest[
+    csStores @ Module[ { list, length, selected },
+        list = csList[ ToString /@ Range[ 1000 ] ];
+        length = StringLength @ StringJoin @ Cases[ list, _String, Infinity ];
+        selected[ pos_ ] := StringReplace[
+            csBody @ csSelected[ Cell[ BoxData @ list, "Input" ], pos ],
+            "![List of 1,000 numbers: 1, 2, 3, 4, \[Ellipsis], 999, 1000](expression://content-" ~~ WordCharacter.. ~~ ")" -> "LINK"
+        ];
+        selected /@ { { 0, 0 }, { 1, 1 }, { length, length }, { 0, length }, { 2, 2 } }
+    ],
+    {
+        "<selection></selection>LINK",
+        "<selection></selection>LINK",
+        "LINK<selection></selection>",
+        "<selection>LINK</selection>",
+        _String? (StringStartsQ[ "{1<selection></selection>, 2, 3, " ])
+    },
+    SameTest -> MatchQ,
+    TestID   -> "URI-LongDataSelection"
+]
+
 (* What exact reading adds to $attachments is bounded by number and by size: the boxes that were read longest ago are
    dropped first, and reading boxes again makes them the newest. Other attachments stay. *)
 VerificationTest[
@@ -1522,6 +1720,92 @@ VerificationTest[
     { _String? (StringContainsQ[ "\\!\\(\\*MarkdownImageBox[\"![Image](attachment://content-" ]), <| |> },
     SameTest -> MatchQ,
     TestID   -> "URI-DefaultUnchanged"
+]
+
+(* Nor is the default serialization of long data: *)
+VerificationTest[
+    csStores @ {
+        CellToString @ Cell[ BoxData @ RowBox @ { "data", "=", csList[ ToString /@ Range[ 1000 ] ] }, "Input" ],
+        Wolfram`Chatbook`Common`$notebookAttachments
+    },
+    { _String? (StringContainsQ[ #, "data = {1, 2, 3, " ] && StringContainsQ[ #, "999, 1000}" ] && StringFreeQ[ #, "://" ] &), <| |> },
+    SameTest -> MatchQ,
+    TestID   -> "URI-DataDefaultUnchanged"
+]
+
+(* A chat gets the link of a graphic without the MarkdownImageBox, and a multimodal chat its image after it: *)
+VerificationTest[
+    csStores @ Block[ { Wolfram`Chatbook`Common`$multimodalMessages = True },
+        Module[ { cell, chat, link },
+            cell = Cell[ BoxData @ GraphicsBox[ { DiskBox[ { 0, 0 } ] } ], "Output" ];
+            chat = Wolfram`Chatbook`ChatMessages`Private`cellToString @ cell;
+            link = First @ StringCases[ chat, "![Image](attachment://content-" ~~ WordCharacter.. ~~ ")" ];
+            {
+                StringFreeQ[ chat, "MarkdownImageBox" ],
+                StringContainsQ[
+                    CellToString[ cell, "ContentTypes" -> { "Text", "Image" } ],
+                    "\\!\\(\\*MarkdownImageBox[\"" <> link <> "\"]\\)"
+                ],
+                Count[
+                    Wolfram`Chatbook`Common`expandMultimodalString @ chat,
+                    KeyValuePattern[ "Type" -> "Image" ]
+                ]
+            }
+        ]
+    ],
+    { True, True, 1 },
+    SameTest -> MatchQ,
+    TestID   -> "URI-ChatLinks"
+]
+
+(* An audio box is cached by its URI, so that public output keeps the AudioBox after a chat serialized it and a chat
+   gets the link after public output, and a chat that gets a cached URI still gets the base prompt for links: *)
+VerificationTest[
+    csStores @ Module[ { cell, collects },
+        cell = Cell[ BoxData @ ToBoxes @ Audio[ Table[ Sin[ 440 * 2 * Pi * t ], { t, 0, 0.1, 1 / 8000. } ], SampleRate -> 8000 ], "Output" ];
+        collects // Attributes = { HoldFirst };
+        collects[ eval_ ] := Wolfram`Chatbook`Common`withBasePromptBuilder @ {
+            eval,
+            MemberQ[ Wolfram`Chatbook`Common`collectedBasePromptNames[ ], "ExpressionURIs" ]
+        };
+        {
+            collects @ CellToString @ cell,
+            collects @ Wolfram`Chatbook`ChatMessages`Private`cellToString @ cell,
+            collects @ CellToString @ cell,
+            collects @ Wolfram`Chatbook`ChatMessages`Private`cellToString @ cell
+        }
+    ],
+    { { public_, True }, { chat_, True }, { public_, True }, { chat_, True } } /; And[
+        StringContainsQ[ public, "\\!\\(\\*AudioBox[\"![Embedded Audio Player](audio://content-" ],
+        StringContainsQ[ chat, "![Embedded Audio Player](audio://content-" ],
+        StringFreeQ[ chat, "AudioBox" ]
+    ],
+    SameTest -> MatchQ,
+    TestID   -> "URI-ChatLinks-Audio"
+]
+
+(* The other chat-only callers of CellToString give links too. A Wolfram|Alpha result with boxes: *)
+VerificationTest[
+    csStores @ Wolfram`Chatbook`Tools`Private`waResultText0[
+        <| "Content" -> RawBoxes @ RowBox @ { "x", "=", GraphicsBox @ DiskBox @ { 0, 0 } } |>
+    ],
+    s_String /; StringMatchQ[ s, "x = ![Image](attachment://content-" ~~ WordCharacter.. ~~ ")" ],
+    SameTest -> MatchQ,
+    TestID   -> "URI-ChatLinks-WolframAlpha"
+]
+
+(* A cell with audio in the notebook tools: *)
+VerificationTest[
+    csStores @ Wolfram`Chatbook`Tools`NotebookTools`Private`cellText[
+        Cell[ BoxData @ ToBoxes @ Audio[ Table[ Sin[ 440 * 2 * Pi * t ], { t, 0, 0.1, 1 / 8000. } ], SampleRate -> 8000 ], "Output" ],
+        Infinity
+    ],
+    s_String /; StringMatchQ[
+        s,
+        "<cell id='c1' style='Output'>\n![Embedded Audio Player](audio://content-" ~~ WordCharacter.. ~~ ")\n</cell>"
+    ],
+    SameTest -> MatchQ,
+    TestID   -> "URI-ChatLinks-NotebookTools"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -1701,8 +1985,8 @@ VerificationTest[
     TestID   -> "Automatic-CutGraphicsLinks"
 ]
 
-(* Only a whole link to an image gets the image: one whose address is a scheme and the key, or the key alone (as the
-   formatter writes the image of a reply). A link whose address was cut, or has more than a scheme before the key, stays
+(* Only a whole link to an image gets the image: one whose address is a scheme and the key, or the key alone (as older
+   notebooks hold the image of a reply). A link whose address was cut, or has more than a scheme before the key, stays
    text, even if it ends with the key of an image. A link that is not an image does not take the image of the next one: *)
 VerificationTest[
     csStores @ Block[ { Wolfram`Chatbook`Common`$multimodalMessages = True },
@@ -1726,10 +2010,9 @@ VerificationTest[
     TestID   -> "Automatic-BrokenGraphicsLinks"
 ]
 
-(* An image box, as the "MarkdownImageBox" base prompt shows images to the model and models repeat them, stays text if
-   its key is not an attachment or holds no image. The key may be from an earlier kernel session (a formatted reply
-   keeps it without a scheme) or mistyped. A later box with an image still gets it, and the text is kept. Both failed
-   the chat: *)
+(* An image box, which models repeat from what they are shown (e.g. stored documentation), stays text if its key is not
+   an attachment or holds no image. The key may be from an earlier kernel session (older notebooks keep a reply's image
+   without a scheme) or mistyped. A later box with an image still gets it, and the text is kept. Both failed the chat: *)
 VerificationTest[
     csStores @ Block[ { Wolfram`Chatbook`Common`$multimodalMessages = True },
         Module[ { box, stale, staleKey, data, link, expand, text, parts },
@@ -2046,8 +2329,9 @@ VerificationTest[
 ]
 
 (* Cell tags are read wherever they start outside of a body, so several can be on one line, with and without bodies.
-   A body ends at the first </cell>, wherever that is. Text between the tags of a line is refused as any text outside
-   of cell tags is, also between two cells with bodies and after a </cell> that was meant as content. *)
+   A body ends at the first </cell> outside of a string or a comment of code. Text between the tags of a line is
+   refused as any text outside of cell tags is, also between two cells with bodies and after a </cell> that was meant
+   as content. *)
 VerificationTest[
     With[ { cells = <| "c1" -> Cell[ "one", "Text", CellTags -> "a" ], "c2" -> Cell[ "two", "Text", CellTags -> "a" ] |> },
         {
@@ -2055,8 +2339,7 @@ VerificationTest[
             csCells[ "<cell id='c1'>ONE</cell><cell id='c2' CellTags=''/> <cell style='Item'>new</cell>\n<cell style='Text'>a b</cell>", "Cells" -> cells ],
             csMessage[ "<cell id='c1' CellTags=''/> and <cell id='c2' CellTags=''/>", "Cells" -> cells ],
             csMessage[ "<cell id='c1'>ONE</cell> and <cell id='c2'>TWO</cell>", "Cells" -> cells ],
-            csMessage[ "<cell style='Text'>a </cell> b</cell>" ],
-            csMessage[ "<cell style='Input'>\nx = \"</cell>\"\n</cell>" ]
+            csMessage[ "<cell style='Text'>a </cell> b</cell>" ]
         }
     ],
     {
@@ -2064,29 +2347,99 @@ VerificationTest[
         { Cell[ "ONE", "Text", CellTags -> "a" ], Missing[ "Unchanged" ], Cell[ "new", "Item" ], Cell[ "a b", "Text" ] },
         _String? (StringStartsQ[ "The text outside of cell tags is not read (and)." ]),
         _String? (StringStartsQ[ "The text outside of cell tags is not read (and)." ]),
-        _String? (StringStartsQ[ "A </cell> has no cell tag that it closes. The body of a cell ends at its first </cell>" ]),
-        _String? (StringStartsQ[ "A </cell> has no cell tag that it closes." ])
+        _String? (StringStartsQ[ "A </cell> has no cell tag that it closes. The body of a cell ends at its first </cell> that is not inside of a string or a comment of code" ])
     },
     SameTest -> MatchQ,
     TestID   -> "Write-TagsOnOneLine"
 ]
 
-(* In code, a string and a comment are text whatever they hold: a tag, a URI or a marker of a selection. Only a
-   </cell> can't be written in them, since it ends the body: in code it is a token in <RawBoxes> with an escape, and
-   in text an entity, which is what the reader writes. *)
+(* In code, a string and a comment are text whatever they hold: a tag, a URI, a marker of a selection, and a </cell>
+   that does not start a line. What the reader writes for a </cell> still reads: in code a token in <RawBoxes> with an
+   escape, and in text an entity. *)
 VerificationTest[
     {
-        csHeld /@ csCells[ "<cell style='Input'>\nx = \"<cell>\" (* <cell> and <RawBoxes> *)\ny = \"<RawBoxes>\" <> \"</RawBoxes><selection>![a](attachment://content-abcde)\"\nz = <RawBoxes>\"\\\"\\.3c/cell>\\\"\"</RawBoxes>\n</cell>" ],
+        csHeld /@ csCells[ "<cell style='Input'>\nx = \"<cell>\" (* <cell> and <RawBoxes> *)\ny = \"<RawBoxes>\" <> \"</RawBoxes><selection>![a](attachment://content-abcde)\"\nz = <RawBoxes>\"\\\"\\.3c/cell>\\\"\"</RawBoxes>\nw = \"</cell>\" (* a (* b *) </cell> \" *)\n</cell>" ],
         csCells[ "<cell style='Text'>The tag &lt;/cell> ends a body.</cell>" ],
         csExactBody /@ { Cell[ BoxData @ RowBox @ { "z", "=", "\"</cell>\"" }, "Input" ], Cell[ "The tag </cell> ends a body.", "Text" ] }
     },
     {
-        { HoldComplete[ x = "<cell>", y = "<RawBoxes>" <> "</RawBoxes><selection>![a](attachment://content-abcde)", z = "</cell>" ] },
+        { HoldComplete[ x = "<cell>", y = "<RawBoxes>" <> "</RawBoxes><selection>![a](attachment://content-abcde)", z = "</cell>", w = "</cell>" ] },
         { Cell[ "The tag </cell> ends a body.", "Text" ] },
         { "z = <RawBoxes>\"\\\"\\.3c/cell>\\\"\"</RawBoxes>", "The tag &lt;/cell> ends a body." }
     },
     SameTest -> MatchQ,
     TestID   -> "Write-TagsInStringsAndComments"
+]
+
+(* Models write XML with cell tags in strings of code, also with the next cell tag on the same line: the body ends at
+   the first </cell> outside of a string or a comment. Text is read the same way, so a </cell> in a string in text or
+   in <RawBoxes> is content too. *)
+VerificationTest[
+    Module[ { xml },
+        xml = csCells[ "<cell style='Input'>ImportString[\"<row><cell style=\\\"a\\\">5</cell><cell style=\\\"b\\\">7</cell></row>\", \"XML\"]</cell><cell style='Text'>after</cell>" ];
+        {
+            csHeld @ First @ xml,
+            Rest @ xml,
+            csCells[ "<cell style='Input'>\nx = 1 (* ends at </cell> *)\n</cell>" ],
+            csCells[ "<cell style='Text'>\nA <RawBoxes>\"</cell>\"</RawBoxes> b\n</cell>" ],
+            csCells[ "<cell style='Text'>\nThe \"</cell>\" tag\n</cell>" ]
+        }
+    ],
+    {
+        HoldComplete @ ImportString[ "<row><cell style=\"a\">5</cell><cell style=\"b\">7</cell></row>", "XML" ],
+        { Cell[ "after", "Text" ] },
+        { Cell[ BoxData[ boxes_ ], "Input" ] /; StringContainsQ[ StringJoin @ Cases[ boxes, _String, Infinity ], "</cell>" ] },
+        { Cell[ "A </cell> b", "Text" ] },
+        { Cell[ "The \"</cell>\" tag", "Text" ] }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "Write-CellEndInCode"
+]
+
+(* A string or a comment does not go on past a line that starts with a cell tag or with </cell>, so a quote without
+   its end starts nothing: a lone quote in text and a string that is not closed end at their </cell>. A string can have
+   lines with cell tags that do not start the line. A text whose last </cell> is missing is refused as before, also
+   when it has many strings. *)
+VerificationTest[
+    {
+        csCells[ "<cell style='Text'>\nA 12\" pipe\n</cell>\n\n<cell style='Text'>\nB 6\" pipe\n</cell>" ],
+        csCells[ "<cell style='Input'>\nx = \"abc\n</cell>\n\n<cell style='Text'>\nSay \"hi\"\n</cell>" ],
+        csHeld /@ csCells[ "<cell style='Input'>\ns = \"<row>\n  <cell>5</cell>\n</row>\"\n</cell>" ],
+        csMessage[ "<cell style='Input'>\n" <> StringRepeat[ "f[\"a\", \"b\"] (* c *)\n", 50 ] ]
+    },
+    {
+        { Cell[ "A 12\" pipe", "Text" ], Cell[ "B 6\" pipe", "Text" ] },
+        { Cell[ _BoxData, "Input" ], Cell[ "Say \"hi\"", "Text" ] },
+        { HoldComplete[ s = "<row>\n  <cell>5</cell>\n</row>" ] },
+        _String? (StringStartsQ[ "The text outside of cell tags has a cell tag that could not be read." ])
+    },
+    SameTest -> MatchQ,
+    TestID   -> "Write-CellEndAtLineStart"
+]
+
+(* As in Wolfram Language, a quote after a backslash starts no string, also outside of a string: a text or Program body
+   with many escaped quotes, such as escaped JSON, reads as one cell. A string that ends in an escaped backslash ends at
+   its quote. *)
+VerificationTest[
+    Module[ { text, json },
+        text = StringRiffle[ ConstantArray[ "a \\\" b", 3000 ], "\n" ];
+        json = StringJoin[
+            "curl -X POST -d '[\n",
+            StringRiffle[
+                Table[ "  {\\\"id\\\": " <> ToString @ i <> ", \\\"name\\\": \\\"item" <> ToString @ i <> "\\\"},", { i, 800 } ],
+                "\n"
+            ],
+            "\n]' https://example.com/api"
+        ];
+        {
+            csCells[ "<cell style='Text'>\n" <> text <> "\n</cell>" ] === { Cell[ text, "Text" ] },
+            csCells[ "<cell style='Program'>\n" <> json <> "\n</cell>" ] === { Cell[ json, "Program" ] },
+            csHeld /@ csCells[ "<cell style='Input'>\nx = \"C:\\\\temp\\\\\"; y = \"</cell>\"\n</cell>" ]
+        }
+    ],
+    { True, True, { HoldComplete[ x = "C:\\temp\\"; y = "</cell>" ] } },
+    SameTest -> MatchQ,
+    TestID   -> "Write-EscapedQuotes"
 ]
 
 (* Comments nest, as in Wolfram Language. A quote in a comment after a comment inside of it starts no string, so a tag
@@ -3168,6 +3521,22 @@ VerificationTest[
     TestID   -> "WriteURI-BoxesThatWereRead"
 ]
 
+(* The link of a list of data is written back as the list's boxes, whatever is changed around it, and an unchanged body
+   gives the cell as it was: *)
+VerificationTest[
+    With[ { list = csList[ ToString /@ Range[ 1000 ] ] },
+        With[ { cell = Cell[ BoxData @ RowBox @ { "data", "=", list }, "Input" ] },
+            {
+                csRoundTrip[ cell, StringReplace[ "\ndata = " -> "\nvalues = " ] ] /. list -> "LIST",
+                csRoundTrip @ cell === cell
+            }
+        ]
+    ],
+    { Cell[ BoxData @ RowBox @ { "values", "=", "LIST" }, "Input" ], True },
+    SameTest -> MatchQ,
+    TestID   -> "WriteURI-LongData"
+]
+
 (* A URI that reading did not make is a value of the evaluator, which is typeset without evaluating it: *)
 VerificationTest[
     csStores @ Block[ { $csRan = False },
@@ -3754,15 +4123,16 @@ VerificationTest[
 (*Tags and Ids*)
 
 (* What a message says to write is what the body reads: a line of code that starts with a cell tag gets no advice
-   about entities alone, and what follows a </cell> inside of a string is not called text outside of cell tags. *)
+   about entities alone, and what follows a </cell> at the start of a line inside of a string is not called text
+   outside of cell tags. *)
 VerificationTest[
     {
         csMessage[ "<cell style='Input'>\ns = \"\n<cell style='Text'>\n\"\n</cell>" ],
-        csMessage[ "<cell style='Input'>\ns = \"line one </cell>\nline two\"\n</cell>" ]
+        csMessage[ "<cell style='Input'>\ns = \"line one\n</cell> line two\"\n</cell>" ]
     },
     {
         _String? (StringStartsQ[ #, "Cell tag 1 (a new cell) has a line in its body that starts with <cell." ] && StringEndsQ[ #, "in code the line break before it is written as \\n inside of the string." ] &),
-        _String? (StringStartsQ[ #, "A </cell> has no cell tag that it closes. The body of a cell ends at its first </cell>, also inside of code or of a string." ] && StringFreeQ[ #, "outside of cell tags" ] &)
+        _String? (StringStartsQ[ #, "A </cell> has no cell tag that it closes. The body of a cell ends at its first </cell> that is not inside of a string or a comment of code, and a line that starts with </cell> is not inside of one." ] && StringFreeQ[ #, "outside of cell tags" ] &)
     },
     SameTest -> MatchQ,
     TestID   -> "Refused-CellTagMessages"

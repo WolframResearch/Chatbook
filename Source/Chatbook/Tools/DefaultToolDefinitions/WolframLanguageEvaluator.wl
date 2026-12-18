@@ -23,7 +23,6 @@ Evaluate Wolfram Language code for the user in a separate kernel. \
 The user does not automatically see the result. \
 Do not ask permission to evaluate code. \
 You must include the result in your response in order for them to see it. \
-If a formatted result is provided as a markdown link, use that in your response instead of typing out the output. \
 The evaluator supports interactive content such as Manipulate. \
 You have read access to local files.
 Parse natural language input with `\[FreeformPrompt][\"query\"]`, which is analogous to ctrl-= input in notebooks. \
