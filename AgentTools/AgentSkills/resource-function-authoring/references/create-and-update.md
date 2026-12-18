@@ -244,7 +244,7 @@ When the user only wants the function callable from the cloud, without documenta
 ```wl
 rf = DefineResourceFunction[myCube, "CubeNonNegative"];
 CloudDeploy[rf, CloudObject["DeployedResources/Function/CubeNonNegative"], Permissions -> "Private"]
-ResourceRegister[rf, "Cloud", "StoreContent" -> False];   (* so that the name works *)
+ResourceRegister[rf, "Cloud", "StoreContent" -> False];   (* so that the name works in other sessions too *)
 ResourceFunction["CubeNonNegative"][2]
 ```
 

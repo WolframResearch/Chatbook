@@ -244,13 +244,13 @@ TestReport[ReleaseHold[ResourceObject["StringCounts"]["VerificationTests"]]]
 
 `DeployResource` does the same as the toolbar's Deploy menu: it deploys the function, registers its name and opens its documentation page. So use plain `ResourceFunction["StringCounts"]`, in your tests and in what you tell the user, not the cloud object. The second line matters when the name already meant something, such as the version you deployed before or the published function: without it, `ResourceFunction["StringCounts"]` can still call that older version, with no warning.
 
-The types are `"CloudPrivate"` (only the user's account), `"CloudPublic"` (anyone; only when the user asks for it), `"Local"` (this computer) and `"KernelSession"` (this session only: the quickest test, without the cloud and without a documentation page).
+The types are `"CloudPrivate"` (only the user's account), `"CloudPublic"` (anyone; only when the user asks for it), `"Local"` (this computer) and `"KernelSession"` (this session only: the quickest test, without the cloud and without a documentation page). The `ResourceUnregister` line is for the cloud types: after `"Local"` clear only `"KernelSession"`, and after `"KernelSession"` leave it out, or it removes the name you just registered.
 
 1. For the cloud types, `$CloudConnected` must be `True`. If it isn't, ask the user to sign in to their Wolfram Cloud account; never handle their password.
 2. The function goes to `CloudObject["DeployedResources/Function/StringCounts"]` and replaces what is there. If `FileExistsQ` gives `True` for it and it isn't your own test deployment, ask the user first.
 3. Call every example input through `ResourceFunction["StringCounts"]` and compare the results with the notebook's outputs. Run the tests. Try inputs the examples don't cover, and inputs the function should reject.
-4. Tell the user that they can call `ResourceFunction["StringCounts"]`, and that the documentation page shows how the published function will look.
-5. Clean up when testing is done, unless the user wants to keep the deployment, and also before you deploy a changed notebook again (`references/check-and-deploy.md`).
+4. Tell the user that they can call `ResourceFunction["StringCounts"]`, and give them the URL of the cloud object: its documentation page shows how the published function will look. The name works for the user's own account only, so for a public deployment also give the form for other people, `ResourceFunction[CloudObject["https://www.wolframcloud.com/obj/..."]]`.
+5. Clean up when testing is done, unless the user wants to keep the deployment, and also before you deploy again (`references/check-and-deploy.md`).
 
 With only an evaluator, deploy inside one `UsingFrontEnd` call on a hidden notebook (`references/evaluator-only.md`).
 

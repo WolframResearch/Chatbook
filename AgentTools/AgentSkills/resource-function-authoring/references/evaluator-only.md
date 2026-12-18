@@ -203,7 +203,7 @@ ResourceFunction["StringCounts"]["hello world", {"l", "o"}]
 TestReport[ReleaseHold[ResourceObject["StringCounts"]["VerificationTests"]]]
 ```
 
-The deployment also opens the documentation page in a browser on the kernel's computer. Calling the deployed function and cleaning up need no front end. The other types, what to check first, testing and cleanup are in `references/check-and-deploy.md`.
+The deployment also opens the documentation page in a browser on the kernel's computer. Calling the deployed function and cleaning up need no front end. If the user has already used the name in their own session, tell them to evaluate the `ResourceUnregister` line there too; otherwise they still get the old version. The other types, what to check first, testing and cleanup are in `references/check-and-deploy.md`.
 
 ---
 
