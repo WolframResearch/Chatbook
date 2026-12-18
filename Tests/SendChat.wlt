@@ -509,4 +509,24 @@ VerificationTest[
     TestID -> "InitializeChatSubmit"
 ]
 
+(* ::**************************************************************************************************************:: *)
+(* ::Section::Closed:: *)
+(*toolRequestParser*)
+
+(* A turn that ends with an answer after a long tool result has no tool call, and is answered without a
+   RegularExpression::maxrec message. A call at the end is still found after a long result: *)
+VerificationTest[
+    Module[ { result, call },
+        result = StringRiffle[ Table[ "- line " <> ToString @ i <> " of a long tool result, with `code`.", { i, 1000 } ], "\n" ];
+        call   = "TOOLCALL: read_file\n{\"path\": \"a.md\"}\nENDARGUMENTS\nENDTOOLCALL\nRESULT\n" <> result <> "\nENDRESULT\n";
+        {
+            Wolfram`Chatbook`Common`toolRequestParser[ call <> "The file says what to do." ],
+            Wolfram`Chatbook`Common`toolRequestParser[ call <> "TOOLCALL: write_cells\n{\"cells\": \"x\"}\nENDARGUMENTS\n" ]
+        }
+    ],
+    { None, { { _Integer, _Integer }, HoldPattern @ LLMToolRequest[ KeyValuePattern[ "Name" -> "write_cells" ] ] } },
+    SameTest -> MatchQ,
+    TestID   -> "ToolRequestParser-LongResultWithoutCall"
+]
+
 (* :!CodeAnalysis::EndBlock:: *)
