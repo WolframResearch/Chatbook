@@ -192,7 +192,7 @@ ResourceFunction["StringCounts"]["hello world", {"l", "o"}]
 | Type | Menu item | What it does |
 |---|---|---|
 | `"CloudPrivate"` | For my cloud account | Deploys to the user's cloud account, for that account only, registers the name for the account, and opens the documentation page in a browser. Use this for a full test. |
-| `"CloudPublic"` | Publicly in the cloud | The same, but anyone with the URL can use it, and the function is listed on the user's public page `DeployedResources/index.html`. Only when the user asks for a public deployment. |
+| `"CloudPublic"` | Publicly in the cloud | The same, but anyone with the URL can use it, and the function is listed on the user's public page `DeployedResources/index.html`. Other people can't use the name; they call `ResourceFunction[CloudObject["https://www.wolframcloud.com/obj/..."]]` with the full URL. Only when the user asks for a public deployment. |
 | `"Local"` | Locally on this computer | Stores the function in the user's local resource store, registers the name for every session on this computer, and opens the documentation and example notebooks in two windows. |
 | `"KernelSession"` | In this session only (without documentation) | Registers the function and its name in this session only. The quickest test: it needs no cloud and builds no documentation page. |
 
@@ -224,7 +224,7 @@ A name that was used before keeps its older meaning, with no warning: in a sessi
 
 ## Clean up
 
-Remove test deployments when testing is done, unless the user wants to keep one (to share it privately, for example). Ask if you are unsure, and only delete what you deployed. Clean up before you deploy a changed notebook again, too: each cloud deployment stores its code in a new folder, and the old one would stay.
+Remove test deployments when testing is done, unless the user wants to keep one (to use it in their own account, for example). Ask if you are unsure, and only delete what you deployed. Clean up before you deploy again, too: each cloud deployment stores its code in a new folder, and the old one would stay.
 
 **`"CloudPrivate"` and `"CloudPublic"`:**
 
