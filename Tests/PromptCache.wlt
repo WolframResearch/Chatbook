@@ -1074,13 +1074,13 @@ VerificationTest[
 (* The record ID is written to the output cell's tagging rules: *)
 VerificationTest[
     Wolfram`Chatbook`SendChat`Private`makeReformattedCellTaggingRules[
-        <| "Data" -> <| "Messages" -> { }, "PromptCacheID" -> "abc" |> |>,
+        <| "Data" -> <| "Messages" -> { }, "PromptCacheID" -> "abc", "Compaction" -> <| "Summary" -> "S" |> |> |>,
         "Hi there",
         Inherited,
         TextData[ "Hi there" ],
         None
     ],
-    KeyValuePattern[ "PromptCacheID" -> "abc" ],
+    KeyValuePattern @ { "PromptCacheID" -> "abc", "Compaction" -> <| "Summary" -> "S" |> },
     SameTest -> MatchQ,
     TestID   -> "Records-TaggingRules"
 ]
@@ -1119,13 +1119,23 @@ VerificationTest[
 (* Regenerated responses have pages, which use the other definition: *)
 VerificationTest[
     Wolfram`Chatbook`SendChat`Private`makeReformattedCellTaggingRules[
-        <| "Data" -> <| "Messages" -> { <| "Role" -> "User", "Content" -> "Hello" |> }, "PromptCacheID" -> "abc" |> |>,
+        <|
+            "Data" -> <|
+                "Messages"      -> { <| "Role" -> "User", "Content" -> "Hello" |> },
+                "PromptCacheID" -> "abc",
+                "Compaction"    -> <| "Summary" -> "S" |>
+            |>
+        |>,
         "Hi there",
         Inherited,
         TextData[ "Hi there" ],
         <| "Pages" -> <| 1 -> "Previous page" |>, "PageCount" -> 1, "CurrentPage" -> 1 |>
     ],
-    KeyValuePattern @ { "PromptCacheID" -> "abc", "PageData" -> KeyValuePattern[ "PageCount" -> 2 ] },
+    KeyValuePattern @ {
+        "PromptCacheID" -> "abc",
+        "Compaction"    -> <| "Summary" -> "S" |>,
+        "PageData"      -> KeyValuePattern[ "PageCount" -> 2 ]
+    },
     SameTest -> MatchQ,
     TestID   -> "Records-TaggingRulesPages"
 ]

@@ -237,8 +237,41 @@ The symbols ``ServiceFramework`$AllowAnyParameter`` and ``ServiceFramework`$Addi
 ### Integration Points
 
 - **Dependencies**: None in `$autoSettingKeyDependencies`.
-- **Dependent settings**: An `Automatic` [`"MaxToolResponses"`](tools.md#maxtoolresponses) resolves to `25` when this is `True` and to `5` otherwise. An `Automatic` [`"MaxCellStringLength"`](chat-behavior.md#maxcellstringlength) is `Infinity` when this is `True`.
+- **Dependent settings**: An `Automatic` [`"MaxToolResponses"`](tools.md#maxtoolresponses) resolves to `25` when this is `True` and to `5` otherwise. An `Automatic` [`"ContextCompaction"`](#contextcompaction) has the same value as this setting, and an `Automatic` [`"MaxCellStringLength"`](chat-behavior.md#maxcellstringlength) is `Infinity` when this is `True`.
 - **Model-specific overrides**: Global default `True` in `$modelAutoSettings[Automatic, Automatic]`; `False` for the MistralAI service and the models listed above.
+- **LLM passthrough**: Not in `$llmConfigPassedKeys`.
+
+## `"ContextCompaction"`
+
+Controls whether the model is asked to summarize the conversation when it takes up too much of the context window. Later requests then have the summary instead of the messages that it covers. The notebook and saved chats keep the whole conversation.
+
+### Accepted Values
+
+- **`Automatic`** (default) — the same as `"PromptCacheOptimization"`
+- **`True`** — the same as `Automatic`: without `"PromptCacheOptimization"`, the setting has no effect, since earlier messages are shortened instead
+- **`False`** — never summarize. History that doesn't fit in the token budget is left out (see [History length limits](#promptcacheoptimization))
+
+### Behavior
+
+The implementation is in `Compaction.wl`.
+
+- **When**: the size is checked before the first request of a turn (`constructTurnMessages`, called by `sendChat`) and before each request that follows a tool call (`compactToolMessages`, called by `toolEvaluation`). The conversation is summarized when its messages use more than half of the token budget ([`"MaxContextTokens"`](llm-parameters.md#maxcontexttokens) times [`"TokenBudgetMultiplier"`](llm-parameters.md#tokenbudgetmultiplier)), and a summary would make room for at least a quarter of it (`$maxConversationShare` and `$minReclaimedShare`). Token counts are estimates, and tool definitions and the response also need room. Counting tokens takes about 0.6 µs per character, so it only happens when the messages have more bytes than half of the budget has tokens.
+- **What is summarized**: before a turn, everything up to the end of the last response. During a turn, everything including the turn's tool calls so far, except for the messages that started the turn (the user's message with its [turn records](#promptcacheoptimization)). System messages are always kept.
+- **The request for the summary** is the chat's own request with one more user message at the end (`$compactionPrompt`). The model, system prompt, tools and earlier messages are the same, so the provider can read all of it from the prompt cache. Tool calls in the response are ignored (`requestChatText` in `SendChat.wl`).
+- **Later requests** start with the system prompt and the summary, which is sent as a user message in a `<conversation-summary>` element. They miss the cache once, and then start with the same messages again. What was only in the part of the conversation that the summary replaces is added again: base prompt hints with the next request, and the notebook context and the skill of a definition notebook with the next turn.
+- **Records**: the summary is kept in the `"Compaction"` tagging rule of a chat output cell, with the part of the conversation that it covers: `<|"Summary" -> "...", "After" -> None|>` covers everything up to the end of that response, and `"After" -> "id"` covers everything up to the result of that response's tool call with this ID. Only the last record of a conversation is used, and the next summary is an update of the previous one. Saved chats have the records too, so a restored chat continues with its summary. Deleting or evaluating the cell again removes the record.
+- **Display**: the progress text of the chat output is "Compacting the conversation" before a turn. During a turn, it is the label of the work group in progress, or follows the text if there is none (`withActivityLabel` in `SendChat.wl`).
+- **Failures**: if the request fails, takes more than 5 minutes, or doesn't give a summary, the chat goes on with the whole conversation, and it isn't tried again in the same turn. Stopping the chat also stops the request for the summary.
+
+### Limitations
+
+- A summary isn't updated when the user edits or deletes cells that it covers.
+- Automatic assistance, and the conversation before the turn in chats without a notebook (`AgentEvaluate`), aren't summarized.
+- A request that the provider rejects because it's too long isn't sent again with a summary.
+
+### Integration Points
+
+- **Dependencies**: `"PromptCacheOptimization"` in `$autoSettingKeyDependencies`.
 - **LLM passthrough**: Not in `$llmConfigPassedKeys`.
 
 ## `"PromptGeneratorsEnabled"`

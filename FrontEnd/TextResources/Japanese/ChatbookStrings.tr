@@ -406,6 +406,7 @@
 "ProgressTextSendingChat" -> "Sending||Submitting||Delivering||Forwarding||Transmitting||Relaying||Dispatching",
 "ProgressTextWaitingForResponse" -> "Waiting||Receiving||Listening||Holding||Processing||Checking",
 "ProgressTextGeneratingSuggestions" -> "\:30b5\:30b8\:30a7\:30b9\:30c1\:30e7\:30f3\:3092\:751f\:6210\:3057\:3066\:3044\:307e\:3059",
+"ProgressTextCompactingConversation" -> "Compacting the conversation",
 "ProgressTextDownloadingSnippet" -> "`1`\:306e\:30c9\:30ad\:30e5\:30e1\:30f3\:30c8\:306e\:629c\:7c8b\:3092\:30c0\:30a6\:30f3\:30ed\:30fc\:30c9\:3057\:3066\:3044\:307e\:3059",
 "ProgressTextDownloadingSnippets" -> "`1`\:306e\:30c9\:30ad\:30e5\:30e1\:30f3\:30c8\:306e\:629c\:7c8b\:3092\:30c0\:30a6\:30f3\:30ed\:30fc\:30c9\:3057\:3066\:3044\:307e\:3059",
 "DownloadRedownloadPrompt" -> "\:30ed\:30fc\:30ab\:30eb\:306b\:30a4\:30f3\:30b9\:30c8\:30fc\:30eb\:3055\:308c\:305f\:30d5\:30a1\:30a4\:30eb\:306e\:4e2d\:306b\:4e0d\:5b8c\:5168\:306a\:3082\:306e\:3042\:308b\:3044\:306f\:7834\:640d\:3057\:305f\:3082\:306e\:304c\:3042\:308b\:3088\:3046\:3067\:3059\:ff1a\n\n`1`\n\n\:3082\:3046\:4e00\:5ea6\:30c0\:30a6\:30f3\:30ed\:30fc\:30c9\:3057\:307e\:3059\:304b\:ff0e",

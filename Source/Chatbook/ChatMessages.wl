@@ -297,7 +297,7 @@ constructMessages[ settings_Association? AssociationQ, messages0: { __Associatio
         $lastSettings = settings;
         $lastMessages = processed;
 
-        outgoing = foldContextImageMessage @ processed;
+        outgoing = compactedMessages[ settings, foldContextImageMessage @ processed ];
         (* LLMConnections already gives consecutive Anthropic messages with the same role one message with a content
            block for each. Merging them here would put a hint that is added after a tool call (updateTurnMessages) in
            the block of the other turn messages, so the next request would no longer start with the blocks of this one.
@@ -787,7 +787,7 @@ makeChatMessages0[ settings_, { cells___, cell_ ? promptFunctionCellQ }, include
 );
 
 makeChatMessages0[ settings0_, cells_List, includeSystem_ ] := Enclose[
-    Module[ { settings, role, message, toMessage0, toMessage, cell, history, messages },
+    Module[ { settings, role, message, toMessage0, toMessage, cell, summarized, recent, convertHistory, history, messages },
         settings = ConfirmBy[
             <|
                 settings0,
@@ -820,21 +820,21 @@ makeChatMessages0[ settings0_, cells_List, includeSystem_ ] := Enclose[
         ];
 
         (* Cells are converted newest first, so that older cells are the first to be shortened by the token budget: *)
-        history = ConfirmMatch[
-            Flatten @ Reverse @ blockTrimmedHistory[
-                settings,
-                MapIndexed[
-                    withTurnMessages[
-                        settings,
-                        #1,
-                        toMessage[ #1, <| settings, "HistoryPosition" -> First[ #2 ] |> ]
-                    ] &,
-                    Reverse @ Most @ cells
-                ]
-            ],
-            $$validMessageResults,
-            "History"
+        { summarized, recent } = splitCompactedCells[ settings, Most @ cells ];
+        convertHistory = Function @ MapIndexed[
+            withTurnMessages[ settings, #1, toMessage[ #1, <| settings, "HistoryPosition" -> First[ #2 ] |> ] ] &,
+            Reverse @ #
         ];
+        recent = blockTrimmedHistory[ settings, convertHistory @ recent ];
+
+        (* The cells up to the last summary are not sent (see compactedMessages in Compaction.wl), but they are part of the
+           saved chat, so they are converted without a token budget. This also doesn't count the part of a response that
+           follows its summary: *)
+        summarized = Block[ { $tokenBudget = Infinity, $cellStringBudget = settings[ "MaxCellStringLength" ] },
+            convertHistory @ summarized
+        ];
+
+        history = ConfirmMatch[ Flatten @ Reverse @ Join[ recent, summarized ], $$validMessageResults, "History" ];
 
         messages = addExcisedCellMessage @ DeleteMissing @ Flatten @ { role, history, message };
 
@@ -1225,6 +1225,10 @@ tokenCount[ as_Association, message_ ] := Enclose[
 ];
 
 tokenCount // endDefinition;
+
+messageTokenCount // beginDefinition;
+messageTokenCount[ settings_Association, messages: { ___Association } ] := tokenCount[ settings, messages ];
+messageTokenCount // endDefinition;
 
 $tokenCountCache = <| |>;
 
@@ -1875,7 +1879,7 @@ makeCellMessage // beginDefinition;
 
 makeCellMessage[ cell_Cell, settings_ ] :=
     With[ { role = cellRole @ cell },
-        addWorkDurations[
+        addOutputCellData[
             <|
                 "Role"    -> role,
                 "Content" -> makeMessageContent[ cell, role, settings  ]
@@ -1888,21 +1892,26 @@ makeCellMessage // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
-(*addWorkDurations*)
+(*addOutputCellData*)
 
-(* The time that each folded run of tool calls and thoughts in an output cell took (see Formatting/WorkGroups.wl), so
-   that a saved chat shows it when it's restored (see chatMessageToCell). It's in the output cell's tagging rules (see
-   makeReformattedCellTaggingRules), and prepareMessagesForLLM removes it: *)
-addWorkDurations // beginDefinition;
+(* Data in an output cell's tagging rules (see makeReformattedCellTaggingRules) that its message keeps. A saved chat has it
+   too, and it's written to the cell again when the chat is restored (see outputCellData in ChatMessageToCell.wl).
+   prepareMessagesForLLM removes it:
+     - "WorkDurations": the time that each folded run of tool calls and thoughts took (see Formatting/WorkGroups.wl)
+     - "Compaction": the summary of the conversation up to this response (see Compaction.wl) *)
+$outputCellDataKeys = { "WorkDurations", "Compaction" };
 
-addWorkDurations[ message_Association, Cell[ __, TaggingRules -> rules: KeyValuePattern @ { }, ___ ] ] :=
-    With[ { durations = Lookup[ rules, "WorkDurations" ] },
-        If[ MatchQ[ durations, { __ } ], <| message, "WorkDurations" -> durations |>, message ]
-    ];
+addOutputCellData // beginDefinition;
 
-addWorkDurations[ message_Association, _Cell ] := message;
+addOutputCellData[ message_Association, Cell[ __, TaggingRules -> rules: KeyValuePattern @ { }, ___ ] ] :=
+    addOutputCellData[ message, Association @ rules ];
 
-addWorkDurations // endDefinition;
+addOutputCellData[ message_Association, rules_Association ] :=
+    <| message, Select[ KeyTake[ rules, $outputCellDataKeys ], MatchQ[ { __ } | _Association ] ] |>;
+
+addOutputCellData[ message_Association, _Cell ] := message;
+
+addOutputCellData // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
@@ -1956,7 +1965,7 @@ mergeMessageData // endDefinition;
 
 mergeMessageData0 // beginDefinition;
 mergeMessageData0[ messages_List ] := Flatten[
-    mergeMessages /@ SplitBy[ messages, { Lookup[ #, "Role" ], temporaryMessageQ @ # } & ]
+    mergeMessages /@ SplitBy[ messages, { Lookup[ #, "Role" ], temporaryMessageQ @ #, Lookup[ #, "Compaction" ] } & ]
 ];
 mergeMessageData0 // endDefinition;
 
