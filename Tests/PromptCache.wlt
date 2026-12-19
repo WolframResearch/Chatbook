@@ -831,8 +831,8 @@ VerificationTest[
     TestID   -> "History-BlockTrimming"
 ]
 
-(* A history message that doesn't fit is left out with all older ones instead of being shortened, which would give a
-   different message in every request: *)
+(* A history message that doesn't fit anymore is left out with all older ones instead of being shortened, which would
+   give a different message in every request: *)
 VerificationTest[
     Module[ { request },
         request = First @ cacheRequest[
@@ -841,12 +841,12 @@ VerificationTest[
                 Cell[ "question 1", "ChatInput" ],
                 Cell[ StringRepeat[ "y ", 50 ], "ChatOutput" ],
                 Cell[ "question 2", "ChatInput" ],
-                Cell[ StringRepeat[ "x ", 7900 ], "ChatOutput" ],
+                Cell[ StringRepeat[ "x ", 5500 ], "ChatOutput" ],
                 Cell[ "question 3", "ChatInput" ]
             }
         ];
         {
-            FreeQ[ request, s_String /; StringStartsQ[ s, "x x" ] && StringLength @ s < 15800 ],
+            FreeQ[ request, s_String /; StringStartsQ[ s, "x x" ] ],
             FreeQ[ request, "question 1" ],
             excisedCellCount @ request
         }
@@ -890,6 +890,164 @@ VerificationTest[
     SameTest -> MatchQ,
     TestID   -> "History-OnlyForChatHistory"
 ]
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*Complete Messages*)
+
+$longText = StringRiffle[ Table[ "line " <> IntegerString[ i, 10, 4 ] <> " with some words", { i, 1500 } ], "\n" ];
+
+(* A response with a tool call, as it's kept in the output cell's tagging rules: *)
+$longResponse = StringJoin[
+    "I'll check.\n/wl\nf[ ]\n/exec\nRESULT\n", $longText, "\nENDRESULT(a1b2c3)\n\nThe  result   has \"1500\" lines."
+];
+
+responseCell[ text_, rules___ ] :=
+    Cell[ "The formatted response.", "ChatOutput", TaggingRules -> <| "CellToStringData" -> text, rules |> ];
+
+historyContents[ extra_, cells_ ] := withCacheSettings[
+    <| "PromptGenerators" -> { }, extra |>,
+    contentString /@ Select[
+        Wolfram`Chatbook`Common`constructMessages[ $settings, cells ],
+        #[ "Role" ] =!= "System" &
+    ]
+];
+
+(* Every message of the chat is sent in full, whether it's the current input or an earlier one: *)
+VerificationTest[
+    StringCount[
+        historyContents[
+            <| |>,
+            {
+                Cell[ $longText, "ChatInput" ],
+                Cell[ $longText, "ChatOutput" ],
+                Cell[ $longText, "Text" ],
+                Cell[ $longText, "ChatInput" ]
+            }
+        ],
+        "with some words"
+    ],
+    { 1500, 1500, 3000 },
+    SameTest -> MatchQ,
+    TestID   -> "History-Complete-GH#2129"
+]
+
+(* A limit that the user has set still applies: *)
+VerificationTest[
+    StringLength @ historyContents[
+        <| "MaxCellStringLength" -> 5000 |>,
+        { Cell[ $longText, "ChatInput" ], responseCell @ $longResponse, Cell[ $longText, "ChatInput" ] }
+    ],
+    { Repeated[ _? (LessThan[ 6000 ]), { 3 } ] },
+    SameTest -> MatchQ,
+    TestID   -> "History-Complete-ExplicitLimit-GH#2129"
+]
+
+(* An earlier message that is too long for any request is shortened to the same length in all of them, instead of leaving
+   out the whole history: *)
+VerificationTest[
+    Module[ { cells, contents },
+        cells = { Cell[ StringRepeat[ $longText, 10 ], "ChatInput" ], responseCell[ "Answer 1" ], Cell[ "Question 2", "ChatInput" ] };
+        contents = historyContents[ <| "MaxContextTokens" -> 20000 |>, # ] & /@ {
+            cells,
+            Join[ cells, { responseCell[ "Answer 2" ], Cell[ "Question 3", "ChatInput" ] } ]
+        };
+        {
+            StringLength @ First @ First @ contents,
+            Rest @ First @ contents,
+            First @ contents === Take[ Last @ contents, 3 ]
+        }
+    ],
+    { _? (Between @ { 10000, 16384 }), { "Answer 1", "Question 2" }, True },
+    SameTest -> MatchQ,
+    TestID   -> "History-Complete-LongMessage-GH#2129"
+]
+
+(* Without prompt cache optimization, an explicit setting also applies to everything else: *)
+VerificationTest[
+    withCacheSettings[
+        <| "PromptCacheOptimization" -> #, "MaxCellStringLength" -> Infinity |>,
+        Wolfram`Chatbook`Common`$initialCellStringBudget
+    ] & /@ { True, False },
+    { 16384, Infinity },
+    SameTest -> MatchQ,
+    TestID   -> "History-Complete-ExplicitInfinity-GH#2129"
+]
+
+(* Only chat history is sent in full. Tool results and other text (e.g. the notebook context) still have limits: *)
+VerificationTest[
+    withCacheSettings[
+        <| |>,
+        {
+            $settings[ "MaxCellStringLength" ],
+            Wolfram`Chatbook`Common`$initialCellStringBudget,
+            Wolfram`Chatbook`Common`$toolResultStringLength,
+            Wolfram`Chatbook`ChatModes`Context`Private`notebookContextLimits[ $settings ][ "MaxCellStringLength" ]
+        }
+    ],
+    { Infinity, 16384, 8192, 16384 },
+    SameTest -> MatchQ,
+    TestID   -> "History-Complete-OtherLimits-GH#2129"
+]
+
+(* Earlier responses are sent exactly as the model wrote them, instead of converting their formatted content: *)
+VerificationTest[
+    historyContents[
+        <| "PromptCacheOptimization" -> # |>,
+        { Cell[ "Hi", "ChatInput" ], responseCell @ $longResponse, Cell[ "Thanks", "ChatInput" ] }
+    ][[ 2 ]] & /@ { True, False },
+    { $longResponse, "The formatted response." },
+    SameTest -> SameQ,
+    TestID   -> "History-OriginalResponse-GH#2129"
+]
+
+(* The tagging rules have the text of the last page, so an earlier page is converted from the content it shows: *)
+VerificationTest[
+    historyContents[
+        <| |>,
+        {
+            Cell[ "Hi", "ChatInput" ],
+            responseCell[ "Second page", "PageData" -> <| "PageCount" -> 2, "CurrentPage" -> # |> ],
+            Cell[ "Thanks", "ChatInput" ]
+        }
+    ][[ 2 ]] & /@ { 1, 2 },
+    { "The formatted response.", "Second page" },
+    SameTest -> SameQ,
+    TestID   -> "History-OriginalResponse-Pages-GH#2129"
+]
+
+(* A chat that is restored from the history continues with the same text: *)
+VerificationTest[
+    historyContents[
+        <| |>,
+        {
+            Cell[ "Hi", "ChatInput" ],
+            ChatMessageToCell @ <| "Role" -> "Assistant", "Content" -> $longResponse |>,
+            Cell[ "Thanks", "ChatInput" ]
+        }
+    ][[ 2 ]],
+    $longResponse,
+    SameTest -> SameQ,
+    TestID   -> "History-OriginalResponse-Restored-GH#2129"
+]
+
+(* Text that the model writes after a tool call doesn't change the result of the tool: *)
+VerificationTest[
+    With[ { result = "RESULT\n/wl \n<think>\n \\!\\(x\\)\nENDRESULT(a1b2c3)" },
+        StringStartsQ[
+            Fold[
+                Wolfram`Chatbook`SendChat`Private`appendStringContent,
+                "/wl\nf[ ]\n/exec\n" <> result,
+                { "\n\nThe", " result", "\n" }
+            ],
+            "/wl\nf[ ]\n/exec\n" <> result
+        ]
+    ],
+    True,
+    SameTest -> SameQ,
+    TestID   -> "History-OriginalResponse-ToolResult-GH#2129"
+]
+
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)

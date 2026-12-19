@@ -54,24 +54,16 @@ chatMessageToCell // beginDefinition;
 chatMessageToCell[ _? toolMessageQ     , _ ] := Nothing;
 chatMessageToCell[ _? temporaryMessageQ, _ ] := Nothing;
 
-(* A saved assistant message has the time of each work group in its output (see addWorkDurations in ChatMessages.wl),
-   which the restored cell keeps in its tagging rules, so that the chat keeps it when it's saved again. A ChatObject
-   moves it into the message's "Metadata", which is how chats are saved: *)
-chatMessageToCell[
-    message: KeyValuePattern[ "WorkDurations" -> durations: { __ } ] |
-        KeyValuePattern[ "Metadata" -> KeyValuePattern[ "WorkDurations" -> durations: { __ } ] ],
-    format_
-] :=
-    Block[ { $workGroupDurations = durations },
-        Replace[
-            chatMessageToCell[ message[ "Role" ], message[ "Content" ], format ],
-            Cell[ a__, opts: OptionsPattern[ ] ] /; FreeQ[ { opts }, TaggingRules ] :>
-                Cell[ a, opts, TaggingRules -> <| "WorkDurations" -> durations |> ]
+chatMessageToCell[ message_Association, format_ ] :=
+    With[ { rules = outputCellData @ message },
+        Block[ { $workGroupDurations = Lookup[ rules, "WorkDurations", { } ] },
+            Replace[
+                chatMessageToCell[ message[ "Role" ], message[ "Content" ], format ],
+                Cell[ a__, opts: OptionsPattern[ ] ] /; rules =!= <| |> && FreeQ[ { opts }, TaggingRules ] :>
+                    Cell[ a, opts, TaggingRules -> rules ]
+            ]
         ]
     ];
-
-chatMessageToCell[ message_Association, format_ ] :=
-    chatMessageToCell[ message[ "Role" ], message[ "Content" ], format ];
 
 chatMessageToCell[ role_String, content_, format_ ] := Enclose[
     Module[ { formatted },
@@ -82,6 +74,27 @@ chatMessageToCell[ role_String, content_, format_ ] := Enclose[
 ];
 
 chatMessageToCell // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*outputCellData*)
+(* The tagging rules of a restored output cell, so that it's the same as the original one for later turns and for saving
+   the chat again: the text of the response (see originalResponse in ChatMessages.wl), and the time of each work group in
+   it (see addWorkDurations in ChatMessages.wl). A ChatObject moves the latter into the message's "Metadata", which is
+   how chats are saved: *)
+outputCellData // beginDefinition;
+
+outputCellData[ message: KeyValuePattern[ "Role" -> "Assistant" ] ] :=
+    With[ { data = <| Replace[ message[ "Metadata" ], Except[ _Association ] -> <| |> ], message |> },
+        Select[
+            <| "CellToStringData" -> data[ "Content" ], "WorkDurations" -> data[ "WorkDurations" ] |>,
+            MatchQ[ _String | { __ } ]
+        ]
+    ];
+
+outputCellData[ _Association ] := <| |>;
+
+outputCellData // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)

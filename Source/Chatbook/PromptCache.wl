@@ -25,11 +25,14 @@ Needs[ "Wolfram`Chatbook`Common`" ];
    turn messages instead, once per conversation. Instructions that should no longer be followed can't be removed from
    earlier messages either, so they are disabled with a hint.
 
-   The model isn't asked to write /retry before it retries a failed tool call. A /retry moves the failed tool call into
-   a discarded material section (see discardBadToolCalls in Formatting/Pipeline.wl), which is left out of the history
-   of later requests ($$ignoredCellStyle in Serialization.wl), so it would change messages that were already sent. The
-   instructions are left out in needsSettingsBasePrompts (ChatMessages.wl), getToolPostPrompt (Tools/Common.wl) and
-   $appendRetryNotice (Sandbox.wl). *)
+   The history has every message in full: the user's messages aren't shortened (see chooseMaxCellStringLength in
+   Settings.wl), and the assistant's are sent as the model wrote them, with all of their tool calls and results (see
+   originalResponse in ChatMessages.wl).
+
+   The model isn't asked to write /retry before it retries a failed tool call, which would only move the failed tool
+   call into a discarded material section of the output cell (see discardBadToolCalls in Formatting/Pipeline.wl), since
+   the model still sees it in later requests. The instructions are left out in needsSettingsBasePrompts
+   (ChatMessages.wl), getToolPostPrompt (Tools/Common.wl) and $appendRetryNotice (Sandbox.wl). *)
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)

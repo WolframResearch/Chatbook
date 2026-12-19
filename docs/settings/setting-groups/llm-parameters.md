@@ -164,7 +164,7 @@ The resolved value is used to initialize the token budget in `makeTokenBudget` (
 
 ### Dependent Settings
 
-- `MaxCellStringLength` depends on `MaxContextTokens`: `chooseMaxCellStringLength` (`Settings.wl`) scales the character limit proportionally via `Min[Ceiling[$defaultMaxCellStringLength * tokens / 2^14], 2^14]`.
+- `MaxCellStringLength` depends on `MaxContextTokens` unless `"PromptCacheOptimization"` is `True`: `limitedCellStringLength` (`Settings.wl`) scales the character limit proportionally via `Min[Ceiling[$defaultMaxCellStringLength * tokens / 2^14], 2^14]`.
 - `MaxOutputCellStringLength` in turn depends on the resolved `MaxCellStringLength`.
 
 ### Chat Mode Overrides
