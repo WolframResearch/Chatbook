@@ -405,6 +405,7 @@
 "ProgressTextSendingChat" -> "Sending||Submitting||Delivering||Forwarding||Transmitting||Relaying||Dispatching",
 "ProgressTextWaitingForResponse" -> "Waiting||Receiving||Listening||Holding||Processing||Checking",
 "ProgressTextGeneratingSuggestions" -> "Generating suggestions",
+"ProgressTextCompactingConversation" -> "Compacting the conversation",
 "ProgressTextDownloadingSnippet" -> "Downloading `1` documentation snippet",
 "ProgressTextDownloadingSnippets" -> "Downloading `1` documentation snippets",
 "DownloadRedownloadPrompt" -> "Some locally installed files appear to be incomplete or corrupt:\n\n`1`\n\nWould you like to download them again?",

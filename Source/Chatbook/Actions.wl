@@ -515,7 +515,7 @@ EvaluateChatInput[ evalCell_CellObject, nbo_NotebookObject, settings_Association
             $lastCellObject     = None;
             $lastChatString     = None;
             $lastMessages       = None;
-            $lastWorkDurations  = None;
+            $lastOutputData     = <| |>;
             $nextTaskEvaluation = None;
             $enableLLMServices  = settings[ "EnableLLMServices" ];
             (* clearMinimizedChats @ nbo; *) (* this occurs within sendChat when determining $selectedChatCells *)
@@ -546,11 +546,8 @@ EvaluateChatInput[ evalCell_CellObject, nbo_NotebookObject, settings_Association
                     {
                         chat = constructChatObject @ mergeToolCallMessages @ Append[
                             $lastMessages,
-                            (* The time of each work group is kept for restoring the chat (see addWorkDurations): *)
-                            If[ MatchQ[ $lastWorkDurations, { __ } ],
-                                <| "Role" -> "Assistant", "Content" -> $lastChatString, "WorkDurations" -> $lastWorkDurations |>,
-                                <| "Role" -> "Assistant", "Content" -> $lastChatString |>
-                            ]
+                            (* The data of the output cell is kept for restoring the chat (see addOutputCellData): *)
+                            <| "Role" -> "Assistant", "Content" -> $lastChatString, $lastOutputData |>
                         ] // LogChatTiming[ "ConstructChatObject" ]
                     },
                     If[ TrueQ @ settings[ "AutoSaveConversations" ],

@@ -31,6 +31,7 @@ $defaultChatSettings = <|
     "ChatDrivenNotebook"             -> False,
     "ChatHistoryLength"              -> 1000,
     "ChatInputIndicator"             -> Automatic,
+    "ContextCompaction"              -> Automatic,
     "ConversationUUID"               -> None,
     "ConversionRules"                -> None,
     "ConvertSystemRoleToUser"        -> Automatic,
@@ -1063,6 +1064,7 @@ resolveAutoSetting0[ as_, "Authentication"                 ] := autoAuthenticati
 resolveAutoSetting0[ as_, "AutoSaveConversations"          ] := autoSaveConversationsQ @ as;
 resolveAutoSetting0[ as_, "BypassResponseChecking"         ] := bypassResponseCheckingQ @ as;
 resolveAutoSetting0[ as_, "ChatInputIndicator"             ] := "\|01f4ac";
+resolveAutoSetting0[ as_, "ContextCompaction"              ] := promptCacheOptimizationQ @ as;
 resolveAutoSetting0[ as_, "DynamicAutoFormat"              ] := dynamicAutoFormatQ @ as;
 resolveAutoSetting0[ as_, "EnableLLMServices"              ] := $useLLMServices;
 resolveAutoSetting0[ as_, "ExperimentalFeatures"           ] := autoExperimentalFeatures @ as;
@@ -1104,6 +1106,7 @@ $autoSettingKeyDependencies = <|
     "Authentication"             -> "Model",
     "AutoSaveConversations"      -> { "AppName", "ConversationUUID" },
     "BypassResponseChecking"     -> "ForceSynchronous",
+    "ContextCompaction"          -> "PromptCacheOptimization",
     "ExperimentalFeatures"       -> { "WolframAlphaCAGEnabled", "WebSearchRAGMethod", "PromptGenerators" },
     "ForceSynchronous"           -> "Model",
     "HandlerFunctionsKeys"       -> "EnableLLMServices",

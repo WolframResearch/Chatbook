@@ -196,11 +196,13 @@ addTurnMessages[ settings_Association, messages_List ] /; StringQ @ $promptCache
     updateTurnMessages[ settings, messages, $promptCacheTurnID ];
 
 addTurnMessages[ settings_Association, messages_List ] := Enclose[
-    Module[ { role, context, generated, generatedMessages, turnMessages, id },
+    Module[ { role, sent, context, generated, generatedMessages, turnMessages, id },
         role = ConfirmBy[ settings[ "PromptGeneratorMessageRole" ], StringQ, "Role" ];
+        (* What was only in the part of the conversation that a summary replaces is needed again: *)
+        sent = ConfirmMatch[ compactedMessages[ settings, messages ], { __Association }, "Sent" ];
         (* The notebook context comes first, since prompt generators use it (see insertContextPrompt): *)
-        context = ConfirmMatch[ notebookContextTurnMessages[ settings, messages ], { ___Association }, "Context" ];
-        generated = ConfirmMatch[ applyPromptGenerators[ settings, messages ], { ___String }, "Generated" ];
+        context = ConfirmMatch[ notebookContextTurnMessages[ settings, sent ], { ___Association }, "Context" ];
+        generated = ConfirmMatch[ applyPromptGenerators[ settings, sent ], { ___String }, "Generated" ];
 
         generatedMessages = <|
             "Role"            -> role,
@@ -213,7 +215,7 @@ addTurnMessages[ settings_Association, messages_List ] := Enclose[
         turnMessages = Join[
             context,
             generatedMessages,
-            basePromptHints[ settings, Join[ messages, context, generatedMessages ] ]
+            basePromptHints[ settings, Join[ sent, context, generatedMessages ] ]
         ];
 
         (* The ID is also what tells requests that follow a tool call that the prompt generators already ran: *)
@@ -244,7 +246,7 @@ updateTurnMessages[ settings_Association, messages_List, id_String ] := Enclose[
 
         new = ConfirmMatch[
             Join[
-                basePromptHints[ settings, Join[ before, turn, rest ] ],
+                basePromptHints[ settings, compactedMessages[ settings, Join[ before, turn, rest ] ] ],
                 disabledPromptHints[ settings, Join[ before, turn ] ]
             ],
             { ___Association },

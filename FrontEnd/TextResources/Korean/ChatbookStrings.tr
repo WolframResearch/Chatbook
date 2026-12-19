@@ -405,6 +405,7 @@
 "ProgressTextSendingChat" -> "\:C804\:C1A1 \:C911||\:C81C\:CD9C \:C911||\:C804\:B2EC \:C911||\:D3EC\:C6CC\:B529 \:C911||\:C1A1\:C2E0 \:C911||\:C911\:ACC4 \:C911||\:BC1C\:C1A1 \:C911",
 "ProgressTextWaitingForResponse" -> "\:B300\:AE30 \:C911||\:C218\:C2E0 \:C911||\:C751\:B2F5 \:B300\:AE30 \:C911||\:C720\:C9C0 \:C911||\:CC98\:B9AC \:C911||\:D655\:C778 \:C911",
 "ProgressTextGeneratingSuggestions" -> "\:C81C\:C548 \:C0DD\:C131",
+"ProgressTextCompactingConversation" -> "Compacting the conversation",
 "ProgressTextDownloadingSnippet" -> "`1` \:BB38\:C11C \:C77C\:BD80 \:B2E4\:C6B4\:B85C\:B4DC",
 "ProgressTextDownloadingSnippets" -> "`1` \:BB38\:C11C \:C77C\:BD80 \:B2E4\:C6B4\:B85C\:B4DC",
 "DownloadRedownloadPrompt" -> "\:B85C\:CEEC\:C5D0 \:C124\:CE58\:B41C \:C77C\:BD80 \:D30C\:C77C\:C774 \:BD88\:C644\:C804\:D558\:AC70\:B098 \:C190\:C0C1\:B41C \:AC83 \:AC19\:C2B5\:B2C8\:B2E4:\n\n`1`\n\n\:B2E4\:C2DC \:B2E4\:C6B4\:B85C\:B4DC\:D558\:C2DC\:ACA0\:C2B5\:B2C8\:AE4C?",
