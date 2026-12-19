@@ -974,6 +974,24 @@ VerificationTest[
     TestID   -> "History-Complete-ExplicitInfinity-GH#2129"
 ]
 
+(* What an evaluation has written to the notebook is not sent in full, while other cells that the user wrote are: *)
+VerificationTest[
+    Map[
+        StringLength @ historyContents[
+            <| "MergeMessages" -> False |>,
+            { Cell[ "Hi", "ChatInput" ], Cell[ BoxData @ ToBoxes @ $longText, Sequence @@ # ], Cell[ "Thanks", "ChatInput" ] }
+        ][[ 2 ]] &,
+        {
+            { "Output" }, { "Print" },
+            { "PrintTemporary" }, { "Echo" }, { "Message", "MSG" }, { "MSG" }, { "Text", GeneratedCell -> True },
+            { "Text" }, { "Input" }, { "ChatOutput", GeneratedCell -> True }
+        }
+    ],
+    { Repeated[ _? (LessThan[ 1000 ]), { 2 } ], Repeated[ _? (LessThan[ 17000 ]), { 5 } ], Repeated[ _? (GreaterThan[ 40000 ]), { 3 } ] },
+    SameTest -> MatchQ,
+    TestID   -> "History-EvaluationOutput-GH#2129"
+]
+
 (* Only chat history is sent in full. Tool results and other text (e.g. the notebook context) still have limits: *)
 VerificationTest[
     withCacheSettings[

@@ -1823,11 +1823,34 @@ cellToString[ cell_Cell ] := Block[ { $uriBoxWrappers = False },
     CellToString[
         cell,
         "ContentTypes"        -> If[ TrueQ @ $multimodalMessages, { "Text", "Image" }, Automatic ],
-        "MaxCellStringLength" -> $cellStringBudget
+        "MaxCellStringLength" -> cellStringLimit @ cell
     ]
 ];
 
 cellToString // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*cellStringLimit*)
+(* Chat messages are sent in full with prompt cache optimization (see chooseMaxCellStringLength), and so are other cells
+   that the user wrote, but not what an evaluation has written to the notebook, which can be very long: *)
+cellStringLimit // beginDefinition;
+cellStringLimit[ _? evaluationOutputQ ] /; $cellStringBudget === Infinity := $initialCellStringBudget;
+cellStringLimit[ _ ] := $cellStringBudget;
+cellStringLimit // endDefinition;
+
+
+$$evaluationOutputStyle = Alternatives[
+    "Output", "Print", "PrintTemporary", "Echo", "EchoTiming", "EchoBefore", "EchoAfter", "Message", "MSG"
+];
+
+(* CellPrint sets the GeneratedCell option, e.g. for a generated "Text" cell. Chat outputs have it too: *)
+evaluationOutputQ // beginDefinition;
+evaluationOutputQ[ Cell[ __, $$chatOutputStyle, ___ ] ] := False;
+evaluationOutputQ[ Cell[ __, $$evaluationOutputStyle, ___ ] ] := True;
+evaluationOutputQ[ Cell[ __, GeneratedCell -> True, ___ ] ] := True;
+evaluationOutputQ[ _ ] := False;
+evaluationOutputQ // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
