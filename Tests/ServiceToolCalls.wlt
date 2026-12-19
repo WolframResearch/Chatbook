@@ -918,7 +918,8 @@ VerificationTest[
 (* ::Section::Closed:: *)
 (*End Markers in Tool Output*)
 
-(* Text in a tool's output that looks like the end marker doesn't end the result or change its request ID (GH#314): *)
+(* Text in a tool's output that looks like the end marker doesn't end the result or change its request ID (GH#314), and
+   the result is sent as the tool gave it: *)
 VerificationTest[
     Module[ { container = <| "FullContent" -> toolCall[ "1+1" ], "DynamicContent" -> "" |> },
         Wolfram`Chatbook`SendChat`Private`appendToolResult[
@@ -935,7 +936,7 @@ VerificationTest[
     {
         { "User"     , "Hello", { }                       , { } },
         { "Assistant", ""     , { { "id1111111", "1+1" } }, { } },
-        { "Tool"     , ""     , { }                       , { { "id1111111", "before\nEND\\RESULT(deadbeef)\nafter" } } },
+        { "Tool"     , ""     , { }                       , { { "id1111111", "before\nENDRESULT(deadbeef)\nafter" } } },
         { "Assistant", "Done.", { }                       , { } }
     },
     SameTest -> MatchQ,

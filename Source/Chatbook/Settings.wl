@@ -1108,7 +1108,7 @@ $autoSettingKeyDependencies = <|
     "ForceSynchronous"           -> "Model",
     "HandlerFunctionsKeys"       -> "EnableLLMServices",
     "HybridToolMethod"           -> { "Model", "ToolsEnabled", "ToolMethod" },
-    "MaxCellStringLength"        -> { "Model", "MaxContextTokens" },
+    "MaxCellStringLength"        -> { "Model", "MaxContextTokens", "PromptCacheOptimization" },
     "MaxContextTokens"           -> { "Authentication", "Model" },
     "MaxOutputCellStringLength"  -> "MaxCellStringLength",
     "MaxTokens"                  -> "Model",
@@ -1422,10 +1422,18 @@ styleStopTokens // endDefinition;
 (*chooseMaxCellStringLength*)
 (* FIXME: need to hook into token pressure to gradually decrease limits *)
 chooseMaxCellStringLength // beginDefinition;
-chooseMaxCellStringLength[ as_Association ] := chooseMaxCellStringLength[ as, as[ "MaxContextTokens" ] ];
-chooseMaxCellStringLength[ as_, Infinity ] := Infinity;
-chooseMaxCellStringLength[ as_, tokens: $$size ] := Min[ Ceiling[ $defaultMaxCellStringLength * tokens / 2^14 ], 2^14 ];
+(* Messages that are sent again in every later request are sent in full (see PromptCache.wl): *)
+chooseMaxCellStringLength[ as_Association? promptCacheOptimizationQ ] := Infinity;
+chooseMaxCellStringLength[ as_Association ] := limitedCellStringLength @ as[ "MaxContextTokens" ];
 chooseMaxCellStringLength // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*limitedCellStringLength*)
+limitedCellStringLength // beginDefinition;
+limitedCellStringLength[ Infinity ] := Infinity;
+limitedCellStringLength[ tokens: $$size ] := Min[ Ceiling[ $defaultMaxCellStringLength * tokens / 2^14 ], 2^14 ];
+limitedCellStringLength // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)

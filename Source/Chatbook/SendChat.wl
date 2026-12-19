@@ -621,12 +621,13 @@ prepareMessagesForLLM0 // endDefinition;
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
 (*normalizeToolCallWhitespace*)
-(* With a text-based tool method, the next turn rebuilds an assistant message from its output cell, whose text has
-   different whitespace around tool calls than the text sent during the turn. The formatter adds a space before the line
-   break that precedes a tool call (joinAdjacentStrings0 in Formatting/Pipeline.wl) and keeps one of the two line breaks
-   after a tool result, while the request after a tool call trims the line break that the ENDTOOLCALL stop token leaves
-   before the end token. The whitespace is normalized the same way in both, so that the text sent during a turn stays a
-   prefix of the next turn's (GH#1976): *)
+(* With a text-based tool method, the text of an assistant message in the next turn can have different whitespace around
+   tool calls than the text sent during the turn. The request after a tool call trims the line break that the ENDTOOLCALL
+   stop token leaves before the end token, and the text of the output cell has it. If that text is converted from the
+   cell's formatted content (a cell without the original text, see originalResponse in ChatMessages.wl), the formatter
+   has also added a space before the line break that precedes a tool call (joinAdjacentStrings0 in
+   Formatting/Pipeline.wl) and kept one of the two line breaks after a tool result. The whitespace is normalized the same
+   way in both, so that the text sent during a turn stays a prefix of the next turn's (GH#1976): *)
 normalizeToolCallWhitespace // beginDefinition;
 
 normalizeToolCallWhitespace[ message: KeyValuePattern[ "Role" -> "Assistant" ] ] :=
@@ -996,7 +997,7 @@ toolStringSplit[
                 <| as, "RequestID" -> If[ StringLength @ id === 9, id, tinyHash[ req, 9 ] ] |>
             ]
         ],
-        replaceUnicodeCharacters[ settings, result ]
+        replaceUnicodeCharacters[ settings, unescapeToolCallEnd @ result ]
     ];
 
 toolStringSplit[ settings_, req: HoldPattern[ _LLMToolRequest ], result_String ] :=
@@ -2514,7 +2515,7 @@ appendStringContent // beginDefinition;
 
 appendStringContent[ container_, text_String ] := Quiet[
     If[ StringQ @ container,
-        autoCorrect @ StringDelete[ container <> convertUTF8 @ text, StartOfString~~Whitespace ],
+        autoCorrectNewText @ StringDelete[ container <> convertUTF8 @ text, StartOfString~~Whitespace ],
         autoCorrect @ convertUTF8 @ text
     ],
     $CharacterEncoding::utf8
@@ -2523,7 +2524,7 @@ appendStringContent[ container_, text_String ] := Quiet[
 (* The whitespace at the start of text that follows a part written in place is part of the response
    (see writeStaticChunkInPlace): *)
 appendStringContent[ container_String, text_String, "KeepWhitespace" ] := Quiet[
-    autoCorrect[ container <> convertUTF8 @ text ],
+    autoCorrectNewText[ container <> convertUTF8 @ text ],
     $CharacterEncoding::utf8
 ];
 
@@ -2531,6 +2532,20 @@ appendStringContent[ container_, text_String, _ ] :=
     appendStringContent[ container, text ];
 
 appendStringContent // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*autoCorrectNewText*)
+(* Only the text after the last tool result is corrected. The text before it was corrected when it was appended, and the
+   results have to stay as the tools gave them, since they are sent again in every later request: *)
+autoCorrectNewText // beginDefinition;
+
+autoCorrectNewText[ string_String ] :=
+    With[ { finished = Replace[ StringPosition[ string, "\nENDRESULT(" ], { { ___, { _, end_ } } :> end, _ -> 0 } ] },
+        StringTake[ string, finished ] <> autoCorrect @ StringDrop[ string, finished ]
+    ];
+
+autoCorrectNewText // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
@@ -4976,10 +4991,15 @@ writeFinishedToolCall // endDefinition;
 (*escapeToolCallEnd*)
 (* A tool's output can contain the end marker (e.g. when reading a chat notebook), which would end the tool call there.
    This only changes the response text. The request right after the tool call and the Interpreted view of the tool call
-   (while the result is available) use the original output. The Raw view and later requests show the backslash. *)
+   (while the result is available) use the original output, and so do later requests with the "Service" tool method (see
+   toolStringSplit). The Raw view and later requests with the other tool methods show the backslash. *)
 escapeToolCallEnd // beginDefinition;
 escapeToolCallEnd[ output_String ] := StringReplace[ output, "ENDRESULT" -> "END\\RESULT" ];
 escapeToolCallEnd // endDefinition;
+
+unescapeToolCallEnd // beginDefinition;
+unescapeToolCallEnd[ output_String ] := StringReplace[ output, "END\\RESULT" -> "ENDRESULT" ];
+unescapeToolCallEnd // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)

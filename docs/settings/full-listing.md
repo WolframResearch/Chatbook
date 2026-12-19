@@ -80,7 +80,7 @@ See additional details in [LLM Parameter Settings](setting-groups/llm-parameters
 | `"IncludeHistory"` | `Automatic` | Whether to include chat history (preceding cells) in the context sent to the LLM. |
 | `"ChatHistoryLength"` | `1000` | Maximum number of chat cells to include in the context. |
 | `"MergeMessages"` | `True` | Whether to merge consecutive messages with the same role into a single message. |
-| `"MaxCellStringLength"` | `Automatic` | Maximum string length for cell content included in the LLM context. |
+| `"MaxCellStringLength"` | `Automatic` | Maximum string length for cell content included in the LLM context. `Automatic` is `Infinity` when `"PromptCacheOptimization"` is `True`. |
 | `"MaxOutputCellStringLength"` | `Automatic` | Maximum string length for output cell content included in the LLM context. |
 | `"ForceSynchronous"` | `Automatic` | Whether to force synchronous (non-streaming) chat requests. |
 | `"TimeConstraint"` | `Automatic` | Time limit (in seconds) for the overall chat task evaluation. |

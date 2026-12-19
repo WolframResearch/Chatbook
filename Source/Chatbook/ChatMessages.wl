@@ -800,6 +800,9 @@ makeChatMessages0[ settings0_, cells_List, includeSystem_ ] := Enclose[
             AssociationQ,
             "Settings"
         ];
+        If[ promptCacheOptimizationQ @ settings && $cellStringBudget =!= 0,
+            $cellStringBudget = settings[ "MaxCellStringLength" ]
+        ];
         role       = If[ TrueQ @ includeSystem, makeCurrentRole @ settings, Missing[ ] ];
         cell       = ConfirmMatch[ Last[ cells, $Failed ], _Cell, "Cell" ];
         toMessage0 = Confirm[ getCellMessageFunction @ settings, "CellMessageFunction" ];
@@ -963,9 +966,17 @@ makeTokenBudget // endDefinition;
 (* ::Subsubsection::Closed:: *)
 (*makeCellStringBudget*)
 makeCellStringBudget // beginDefinition;
-makeCellStringBudget[ settings_Association ] := makeCellStringBudget @ settings[ "MaxCellStringLength" ];
-makeCellStringBudget[ max: $$size ] := max;
-makeCellStringBudget[ Except[ $$size ] ] := $defaultMaxCellStringLength;
+
+(* The limit for cells that aren't chat history and for tool results ($toolResultStringLength). They still have one when
+   chat messages are sent in full (see chooseMaxCellStringLength): *)
+makeCellStringBudget[ settings_Association ] := Replace[
+    settings[ "MaxCellStringLength" ],
+    {
+        Infinity /; promptCacheOptimizationQ @ settings :> limitedCellStringLength @ settings[ "MaxContextTokens" ],
+        Except[ $$size ] :> $defaultMaxCellStringLength
+    }
+];
+
 makeCellStringBudget // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
@@ -1052,18 +1063,24 @@ tokenCheckedMessage[
         tokenCheckedMessage[ as, message ] /; MatchQ[ message, KeyValuePattern[ "Content" -> _String ] ]
     ];
 
-tokenCheckedMessage[ as_Association, message_ ] /; $cellStringBudget === Infinity := message;
+tokenCheckedMessage[ as_Association, message_ ] /; $tokenBudget === Infinity := message;
 
 tokenCheckedMessage[ as_Association, message_ ] := Enclose[
-    Catch @ Module[ { count, budget, resized },
+    Catch @ Module[ { count, budget, content, limit, resized },
 
         count  = ConfirmMatch[ tokenCount[ as, message ], $$size, "Count" ];
         budget = ConfirmMatch[ $tokenBudget, $$size, "Budget" ];
 
         If[ count > budget,
             (* With prompt cache optimization, a history message is not shortened to fit, since it would be shortened by
-               a different amount in every request. It is left out with all older messages instead: *)
+               a different amount in every request. It is left out with all older messages instead, unless it's too long
+               for any request. Then it's shortened to the same length in all of them: *)
             If[ cachedHistoryMessageQ[ as, message ],
+                content = message[ "Content" ];
+                limit   = limitedCellStringLength @ as[ "MaxContextTokens" ];
+                If[ count > makeTokenBudget @ as && StringQ @ content && StringLength @ content > limit,
+                    Throw @ tokenCheckedMessage[ as, <| message, "Content" -> cutCellString[ content, limit ] |> ]
+                ];
                 endHistory[ ];
                 Throw @ <| KeyTake[ message, "Role" ], "Content" -> "[Cell Excised]" |>
             ];
@@ -1078,7 +1095,7 @@ tokenCheckedMessage[ as_Association, message_ ] := Enclose[
                                 $tokenBudget < $reservedTokens, 0,
                                 (* Older messages would be shortened by a different amount after every new message,
                                    so they wouldn't be sent the same way in later requests: *)
-                                promptCacheOptimizationQ @ as, $initialCellStringBudget,
+                                promptCacheOptimizationQ @ as, $cellStringBudget,
                                 True, Ceiling[ (1 - $tokenPressure) * $initialCellStringBudget ]
                             ];
 
@@ -1615,6 +1632,11 @@ makeCurrentCellMessage // endDefinition;
 (*makeMessageContent*)
 makeMessageContent // beginDefinition;
 
+makeMessageContent[ cell_Cell, role_String, settings_ ] :=
+    With[ { text = originalResponse[ cell, role, settings ] },
+        stringTrimMiddle[ text, $cellStringBudget ] /; StringQ @ text && $cellStringBudget =!= 0
+    ];
+
 makeMessageContent[ cell_Cell, role_String, settings_ ] /; $multimodalMessages := Enclose[
     Module[ { string, roles },
         string = ConfirmBy[ cellToString @ cell, StringQ, "CellToString" ];
@@ -1631,6 +1653,38 @@ makeMessageContent[ cell_Cell, role_, settings_ ] :=
     cellToString @ cell;
 
 makeMessageContent // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*originalResponse*)
+
+(* With prompt cache optimization, a response is sent in later turns as the model wrote it, along with its tool calls and
+   their results. The output cell has this text in its tagging rules (see makeReformattedCellTaggingRules), since its
+   formatted content doesn't convert back to the same text. Like the text that is sent for earlier tool calls during a
+   turn, it has links instead of images. Changes that the user makes to the formatted content are not sent. *)
+originalResponse // beginDefinition;
+
+originalResponse[
+    cell: Cell[ __, TaggingRules -> rules: KeyValuePattern[ "CellToStringData" -> text_String ], ___ ],
+    "Assistant",
+    settings_? promptCacheOptimizationQ
+] /; lastPageQ @ Lookup[ rules, "PageData" ] := (
+    (* In a new kernel, the signatures of the response's reasoning summaries are only in the formatted content, and
+       converting it restores them (see reasoningBoxToString): *)
+    If[ ! AllTrue[ reasoningIDs @ text, KeyExistsQ[ $reasoningData, # ] & ], cellToString @ cell ];
+    text
+);
+
+originalResponse[ _Cell, _, _ ] := None;
+
+originalResponse // endDefinition;
+
+
+(* The tagging rules have the text of the last page of a paged output, so another page is converted from its content: *)
+lastPageQ // beginDefinition;
+lastPageQ[ KeyValuePattern @ { "PageCount" -> count_, "CurrentPage" -> page_ } ] := page === count;
+lastPageQ[ _ ] := True;
+lastPageQ // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
@@ -1769,11 +1823,34 @@ cellToString[ cell_Cell ] := Block[ { $uriBoxWrappers = False },
     CellToString[
         cell,
         "ContentTypes"        -> If[ TrueQ @ $multimodalMessages, { "Text", "Image" }, Automatic ],
-        "MaxCellStringLength" -> $cellStringBudget
+        "MaxCellStringLength" -> cellStringLimit @ cell
     ]
 ];
 
 cellToString // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*cellStringLimit*)
+(* Chat messages are sent in full with prompt cache optimization (see chooseMaxCellStringLength), and so are other cells
+   that the user wrote, but not what an evaluation has written to the notebook, which can be very long: *)
+cellStringLimit // beginDefinition;
+cellStringLimit[ _? evaluationOutputQ ] /; $cellStringBudget === Infinity := $initialCellStringBudget;
+cellStringLimit[ _ ] := $cellStringBudget;
+cellStringLimit // endDefinition;
+
+
+$$evaluationOutputStyle = Alternatives[
+    "Output", "Print", "PrintTemporary", "Echo", "EchoTiming", "EchoBefore", "EchoAfter", "Message", "MSG"
+];
+
+(* CellPrint sets the GeneratedCell option, e.g. for a generated "Text" cell. Chat outputs have it too: *)
+evaluationOutputQ // beginDefinition;
+evaluationOutputQ[ Cell[ __, $$chatOutputStyle, ___ ] ] := False;
+evaluationOutputQ[ Cell[ __, $$evaluationOutputStyle, ___ ] ] := True;
+evaluationOutputQ[ Cell[ __, GeneratedCell -> True, ___ ] ] := True;
+evaluationOutputQ[ _ ] := False;
+evaluationOutputQ // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
