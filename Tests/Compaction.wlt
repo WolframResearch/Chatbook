@@ -329,9 +329,10 @@ VerificationTest[
     TestID   -> "ToolLoop-TextBasedTools-GH#2131"
 ]
 
-(* Parallel tool calls, whose results are all in one message. Each call still has its result after the summary: *)
+(* Parallel tool calls, whose results are all in one message. Each call still has its result after the summary. The model is
+   simulated, so this doesn't need the Responses API, which some versions don't have: *)
 VerificationTest[
-    Module[ { calls, after },
+    Block[ { Wolfram`Chatbook`Common`$responsesAPIAvailable = True, calls, after },
         calls = chat[
             <| "Model" -> <| "Service" -> "OpenAI", "Name" -> "gpt-5.4" |>, "RequestMethod" -> "Responses" |>,
             6,
