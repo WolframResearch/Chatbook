@@ -1579,8 +1579,8 @@ boxToString[
 boxToString[ Cell[ boxes_, "ChatWorkGroup", ___ ] ] :=
     boxToString @ FirstCase[ boxes, c: Cell[ _, "ChatWorkGroupContent", ___ ] :> c, "", Infinity ];
 
-(* A group in progress in a chat notebook (left in the output if the kernel quit while the response streamed) ends with
-   its inner tail, which shows text that isn't in the output: *)
+(* A group in progress (left in the output if the kernel quit while the response streamed) ends with its inner tail,
+   which shows text that isn't in the output: *)
 boxToString[ Cell[ TextData[ { items___, Cell[ BoxData[ FormBox[ _DynamicModuleBox, TextForm ] ], ___ ] } ], "ChatWorkGroupContent", a___ ] ] :=
     boxToString @ Cell[ TextData @ { items }, "ChatWorkGroupContent", a ];
 

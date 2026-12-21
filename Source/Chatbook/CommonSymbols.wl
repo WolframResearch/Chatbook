@@ -77,6 +77,7 @@ BeginPackage[ "Wolfram`Chatbook`Common`" ];
 `$llmKitService;
 `$longNameCharacters;
 `$maxInlineLength;
+`$messageButtonsPending;
 `$multimodalMessages;
 `$nextTaskEvaluation;
 `$noSemanticSearch;

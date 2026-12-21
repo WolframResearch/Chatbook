@@ -45,8 +45,9 @@ VerificationTest[
        container: *)
     ssStream[ chunks_List ] := Module[ { container, static = { } },
         container = <|
-            "DynamicContent" -> ProgressIndicator[ Appearance -> "Percolate" ],
-            "FullContent"    -> ProgressIndicator[ Appearance -> "Percolate" ]
+            "DynamicContent"   -> ProgressIndicator[ Appearance -> "Percolate" ],
+            "FullContent"      -> ProgressIndicator[ Appearance -> "Percolate" ],
+            "DynamicBoxObject" -> BoxObject[ FrontEndObject[ ], 1 ]
         |>;
         Block[
             {
