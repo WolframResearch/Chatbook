@@ -157,7 +157,7 @@ Before each show, before each call of a tool for the notebook, and when the turn
 - A graphic is an image link in its cell. A multimodal chat gets the images of the first links (`$maxContextImages`).
 - **With prompt cache optimization**, the context is sent once, and a later input only gets a notice when the notebook or the selection changed since ([prompting.md](settings/setting-groups/prompting.md#promptcacheoptimization)). The notice names the tool that shows the selection (`selectionReaderTool`): `the read_cells tool with cells "selection"` here, and `the notebook_reader tool` in a chat without the tools, whose notice reads as before. A chat with neither tool gets the context again.
 - **Without prompt cache optimization** (e.g. MistralAI models), the context is in the system prompt, which is made again for each request. The user's notebook shows the edits of a call after it, with cells that show deletions among them (a file only when the turn ends), so the request after a tool call keeps the turn's first context and its images, followed by a note that it is from the start of the turn and that the tool results show the changes (`keepTurnContextQ` in `ChatMessages.wl`). Otherwise those requests would not show the notebook as the model's edits left it.
-- `"CellSyntax"` says what a cell tag is, that `<RawBoxes>` is copied as it is, that the tags are never written in replies, and that a change is made with the tools without asking first, since the user reviews the edits. It is empty for other chats. Image links are explained by `"ExpressionURIs"`, which every chat gets with its first link.
+- `"CellSyntax"` says what a cell tag is, that code is not escaped with HTML entities, that `<RawBoxes>` is copied as it is, that the tags are never written in replies, and that a change is made with the tools without asking first, since the user reviews the edits. It is empty for other chats. Image links are explained by `"ExpressionURIs"`, which every chat gets with its first link.
 
 ## Where They Are Enabled
 
@@ -182,7 +182,7 @@ Before each show, before each call of a tool for the notebook, and when the turn
 | One cell with `evaluate: true` | The evaluator tool's `"EvaluationTimeConstraint"` (60 s by default); the result shows its new cells up to `$readBudget` |
 | Simple tool listing, every request | 5,576 characters |
 | Native descriptions and schemas, every request | 6,583 characters (the hybrid method sends both) |
-| `"CellSyntax"` | 858 characters |
+| `"CellSyntax"` | 737 characters |
 | Notebook context | 0.96 to 1.5 times the Markdown form for the same cells; the same time to build, and 2 s where the Markdown form takes 16 s for a notebook of 57 MB |
 | First EditInCell of a session | 0.5 to 1 s for the `CompoundElement` interpreter |
 | A cell tag of WriteCells with an `id` or with `after` | One or two more reads of a cell, for the outputs of the cell that it names |
