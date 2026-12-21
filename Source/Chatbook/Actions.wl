@@ -511,7 +511,7 @@ EvaluateChatInput[ evalCell_CellObject, nbo_NotebookObject ] :=
 EvaluateChatInput[ evalCell_CellObject, nbo_NotebookObject, settings_Association? AssociationQ ] :=
     withChatStateAndFEObjects[
         { evalCell, nbo },
-        setServiceCaller @ Block[ { $AutomaticAssistance = False, $aborted = False },
+        setServiceCaller @ Block[ { $AutomaticAssistance = False, $aborted = False, $chatEvents = newChatEvents[ ] },
             $lastCellObject     = None;
             $lastChatString     = None;
             $lastMessages       = None;
@@ -669,7 +669,7 @@ waitForLastTask[ None ] :=
     ];
 
 waitForLastTask[ task_TaskObject ] := LogChatTiming[
-    TaskWait @ task;
+    If[ ListQ @ $chatEvents, runChatEvents @ task, TaskWait @ task ];
     runNextTask[ ];
     If[ $lastTask =!= task, waitForLastTask @ $lastTask ],
     "WaitForLastTask"
@@ -678,6 +678,40 @@ waitForLastTask[ task_TaskObject ] := LogChatTiming[
 waitForLastTask[ HoldPattern[ $lastTask ] ] := Null;
 
 waitForLastTask // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*newChatEvents*)
+
+(* The queue for the events of a chat's requests (see queueChatEvents), or None if they aren't queued. An evaluation that
+   waits for its chat makes one: *)
+$chatEvents = None;
+
+newChatEvents // beginDefinition;
+newChatEvents[ ] := If[ $cloudNotebooks, None, { } ];
+newChatEvents // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*runChatEvents*)
+
+(* Waits for the task of a chat request like TaskWait, and evaluates the events that its handlers queue. The handler for
+   the end of the response has always run when the task isn't running anymore. If the chat is evaluated by an
+   asynchronous task itself, the handlers only run if that yields: *)
+runChatEvents // beginDefinition;
+runChatEvents[ task_TaskObject ] := (
+    While[ taskRunningQ @ task, runChatEvents[ ]; Internal`YieldAsynchronousTask[ ]; Pause[ $chatEventInterval ] ];
+    runChatEvents[ ]
+);
+runChatEvents[ ] := While[ MatchQ[ $chatEvents, { __ } ], ReleaseHold @ takeChatEvent[ ] ];
+runChatEvents // endDefinition;
+
+$chatEventInterval = 0.005;
+
+(* A handler could add an event between the two steps without PreemptProtect: *)
+takeChatEvent // beginDefinition;
+takeChatEvent[ ] := PreemptProtect @ Replace[ $chatEvents, { { e_, rest___ } :> ($chatEvents = { rest }; e), _ -> Null } ];
+takeChatEvent // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
@@ -896,7 +930,11 @@ cloudNextChatOutput // endDefinition;
 (* ::Subsection::Closed:: *)
 (*removeTask*)
 removeTask // beginDefinition;
-removeTask[ task_TaskObject ] := Quiet[ TaskRemove @ task, TaskRemove::timnf ];
+(* The events that a stopped or failed chat hasn't processed yet are dropped (see runChatEvents): *)
+removeTask[ task_TaskObject ] := (
+    If[ task === $lastTask && ListQ @ $chatEvents, $chatEvents = { } ];
+    Quiet[ TaskRemove @ task, TaskRemove::timnf ]
+);
 removeTask[ _Symbol ] := Null; (* undefined Module symbol -- task hasn't been created yet *)
 removeTask[ _Failure ] := Null; (* the request failed, so there is no task *)
 removeTask // endDefinition;

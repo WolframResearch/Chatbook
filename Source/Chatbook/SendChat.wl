@@ -66,7 +66,7 @@ chatEvaluateHeadless[ messages0_, settings_? AssociationQ ] := Enclose[
         ! allowExternalLLMConnectivityQ[ ], throwFailure[ "ExternalLLMConnectivityDisabled" ],
         ! allowInternetQ[ ], throwFailure[ "InternetDisabled" ]
     ];
-    Block[ { $headlessChat = True },
+    Block[ { $headlessChat = True, $chatEvents = newChatEvents[ ] },
         ChatEvaluationBlock[
             Module[ { messages, as, container },
                 messages = ConfirmMatch[ ensureChatMessages @ messages0, $$chatMessages, "Messages" ];
@@ -1333,7 +1333,7 @@ chatSubmit0[ container_, messages: { __Association }, cellObject_, settings_ ] :
         $lastChatSubmit = HoldForm @ asynchronousChatRequest[
             settings,
             messages,
-            chatHandlers[ container, cellObject, settings, messages ],
+            queueChatEvents[ settings, chatHandlers[ container, cellObject, settings, messages ] ],
             <| "Container" :> container, "CellObject" -> cellObject |>
         ]
     ];
@@ -1346,7 +1346,7 @@ chatSubmit0[ container_, req: HoldPattern[ _HTTPRequest ], cellObject_, settings
         "ChatSubmit",
         HoldComplete[
             req,
-            HandlerFunctions     -> chatHandlers[ container, cellObject, settings ],
+            HandlerFunctions     -> queueChatEvents[ settings, chatHandlers[ container, cellObject, settings ] ],
             HandlerFunctionsKeys -> chatHandlerFunctionsKeys @ settings,
             CharacterEncoding    -> "UTF8"
         ],
@@ -1831,6 +1831,33 @@ chatHandlers[ container_, cellObject_, settings_, messages_ ] :=
     ];
 
 chatHandlers // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*queueChatEvents*)
+
+(* The handlers of a chat's request only queue their events, and the chat's evaluation processes them while it waits for
+   the response (see runChatEvents). Handlers are asynchronous evaluations, whose front end calls use the kernel's service
+   link. The front end handles those right away, even while it's formatting the output cell and waits for a Dynamic in it.
+   If such a call wrote to that cell, the front end crashed. Calls from the chat's evaluation use the main link, whose
+   writes wait until the front end is done formatting.
+   Without this, a handler could also interrupt the chat's evaluation while that sent a large expression to the front end.
+   If the handler then called the front end, both waited for each other.
+   Without a queue, no evaluation waits for the response. That's always so in automatic assistance mode, whose handlers
+   can submit a request in the middle of another chat's evaluation, which has a queue: *)
+queueChatEvents // beginDefinition;
+
+queueChatEvents[ settings_, handlers_Association ] /; And[
+    ListQ @ $chatEvents,
+    ! $AutomaticAssistance,
+    asyncChatSubmitQ @ settings
+] :=
+    (* If the chat's evaluation was aborted while the request is running, there's no queue anymore: *)
+    Function[ handler, Function[ If[ ListQ @ $chatEvents, AppendTo[ $chatEvents, Hold @ handler @ # ], handler @ # ] ] ] /@ handlers;
+
+queueChatEvents[ settings_, handlers_Association ] := handlers;
+
+queueChatEvents // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
@@ -6706,7 +6733,7 @@ throwFailureToChatOutput[ failure_ ] :=
     throwFailureToChatOutput[ $lastTask, $lastCellObject, failure ];
 
 throwFailureToChatOutput[ task_, cell_CellObject, failure_ ] := (
-    Quiet @ TaskRemove @ task;
+    removeTask @ task;
     If[ StringQ @ CurrentValue[ cell, ExpressionUUID ],
         throwTop @ writeErrorCell[ cell, failure ],
         throwTop @ failure
@@ -6714,7 +6741,7 @@ throwFailureToChatOutput[ task_, cell_CellObject, failure_ ] := (
 );
 
 throwFailureToChatOutput[ task_, _, failure_Failure ] := (
-    Quiet @ TaskRemove @ task;
+    removeTask @ task;
     throwTop @ failure
 );
 
