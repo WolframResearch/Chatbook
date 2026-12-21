@@ -342,6 +342,8 @@ The token budget is computed by `makeTokenBudget` (`ChatMessages.wl`): `Ceiling[
 
 This budget is assigned to `$tokenBudget` in `makeChatMessages` (`ChatMessages.wl`) and is decremented as each message is added to the context. When a message's token count exceeds the remaining budget, it is truncated via `cutMessageContent`. Token pressure is tracked as `1.0 - ($tokenBudget / MaxContextTokens)`, and the cell string budget (`$cellStringBudget`) dynamically decreases as pressure rises, dropping to `0` when fewer than `$reservedTokens` (500) tokens remain (see `"PromptCacheOptimization"` for how this differs with prompt cache optimization).
 
+The conversation is summarized when it uses more than half of this budget (see [`"ContextCompaction"`](prompting.md#contextcompaction)).
+
 ### Integration Points
 
 - **Model-specific overrides**: None in `$modelAutoSettings`.

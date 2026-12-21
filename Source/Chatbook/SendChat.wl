@@ -236,7 +236,7 @@ sendChat[ evalCell_CellObject, nbo_NotebookObject, appContainer_, settings0_ ] /
 
         { messages, data } = Reap[
             ConfirmMatch[
-                constructMessages[ settings, cells ] // LogChatTiming[ "ConstructMessages" ],
+                constructTurnMessages[ settings, cells ] // LogChatTiming[ "ConstructMessages" ],
                 { __Association },
                 "ConstructMessages"
             ],
@@ -573,9 +573,9 @@ prepareMessagesForLLM // beginDefinition;
 prepareMessagesForLLM[ settings_, messages0_ ] := Enclose[
     Module[ { messages, cleanAdded, newRoles, replaced, split, noToolText, stringResults, noSources, cleanBase, reasoning },
 
-        (* The time of each work group is only for restoring saved chats (see addWorkDurations): *)
+        (* The data of output cells is only for restoring saved chats (see addOutputCellData): *)
         messages      = ConfirmMatch[
-            prepareMessagesForLLM0[ settings, KeyDrop[ "WorkDurations" ] /@ messages0 ],
+            prepareMessagesForLLM0[ settings, KeyDrop[ $outputCellDataKeys ] /@ messages0 ],
             { ___Association },
             "Messages"
         ];
@@ -1107,9 +1107,9 @@ chatIndicatorSymbol // endDefinition;
 (*prepareMessagesForHTTPRequest*)
 prepareMessagesForHTTPRequest // beginDefinition;
 
-(* The times of work groups are removed before the keys are made lower case (see prepareMessagesForLLM): *)
+(* The data of output cells is removed before the keys are made lower case (see prepareMessagesForLLM): *)
 prepareMessagesForHTTPRequest[ settings_, messages_List ] :=
-    $lastHTTPMessages = prepareMessagesForLLM[ settings, prepareMessageForHTTPRequest /@ KeyDrop[ messages, "WorkDurations" ] ];
+    $lastHTTPMessages = prepareMessagesForLLM[ settings, prepareMessageForHTTPRequest /@ KeyDrop[ messages, $outputCellDataKeys ] ];
 
 prepareMessagesForHTTPRequest // endDefinition;
 
@@ -1295,29 +1295,12 @@ chatSubmit0[
     cellObject_,
     settings_
 ] /; settings[ "ForceSynchronous" ] := Enclose[
-    Module[ { auth, stop, emulatedStop, chat, result, chunks, content },
-        auth = settings[ "Authentication" ];
-        If[ auth === "LLMKit", llmKitCheck[ ] ];
+    Module[ { stop, emulatedStop, result, chunks, content },
         stop = makeStopTokens @ settings;
         emulatedStop = emulatedStopTokens @ settings;
-        chat = ConfirmMatch[ chatFunction @ settings, LLMServices`Chat | LLMServices`Response, "ChatFunction" ];
 
         setProgressDisplay[ "WaitingForResponse", 1.0 ];
-        result = ConfirmMatch[
-            Quiet[
-                withCacheControl[
-                    settings,
-                    chat[
-                        standardizeMessageKeys @ messages,
-                        makeLLMConfiguration @ requestReasoningSummaries @ addCacheControl @ settings,
-                        Authentication -> auth
-                    ]
-                ],
-                { LLMServices`Chat::unsupported, LLMServices`Response::llmunsupported }
-            ],
-            _Association | _Failure,
-            "ChatResult"
-        ];
+        result = ConfirmMatch[ synchronousChatRequest[ settings, messages ], _Association | _Failure, "ChatResult" ];
 
         If[ FailureQ @ result, throwTop @ writeErrorCell[ cellObject, result ] ];
 
@@ -1345,37 +1328,15 @@ chatSubmit0[
     throwInternalFailure
 ];
 
-chatSubmit0[ container_, messages: { __Association }, cellObject_, settings_ ] := Quiet[
-    Needs[ "LLMServices`" -> None ];
-    If[ settings[ "Authentication" ] === "LLMKit", llmKitCheck[ ] ];
-    With[ { submit = chatSubmitFunction @ settings },
-        $lastChatSubmitResult = ReleaseHold[
-            $lastChatSubmit = HoldForm @ withCacheControl[
-                settings,
-                applyProcessingFunction[
-                    settings,
-                    "ChatSubmit",
-                    HoldComplete[
-                        standardizeMessageKeys @ messages,
-                        makeLLMConfiguration @ requestReasoningSummaries @ addCacheControl @ settings,
-                        Authentication       -> settings[ "Authentication" ],
-                        HandlerFunctions     -> chatHandlers[ container, cellObject, settings, messages ],
-                        HandlerFunctionsKeys -> chatHandlerFunctionsKeys @ settings,
-                        "TestConnection"     -> False
-                    ],
-                    <|
-                        "Container"             :> container,
-                        "Messages"              -> messages,
-                        "CellObject"            -> cellObject,
-                        "DefaultSubmitFunction" -> submit
-                    |>,
-                    submit
-                ]
-            ]
+chatSubmit0[ container_, messages: { __Association }, cellObject_, settings_ ] :=
+    $lastChatSubmitResult = ReleaseHold[
+        $lastChatSubmit = HoldForm @ asynchronousChatRequest[
+            settings,
+            messages,
+            chatHandlers[ container, cellObject, settings, messages ],
+            <| "Container" :> container, "CellObject" -> cellObject |>
         ]
-    ],
-    { LLMServices`ChatSubmit::unsupported, LLMServices`ResponseSubmit::llmunsupported }
-];
+    ];
 
 (* TODO: this definition is obsolete once LLMServices is widely available: *)
 chatSubmit0[ container_, req: HoldPattern[ _HTTPRequest ], cellObject_, settings_ ] := (
@@ -1400,6 +1361,116 @@ chatSubmit0[ container_, req: HoldPattern[ _HTTPRequest ], cellObject_, settings
 );
 
 chatSubmit0 // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*synchronousChatRequest*)
+synchronousChatRequest // beginDefinition;
+
+synchronousChatRequest[ settings_, messages_ ] := Quiet[
+    If[ settings[ "Authentication" ] === "LLMKit", llmKitCheck[ ] ];
+    withCacheControl[
+        settings,
+        (chatFunction @ settings)[
+            standardizeMessageKeys @ messages,
+            makeLLMConfiguration @ requestReasoningSummaries @ addCacheControl @ settings,
+            Authentication -> settings[ "Authentication" ]
+        ]
+    ],
+    { LLMServices`Chat::unsupported, LLMServices`Response::llmunsupported }
+];
+
+synchronousChatRequest // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*asynchronousChatRequest*)
+
+(* The arguments are held, since the handlers need the messages of this request for logging usage. They are only in
+   $ChatHandlerData when applyProcessingFunction evaluates the handlers (see chatHandlers): *)
+asynchronousChatRequest // beginDefinition;
+asynchronousChatRequest // Attributes = { HoldAll };
+
+asynchronousChatRequest[ settings_, messages_, handlers_, info_ ] := Quiet[
+    Needs[ "LLMServices`" -> None ];
+    If[ settings[ "Authentication" ] === "LLMKit", llmKitCheck[ ] ];
+    With[ { submit = chatSubmitFunction @ settings },
+        withCacheControl[
+            settings,
+            applyProcessingFunction[
+                settings,
+                "ChatSubmit",
+                HoldComplete[
+                    standardizeMessageKeys @ messages,
+                    makeLLMConfiguration @ requestReasoningSummaries @ addCacheControl @ settings,
+                    Authentication       -> settings[ "Authentication" ],
+                    HandlerFunctions     -> handlers,
+                    HandlerFunctionsKeys -> chatHandlerFunctionsKeys @ settings,
+                    "TestConnection"     -> False
+                ],
+                <| info, "Messages" -> messages, "DefaultSubmitFunction" -> submit |>,
+                submit
+            ]
+        ]
+    ],
+    { LLMServices`ChatSubmit::unsupported, LLMServices`ResponseSubmit::llmunsupported }
+];
+
+asynchronousChatRequest // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*requestChatText*)
+
+(* Sends a request whose response isn't part of the chat's output, waits for it, and gives its text, or None if it fails
+   or is cut off. Everything but the messages is the same as in the chat's own requests, since the provider's prompt cache
+   only matches a request that also has the same tools. Tool calls and reasoning in the response are left out. The stop
+   tokens of the text-based tool methods would end a response that mentions a tool call: *)
+requestChatText // beginDefinition;
+
+requestChatText[ settings_Association, messages_List, timeConstraint_ ] :=
+    Module[ { chunks, text },
+        throwIfChatStopped[ ];
+        chunks = requestChatChunks[
+            <| settings, "StopTokens" -> None |>,
+            prepareMessagesForLLM[ settings, messages ],
+            timeConstraint
+        ];
+        throwIfChatStopped[ ];
+        text = extractBodyChunksInBackground @ DeleteCases[ chunks, HoldPattern[ _LLMToolRequest ], Infinity ];
+        If[ MatchQ[ text, { __String } ] && FreeQ[ chunks, $$cutOffResponse ], StringJoin @ text, None ]
+    ];
+
+requestChatText // endDefinition;
+
+(* A response that reached the output token limit. Each service has its own finish reason for that: *)
+$$cutOffResponse = KeyValuePattern[ "FinishReason" -> "length"|"max_tokens"|"MAX_TOKENS"|"incomplete" ];
+
+
+requestChatChunks // beginDefinition;
+
+requestChatChunks[ settings_, messages_, _ ] /; settings[ "ForceSynchronous" ] :=
+    Replace[
+        synchronousChatRequest[ settings, messages ],
+        as_Association :> <| "ContentChunk" -> as[ "Content" ], "FinishReason" -> as[ "FinishReason" ] |>
+    ];
+
+requestChatChunks[ settings_, messages_, timeConstraint_ ] :=
+    Module[ { chunks = Internal`Bag[ ], finished = False, task },
+        task = asynchronousChatRequest[
+            settings,
+            messages,
+            <|
+                "BodyChunkReceived" -> Function[ Internal`StuffBag[ chunks, # ] ],
+                "TaskFinished"      -> Function[ finished = True ]
+            |>,
+            <| |>
+        ];
+        If[ MatchQ[ task, _TaskObject ], taskWaitYield[ task, TimeConstraint -> timeConstraint ] ];
+        If[ TrueQ @ finished, Internal`BagPart[ chunks, All ], { } ]
+    ];
+
+requestChatChunks // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
@@ -3390,7 +3461,7 @@ finishChatOutputInPlace[ settings_, container_Association, cell_CellObject ] := 
         CurrentValue[ cell, { CellTrayWidgets, "ChatFeedback", "Visible" } ] = True;
 
         $lastChatString = string;
-        $lastWorkDurations = Lookup[ rules, "WorkDurations", None ];
+        $lastOutputData = addOutputCellData[ <| |>, rules ];
         $reformattedCell = None;
         attachChatOutputMenu @ cell;
         returnFocusToChatbar[ ]
@@ -3832,6 +3903,34 @@ setWorkGroupLabel[ container_Symbol, cell_, _ ] :=
     Null;
 
 setWorkGroupLabel // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*withActivityLabel*)
+
+(* Shows what the chat is doing while `eval` is evaluated between a tool call and the next request, since the progress
+   display is only shown until the response starts (see setProgressDisplay). The label is in the header of the work group
+   in progress, or follows the text if there's none (e.g. in the cloud): *)
+withActivityLabel // beginDefinition;
+withActivityLabel // Attributes = { HoldAll };
+
+withActivityLabel[ container_Symbol, settings_, cell_, name_, eval_ ] /; MatchQ[ cell, _CellObject ] := (
+    (* This would replace the label if it was done after the next request is sent: *)
+    writeFinishedToolCall[ container, settings ];
+    With[ { label = container[ "WorkGroup" ][ "Label" ], text = container[ "DynamicContent" ] },
+        If[ workGroupActiveQ @ container,
+            setWorkGroupLabel[ container, cell, { None, tr @ name } ];
+            WithCleanup[ eval, setWorkGroupLabel[ container, cell, { None, RawBoxes @ label } ] ],
+            container[ "DynamicContent" ] = text <> "\n\n*" <> trRaw @ name <> "*";
+            refreshTail @ container;
+            WithCleanup[ eval, container[ "DynamicContent" ] = text; refreshTail @ container ]
+        ]
+    ]
+);
+
+withActivityLabel[ _, _, _, _, eval_ ] := eval;
+
+withActivityLabel // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
@@ -4357,10 +4456,11 @@ simpleToolFreeQ // endDefinition;
 (*toolEvaluation*)
 toolEvaluation // beginDefinition;
 
-toolEvaluation[ settings_, container_Symbol, cell_, as_Association ] := Enclose[
+toolEvaluation[ settings0_, container_Symbol, cell_, as_Association ] := Enclose[
     catchChatStopped @ Module[
-        { messages, newMessages, queued, req, task, limit, ids },
+        { settings, messages, newMessages, queued, req, task, limit, ids },
 
+        settings = settings0;
         messages = ConfirmMatch[ toolLoopBaseMessages @ settings, { __Association }, "Messages" ];
         queued = Lookup[ container, "QueuedToolCalls", { } ];
         limit = settings[ "MaxToolResponses" ];
@@ -4381,19 +4481,19 @@ toolEvaluation[ settings_, container_Symbol, cell_, as_Association ] := Enclose[
             If[ Length @ $toolCallBatches + Length @ ids > $toolStringSplitCacheSize, $toolCallBatches = <| |> ];
             AssociateTo[ $toolCallBatches, Thread[ ids -> First @ ids ] ]
         ];
-        newMessages = Join[ messages, newMessages ];
 
         $finishReason = None;
 
-        req = If[ TrueQ @ $useLLMServices,
-                  ConfirmMatch[
-                      prepareMessagesForLLM[ settings, constructToolResponseMessages[ settings, newMessages ] ],
-                      { __Association },
-                      "ConstructMessages"
-                  ],
-                  (* TODO: this path will be obsolete when LLMServices is widely available *)
-                  ConfirmMatch[ makeHTTPRequest[ settings, newMessages ], _HTTPRequest, "HTTPRequest" ]
-              ];
+        If[ TrueQ @ $useLLMServices,
+            { settings, newMessages } = ConfirmMatch[
+                compactToolMessages[ container, settings, cell, messages, newMessages ],
+                { _Association, { __Association } },
+                "ConstructMessages"
+            ];
+            req = ConfirmMatch[ prepareMessagesForLLM[ settings, newMessages ], { __Association }, "PrepareMessages" ],
+            (* TODO: this path will be obsolete when LLMServices is widely available *)
+            req = ConfirmMatch[ makeHTTPRequest[ settings, Join[ messages, newMessages ] ], _HTTPRequest, "HTTPRequest" ]
+        ];
 
         (* Stopped while the messages were constructed: *)
         throwIfChatStopped[ ];
@@ -6055,8 +6155,8 @@ writeReformattedCell[ settings_, $$progressIndicator, cell_CellObject ] :=
 
 writeReformattedCell[ settings_, None, cell_CellObject ] :=
     With[ { taggingRules = Association @ CurrentValue[ cell, TaggingRules ] },
-        $lastChatString    = None;
-        $lastWorkDurations = None;
+        $lastChatString = None;
+        $lastOutputData = <| |>;
         If[ AssociationQ @ taggingRules[ "PageData" ],
             restoreLastPage[ settings, taggingRules, cell ],
             NotebookDelete @ cell
@@ -6083,10 +6183,10 @@ writeReformattedCell[ settings_, string0_String, cell_CellObject ] := Enclose[
             new      = reformatCell[ settings, string, tag, open, label, pageData, cellTags, uuid ];
             If[ TrueQ @ $keepOpenToolCalls, new = keepOpenToolCalls[ cell, new ] ];
 
-            $lastChatString    = string;
-            $lastWorkDurations = Replace[ outputWorkDurations @ new, Inherited -> None ];
-            $reformattedCell   = new;
-            $lastChatOutput    = None;
+            $lastChatString  = string;
+            $lastOutputData  = addOutputCellData[ <| |>, new ];
+            $reformattedCell = new;
+            $lastChatOutput  = None;
 
             If[ $cloudNotebooks, Return[ ] ]; (* Cloud: $reformattedCell becoming a CellObject causes the output to rewrite; does not work on desktop *)
 
@@ -6382,6 +6482,7 @@ makeReformattedCellTaggingRules[
             "HasChatData"      -> hasChatData @ chatData,
             "PromptCacheID"    -> promptCacheID @ settings,
             "WorkDurations"    -> outputWorkDurations @ content,
+            "Compaction"       -> compactionRecord @ settings,
             "PageData"         -> If[ $cloudNotebooks, Inherited, <|
                 "Pages"      -> Append[ pages, p -> makeMinimalPageData[ content, settings ] ],
                 "PageCount"  -> p,
@@ -6401,7 +6502,8 @@ makeReformattedCellTaggingRules[ settings_, string_, tag: _String|Inherited, con
                 "ChatData"         -> chatData,
                 "HasChatData"      -> hasChatData @ chatData,
                 "PromptCacheID"    -> promptCacheID @ settings,
-                "WorkDurations"    -> outputWorkDurations @ content
+                "WorkDurations"    -> outputWorkDurations @ content,
+                "Compaction"       -> compactionRecord @ settings
             |>,
             Inherited
         ]
@@ -6414,7 +6516,7 @@ makeReformattedCellTaggingRules // endDefinition;
 (*outputWorkDurations*)
 
 (* The time that each work group in the output took (see Formatting/WorkGroups.wl), which a saved chat keeps (see
-   addWorkDurations in ChatMessages.wl). An output that's finished in place has its groups in the cell (`content` is
+   addOutputCellData in ChatMessages.wl). An output that's finished in place has its groups in the cell (`content` is
    empty), and they took $workGroupDurations. Nothing is kept when no time is known: *)
 outputWorkDurations // beginDefinition;
 

@@ -103,6 +103,7 @@ See additional details in [Chat Behavior Settings](setting-groups/chat-behavior.
 | `"PromptGenerators"` | `Automatic` | List of prompt generators used to augment the conversation with additional context before sending messages to the LLM. |
 | `"PromptGeneratorsEnabled"` | `Automatic` | **Not yet implemented.** Intended to control which prompt generators are enabled. |
 | `"PromptCacheOptimization"` | `Automatic` | Whether to build requests so that earlier messages are sent unchanged and new information is only appended, which allows LLM providers to reuse cached prompt prefixes. `Automatic` resolves to `True`, except for some services and models. |
+| `"ContextCompaction"` | `Automatic` | Whether to ask the model to summarize the conversation when it takes up too much of the context window, and to send the summary in place of what it covers. `Automatic` is the same as `"PromptCacheOptimization"`, which is also required. |
 | `"PromptGeneratorMessagePosition"` | `2` | Position in the message list where prompt generator messages are inserted. Ignored when `"PromptCacheOptimization"` is `True`. |
 | `"PromptGeneratorMessageRole"` | `"System"` | Message role assigned to prompt generator messages when they are inserted into the conversation. |
 | `"DiscourageExtraToolCalls"` | `Automatic` | Whether to include a base prompt component discouraging unnecessary tool calls. |

@@ -405,6 +405,7 @@
 "ProgressTextSendingChat" -> "Envoi||Soumission||Livraison||Redirection||Transmission||Relais||R\[EAcute]partition",
 "ProgressTextWaitingForResponse" -> "Attente||R\[EAcute]ception||\[CapitalEAcute]coute||Maintien||Traitement||V\[EAcute]rification",
 "ProgressTextGeneratingSuggestions" -> "G\[EAcute]n\[EAcute]ration de suggestions",
+"ProgressTextCompactingConversation" -> "Compacting the conversation",
 "ProgressTextDownloadingSnippet" -> "T\[EAcute]l\[EAcute]chargement de l\[CloseCurlyQuote]extrait de documentation `1`",
 "ProgressTextDownloadingSnippets" -> "T\[EAcute]l\[EAcute]chargement des extraits de la documentation `1`",
 "DownloadRedownloadPrompt" -> "Certains fichiers install\[EAcute]s localement semblent \[EHat]tre incomplets ou corrompus :\n\n`1`\n\nSouhaitez\[Hyphen]vous les t\[EAcute]l\[EAcute]charger \[AGrave] nouveau ?",

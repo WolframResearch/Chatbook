@@ -79,16 +79,16 @@ chatMessageToCell // endDefinition;
 (* ::Subsubsection::Closed:: *)
 (*outputCellData*)
 (* The tagging rules of a restored output cell, so that it's the same as the original one for later turns and for saving
-   the chat again: the text of the response (see originalResponse in ChatMessages.wl), and the time of each work group in
-   it (see addWorkDurations in ChatMessages.wl). A ChatObject moves the latter into the message's "Metadata", which is
+   the chat again: the text of the response (see originalResponse in ChatMessages.wl), and the data that its message has
+   kept (see addOutputCellData in ChatMessages.wl). A ChatObject moves the latter into the message's "Metadata", which is
    how chats are saved: *)
 outputCellData // beginDefinition;
 
 outputCellData[ message: KeyValuePattern[ "Role" -> "Assistant" ] ] :=
     With[ { data = <| Replace[ message[ "Metadata" ], Except[ _Association ] -> <| |> ], message |> },
         Select[
-            <| "CellToStringData" -> data[ "Content" ], "WorkDurations" -> data[ "WorkDurations" ] |>,
-            MatchQ[ _String | { __ } ]
+            <| "CellToStringData" -> data[ "Content" ], KeyTake[ data, $outputCellDataKeys ] |>,
+            MatchQ[ _String | { __ } | _Association ]
         ]
     ];
 
