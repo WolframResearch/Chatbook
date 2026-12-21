@@ -294,7 +294,7 @@ $basePromptComponents[ "CellSyntax" ] := If[ TrueQ @ notebookToolsSelectedQ[ ], 
 $cellSyntaxPrompt = "\
 * Notebook cells are shown as <cell id='c3' style='Input'>, the content, </cell>. \
 The id names the cell in the notebook tools. \
-Text cells hold Markdown, and code cells Wolfram Language as typed.
+Text cells hold Markdown, and code cells Wolfram Language as typed. Do not escape code with HTML entities.
 \t* <RawBoxes>...</RawBoxes> is typeset content with no Markdown form: copy it unchanged, with its tags.
 \t* Output cells are shortened and are not edited as text. A cell with truncated='true' is not shown whole.
 \t* This is only how you see notebooks: NEVER write these tags in replies to the user.

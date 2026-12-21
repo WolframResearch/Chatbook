@@ -812,12 +812,10 @@ makeChatMessages0[ settings0_, cells_List, includeSystem_ ] := Enclose[
             tokenCheckedMessage[ #2, msg ]
         ];
 
-        message = ConfirmMatch[
-            (* Ensure _some_ content from current chat input is used, regardless of remaining tokens: *)
-            Block[ { $tokenBudget = Max[ $tokenBudget, $currentMessageMinimumTokens ] }, toMessage[ cell, settings ] ],
-            $$validMessageResults,
-            "Message"
-        ];
+        (* Ensure _some_ content from current chat input is used, regardless of remaining tokens. The history only gets the
+           tokens that this message leaves: *)
+        $tokenBudget = Max[ $tokenBudget, $currentMessageMinimumTokens ];
+        message = ConfirmMatch[ toMessage[ cell, settings ], $$validMessageResults, "Message" ];
 
         (* Cells are converted newest first, so that older cells are the first to be shortened by the token budget: *)
         { summarized, recent } = splitCompactedCells[ settings, Most @ cells ];
@@ -1638,7 +1636,9 @@ makeMessageContent // beginDefinition;
 
 makeMessageContent[ cell_Cell, role_String, settings_ ] :=
     With[ { text = originalResponse[ cell, role, settings ] },
-        stringTrimMiddle[ text, $cellStringBudget ] /; StringQ @ text && $cellStringBudget =!= 0
+        (* The budget is Automatic outside of a chat, e.g. for SaveChat: *)
+        stringTrimMiddle[ text, Replace[ $cellStringBudget, Automatic -> Infinity ] ] /;
+            StringQ @ text && $cellStringBudget =!= 0
     ];
 
 makeMessageContent[ cell_Cell, role_String, settings_ ] /; $multimodalMessages := Enclose[
@@ -1676,6 +1676,8 @@ originalResponse[
     (* In a new kernel, the signatures of the response's reasoning summaries are only in the formatted content, and
        converting it restores them (see reasoningBoxToString): *)
     If[ ! AllTrue[ reasoningIDs @ text, KeyExistsQ[ $reasoningData, # ] & ], cellToString @ cell ];
+    (* Converting the cell would also add the instructions for expression URIs, which a restored chat doesn't have: *)
+    needsExpressionURIRule @ text;
     text
 );
 

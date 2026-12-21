@@ -963,6 +963,18 @@ VerificationTest[
     TestID   -> "History-Complete-LongMessage-GH#2129"
 ]
 
+(* The history only gets the tokens that the current message leaves. Each of these long messages fits in the budget, but
+   not both of them: *)
+VerificationTest[
+    historyContents[
+        <| "MaxContextTokens" -> 30000 |>,
+        { Cell[ $longText, "ChatInput" ], responseCell[ "Answer 1" ], Cell[ $longText, "ChatInput" ] }
+    ],
+    { $longText },
+    SameTest -> SameQ,
+    TestID   -> "History-Complete-CurrentMessageCounted-GH#2129"
+]
+
 (* Without prompt cache optimization, an explicit setting also applies to everything else: *)
 VerificationTest[
     withCacheSettings[
@@ -1047,6 +1059,32 @@ VerificationTest[
     $longResponse,
     SameTest -> SameQ,
     TestID   -> "History-OriginalResponse-Restored-GH#2129"
+]
+
+(* The model is told how to use the expression URIs of an earlier response, since a restored chat doesn't have the turn
+   messages that explained them: *)
+VerificationTest[
+    withCacheSettings[
+        <| "PromptGenerators" -> { } |>,
+        StringContainsQ[
+            contentString @ Last @ Wolfram`Chatbook`Common`constructMessages[
+                $settings,
+                { Cell[ "Hi", "ChatInput" ], responseCell @ #, Cell[ "Thanks", "ChatInput" ] }
+            ],
+            "<system-hint>" ~~ ___ ~~ "<!"
+        ]
+    ] & /@ { "![Plot](attachment://content-a1b2c)", "No links." },
+    { True, False },
+    SameTest -> SameQ,
+    TestID   -> "History-OriginalResponse-ExpressionURIs-GH#2129"
+]
+
+(* A cell can also be converted outside of a chat, e.g. by SaveChat: *)
+VerificationTest[
+    CellToChatMessage[ responseCell[ "The answer." ], withCacheSettings[ <| |>, $settings ] ],
+    KeyValuePattern @ { "Role" -> "Assistant", "Content" -> "The answer." },
+    SameTest -> MatchQ,
+    TestID   -> "History-OriginalResponse-OutsideChat-GH#2129"
 ]
 
 (* Text that the model writes after a tool call doesn't change the result of the tool: *)
