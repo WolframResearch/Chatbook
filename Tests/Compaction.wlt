@@ -64,6 +64,9 @@ compacted[ messages_, extra_: <| |> ] := withSettings[
     ]
 ];
 
+(* Why the simulated model's summaries end: *)
+$finishReason = "stop";
+
 (* A simulated model. Requests for a summary get `summary`, and the first `steps` of the others get `parallel` tool calls.
    `chat` gives its result along with the messages of each request: *)
 simulatedModel // Attributes = { HoldFirst };
@@ -77,7 +80,7 @@ simulatedModel[ calls_Symbol, steps_Integer, summary_, parallel_: 1 ] :=
                 AppendTo[ calls, <| "Summary" -> summaryRequestQ @ messages, "Messages" -> messages, "Tools" -> config[ "Tools" ] |> ];
                 reply = Which[
                     summaryRequestQ @ messages,
-                        "ContentChunk" -> summary,
+                        { "ContentChunk" -> summary, "FinishReason" -> $finishReason },
                     ++requests <= steps,
                         "ToolRequestsChunk" -> Table[
                             LLMToolRequest[
@@ -293,15 +296,26 @@ VerificationTest[
     TestID   -> "ToolLoop-MessagesAfterSummary-GH#2131"
 ]
 
-(* The chat goes on with all of its messages when there's no usable summary, and it's only tried once: *)
+(* The chat goes on with all of its messages when there's no usable summary, and it's only tried once. The last summary is
+   cut off by the output token limit: *)
 VerificationTest[
-    With[ { calls = chat[ <| |>, 7, "I'll look up the next value." ][ "Calls" ] },
-        { Lookup[ calls, "Summary" ], toolResultCounts @ calls }
-    ],
-    {
-        { False, False, False, False, False, False, True, False, False },
-        { 0, 1, 2, 3, 4, 5, 6, 6, 7 }
+    Function[ { summary, reason },
+        Block[ { $finishReason = reason, calls },
+            calls = chat[ <| |>, 7, summary ][ "Calls" ];
+            { Lookup[ calls, "Summary" ], toolResultCounts @ calls }
+        ]
+    ] @@@ {
+        { "I'll look up the next value.", "stop" },
+        { "Here is the next value.\n\n## Step 1\nLook it up.", "stop" },
+        { $summary, "max_tokens" }
     },
+    ConstantArray[
+        {
+            { False, False, False, False, False, False, True, False, False },
+            { 0, 1, 2, 3, 4, 5, 6, 6, 7 }
+        },
+        3
+    ],
     SameTest -> MatchQ,
     TestID   -> "ToolLoop-NoSummary-GH#2131"
 ]
@@ -314,6 +328,24 @@ VerificationTest[
     { { False .. }, { False .. } },
     SameTest -> MatchQ,
     TestID   -> "ToolLoop-NotNeeded-GH#2131"
+]
+
+(* The usage that handlers get counts the messages of every request: *)
+VerificationTest[
+    Module[ { calls, usage },
+        calls = chat[ <| "MaxContextTokens" -> 100000 |>, 2 ][ "Calls" ];
+        usage = Wolfram`Chatbook`$ChatHandlerData[ "Usage" ];
+        withSettings[
+            <| |>,
+            {
+                usage[ "Requests" ],
+                usage[ "Prompt" ] - Total[ Wolfram`Chatbook`ChatMessages`Private`tokenCount[ $settings, #[ "Messages" ] ] & /@ calls ]
+            }
+        ]
+    ],
+    { 3, 0 },
+    SameTest -> MatchQ,
+    TestID   -> "ToolLoop-Usage-GH#2131"
 ]
 
 (* Text-based tool calls, whose results are part of the text. The system prompt has the tools, so its length can vary: *)

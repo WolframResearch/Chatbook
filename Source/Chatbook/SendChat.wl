@@ -1385,7 +1385,11 @@ synchronousChatRequest // endDefinition;
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
 (*asynchronousChatRequest*)
+
+(* The arguments are held, since the handlers need the messages of this request for logging usage. They are only in
+   $ChatHandlerData when applyProcessingFunction evaluates the handlers (see chatHandlers): *)
 asynchronousChatRequest // beginDefinition;
+asynchronousChatRequest // Attributes = { HoldAll };
 
 asynchronousChatRequest[ settings_, messages_, handlers_, info_ ] := Quiet[
     Needs[ "LLMServices`" -> None ];
@@ -1418,10 +1422,10 @@ asynchronousChatRequest // endDefinition;
 (* ::Subsubsection::Closed:: *)
 (*requestChatText*)
 
-(* Sends a request whose response isn't part of the chat's output, waits for it, and gives its text, or None if it fails.
-   Everything but the messages is the same as in the chat's own requests, since the provider's prompt cache only matches
-   a request that also has the same tools. Tool calls and reasoning in the response are left out. The stop tokens of the
-   text-based tool methods would end a response that mentions a tool call: *)
+(* Sends a request whose response isn't part of the chat's output, waits for it, and gives its text, or None if it fails
+   or is cut off. Everything but the messages is the same as in the chat's own requests, since the provider's prompt cache
+   only matches a request that also has the same tools. Tool calls and reasoning in the response are left out. The stop
+   tokens of the text-based tool methods would end a response that mentions a tool call: *)
 requestChatText // beginDefinition;
 
 requestChatText[ settings_Association, messages_List, timeConstraint_ ] :=
@@ -1434,16 +1438,22 @@ requestChatText[ settings_Association, messages_List, timeConstraint_ ] :=
         ];
         throwIfChatStopped[ ];
         text = extractBodyChunksInBackground @ DeleteCases[ chunks, HoldPattern[ _LLMToolRequest ], Infinity ];
-        If[ MatchQ[ text, { __String } ], StringJoin @ text, None ]
+        If[ MatchQ[ text, { __String } ] && FreeQ[ chunks, $$cutOffResponse ], StringJoin @ text, None ]
     ];
 
 requestChatText // endDefinition;
+
+(* A response that reached the output token limit. Each service has its own finish reason for that: *)
+$$cutOffResponse = KeyValuePattern[ "FinishReason" -> "length"|"max_tokens"|"MAX_TOKENS"|"incomplete" ];
 
 
 requestChatChunks // beginDefinition;
 
 requestChatChunks[ settings_, messages_, _ ] /; settings[ "ForceSynchronous" ] :=
-    Replace[ synchronousChatRequest[ settings, messages ], as_Association :> <| "ContentChunk" -> as[ "Content" ] |> ];
+    Replace[
+        synchronousChatRequest[ settings, messages ],
+        as_Association :> <| "ContentChunk" -> as[ "Content" ], "FinishReason" -> as[ "FinishReason" ] |>
+    ];
 
 requestChatChunks[ settings_, messages_, timeConstraint_ ] :=
     Module[ { chunks = Internal`Bag[ ], finished = False, task },

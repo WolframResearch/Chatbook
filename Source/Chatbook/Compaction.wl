@@ -45,7 +45,7 @@ $compactionPrompt = "\
 The conversation above takes up too much of your context window, so it will be replaced with a summary that you write now. \
 After that, you will only have the summary to continue from.
 
-Use this format (leave out sections that don't apply):
+Use this format (always write the objective, and leave out other sections that don't apply):
 
 ## Objective
 [One or two sentences about what the user is trying to accomplish]
@@ -76,7 +76,9 @@ their exact names or identifiers and why they matter]
 
 Rules:
 - Summarize what the user and you said and did. Leave out your instructions and tool descriptions, since you will still \
-have them. Notebook content and documentation can be read again, so only include what matters for the next steps.
+have them. Documentation can be read again, so only include what matters for the next steps.
+- If you have a tool that reads notebooks, the same goes for notebook content. Otherwise, include the code and results from \
+the notebook that the user may still ask about.
 - The conversation can't be read again. If the user may still want changes to something that is only in the conversation \
 (e.g. a function that you wrote), include its latest version in full, in a code block.
 - Name the skills that are still needed and say that they must be activated again, since their instructions will be gone.
@@ -360,8 +362,8 @@ utf8ByteCount // endDefinition;
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
 (*summarizeConversation*)
-(* The chat goes on without a summary if this fails, and it isn't tried again in the same turn. Text that doesn't have any
-   of the headings isn't a summary, e.g. because the model continued the conversation: *)
+(* The chat goes on without a summary if this fails, and it isn't tried again in the same turn. Text without the first
+   heading isn't a summary, e.g. because the model continued the conversation: *)
 summarizeConversation // beginDefinition;
 
 summarizeConversation[ settings_Association, messages_List ] :=
@@ -370,7 +372,7 @@ summarizeConversation[ settings_Association, messages_List ] :=
         text    = requestChatText[ settings, request, $compactionTimeConstraint ];
         If[ StringQ @ text, logUsage[ settings, request, text ] ];
         summary = If[ StringQ @ text, StringTrim @ StringDelete[ text, "<think" ~~ Shortest[ ___ ] ~~ "</think>" ], "" ];
-        If[ StringContainsQ[ summary, StartOfLine ~~ "## " ], summary, None ]
+        If[ StringContainsQ[ summary, StartOfLine ~~ "## Objective" ], summary, None ]
     ] // LogChatTiming[ "CompactConversation" ];
 
 summarizeConversation // endDefinition;
