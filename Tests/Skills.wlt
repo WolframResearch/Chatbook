@@ -1053,6 +1053,48 @@ VerificationTest[
     TestID   -> "SimpleToolMethod-ReadFile"
 ]
 
+(* Instructions and files are longer than other tools' results are allowed to be ($toolResultStringLength), and they are
+   complete in the model's context, both in the turn that reads them and in later turns: *)
+VerificationTest[
+    Wolfram`Chatbook`Common`withChatState @ Module[ { settings, container, results },
+        settings = Wolfram`Chatbook`Common`resolveAutoSettings @ <|
+            Wolfram`Chatbook`Common`$defaultChatSettings,
+            "LLMEvaluator" -> "PlainChat",
+            "Model"        -> <| "Service" -> "OpenAI", "Name" -> "gpt-4o" |>
+        |>;
+        container = <| "FullContent" -> "", "DynamicContent" -> "" |>;
+        results = Table[
+            container[ "FullContent" ] = container[ "FullContent" ] <> "\n/skill\nresource-function-authoring\n" <> path <> "\n/exec";
+            With[ { result = activate[ "resource-function-authoring", path ] },
+                Wolfram`Chatbook`SendChat`Private`appendToolResult[ container, settings, result, "a1b2c3" ];
+                result
+            ],
+            { path, { "", "references/notebook-structure.md" } }
+        ];
+        {
+            StringLength @ results,
+            Wolfram`Chatbook`Common`$toolResultStringLength,
+            StringContainsQ[
+                SelectFirst[
+                    Wolfram`Chatbook`Common`constructMessages[
+                        settings,
+                        {
+                            Cell[ "Hi", "ChatInput" ],
+                            Cell[ "...", "ChatOutput", TaggingRules -> <| "CellToStringData" -> container[ "FullContent" ] |> ],
+                            Cell[ "Thanks", "ChatInput" ]
+                        }
+                    ],
+                    #[ "Role" ] === "Assistant" &
+                ][ "Content" ],
+                #
+            ] & /@ results
+        }
+    ],
+    { { Repeated[ _? (GreaterThan[ 2^14 ]), { 2 } ] }, 2^13, { True, True } },
+    SameTest -> MatchQ,
+    TestID   -> "SkillTool-CompleteResults-GH#2129"
+]
+
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
 (*Frontmatter*)
@@ -1222,14 +1264,15 @@ VerificationTest[
     TestID   -> "NotebookSkills-NotActivated"
 ]
 
-(* The result of an earlier activate_skill tool call is cut in the chat history, so the instructions are added again: *)
+(* The result of an earlier activate_skill tool call is complete in the chat history, so it's not added again. A user
+   message that looks like one doesn't count: *)
 VerificationTest[
     notebookSkillMessages[
         $rfaSettings,
-        Append[ $userMessages, <| "Role" -> "Assistant", "Content" -> "<skill_content name=\"resource-function-authoring\">\n..." |> ],
+        Append[ $userMessages, <| "Role" -> #, "Content" -> "<skill_content name=\"resource-function-authoring\">\n..." |> ],
         <| "ResourceType" -> "Function" |>
-    ],
-    $rfaMessages,
+    ] & /@ { "Assistant", "User" },
+    { { }, $rfaMessages },
     SameTest -> SameQ,
     TestID   -> "NotebookSkills-EarlierToolCall"
 ]

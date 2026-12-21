@@ -597,8 +597,11 @@ downScaledSettings // endDefinition;
 
 notebookContextLimits // beginDefinition;
 
-notebookContextLimits[ settings: KeyValuePattern[ "MaxContextTokens" -> n_? NumberQ ] ] :=
-    <| settings, "MaxContextTokens" -> Min[ n, $maxNotebookContextTokens ] |>;
+notebookContextLimits[ settings: KeyValuePattern[ "MaxContextTokens" -> n_? NumberQ ] ] := <|
+    settings,
+    "MaxCellStringLength" -> makeCellStringBudget @ settings,
+    "MaxContextTokens"    -> Min[ n, $maxNotebookContextTokens ]
+|>;
 
 notebookContextLimits[ settings_Association ] := settings;
 

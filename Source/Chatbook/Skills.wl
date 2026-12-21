@@ -819,13 +819,13 @@ notebookSkillContent // endDefinition;
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
 (*skillActivatedQ*)
-(* Whether an earlier turn message has the skill's instructions. An activate_skill tool call doesn't count: its result is
-   part of a chat output cell, which is cut in the middle in later turns (see "MaxCellStringLength"). *)
+(* Whether the conversation already has the skill's instructions, from an earlier turn message or because the model
+   activated the skill itself (the result of its tool call is part of an earlier response): *)
 skillActivatedQ // beginDefinition;
 
 skillActivatedQ[ messages_List, name_String ] :=
     With[ { marker = "<skill_content name=\"" <> escapeXML @ name <> "\">" },
-        ! FreeQ[ Select[ messages, promptCacheMessageQ ], s_String /; StringContainsQ[ s, marker ] ]
+        ! FreeQ[ DeleteCases[ messages, _? userInputMessageQ ], s_String /; StringContainsQ[ s, marker ] ]
     ];
 
 skillActivatedQ // endDefinition;
