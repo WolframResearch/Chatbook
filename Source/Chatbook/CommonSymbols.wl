@@ -374,6 +374,7 @@ BeginPackage[ "Wolfram`Chatbook`Common`" ];
 `moveToChatInputField;
 `multimodalModelQ;
 `needsBasePrompt;
+`needsExpressionURIRule;
 `notebookContextTurnMessages;
 `notebookEditsAction;
 `notebookInformation;
