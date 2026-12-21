@@ -639,11 +639,11 @@ VerificationTest[
         { "Reading Hamiltonian Mechanics", "Read Hamiltonian Mechanics" },
         { "Reading cells in Other", "Read cells in Other" },
         { "Opening Other", "Opened Other" },
-        { _, Dynamic[ _[ "ChatbookStrings", "FormattingToolLabelDoneOpenNotebook" ] ] },
-        { _, Dynamic[ _[ "ChatbookStrings", "FormattingToolLabelDoneGetOutline" ] ] },
-        { _, Dynamic[ _[ "ChatbookStrings", "FormattingToolLabelDoneGetOutline" ] ] },
+        { _, _[ "ChatbookStrings", "FormattingToolLabelDoneOpenNotebook" ] },
+        { _, _[ "ChatbookStrings", "FormattingToolLabelDoneGetOutline" ] },
+        { _, _[ "ChatbookStrings", "FormattingToolLabelDoneGetOutline" ] },
         { "Closing Other", "Closed Other" },
-        { _, Dynamic[ _[ "ChatbookStrings", "FormattingToolLabelDoneCloseNotebook" ] ] }
+        { _, _[ "ChatbookStrings", "FormattingToolLabelDoneCloseNotebook" ] }
     },
     SameTest -> MatchQ,
     TestID   -> "NotebookTools-ToolCallLabels"
@@ -673,7 +673,7 @@ VerificationTest[
         { "Closing Other", "Closed Other" },
         "Closed 12345678; its edits were discarded.",
         { "Closing Other", "Closed Other" },
-        { _, Dynamic[ _[ "ChatbookStrings", "FormattingToolLabelDoneCloseNotebook" ] ] }
+        { _, _[ "ChatbookStrings", "FormattingToolLabelDoneCloseNotebook" ] }
     },
     SameTest -> MatchQ,
     TestID   -> "NotebookTools-ToolCallLabels-Run"
@@ -729,7 +729,7 @@ VerificationTest[
     {
         { "Reading Reader Notes", "Read Reader Notes" },
         { "Reading Reader Notes", "Read Reader Notes" },
-        { _, Dynamic[ _[ "ChatbookStrings", "FormattingToolLabelDoneReadCells" ] ] }
+        { _, _[ "ChatbookStrings", "FormattingToolLabelDoneReadCells" ] }
     },
     SameTest -> MatchQ,
     TestID   -> "NotebookTools-ToolCallLabels-SelectionRead"
