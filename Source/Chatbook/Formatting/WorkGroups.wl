@@ -22,7 +22,7 @@ Needs[ "Wolfram`Chatbook`Common`" ];
 
    The cell's boxes are its own (see workGroupBoxes), with templates only for the header and the Hide row (see
    Developer/Resources/Styles.wl): the front end doesn't write into a template slot that isn't shown, and blocks are
-   written into the group while the response streams in a chat notebook (see SendChat.wl).
+   written into the group while the response streams (see SendChat.wl).
 
    The time a group took isn't part of the response, so it's given in $workGroupDurations, which has the number of seconds
    (or None) for each group of the response, in order. A group whose time isn't known says "Worked".
@@ -31,8 +31,7 @@ Needs[ "Wolfram`Chatbook`Common`" ];
    (see toolCallTemplateQ).
 
    While a response streams, the group that's in progress is written as a static part, and the blocks of the run are
-   written into it (in a chat notebook) or shown in it by Dynamics (in the sidebar and the assistant window, see "Work
-   Groups" in SendChat.wl). The work tokens at the start of the text that hasn't been written
+   written into it (see "Work Groups" in SendChat.wl). The work tokens at the start of the text that hasn't been written
    yet belong to that group: the main tail leaves them out ($workGroupMode "SkipLeading") and gives the label of the
    last one in $workGroupLabel, and the group's own inner tail shows only them ("OnlyLeading"). *)
 
@@ -267,7 +266,7 @@ workGroupContentCell // endDefinition;
    is "ChatWorkGroupHeader" for a finished group and "ChatWorkGroupActiveHeader" while it's in progress (see Styles.wl).
    A closed group's content is in a pane of no height. It isn't in a PaneSelectorBox: the front end doesn't support
    editing a pane that isn't shown (inline cells there get the positions of the pane that is), and blocks are written
-   into the content of a chat notebook's output while the response streams. The front end lays out the content of a
+   into the content while the response streams. The front end lays out the content of a
    closed group, as it did when the blocks weren't folded, but the kernel doesn't format anything for it while it
    streams (see workGroupTailDynamicModule in SendChat.wl). The content is aligned at the top, since with the baseline it
    was moved down in the sidebar (as the thoughts were, see $thoughtsOpenView in Styles.wl): *)
@@ -314,8 +313,8 @@ workGroupBoxes // endDefinition;
 (*workGroupCell*)
 
 (* A group in progress (see ensureWorkGroup in SendChat.wl): its `header` is a "ChatWorkGroupActiveHeader" template with a
-   BoxID, so it can be replaced when the label changes and when the group is finished, or a Dynamic. Its `content` cell
-   has no blocks yet: *)
+   BoxID, so it can be replaced when the label changes and when the group is finished. Its `content` cell has no blocks
+   yet: *)
 workGroupCell // beginDefinition;
 
 workGroupCell[ header_, content_Cell ] := Cell[

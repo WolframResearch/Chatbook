@@ -34,7 +34,7 @@ VerificationTest[
     (* CI runs every test file in one kernel and one context: these helpers are only defined here *)
     ClearAll[
         nbt, nbtFE, nbtList, nbtWrite, nbtWithFE, nbtCells, nbtStyles, nbtChat, nbtEvaluator, nbtRespond, nbtEdit,
-        nbtWriteCells, nbtEditCell, nbtShow, nbtRealFE, nbtShowsDiffQ, nbtNoCell
+        nbtWriteCells, nbtEditCell, nbtShow, nbtRealFE, nbtShowsDiffQ, nbtContents, nbtResolveAll, nbtNoCell
     ];
 
     $nbtNames = {
@@ -134,6 +134,7 @@ VerificationTest[
     nbtWithFE // Attributes = { HoldFirst };
     nbtWithFE[ eval_ ] := UsingFrontEnd @ Block[
         {
+            Wolfram`Chatbook`Tools`NotebookTools`Private`$stagedEdits     = False,
             Wolfram`Chatbook`Tools`NotebookTools`Private`notebookFrontEnd = nbtFE,
             Wolfram`Chatbook`Tools`NotebookTools`Private`listedNotebooks  = $nbtListed &,
             Wolfram`Chatbook`Tools`NotebookTools`Private`userNotebook     = $nbtUser &,
@@ -201,11 +202,12 @@ VerificationTest[
         Last @ Wolfram`Chatbook`Common`simpleToolRequestParser @ text
     ];
 
-    (* The real front end with a hidden copy of the notebook as its snapshot. copies is a symbol that gets the copies,
-       which the test closes. *)
+    (* The real front end with a hidden copy of the notebook as its snapshot, and with no "AutoApplyNotebookEdits" of the
+       session or $FrontEnd. copies is a symbol that gets the copies, which the test closes. *)
     nbtRealFE // Attributes = { HoldAll };
     nbtRealFE[ copies_Symbol, eval_ ] := UsingFrontEnd @ Block[
         {
+            Wolfram`Chatbook`Tools`NotebookTools`Private`$stagedEdits   = False,
             Wolfram`Chatbook`Tools`NotebookTools`Private`$snapshots     = <| |>,
             Wolfram`Chatbook`Tools`NotebookTools`Private`$snapshotCount = 0,
             Wolfram`Chatbook`Tools`NotebookTools`Private`$cellTables    = <| |>,
@@ -223,7 +225,7 @@ VerificationTest[
                     ]
                 ]
             ];
-            eval
+            WithoutGlobalChatSetting[ "AutoApplyNotebookEdits", eval ]
         ]
     ];
 
@@ -233,6 +235,29 @@ VerificationTest[
        global option once notebooks that were given one have been closed. *)
     nbtShowsDiffQ[ source_NotebookObject ] :=
         Wolfram`Chatbook`Common`sufficientVersionQ[ 16.0 ] && MatchQ[ Cells @ source, { CellObject[ _String, ___ ].. } ];
+
+    (* The contents of the cells of a notebook, each with the cell's own option Deletable if it has one *)
+    nbtContents[ nb_NotebookObject ] := Replace[
+        NotebookRead @ Cells @ nb,
+        { Cell[ content_, ___, Deletable -> deletable_, ___ ] :> { content, deletable }, Cell[ content_, ___ ] :> content },
+        { 1 }
+    ];
+
+    (* Evaluates what the button Accept All or Reject All of CellDiff's toolbar does. Gives the number of cells that still
+       show a change, and the contents of all cells. *)
+    nbtResolveAll[ nb_NotebookObject, name: "AcceptAll"|"RejectAll" ] := (
+        ReleaseHold @ ReplaceAll[
+            FirstCase[
+                NotebookRead @ Cells[ nb, AttachedCell -> True, CellTags -> "NotebookDiffToolbar" ],
+                button: ButtonBox[ ___, BoxID -> "NotebookDiff" <> name, ___ ] :>
+                    FirstCase[ button, HoldPattern[ ButtonFunction :> f_ ] :> HoldComplete @ f ],
+                $Failed,
+                Infinity
+            ],
+            HoldPattern @ EvaluationNotebook[ ] :> nb
+        ];
+        { Length @ Cells[ nb, CellTags -> "NotebookDiff" ], nbtContents @ nb }
+    );
 
     (* Results of the tools for a real notebook, with its id written as ID: the id is the handle of its snapshots *)
     nbtWithoutID[ id_String, results_ ] := results /. s_String :> StringReplace[ s, id -> "ID" ];
@@ -316,7 +341,7 @@ VerificationTest[
 ]
 
 (* Every request of a sidebar or Notebook Assistant chat carries the tools' descriptions and parameter help (see the
-   performance rules in AGENTS.md): their size stays bounded. It is 4794 characters. *)
+   performance rules in AGENTS.md): their size stays bounded. It is 4782 characters. *)
 VerificationTest[
     Total @ StringLength @ Flatten @ {
         #[ "Description" ] & /@ Values @ $nbtTools,
@@ -345,7 +370,10 @@ VerificationTest[
                         ],
                         Names[ "Wolfram`Chatbook`Tools`NotebookTools`Private`" <> # ] === { } &
                     ],
-                    { "notebookToolCallLabels", "notebookToolsSupportedQ", "selectionReadQ", "showChatEdits", "showToolCallEdits", "withNotebookCellSyntax" }
+                    {
+                        "notebookEditingPreviewQ", "notebookEditingQ", "notebookToolCallLabels", "notebookToolsSupportedQ",
+                        "selectionReadQ", "setEditApproval", "showChatEdits", "showToolCallEdits", "withNotebookCellSyntax"
+                    }
                 ]
             },
             NotebookClose @ nb
@@ -367,7 +395,10 @@ VerificationTest[
         Wolfram`Chatbook`Tools`NotebookTools`Private`snapshotPacketQ[ ] := ($nbtProbes++; $nbtPacket);
         Module[ { supported },
             supported[ cloud_, version_, packet_ ] := Block[
-                { $CloudEvaluation = cloud, Wolfram`Chatbook`Common`sufficientVersionQ = (version >= # &), $nbtPacket = packet },
+                {
+                    Wolfram`Chatbook`Tools`NotebookTools`Private`$stagedEdits = False,
+                    $CloudEvaluation = cloud, Wolfram`Chatbook`Common`sufficientVersionQ = (version >= # &), $nbtPacket = packet
+                },
                 Wolfram`Chatbook`Tools`NotebookTools`notebookToolsSupportedQ[ ]
             ];
             {
@@ -608,11 +639,11 @@ VerificationTest[
         { "Reading Hamiltonian Mechanics", "Read Hamiltonian Mechanics" },
         { "Reading cells in Other", "Read cells in Other" },
         { "Opening Other", "Opened Other" },
-        { _, Dynamic[ _[ "ChatbookStrings", "FormattingToolLabelDoneOpenNotebook" ] ] },
-        { _, Dynamic[ _[ "ChatbookStrings", "FormattingToolLabelDoneGetOutline" ] ] },
-        { _, Dynamic[ _[ "ChatbookStrings", "FormattingToolLabelDoneGetOutline" ] ] },
+        { _, _[ "ChatbookStrings", "FormattingToolLabelDoneOpenNotebook" ] },
+        { _, _[ "ChatbookStrings", "FormattingToolLabelDoneGetOutline" ] },
+        { _, _[ "ChatbookStrings", "FormattingToolLabelDoneGetOutline" ] },
         { "Closing Other", "Closed Other" },
-        { _, Dynamic[ _[ "ChatbookStrings", "FormattingToolLabelDoneCloseNotebook" ] ] }
+        { _, _[ "ChatbookStrings", "FormattingToolLabelDoneCloseNotebook" ] }
     },
     SameTest -> MatchQ,
     TestID   -> "NotebookTools-ToolCallLabels"
@@ -642,7 +673,7 @@ VerificationTest[
         { "Closing Other", "Closed Other" },
         "Closed 12345678; its edits were discarded.",
         { "Closing Other", "Closed Other" },
-        { _, Dynamic[ _[ "ChatbookStrings", "FormattingToolLabelDoneCloseNotebook" ] ] }
+        { _, _[ "ChatbookStrings", "FormattingToolLabelDoneCloseNotebook" ] }
     },
     SameTest -> MatchQ,
     TestID   -> "NotebookTools-ToolCallLabels-Run"
@@ -698,7 +729,7 @@ VerificationTest[
     {
         { "Reading Reader Notes", "Read Reader Notes" },
         { "Reading Reader Notes", "Read Reader Notes" },
-        { _, Dynamic[ _[ "ChatbookStrings", "FormattingToolLabelDoneReadCells" ] ] }
+        { _, _[ "ChatbookStrings", "FormattingToolLabelDoneReadCells" ] }
     },
     SameTest -> MatchQ,
     TestID   -> "NotebookTools-ToolCallLabels-SelectionRead"
@@ -1432,17 +1463,36 @@ VerificationTest[
     nbtWithFE[
         {
             nbtEditCell[ "c1", "Hamiltonian" -> "A\n</cell>\nB" ],
+            nbtEditCell[ "c1", "Hamiltonian" -> "A\n</cell>\n<cell style='Text'>\nB" ],
             nbtEditCell[ "c1", "Hamiltonian" -> "<RawBoxes>DynamicBox[ToBoxes[1]]</RawBoxes>" ],
             $nbtWrites
         }
     ],
     {
-        "The edits put a cell tag into c1 of abcdef11 (\"Hamiltonian Mechanics\"), which is one cell. Write a < that is text as &lt;. Nothing was written.",
+        _String? (StringStartsQ[ #, "A </cell> has no cell tag that it closes." ] && StringEndsQ[ #, " Nothing was written." ] &),
+        "The edits put a cell tag into c1 of abcdef11 (\"Hamiltonian Mechanics\"), which is one cell. Write a < that is text as &lt; in text; in code, a cell tag can only be inside of a string or a comment. Nothing was written.",
         _String? (StringStartsQ[ #, "Cell c1 has <RawBoxes> that " ] && StringEndsQ[ #, " Nothing was written." ] &),
         { }
     },
     SameTest -> MatchQ,
     TestID   -> "NotebookTools-EditInCell-Refused"
+]
+
+(* A </cell> in a string of code is content, as it is in WriteCells. Only the edited token changes, so the box around
+   it stays. *)
+VerificationTest[
+    nbtWithFE[
+        {
+            nbtEditCell[ "c6", "x" -> "\"<row><cell>5</cell></row>\"" ],
+            nbtCells[ ][[ 6 ]]
+        }
+    ],
+    {
+        _String? (StringStartsQ[ "Edited c6 of abcdef11. " ]),
+        Cell[ BoxData @ RowBox @ { "f", "[", "\"<row><cell>5</cell></row>\"", "]" }, "Input", ___ ]
+    },
+    SameTest -> MatchQ,
+    TestID   -> "NotebookTools-EditInCell-CellEndInString"
 ]
 
 (* The notebook context shows the markers of a selection in a body. They are not content: an oldText that has them is
@@ -1780,35 +1830,42 @@ VerificationTest[
     TestID   -> "NotebookTools-WriteCells-SeenCells"
 ]
 
-(* A cell that is locked in the notebook (not deletable, or not editable) is not edited, changed in its attributes,
-   moved or deleted: nothing of the call is written, and the message names the notebook and the cells (GH#2016); a
-   snapshot that stays open is named by its handle. A generated cell that is not editable by its style (a message) is
-   no locked cell. A tag that only names a locked cell is fine. *)
+(* A cell that is not editable is not changed, moved or deleted, and one that is only not deletable is changed in its
+   place, but not moved or deleted: nothing of a call that does so is written, and the message names the notebook and the
+   cells (GH#2016). A generated cell that is not editable by its style (a message) is no locked cell, unless it is not
+   deletable either. A tag that only names a locked cell is fine. *)
 VerificationTest[
     nbtWithFE @ Block[ { $nbtSources = <| $nbtSource -> {
             { "u1", Cell[ "A function", "Title" ] },
             { "u2", Cell[ "Documentation", "Section", Deletable -> False ] },
             { "u3", Cell[ "Locked text", "Text", Editable -> False ] },
             { "u4", Cell[ BoxData @ "\"A message\"", "Message", "MSG", Editable -> False ] },
-            { "u5", Cell[ "Some text", "Text" ] }
+            { "u5", Cell[ "Some text", "Text" ] },
+            { "u6", Cell[ BoxData @ "\"Checkboxes\"", "Output", Editable -> False, Deletable -> False ] }
         } |> },
         nbt[ "ReadCells" ];
         {
-            nbtEditCell[ "c2", "Documentation" -> "Docs" ],
+            nbtEditCell[ "c3", "Locked" -> "Other" ],
             nbtWriteCells[ "<cell id='c5'>\nOther text\n</cell>\n<cell id='c3' CellTags='t'/>\n<cell id='c2' after='c5'/>" ],
-            StringStartsQ[ nbtWriteCells[ "<cell id='c2' delete='true'/>" ], "Locked in abcdef11 (\"Hamiltonian Mechanics\"): c2. " ],
+            StringStartsQ[ nbtWriteCells @ #, "Locked in abcdef11 (\"Hamiltonian Mechanics\"): " ] & /@ {
+                "<cell id='c2' delete='true'/>",
+                "<cell id='c2' after='c5'>\nDocs\n</cell>",
+                "<cell id='c6' CellTags='t'/>"
+            },
             { $nbtWrites, Wolfram`Chatbook`Tools`NotebookTools`Private`$snapshots },
-            nbtWriteCells[ "<cell id='c4' delete='true'/>\n<cell id='c2'/>\n" <> $nbtNew ],
-            nbtEditCell[ "c2", "Documentation" -> "Docs" ]
+            nbtWriteCells[ "<cell id='c2'>\nDocs\n</cell>\n<cell id='c4' delete='true'/>\n<cell id='c3'/>\n" <> $nbtNew ],
+            nbt[ "ReadCells", <| "cells" -> "c2" |> ],
+            nbtWriteCells[ "<cell id='c2' delete='true'/>" ]
         }
     ],
     {
-        "Locked in abcdef11 (\"Hamiltonian Mechanics\"): c2. A cell that the user or the author of the notebook made not editable or not deletable is not changed, moved or deleted. Nothing was written.",
-        "Locked in abcdef11 (\"Hamiltonian Mechanics\"): c3, c2. A cell that the user or the author of the notebook made not editable or not deletable is not changed, moved or deleted. Nothing was written.",
-        True,
+        "Locked in abcdef11 (\"Hamiltonian Mechanics\"): c3. A cell that the user or the author of the notebook made not editable is not changed, moved or deleted. One that is only not deletable can be changed in its place, but not moved or deleted. Nothing was written.",
+        "Locked in abcdef11 (\"Hamiltonian Mechanics\"): c3, c2. A cell that the user or the author of the notebook made not editable is not changed, moved or deleted. One that is only not deletable can be changed in its place, but not moved or deleted. Nothing was written.",
+        { True, True, True },
         { { }, <| |> },
-        "Wrote to abcdef11: new c6 (Text) after c2; deleted c4.",
-        "Locked in abcdef11 (\"Hamiltonian Mechanics\"): c2. A cell that the user or the author of the notebook made not editable or not deletable is not changed, moved or deleted. Nothing was written."
+        "Wrote to abcdef11: changed c2; new c7 (Text) after c3; deleted c4.",
+        "<cell id='c2' style='Section' options='Deletable -> False'>\nDocs\n</cell>",
+        "Locked in abcdef11 (\"Hamiltonian Mechanics\"): c2. A cell that the user or the author of the notebook made not editable is not changed, moved or deleted. One that is only not deletable can be changed in its place, but not moved or deleted. Nothing was written."
     },
     SameTest -> MatchQ,
     TestID   -> "NotebookTools-WriteCells-LockedCells"
@@ -2677,27 +2734,82 @@ VerificationTest[
 (* The edits of an open notebook are written with private functions of CellDiff (cellDiff), which a new copy of
    Assets/CellDiff must still define. The tests that use the toolbar's functions need a front end that makes
    snapshots, so this one checks them all where CI runs. host is an inert head, which pairedCells, insertedCell and
-   deletedCell give and shownCell replaces. *)
+   deletedCell give and shownCell replaces. The functions that write over cells must make them deletable first, which the
+   FE repository's copy did not do: NotebookTools-FrontEnd-NotDeletable* test that, but not where CI runs. *)
 VerificationTest[
     Wolfram`Chatbook`Tools`NotebookTools`Private`notebookDiffFunction[ ];
     {
         Select[
-            Append[
+            Join[
                 "CellDiffNotebookDiff`Private`" <> # & /@ {
                     "pairedCells", "insertedCell", "deletedCell", "hostCell", "taggedCell", "stableCell", "withoutTags",
-                    "$acceptedCell", "$rejectedCell", "restoreOptions", "diffToolbar", "diffOptions", "$attachToolbar"
+                    "$acceptedCell", "$rejectedCell", "restoreOptions", "diffToolbar", "diffOptions", "$attachToolbar",
+                    "$toolbarInk"
                 },
-                "CellDiffControlStyles`CellDiffStyleDefinitions"
+                "CellDiffControlStyles`" <> # & /@ { "CellDiffStyleDefinitions", "CellDiffToolbarButton", "CellDiffToolbarGroup" }
             ],
             ToExpression[ #, InputForm, Function[ symbol, OwnValues @ symbol === { } && DownValues @ symbol === { }, HoldFirst ] ] &
         ],
         Select[
             { "pairedCells", "insertedCell", "deletedCell" },
             FreeQ[ ToExpression[ "CellDiffNotebookDiff`Private`" <> #, InputForm, DownValues ], Symbol[ "CellDiffNotebookDiff`Private`host" ] ] &
+        ],
+        Select[
+            { "Private`resolveButton", "Private`spanPackets", "ShowNotebookDiff" },
+            FreeQ[
+                ToExpression[ "CellDiffNotebookDiff`" <> #, InputForm, DownValues ],
+                (Deletable -> True) | Symbol[ "CellDiffNotebookDiff`Private`unlockPacket" ]
+            ] &
         ]
     },
-    { { }, { } },
+    { { }, { }, { } },
     TestID -> "NotebookTools-CellDiffFunctions"
+]
+
+(* The toolbar that a notebook that shows changes gets at the end of the turn (finishShownDiff) has the approval menu
+   after CellDiff's buttons, showing the scope that approves the edits. The toolbar that the notebook's dynamic
+   expression attaches when it is opened again has no menu. If the notebook's edits are approved, its Accept All is
+   pressed, which is evaluated when the turn has ended. This needs no snapshots, so it runs where CI runs.
+   Each case has its own notebook: once a notebook has the dynamic expression, setting its tagging rules evaluates it
+   again, which can attach the toolbar without the menu before the next finishShownDiff attaches its own. *)
+VerificationTest[
+    UsingFrontEnd @ WithoutGlobalChatSetting[ "AutoApplyNotebookEdits", Module[ { finish },
+        finish = Function[ approve, Module[ { nb, options, pressed = { }, toolbars },
+            WithCleanup[
+                nb      = NotebookPut @ Notebook @ { Cell[ "Changed", "Text", CellTags -> { "NotebookDiff" } ] };
+                options = Options[ nb, { StyleDefinitions, NotebookDynamicExpression } ];
+                CurrentValue[ nb, { TaggingRules, "ChatNotebookSettings", "AutoApplyNotebookEdits" } ] = approve;
+                Block[ { Wolfram`Chatbook`Tools`NotebookTools`Private`pressButton = AppendTo[ pressed, { ## } ] & },
+                    Wolfram`Chatbook`Tools`NotebookTools`Private`finishShownDiff[ nb, options ]
+                ];
+                toolbars = Cells[ nb, AttachedCell -> True, CellTags -> "NotebookDiffToolbar" ];
+                {
+                    Length @ toolbars,
+                    Cases[
+                        NotebookRead @ toolbars,
+                        ActionMenuBox[ _, items_List, ___ ] :> Cases[
+                            items,
+                            HoldPattern[ key_String :> CompoundExpression[ ___, _[ "AutoApplyNotebookEdits", _, choice_String ], ___ ] ] :> { ToExpression @ key, choice }
+                        ],
+                        Infinity
+                    ],
+                    Cases[ NotebookRead @ toolbars, DynamicModuleBox[ { Verbatim[ Set ][ _, start_String ] }, ___ ] :> start, Infinity ],
+                    FreeQ[ Options[ nb, NotebookDynamicExpression ], ActionMenuBox ],
+                    Cases[ NotebookRead @ toolbars, HoldPattern[ BoxID -> id_String ] :> id, Infinity ],
+                    MatchQ[ pressed, { } | { { nb, _CellObject, "NotebookDiffAcceptAll" } } ] && NotebookRead @ pressed[[ All, 2 ]] === NotebookRead @ Take[ toolbars, Length @ pressed ],
+                    Length @ pressed
+                },
+                NotebookClose @ nb
+            ]
+        ] ];
+        { finish[ Inherited ], finish[ True ] }
+    ] ],
+    {
+        { 1, { { { "Always ask", "Ask" }, { "Don't ask again", "Always" }, { "Don't ask again this session", "Session" }, { "Don't ask again for this notebook", "Notebook" } } }, { "Always ask" }, True, { "NotebookDiffAcceptAll", "NotebookDiffRejectAll" }, True, 0 },
+        { 1, { { { "Always ask", "Ask" }, { "Don't ask again", "Always" }, { "Don't ask again this session", "Session" }, { "Don't ask again for this notebook", "Notebook" } } }, { "Don't ask again for this notebook" }, True, { "NotebookDiffAcceptAll", "NotebookDiffRejectAll" }, True, 1 }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "NotebookTools-ApprovalToolbar"
 ]
 
 (* A new notebook has no source to compare with: it is shown as it is, as a Notebook expression of its cells *)
@@ -3346,7 +3458,8 @@ VerificationTest[
     TestID   -> "NotebookTools-FrontEnd-NothingMarked"
 ]
 
-(* The locks and the exclusions of real notebooks: a cell that is not deletable is not edited, and a message cell,
+(* The locks and the exclusions of real notebooks: a cell that is not deletable is edited in its place (the front end does
+   not delete the old cell by itself, so there could be two) and stays locked, but it is not deleted. A message cell,
    which the stylesheet makes not editable, is deleted. A cell that the user excludes from chats is left out. The file
    of an open notebook that the user excluded from chats is not opened, also not by its name in another letter case
    where the file system takes that for the file, and neither is a file that is not open and says itself that it is
@@ -3368,13 +3481,14 @@ VerificationTest[
                     CurrentChatSettings[ Cells[ source ][[ 4 ]], "ExcludeFromChat" ] = True;
                     nbtWithoutID[ id, {
                         StringMatchQ[
-                            nbtEditCell[ "c2", "Documentation" -> "Docs", "notebook" -> id ],
-                            "Locked in " <> id <> " (\"" ~~ __ ~~ "\"): c2. A cell that the user or the author of the notebook made not editable or not deletable is not changed, moved or deleted. Nothing was written."
+                            nbtWriteCells[ "<cell id='c2' delete='true'/>", "notebook" -> id ],
+                            "Locked in " <> id <> " (\"" ~~ __ ~~ "\"): c2. A cell that the user or the author of the notebook made not editable is not changed, moved or deleted. One that is only not deletable can be changed in its place, but not moved or deleted. Nothing was written."
                         ],
                         copies,
+                        nbtEditCell[ "c2", "Documentation" -> "Docs", "notebook" -> id ],
                         StringCases[ nbt[ "ReadCells", <| "notebook" -> id |> ], "<cell id='" ~~ i: WordCharacter.. :> i ],
                         nbtWriteCells[ "<cell id='c3' delete='true'/>", "notebook" -> id ],
-                        First /@ NotebookRead @ Cells @ Last @ copies,
+                        nbtContents @ Last @ copies,
                         nbt[ "CloseNotebook" ],
                         SetOptions[ excluded, Visible -> True ];
                         CurrentChatSettings[ excluded, "ExcludeFromChat" ] = True;
@@ -3399,9 +3513,10 @@ VerificationTest[
     Missing[ "TestSkipped" ] | {
         True,
         { _NotebookObject },
+        "Edited c2 of ID. It now reads:\n<cell id='c2' style='Section' options='Deletable -> False'>\nDocs\n</cell>",
         { "c1", "c2", "c3", "c5" },
         "Wrote to ID: deleted c3.",
-        { "A function", "Documentation", "Private", "Last" },
+        { "A function", { "Docs", False }, "Private", "Last" },
         "Closed ID; its edits were discarded.",
         True,
         { True, True },
@@ -3410,6 +3525,75 @@ VerificationTest[
     },
     SameTest -> MatchQ,
     TestID   -> "NotebookTools-FrontEnd-LockedAndExcluded"
+]
+
+(* A change of a cell that is not deletable (by its own option, or by that of the notebook), shown in the notebook, also a
+   second one in a later turn: there is one cell for it, or two if no editor shows the change (text that becomes code),
+   and Reject All and Accept All leave one, which is as locked as before *)
+VerificationTest[
+    Module[ { source, copies = { }, id },
+        nbtRealFE[ copies,
+            Function[ { button, options },
+                WithCleanup[
+                    source = NotebookPut @ Notebook[
+                        { Cell[ "A function", "Title", Deletable -> False ], Cell[ "Text", "Text", Deletable -> False ], Cell[ "Last", "Text" ] },
+                        Sequence @@ options
+                    ];
+                    If[ ! nbtShowsDiffQ @ source,
+                        Missing[ "TestSkipped" ],
+                        id = ToLowerCase @ StringTake[ source[[ 2 ]], 8 ];
+                        nbt[ "ReadCells", <| "notebook" -> id |> ];
+                        nbtWriteCells[ "<cell id='c1'>\nA name\n</cell>\n<cell id='c2' style='Input'>\nx\n</cell>\n<cell id='c3'>\nEnd\n</cell>", "notebook" -> id ];
+                        nbtShow[ ];
+                        nbtEditCell[ "c1", "A name" -> "A title", "notebook" -> id ];
+                        nbtShow[ ];
+                        { Length @ Cells @ source, nbtResolveAll[ source, button ] }
+                    ],
+                    NotebookClose /@ Append[ copies, source ]
+                ]
+            ] @@@ { { "RejectAll", { } }, { "AcceptAll", { } }, { "AcceptAll", { Deletable -> False } } }
+        ]
+    ],
+    { Missing[ "TestSkipped" ].. } | {
+        { 4, { 0, { { "A function", False }, { "Text", False }, "Last" } } },
+        { 4, { 0, { { "A title", False }, { BoxData[ "x" ], False }, "End" } } },
+        { 4, { 0, { { "A title", False }, { BoxData[ "x" ], False }, "End" } } }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "NotebookTools-FrontEnd-NotDeletable"
+]
+
+(* A notebook with cells that are not deletable, shown as a file is, with the two forms of CellDiff's comparison: the one
+   that writes the cells that changed, and the one that writes all cells (here for a move). Each cell is there once, and
+   stays locked. *)
+VerificationTest[
+    Module[ { source, copies = { }, fe, show },
+        fe = Wolfram`Chatbook`Tools`NotebookTools`Private`notebookFrontEnd;
+        show = Function[ showEdits, WithCleanup[
+            source = NotebookPut @ Notebook @ {
+                Cell[ "A function", "Title", Deletable -> False ], Cell[ "one", "Text" ], Cell[ "two", "Text", Deletable -> False ], Cell[ "three", "Text" ]
+            };
+            If[ ! nbtShowsDiffQ @ source,
+                Missing[ "TestSkipped" ],
+                showEdits @ NotebookRead[ Cells @ source, "IncludeUUIDs" -> True ];
+                { nbtContents @ source, nbtResolveAll[ source, "RejectAll" ] }
+            ],
+            NotebookClose /@ Append[ copies, source ]
+        ] ];
+        nbtRealFE[ copies, {
+            show @ Function[ cells, With[ { uuid = First @ First @ Cells @ source, copy = fe[ "Snapshot", source ] },
+                fe[ "Write", copy, { { "Replace", uuid, ReplacePart[ First @ cells, 1 -> "A name" ] } } ];
+                fe[ "ShowDiff", source, copy, { uuid } ]
+            ] ],
+            show @ Function[ cells, fe[ "ShowDiff", source, Notebook @ ReplacePart[ cells, { 3, 1 } -> "2" ][[ { 1, 3, 4, 2 } ]] ] ]
+        } ]
+    ],
+    { Missing[ "TestSkipped" ].. } | {
+        { { { "A name", False }, "one", { "two", False }, "three" }, { 0, { { "A function", False }, "one", { "two", False }, "three" } } },
+        { { { "A function", False }, { "2", False }, "three", "one" }, { 0, { { "A function", False }, { "two", False }, "three", "one" } } }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "NotebookTools-FrontEnd-NotDeletable-File"
 ]
 
 (* A real notebook that is not editable, or not deletable, gets no new cell, and the snapshot that the call opened is

@@ -1328,6 +1328,26 @@ VerificationTest[
     TestID   -> "CodeBlocks-Inlined-Expressions-Import-Get"
 ]
 
+(* The link of a long list of data in a code cell stands for the list's boxes. Code with it gets the list, iconized,
+   and not the boxes: *)
+VerificationTest[
+    Module[ { body, key },
+        body = CellToString[
+            Cell[ BoxData @ RowBox @ { "data", "=", RowBox @ { "{", RowBox @ Riffle[ ToString /@ Range[ 1000 ], "," ], "}" } }, "Input" ],
+            "IncludeXML"    -> True,
+            "PreserveBoxes" -> True
+        ];
+        key = First @ StringCases[ body, "expression://" ~~ k: ("content-" ~~ WordCharacter..) :> k ];
+        {
+            ToExpression @ cbBoxes[ "```wl\nTotal[<!expression://" <> key <> "!>]\n```" ],
+            ToExpression @ cbBoxes[ "```wl\nTotal[" <> First @ StringCases[ body, "![" ~~ Except[ "]" ].. ~~ "](" ~~ Except[ ")" ].. ~~ ")" ] <> "]\n```" ]
+        }
+    ],
+    { 500500, 500500 },
+    SameTest -> MatchQ,
+    TestID   -> "CodeBlocks-Inlined-Long-Data"
+]
+
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
 (*Special Boxes*)

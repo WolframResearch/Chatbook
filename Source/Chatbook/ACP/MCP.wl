@@ -93,9 +93,10 @@ $mcpUntrustedTextTools = { "create_notebook" };
 
 (* Canonical names (the keys of $selectedTools) of the Notebook Assistant's tools that the server leaves out
    (resolveToolState): WebFetcher, since OpenCode has its own webfetch tool (without it, web_searcher's results don't
-   ask for web_fetcher either: toolSelectedQ). FileReader is kept for its Import-based reading of files (PDF pages,
-   images, data and other formats). *)
-$mcpLeftOutTools = { "WebFetcher" };
+   ask for web_fetcher either: toolSelectedQ), and ActivateSkill, since the agent doesn't get the list of skills that
+   its description points to (the skills catalog of the system prompt). FileReader is kept for its Import-based reading
+   of files (PDF pages, images, data and other formats). *)
+$mcpLeftOutTools = { "ActivateSkill", "WebFetcher" };
 
 $mcpEndedText  = "The ACP connection that made this call has ended.";
 $mcpFailedText = "The tool call failed because of an internal error in Chatbook.";
@@ -536,17 +537,20 @@ mcpWindowQ // endDefinition;
 
 (* The tools that the server offers: the Notebook Assistant's, as its chat settings resolve them (selectTools), with the
    user's tool selections and tool options (ToolSelections, ToolSelectionType and ToolOptions, which the tool manager
-   keeps for the front end) except $mcpLeftOutTools, and the evaluator's options of the Notebook Assistant (in session
-   mode, in the user's kernel session, with the expression URI prompt: the window shows the expressions of expression
-   URIs in the agent's answers and in its code, see Rendering.wl's withCodeAsWritten). Gives <| "Tools" -> $selectedTools without $mcpLeftOutTools
+   keeps for the front end) except $mcpLeftOutTools, without the notebook tools if the user turned notebook editing off
+   (NotebookEditing), and the evaluator's options of the Notebook Assistant (in session mode, in the user's kernel
+   session, with the expression URI prompt: the window shows the expressions of expression URIs in the agent's answers
+   and in its code, see Rendering.wl's withCodeAsWritten). Gives <| "Tools" -> $selectedTools without $mcpLeftOutTools
    (name -> LLMTool), "ToolOptions" -> $toolOptions, "Settings" -> the resolved chat settings |>, read inside the chat
    evaluation block that resolved them; the tools read them at call time (withToolState). Resolved once per server start
    (in the pump, by acpConnect, never while it interrupts a Chatbook evaluation: chatbookEvaluationQ), so the tool list
-   is fixed while the server runs: a change of the user's tool selections takes effect when the server starts again.
+   is fixed while the server runs: a change of these settings takes effect when the server starts again.
    The tools do not depend on the model, so it is given (LLMKit's fallback model) and marked as resolved: LLMKit's
    default model takes a network request to look up the first time (seconds, in a kernel with a front end).
-   Below 16.0, or in a front end without the snapshot packet, the notebook tools are not enabled
-   (notebookToolsSupportedQ): the server then offers the other tools, NotebookReader among them. *)
+   In a front end without snapshots (15.0, the stock 16.0.0), notebook editing is a preview that is off by default
+   (notebookEditingQ) and that the server doesn't offer (frontEndToolSettings), and without a front end the notebook
+   tools are not supported (notebookToolsSupportedQ): the server then offers the other tools, NotebookReader among
+   them. *)
 resolveToolState // beginDefinition;
 
 (* :!CodeAnalysis::BeginBlock:: *)
@@ -585,7 +589,9 @@ chatbookEvaluationQ // endDefinition;
 
 
 (* The user's tool settings for the front end. Read one at a time: AbsoluteCurrentChatSettings @ $FrontEnd would resolve
-   all of the settings, the model too (a network request the first time). *)
+   all of the settings, the model too (a network request the first time). Of "NotebookEditing" only False is used: True
+   turns on the preview of notebook editing where the front end makes no snapshots (StagedNotebookEdits.wl), whose edits
+   are a proposal at the end of the turn, unlike what $mcpNotebookInstructions says. *)
 frontEndToolSettings // beginDefinition;
 
 frontEndToolSettings[ ] := If[ $FrontEnd === Null,
@@ -593,9 +599,9 @@ frontEndToolSettings[ ] := If[ $FrontEnd === Null,
     Select[
         AssociationMap[
             CurrentChatSettings[ $FrontEnd, # ] &,
-            { "ToolSelections", "ToolSelectionType", "ToolOptions" }
+            { "ToolSelections", "ToolSelectionType", "ToolOptions", "NotebookEditing" }
         ],
-        AssociationQ
+        AssociationQ @ # || # === False &
     ]
 ];
 
@@ -615,8 +621,9 @@ mcpInstructions[ tools_Association ] := Block[ { $selectedTools = tools },
             If[ TrueQ @ notebookToolsSelectedQ[ ], $mcpNotebookInstructions, Nothing ],
             If[ KeyExistsQ[ tools, "WolframLanguageEvaluator" ], $mcpEvaluatorInstructions, Nothing ],
             $mcpWaitInstructions,
-            (* the cell syntax of the notebook tools, "" without them *)
-            Replace[ $basePromptComponents[ "CellSyntax" ], "" -> Nothing ]
+            (* the cell syntax of the notebook tools, "" without them, and the links that stand for graphics in cells *)
+            Replace[ $basePromptComponents[ "CellSyntax" ], "" -> Nothing ],
+            If[ TrueQ @ notebookToolsSelectedQ[ ], $basePromptComponents[ "ExpressionURIs" ], Nothing ]
         },
         "\n"
     ]
@@ -633,10 +640,15 @@ mcpInstructions // endDefinition;
    per chat: currentChat in Tools/NotebookTools.wl), the selected tools and their options, a base prompt builder of its
    own (so that CellToString's bookkeeping does not reach a chat that the call interrupted), the sources of citations
    (Wolfram|Alpha's results are added to them, as in a chat), and $WorkspaceChat (the notebook the user is working in is
-   the focused notebook, as for the Notebook Assistant). Without a server (no state) the tools see no settings. *)
+   the focused notebook, as for the Notebook Assistant). Without a server (no state) the tools see no settings.
+   Unlike the Notebook Assistant's, the edits always wait for the user, also in notebooks whose edits are applied without
+   asking ("AutoApplyNotebookEdits"): the user allowed that for the AI Assistant, not for the agent, and the diff is all
+   that asks about the agent's edits ($acpNotebookEditTools). *)
 withToolState // beginDefinition;
 withToolState // Attributes = { HoldRest };
 
+(* :!CodeAnalysis::BeginBlock:: *)
+(* :!CodeAnalysis::Disable::PrivateContextSymbol:: *)
 withToolState[ chat_, eval_ ] := With[ { state = toolState[ ] },
     Block[
         {
@@ -644,11 +656,13 @@ withToolState[ chat_, eval_ ] := With[ { state = toolState[ ] },
             $selectedTools   = state[ "Tools" ],
             $toolOptions     = state[ "ToolOptions" ],
             $sources         = <| |>,
-            $WorkspaceChat   = True
+            $WorkspaceChat   = True,
+            Wolfram`Chatbook`Tools`NotebookTools`Private`autoApplyEditsQ = False &
         },
         withBasePromptBuilder @ eval
     ]
 ];
+(* :!CodeAnalysis::EndBlock:: *)
 
 withToolState // endDefinition;
 

@@ -479,15 +479,24 @@ VerificationTest[
     TestID   -> "AttachAssistantMessageButtons-ChatNotebook"
 ]
 
-(* Nothing is attached while a chat is in progress: *)
+(* Nothing is attached while a chat is in progress, but the chat's end needs to know that the pointer entered a message
+   (see finishChatOutputInPlace): *)
 VerificationTest[
-    Block[ { Wolfram`Chatbook`$ChatEvaluationCell = CellObject[ "evaluating" ], Wolfram`Chatbook`Common`$dynamicText = False },
-        hoverTestStubs[
-            <| "Inherited" -> <| "WorkspaceChat" -> True |> |>,
-            Wolfram`Chatbook`Common`attachAssistantMessageButtons @ CellObject[ "test" ]
+    Block[
+        {
+            Wolfram`Chatbook`$ChatEvaluationCell           = CellObject[ "evaluating" ],
+            Wolfram`Chatbook`Common`$dynamicText           = False,
+            Wolfram`Chatbook`Common`$messageButtonsPending = False
+        },
+        Append[
+            hoverTestStubs[
+                <| "Inherited" -> <| "WorkspaceChat" -> True |> |>,
+                Wolfram`Chatbook`Common`attachAssistantMessageButtons @ CellObject[ "test" ]
+            ],
+            Wolfram`Chatbook`Common`$messageButtonsPending
         ]
     ],
-    { Null, { } },
+    { Null, { }, True },
     SameTest -> MatchQ,
     TestID   -> "AttachAssistantMessageButtons-ChatInProgress"
 ]

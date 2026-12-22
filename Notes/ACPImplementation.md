@@ -98,8 +98,7 @@ These are binding unless the user says otherwise:
   Repository function also gets the base prompt's Function Repository instructions in its block. OpenCode's Claude Code
   compatibility (`CLAUDE.md` files and `.claude` skills, the user's and the project's) is left on, as in a terminal:
   `OPENCODE_DISABLE_CLAUDE_CODE` would also drop a project's own `CLAUDE.md`. The formatter's broken links with code
-  in their label are a main bug, filed as #2096 rather than fixed here. See docs/acp-window.md, "OpenCode
-  configuration".
+  in their label were a main bug (#2096), fixed there by #2144. See docs/acp-window.md, "OpenCode configuration".
 * **Remote (SSH) windows** get no MCP server (`mcpServers -> {}`): their agent can't reach this computer's 127.0.0.1.
 * Real OpenCode sessions in the test project folder (`~/TestProject`) may be used for testing, as long as usage isn't
   extreme.
@@ -369,8 +368,8 @@ search_notebook, write_cells (insert, replace, evaluate), edit_in_cell, open_not
 rejected edit; the edits were shown as diffs in the notebook. That run had the server as it was then: named
 `WolframNotebooks`, with `web_fetcher`, and with permission requests for the edit tools. The idle stop and the abort
 were not rerun. The notebook
-tools need a 16.0 front end that makes snapshots (the stock 16.0.0 one does not); otherwise the server offers
-notebook_reader instead.
+tools need a front end that makes snapshots (15.0 and the stock 16.0.0 don't: main edits notebooks there with a preview
+that the server doesn't offer); otherwise the server offers notebook_reader instead.
 
 ## Open issues and ideas
 
@@ -388,7 +387,6 @@ notebook_reader instead.
 * Switching `"ACPMCPServer"` between `Automatic` and `True` reconnects a local window even when what is offered stays
   the same.
 * The localized `.tr` files hold English text for the ACP strings.
-* Images shown by expression URI are embedded at full resolution, as on main (#2093).
 
 ## Fixed bugs that also exist on main
 

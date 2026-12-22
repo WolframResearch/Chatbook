@@ -2988,8 +2988,7 @@ acpMCPDisplayName // endDefinition;
 
 
 (* The display name of a tool of the window's server from its machine name ("write_cells" -> "Write Cells"); the name
-   itself for a tool that is not one of Chatbook's default tools (e.g. activate_skill, which the "Skills" setting adds,
-   or a tool that the user selected) *)
+   itself for a tool that is not one of Chatbook's default tools (e.g. a tool that the user selected) *)
 serverToolDisplayName // beginDefinition;
 serverToolDisplayName[ tool_String ] := Lookup[ $serverToolDisplayNames, tool, tool ];
 serverToolDisplayName // endDefinition;
@@ -4352,10 +4351,10 @@ preprocessLine[ line_String ] := rewriteBoldCode @ StringReplace[
 preprocessLine // endDefinition;
 
 
-(* Like Chatbook's formatter, which takes inline code spans out first and then pairs ** markers in the remaining text,
-   the line is split into code spans, ** / *** markers and text, and markers are paired from the left. A marker opens a
-   span if it is followed by something other than whitespace and closes the open span (same marker) if it follows
-   something other than whitespace. Only spans that contain code are rewritten. *)
+(* Like Chatbook's formatter, which takes inline code spans and links with code in their label out first and then pairs
+   ** markers in the remaining text, the line is split into those (as "Code"), ** / *** markers and text, and markers
+   are paired from the left. A marker opens a span if it is followed by something other than whitespace and closes the
+   open span (same marker) if it follows something other than whitespace. Only spans that contain code are rewritten. *)
 rewriteBoldCode // beginDefinition;
 
 rewriteBoldCode[ line_String ] /; StringFreeQ[ line, "**" ] || StringFreeQ[ line, "`" ] := line;
@@ -4365,6 +4364,7 @@ rewriteBoldCode[ line_String ] := Module[ { tokens, out = { }, buffer = { }, mar
         StringSplit[
             line,
             {
+                k: ("[" ~~ Except[ "["|"]"|"\n" ].. ~~ "](" ~~ Except[ ")"|"\n" ].. ~~ ")") /; StringContainsQ[ k, "`" ] :> { "Code", k },
                 c: ("`" ~~ Except[ "`" ].. ~~ "`") :> { "Code", c },
                 d: ("***" | "**") :> { "Marker", d }
             }

@@ -19,7 +19,7 @@ VerificationTest[
 (* :!CodeAnalysis::Disable::PrivateContextSymbol:: *)
 (* :!CodeAnalysis::Disable::SuspiciousSessionSymbol:: *)
 
-(* In main desktop notebooks, the chat output cell has its final form while a response streams: completed parts are
+(* In desktop notebooks, the chat output cell has its final form while a response streams: completed parts are
    written to the cell in place of the streaming display (the tail), and the cell isn't rewritten when the response is
    finished. See "In-Place Chat Output" in SendChat.wl. *)
 
@@ -34,14 +34,16 @@ VerificationTest[
         "ProcessingFunctions"   -> <| |>
     |>;
 
-    (* Evaluates `eval` as a chat in a main desktop notebook would. Chats leave $ChatHandlerData set globally, so it's
-       reset here (to $testHandlerData) in case another test file left a different tool method: *)
+    (* Evaluates `eval` as a chat in a desktop notebook would, or as in the assistant window or the sidebar, depending on
+       $testSurface. Chats leave $ChatHandlerData set globally, so it's reset here (to $testHandlerData) in case another
+       test file left a different tool method: *)
     withChat // Attributes = { HoldFirst };
+    $testSurface     = "Notebook";
     $testHandlerData = <| |>;
     withChat[ eval_ ] := Block[
         {
-            $WorkspaceChat                                  = False,
-            $SidebarChat                                    = False,
+            $WorkspaceChat                                  = $testSurface === "Window",
+            $SidebarChat                                    = $testSurface === "Sidebar",
             $AutomaticAssistance                            = False,
             Wolfram`Chatbook`$ChatHandlerData               = $testHandlerData,
             Wolfram`Chatbook`Common`$cloudNotebooks         = False,
@@ -150,33 +152,6 @@ VerificationTest[
 
     (* The text of the raw view of a streaming tool call: *)
     rawToolCallText[ display_ ] := Cases[ display, Cell[ TextData[ t_ ], "Text", "RawToolCall", ___ ] :> t, Infinity ];
-
-    (* An assistant window output in the test notebook, with a stand-in for its streaming display (the initialization of
-       activeAIAssistantDynamicModule would delete the cell in a test kernel), and a container for it: *)
-    createAssistantWindowOutput[ ] := Module[ { cell },
-        SelectionMove[ $TestNotebook, After, Notebook ];
-        NotebookWrite[
-            $TestNotebook,
-            Cell[
-                BoxData @ TemplateBox[
-                    { Cell[ BoxData @ StyleBox[ DynamicModuleBox[ { }, "\"\"", BoxID -> "DynamicTextDisplay" ], "Text" ], Editable -> True ] },
-                    "AssistantMessageBoxActive"
-                ],
-                "Output",
-                "ChatOutput"
-            ]
-        ];
-        cell = Last @ Cells @ $TestNotebook;
-        {
-            cell,
-            <|
-                "DynamicContent"   -> None,
-                "FullContent"      -> ProgressIndicator[ ],
-                "UUID"             -> "test",
-                "DynamicBoxObject" -> Wolfram`Chatbook`SendChat`Private`findOutputBox[ cell, "DynamicTextDisplay" ]
-            |>
-        }
-    ];
     ,
     Null,
     SameTest -> MatchQ,
@@ -207,7 +182,7 @@ VerificationTest[
             "ProcessingFunctions" -> <| "FormatChatOutput" -> (#1 &) |>
         |>
     },
-    { True, False, False, False, False, False },
+    { True, True, True, False, False, False },
     SameTest -> MatchQ,
     TestID   -> "InPlaceOutputQ"
 ]
@@ -795,100 +770,6 @@ VerificationTest[
     TestID   -> "FrontEnd-Paged-Output-Keeps-Tool-Call-Open"
 ]
 
-(* The sidebar and the assistant window don't write the output in place, but a pending tool call is still written as a
-   static part before the streaming display, so it can be opened while the tool is evaluated. It's replaced with the
-   finished tool call, and an opened tool call stays open when the cell is rewritten at the end. This is without work
-   groups, which put the tool call in a group (see FrontEnd-Work-Group-Static): *)
-VerificationTest[
-    WithTestNotebook[ Module[ { settings, container, cell, staticQ, active, box, pendingOpen, pending, finished, rewritten },
-        settings = $inPlaceSettings;
-        withChat @ Block[ { $WorkspaceChat = True, Wolfram`Chatbook`Common`$workGroups = False },
-            container = <| "DynamicContent" -> None, "FullContent" -> ProgressIndicator[ ], "UUID" -> "test" |>;
-            (* An assistant window output, with a stand-in for the streaming display (activeAIAssistantDynamicModule),
-               whose initialization would delete the cell in a test kernel: *)
-            SelectionMove[ $TestNotebook, After, Notebook ];
-            NotebookWrite[
-                $TestNotebook,
-                Cell[
-                    BoxData @ TemplateBox[
-                        { Cell[ BoxData @ StyleBox[ DynamicModuleBox[ { }, "\"\"", BoxID -> "DynamicTextDisplay" ], "Text" ], Editable -> True ] },
-                        "AssistantMessageBoxActive"
-                    ],
-                    "Output",
-                    "ChatOutput"
-                ]
-            ];
-            cell = Last @ Cells @ $TestNotebook;
-            container[ "DynamicBoxObject" ] = Wolfram`Chatbook`SendChat`Private`findOutputBox[ cell, "DynamicTextDisplay" ];
-            container[ "DynamicContent" ] = "Let me check.\n\nTOOLCALL: wolfram_language_evaluator\n{\"code\": \"2+2\"}\nENDARGUMENTS\n";
-            container[ "FullContent" ] = container[ "DynamicContent" ];
-            staticQ = {
-                Wolfram`Chatbook`SendChat`Private`staticToolCallQ @ settings,
-                Block[ { $WorkspaceChat = False }, Wolfram`Chatbook`SendChat`Private`staticToolCallQ @ settings ]
-            };
-            (* As the display does while the tool call is shown open (see withStreamingToolCallState): *)
-            container[ "StreamingToolCallOpen" ] = True;
-            Wolfram`Chatbook`SendChat`Private`writePendingToolCallAsStatic[
-                container,
-                settings,
-                cell,
-                Wolfram`Chatbook`Common`toolRequestParser,
-                "TOOLCALL: wolfram_language_evaluator\n{\"code\": \"2+2\"}\nENDARGUMENTS\n"
-            ];
-            active  = container[ "ActiveToolCall" ];
-            pending = NotebookRead @ cell;
-            box = Wolfram`Chatbook`SendChat`Private`findOutputBox[ cell, active[ "BoxID" ] ];
-            pendingOpen = Wolfram`Chatbook`SendChat`Private`pendingToolCallOpenQ @ box;
-            Wolfram`Chatbook`Common`$toolEvaluationResults[ "abc125" ] = GenerateLLMToolResponse[
-                LLMConfiguration @ <| "Tools" -> { LLMTool[ "wolfram_language_evaluator", { "code" -> "String" }, "4" & ] } |>,
-                LLMToolRequest[ "wolfram_language_evaluator", { "code" -> "2+2" }, "code" ]
-            ];
-            Wolfram`Chatbook`SendChat`Private`appendToolResult[ container, settings, "4", "abc125" ];
-            Wolfram`Chatbook`SendChat`Private`writeFinishedToolCall[ container, settings ];
-            finished = NotebookRead @ cell;
-            (* The cell is rewritten with the whole response at the end: *)
-            rewritten = Wolfram`Chatbook`SendChat`Private`keepOpenToolCalls[
-                cell,
-                Cell[
-                    TextData @ Block[ { Wolfram`Chatbook`Common`$dynamicText = False },
-                        Wolfram`Chatbook`Common`reformatTextData @ container[ "FullContent" ]
-                    ],
-                    "ChatOutput"
-                ]
-            ]
-        ];
-        {
-            staticQ,
-            container[ "DynamicContent" ],
-            pendingOpen,
-            Count[ pending, TemplateBox[ _, "ChatToolCallPending", ___, BoxID -> active[ "BoxID" ], ___ ], Infinity ],
-            Count[ pending, s_String /; StringContainsQ[ s, "Let me check." ], Infinity ],
-            (* The text before the tool call is in the same static part as the tool call, pending and finished, so it has
-               the same line breaks: *)
-            Count[ #, Cell[ TextData @ { _String? (StringContainsQ[ "Let me check." ]), Cell[ _, "InlineToolCall", ___ ], ___ }, ___ ], Infinity ] & /@
-                { pending, finished },
-            (* The part is trimmed, so it ends with the tool call, and it's followed by a line break, which is outside the
-               tagged part, so it stays when the finished tool call replaces the part: *)
-            {
-                ! FreeQ[
-                    pending,
-                    { ___, TagBox[ Cell[ TextData @ { ___, Cell[ _, "InlineToolCall", ___ ] }, ___ ], "ChatbookPendingToolCall", ___ ], "\n", ___ }
-                ],
-                ! FreeQ[ finished, { ___, Cell[ TextData @ { ___, Cell[ _, "InlineToolCall", ___ ] }, ___ ], "\n", ___ } ]
-            },
-            (* The streaming display is still there, after the static parts: *)
-            Count[ finished, BoxID -> "DynamicTextDisplay", Infinity ],
-            Count[ finished, TemplateBox[ _, "ChatToolCallPending", ___ ] | TagBox[ _, "ChatbookPendingToolCall", ___ ], Infinity ],
-            Cases[ finished, Cell[ _, "InlineToolCall", ___, TaggingRules -> KeyValuePattern[ "Open" -> open_ ], ___ ] :> open, Infinity ],
-            Cases[ rewritten, Cell[ _, "InlineToolCall", ___, TaggingRules -> KeyValuePattern[ "Open" -> open_ ], ___ ] :> open, Infinity ],
-            KeyExistsQ[ container, "ActiveToolCall" ]
-        }
-    ], { } ],
-    { { True, False }, "", True, 1, 1, { 1, 1 }, { True, True }, 1, 0, { True }, { True }, False },
-    SameTest -> MatchQ,
-    TestID   -> "FrontEnd-Pending-Tool-Call-Static"
-]
-
 (* The chevrons of tool calls have their color (the light "Default2" color when not hovered), instead of being drawn black
    with an invalid color directive. The chevron is at the left of the rasterized tool call. This repository's stylesheet
    is used, since the front end may find another Chatbook paclet's. (Rasterizing a CellObject of an inline cell draws its
@@ -1149,60 +1030,6 @@ VerificationTest[
     TestID   -> "FrontEnd-Refusal-Rewrites"
 ]
 
-(* The sidebar doesn't write the output in place, but writes a pending tool call as a static part (like the assistant
-   window, see FrontEnd-Pending-Tool-Call-Static) with the sidebar's output style, and replaces it when it finishes. This
-   is without work groups (see FrontEnd-Work-Group-Static): *)
-VerificationTest[
-    WithTestNotebook[ Module[ { container, cell, active, pending, finished },
-        withChat @ Block[ { $SidebarChat = True, Wolfram`Chatbook`Common`$workGroups = False },
-            container = <| "DynamicContent" -> None, "FullContent" -> ProgressIndicator[ ], "UUID" -> "test" |>;
-            SelectionMove[ $TestNotebook, After, Notebook ];
-            NotebookWrite[
-                $TestNotebook,
-                Cell[
-                    BoxData @ TemplateBox[
-                        { Cell[ BoxData @ StyleBox[ DynamicModuleBox[ { }, "\"\"", BoxID -> "DynamicTextDisplay" ], "Text" ], Editable -> True ] },
-                        "NotebookAssistant`Sidebar`AssistantMessageBoxActive"
-                    ],
-                    "NotebookAssistant`Sidebar`ChatOutput"
-                ]
-            ];
-            cell = Last @ Cells @ $TestNotebook;
-            container[ "DynamicBoxObject" ] = Wolfram`Chatbook`SendChat`Private`findOutputBox[ cell, "DynamicTextDisplay" ];
-            container[ "DynamicContent" ] = $toolCallText;
-            container[ "FullContent" ] = $toolCallText;
-            Wolfram`Chatbook`SendChat`Private`writePendingToolCallAsStatic[
-                container,
-                $inPlaceSettings,
-                cell,
-                Wolfram`Chatbook`Common`toolRequestParser,
-                $toolCallText
-            ];
-            active  = container[ "ActiveToolCall" ];
-            (* Only the pending part is read. In the front end that runs the tests, unlike an interactive one, reading the
-               whole cell here makes it leave the pending tool call in place when the part is replaced (the part is
-               followed by a line break, see writePendingToolCallAsStatic): *)
-            pending = NotebookRead @ Wolfram`Chatbook`SendChat`Private`findOutputBox[ cell, active[ "ChunkBoxID" ] ];
-            Wolfram`Chatbook`Common`$toolEvaluationResults[ "abc127" ] = $toolResponse;
-            Wolfram`Chatbook`SendChat`Private`appendToolResult[ container, $inPlaceSettings, "4", "abc127" ];
-            Wolfram`Chatbook`SendChat`Private`writeFinishedToolCall[ container, $inPlaceSettings ];
-            finished = NotebookRead @ cell
-        ];
-        {
-            Wolfram`Chatbook`SendChat`Private`inPlaceOutputQ @ $inPlaceSettings,
-            Count[ pending, TemplateBox[ _, "ChatToolCallPending", ___, BoxID -> active[ "BoxID" ], ___ ], Infinity ],
-            Count[ #, Cell[ TextData @ { ___, Cell[ _, "InlineToolCall", ___ ], ___ }, "NotebookAssistant`Sidebar`ChatOutput", ___ ], Infinity ] & /@
-                { pending, finished },
-            Count[ finished, TemplateBox[ _, "ChatToolCallPending", ___ ], Infinity ],
-            Cases[ finished, TemplateBox[ { _, _, _, _, state_ }, "ChatToolCall", ___ ] :> state, Infinity ],
-            Count[ finished, BoxID -> "DynamicTextDisplay", Infinity ]
-        }
-    ], { } ],
-    { False, 1, { 1, 1 }, 0, { "Finished" }, 1 },
-    SameTest -> MatchQ,
-    TestID   -> "FrontEnd-Pending-Tool-Call-Sidebar"
-]
-
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
 (*Work Groups*)
@@ -1238,6 +1065,78 @@ VerificationTest[
     { 1, 1, None, 1, { _Integer }, True, 2, 0, 2, { _? NumberQ } },
     SameTest -> MatchQ,
     TestID   -> "FrontEnd-Work-Group-In-Place"
+]
+
+(* The assistant window and the sidebar show the text in a message box, which is there from the start. Otherwise, their
+   output is the same as in a notebook: the box has what formatting the whole response gives, and nothing is rewritten.
+   Drawing the box again for its buttons (see attachAssistantMessageButtons) doesn't change it: *)
+VerificationTest[
+    Function[
+        surface,
+        Block[ { $testSurface = surface, Wolfram`Chatbook`Common`$messageButtonsPending = True }, WithTestNotebook[ Module[ { cell, messageBox, streaming, written, final },
+            messageBox = Function[ FirstCase[ #, TemplateBox[ { Cell[ TextData[ t_ ], ___ ] }, name_, ___ ] :> { name, t }, { None, { } }, { 1, 2 } ] ];
+            cell = createStreamingOutput[ ];
+            streamText[ cell, $toolCallText ];
+            $container[ "FullContent" ] = $toolCallText;
+            streaming = NotebookRead @ cell;
+            runToolEvaluation[ cell, $inPlaceSettings, $toolResponse, "TestTask" ];
+            { written, final } = finishWith[ cell, $inPlaceSettings, "The answer is 4." ];
+            {
+                First @ messageBox @ streaming,
+                Count[ Last @ messageBox @ streaming, Cell[ _, "ChatWorkGroup", ___ ] ],
+                written,
+                First @ messageBox @ final,
+                Replace[ Last @ messageBox @ final, { Cell[ _, style_String, ___ ] :> style, s_String :> StringTrim @ s }, { 1 } ],
+                Cases[ final, Cell[ _, style__String, OptionsPattern[ ] ] :> { style }, { 0 } ],
+                Count[ final, BoxID -> "DynamicTextDisplay", Infinity ]
+            }
+        ], { } ] ]
+    ] /@ { "Window", "Sidebar" },
+    {
+        {
+            "AssistantMessageBox",
+            1,
+            None,
+            "AssistantMessageBox",
+            { "Let me check.", "ChatWorkGroup", "The answer is 4." },
+            { { "ChatOutput" } },
+            0
+        },
+        {
+            "NotebookAssistant`Sidebar`AssistantMessageBox",
+            1,
+            None,
+            "NotebookAssistant`Sidebar`AssistantMessageBox",
+            { "Let me check.", "ChatWorkGroup", "The answer is 4." },
+            { { "NotebookAssistant`Sidebar`ChatOutput" } },
+            0
+        }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "FrontEnd-Assistant-Outputs-In-Place"
+]
+
+(* If such an output is rewritten after all (e.g. when the chat is stopped), the groups and tool calls that were opened
+   while the response streamed stay open: *)
+VerificationTest[
+    WithTestNotebook[ Module[ { cell, group, written, settings },
+        cell = createStreamingOutput[ ];
+        streamText[ cell, $toolCallText ];
+        $container[ "FullContent" ] = $toolCallText;
+        runToolEvaluation[ cell, $inPlaceSettings, $toolResponse, "TestTask" ];
+        group = First @ Cells[ cell, CellStyle -> "ChatWorkGroup" ];
+        CurrentValue[ group, { TaggingRules, "WorkGroupOpen" } ] = True;
+        CurrentValue[ First @ toolCallCells @ cell, { TaggingRules, "Open" } ] = True;
+        settings = <| $inPlaceSettings, "ProcessingFunctions" -> <| "WriteChatOutputCell" -> Function[ written = #2 ] |> |>;
+        withChat @ Wolfram`Chatbook`Common`writeReformattedCell[ settings, $container, cell ];
+        {
+            Cases[ written, Cell[ _, "ChatWorkGroup", ___, TaggingRules -> KeyValuePattern[ "WorkGroupOpen" -> open_ ], ___ ] :> open, Infinity ],
+            Cases[ written, Cell[ _, "InlineToolCall", ___, TaggingRules -> KeyValuePattern[ "Open" -> open_ ], ___ ] :> open, Infinity ]
+        }
+    ], { } ],
+    { { True }, { True } },
+    SameTest -> MatchQ,
+    TestID   -> "FrontEnd-Work-Group-Rewritten-Keeps-Open"
 ]
 
 (* Other runs are finished in place too: two tool calls in a row, a thought followed by a short answer (which isn't
@@ -1374,41 +1273,28 @@ VerificationTest[
 
 (* The start of a service tool call is followed by body chunks without text until its complete request arrives (see
    toolCallStartHandler). The tail finds the tool call's label after the start was written, and a body chunk without
-   text shows it in the group's header (see updateWorkGroupLabel), in place and in the assistant window: *)
+   text shows it in the group's header (see updateWorkGroupLabel): *)
 VerificationTest[
     Module[ { start, showsTool, emptyChunk },
         start      = "Let me check.\n\nTOOLCALL: wolfram_language_evaluator\n{";
         showsTool  = ! FreeQ[ #, "ToolIconCallWolframLanguageEvaluator" ] &;
         emptyChunk = <| "ExtractedBodyChunks" -> { } |>;
-        {
-            WithTestNotebook[ Module[ { cell, header, before, writes = 0 },
-                cell   = createStreamingOutput[ ];
-                header = Function[ Cases[ NotebookRead @ cell, TemplateBox[ _, "ChatWorkGroupActiveHeader", ___ ], Infinity ] ];
-                streamText[ cell, start ];
-                before = showsTool @ header[ ];
-                (* As the display does, which finds the label of the current block: *)
-                streamingDisplay[ $container, False ];
-                withChat @ Wolfram`Chatbook`SendChat`Private`writeChunk[ emptyChunk, Dynamic @ $container, cell ];
-                (* The next body chunks without text don't write the unchanged label again: *)
-                Block[ { Wolfram`Chatbook`SendChat`Private`writeWorkGroupHeader = (writes++; Null) & },
-                    withChat @ Wolfram`Chatbook`SendChat`Private`writeChunk[ emptyChunk, Dynamic @ $container, cell ]
-                ];
-                { Length @ header[ ], before, showsTool @ header[ ], writes }
-            ], { } ],
-            WithTestNotebook[ Module[ { cell, container, header, before },
-                withChat @ Block[ { $WorkspaceChat = True },
-                    { cell, container } = createAssistantWindowOutput[ ];
-                    header = Function[ First[ List @@ container[ "WorkGroup", "State" ] ] ];
-                    Wolfram`Chatbook`SendChat`Private`writeChunk0[ Dynamic @ container, cell, #, # ] & /@ StringPartition[ start, UpTo[ 5 ] ];
-                    before = showsTool @ header[ ];
-                    streamingDisplay[ container, False ];
-                    Wolfram`Chatbook`SendChat`Private`writeChunk[ emptyChunk, Dynamic @ container, cell ];
-                    { Length @ container[ "WorkGroupStates" ], before, showsTool @ header[ ] }
-                ]
-            ], { } ]
-        }
+        WithTestNotebook[ Module[ { cell, header, before, writes = 0 },
+            cell   = createStreamingOutput[ ];
+            header = Function[ Cases[ NotebookRead @ cell, TemplateBox[ _, "ChatWorkGroupActiveHeader", ___ ], Infinity ] ];
+            streamText[ cell, start ];
+            before = showsTool @ header[ ];
+            (* As the display does, which finds the label of the current block: *)
+            streamingDisplay[ $container, False ];
+            withChat @ Wolfram`Chatbook`SendChat`Private`writeChunk[ emptyChunk, Dynamic @ $container, cell ];
+            (* The next body chunks without text don't write the unchanged label again: *)
+            Block[ { Wolfram`Chatbook`SendChat`Private`writeWorkGroupHeader = (writes++; Null) & },
+                withChat @ Wolfram`Chatbook`SendChat`Private`writeChunk[ emptyChunk, Dynamic @ $container, cell ]
+            ];
+            { Length @ header[ ], before, showsTool @ header[ ], writes }
+        ], { } ]
     ],
-    { { 1, False, True, 0 }, { 1, False, True } },
+    { 1, False, True, 0 },
     SameTest -> MatchQ,
     TestID   -> "FrontEnd-Work-Group-Tool-Call-Start-Label"
 ]
@@ -1462,203 +1348,6 @@ Plan it.
     { { True, True, None, 1, 1 }, { True, True, None, 1, 1 } },
     SameTest -> MatchQ,
     TestID   -> "FrontEnd-Work-Group-Chunks-While-Finishing"
-]
-
-(* The assistant window (and the sidebar) folds a run into a work group too, but the kernel only writes the group once:
-   Dynamics show its header and blocks from symbols (see workGroupDynamicCell), which get the thought, then the tool
-   call when it's finished, and then the finished header. The cell is rewritten at the end, so nothing else is written: *)
-VerificationTest[
-    WithTestNotebook[ Module[ { container, cell, text, call, pending, finished, state, stateValues, dynamics },
-        text = "Let me check.\n\n<think>\nPlan it.\n</think>\n\n" <> StringDrop[ $toolCallText, StringLength[ "Let me check.\n\n" ] ];
-        call = "TOOLCALL: wolfram_language_evaluator\n{\"code\": \"2+2\"}\nENDARGUMENTS\n";
-        stateValues = { };
-        withChat @ Block[ { $WorkspaceChat = True },
-            { cell, container } = createAssistantWindowOutput[ ];
-            container[ "DynamicContent" ] = text;
-            container[ "FullContent" ] = text;
-            Wolfram`Chatbook`SendChat`Private`writePendingToolCallAsStatic[
-                container,
-                $inPlaceSettings,
-                cell,
-                Wolfram`Chatbook`Common`toolRequestParser,
-                call
-            ];
-            pending = NotebookRead @ cell;
-            state = container[ "WorkGroup", "State" ];
-            AppendTo[ stateValues, List @@ state ];
-            Wolfram`Chatbook`Common`$toolEvaluationResults[ "abc128" ] = $toolResponse;
-            Wolfram`Chatbook`SendChat`Private`appendToolResult[ container, $inPlaceSettings, "4", "abc128" ];
-            Wolfram`Chatbook`SendChat`Private`writeFinishedToolCall[ container, $inPlaceSettings ];
-            finished = NotebookRead @ cell;
-            AppendTo[ stateValues, List @@ state ];
-            (* As the chunk handlers do when text follows the run (see updateWorkGroup): *)
-            Wolfram`Chatbook`SendChat`Private`finishWorkGroup[ container, cell, True ];
-            AppendTo[ stateValues, List @@ state ]
-        ];
-        dynamics = Count[ #, d_DynamicBox /; ! FreeQ[ d, Wolfram`Chatbook`SendChat`Private`workGroupHeaderBoxes | Wolfram`Chatbook`SendChat`Private`workGroupContentBoxes ], Infinity ] &;
-        {
-            Count[ pending, Cell[ _, "ChatWorkGroup", ___ ], Infinity ],
-            dynamics /@ { pending, finished },
-            (* The text before the run is written outside the group, and the blocks are only in its symbol: *)
-            Count[ pending, s_String /; StringContainsQ[ s, "Let me check." ], Infinity ],
-            Count[ finished, Cell[ _, "ThoughtsOpener" | "InlineToolCall", ___ ], Infinity ],
-            Count[ #[[ 2 ]], Cell[ _, "ThoughtsOpener", ___ ], Infinity ] & /@ stateValues,
-            Cases[ #[[ 2 ]], TemplateBox[ { _, _, _, _, s_ }, "ChatToolCall", ___ ] :> s, Infinity ] & /@ stateValues,
-            Replace[ First @ #, { TemplateBox[ _, name_, ___ ] :> name, _ -> None } ] & /@ stateValues,
-            Wolfram`Chatbook`SendChat`Private`workGroupContentBoxes @ Last[ stateValues ][[ 2 ]],
-            (* The finished group's symbols are kept until the response is finished, since the group still shows them: *)
-            container[ "WorkGroupStates" ] === { state },
-            KeyExistsQ[ container, "WorkGroup" ],
-            KeyExistsQ[ container, "ActiveToolCall" ],
-            Count[ finished, BoxID -> "DynamicTextDisplay", Infinity ]
-        }
-    ], { } ],
-    {
-        1,
-        { 2, 2 },
-        1,
-        0,
-        { 1, 1, 1 },
-        { { }, { "Finished" }, { "Finished" } },
-        { "ChatWorkGroupActiveHeader", "ChatWorkGroupActiveHeader", "ChatWorkGroupHeader" },
-        RowBox @ { Cell[ _, ___ ], "\n", Cell[ _, ___ ] },
-        True,
-        False,
-        False,
-        1
-    },
-    SameTest -> MatchQ,
-    TestID   -> "FrontEnd-Work-Group-Static"
-]
-
-(* When the response is finished, the cell of the sidebar or the assistant window is rewritten. It's only read before
-   that (to keep groups open that were opened while the response streamed) if a group showed its blocks, i.e. was opened
-   (see workGroupsMaybeOpenQ). The groups' symbols are cleared then, since the container outlives the response (see
-   clearWorkGroupStates): *)
-VerificationTest[
-    WithTestNotebook[ Module[ { finish },
-        finish[ opened_ ] := Module[ { container, cell, text, state, reads = 0, written, settings },
-            text = "<think>\nPlan it.\n</think>\n\nThe answer.";
-            settings = <| $inPlaceSettings, "ProcessingFunctions" -> <| "WriteChatOutputCell" -> Function[ written = #2 ] |> |>;
-            withChat @ Block[ { $WorkspaceChat = True },
-                { cell, container } = createAssistantWindowOutput[ ];
-                Wolfram`Chatbook`SendChat`Private`writeChunk0[ Dynamic @ container, cell, #, # ] & /@ StringPartition[ text, UpTo[ 6 ] ];
-                state = First @ container[ "WorkGroupStates" ];
-                (* As the group's content Dynamic does when the group is open (see workGroupDynamicCell): *)
-                If[ opened, Replace[ state, HoldComplete[ _, _, o_Symbol ] :> (o = True) ] ];
-                (* Counts the reads of the cell (see keepOpenToolCalls): *)
-                Internal`InheritedBlock[ { Wolfram`Chatbook`SendChat`Private`keepOpenToolCalls },
-                    PrependTo[
-                        DownValues @ Wolfram`Chatbook`SendChat`Private`keepOpenToolCalls,
-                        HoldPattern @ Wolfram`Chatbook`SendChat`Private`keepOpenToolCalls[ _CellObject, _Cell ] /; (reads++; False) :> Null
-                    ];
-                    Wolfram`Chatbook`SendChat`Private`writeFinalCell[ settings, container, cell ]
-                ]
-            ];
-            {
-                reads,
-                Cases[ written, TemplateBox[ { s_ }, "ChatWorkGroupHeader", ___ ] :> s, Infinity ],
-                (* The symbols have no values: *)
-                MatchQ[ List @@ state, { __Symbol } ]
-            }
-        ];
-        finish /@ { False, True }
-    ], { } ],
-    { { 0, { 1 }, True }, { 1, { 1 }, True } },
-    SameTest -> MatchQ,
-    TestID   -> "FrontEnd-Work-Group-Static-Finish"
-]
-
-(* The next response is requested before the finished tool call is written (see toolEvaluation), so its first chunks can
-   arrive before that. They're only collected until the tool call is written into the group (see workToolCallPendingQ),
-   and then the group is finished: *)
-VerificationTest[
-    WithTestNotebook[ Module[ { container, cell, text, state, waiting, finished },
-        text = "<think>
-Plan it.
-</think>
-
-" <> StringDrop[ $toolCallText, StringLength[ "Let me check.
-
-" ] ];
-        withChat @ Block[ { $WorkspaceChat = True },
-            { cell, container } = createAssistantWindowOutput[ ];
-            container[ "DynamicContent" ] = text;
-            container[ "FullContent" ] = text;
-            Wolfram`Chatbook`SendChat`Private`writePendingToolCallAsStatic[
-                container,
-                $inPlaceSettings,
-                cell,
-                Wolfram`Chatbook`Common`toolRequestParser,
-                "TOOLCALL: wolfram_language_evaluator
-{\"code\": \"2+2\"}
-ENDARGUMENTS
-"
-            ];
-            state = container[ "WorkGroup", "State" ];
-            Wolfram`Chatbook`Common`$toolEvaluationResults[ "abc129" ] = $toolResponse;
-            Wolfram`Chatbook`SendChat`Private`appendToolResult[ container, $inPlaceSettings, "4", "abc129" ];
-            Wolfram`Chatbook`SendChat`Private`writeChunk0[ Dynamic @ container, cell, #, # ] & /@ { "The answer ", "is 4.
-
-" };
-            waiting = { KeyExistsQ[ container, "WorkGroup" ], container[ "DynamicContent" ] };
-            Wolfram`Chatbook`SendChat`Private`writeFinishedToolCall[ container, $inPlaceSettings ];
-            Wolfram`Chatbook`SendChat`Private`writeChunk0[ Dynamic @ container, cell, "More.", "More." ];
-            finished = NotebookRead @ cell
-        ];
-        {
-            waiting,
-            Count[ state[[ 2 ]], Cell[ _, "ThoughtsOpener" | "InlineToolCall", ___ ], Infinity ],
-            Replace[ First @ state, { TemplateBox[ _, name_, ___ ] :> name, _ -> None } ],
-            KeyExistsQ[ container, "WorkGroup" ],
-            (* The text is still streaming after the group: *)
-            container[ "DynamicContent" ],
-            Count[ finished, BoxID -> "DynamicTextDisplay", Infinity ]
-        }
-    ], { } ],
-    {
-        { True, _String? (StringContainsQ[ "The answer is 4." ]) },
-        2,
-        "ChatWorkGroupHeader",
-        False,
-        _String? (StringContainsQ[ "The answer is 4.
-
-More." ]),
-        1
-    },
-    SameTest -> MatchQ,
-    TestID   -> "FrontEnd-Work-Group-Static-Pending-Tool-Call"
-]
-
-(* The streaming display of the sidebar and the assistant window gives the box that static parts are written before when
-   it's first shown, which can be after the first chunks. Until then, the text is only collected (see
-   staticDisplayPendingQ), instead of stopping the response: *)
-VerificationTest[
-    WithTestNotebook[ Module[ { container, cell, box, task, waiting, written },
-        task = SessionSubmit @ ScheduledTask[ Null, { 100 } ];
-        withChat @ Block[ { $WorkspaceChat = True, Wolfram`Chatbook`Common`$lastTask = task },
-            { cell, container } = createAssistantWindowOutput[ ];
-            box = container[ "DynamicBoxObject" ];
-            KeyDropFrom[ container, "DynamicBoxObject" ];
-            Wolfram`Chatbook`SendChat`Private`writeChunk0[ Dynamic @ container, cell, #, # ] & /@
-                StringPartition[ "<think>
-Plan it.
-</think>
-
-Hello there, this is the answer.
-
-", UpTo[ 6 ] ];
-            waiting = { MemberQ[ Tasks[ ], task ], container[ "DynamicContent" ], KeyExistsQ[ container, "WorkGroup" ] };
-            container[ "DynamicBoxObject" ] = box;
-            Wolfram`Chatbook`SendChat`Private`writeChunk0[ Dynamic @ container, cell, "More.", "More." ];
-            written = NotebookRead @ cell
-        ];
-        Quiet @ TaskRemove @ task;
-        { waiting, Count[ written, Cell[ _, "ChatWorkGroup", ___ ], Infinity ] }
-    ], { } ],
-    { { True, _String? (StringContainsQ[ "<think>" ]), False }, 1 },
-    SameTest -> MatchQ,
-    TestID   -> "FrontEnd-Work-Group-Static-Before-Display"
 ]
 
 (* :!CodeAnalysis::EndBlock:: *)

@@ -542,7 +542,7 @@ getNotebookMetadataString // endDefinition;
 getNotebookMetadataString0 // beginDefinition;
 
 getNotebookMetadataString0[ info_Association ] := Enclose[
-    Module[ { modified, date, dateString, modificationInfo, nbo, nboString },
+    Module[ { modified, date, dateString, modificationInfo, nbo, nboString, resourceType },
 
         modified = TrueQ @ info[ "ModifiedInMemory" ];
         date     = info[ "MemoryModificationTime" ];
@@ -566,12 +566,15 @@ getNotebookMetadataString0[ info_Association ] := Enclose[
 
         nboString = ToString[ nbo, InputForm ] <> " (Use this to reference the user's notebook in the evaluator tool)";
 
+        resourceType = Replace[ info[ "ResourceType" ], type_String :> type <> " (a resource definition notebook)" ];
+
         StringRiffle[
             KeyValueMap[
                 ToString[ #1 ] <> ": " <> ToString[ #2 ] &,
                 Association[
                     "NotebookObject" -> nboString,
                     KeyTake[ info, { "WindowTitle", "FileName" } ],
+                    If[ StringQ @ resourceType, "ResourceType" -> resourceType, Nothing ],
                     modificationInfo
                 ]
             ],
@@ -598,8 +601,11 @@ downScaledSettings // endDefinition;
 
 notebookContextLimits // beginDefinition;
 
-notebookContextLimits[ settings: KeyValuePattern[ "MaxContextTokens" -> n_? NumberQ ] ] :=
-    <| settings, "MaxContextTokens" -> Min[ n, $maxNotebookContextTokens ] |>;
+notebookContextLimits[ settings: KeyValuePattern[ "MaxContextTokens" -> n_? NumberQ ] ] := <|
+    settings,
+    "MaxCellStringLength" -> makeCellStringBudget @ settings,
+    "MaxContextTokens"    -> Min[ n, $maxNotebookContextTokens ]
+|>;
 
 notebookContextLimits[ settings_Association ] := settings;
 
@@ -1259,10 +1265,6 @@ fullSelection // endDefinition;
 (* ::Subsection::Closed:: *)
 (*Configuration*)
 $notebookContextImagesLabel = "\
-[Original images for the MarkdownImageBoxes in the notebook content above. Each image follows its markdown link.]";
-
-(* In the cell syntax (see withContextCellSyntax) an image is only its link: *)
-$notebookContextImageLinksLabel = "\
 [Original images for the image links in the notebook content above. Each image follows its link.]";
 
 $notebookChangeHintTemplate = StringTemplate[ "\
@@ -1302,10 +1304,32 @@ notebookContextTurnMessages // endDefinition;
 notebookContextTurnMessages0 // beginDefinition;
 
 notebookContextTurnMessages0[ settings_Association, messages_List ] := Enclose[
-    Catch @ Module[ { data, previous, state, changes },
+    Module[ { data },
         data = ConfirmMatch[ notebookSelectionData @ settings, _Association|None, "Data" ];
-        If[ data === None, Throw @ { } ];
+        If[ data === None,
+            { },
+            Join[
+                ConfirmMatch[ notebookContextMessages[ settings, messages, data ], { ___Association }, "Context" ],
+                ConfirmMatch[
+                    notebookSkillMessages[ settings, messages, data[ "Notebook" ], data[ "Info" ] ],
+                    { ___Association },
+                    "Skills"
+                ]
+            ]
+        ]
+    ],
+    throwInternalFailure
+];
 
+notebookContextTurnMessages0 // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*notebookContextMessages*)
+notebookContextMessages // beginDefinition;
+
+notebookContextMessages[ settings_Association, messages_List, data_Association ] := Enclose[
+    Catch @ Module[ { previous, state, changes },
         If[ ! MemberQ[ messages, KeyValuePattern[ "NotebookContext" -> True ] ],
             Throw @ fullNotebookContextMessages[ settings, data ]
         ];
@@ -1340,7 +1364,7 @@ notebookContextTurnMessages0[ settings_Association, messages_List ] := Enclose[
     throwInternalFailure
 ];
 
-notebookContextTurnMessages0 // endDefinition;
+notebookContextMessages // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
@@ -1436,7 +1460,7 @@ notebookContextImageMessage[ images_List ] := <|
     "Content"         -> Flatten @ {
         <|
             "Type" -> "Text",
-            "Data" -> If[ TrueQ @ notebookToolsSelectedQ[ ], $notebookContextImageLinksLabel, $notebookContextImagesLabel ]
+            "Data" -> $notebookContextImagesLabel
         |>,
         Replace[
             images,

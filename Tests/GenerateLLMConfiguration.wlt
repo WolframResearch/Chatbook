@@ -59,12 +59,16 @@ VerificationTest[
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
 (*Tools*)
+(* The persona requests the resource-function-authoring skill, which adds the skill tool (see Skills.wlt), and
+   FileReader is only available from 15.1 on: *)
 VerificationTest[
     Sort[ #[ "Data" ][ "CanonicalName" ] & /@ GenerateLLMConfiguration[ "NotebookAssistant" ][ "Tools" ] ],
     {
+        "ActivateSkill",
         "CreateNotebook",
         "DocumentationLookup",
         "DocumentationSearcher",
+        If[ $VersionNumber >= 15.1, "FileReader", Nothing ],
         "WebFetcher",
         "WolframAlpha",
         "WolframLanguageEvaluator"
@@ -78,7 +82,7 @@ VerificationTest[
         #[ "Data" ][ "CanonicalName" ] &,
         GenerateLLMConfiguration[ "NotebookAssistant", <| "Tools" -> { "WebSearcher" } |> ][ "Tools" ]
     ],
-    { "WebSearcher" },
+    { "WebSearcher", "ActivateSkill" },
     SameTest -> MatchQ,
     TestID   -> "Named-Tools-Filtered"
 ]

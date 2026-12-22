@@ -1646,6 +1646,115 @@ VerificationTest[
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
+(*Expression URI Hint*)
+
+(* A result that is shown with expression URIs comes with one hint, which tells the model how to show them and how to
+   use them in code. The result string of code, with the hint enabled: *)
+uriHintString[ code_String ] :=
+    WolframLanguageToolEvaluate[ code, "String", Method -> "Session", Line -> 1, "DisabledHints" -> None ];
+
+(* The URIs of the image links in the output of a result string: *)
+outputURIs[ string_String ] := StringCases[
+    First @ StringSplit[ string, "<system-hints>" ],
+    "](" ~~ uri: (WordCharacter.. ~~ "://content-" ~~ WordCharacter..) ~~ ")" :> uri
+];
+
+(* The URIs that the hints of a result string give as image links, and those that they give as references for code: *)
+uriHintURIs[ string_String ] := With[
+    { hints = StringJoin @ StringCases[ string, "<system-hints>" ~~ h__ ~~ "</system-hints>" :> h ] },
+    {
+        StringCases[ hints, "![label](" ~~ uri: Except[ ")" ].. ~~ ")" :> uri ],
+        StringCases[ hints, "<!" ~~ uri: Except[ "!" ].. ~~ "!>" :> uri ]
+    }
+];
+
+(* The number of hints of a result string, the number of image links in its output, whether the hint gives exactly
+   these URIs as links and as references, and the number of its sentences: *)
+uriHints[ string_String ] := With[ { uris = outputURIs @ string },
+    {
+        StringCount[ string, "<hint>" ],
+        Length @ uris,
+        uriHintURIs @ string === { uris, uris },
+        StringCount[ string, "Write " ]
+    }
+];
+
+(* The hint is disabled by default, so that the result of other callers (e.g. the MCP server) is unchanged: *)
+VerificationTest[
+    WolframLanguageToolEvaluate[ "Plot[Sin[x], {x, 0, 1}]", "String", Method -> "Session", Line -> 1 ],
+    _String? (StringMatchQ[ "Out[1]= ![Graphics](attachment://content-" ~~ WordCharacter.. ~~ ")" ]),
+    SameTest -> MatchQ,
+    TestID   -> "ExpressionURIHint-DisabledByDefault"
+]
+
+(* One URI is named in one sentence. It can stand for a part of the output, so the hint speaks of "the corresponding
+   expression": *)
+VerificationTest[
+    With[ { string = uriHintString[ "Plot[Sin[x], {x, 0, 1}]" ] },
+        With[ { uri = First @ outputURIs @ string },
+            {
+                uriHints @ string,
+                StringEndsQ[
+                    string,
+                    "<hint>\nWrite ![label](" <> uri <> ") in your response to show the corresponding expression to \
+the user, and <!" <> uri <> "!> in evaluator inputs or WL code blocks to use it as an expression." <>
+                        "\n</hint>\n</system-hints>"
+                ]
+            }
+        ]
+    ],
+    { { 1, 1, True, 1 }, True },
+    SameTest -> MatchQ,
+    TestID   -> "ExpressionURIHint-Graphics"
+]
+
+(* Two or three URIs are named in two sentences, one for the response and one for code. More are listed, so that each
+   one only adds its link and its reference: *)
+VerificationTest[
+    Function[ string, { uriHints @ string, StringContainsQ[ string, "Write any of the following" ] } ] /@
+        uriHintString /@ {
+            "Table[Image[{{k / 20.}}], {k, 2}]",
+            "Table[Image[{{k / 20.}}], {k, 3}]",
+            "ImagePartition[Image[Table[20 i + j, {i, 20}, {j, 20}] / 420.], 5]"
+        },
+    { { { 1, 2, True, 2 }, False }, { { 1, 3, True, 2 }, False }, { { 1, 16, True, 2 }, True } },
+    SameTest -> MatchQ,
+    TestID   -> "ExpressionURIHint-SeveralURIs"
+]
+
+(* A result that is shown as text but has formatting gets a URI for the formatted result: *)
+VerificationTest[
+    uriHintURIs @ uriHintString[ "MatrixForm[{{1, 2}, {3, 4}}]" ],
+    { { u_String }, { u_String } } /; StringStartsQ[ u, "expression://content-" ],
+    SameTest -> MatchQ,
+    TestID   -> "ExpressionURIHint-FormattedResult"
+]
+
+VerificationTest[
+    uriHintString[ "Range[10]" ],
+    "Out[1]= {1, 2, 3, 4, 5, 6, 7, 8, 9, 10}",
+    SameTest -> MatchQ,
+    TestID   -> "ExpressionURIHint-SimpleResult"
+]
+
+(* With "AppendURIPrompt" (the Notebook Assistant), the URI of a result has the scheme of the result, so a DynamicModule
+   result, which the output shows as ![Content](dynamic://...), gets that URI and one sentence. A plot gets one
+   sentence, and a list of two plots two sentences that name both: *)
+VerificationTest[
+    Block[ { Wolfram`Chatbook`Common`$toolOptions = <| "WolframLanguageEvaluator" -> <| "AppendURIPrompt" -> True |> |> },
+        uriHints /@ uriHintString /@ {
+            "DynamicModule[{x = 1}, Dynamic[x]]",
+            "Plot[Sin[x], {x, 0, 1}]",
+            "Table[Plot[Sin[k x], {x, 0, 1}], {k, 2}]"
+        }
+    ],
+    { { 1, 1, True, 1 }, { 1, 1, True, 1 }, { 1, 2, True, 2 } },
+    SameTest -> MatchQ,
+    TestID   -> "ExpressionURIHint-AppendURIPrompt"
+]
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
 (*Auto-Correcting Input*)
 
 (* Missing closers are added at the end of the line when adding them at the end of the input would join lines: *)

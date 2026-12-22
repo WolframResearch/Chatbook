@@ -79,6 +79,7 @@ chatbookAction[ "AssistantMessageLabel"           , args___ ] := assistantMessag
 chatbookAction[ "AttachAssistantMessageButtons"   , args___ ] := attachAssistantMessageButtons @ args;
 chatbookAction[ "AttachCodeButtons"               , args___ ] := AttachCodeButtons @ args;
 chatbookAction[ "AttachWorkspaceChatInput"        , args___ ] := attachWorkspaceChatInput @ args;
+chatbookAction[ "AutoApplyNotebookEdits"          , args___ ] := setEditApproval @ args;
 chatbookAction[ "CodeBlockButton"                 , args___ ] := codeBlockButtonAction @ args;
 chatbookAction[ "CodeBlockTargetLabel"            , args___ ] := targetNotebookLabel @ args;
 chatbookAction[ "CopyChatObject"                  , args___ ] := CopyChatObject @ args;
@@ -101,6 +102,7 @@ chatbookAction[ "MakeSidebarChatInputCell"        , args___ ] := makeSidebarChat
 chatbookAction[ "MakeSidebarChatScrollingCell"    , args___ ] := makeSidebarChatScrollingCell @ args;
 chatbookAction[ "MakeWorkspaceChatDockedCell"     , args___ ] := makeWorkspaceChatDockedCell @ args;
 chatbookAction[ "MoveToChatInputField"            , args___ ] := moveToChatInputField @ args;
+chatbookAction[ "NotebookEdits"                   , args___ ] := notebookEditsAction @ args;
 chatbookAction[ "OpenChatBlockSettings"           , args___ ] := OpenChatBlockSettings @ args;
 chatbookAction[ "OpenChatMenu"                    , args___ ] := OpenChatMenu @ args;
 chatbookAction[ "OpenPreferences"                 , args___ ] := openPreferencesPage @ args;
@@ -511,11 +513,11 @@ EvaluateChatInput[ evalCell_CellObject, nbo_NotebookObject ] :=
 EvaluateChatInput[ evalCell_CellObject, nbo_NotebookObject, settings_Association? AssociationQ ] :=
     withChatStateAndFEObjects[
         { evalCell, nbo },
-        setServiceCaller @ Block[ { $AutomaticAssistance = False, $aborted = False },
+        setServiceCaller @ Block[ { $AutomaticAssistance = False, $aborted = False, $chatEvents = newChatEvents[ ] },
             $lastCellObject     = None;
             $lastChatString     = None;
             $lastMessages       = None;
-            $lastWorkDurations  = None;
+            $lastOutputData     = <| |>;
             $nextTaskEvaluation = None;
             $enableLLMServices  = settings[ "EnableLLMServices" ];
             (* clearMinimizedChats @ nbo; *) (* this occurs within sendChat when determining $selectedChatCells *)
@@ -524,6 +526,7 @@ EvaluateChatInput[ evalCell_CellObject, nbo_NotebookObject, settings_Association
                turn, if any, however the turn ended (also by a throw: out of tool responses, a failed request): *)
             CheckAbort[
                 WithCleanup[
+                    undoTurnEdits @ evalCell;
                     sendChat[ evalCell, nbo, resolveAppContainer[ evalCell, nbo ], settings ] // LogChatTiming[ "SendChat" ];
                     waitForLastTask @ settings,
                     showChatEdits[ ]
@@ -545,11 +548,8 @@ EvaluateChatInput[ evalCell_CellObject, nbo_NotebookObject, settings_Association
                     {
                         chat = constructChatObject @ mergeToolCallMessages @ Append[
                             $lastMessages,
-                            (* The time of each work group is kept for restoring the chat (see addWorkDurations): *)
-                            If[ MatchQ[ $lastWorkDurations, { __ } ],
-                                <| "Role" -> "Assistant", "Content" -> $lastChatString, "WorkDurations" -> $lastWorkDurations |>,
-                                <| "Role" -> "Assistant", "Content" -> $lastChatString |>
-                            ]
+                            (* The data of the output cell is kept for restoring the chat (see addOutputCellData): *)
+                            <| "Role" -> "Assistant", "Content" -> $lastChatString, $lastOutputData |>
                         ] // LogChatTiming[ "ConstructChatObject" ]
                     },
                     If[ TrueQ @ settings[ "AutoSaveConversations" ],
@@ -671,7 +671,7 @@ waitForLastTask[ None ] :=
     ];
 
 waitForLastTask[ task_TaskObject ] := LogChatTiming[
-    TaskWait @ task;
+    If[ ListQ @ $chatEvents, runChatEvents @ task, TaskWait @ task ];
     runNextTask[ ];
     If[ $lastTask =!= task, waitForLastTask @ $lastTask ],
     "WaitForLastTask"
@@ -680,6 +680,40 @@ waitForLastTask[ task_TaskObject ] := LogChatTiming[
 waitForLastTask[ HoldPattern[ $lastTask ] ] := Null;
 
 waitForLastTask // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*newChatEvents*)
+
+(* The queue for the events of a chat's requests (see queueChatEvents), or None if they aren't queued. An evaluation that
+   waits for its chat makes one: *)
+$chatEvents = None;
+
+newChatEvents // beginDefinition;
+newChatEvents[ ] := If[ $cloudNotebooks, None, { } ];
+newChatEvents // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*runChatEvents*)
+
+(* Waits for the task of a chat request like TaskWait, and evaluates the events that its handlers queue. The handler for
+   the end of the response has always run when the task isn't running anymore. If the chat is evaluated by an
+   asynchronous task itself, the handlers only run if that yields: *)
+runChatEvents // beginDefinition;
+runChatEvents[ task_TaskObject ] := (
+    While[ taskRunningQ @ task, runChatEvents[ ]; Internal`YieldAsynchronousTask[ ]; Pause[ $chatEventInterval ] ];
+    runChatEvents[ ]
+);
+runChatEvents[ ] := While[ MatchQ[ $chatEvents, { __ } ], ReleaseHold @ takeChatEvent[ ] ];
+runChatEvents // endDefinition;
+
+$chatEventInterval = 0.005;
+
+(* A handler could add an event between the two steps without PreemptProtect: *)
+takeChatEvent // beginDefinition;
+takeChatEvent[ ] := PreemptProtect @ Replace[ $chatEvents, { { e_, rest___ } :> ($chatEvents = { rest }; e), _ -> Null } ];
+takeChatEvent // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
@@ -898,7 +932,11 @@ cloudNextChatOutput // endDefinition;
 (* ::Subsection::Closed:: *)
 (*removeTask*)
 removeTask // beginDefinition;
-removeTask[ task_TaskObject ] := Quiet[ TaskRemove @ task, TaskRemove::timnf ];
+(* The events that a stopped or failed chat hasn't processed yet are dropped (see runChatEvents): *)
+removeTask[ task_TaskObject ] := (
+    If[ task === $lastTask && ListQ @ $chatEvents, $chatEvents = { } ];
+    Quiet[ TaskRemove @ task, TaskRemove::timnf ]
+);
 removeTask[ _Symbol ] := Null; (* undefined Module symbol -- task hasn't been created yet *)
 removeTask[ _Failure ] := Null; (* the request failed, so there is no task *)
 removeTask // endDefinition;

@@ -54,12 +54,11 @@ VerificationTest[
     (* The boxes of { 1, 2, 3 }, which most attachment tests use as the attached expression: *)
     $imgList = RowBox @ { "{", RowBox @ { "1", ",", "2", ",", "3" }, "}" };
 
-    (* When the URL contains a known attachment key, CellToStringData currently has the bare key instead of the URL the
-       model wrote. Both forms are allowed, since either one can be read back by GetExpressionURI: *)
+    (* When the URL contains a known attachment key, CellToStringData has the scheme of the URL the model wrote and the
+       key: *)
     imgKeyMD[ alt_String ] := imgKeyMD[ alt, "content-abc12" ];
     imgKeyMD[ alt_String, key_String ] := imgKeyMD[ alt, key, "attachment" ];
-    imgKeyMD[ alt_String, key_String, scheme_String ] :=
-        Alternatives[ "![" <> alt <> "](" <> scheme <> "://" <> key <> ")", "![" <> alt <> "](" <> key <> ")" ];
+    imgKeyMD[ alt_String, key_String, scheme_String ] := "![" <> alt <> "](" <> scheme <> "://" <> key <> ")";
 
     $imgSmallImage = Image[ ConstantArray[ 0.5, { 10, 20 } ] ];
 
@@ -103,18 +102,21 @@ VerificationTest[
 
     imgKey[ uri_String ] := First @ StringCases[ uri, "content-" ~~ (LetterCharacter|DigitCharacter).. ];
 
-    (* The serialized forms allowed for a formatted expression URI with alt text: the URI itself, or the same with the
-       bare key (see imgKeyMD): *)
-    imgURIMD[ uri_String ] := uri | StringReplace[ uri, "](" ~~ LetterCharacter.. ~~ "://" -> "](" ];
-
     (* The pixel dimensions { width, height } of the first raster and the first ImageSize setting in some boxes: *)
     imgDims[ boxes_ ] := FirstCase[ boxes, RasterBox[ data_, ___ ] :> Reverse @ Take[ Dimensions @ data, 2 ], Missing[ ], Infinity ];
-    imgSize[ boxes_ ] := FirstCase[ boxes, HoldPattern[ ImageSize -> size_ ] :> size, Missing[ ], Infinity ];
 
-    (* Image sizes that display the raster at its own size (currently ImageSize -> Automatic, from Show[ img,
-       Options[ img, ImageSize ] ]; boxes without an ImageSize look the same), and sizes that display it at w x h: *)
-    $imgNaturalSize = Automatic | _Missing;
-    imgShownAt[ { w_Integer, h_Integer } ] := { UpTo[ w ], UpTo[ h ] } | { w, h };
+    (* The ImageSize that the boxes set, or else imgNatural[ w, h ] with the size that the pixels and the resolution
+       give. The front end shrinks only images without an ImageSize to fit a narrow window, such as the sidebar: *)
+    imgSize[ boxes_ ] := FirstCase[
+        boxes,
+        HoldPattern[ ImageSize -> size: Except[ Automatic ] ] :> size,
+        FirstCase[ boxes, HoldPattern[ ImageSizeRaw -> { w_, h_ } ] :> imgNatural[ Round @ w, Round @ h ], Missing[ ], Infinity ],
+        Infinity
+    ];
+
+    (* The expression that the first raster's graphics box gives back, which is what copying it from the answer gives
+       (for an Image, it should be an Image, not a Graphics): *)
+    imgExpr[ boxes_ ] := FirstCase[ boxes, b_GraphicsBox /; ! FreeQ[ b, _RasterBox ] :> ToExpression @ b, Missing[ ], Infinity ];
 
     (* Image files on disk. The directory is unique, since imported images are cached by path for the session: *)
     $imgDir = CreateDirectory[ ];
@@ -176,7 +178,8 @@ VerificationTest[
 ]
 
 (* An attachment is found by looking for any known key in the URL, ignoring case. So the scheme does not matter, a bare
-   key works, and so do URLs that models mangle, e.g. by adding a file extension: *)
+   key works, and so do URLs that models mangle, e.g. by adding a file extension. The image serializes with the scheme
+   of the URL, or with attachment:// when the URL has none, and with the key as it is in $attachments: *)
 VerificationTest[
     imgFormat /@ {
         "![alt](expression://content-abc12)",
@@ -188,9 +191,9 @@ VerificationTest[
     {
         { imgCell[ $imgList, "alt", imgKeyMD[ "alt", "content-abc12", "expression" ] ] },
         { imgCell[ $imgList, "alt", imgKeyMD[ "alt", "content-abc12", "dynamic" ] ] },
-        { imgCell[ $imgList, "alt", imgKeyMD[ "alt", "CONTENT-ABC12" ] | imgKeyMD[ "alt" ] ] },
-        { imgCell[ $imgList, "alt", "![alt](content-abc12)" ] },
-        { imgCell[ $imgList, "alt", "![alt](attachment://content-abc12.png)" | "![alt](content-abc12)" ] }
+        { imgCell[ $imgList, "alt", imgKeyMD[ "alt" ] ] },
+        { imgCell[ $imgList, "alt", imgKeyMD[ "alt" ] ] },
+        { imgCell[ $imgList, "alt", imgKeyMD[ "alt" ] ] }
     },
     SameTest -> MatchQ,
     TestID   -> "Images-Attachment-Key-Anywhere-In-URL"
@@ -206,6 +209,23 @@ VerificationTest[
     { imgKeyMD[ "alt" ], imgKeyMD[ "alt" ], imgKeyMD[ "pic", "content-img01" ] },
     SameTest -> MatchQ,
     TestID   -> "Images-Attachment-Round-Trip"
+]
+
+(* A reply in the chat history keeps the scheme of its image links, and a link with a bare key gets the attachment
+   scheme: *)
+VerificationTest[
+    {
+        imgRoundTrip[ "Here: ![My plot](attachment://content-abc12)" ],
+        imgRoundTrip[ "Here: ![My plot](expression://content-abc12)" ],
+        imgRoundTrip[ "Here: ![alt](content-abc12)" ]
+    },
+    {
+        "Here: ![My plot](attachment://content-abc12)",
+        "Here: ![My plot](expression://content-abc12)",
+        "Here: ![alt](attachment://content-abc12)"
+    },
+    SameTest -> MatchQ,
+    TestID   -> "Images-Attachment-Round-Trip-Scheme"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -254,8 +274,8 @@ VerificationTest[
     imgWithURI[ { 1, 2, 3 }, Function[ uri, { uri, FormatMarkdown @ uri, MarkdownRoundTrip @ uri } ] ],
     { uri_String, formatted_, rt_ } /; And[
         StringMatchQ[ uri, "![Data](expression://content-" ~~ Repeated[ LetterCharacter|DigitCharacter, { 5 } ] ~~ ")" ],
-        MatchQ[ formatted, { imgCell[ $imgList, "Data", imgURIMD @ uri ] } ],
-        MatchQ[ rt, imgURIMD @ uri ]
+        MatchQ[ formatted, { imgCell[ $imgList, "Data", uri ] } ],
+        MatchQ[ rt, uri ]
     ],
     SameTest -> MatchQ,
     TestID   -> "Images-Real-Expression-URI"
@@ -268,12 +288,65 @@ VerificationTest[
     ],
     { uri_String, formatted_, streaming_, rt_ } /; And[
         StringStartsQ[ uri, "![Image](attachment://content-" ],
-        MatchQ[ formatted, { imgCell[ _? imgRasterQ, "Image", imgURIMD @ uri ] } ],
-        MatchQ[ streaming, { imgCell[ _? imgRasterQ, "Image", imgURIMD @ uri ] } ],
-        MatchQ[ rt, imgURIMD @ uri ]
+        MatchQ[ formatted, { imgCell[ _? imgRasterQ, "Image", uri ] } ],
+        MatchQ[ streaming, { imgCell[ _? imgRasterQ, "Image", uri ] } ],
+        MatchQ[ imgExpr @ formatted, i_Image /; ImageDimensions @ i === { 20, 10 } ],
+        MatchQ[ rt, uri ]
     ],
     SameTest -> MatchQ,
     TestID   -> "Images-Real-Image-URI"
+]
+
+(* Large images are resized for display like images from files (see Images-Resize-Large), while the attachment store
+   keeps the original for evaluator inputs that use the URI: *)
+VerificationTest[
+    imgWithURI[
+        Image @ ConstantArray[ 0.5, { 900, 1000 } ],
+        Function[ uri,
+            {
+                uri,
+                FormatMarkdown @ uri,
+                FormatMarkdown[ uri, "Streaming" ],
+                MarkdownRoundTrip @ uri,
+                ImageDimensions @ ReleaseHold @ Wolfram`Chatbook`Common`$attachments @ imgKey @ uri
+            }
+        ]
+    ],
+    { uri_String, formatted_, streaming_, rt_, { 1000, 900 } } /; And[
+        MatchQ[ formatted, { imgCell[ _? imgRasterQ, "Image", uri ] } ],
+        MatchQ[ { imgDims @ formatted, imgSize @ formatted }, { { 800, 720 }, imgNatural[ 400, 360 ] } ],
+        MatchQ[ { imgDims @ streaming, imgSize @ streaming }, { { 200, 180 }, imgNatural[ 400, 360 ] } ],
+        ImageQ @ imgExpr @ formatted && ImageQ @ imgExpr @ streaming,
+        MatchQ[ rt, uri ]
+    ],
+    SameTest -> MatchQ,
+    TestID   -> "Images-Real-Image-URI-Resized"
+]
+
+(* A large image that sets its own ImageSize (as ImageCollage[ ..., ImageSize -> 600 ] does) is resized, but still
+   shown at that size: *)
+VerificationTest[
+    imgWithURI[
+        Image[ ConstantArray[ 0.5, { 1000, 700 } ], ImageSize -> 200 ],
+        Function[ uri, { imgDims @ #, imgSize @ # } & /@ { FormatMarkdown @ uri, FormatMarkdown[ uri, "Streaming" ] } ]
+    ],
+    { { { 560, 800 }, 200 }, { { 140, 200 }, 200 } },
+    SameTest -> MatchQ,
+    TestID   -> "Images-Real-Image-URI-Resized-ImageSize"
+]
+
+(* Images up to $maxImageSize are shown as they are, also while streaming (where images from files over
+   $maxDynamicImageSize are resized), so their size doesn't change when the answer finishes: *)
+VerificationTest[
+    imgWithURI[
+        Image @ ConstantArray[ 0.5, { 600, 800 } ],
+        Function[ uri,
+            { imgDims @ #, imgSize @ #, ImageQ @ imgExpr @ # } & /@ { FormatMarkdown @ uri, FormatMarkdown[ uri, "Streaming" ] }
+        ]
+    ],
+    { { { 800, 600 }, imgNatural[ 800, 600 ], True }, { { 800, 600 }, imgNatural[ 800, 600 ], True } },
+    SameTest -> MatchQ,
+    TestID   -> "Images-Real-Image-URI-Medium"
 ]
 
 (* Graphics (e.g. plots from the evaluator tool) are the most common attachments. They are shown as their own boxes,
@@ -295,11 +368,11 @@ VerificationTest[
             formatted,
             {
                 "Here is the plot:\n",
-                imgCell[ GraphicsBox[ DiskBox[ { 0, 0 } ], ImageSize -> 50 ], "Image", imgURIMD @ uri ],
+                imgCell[ GraphicsBox[ DiskBox[ { 0, 0 } ], ImageSize -> 50 ], "Image", uri ],
                 "\nDone."
             }
         ],
-        MatchQ[ rt, imgURIMD @ uri ]
+        MatchQ[ rt, uri ]
     ],
     SameTest -> MatchQ,
     TestID   -> "Images-Real-Graphics-URI"
@@ -667,13 +740,10 @@ VerificationTest[
         imgRoundTrip[ "| a | b |\n|---|---|\n| ![x](attachment://content-abc12) | 2 |" ]
     },
     {
-        ("* item " <> # &) /@ imgKeyMD[ "alt" ],
-        ("## Title " <> # &) /@ imgKeyMD[ "a" ],
-        ("> " <> # &) /@ imgKeyMD[ "x" ],
-        s_String /; StringMatchQ[
-            s,
-            "| a" ~~ ___ ~~ "\n" ~~ ___ ~~ "\n| ![x](" ~~ ("attachment://"|"") ~~ "content-abc12) | 2 |"
-        ]
+        "* item " <> imgKeyMD[ "alt" ],
+        "## Title " <> imgKeyMD[ "a" ],
+        "> " <> imgKeyMD[ "x" ],
+        s_String /; StringMatchQ[ s, "| a" ~~ ___ ~~ "\n" ~~ ___ ~~ "\n| ![x](attachment://content-abc12) | 2 |" ]
     },
     SameTest -> MatchQ,
     TestID   -> "Images-Inside-Constructs-Round-Trip"
@@ -912,10 +982,10 @@ VerificationTest[
         imgFormat[ "![a](" <> $imgMaxFile <> ")", "Finished" ]
     },
     {
-        { { 20, 10 }, $imgNaturalSize },
-        { { 20, 10 }, $imgNaturalSize },
-        { { 250, 300 }, $imgNaturalSize },
-        { { 800, 10 }, $imgNaturalSize }
+        { { 20, 10 }, imgNatural[ 20, 10 ] },
+        { { 20, 10 }, imgNatural[ 20, 10 ] },
+        { { 250, 300 }, imgNatural[ 250, 300 ] },
+        { { 800, 10 }, imgNatural[ 800, 10 ] }
     },
     SameTest -> MatchQ,
     TestID   -> "Images-Resize-Small-Unchanged"
@@ -929,8 +999,8 @@ VerificationTest[
         imgFormat[ "![a](" <> $imgOverMaxFile <> ")", "Finished" ]
     },
     {
-        { { 800, 720 }, imgShownAt @ { 400, 360 } },
-        { { 800, 10 }, imgShownAt @ { 400, 5 } }
+        { { 800, 720 }, imgNatural[ 400, 360 ] },
+        { { 800, 10 }, imgNatural[ 400, 5 ] }
     },
     SameTest -> MatchQ,
     TestID   -> "Images-Resize-Large"
@@ -940,7 +1010,7 @@ VerificationTest[
    which is cheaper to display. Large images are shown at the same size as when finished: *)
 VerificationTest[
     { imgDims @ #, imgSize @ # } & @ imgFormat[ "![a](" <> $imgLargeFile <> ")", "Streaming" ],
-    { { 200, 180 }, imgShownAt @ { 400, 360 } },
+    { { 200, 180 }, imgNatural[ 400, 360 ] },
     SameTest -> MatchQ,
     TestID   -> "Images-Resize-Large-Streaming"
 ]
@@ -952,6 +1022,27 @@ VerificationTest[
     { w_, h_ } /; Max[ w, h ] <= 200,
     SameTest -> MatchQ,
     TestID   -> "Images-Resize-Medium-Streaming-Resolution"
+]
+
+(* resizeImage gives Image values (so copying a shown image gives an Image), without the original's metadata, which can
+   include where a photo was taken: *)
+VerificationTest[
+    Module[ { meta, images },
+        meta   = <| "Exif" -> <| "Make" -> "TestCameraMake" |> |>;
+        images = Image[ ConstantArray[ 0.5, # ], MetaInformation -> meta ] & /@ { { 80, 100 }, { 900, 1000 } };
+        Flatten @ Table[
+            Block[ { Wolfram`Chatbook`Common`$dynamicText = dynamic },
+                With[ { shown = Wolfram`Chatbook`Formatting`Private`resizeImage @ img },
+                    { ImageQ @ shown, FreeQ[ ToBoxes @ shown, s_String /; StringContainsQ[ s, "TestCameraMake" ] ] }
+                ]
+            ],
+            { img, images },
+            { dynamic, { False, True } }
+        ]
+    ],
+    { True .. },
+    SameTest -> MatchQ,
+    TestID   -> "Images-Resize-Image-Without-Metadata"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -1168,7 +1259,7 @@ VerificationTest[
     { uri_String, a_, b_, c_ } /; And[
         MatchQ[ a, { "See ", imgCell[ $imgList, None, uri ], " here" } ],
         MatchQ[ b, { "See ", imgCell[ $imgList, None, uri ], " here" } ],
-        MatchQ[ c, { "See ", imgCell[ $imgList, "Data", imgURIMD @ uri ], " here" } ]
+        MatchQ[ c, { "See ", imgCell[ $imgList, "Data", uri ], " here" } ]
     ],
     SameTest -> MatchQ,
     TestID   -> "Images-Inline-URI-Auto-Corrected"
@@ -1444,7 +1535,7 @@ VerificationTest[
             ___
         ],
         { 800, 720 },
-        { UpTo[ 400 ], UpTo[ 360 ] }
+        imgNatural[ 400, 360 ]
     },
     SameTest -> MatchQ,
     TestID   -> "Images-Private-Attachment-Image"

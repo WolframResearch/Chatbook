@@ -183,6 +183,22 @@ VerificationTest[
     TestID   -> "ACPTranscript-PreprocessAnswer-BoldCode"
 ]
 
+(* A link with code in its label stays whole, as in Chatbook's formatter: *)
+VerificationTest[
+    acpPreprocessAnswer /@ {
+        "**See [the `Plot` page](https://example.com)**",
+        "**[`Plot`](https://example.com):** a link",
+        "**See [the page](https://example.com) of `Plot`**"
+    },
+    {
+        "**See** [the `Plot` page](https://example.com)",
+        "[`Plot`](https://example.com): a link",
+        "**See [the page](https://example.com) of** `Plot`"
+    },
+    SameTest -> MatchQ,
+    TestID   -> "ACPTranscript-PreprocessAnswer-BoldCode-Links"
+]
+
 VerificationTest[
     acpPreprocessAnswer /@ {
         "plain **bold** text and `code`",

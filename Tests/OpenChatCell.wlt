@@ -240,4 +240,37 @@ VerificationTest[
     TestID   -> "OpenChatCellOnce-DifferentCells"
 ]
 
+(* ::**************************************************************************************************************:: *)
+(* ::Section::Closed:: *)
+(*Assistant Outputs*)
+
+(* Front end calls wait until the front end is done formatting the new output cell, so the first chunk of an output in the
+   sidebar or the assistant window makes none before its text is shown: *)
+VerificationTest[
+    Module[ { container, display = 0 },
+        container = <| "InPlace" -> True, "DynamicTrigger" -> HoldComplete @ display |>;
+        Block[
+            {
+                CurrentValue = Function[ Sow[ { "CurrentValue", { ## } }, $frontEndCall ]; "ChatOutput" ],
+                Wolfram`Chatbook`Common`$alwaysOpen             = True,
+                Wolfram`Chatbook`$SidebarChat                   = True,
+                Wolfram`Chatbook`SendChat`Private`$dynamicSplit = False
+            },
+            {
+                frontEndCalls @ Wolfram`Chatbook`SendChat`Private`writeChunk0[
+                    Dynamic @ container,
+                    $testOutputCell,
+                    "Hello",
+                    "Hello"
+                ],
+                container[ "FullContent" ],
+                display > 0
+            }
+        ]
+    ],
+    { { }, "Hello", True },
+    SameTest -> MatchQ,
+    TestID   -> "FirstChunk-Assistant-No-Front-End-Calls"
+]
+
 (* :!CodeAnalysis::EndBlock:: *)

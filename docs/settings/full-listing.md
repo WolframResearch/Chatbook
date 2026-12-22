@@ -80,7 +80,7 @@ See additional details in [LLM Parameter Settings](setting-groups/llm-parameters
 | `"IncludeHistory"` | `Automatic` | Whether to include chat history (preceding cells) in the context sent to the LLM. |
 | `"ChatHistoryLength"` | `1000` | Maximum number of chat cells to include in the context. |
 | `"MergeMessages"` | `True` | Whether to merge consecutive messages with the same role into a single message. |
-| `"MaxCellStringLength"` | `Automatic` | Maximum string length for cell content included in the LLM context. |
+| `"MaxCellStringLength"` | `Automatic` | Maximum string length for cell content included in the LLM context. `Automatic` is `Infinity` when `"PromptCacheOptimization"` is `True`. |
 | `"MaxOutputCellStringLength"` | `Automatic` | Maximum string length for output cell content included in the LLM context. |
 | `"ForceSynchronous"` | `Automatic` | Whether to force synchronous (non-streaming) chat requests. |
 | `"TimeConstraint"` | `Automatic` | Time limit (in seconds) for the overall chat task evaluation. |
@@ -103,6 +103,7 @@ See additional details in [Chat Behavior Settings](setting-groups/chat-behavior.
 | `"PromptGenerators"` | `Automatic` | List of prompt generators used to augment the conversation with additional context before sending messages to the LLM. |
 | `"PromptGeneratorsEnabled"` | `Automatic` | **Not yet implemented.** Intended to control which prompt generators are enabled. |
 | `"PromptCacheOptimization"` | `Automatic` | Whether to build requests so that earlier messages are sent unchanged and new information is only appended, which allows LLM providers to reuse cached prompt prefixes. `Automatic` resolves to `True`, except for some services and models. |
+| `"ContextCompaction"` | `Automatic` | Whether to ask the model to summarize the conversation when it takes up too much of the context window, and to send the summary in place of what it covers. `Automatic` is the same as `"PromptCacheOptimization"`, which is also required. |
 | `"PromptGeneratorMessagePosition"` | `2` | Position in the message list where prompt generator messages are inserted. Ignored when `"PromptCacheOptimization"` is `True`. |
 | `"PromptGeneratorMessageRole"` | `"System"` | Message role assigned to prompt generator messages when they are inserted into the conversation. |
 | `"DiscourageExtraToolCalls"` | `Automatic` | Whether to include a base prompt component discouraging unnecessary tool calls. |
@@ -116,6 +117,8 @@ See additional details in [Prompting Settings](setting-groups/prompting.md).
 | `"Tools"` | `Automatic` | Tool definitions available to the LLM, resolved as a list of `LLMTool` objects. |
 | `"Skills"` | `Automatic` | Agent skills available to the LLM, resolved as a list of `LLMSkill` objects. Skills are listed in the system prompt and loaded with the `ActivateSkill` tool. |
 | `"ToolsEnabled"` | `Automatic` | Whether tools are enabled for the current chat. |
+| `"NotebookEditing"` | `Automatic` | Whether the sidebar and the Notebook Assistant window get the notebook editing tools. `Automatic` is on, except in a front end without snapshots (15.0 and the stock 16.0.0), where notebook editing is a preview that the user turns on. |
+| `"AutoApplyNotebookEdits"` | `Automatic` | Whether the notebook tools' edits of a notebook are applied without asking when the chat's turn ends (`True`), or wait for the user (anything else). Read for the edited notebook, so it can be set for `$FrontEnd`, `$FrontEndSession` or one notebook. |
 | `"ToolMethod"` | `Automatic` | Mechanism for tool calling (`"Service"`, `"Simple"`, `"Textual"`, `"JSON"`, or `Automatic`). |
 | `"HybridToolMethod"` | `Automatic` | Whether to combine service-level and prompt-based tool calling. |
 | `"ToolOptions"` | `$DefaultToolOptions` | Per-tool option overrides mapping tool names to option associations. |
@@ -128,7 +131,7 @@ See additional details in [Prompting Settings](setting-groups/prompting.md).
 | `"ToolResponseRole"` | `Automatic` | Message role assigned to tool response messages sent back to the LLM. |
 | `"ToolResponseStyle"` | `Automatic` | How tool response content is wrapped/formatted before being sent back to the LLM. |
 | `"SplitToolResponseMessages"` | `Automatic` | Whether to split tool responses into separate messages. |
-| `"MaxToolResponses"` | `5` | Maximum number of tool responses allowed per chat turn (at least 20 when the notebook tools are selected). |
+| `"MaxToolResponses"` | `Automatic` | Maximum number of tool responses allowed per chat turn. `Automatic` resolves to `25` when `"PromptCacheOptimization"` is `True` and `5` otherwise (at least 20 when the notebook tools are selected). |
 | `"SendToolResponse"` | `Automatic` | Whether to send tool responses back to the LLM for further processing. |
 | `"EndToken"` | `Automatic` | End-of-turn token that signals the LLM has finished its response. |
 

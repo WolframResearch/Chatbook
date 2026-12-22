@@ -167,7 +167,9 @@ evaluateSidebarChat[ nbo_NotebookObject, sidebarCell_CellObject, input_, Dynamic
                 CellTags -> uuid
             ];
 
-            cellObject = appendCellToSidebarChat[ nbo, sidebarCell, cell, uuid ];
+            (* Writing the cell makes the front end set up the tool calls of earlier answers again, which needs several
+               evaluations in the kernel for each of them: *)
+            cellObject = evaluateFromFrontEnd @ appendCellToSidebarChat[ nbo, sidebarCell, cell, uuid ];
             result = ConfirmMatch[ ChatCellEvaluate[ cellObject, nbo ], _ChatObject|Null, "ChatCellEvaluate" ];
 
             If[ unansweredChatInputQ[ cellObject, result ],

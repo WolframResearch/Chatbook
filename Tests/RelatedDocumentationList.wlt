@@ -163,6 +163,26 @@ VerificationTest[
     TestID   -> "RelatedDocumentation-CatalogPrompt-ImageOnlyMessage-GH#1849"
 ]
 
+(* Chats have image links without boxes, which are left out of search queries too: *)
+VerificationTest[
+    Wolfram`Chatbook`PromptGenerators`VectorDatabases`Private`preprocessEmbeddingString[
+        "Invert ![image](attachment://content-abc12) please"
+    ],
+    "Invert  please",
+    SameTest -> MatchQ,
+    TestID   -> "RelatedDocumentation-EmbeddingString-ImageLink"
+]
+
+VerificationTest[
+    AugmentChatMessages[
+        { <| "Role" -> "User", "Content" -> "![image](attachment://content-abc12)" |> },
+        "NotebookAssistant"
+    ],
+    { __Association },
+    SameTest -> MatchQ,
+    TestID   -> "RelatedDocumentation-CatalogPrompt-ImageLinkOnlyMessage-GH#1849"
+]
+
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
 (*RelatedDocumentationList Prompt Generator*)

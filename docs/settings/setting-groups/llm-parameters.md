@@ -164,7 +164,7 @@ The resolved value is used to initialize the token budget in `makeTokenBudget` (
 
 ### Dependent Settings
 
-- `MaxCellStringLength` depends on `MaxContextTokens`: `chooseMaxCellStringLength` (`Settings.wl`) scales the character limit proportionally via `Min[Ceiling[$defaultMaxCellStringLength * tokens / 2^14], 2^14]`.
+- `MaxCellStringLength` depends on `MaxContextTokens` unless `"PromptCacheOptimization"` is `True`: `limitedCellStringLength` (`Settings.wl`) scales the character limit proportionally via `Min[Ceiling[$defaultMaxCellStringLength * tokens / 2^14], 2^14]`.
 - `MaxOutputCellStringLength` in turn depends on the resolved `MaxCellStringLength`.
 
 ### Chat Mode Overrides
@@ -341,6 +341,8 @@ Any non-negative numeric value (`$$size` pattern: non-negative `_Integer` or `_R
 The token budget is computed by `makeTokenBudget` (`ChatMessages.wl`): `Ceiling[MaxContextTokens * TokenBudgetMultiplier]`. When set to an unspecified value (`Missing`, `Automatic`, or `Inherited`), the token budget equals `MaxContextTokens` unchanged.
 
 This budget is assigned to `$tokenBudget` in `makeChatMessages` (`ChatMessages.wl`) and is decremented as each message is added to the context. When a message's token count exceeds the remaining budget, it is truncated via `cutMessageContent`. Token pressure is tracked as `1.0 - ($tokenBudget / MaxContextTokens)`, and the cell string budget (`$cellStringBudget`) dynamically decreases as pressure rises, dropping to `0` when fewer than `$reservedTokens` (500) tokens remain (see `"PromptCacheOptimization"` for how this differs with prompt cache optimization).
+
+The conversation is summarized when it uses more than half of this budget (see [`"ContextCompaction"`](prompting.md#contextcompaction)).
 
 ### Integration Points
 

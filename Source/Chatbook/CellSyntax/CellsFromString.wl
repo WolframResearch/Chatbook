@@ -24,6 +24,18 @@ $cellTagSeconds = 30;
 (* Characters of the model's text that a message repeats *)
 $maxQuotedLength = 80;
 
+(* Styles of cells that hold boxes, so that a body of one piece that is not text gives BoxData (see textContent).
+   UsageInputs cells of resource definition notebooks hold a function's usage template. *)
+$boxContentStyles = { "DisplayFormula", "DisplayFormulaNumbered", "Picture", "UsageInputs" };
+
+(* The content of an example delimiter in documentation and resource definition notebooks (see cellContent). Its
+   interpretation, which starts the input line numbers of the next example again from 1, is held, as in the cell that a
+   definition notebook's Delimiter button writes. *)
+(* :!CodeAnalysis::BeginBlock:: *)
+(* :!CodeAnalysis::Disable::SuspiciousSessionSymbol:: *)
+$exampleDelimiterContent = BoxData @ InterpretationBox[ Cell[ "\t", "ExampleDelimiter" ], $Line = 0; Null ];
+(* :!CodeAnalysis::EndBlock:: *)
+
 (* A symbol that the kernel reads from <RawBoxes> or options and that the scan before it did not see is made in this
    context, where it is refused, and not in a context of the user *)
 $dataContext = "Wolfram`Chatbook`CellSyntax`Data`";
@@ -51,14 +63,43 @@ $tagAttributes = "((?:\\s+[A-Za-z]+=(?:'[^']*'|\"[^\"]*\"))*)";
 
 $$selectionMarker = "<selection>" | "</selection>";
 
+(* A string or a comment of code, in which nothing is a tag. Comments nest, as they do in Wolfram Language, and a quote
+   in a comment starts no string: "(* a (* b *) 12\" *)" is one comment. A comment is read as the front end tokenizes
+   it, since the front end tokenizes the code: a backslash takes a backslash or a "(" after it, so \( followed by a
+   star opens no comment (the kernel would nest there). Neither goes on past a line that starts with a cell tag or with
+   </cell, which no body has (see $$cellTagLine): a quote or the start of a comment without its end there starts
+   nothing, e.g. a lone quote in text or one that a cut left in a truncated body. *)
+$innerLineBreak = "\\n(?!(?i)</?cell[\\s>/])";
+
+$stringOrComment = StringJoin[
+    "\"(?:[^\"\\\\\\n]++|\\\\[\\s\\S]|", $innerLineBreak, ")*+\"|",
+    "(?<comment>\\(\\*(?:[^(*\\\\\\n]++|\\\\[\\\\(]?|\\((?!\\*)|\\*(?!\\))|", $innerLineBreak, "|(?&comment))*+\\*\\))"
+];
+
+$$stringOrComment = RegularExpression @ $stringOrComment;
+
 (* What the text is split by. A cell tag is read wherever it starts outside of a body, so tags can follow one another
    on a line.
    - A cell tag without a body, which only changes attributes.
-   - A cell tag with a body. The body ends at the first </cell>, wherever that is: CellToString writes none in a body.
-     The line breaks around a body are not part of it. *)
+   - A cell tag with a body. The body ends at the first </cell> that is not inside of a string or a comment of code
+     (models write XML with </cell> in strings). Every body is read this way; in text a lone quote starts nothing (see
+     $innerLineBreak). CellToString writes no </cell> in a body. Each step of the body takes a run of other characters
+     (a backslash too, unless a quote follows it), a backslash with the quote after it, a string, a comment or one
+     character as a whole (an atomic group): without it, a text whose last </cell> is missing would be searched again in
+     every other way of taking its steps. As in Wolfram Language, a quote after a backslash starts no string: otherwise
+     each quote of escaped JSON would start a string that is searched to the end of the body. The line breaks around a
+     body are not part of it.
+     A body with a quote or a comment that Wolfram Language leaves open (a 12" pipe, a quote in inline code,
+     "C:\temp\", f followed by an open comment and args), whose </cell> does not start a line (tags on one line, or
+     indented), runs on to the next </cell> outside of a string if a closing quote or the end of a comment follows
+     before a line that starts with a cell tag or with </cell. Unless the body is code, it is then refused if it has a
+     whole cell tag in it (see requireNoMergedCell). *)
 $blockRules = {
     RegularExpression[ "(?i)<cell" <> $tagAttributes <> "\\s*/>" ] :> cellTag[ "$1", None ],
-    RegularExpression[ "(?i)<cell" <> $tagAttributes <> "\\s*>\\n?((?s:.*?))\\n?</cell>" ] :> cellTag[ "$1", "$2" ]
+    RegularExpression @ StringJoin[
+        "(?i)<cell", $tagAttributes, "\\s*>\\n?",
+        "((?:(?>(?:[^\"(<\\n\\\\]|\\\\(?!\"))++|\\\\\"|", $stringOrComment, "|[\\s\\S]))*?)\\n?</cell>"
+    ] :> cellTag[ "$1", "$2" ]
 };
 
 (* What the rules above leave between the cell tags: a cell tag that they did not read, and a closing tag *)
@@ -68,18 +109,12 @@ $$strayCellEnd = RegularExpression[ "(?i)</cell>" ];
 (* A line of a body that starts with a cell tag: the tag of the body was not closed *)
 $$cellTagLine = RegularExpression[ "(?mi)^<cell[\\s>/]" ];
 
+(* The end of a cell and the tag of the next one, which has an id or a style, unlike most XML with cell tags *)
+$$nextCellTag = RegularExpression[ "(?i)</cell>\\s*<cell" <> $tagAttributes <> "\\s+(?:id|style)=" ];
+
 (* A <RawBoxes> tag as a regular expression, in which "$1" is the text between the tags. A tag holds no other tag, so
    that text with many opening tags is not searched to its end from each of them. *)
 $rawBoxesTag = "<RawBoxes>((?:(?!</?RawBoxes>).)*+)</RawBoxes>";
-
-(* A string or a comment of code, in which nothing is a tag. Comments nest, as they do in Wolfram Language, and a quote
-   in a comment starts no string: "(* a (* b *) 12\" *)" is one comment. A comment is read as the front end tokenizes
-   it, since the front end tokenizes the code: a backslash takes a backslash or a "(" after it, so \( followed by a
-   star opens no comment (the kernel would nest there). *)
-$$stringOrComment = RegularExpression[
-    "\"[^\"\\\\]*+(?:\\\\[\\s\\S][^\"\\\\]*+)*+\"|" <>
-    "(?<comment>\\(\\*(?:[^(*\\\\]++|\\\\[\\\\(]?|\\((?!\\*)|\\*(?!\\))|(?&comment))*+\\*\\))"
-];
 
 (* Boxes that run code when they are shown *)
 $$dynamicHead = Alternatives[
@@ -151,10 +186,14 @@ $tagPieceRules := $tagPieceRules = {
 $$strayTag = RegularExpression[ "(?i)<(/?)(RawBoxes|MakeBoxes|ToBoxes)\\b" ];
 
 (* The pieces of code. A string and a comment are text whatever they hold: no tag, URI or selection marker is read in
-   them. A marker of a selection is not content. *)
+   them. A marker of a selection is not content. Models sometimes escape operators as in HTML, which is valid code with
+   another meaning (# < 2 &amp;] is a function times a symbol amp), so these are read as the operators (GH#2091). *)
 $codePieceRules := $codePieceRules = Flatten @ {
     text: $$stringOrComment :> literal @ text,
     $$selectionMarker :> "",
+    "&amp;" :> "&",
+    "&lt;"  :> "<",
+    "&gt;"  :> ">",
     $tagPieceRules
 };
 
@@ -336,9 +375,9 @@ requireNoCellTag[ text_String ] := Which[
         refuse[ "`1` has a cell tag that could not be read. Write <cell name='value' ...>, the body on the next \
 lines and </cell> on a line of its own, or <cell name='value' .../> to change only the attributes of a cell." ],
     StringContainsQ[ text, $$strayCellEnd ],
-        refuse[ "A </cell> has no cell tag that it closes. The body of a cell ends at its first </cell>, also inside \
-of code or of a string. A </cell> that is content of a body is written &lt;/cell> in text, and in code \
-\"</\" <> \"cell>\"." ]
+        refuse[ "A </cell> has no cell tag that it closes. The body of a cell ends at its first </cell> that is not \
+inside of a string or a comment of code, and a line that starts with </cell> is not inside of one. A </cell> that is \
+content is written &lt;/cell> in text, and in code inside of a string or a comment, but not at the start of a line." ]
 ];
 
 requireNoCellTag // endDefinition;
@@ -524,13 +563,18 @@ cellContent // beginDefinition;
 (* A delimiter has an empty body whatever its content is *)
 cellContent[ "", old: Cell[ content_, ___ ], _ ] /; MatchQ[ old, Cell[ __, $$delimiterStyle, ___ ] ] := content;
 
+(* Another cell, new or given the style, gets the content that documentation and resource definition notebooks give an
+   example delimiter, since a model can't be expected to know it *)
+cellContent[ "", _, styles_List ] /; MemberQ[ styles, "ExampleDelimiter" ] := $exampleDelimiterContent;
+
 (* A body that is what CellToString writes for the existing cell gives its content back, whatever it holds. Any other
-   body of a cell whose style makes it code is checked for a fence, also when the cell holds a string or text. *)
+   body of a cell whose style makes it code is checked for a fence, also when the cell holds a string or text. The body
+   of any other cell is checked for a cell that was read into it. *)
 cellContent[ body_String, old_, styles_List ] :=
     With[ { kind = bodyKind[ old, styles ] },
         If[ MatchQ[ old, _Cell ] && kind === contentKind @ old && StringDelete[ body, $$selectionMarker ] === Block[ { $cellOriginals = None }, exactBody @ old ],
             First @ old,
-            If[ styleKind @ styles === "Code", requireNoFence @ body ];
+            If[ styleKind @ styles === "Code", requireNoFence @ body, requireNoMergedCell @ body ];
             Replace[
                 kind,
                 {
@@ -581,6 +625,24 @@ contentKind[ cell: Cell[ content_, ___ ] ] := Which[
 ];
 
 contentKind // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*requireNoMergedCell*)
+requireNoMergedCell // beginDefinition;
+
+(* A quote or a comment that a body leaves open can take the next cell of the text into the body (see $blockRules), and
+   nothing else would report that the cell is not written (GH#2116).
+   Not handled: a body of code, where strings hold XML with such tags, and a next cell tag without an id or a style, or
+   with anything but white space before it. *)
+requireNoMergedCell[ body_String ] :=
+    If[ StringContainsQ[ body, $$nextCellTag ],
+        refuse[ "`1` has a </cell> and another cell tag after it in its body, since a quote or a (* before them starts \
+a string or a comment, which goes on until a line starts with a cell tag. Start each cell tag at the start of a line, \
+with no spaces before it. A </cell> that is content is written &lt;/cell> in text." ]
+    ];
+
+requireNoMergedCell // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
@@ -644,14 +706,15 @@ textContent // beginDefinition;
 
 (* A marker of the default markdown at the start of the body says what the style of the cell says already ("## " in a
    heading, "- " in an item), and is not content. One piece that is not text is the content of a cell of boxes, which
-   CellToString writes that way (a formula in a DisplayFormula cell). Other content has the form that the cell had: a
-   string, TextData of one item, or TextData of a list. *)
+   CellToString writes that way (a formula in a DisplayFormula cell, or the template of a function's usage in a
+   UsageInputs cell of a resource definition notebook). Other content has the form that the cell had: a string, TextData
+   of one item, or TextData of a list. *)
 textContent[ body_String, old_, styles_List ] :=
     With[ { items = checkedItems @ textItems @ StringDelete[ StringDelete[ body, $$selectionMarker ], StartOfString ~~ bodyMarker @ styles ] },
         Which[
             items === { },
                 "",
-            MatchQ[ items, { Except[ _String ] } ] && (MatchQ[ old, Cell[ _BoxData, ___ ] ] || IntersectingQ[ styles, { "DisplayFormula", "DisplayFormulaNumbered", "Picture" } ]),
+            MatchQ[ items, { Except[ _String ] } ] && (MatchQ[ old, Cell[ _BoxData, ___ ] ] || IntersectingQ[ styles, $boxContentStyles ]),
                 Replace[ First @ items, { Cell[ content_BoxData, ___ ] :> content, box_ :> BoxData @ box } ],
             MatchQ[ items, { _String } ] && ! MatchQ[ old, Cell[ _TextData, ___ ] ],
                 First @ items,

@@ -36,9 +36,9 @@ VerificationTest[
    checkout; without one (CI) they give Missing["TestSkipped"]. The agent tests also need ACPLink and python3: they run
    the mock agent in Data/ACP/MockAgent (a copy of ACPLink's), whose mcp_request steps call the server the way OpenCode
    does, headlessly (fake NotebookObjects), and so does the drain: the pump drains the queue (also under UsingFrontEnd,
-   whose pump tasks see $FrontEnd === Null), and list_notebooks lists nothing there (the notebook tools need a 16.0 front
-   end: ifMCP and ifMCPAgent offer them anyway). The pump notebook test needs a front end (UsingFrontEnd) and never fires
-   the button. *)
+   whose pump tasks see $FrontEnd === Null), and list_notebooks lists nothing there (the notebook tools need a front end
+   that makes snapshots: ifMCP and ifMCPAgent offer them anyway). The pump notebook test needs a front end
+   (UsingFrontEnd) and never fires the button. *)
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
@@ -87,14 +87,15 @@ VerificationTest[
 
     (* The server and agent tests let the pump drain the queue, also in a notebook front end's kernel, whose pump would
        fire the queued button instead: its evaluation would wait for the test's own (main link) evaluation to end. A
-       server that they start offers the notebook tools, which are otherwise only enabled with a 16.0 front end. The
-       Block encloses the tests' waits, so the pump's tasks see it. *)
+       server that they start offers the notebook tools, which it otherwise only does with a front end that makes
+       snapshots. The Block encloses the tests' waits, so the pump's tasks see it. *)
     ifMCP // Attributes = { HoldFirst };
     ifMCP[ eval_ ] := If[ TrueQ @ $mcpTestsQ,
         Block[
             {
                 Wolfram`Chatbook`ACP`MCP`Private`notebookFrontEndQ           = False &,
-                Wolfram`Chatbook`Tools`NotebookTools`notebookToolsSupportedQ = True &
+                Wolfram`Chatbook`Tools`NotebookTools`notebookToolsSupportedQ = True &,
+                Wolfram`Chatbook`Tools`NotebookTools`notebookEditingPreviewQ = False &
             },
             mcpAfterLastLog[ ];
             eval
@@ -106,7 +107,8 @@ VerificationTest[
         Block[
             {
                 Wolfram`Chatbook`ACP`MCP`Private`notebookFrontEndQ           = False &,
-                Wolfram`Chatbook`Tools`NotebookTools`notebookToolsSupportedQ = True &
+                Wolfram`Chatbook`Tools`NotebookTools`notebookToolsSupportedQ = True &,
+                Wolfram`Chatbook`Tools`NotebookTools`notebookEditingPreviewQ = False &
             },
             mcpAfterLastLog[ ];
             eval
@@ -982,7 +984,8 @@ VerificationTest[
    notebook_reader), the user's tool selections for the Notebook Assistant's persona, the evaluator in session mode
    with the expression URI prompt, as in the Notebook Assistant; the settings are a chat's (the model is not resolved).
    Of the tools that the Notebook Assistant selects by default, only web_fetcher is left out (OpenCode has its own), so
-   web_searcher's results don't ask for it; file_reader is kept (it needs 15.1, so it is enabled here). *)
+   web_searcher's results don't ask for it, and activate_skill (the agent doesn't get the list of skills); file_reader
+   is kept (it needs 15.1, so it is enabled here). *)
 VerificationTest[
     Module[ { resolve, names, fetchHintQ, full, unfiltered, selected, plain },
         resolve    = Wolfram`Chatbook`ACP`MCP`Private`resolveToolState;
@@ -995,6 +998,7 @@ VerificationTest[
         { full, unfiltered, selected } = Block[
             {
                 Wolfram`Chatbook`Tools`NotebookTools`notebookToolsSupportedQ = True &,
+                Wolfram`Chatbook`Tools`NotebookTools`notebookEditingPreviewQ = False &,
                 Wolfram`Chatbook`Tools`Private`$readFileEnabled              = True
             },
             {
@@ -1029,7 +1033,7 @@ VerificationTest[
     {
         $mcpToolNames,
         True,
-        { "web_fetcher" },
+        { "activate_skill", "web_fetcher" },
         { True, False },
         <| "Method" -> "Session", "AppendURIPrompt" -> True |>,
         True,
@@ -1041,6 +1045,37 @@ VerificationTest[
     },
     SameTest -> MatchQ,
     TestID   -> "ACPMCP-ToolState-Resolve"
+]
+
+(* The user's "NotebookEditing" setting for the front end, by its value (Automatic, True, False): False leaves out the
+   notebook tools. Where notebook editing is a preview (without snapshots), they are left out also with True. *)
+VerificationTest[
+    If[ ! TrueQ @ $mcpFrontEndQ, Missing[ "TestSkipped" ], Function[ preview,
+        Function[ setting,
+            With[
+                {
+                    settings = Block[
+                        { CurrentChatSettings = If[ #2 === "NotebookEditing", setting, Automatic ] & },
+                        UsingFrontEnd @ Wolfram`Chatbook`ACP`MCP`Private`frontEndToolSettings[ ]
+                    ]
+                },
+                Block[
+                    {
+                        Wolfram`Chatbook`ACP`MCP`Private`frontEndToolSettings        = settings &,
+                        Wolfram`Chatbook`Tools`NotebookTools`notebookToolsSupportedQ = True &,
+                        Wolfram`Chatbook`Tools`NotebookTools`notebookEditingPreviewQ = preview &
+                    },
+                    KeyExistsQ[ Wolfram`Chatbook`ACP`MCP`Private`resolveToolState[ ][ "Tools" ], # ] & /@ { "WriteCells", "NotebookReader" }
+                ]
+            ]
+        ] /@ { Automatic, True, False }
+    ] /@ { False, True } ],
+    Missing[ "TestSkipped" ] | {
+        { { True, False }, { True, False }, { False, True } },
+        { { False, True }, { False, True }, { False, True } }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "ACPMCP-ToolState-NotebookEditing"
 ]
 
 (* While the pump interrupts a Chatbook evaluation on the main link (a chat that waits for its answer: its catchTop and
@@ -1122,12 +1157,16 @@ VerificationTest[
     TestID   -> "ACPMCP-Connect-WaitsForChatbookEvaluation"
 ]
 
-(* The instructions name the tools that the server offers: the notebook tools' part and the cell syntax only with them,
-   the evaluator's part only with the evaluator *)
+(* The instructions name the tools that the server offers: the notebook tools' part, the cell syntax and the links in
+   cells only with them, the evaluator's part only with the evaluator *)
 VerificationTest[
     Module[ { instructions, full, plain, none },
         instructions = Wolfram`Chatbook`ACP`MCP`Private`mcpInstructions;
-        full  = instructions @ Block[ { Wolfram`Chatbook`Tools`NotebookTools`notebookToolsSupportedQ = True & },
+        full  = instructions @ Block[
+            {
+                Wolfram`Chatbook`Tools`NotebookTools`notebookToolsSupportedQ = True &,
+                Wolfram`Chatbook`Tools`NotebookTools`notebookEditingPreviewQ = False &
+            },
             Wolfram`Chatbook`ACP`MCP`Private`resolveToolState[ ][ "Tools" ]
         ];
         plain = instructions @ Block[ { Wolfram`Chatbook`Tools`NotebookTools`notebookToolsSupportedQ = False & },
@@ -1136,14 +1175,15 @@ VerificationTest[
         none  = instructions @ <| |>;
         Function[ text,
             StringContainsQ[ text, # ] & /@ {
-                "list_notebooks", "\"selection\"", "snapshot", "<cell id=", "wolfram_language_evaluator", "kernel session"
+                "list_notebooks", "\"selection\"", "snapshot", "<cell id=", "![label](attachment://",
+                "wolfram_language_evaluator", "kernel session"
             }
         ] /@ { full, plain, none }
     ],
     {
-        { True, True, True, True, True, True },
-        { False, False, False, False, True, True },
-        { False, False, False, False, False, False }
+        { True, True, True, True, True, True, True },
+        { False, False, False, False, False, True, True },
+        { False, False, False, False, False, False, False }
     },
     SameTest -> MatchQ,
     TestID   -> "ACPMCP-Instructions"
@@ -1216,6 +1256,25 @@ VerificationTest[
     },
     SameTest -> MatchQ,
     TestID   -> "ACPMCP-ToolState-PerCall"
+]
+
+(* The agent's edits wait for the user, also in a notebook whose edits by the AI Assistant are applied without asking
+   ("AutoApplyNotebookEdits") *)
+VerificationTest[
+    withMCPState @ With[ { nb = mcpWindow @ <| |> },
+        Block[ { CurrentChatSettings = True & },
+            {
+                Wolfram`Chatbook`Tools`NotebookTools`Private`autoApplyEditsQ @ nb,
+                Wolfram`Chatbook`ACP`MCP`Private`withToolState[
+                    "chat",
+                    Wolfram`Chatbook`Tools`NotebookTools`Private`autoApplyEditsQ @ nb
+                ]
+            }
+        ]
+    ],
+    { True, False },
+    SameTest -> MatchQ,
+    TestID   -> "ACPMCP-ToolState-NoAutoApply"
 ]
 
 (* The tools give an error as <| "Result" -> Failure[ ... ], "String" -> text |>: the response function gets a Failure

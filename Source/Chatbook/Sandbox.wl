@@ -150,11 +150,11 @@ $$pathSpec = $$pathItem | { $$pathItem... };
 
 $collectedEvaluatorHints = None;
 
-(* Hints involving expression URIs aren't applicable to all environments (e.g. MCP server).
-   To avoid breaking other code that relies on `WolframLanguageToolEvaluate`, we disable these by default.
+(* The hint for expression URIs isn't applicable to all environments (e.g. MCP server).
+   To avoid breaking other code that relies on `WolframLanguageToolEvaluate`, we disable it by default.
    Note that this only applies when using `WolframLanguageToolEvaluate` as the entry point for evaluator calls.
    Built-in Chatbook tools rely on $DefaultToolOptions for defaults, so this won't apply to them. *)
-$defaultDisabledHints = { "FormattedResult", "InlineMarkdownExpression" };
+$defaultDisabledHints = { "ExpressionURI" };
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
@@ -786,45 +786,53 @@ Messages were generated which may indicate errors. Use the documentation searche
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
-(*URIPrompt*)
-$hintData[ "URIPrompt" ] = <|
-    "Grouped" -> False
-|>;
-
-$hintData[ "URIPrompt", "Template" ] = StringTemplate[ "\
-You can inline this expression in future evaluator inputs or WL code blocks using the syntax: <!expression://`1`!>
-
-Always use this syntax when referring to this expression instead of writing it out manually.
-This syntax is only available to you. Do not mention it to the user.\
-" ];
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsection::Closed:: *)
-(*FormattedResult*)
-$hintData[ "FormattedResult" ] = <|
-    "Grouped" -> False
-|>;
-
-$hintData[ "FormattedResult", "Template" ] = StringTemplate[ "\
-Use `1` to show a formatted version of the full output to the user.\
-" ];
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsection::Closed:: *)
-(*InlineMarkdownExpression*)
-$hintData[ "InlineMarkdownExpression" ] = <|
+(*ExpressionURI*)
+(* How to use the expression URIs of a result (the "ExpressionURIs" base prompt component, which comes with the URIs,
+   says what URIs are). The hint gets the URIs one per line (see expressionURIHint): *)
+$hintData[ "ExpressionURI" ] = <|
     "Grouped"       -> True,
     "ItemTemplate"  -> "`1`",
     "ItemSeparator" -> "\n"
 |>;
 
-$hintData[ "InlineMarkdownExpression", "Template" ] = StringTemplate[ "\
-The following URIs are now available to you:
+$hintData[ "ExpressionURI", "Template" ] = TemplateObject @ TemplateExpression @ expressionURIHint @ TemplateSlot[ 1 ];
 
-`1`
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*expressionURIHint*)
+(* A URI can stand for a part of the output, so the hint speaks of "the corresponding expression". Up to three URIs are
+   named in sentences, and more are listed: *)
+expressionURIHint // beginDefinition;
 
-Show a formatted expression to the user with ![label](uri).
-Inline an expression in WL code blocks or evaluator inputs with <!uri!>." ];
+expressionURIHint[ uris_String ] := expressionURIHint @ StringSplit[ uris, "\n" ];
+
+expressionURIHint[ { uri_String } ] := "\
+Write ![label](" <> uri <> ") in your response to show the corresponding expression to the user, \
+and <!" <> uri <> "!> in evaluator inputs or WL code blocks to use it as an expression.";
+
+expressionURIHint[ uris: { _String, _String } | { _String, _String, _String } ] := StringJoin[
+    "Write ", orList[ "![label](" <> # <> ")" & /@ uris ],
+    " in your response to show the corresponding expression to the user.\n",
+    "Write ", orList[ "<!" <> # <> "!>" & /@ uris ],
+    " in evaluator inputs or WL code blocks to use it as an expression."
+];
+
+expressionURIHint[ uris: { __String } ] := StringJoin[
+    "Write any of the following in your response to show the corresponding expression to the user:\n\n",
+    StringRiffle[ "![label](" <> # <> ")" & /@ uris, "\n" ],
+    "\n\nWrite any of the following in evaluator inputs or WL code blocks to use it as an expression:\n\n",
+    StringRiffle[ "<!" <> # <> "!>" & /@ uris, "\n" ]
+];
+
+expressionURIHint // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*orList*)
+orList // beginDefinition;
+orList[ { a_String, b_String } ] := a <> " or " <> b;
+orList[ { a_String, b_String, c_String } ] := a <> ", " <> b <> ", or " <> c;
+orList // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
@@ -2296,13 +2304,18 @@ inlineExpressionURIStrings // endDefinition;
 (* Expression URIs in code (as the evaluator's hints ask the model to write them, and the forms models also use) as
    InlinedExpression calls, which evaluate to the expression and show it (inlineExpressionURIs) *)
 $expressionURIStringRules = {
-    ("Import"|"Get") ~~ "[\"<!" ~~ uri: Except[ "!" ].. ~~ "!>\"]" :>
+    (* The final ">" of the reference may be missing, and the reference has no quote, so that it can't end in a later
+       string: *)
+    ("Import"|"Get") ~~ "[\"<!" ~~ uri: Except[ "!" | "\"" ].. ~~ "!" ~~ Repeated[ ">", { 0, 1 } ] ~~ "\"]" :>
         "InlinedExpression[\"" <> uri <> "\"]",
     (* Code can hold several image links, and each one is its own: the label of a link is the shortest that gives a link
        and has no "![" ($$linkLabel), and its address has no ")": *)
     ("Import"|"Get") ~~ "[\"![" ~~ $$linkLabel ~~ "](" ~~ uri: (Except[ ")" ].. ~~ "://" ~~ key: Except[ ")" ]..) ~~ ")\"]" /;
         expressionURIKeyQ @ key :>
             "InlinedExpression[\"" <> uri <> "\"]",
+    (* A plain URI. Not read: Import[uri, "PNG"] (with a format): *)
+    ("Import"|"Get") ~~ "[\"" ~~ uri: $$attachmentURI ~~ "\"]" :>
+        "InlinedExpression[\"" <> uri <> "\"]",
     (* a key has no quote, and with key__ the condition would be tried for every later "] *)
     ("Import"|"Get") ~~ "[\"" ~~ key: Except[ "\"" ].. ~~ "\"]" /; expressionURIKeyQ @ key :>
         "InlinedExpression[\"attachment://" <> key <> "\"]",
@@ -2313,6 +2326,9 @@ $expressionURIStringRules = {
         expressionURIKeyQ @ key :>
             "InlinedExpression[\"" <> uri <> "\"]",
     "<!" ~~ uri: Except[ "!" ].. ~~ "!>" :>
+        "InlinedExpression[\"" <> uri <> "\"]",
+    (* The same without the final ">". The complete form above is tried first at the same position: *)
+    "<!" ~~ uri: $$attachmentURI ~~ "!" :>
         "InlinedExpression[\"" <> uri <> "\"]"
 };
 
@@ -4338,7 +4354,7 @@ makeInlineMDExpression[ e_ ] := Enclose[
             "Markdown"
         ];
 
-        ConfirmMatch[ addInlineMarkdownHint @ md, Null, "AddInlineMarkdownHint" ];
+        ConfirmMatch[ addExpressionURIHint @ md, Null, "AddExpressionURIHint" ];
 
         markdownExpression @ md
     ],
@@ -4349,23 +4365,22 @@ makeInlineMDExpression // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
-(*addInlineMarkdownHint*)
-addInlineMarkdownHint // beginDefinition;
+(*addExpressionURIHint*)
+addExpressionURIHint // beginDefinition;
 
-addInlineMarkdownHint[ md_String ] := Enclose[
+addExpressionURIHint[ md_String ] := Enclose[
     Module[ { uri },
         uri = ConfirmBy[
             StringDelete[ md, { StartOfString ~~ "![" ~~ __ ~~ "](", ")"~~EndOfString } ],
             StringFreeQ @ { "!", "[", "]", "(", ")" },
             "URI"
         ];
-        needsBasePrompt[ "ExpressionURIResults" ];
-        addEvaluatorHint[ "InlineMarkdownExpression", uri ]
+        addEvaluatorHint[ "ExpressionURI", uri ]
     ],
     throwInternalFailure
 ];
 
-addInlineMarkdownHint // endDefinition;
+addExpressionURIHint // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
@@ -4444,8 +4459,7 @@ appendURIInstructions[ string_String, HoldComplete[ ___, expr_ ] ] := Enclose[
         If[ StringContainsQ[ string, key ],
             string,
 
-            ConfirmMatch[ addEvaluatorHint[ "FormattedResult", uri ], Null, "AddFormattedResultHint" ];
-            ConfirmMatch[ addInlineMarkdownHint @ uri, Null, "AddInlineMarkdownHint" ];
+            ConfirmMatch[ addExpressionURIHint @ uri, Null, "AddExpressionURIHint" ];
             string
         ]
     ],
@@ -4463,20 +4477,12 @@ appendURIInstructions0 // beginDefinition;
 appendURIInstructions0[ string_String, (HoldForm|HoldCompleteForm)[ expr_ ] ] :=
     appendURIInstructions0[ string, HoldComplete @ expr ];
 
+(* The URI has the scheme of the result, so that a result that the output already shows as a link gets the same URI,
+   and one hint line (e.g. a DynamicModule result, shown as ![Content](dynamic://...)): *)
 appendURIInstructions0[ string_String, HoldComplete[ ___, expr_? appendURIQ ] ] := Enclose[
-    Module[ { uri, key },
-
-        uri = ConfirmBy[
-            MakeExpressionURI[ "expression", "label", Unevaluated @ expr ],
-            StringQ,
-            "ExpressionURI"
-        ];
-
-        key = ConfirmBy[ expressionURIKey @ uri, StringQ, "ExpressionURIKey" ];
-
-        ConfirmMatch[ addEvaluatorHint[ "URIPrompt", key ], Null, "AddURIPromptHint" ];
-        ConfirmMatch[ addInlineMarkdownHint @ uri, Null, "AddInlineMarkdownHint" ];
-
+    Module[ { uri },
+        uri = ConfirmBy[ MakeExpressionURI[ "label", Unevaluated @ expr ], StringQ, "ExpressionURI" ];
+        ConfirmMatch[ addExpressionURIHint @ uri, Null, "AddExpressionURIHint" ];
         string
     ],
     throwInternalFailure
@@ -4629,6 +4635,12 @@ inlineExpressionURI[ uri_, failed_? FailureQ ] :=
 
 inlineExpressionURI[ uri_, HoldComplete[ expr_? makeCachedBoxesQ ] ] :=
     makeCachedBoxes @ expr;
+
+(* The link of a long list of data in a code cell stands for the list's boxes (see codePieces in
+   CellSyntax/ExactBodies.wl). Code gets the list: the boxes would be iconized as RawBoxes, which evaluate to
+   themselves. Boxes of data can be read without running anything. *)
+inlineExpressionURI[ uri_, HoldComplete[ RawBoxes[ boxes_? dataBoxQ ] ] ] :=
+    With[ { list = ToExpression @ boxes }, inlineExpressionURI[ uri, HoldComplete @ list ] ];
 
 inlineExpressionURI[ uri_, HoldComplete[ expr_ ] ] :=
     With[ { boxes = makeCachedBoxes @ expr },

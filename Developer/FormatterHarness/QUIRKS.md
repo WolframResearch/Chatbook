@@ -226,7 +226,7 @@ Each item was reproduced against main (375156fb). **[not encoded]** means no tes
 - **Observed:** {"Text", ChatCodeBlock containing "More"}
 - **Expected:** Plain text (code-block area)
 
-## Inline (35)
+## Inline (34)
 
 ### Emphasis around inline code at paragraph level is not applied; markers shown literally [not encoded]
 
@@ -258,17 +258,11 @@ Each item was reproduced against main (375156fb). **[not encoded]** means no tes
 - **Observed:** {"Use ", link, "\nNext paragraph"}; {"First paragraph \n", link, " is great"}. formatTextString replaces a leading or trailing "\n\n" with "\n" on every fragment. The round trip gives "Use [Plot](paclet:ref/Plot)\nNext paragraph" (verified)
 - **Expected:** "\n\n" kept, as in 'Use `Plot`.\n\nNext', which is fine and now tested in Inline-Code-Paragraph-Break
 
-### Link labels containing inline code break the link at paragraph level [not encoded]
+### Link labels whose inline code has brackets break the link at paragraph level [not encoded]
 
-- **Repro:** FormatMarkdown["See [`code` more](https://example.com) now"]; FormatMarkdown["See [the `Plot` function](paclet:ref/Plot) now"]; FormatMarkdown["[`f[x]`](https://example.com)"]
-- **Observed:** {"See [", StyleBox["code","TI"], " more](https://example.com) now"}; {"See [the ", link, " function](paclet:ref/Plot) now"}; {"[", template "f[x]", "](https://example.com)"} (verified)
+- **Repro:** FormatMarkdown["[`f[x]`](https://example.com)"]; FormatMarkdown["See [`f[x]` docs](https://example.com) now"]
+- **Observed:** {"[", template "f[x]", "](https://example.com)"}; {"See [", template "f[x]", " docs](https://example.com) now"} (verified). It works in list items
 - **Expected:** A link whose label contains the code
-
-### Link with a partly formatted label is dropped [not encoded]
-
-- **Repro:** `FormatMarkdown["See [**Bold** link](https://example.com) now"]`
-- **Observed:** {"See ", StyleBox["Bold", Bold], " link now"}: no ButtonBox (hyperlink[a_, ___] := a) (verified)
-- **Expected:** A hyperlink whose label is a bold 'Bold' followed by ' link'
 
 ### paclet: link labels are not markdown-formatted [not encoded]
 
@@ -287,12 +281,6 @@ Each item was reproduced against main (375156fb). **[not encoded]** means no tes
 - **Repro:** `FormatMarkdown["See [label](https://example.com \"title\") now"]; FormatMarkdown["[a]( https://x.com )"]`
 - **Observed:** ButtonData -> {URL["https://example.com \"title\""], None}; ButtonData -> {URL[" https://x.com "], None} with ButtonNote " https://x.com " (verified)
 - **Expected:** URL "https://example.com" / "https://x.com" (title ignored or used as ButtonNote, surrounding spaces trimmed)
-
-### paclet: URI with a fragment produces a broken web URL [not encoded]
-
-- **Repro:** `FormatMarkdown["See [x](paclet:ref/Plot#123) now"]`
-- **Observed:** TextRefLink third argument "https://reference.wolfram.com/language/ref/Plot#123.html". The re-formatted \[FreeformPrompt] link gets ".../KnowledgeRepresentationAndAccess#203374175.html" the same way (verified)
-- **Expected:** "https://reference.wolfram.com/language/ref/Plot.html#123"
 
 ### Four-backtick inline code: raw inlineCodeCell head leaks in list items, backticks shown in paragraphs [not encoded]
 
@@ -402,6 +390,12 @@ Each item was reproduced against main (375156fb). **[not encoded]** means no tes
 - **Observed:** ButtonBox[Cell[BoxData[RowBox[{"Plot","[","x","]"}]], "InlineWL", ...], BaseStyle -> "Hyperlink", ...]; ButtonBox[code template cell, ...]. Serializes as [``Plot[x]``](url) / [``foo bar``](url)
 - **Expected:** Plausible: consistent with the whole-fragment WL shortcut and with list-item code labels. I did not check in the front end that a link with an inline cell as its label is still clickable. Tested in Inline-Link-Cell-Label
 
+### Inline code next to other text in a link label becomes plain text [encoded]
+
+- **Repro:** FormatMarkdown["See [the `Plot` page](https://example.com) now"]
+- **Observed:** ButtonBox["the Plot page", ...] (verified). The code is formatted as prose, so `*x*` in it is italic, and text between two context marks is code: [``Wolfram`Chatbook`FormatChatOutput`` docs](https://example.com) gives RowBox[{"Wolfram", code template "Chatbook", "FormatChatOutput docs"}]. A label that starts like WL code, such as [`PlotRange -> All` setting](https://example.com), becomes one InlineWL cell
+- **Expected:** Plausible: an all-code label is plain text at paragraph level too, and formatted code can be a documentation link inside of the web link. Tested in Inline-Link-Mixed-Code-Label-GH#2096
+
 ### Emphasis around a documentation link is dropped [encoded]
 
 - **Repro:** FormatMarkdown["**[Plot](paclet:ref/Plot)**"]; FormatMarkdown["- **`Plot`**"]
@@ -435,8 +429,8 @@ Each item was reproduced against main (375156fb). **[not encoded]** means no tes
 ### \[FreeformPrompt] text serializes as a markdown link [encoded]
 
 - **Repro:** `MarkdownRoundTrip["Ask \[FreeformPrompt] here"]`
-- **Observed:** "Ask [\[FreeformPrompt]](paclet:guide/KnowledgeRepresentationAndAccess#203374175) here". Re-formatting gives a TextRefLink (with the broken '#203374175.html' web URL) instead of the HyperlinkPaclet box (verified)
-- **Expected:** Plausibly intentional (HyperlinkPaclet is in $$refLinkTemplate). The re-formatted URL is wrong (see the paclet fragment quirk)
+- **Observed:** "Ask [\[FreeformPrompt]](paclet:guide/KnowledgeRepresentationAndAccess#203374175) here". Re-formatting gives a TextRefLink instead of the HyperlinkPaclet box (verified)
+- **Expected:** Plausibly intentional (HyperlinkPaclet is in $$refLinkTemplate)
 
 ## Math (22)
 
@@ -560,7 +554,7 @@ Each item was reproduced against main (375156fb). **[not encoded]** means no tes
 - **Observed:** "$$\\alpha + \\beta$$", "$$100000 + x$$", "$$\\text{if $\\alpha$ > 0}$$" (re-verified).
 - **Expected:** Probably intentional, since this is the TeX that parsed. A rewrite must take "input" from the makeTeXBoxes result, not from the markdown source.
 
-### Streaming math serializes through TeX export, not its source [not encoded]
+### Streaming math serializes through its boxes, not its source [not encoded]
 
 - **Repro:** `MarkdownRoundTrip["$$\\frac{1}{2}$$", "Streaming"]; MarkdownRoundTrip["$x^2$", "Streaming"]; MarkdownRoundTrip["$$\\frac{a}{b$$", "Streaming"]`
 - **Observed:** "(1/2)"; "``x``^2"; a "Failure[\"TeXAssistantError\", ...]" string (re-verified). StyleBox[..., "TeXAssistantBoxes"] has no "input".
@@ -1181,7 +1175,7 @@ Each item was reproduced against main (375156fb). **[not encoded]** means no tes
 - **Observed:** "Intro \n\n" <> tc2 <> "\nDone.": the DiscardedMaterial cell is ignored, but the "\n" after it is kept
 - **Expected:** Harmless; encoded
 
-## Thinking (20)
+## Thinking (19)
 
 ### formatSpeechInput always fails: templateBox is called with an Association [not encoded]
 
@@ -1298,13 +1292,7 @@ Each item was reproduced against main (375156fb). **[not encoded]** means no tes
 - **Observed:** The speech rule is not in $$thoughtsExcludedRule, so it applies inside thoughts. An element with no characters between the tags, or one with no closing tag, is plain text.
 - **Expected:** Plausibly fine.
 
-### Serialized audio reference embeds a markdown image link inside AudioBox[...] [encoded]
-
-- **Repro:** `MakeExpressionURI["audio", "Recorded Speech Input", Audio[ConstantArray[0., 800], SampleRate -> 8000]] (as called by serializeSpeechInput)`
-- **Observed:** Re-verified. It returns "![Recorded Speech Input](audio://content-zfais)", so the result is <audio>\!\(\*AudioBox["![Recorded Speech Input](audio://...)"]\)</audio>. parseAudio still reads it back.
-- **Expected:** Probably only the URI was intended. It works, so the test asserts it loosely and accepts either form.
-
-## Images (26)
+## Images (25)
 
 ### Attachment image serialization drops the URL scheme [not encoded]
 
@@ -1413,12 +1401,6 @@ Each item was reproduced against main (375156fb). **[not encoded]** means no tes
 - **Repro:** `800x10 PNG vs 801x10 PNG, finished`
 - **Observed:** The 800x10 image shows at its natural 800 px. The 801x10 image is resized to 800x10 and shown at {UpTo[400], UpTo[5]} (half size, a HiDPI assumption).
 - **Expected:** Plausibly intentional (large images are assumed to be high resolution)
-
-### Large Image values in $attachments are never resized [not encoded]
-
-- **Repro:** `Block[{$attachments = <|"content-img01" -> HoldComplete[Image[ConstantArray[0.5,{900,1000}]]]|>}, FormatMarkdown["![pic](attachment://content-img01)"]]`
-- **Observed:** Shown at the full 1000x900 with no ImageSize, because the key-match branch of image[] bypasses resizeImage. attachment[]'s resize branch is unreachable for existing keys.
-- **Expected:** Resized like imported images
 
 ### Held attachment values are evaluated for display [not encoded]
 
