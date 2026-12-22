@@ -2425,7 +2425,7 @@ VerificationTest[
         cells = "Cells" -> <| "c3" -> Cell[ "three", "Text" ], "c4" -> Cell[ "four", "Text" ] |>;
         texts = {
             "<cell id='c3'>Use a 12\" pipe.</cell><cell id='c4'>Then call \"Import\" on it.</cell>",
-            "<cell id='c3'>Use Plot (**not** ListPlot).</cell> <cell CellTags='a' id='c4'>See the docs (e.g. **Plot**).</cell>",
+            "<cell id='c3'>Use Plot (**not** ListPlot).</cell> <cell options=\"FontSize -> 12\" id=\"c4\">See the docs (e.g. **Plot**).</cell>",
             "<cell style='Text'>Filter (*.txt) files.</cell>\n  <cell style='Text'>A regex like (.*) matches all.</cell>",
             "<cell style='Program'>int (*f)(int);</cell> <cell style='Program'>void g(char *);</cell>"
         };
@@ -2443,7 +2443,7 @@ VerificationTest[
         },
         {
             { Cell[ "Use a 12\" pipe.", "Text" ], Cell[ "Then call \"Import\" on it.", "Text" ] },
-            { Cell[ _TextData, "Text" ], Cell[ _TextData, "Text", CellTags -> "a" ] },
+            { Cell[ _TextData, "Text" ], Cell[ _TextData, "Text", FontSize -> 12 ] },
             { Cell[ "Filter (*.txt) files.", "Text" ], Cell[ "A regex like (.*) matches all.", "Text" ] },
             { Cell[ "int (*f)(int);", "Program" ], Cell[ "void g(char *);", "Program" ] }
         }

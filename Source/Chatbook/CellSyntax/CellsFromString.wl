@@ -110,7 +110,7 @@ $$strayCellEnd = RegularExpression[ "(?i)</cell>" ];
 $$cellTagLine = RegularExpression[ "(?mi)^<cell[\\s>/]" ];
 
 (* The end of a cell and the tag of the next one, which has an id or a style, unlike most XML with cell tags *)
-$$nextCellTag = RegularExpression[ "(?i)</cell>\\s*<cell\\s[^>]*\\b(?:id|style)=" ];
+$$nextCellTag = RegularExpression[ "(?i)</cell>\\s*<cell" <> $tagAttributes <> "\\s+(?:id|style)=" ];
 
 (* A <RawBoxes> tag as a regular expression, in which "$1" is the text between the tags. A tag holds no other tag, so
    that text with many opening tags is not searched to its end from each of them. *)
@@ -633,7 +633,8 @@ requireNoMergedCell // beginDefinition;
 
 (* A quote or a comment that a body leaves open can take the next cell of the text into the body (see $blockRules), and
    nothing else would report that the cell is not written (GH#2116).
-   Not handled: a body of code, where strings hold XML with such tags, and a next cell tag without an id or a style. *)
+   Not handled: a body of code, where strings hold XML with such tags, and a next cell tag without an id or a style, or
+   with anything but white space before it. *)
 requireNoMergedCell[ body_String ] :=
     If[ StringContainsQ[ body, $$nextCellTag ],
         refuse[ "`1` has a </cell> and another cell tag after it in its body, since a quote or a (* before them starts \
