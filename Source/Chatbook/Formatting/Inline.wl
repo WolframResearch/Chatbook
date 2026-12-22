@@ -34,6 +34,10 @@ styleBox // endDefinition;
 (*hyperlink*)
 hyperlink // beginDefinition;
 
+(* Code next to other text in a label becomes plain text, since the name of a System symbol would be a link of its own: *)
+hyperlink[ label_String? mixedCodeLabelQ, uri_ ] :=
+    hyperlink[ StringReplace[ label, $$codeSpan :> code ], uri ];
+
 (* An expression URI from another kernel session (e.g. one in a documentation page) has nothing to link to: *)
 hyperlink[ label_String, uri_String? expressionURIQ ] /; ! validExpressionURIQ @ uri :=
     label;
@@ -68,7 +72,9 @@ hyperlink[ label_String, uri_String ] /; StringStartsQ[ uri, "paclet:" ] :=
 
 hyperlink[ label_String, url_String ] := hyperlink[ formatTextString @ label, url ];
 
-hyperlink[ { label: _String|_StyleBox|_Cell }, url_ ] := ButtonBox[
+hyperlink[ label: { _, __ }, url_ ] := hyperlink[ { RowBox @ label }, url ];
+
+hyperlink[ { label: _String|_StyleBox|_Cell|_RowBox }, url_ ] := ButtonBox[
     label,
     BaseStyle  -> "Hyperlink",
     ButtonData -> { URL @ url, None },

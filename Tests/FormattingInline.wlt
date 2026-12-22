@@ -948,6 +948,27 @@ VerificationTest[
     TestID   -> "Inline-Hyperlink-Formatted-Label"
 ]
 
+(* A label that's only partly formatted keeps its link and its styles, also in list items, where math is part of the
+   label too: *)
+VerificationTest[
+    {
+        formatted[ "See [**Plot** documentation](https://example.com) now" ],
+        bulletItemContent[ "- [**Plot** documentation](https://example.com)" ],
+        bulletItemContent[ "- [the $x^2$ term](https://example.com)" ]
+    },
+    {
+        {
+            "See ",
+            hyperlinkButton[ RowBox @ { StyleBox[ "Plot", FontWeight -> Bold ], " documentation" }, "https://example.com" ],
+            " now"
+        },
+        { hyperlinkButton[ RowBox @ { StyleBox[ "Plot", FontWeight -> Bold ], " documentation" }, "https://example.com" ] },
+        { hyperlinkButton[ RowBox @ { "the ", Cell[ BoxData[ _FormBox ] ], " term" }, "https://example.com" ] }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "Inline-Hyperlink-Partly-Formatted-Label-GH#2096"
+]
+
 (* Labels can contain brackets: *)
 VerificationTest[
     formatted /@ { "See [a [bracketed] label](https://example.com) now", "See [f[x]](https://example.com) now" },
@@ -1210,6 +1231,68 @@ VerificationTest[
     },
     SameTest -> MatchQ,
     TestID   -> "Inline-Link-Cell-Label"
+]
+
+(* Code next to other text in a label becomes plain text, so the link is kept, and the name of a System symbol isn't a
+   documentation link inside of it: *)
+VerificationTest[
+    formatted[ "According to the [``Plot`` documentation](https://example.com/Plot.html), its default is ``Automatic``" ],
+    {
+        "According to the ",
+        hyperlinkButton[ "Plot documentation", "https://example.com/Plot.html" ],
+        ", its default is ",
+        refLinkCell[ "Automatic" ]
+    },
+    SameTest -> MatchQ,
+    TestID   -> "Inline-Link-Mixed-Code-Label-GH#2096"
+]
+
+VerificationTest[
+    formatted /@ {
+        "See [the `Plot` page](https://example.com) now",
+        "See [the `Plot`](https://example.com) now",
+        "See [`Plot` and `ListPlot`](https://example.com) now",
+        "See [`Plot` docs](paclet:ref/Plot) now",
+        "See [`Plot` and `ListPlot`](paclet:ref/Plot) now"
+    },
+    {
+        { "See ", hyperlinkButton[ "the Plot page", "https://example.com" ], " now" },
+        { "See ", hyperlinkButton[ "the Plot", "https://example.com" ], " now" },
+        { "See ", hyperlinkButton[ "Plot and ListPlot", "https://example.com" ], " now" },
+        { "See ", refLinkCell[ "Plot docs", "Plot" ], " now" },
+        { "See ", refLinkCell[ "Plot and ListPlot", "Plot" ], " now" }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "Inline-Link-Mixed-Code-Label-Positions-GH#2096"
+]
+
+VerificationTest[
+    bulletItemContent /@ {
+        "- [`Plot` docs](https://example.com)",
+        "- [`f[x]` docs](https://example.com)",
+        "- [`Plot` docs](paclet:ref/Plot)"
+    },
+    {
+        { hyperlinkButton[ "Plot docs", "https://example.com" ] },
+        { hyperlinkButton[ "f[x] docs", "https://example.com" ] },
+        { refLinkCell[ "Plot docs", "Plot" ] }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "Inline-Link-Mixed-Code-Label-In-List-Item-GH#2096"
+]
+
+(* Brackets with code in them that aren't a link are left alone, and so is a link inside of code: *)
+VerificationTest[
+    formatted /@ {
+        "See [the `Plot` page] (or `ListPlot`)",
+        "Write ``[the `x` page](url)`` here"
+    },
+    {
+        { "See [the ", refLinkCell[ "Plot" ], " page] (or ", refLinkCell[ "ListPlot" ], ")" },
+        { "Write ", codeTemplateCell[ "[the `x` page](url)" ], " here" }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "Inline-Link-Mixed-Code-Label-Not-Links-GH#2096"
 ]
 
 (* A link whose label is ResourceFunction code is shown as the resource function box, with or without backticks around
@@ -1521,7 +1604,9 @@ VerificationTest[
         "See [Plot](paclet:ref/Plot) now",
         "See [the guide](paclet:guide/ListManipulation) now",
         "See [`code`](https://example.com) now",
-        "See [`Plot`](paclet:ref/Plot) now"
+        "See [`Plot`](paclet:ref/Plot) now",
+        "See [the `Plot` page](https://example.com) now",
+        "See [**Plot** documentation](https://example.com) now"
     },
     {
         "See [Example](https://example.com) now",
@@ -1531,7 +1616,9 @@ VerificationTest[
         "See [Plot](paclet:ref/Plot) now",
         "See [the guide](paclet:guide/ListManipulation) now",
         "See [code](https://example.com) now",
-        "See [Plot](paclet:ref/Plot) now"
+        "See [Plot](paclet:ref/Plot) now",
+        "See [the Plot page](https://example.com) now",
+        "See [**Plot** documentation](https://example.com) now"
     },
     SameTest -> MatchQ,
     TestID   -> "Inline-RoundTrip-Hyperlinks"

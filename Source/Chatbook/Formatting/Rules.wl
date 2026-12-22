@@ -101,6 +101,10 @@ $$headingLine    = $$newlinesBefore ~~ h: "#".. ~~ " " ~~ sec: Longest[ Except[ 
 $$resourceFunctionLink = "[`ResourceFunction[" ~~ name: Except[ "[" ].. ~~ "]`](" ~~ Except[ ")" ].. ~~ ")";
 $$codeLink             = "[`" ~~ label: Except[ "[" ].. ~~ "`](" ~~ url: Except[ ")" ].. ~~ ")";
 
+(* A link whose label can have inline code next to other text (tested with mixedCodeLabelQ): *)
+$$mixedCodeLink = link: ("[" ~~ label: Except[ "["|"]"|"\n" ].. ~~ "](" ~~ Except[ ")"|"\n" ].. ~~ ")");
+$$codeSpan      = "`".. ~~ code: Except[ "`" ].. ~~ "`"..;
+
 (* Inline code and math, which are in both $textDataFormatRules and $stringFormatRules. autoCorrect rewrites ```x``` on
    one line as ``x``, and ````x```` as ```x```, so the triple backtick rules are for code in four backticks: *)
 $$tripleBacktickCode = "```" ~~ code: Except[ "\n" ].. ~~ "```";
@@ -177,11 +181,12 @@ $$escapedDisplayMathInline = RegularExpression[ "(?s)(?<=\\s)" <> esc[ "[" ] <> 
    16     table                                      tableCell                   not anchored to the start of a line;
                                                                                  can start with blank lines
    17     block quote                                blockQuoteCell              as many lines as possible
-   18-19  [`ResourceFunction[...]`](url),            inlineCodeCell,
+   18-20  [`ResourceFunction[...]`](url),            inlineCodeCell,
+          [text `code` text](url),                   the same text,              kept whole for $stringFormatRules
           [`label`](url)                             "[label](url)"
-   20-23  ```code``` (one line), ``code``,           inlineCodeCell              code wins over emphasis and link
+   21-24  ```code``` (one line), ``code``,           inlineCodeCell              code wins over emphasis and link
           `name` (inlineSyntaxQ), `code`                                         labels in plain text
-   24-27  $$...$$, \(...\), \[...\],                 mathCell                    $$...$$ can span blank lines; \[...\]
+   25-28  $$...$$, \(...\), \[...\],                 mathCell                    $$...$$ can span blank lines; \[...\]
           $...$ (probablyMathQ)                                                  is only reachable through &#92;
 
    Newlines that the rules take (the others stay in the text around them):
@@ -209,6 +214,7 @@ $textDataFormatRules = {
     table: $$mdTable :> tableCell @ table,
     quote: $$blockQuote :> blockQuoteCell @ quote,
     $$resourceFunctionLink :> inlineCodeCell[ "ResourceFunction[" <> name <> "]" ],
+    $$mixedCodeLink /; mixedCodeLabelQ @ label :> link,
     $$codeLink :> "[" <> label <> "]("<>url<>")",
     $$tripleBacktickCode :> inlineCodeCell @ code,
     $$doubleBacktickCode /; StringFreeQ[ code, "``" ] :> inlineCodeCell @ code,
@@ -219,6 +225,13 @@ $textDataFormatRules = {
     $$bracketMath /; StringFreeQ[ math, "\\]" ] :> mathCell @ math,
     $$dollarMath /; probablyMathQ @ math :> mathCell @ math
 };
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*mixedCodeLabelQ*)
+mixedCodeLabelQ // beginDefinition;
+mixedCodeLabelQ[ label_String ] := StringContainsQ[ label, $$codeSpan ] && ! StringMatchQ[ label, $$codeSpan ];
+mixedCodeLabelQ // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
