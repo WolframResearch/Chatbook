@@ -332,7 +332,7 @@ VerificationTest[
                 22
             ]
         },
-        { escSection[ Cell[ TextData @ { StyleBox[ "code", "TI" ], " and $5" }, Background -> None ], "Subsection", Inherited ] },
+        { escSection[ Cell[ TextData @ { escInlineCode[ "code" ], " and $5" }, Background -> None ], "Subsection", Inherited ] },
         { escSection[ "\"Level four _x_\"", "Subsubsection", Inherited ] }
     },
     SameTest -> MatchQ,

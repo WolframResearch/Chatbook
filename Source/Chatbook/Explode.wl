@@ -201,7 +201,11 @@ $preprocessingRules := $preprocessingRules = Dispatch @ {
         ___
     ] :> cell,
 
-    (* Convert "ChatCodeInlineTemplate" to "InlineCode" cells: *)
+    (* Convert "ChatCodeInlineTemplate" to "InlineCode" cells (the template had boxes instead of a text cell in earlier
+       versions): *)
+    Cell[ BoxData[ TemplateBox[ { Cell[ code_, ___ ] }, "ChatCodeInlineTemplate", ___ ], ___ ], "ChatCode"|"ChatCodeActive", ___ ] :>
+        Cell[ code, "InlineCode" ],
+
     Cell[ BoxData[ TemplateBox[ { boxes_ }, "ChatCodeInlineTemplate", ___ ], ___ ], "ChatCode"|"ChatCodeActive", ___ ] :>
         Cell[ BoxData @ boxes, "InlineCode" ],
 

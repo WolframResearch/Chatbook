@@ -745,14 +745,14 @@ VerificationTest[
     TestID   -> "Tables-Contents-Bare-WL-Code"
 ]
 
-(* Inline code in cells is formatted the same way as in text: a symbol-like name is italic ("TI"), a System symbol is a
-   documentation link, WL code is an "InlineWL" cell, and other code is inline code: *)
+(* Inline code in cells is formatted the same way as in text: a System symbol is a documentation link, WL code is an
+   "InlineWL" cell, and other code is inline code: *)
 VerificationTest[
     formatTables[ "| `code` | `Table` | `Plot[x, {x, 0, 1}]` |\n|---|---|---|\n| `x = 1` | y | c |" ],
     {
         headedTable @ {
             {
-                StyleBox[ "code", "TI" ],
+                Cell[ BoxData @ TemplateBox[ { Cell[ "code", ___ ] }, "ChatCodeInlineTemplate" ], "ChatCodeActive", ___ ],
                 Cell @ BoxData @ TemplateBox[ { "Table", "paclet:ref/Table", _String }, "TextRefLink" ],
                 Cell[ BoxData @ RowBox @ { "Plot", "[", _, "]" }, "InlineWL", ___ ]
             },
@@ -823,7 +823,11 @@ VerificationTest[
         headedTable @ {
             {
                 Cell @ TextData @ { StyleBox[ "a", FontWeight -> Bold ], " text" },
-                Cell @ TextData @ { "b ", StyleBox[ "c", "TI" ], " d" }
+                Cell @ TextData @ {
+                    "b ",
+                    Cell[ BoxData @ TemplateBox[ { Cell[ "c", ___ ] }, "ChatCodeInlineTemplate" ], "ChatCodeActive" ],
+                    " d"
+                }
             },
             {
                 Cell @ TextData @ { "x ", StyleBox[ "y", FontSlant -> Italic ], " z" },
