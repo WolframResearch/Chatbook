@@ -74,7 +74,7 @@ VerificationTest[
     (* Whether the prompt has the style guidelines, and whether these include the instructions for folding code: *)
     codeFoldingQ[ prompt_String ] := {
         StringContainsQ[ prompt, "Wolfram Language Style Guidelines" ],
-        StringContainsQ[ prompt, "IconizedObject" ]
+        StringContainsQ[ prompt, "<Iconize" ]
     };
     ,
     Null,
@@ -271,7 +271,7 @@ VerificationTest[
 (* A chat that has the notebook tools gets notebooks in the cell syntax (docs/cell-syntax.md). It is told what it needs
    to read cells and to name them, that it gets the user's notebooks this way, and that a change that the user asks for
    is made with the tools without asking first, since the user reviews it. Every request of such a chat carries the text,
-   so it stays short (737 characters when this test was last changed). Image links are explained by "ExpressionURIs". *)
+   so it stays short (858 characters when this test was last changed). Image links are explained by "ExpressionURIs". *)
 VerificationTest[
     Block[
         {
@@ -283,11 +283,11 @@ VerificationTest[
                 StringContainsQ[ text, # ] & /@ {
                     "<cell id='c3' style='Input'>", "The id names the cell in the notebook tools", "Markdown",
                     "Wolfram Language", "Do not escape code with HTML entities",
-                    "<RawBoxes>...</RawBoxes>", "copy it unchanged, with its tags",
+                    "<RawBoxes>...</RawBoxes>", "copy it unchanged, with its tags", "<Iconize label=",
                     "Output cells", "truncated='true'", "NEVER write these tags in replies to the user",
                     "without asking first: the user reviews the edits and accepts or rejects them"
                 },
-                StringLength @ text <= 740,
+                StringLength @ text <= 860,
                 StringContainsQ[ BasePrompt[ "CellSyntax" ], text ],
                 StringCases[ BasePrompt[ "NotebooksPreamble" ], "you will see it " ~~ format: Except[ "." ].. ~~ "." :> format ]
             }

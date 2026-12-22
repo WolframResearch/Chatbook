@@ -1897,6 +1897,31 @@ VerificationTest[
     TestID   -> "NotebookTools-WriteCells-FrontEndFailure"
 ]
 
+(* Folded code is written as an iconized expression, read as the same tag, and edited in it. Long iconized data is
+   read as a link in the tag, and stays what it was when the code around it is edited (GH#2105). *)
+VerificationTest[
+    nbtWithFE @ With[ { data = ToBoxes @ Iconize[ Range[ 1000 ], "data" ] },
+        Block[ { $nbtSources = <| $nbtSource -> { { "u1", Cell[ BoxData @ RowBox @ { "Total", "[", data, "]" }, "Input" ] } } |> },
+            {
+                nbtWriteCells[ "<cell style='Input'>\nPlot[Sin[x], {x, 0, 5}, <Iconize label='options'>PlotStyle -> Red, Filling -> Axis</Iconize>]\n</cell>" ],
+                nbtEditCell[ "c2", "PlotStyle -> Red" -> "Frame -> True" ],
+                Cases[ Last @ nbtCells[ ], InterpretationBox[ _, code_, ___ ] :> HoldComplete @ code, Infinity ],
+                StringReplace[ nbtEditCell[ "c1", "Total" -> "Mean" ], "content-" ~~ WordCharacter.. -> "KEY" ],
+                First @ nbtCells[ ] === Cell[ BoxData @ RowBox @ { "Mean", "[", data, "]" }, "Input" ]
+            }
+        ]
+    ],
+    {
+        "Wrote to abcdef11: new c2 (Input) at the end.",
+        "Edited c2 of abcdef11. It now reads:\n<cell id='c2' style='Input'>\nPlot[Sin[x], {x, 0, 5}, <Iconize label='options'>Frame -> True, Filling -> Axis</Iconize>]\n</cell>",
+        { HoldComplete @ Sequence[ Frame -> True, Filling -> Axis ] },
+        _String? (StringMatchQ[ ___ ~~ "\nMean[<Iconize label='data'>![{1, 2, " ~~ __ ~~ ", 1000}](expression://KEY)</Iconize>]\n</cell>" ]),
+        True
+    },
+    SameTest -> MatchQ,
+    TestID   -> "NotebookTools-WriteCells-Iconize-GH#2105"
+]
+
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
 (*Evaluation*)

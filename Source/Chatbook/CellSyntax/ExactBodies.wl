@@ -9,7 +9,8 @@ Needs[ "Wolfram`Chatbook`ErrorUtils`" ];
 
 (* The body of a cell with "PreserveBoxes" (exactBody): the text that cellsFromString turns back into the content it was
    made from (see docs/cell-syntax.md). It is not made with boxToString. Code is the tokens of the boxes and text is a
-   few forms of markdown, and everything else is written as <RawBoxes> or as an expression URI, so nothing is lost.
+   few forms of markdown, an iconized expression is an <Iconize> tag (Iconize.wl), and everything else is written as
+   <RawBoxes> or as an expression URI, so nothing is lost.
    Serialization.wl loads this file and then CellsFromString.wl, the writer of the syntax. The two share its private
    context and the configuration below. *)
 
@@ -20,8 +21,9 @@ Needs[ "Wolfram`Chatbook`ErrorUtils`" ];
 (* While the text of an exact body is made (see exactText): the boxes that each piece of markdown stands for so far *)
 $cellPieces = <| |>;
 
-(* The keys of the URIs that exact bodies made in $attachments, oldest first, with the bytes of their boxes. The oldest
-   are dropped from $attachments beyond these limits, so that reading large notebooks does not keep them all. *)
+(* The keys of the URIs that cells made in $attachments (boxes, and the expressions of long <Iconize> tags), oldest
+   first, with their bytes. The oldest are dropped from $attachments beyond these limits, so that reading large
+   notebooks does not keep them all. *)
 $notebookAttachments        = <| |>;
 $maxNotebookAttachments     = 200;
 $maxNotebookAttachmentBytes = 2*^8;
@@ -37,7 +39,7 @@ $$plainStringStyle = Alternatives @@ Join[ $codeCellStyles, { "Program", "Extern
 
 (* The start of a tag of the cell syntax (and what follows its "<"). Text that could be read as a tag is escaped in
    exact bodies *)
-$$cellSyntaxTagName = ("/" | "") ~~ ("cell" | "RawBoxes" | "MakeBoxes" | "ToBoxes" | "selection");
+$$cellSyntaxTagName = ("/" | "") ~~ ("cell" | "RawBoxes" | "MakeBoxes" | "ToBoxes" | "Iconize" | "selection");
 $$cellSyntaxTag     = "<" ~~ $$cellSyntaxTagName;
 
 (* Control characters: all but tab and line feed. A carriage return is one, since the line breaks of the syntax are
@@ -387,6 +389,7 @@ codePieces[ token_String ] :=
 (* Verbatim text is written as it is: text that is not content (the markers of a selection, text from conversion rules),
    and the pieces of a code cell's string that has a selection in it (see placeSelectionMarkers): *)
 codePieces[ Verbatim[ Verbatim ][ marker_String ] ] := marker;
+codePieces[ box: $$iconizedBox ] := iconizeTag @ box;
 codePieces[ box_ ] := rawBoxes @ box;
 codePieces // endDefinition;
 
@@ -854,17 +857,8 @@ rawBoxes // beginDefinition;
 rawBoxes[ boxes_ ] /; ! FreeQ[ boxes, $$uriBox ] || LeafCount @ boxes > $maxInlineLength :=
     boxesURI @ boxes;
 
-(* Text that looks like a tag or a URI can only be inside of a string here, where it can be written with an escape, so
-   that nothing between the tags reads as either: *)
 rawBoxes[ boxes_ ] :=
-    With[
-        {
-            text = StringReplace[
-                inputFormLine @ boxes,
-                { "<" ~~ tag: $$cellSyntaxTagName :> "\\.3c" <> tag, "://content-" -> ":\\.2f/content-" },
-                IgnoreCase -> True
-            ]
-        },
+    With[ { text = escapeTagText @ inputFormLine @ boxes },
         If[ StringLength @ text > $maxInlineLength,
             boxesURI @ boxes,
             recordOriginal[ text, boxes ];
@@ -873,6 +867,19 @@ rawBoxes[ boxes_ ] :=
     ];
 
 rawBoxes // endDefinition;
+
+
+escapeTagText // beginDefinition;
+
+(* In the InputForm of an expression, text that looks like a tag or a URI can only be inside of a string, where it can
+   be written with an escape, so that nothing between the tags reads as either: *)
+escapeTagText[ text_String ] := StringReplace[
+    text,
+    { "<" ~~ tag: $$cellSyntaxTagName :> "\\.3c" <> tag, "://content-" -> ":\\.2f/content-" },
+    IgnoreCase -> True
+];
+
+escapeTagText // endDefinition;
 
 (* Graphics and dynamic boxes are always written as a URI: *)
 $$uriBox = Alternatives[
@@ -888,21 +895,32 @@ boxesURI // beginDefinition;
    as they are and not interpreted. A graphic (label True: boxes that graphicsQ finds a graphic in, and
    what a lossy body takes for one) is the image link ![Image](attachment://...), in the form that is made an image
    for multimodal chats. A list of data has a preview as its label (a string, see dataLabel), and other boxes have
-   their head. The key is moved to the end of $notebookAttachments, and the oldest keys are dropped from $attachments
-   beyond the limits (the newest one is always kept). A key that something else also made is dropped with them, which
-   is not worth telling apart. *)
+   their head. *)
 boxesURI[ boxes_ ] := boxesURI[ boxes, graphicsQ @ RawBoxes @ boxes ];
 
-boxesURI[ boxes_, label_ ] :=
-    Module[ { uri, key },
-        uri = Which[
-            TrueQ @ label, MakeExpressionURI[ "Image", RawBoxes @ StyleBox[ boxes, "GraphicsRawBoxes" ] ],
-            StringQ @ label, MakeExpressionURI[ label, RawBoxes @ boxes ],
-            True, MakeExpressionURI[ ToString @ Head @ boxes, RawBoxes @ boxes ]
-        ];
-        key = First @ StringCases[ uri, "://" ~~ k: Except[ ")" ].. ~~ ")" ~~ EndOfString :> k ];
+boxesURI[ boxes_, label_ ] := keepNotebookAttachment[
+    Which[
+        TrueQ @ label, MakeExpressionURI[ "Image", RawBoxes @ StyleBox[ boxes, "GraphicsRawBoxes" ] ],
+        StringQ @ label, MakeExpressionURI[ label, RawBoxes @ boxes ],
+        True, MakeExpressionURI[ ToString @ Head @ boxes, RawBoxes @ boxes ]
+    ],
+    ByteCount @ boxes
+];
+
+boxesURI // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*keepNotebookAttachment*)
+keepNotebookAttachment // beginDefinition;
+
+(* Gives the URI back. Its key is moved to the end of $notebookAttachments, and the oldest keys are dropped from
+   $attachments beyond the limits (the newest one is always kept). A key that something else also made is dropped with
+   them, which is not worth telling apart. *)
+keepNotebookAttachment[ uri_String, bytes_Integer ] :=
+    With[ { key = uriKey @ uri },
         KeyDropFrom[ $notebookAttachments, key ];
-        $notebookAttachments[ key ] = ByteCount @ boxes;
+        $notebookAttachments[ key ] = bytes;
         While[
             And[
                 Length @ $notebookAttachments > 1,
@@ -917,7 +935,7 @@ boxesURI[ boxes_, label_ ] :=
         uri
     ];
 
-boxesURI // endDefinition;
+keepNotebookAttachment // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)

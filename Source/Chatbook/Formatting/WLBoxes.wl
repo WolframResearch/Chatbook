@@ -13,12 +13,12 @@ Needs[ "Wolfram`Chatbook`CodeCheck`" ];
 (*wlStringToBoxes*)
 wlStringToBoxes // beginDefinition;
 
-(* While streaming, the code from the start of a fold is hidden behind an icon until the code block is complete, since
-   finding where the fold ends would need bracket matching: *)
+(* While streaming, folded code is hidden behind an icon, up to the end if the tag isn't closed yet. This is only an
+   approximation (e.g. for tags in strings or in other tags), since it runs for every chunk: *)
 wlStringToBoxes[ string_String ] /; $dynamicText :=
     formatSpecialBoxes @ StringReplace[
         string,
-        "IconizedObject" ~~ (("[" ~~ ___) | EndOfString) :> $foldedCodePlaceholder
+        RegularExpression[ "(?is)<Iconize\\b.*?(?:</Iconize>|\\z)" ] :> $foldedCodePlaceholder
     ];
 
 wlStringToBoxes[ string_String ] :=
@@ -120,10 +120,8 @@ formatSpecialBoxes[ boxes_ ] :=
             RuleCondition @ formatPlaceholderBoxes @ label
         ,
         (* The arguments are formatted first, so that the folded code is what a notebook would evaluate: *)
-        RowBox @ { "IconizedObject", "[", args__, "]" } :>
-            RuleCondition @ formatIconizedObjectBoxes @ RowBox @ {
-                "IconizedObject", "[", Sequence @@ formatSpecialBoxes @ { args }, "]"
-            }
+        RowBox @ { head: "Wolfram`Chatbook`Common`foldedCode" | "IconizedObject", "[", args__, "]" } :>
+            RuleCondition @ formatFoldedCode @ RowBox @ { head, "[", Sequence @@ formatSpecialBoxes @ { args }, "]" }
         ,
         box: RowBox @ { h: "Entity"|"EntityClass"|"EntityProperty", "[", a_, "]" } :>
             With[ { b = formatEntityBoxes @ RowBox @ { h, "[", formatSpecialBoxes @ a, "]" } },
@@ -276,35 +274,35 @@ formatPlaceholderFast // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
-(*formatIconizedObjectBoxes*)
+(*formatFoldedCode*)
 
-(* Displays code that the AI folded with IconizedObject (see "CodeFolding" in Prompting.wl) the way notebooks display
-   iconized selections. A string as the last argument is the label, and everything else is the folded code: *)
-formatIconizedObjectBoxes // beginDefinition;
+(* Displays code that the AI folded with an <Iconize> tag (see foldedCodeString) the way notebooks display iconized
+   selections: *)
+formatFoldedCode // beginDefinition;
 
-formatIconizedObjectBoxes[ box_RowBox ] := Replace[
-    (* Code with embedded boxes (linear syntax) is left as it is: *)
-    If[ FreeQ[ box, _String? (StringContainsQ[ "\\!" ]) ], Quiet @ ToExpression[ box, StandardForm, HoldComplete ] ],
+(* Code with embedded boxes (linear syntax) is left as it is (foldedCodeString does this for tags): *)
+formatFoldedCode[ box: RowBox @ { "IconizedObject", __ } ] /; ! FreeQ[ box, _String? (StringContainsQ[ "\\!" ]) ] := box;
+
+formatFoldedCode[ box_RowBox ] := Replace[
+    Quiet @ ToExpression[ box, StandardForm, HoldComplete ],
     {
-        HoldComplete @ IconizedObject[ code_, label_String: Automatic ] :> foldedCodeBoxes[ code, label ],
-        (* Several arguments are folded together, in case they weren't wrapped in Sequence: *)
-        HoldComplete @ IconizedObject[ code__, label_String: Automatic ] :> foldedCodeBoxes[ Sequence @ code, label ],
+        HoldComplete[ folded_foldedCode ] :> foldedCodeBoxes @ folded,
+        (* Saved chats can have code that was folded with IconizedObject instead of a tag, where a string as the last
+           argument is the label: *)
+        HoldComplete @ IconizedObject[ code__, label_String: Automatic ] :> foldedCodeBoxes @ foldedCode[ label, code ],
         _ :> box
     }
 ];
 
-formatIconizedObjectBoxes // endDefinition;
+formatFoldedCode // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
 (*foldedCodeBoxes*)
 foldedCodeBoxes // beginDefinition;
 foldedCodeBoxes // Attributes = { HoldAllComplete };
-
-(* The style is what tells folded code apart from other iconized expressions when it's serialized (see boxToString).
-   It's an option instead of a wrapper like TagBox, since that would be evaluated as a wrapper around the code: *)
-foldedCodeBoxes[ code_, label_ ] := Append[ MakeBoxes @ IconizedObject[ code, label ], BaseStyle -> "FoldedCode" ];
-
+foldedCodeBoxes[ foldedCode[ label_, code_ ] ] := MakeBoxes @ IconizedObject[ code, label ];
+foldedCodeBoxes[ foldedCode[ label_, code___ ] ] := MakeBoxes @ IconizedObject[ Sequence @ code, label ];
 foldedCodeBoxes // endDefinition;
 
 (* An iconized object with nothing in it, as a string of boxes that can be used in code that's still streaming: *)

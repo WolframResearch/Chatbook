@@ -28,7 +28,7 @@ image[ alt_, url_String ] := Enclose[
                        are shown as they are, also while streaming, so their size doesn't change when the answer
                        finishes: *)
                     Replace[
-                        Replace[ $attachments[ key ], HoldComplete[ expr_ ] :> expr ],
+                        Replace[ $attachments[ key ], HoldComplete[ expr_ ] :> If[ heldCodeURIQ @ key, Defer @ expr, expr ] ],
                         img: $$image /; Max @ ImageDimensions @ img > $maxImageSize :> resizeImage @ img
                     ]
                 ],

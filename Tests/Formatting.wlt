@@ -906,8 +906,6 @@ VerificationTest[
         InterpretationBox[
             DynamicModuleBox[ _, TemplateBox[ { _, label_, ___ }, "IconizedObject", ___ ], ___ ],
             code_,
-            ___,
-            BaseStyle -> "FoldedCode",
             ___
         ] :> { HoldComplete @ code, label },
         Infinity
@@ -920,11 +918,11 @@ VerificationTest[
     TestID   -> "CodeFolding-Definitions"
 ]
 
-(* Code that's folded with IconizedObject is displayed like an iconized selection in a notebook, with the code as its
+(* Code that's folded with an <Iconize> tag is displayed like an iconized selection in a notebook, with the code as its
    interpretation: *)
 VerificationTest[
     foldedCode @ StringToBoxes[
-        "Plot[Sin[x], {x, 0, 10}, IconizedObject[Sequence[PlotStyle -> Red, Filling -> Axis], \"options\"]]",
+        "Plot[Sin[x], {x, 0, 10}, <Iconize label='options'>PlotStyle -> Red, Filling -> Axis</Iconize>]",
         "WL"
     ],
     { { HoldComplete @ Sequence[ PlotStyle -> Red, Filling -> Axis ], $optionsLabel } },
@@ -934,124 +932,183 @@ VerificationTest[
 
 (* The label is optional: *)
 VerificationTest[
-    foldedCode @ StringToBoxes[ "Total[IconizedObject[Range[100]]]", "WL" ],
+    foldedCode @ StringToBoxes[ "Total[<Iconize>Range[100]</Iconize>]", "WL" ],
     { { HoldComplete @ Range[ 100 ], Except[ _StyleBox ] } },
     SameTest -> MatchQ,
     TestID   -> "CodeFolding-No-Label"
 ]
 
-(* Several arguments are folded together if they weren't wrapped in Sequence, where a string as the last argument is
-   the label: *)
+(* The label can be in either kind of quotes, and has HTML entities: *)
 VerificationTest[
-    foldedCode @ StringToBoxes[
-        "Plot[Sin[x], {x, 0, 10}, IconizedObject[PlotStyle -> Red, Filling -> Axis, \"options\"], IconizedObject[Frame -> True, Axes -> False]]",
-        "WL"
-    ],
-    {
-        { HoldComplete @ Sequence[ PlotStyle -> Red, Filling -> Axis ], $optionsLabel },
-        { HoldComplete @ Sequence[ Frame -> True, Axes -> False ], Except[ _StyleBox ] }
-    },
+    foldedCode @ StringToBoxes[ "{<Iconize label=\"a > b\">1</Iconize>, <iconize label='it&apos;s'>2</iconize>}", "WL" ],
+    { { HoldComplete[ 1 ], StyleBox[ "\"a > b\"", __ ] }, { HoldComplete[ 2 ], StyleBox[ "\"it's\"", __ ] } },
     SameTest -> MatchQ,
-    TestID   -> "CodeFolding-Missing-Sequence"
+    TestID   -> "CodeFolding-Label"
 ]
 
-(* The formatted code evaluates the same as the code that was folded, including folds inside of folds and code that's
-   spread over several lines: *)
+(* A fold inside of a fold is only its code: *)
+VerificationTest[
+    foldedCode @ StringToBoxes[
+        "f[<Iconize label='outer'>{1, <Iconize label='inner'>2, 3</Iconize>}, <Iconize>4</Iconize></Iconize>, 5]",
+        "WL"
+    ],
+    { { HoldComplete @ Sequence[ { 1, 2, 3 }, 4 ], StyleBox[ "\"outer\"", __ ] } },
+    SameTest -> MatchQ,
+    TestID   -> "CodeFolding-Nested"
+]
+
+(* The formatted code evaluates the same as the code that was folded, including code that's spread over several lines: *)
 VerificationTest[
     ToExpression[
         StringToBoxes[
-            "{\n    1,\n    IconizedObject[\n        Sequence[2, 3],\n        \"more\"\n    ],\n    IconizedObject[4, 5],\n    IconizedObject[{IconizedObject[6, \"inner\"]}, \"outer\"]\n}",
+            "{\n    1,\n    <Iconize label='more'>\n        2,\n        3\n    </Iconize>,\n    2 * <Iconize>1 + 1</Iconize>\n}",
             "WL"
         ],
         StandardForm
     ],
-    { 1, 2, 3, 4, 5, { 6 } },
+    { 1, 2, 3, 4 },
     SameTest -> MatchQ,
     TestID   -> "CodeFolding-Evaluation"
 ]
 
-(* Without anything to fold, the code is left as it is: *)
+(* Statements on separate lines stay separate statements, although a line break inside of brackets doesn't end one: *)
 VerificationTest[
-    StringToBoxes[ "f[IconizedObject[]]", "WL" ],
-    RowBox @ { "f", "[", RowBox @ { "IconizedObject", "[", "]" }, "]" },
+    foldedCode @ StringToBoxes[ "<Iconize label='setup'>\na = 1 (* one *)\nb = 2;\nf[x_] :=\n    x\n</Iconize>;\na + b", "WL" ],
+    { { HoldComplete[ a = 1; b = 2; f[ x_ ] := x ], _ } },
     SameTest -> MatchQ,
-    TestID   -> "CodeFolding-No-Arguments-Unchanged"
+    TestID   -> "CodeFolding-Statements"
 ]
 
-(* Code with embedded boxes is not folded: *)
+(* Code after a fold that ends with a semicolon is another statement, and nothing is added where no code follows: *)
 VerificationTest[
-    foldedCode @ StringToBoxes[ "{IconizedObject[\\!\\(x\\^2\\), \"math\"], IconizedObject[x^2, \"math\"]}", "WL" ],
-    { { HoldComplete[ _^2 ], _ } },
+    ToExpression[ StringToBoxes[ #, "WL" ], StandardForm, HoldComplete ] & /@ {
+        "Module[{a}, <Iconize label='setup'>a = 1;</Iconize>\n a + 1]",
+        "{<Iconize>a = 1;</Iconize>, 2}"
+    },
+    { HoldComplete @ Module[ { a }, (a = 1;); a + 1 ], HoldComplete @ { a = 1;, 2 } },
     SameTest -> MatchQ,
-    TestID   -> "CodeFolding-Embedded-Boxes-Unchanged"
+    TestID   -> "CodeFolding-Semicolon"
+]
+
+(* A link in a fold is its expression, also if that has strings with linear syntax or isn't available anymore: *)
+VerificationTest[
+    With[ { data = Table[ "\!\(\*SubscriptBox[\(x\), \(" <> ToString @ i <> "\)]\)", { i, 3 } ] },
+        foldedCode @ StringToBoxes[ "Length[<Iconize label='options'>" <> # <> "</Iconize>]", "WL" ] & /@ {
+            MakeExpressionURI @ data,
+            "![data](expression://content-zzzzz)"
+        }
+    ],
+    { { { HoldComplete @ { __String }, $optionsLabel } }, { { HoldComplete @ _Failure, $optionsLabel } } },
+    SameTest -> MatchQ,
+    TestID   -> "CodeFolding-Links"
+]
+
+(* Tags in strings and comments are text, also inside of a fold: *)
+VerificationTest[
+    foldedCode @ StringToBoxes[ "{\"<Iconize>1</Iconize>\", (* <Iconize> *) <Iconize>\"</Iconize>\"</Iconize>}", "WL" ],
+    { { HoldComplete[ "</Iconize>" ], _ } },
+    SameTest -> MatchQ,
+    TestID   -> "CodeFolding-Strings"
+]
+
+(* Code that can't be folded is displayed without the tag: code with embedded boxes, and code that isn't complete: *)
+VerificationTest[
+    With[ { boxes = StringToBoxes[ "{<Iconize label='math'>\\!\\(x\\^2\\)</Iconize>, <Iconize label='open'>f[1</Iconize>]}", "WL" ] },
+        { foldedCode @ boxes, FreeQ[ boxes, _String? (StringContainsQ[ "conize" | "foldedCode" ]) ] }
+    ],
+    { { }, True },
+    SameTest -> MatchQ,
+    TestID   -> "CodeFolding-Not-Folded"
+]
+
+(* Chats that were saved before the tag was used have code that was folded with IconizedObject: *)
+VerificationTest[
+    foldedCode @ StringToBoxes[
+        "f[IconizedObject[Sequence[PlotStyle -> Red, Filling -> Axis], \"options\"], IconizedObject[1, 2]]",
+        "WL"
+    ],
+    {
+        { HoldComplete @ Sequence[ PlotStyle -> Red, Filling -> Axis ], $optionsLabel },
+        { HoldComplete @ Sequence[ 1, 2 ], Except[ _StyleBox ] }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "CodeFolding-Saved-Chats"
 ]
 
 (* The full formatting path folds code in finished chat output: *)
 VerificationTest[
     foldedCode @ FormatChatOutput[
-        "```wl\nPlot[Sin[x], {x, 0, 10}, IconizedObject[Sequence[PlotStyle -> Red, Filling -> Axis], \"options\"]]\n```\n"
+        "```wl\nPlot[Sin[x], {x, 0, 10}, <Iconize label='options'>PlotStyle -> Red, Filling -> Axis</Iconize>]\n```\n"
     ],
     { { HoldComplete @ Sequence[ PlotStyle -> Red, Filling -> Axis ], $optionsLabel } },
     SameTest -> MatchQ,
     TestID   -> "CodeFolding-Formatted-Output"
 ]
 
-(* While streaming, everything from the start of a fold is hidden behind an icon, since finding where the fold ends
-   would need the code to be parsed: *)
+(* While streaming, a fold is hidden behind an icon, up to the end of the code until the tag is closed: *)
 VerificationTest[
     Table[
         Cases[
             FormatChatOutput[ "```wl\nPlot[Sin[x], {x, 0, 10}, " <> rest, <| "Status" -> "Streaming" |> ],
             s_String /; StringStartsQ[ s, "Plot[Sin[x], {x, 0, 10}, " ] :> {
                 StringContainsQ[ s, "TemplateBox" ~~ __ ~~ "\"IconizedObject\"" ],
-                StringFreeQ[ s, "IconizedObject[" | "PlotStyle" | "more" ]
+                StringFreeQ[ s, "<" | "PlotStyle" ],
+                StringEndsQ[ s, "];\nmore" ]
             },
             Infinity
         ],
         {
             rest,
             {
-                "IconizedObject",
-                "IconizedObject[Sequence[PlotStyle -> Red, Fill",
-                "IconizedObject[Sequence[PlotStyle -> Red, Filling -> Axis], \"options\"]];\nmore"
+                "<Iconize",
+                "<Iconize label='options'>PlotStyle -> Red, Fill",
+                "<Iconize label='options'>PlotStyle -> Red, Filling -> Axis</Iconize>];\nmore"
             }
         }
     ],
-    { { { True, True } }, { { True, True } }, { { True, True } } },
+    { { { True, True, False } }, { { True, True, False } }, { { True, True, True } } },
     SameTest -> MatchQ,
     TestID   -> "CodeFolding-Streaming"
 ]
 
-(* Serializing the formatted boxes back to text for the LLM gives the folded code in full: *)
+(* Serializing the formatted boxes back to text for the LLM gives the code that it wrote: *)
 VerificationTest[
-    CellToString @ Cell[
-        BoxData @ StringToBoxes[
-            "Plot[Sin[x], {x, 0, 10}, IconizedObject[Sequence[PlotStyle -> Red, Filling -> Axis], \"options\"]]",
-            "WL"
-        ],
-        "Input"
+    With[
+        {
+            code = "{<Iconize label='it&apos;s'>PlotStyle -> Red, Filling -> Axis</Iconize>, <Iconize>Range[100]</Iconize>, \
+<Iconize label='setup'>a = 1; b = 2;</Iconize>}"
+        },
+        CellToString @ Cell[ BoxData @ StringToBoxes[ code, "WL" ], "Input" ] === "```wl\n" <> code <> "\n```"
     ],
-    "```wl\nPlot[Sin[x], {x, 0, 10}, IconizedObject[Sequence[PlotStyle -> Red, Filling -> Axis], \"options\"]]\n```",
+    True,
     SameTest -> MatchQ,
     TestID   -> "CodeFolding-Serialization-RoundTrip"
 ]
 
+(* Turning off the formatting of a reply gives long folded code in full, since a link is no use after the session: *)
 VerificationTest[
-    CellToString @ Cell[
-        BoxData @ StringToBoxes[ "{IconizedObject[Range[100]], IconizedObject[1, 2]}", "WL" ],
-        "Input"
+    With[ { code = "```wl\ndata = <Iconize label='data'>" <> ToString @ Range[ 1000 ] <> "</Iconize>\n```" },
+        Wolfram`Chatbook`Actions`Private`toggleFormatting0 @ Cell[
+            TextData @ Wolfram`Chatbook`Common`reformatTextData @ code,
+            "ChatOutput"
+        ] === Cell[ code, "ChatOutput" ]
     ],
-    "```wl\n{IconizedObject[Range[100]], IconizedObject[Sequence[1, 2]]}\n```",
+    True,
     SameTest -> MatchQ,
-    TestID   -> "CodeFolding-Serialization-RoundTrip-No-Label"
+    TestID   -> "CodeFolding-ToggleFormatting"
 ]
 
-(* Other iconized expressions can be large, so they are still only summarized: *)
+(* Expressions that the user iconized are given in the same way. Without an interpretation there is only the label: *)
 VerificationTest[
-    CellToString @ Cell[ BoxData @ ToBoxes @ Iconize[ Range[ 100 ], "data" ], "Input" ],
-    "```wl\nIconizedObject[\[LeftGuillemet]data\[RightGuillemet]]\n```",
+    With[ { boxes = ToBoxes @ Iconize[ { 1, 2, 3 }, "data" ] },
+        CellToString @ Cell[ BoxData @ #, "Input" ] & /@ { boxes, FirstCase[ boxes, _TemplateBox, None, Infinity ] }
+    ],
+    {
+        "```wl\n<Iconize label='data'>{1, 2, 3}</Iconize>\n```",
+        "```wl\n<Iconize label='data'>\[Ellipsis]</Iconize>\n```"
+    },
     SameTest -> MatchQ,
-    TestID   -> "CodeFolding-Serialization-Other-Iconized-Objects"
+    TestID   -> "CodeFolding-Serialization-Iconized"
 ]
 
 (* ::**************************************************************************************************************:: *)

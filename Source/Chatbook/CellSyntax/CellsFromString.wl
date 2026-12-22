@@ -179,11 +179,12 @@ $tagPieceRules := $tagPieceRules = {
     RegularExpression[ "(?si)" <> $rawBoxesTag ] :> rawPiece[ "$1" ],
     RegularExpression[ "(?si)<(MakeBoxes|ToBoxes)([^>]*)>(.*?)</\\1>" ] :> evalPiece[ "$1", "$2", "$3" ],
     uri: ("![" ~~ Except[ "]" | "\n" ]... ~~ "](" ~~ $$attachmentURI ~~ ")") :> uriPiece @ uri,
-    uri: ("<!" ~~ $$attachmentURI ~~ "!>") :> uriPiece @ uri
+    uri: ("<!" ~~ $$attachmentURI ~~ "!>") :> uriPiece @ uri,
+    $iconizeTagRule
 };
 
 (* A tag of the syntax that the rules above did not read, since its other tag is missing *)
-$$strayTag = RegularExpression[ "(?i)<(/?)(RawBoxes|MakeBoxes|ToBoxes)\\b" ];
+$$strayTag = RegularExpression[ "(?i)<(/?)(RawBoxes|MakeBoxes|ToBoxes|Iconize)\\b" ];
 
 (* The pieces of code. A string and a comment are text whatever they hold: no tag, URI or selection marker is read in
    them. A marker of a selection is not content. Models sometimes escape operators as in HTML, which is valid code with
@@ -760,6 +761,7 @@ textItem[ text_String ] := (
 
 textItem[ rawPiece[ text_String ] ] := inlineBox @ rawData @ text;
 textItem[ uriPiece[ uri_String ] ] := inlineBox @ uriBoxes @ uri;
+textItem[ piece_iconizePiece ] := inlineBox @ iconizedBoxes @ piece;
 textItem[ markdownPiece[ type_String, markdown_String, parts___String ] ] := originalOr[ markdown, markdownBoxes[ type, parts ] ];
 
 textItem[ evalPiece[ arguments__String ] ] :=
@@ -934,7 +936,11 @@ codeContent // beginDefinition;
    all kept (a Code cell and code with spacing of its own, as it is read). *)
 codeContent[ body_String, old_, styles_List ] :=
     Module[ { parts, pieces, tokens, oldBoxes, oldTokens, changes },
-        parts = StringSplit[ body, $codePieceRules ];
+        parts = Replace[
+            StringSplit[ body, $codePieceRules ],
+            piece_iconizePiece /; needsSemicolonQ @ piece && originalOr[ First @ piece, None ] === None :> Sequence[ piece, ";" ],
+            { 1 }
+        ];
         Scan[ requireNoTag, Cases[ parts, _String ] ];
         (* The front end reads linear syntax in what it tokenizes, so it does not get any: *)
         Scan[ requireInertText[ #, $$linearSyntax ] &, Cases[ parts, text_String | literal[ text_String ] :> text ] ];
@@ -997,6 +1003,7 @@ codePiece // beginDefinition;
 codePiece[ rawPiece[ text_String ] ] := rawData @ text;
 codePiece[ uriPiece[ uri_String ] ] := uriBoxes @ uri;
 codePiece[ evalPiece[ arguments__String ] ] := evaluatedBoxes @ arguments;
+codePiece[ piece_iconizePiece ] := iconizedBoxes @ piece;
 codePiece // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
@@ -1734,28 +1741,59 @@ $$stoppedTag = Alternatives[
 (*uriBoxes*)
 uriBoxes // beginDefinition;
 
-(* The boxes that a URI stands for in $attachments. Boxes that CellToString put there from a notebook are the user's
-   own. Anything else is a value of the evaluator, which is typeset in this kernel and then follows the rule for
-   results. *)
-uriBoxes[ uri_String ] :=
-    With[ { key = First @ StringCases[ uri, "content-" ~~ WordCharacter.. ] },
-        Replace[
-            Lookup[ $attachments, key ],
-            {
-                HoldComplete[ RawBoxes[ StyleBox[ boxes_, "GraphicsRawBoxes" ] | boxes_ ] ] /; KeyExistsQ[ $notebookAttachments, key ] :>
-                    original @ boxes,
-                HoldComplete[ RawBoxes[ boxes_ ] ] :>
-                    resultBoxes[ HoldComplete @ boxes, "the URI " <> key ],
-                HoldComplete[ expr_ ] :>
-                    With[ { boxes = MakeBoxes[ expr, StandardForm ] }, resultBoxes[ HoldComplete @ boxes, "the URI " <> key ] ],
-                _ :>
-                    refuse[ "`1` has the URI `2`, which is not available any more (URIs do not outlast the kernel \
-session, and only the newest ones of a notebook are kept). Read the cell again, or evaluate the expression again.", uri ]
-            }
+(* The boxes that a URI stands for in $attachments. Boxes and expressions that CellToString put there from a notebook
+   are the user's own. Anything else is a value of the evaluator, which is typeset in this kernel and then follows the
+   rule for results. *)
+uriBoxes[ uri_String ] := Replace[
+    attachment @ uri,
+    {
+        HoldComplete[ RawBoxes[ StyleBox[ boxes_, "GraphicsRawBoxes" ] | boxes_ ] ] /; notebookURIQ @ uri :>
+            original @ boxes,
+        HoldComplete[ RawBoxes[ boxes_ ] ] :>
+            resultBoxes[ HoldComplete @ boxes, "the URI " <> uriKey @ uri ],
+        HoldComplete[ expr_ ] :> With[ { boxes = MakeBoxes[ expr, StandardForm ] },
+            If[ notebookURIQ @ uri, original @ boxes, resultBoxes[ HoldComplete @ boxes, "the URI " <> uriKey @ uri ] ]
         ]
-    ];
+    }
+];
 
 uriBoxes // endDefinition;
+
+
+(* The expression that a URI stands for, for the code of an <Iconize> tag. For boxes (e.g. a graphic that was read from
+   a notebook) it is what they are the boxes of. *)
+uriExpression // beginDefinition;
+
+uriExpression[ uri_String ] := Replace[
+    attachment @ uri,
+    held: HoldComplete[ RawBoxes[ boxes_ ] ] :>
+        Replace[ Quiet @ ToExpression[ boxes, StandardForm, HoldComplete ], Except[ HoldComplete[ _ ] ] -> held ]
+];
+
+uriExpression // endDefinition;
+
+
+attachment // beginDefinition;
+
+attachment[ uri_String ] := Lookup[
+    $attachments,
+    uriKey @ uri,
+    refuse[ "`1` has the URI `2`, which is not available any more (URIs do not outlast the kernel session, and only \
+the newest ones of a notebook are kept). Read the cell again, or evaluate the expression again.", uri ]
+];
+
+attachment // endDefinition;
+
+
+uriKey // beginDefinition;
+(* The label comes first, and can have text like this too: *)
+uriKey[ uri_String ] := Last @ StringCases[ uri, "content-" ~~ WordCharacter.. ];
+uriKey // endDefinition;
+
+
+notebookURIQ // beginDefinition;
+notebookURIQ[ uri_String ] := KeyExistsQ[ $notebookAttachments, uriKey @ uri ];
+notebookURIQ // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)

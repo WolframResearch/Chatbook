@@ -1805,7 +1805,8 @@ inferMultimodalTypes0 // endDefinition;
 (*graphicsURIQ*)
 graphicsURIQ // beginDefinition;
 
-graphicsURIQ[ uri_String ] := MatchQ[
+(* An iconized graphic is not shown as an image, like other code: *)
+graphicsURIQ[ uri_String ] := ! heldCodeURIQ @ uri && MatchQ[
     Lookup[ $attachments, StringDelete[ uri, StartOfString ~~ LetterCharacter.. ~~ "://" ] ],
     HoldComplete[ e_ ] /; graphicsQ @ Unevaluated @ e
 ];

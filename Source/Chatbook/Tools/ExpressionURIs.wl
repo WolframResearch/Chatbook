@@ -81,8 +81,8 @@ makeExpressionURI[ Automatic, label_, expr_ ] :=
 makeExpressionURI[ scheme_, Automatic, expr_ ] :=
     makeExpressionURI[ scheme, expressionURILabel @ expr, Unevaluated @ expr ];
 
-(* Every URI is made here, so this is where a chat gets the base prompt component that tells the model how to use them.
-   Outside of a chat, the component is collected in a global that chats don't read. *)
+(* Every URI is made here or in previewExpressionURI, so this is where a chat gets the base prompt component that tells
+   the model how to use them. Outside of a chat, the component is collected in a global that chats don't read. *)
 makeExpressionURI[ scheme_, label_, expr_ ] :=
     With[ { id = "content-" <> tinyHash @ Unevaluated @ expr },
         $attachments[ id ] = expandMarkdownExpressions @ HoldComplete @ expr;
@@ -219,6 +219,53 @@ closedString // endDefinition;
 $$previewString = RegularExpression[ "\"(?:[^\"\\\\]|\\\\.)*\"" ];
 
 (* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*previewExpressionURI*)
+previewExpressionURI // beginDefinition;
+
+(* A link for held code that is too long to be given as text (an iconized expression), with a short form of the code as
+   its label. Its symbols are the ones that the code has when it is evaluated or written as text. *)
+previewExpressionURI[ held_HoldComplete ] :=
+    With[ { id = "content-" <> tinyHash @ held },
+        If[ ! KeyExistsQ[ $attachments, id ], $attachments[ id ] = withoutCellContext @ held ];
+        needsBasePrompt[ "ExpressionURIs" ];
+        "![" <> codePreview @ held <> "](expression://" <> id <> ")"
+    ];
+
+previewExpressionURI // endDefinition;
+
+
+codePreview // beginDefinition;
+
+(* The start and the end of the code, with the number of parts that are left out: {0.65, 0.15, 0.66, <<99996>>, 0.38}
+   (with guillemets, since "<<" is code). A label can't hold brackets, so an ellipsis stands for the arguments of a
+   function, and for anything else that could end the label or start a tag, and for linear syntax. *)
+codePreview[ HoldComplete[ string_String ] ] /; StringLength @ string > $maxPreviewLength / 2 :=
+    With[ { start = StringTake[ string, $maxPreviewLength / 2 - 1 ] <> "\[Ellipsis]" }, codePreview @ HoldComplete @ start ];
+
+codePreview[ held_HoldComplete ] :=
+    With[
+        {
+            text = StringReplace[
+                StringReplace[
+                    heldCodeString[ held, TotalWidth -> $maxPreviewLength ],
+                    {
+                        "<<" ~~ n: DigitCharacter.. ~~ ">>" :> "\[LeftGuillemet]" <> n <> "\[RightGuillemet]",
+                        RegularExpression[ "\\[(?:[^\\[\\]]++|(?R))*+\\]" ] -> "\[Ellipsis]"
+                    }
+                ],
+                { "[" | "]" | "&" | "\n" | "\\!" | "\\*" -> "\[Ellipsis]", RegularExpression[ "<(?=[/!A-Za-z])" ] -> "\[Ellipsis]" }
+            ]
+        },
+        (* A long number is not shortened: *)
+        closedString @ If[ StringLength @ text > $maxPreviewLength, StringTake[ text, $maxPreviewLength ] <> "\[Ellipsis]", text ]
+    ];
+
+codePreview // endDefinition;
+
+$maxPreviewLength = 100;
+
+(* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
 (*GetExpressionURIs*)
 GetExpressionURIs // ClearAll;
@@ -246,6 +293,21 @@ validExpressionURIQ // beginDefinition;
 validExpressionURIQ[ str_String ] := validExpressionURIQ[ str, expressionURIKey @ str ];
 validExpressionURIQ[ str_, key_String ] := KeyExistsQ[ $attachments, key ];
 validExpressionURIQ // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*heldCodeURIQ*)
+heldCodeURIQ // beginDefinition;
+
+(* True for a link to an iconized expression of a notebook (see previewExpressionURI). It is code that may never have been
+   evaluated, unlike the values and boxes of other links, so showing it to anyone must not evaluate it. *)
+heldCodeURIQ[ uri_String ] := With[ { key = expressionURIKey @ uri },
+    KeyExistsQ[ $notebookAttachments, key ] && ! MatchQ[ $attachments[ key ], HoldComplete[ _RawBoxes ] ]
+];
+
+heldCodeURIQ[ _ ] := False;
+
+heldCodeURIQ // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
@@ -285,7 +347,7 @@ GetExpressionURI // beginDefinition;
 GetExpressionURI // Options = { Tooltip -> Automatic };
 
 GetExpressionURI[ uri_, opts: OptionsPattern[ ] ] :=
-    catchMine @ GetExpressionURI[ uri, ## &, opts ];
+    catchMine @ GetExpressionURI[ uri, If[ heldCodeURIQ @ uri, Defer, ## & ], opts ];
 
 GetExpressionURI[ URL[ uri_ ], wrapper_, opts: OptionsPattern[ ] ] :=
     catchMine @ GetExpressionURI[ uri, wrapper, opts ];

@@ -21,7 +21,7 @@ A [link](https://www.wolfram.com) in **bold** text with $$\lim_{x \to 2} f(x) = 
 | `evaluateToBoxes` | same | `cellsFromString` (`<MakeBoxes>` and `<ToBoxes>`) | The evaluator tool |
 | `evaluateToCells` | same | The notebook tools (`evaluate`) | The evaluator tool |
 
-- The two files of `CellSyntax/` are loaded by `Serialization.wl` and share its private context.
+- The files of `CellSyntax/` are loaded by `Serialization.wl` and share its private context. `Iconize.wl` has the [`<Iconize>` tag](#iconized-expressions), which chat replies and the evaluator tool have too.
 - `"PreserveBoxes"` is `True`, `False` or `Automatic` (exact for all but generated cells: `Output`, `Print`, `Echo`, `EchoTiming`, `EchoBefore`, `EchoAfter`, `Message`, `MSG` and chat outputs, which keep the lossy Markdown and its length limit). Without `"IncludeXML"` it gives exact bodies inside the decoration of the default Markdown, for reading only. The defaults of the two options are `$includeCellXML` and `$preserveCellBoxes`, which a caller sets for the code that it calls.
 - What changes for chats without the notebook tools is listed in [notebook-tools.md](notebook-tools.md#what-changes-for-chats-without-the-tools).
 
@@ -31,7 +31,7 @@ Measured over 87 notebooks (20 sample notebooks and 67 documentation pages): 29,
 
 | Guarantee | Measured |
 |---|---|
-| Without the options, `CellToString` gives what it gave before | 0 differences in 29,600 cells against the previous version (also with length limits, with images, and for whole notebooks) |
+| Without the options, `CellToString` gives what it gave before | 0 differences in 29,600 cells against the previous version (also with length limits, with images, and for whole notebooks). Since then only [iconized expressions](#iconized-expressions) changed. |
 | A body that is written back as it was read gives the identical cell, with or without what reading recorded | 21,574 of 21,574 cells, both ways |
 | Code that is edited still parses, and what the edit left alone is read by the kernel as before | In this corpus no cell that parsed before parses no more; in another one, 1 of 8,459 cells does after a line is appended or when it is written as a new cell (see the known gaps). One identifier renamed: 8,360 cells are the cell with that change, and 9 are tokenized again and read as the same expression. One number changed: 5,452 and 9. A line appended: 8,703 read as before with the new statement, 27 as another expression. Written as a new cell: 5,750 identical, 2,859 the same expression, 24 another expression, 100 refused. |
 | Nothing that a model writes runs code when the cell is shown, read or evaluated as data, beyond what it could run with the evaluator tool | [What Is Refused](#what-is-refused); `Tests/CellSyntax.wlt`, "What Is Refused" |
@@ -88,6 +88,7 @@ The body is the cell's content alone. What the tag says is not repeated: a headi
 - Operator characters are ASCII: `->`, `:>`, `==`, `!=`, `<=`, `>=`, `|->`, `<->`, `[[`, `]]`, `<|`, `|>`. Other private use characters are long names (`\[ImaginaryI]`), also in strings and comments.
 - Any other box is one `<RawBoxes>`. So is a token or a comment that code can't say: one with a tag or a URI of this syntax, a control character or linear syntax, and a comment with the text of a long name.
 - A long list literal of data is a link with a preview ([Boxes That Are Not `<RawBoxes>`](#boxes-that-are-not-rawboxes)).
+- An iconized expression is an `<Iconize>` tag ([Iconized Expressions](#iconized-expressions)).
 
 **Text** is Markdown for what Markdown can say, and `<RawBoxes>` for the rest:
 
@@ -112,6 +113,28 @@ Boxes with graphics (`GraphicsBox`, `Graphics3DBox`, `RasterBox`, `Raster3DBox`)
 - A list literal of data whose tokens are longer than `$maxInlineLength` is a link with a preview: `![List of 5,000 numbers: 31.4, 7.9, 22.6, 48.3, …, 11.3, 44.1](expression://content-id)`. Data is numbers, `True`, `False`, strings of up to 100 characters without `<`, `://`, a private use or control character, or `\!`, `\*`, `\:`, `\|`, and lists of those; anything else in the list (a symbol, a call, an association, an empty item as in `{1, 2, }`) leaves it code. White space next to a bracket, as in a list typed over several lines, does not matter. It is found from the tokens of the boxes, without evaluating anything (`longDataQ` in `CellSyntax/ExactBodies.wl`). The size is below the cell limit of every reader, so the context, ReadCells and EditInCell all show the cell with the same body. A selection marker next to the brackets (a caret before or after the list, or right after its `{`) is written next to the link; a selection inside the list keeps it code, which each reader cuts at its own limit as before. The label names the kind of items (`numbers`, `strings`, `lists` or `items`) and shows the first four and the last two (`dataPreviewLabel`): an item over 24 characters is cut to its first 20 and `…` (and `"` if the cut leaves a string open, which would start a string for the reader of the body), and an item with a character that could end the label is `…`. The label is only a preview: writing the link back gives the list's boxes as they were, so a value inside the list can't be edited in the text, only the code around the link (an EditInCell that changes nothing says so). A code block that uses the link gets the list, read from its boxes (`inlineExpressionURI`): boxes of data hold nothing that could run. In an inline code cell the link would be read as one, so such a cell is a link as a whole (`![Cell](…)`).
 - `$attachments` holds the boxes themselves for the URI. They are stored as they are and never interpreted. The evaluator tool reads them as input in its own kernel.
 - What exact reading adds to `$attachments` is bounded (`$notebookAttachments`): beyond 200 URIs or 2×10⁸ bytes the ones that were read longest ago are dropped. Reading a cell again brings its URIs back.
+
+### Iconized Expressions
+
+What the user iconized and what the AI folded are the same boxes, and one tag for the LLM, wherever it reads or writes code:
+
+```
+Plot[Sin[x], {x, 0, 10}, <Iconize label='options'>PlotStyle -> Red, Filling -> Axis</Iconize>]
+Total[<Iconize label='data'>![{0.65, 0.15, 0.66, «99996», 0.38}](expression://content-id)</Iconize>]
+```
+
+- The content is the code on one line, without the `Sequence` around several arguments. A symbol is written as in any InputForm, without ``$CellContext` ``. Text that reads like a tag or a URI is escaped in its strings, as in `<RawBoxes>`.
+- Content over `$maxInlineLength` characters (in an output cell, over half of the cell's limit) is a link. Its label is a short form of the code (`previewExpressionURI`), in which an ellipsis stands for the arguments of a function, since a label can't hold brackets. The URI is the expression itself, not boxes, with the same symbols as the text, and is bounded with the others (`$notebookAttachments`). The expression may be code that was never evaluated, so a reply that shows the link shows the code (`heldCodeURIQ`), and an iconized graphic is not made an image for multimodal chats. What `Iconize` compressed is uncompressed for this.
+- The `label` is the name that the expression was given, with `&amp;`, `&apos;`, `&lt;`, `&quot;` and `&#10;` for those characters. Without one there is no attribute.
+- The default Markdown has the same tag and the same links. Inside of other boxes, and in a text cell, an exact body has an iconized expression in the link of those boxes.
+
+When it is written:
+
+- The label is optional, its value can be in either kind of quotes, and names are read without regard to case. A tag in a string or a comment is text. An icon inside of an icon has no use, so tags inside of the content are left out, with their code in their place (`replaceIconizeTags`).
+- Statements on separate lines are separate statements (`foldedCodeString`), although a line break inside of brackets is not one in Wolfram Language. If the last one ends with a semicolon, code after the tag gets another one before it (`needsSemicolonQ`), since it would be multiplied with the icon.
+- Comments in the content are lost, since an iconized expression has no comments.
+- Not handled: a comma that belongs outside of the tag (`{x, 0, 10}<Iconize>, PlotStyle -> Red</Iconize>`), and an apostrophe in a label in single quotes (`label='Newton's data'`), which is not read as a tag.
+- The content is parsed as a whole, so symbols of a package that it loads are not found. The prompt tells the model not to fold such code.
 
 ## Writing
 
@@ -144,7 +167,8 @@ Boxes with graphics (`GraphicsBox`, `Graphics3DBox`, `RasterBox`, `Raster3DBox`)
 | Tag in a body | Meaning |
 |---|---|
 | `<RawBoxes>boxes</RawBoxes>` | The boxes as they are |
-| `![label](uri)`, `<!uri!>` | The boxes that the URI was read from, into any cell. Any other URI is a value of the evaluator, which is typeset in Chatbook's kernel. |
+| `![label](uri)`, `<!uri!>` | The boxes that the URI was read from, into any cell, or the expression that it was read from, typeset. Any other URI is a value of the evaluator, which is typeset in Chatbook's kernel. |
+| `<Iconize label='label'>code</Iconize>` | An iconized expression ([above](#iconized-expressions)): the one that the tag was read from, or a new one. Its content is code and links, which are the expressions of their URIs. |
 | `<MakeBoxes>expr</MakeBoxes>`, `<ToBoxes>expr</ToBoxes>` | The boxes of the expression, unevaluated or evaluated, typeset in the kernel of the WolframLanguageEvaluator tool (30 seconds each, in the order of the text; `form='TraditionalForm'`). Without the tool they are refused. A tag has run when something after it in the text is refused. |
 
 ## What Is Refused
@@ -159,7 +183,7 @@ What a model writes is checked by two rules, and everything that is made of its 
 | The body of a cell whose style makes it code (not `Program` or `ExternalLanguage`), unless it is the existing cell's own | A Markdown code fence: a body that starts with three backticks or ends with a line of three or more (`requireNoFence`) |
 | The body of any other cell, unless it is the existing cell's own | A `</cell>` with a cell tag after it that has an `id` or a `style`, with only white space between them: a quote or a comment that the body leaves open took the next cell into it (`requireNoMergedCell`). XML like that in a string is refused too; in text it can be written with `&lt;/cell>` |
 | What is made of text (emphasis, links, a formula, a table, tokens of code) | A dynamic box or an option that holds code in it (`requireInert`) |
-| The tags and their places | Text outside of cell tags: anything but white space and selection markers before the first cell tag, between a `</cell>` or a `/>` and the next cell tag, and after the last one. An unknown attribute or id; a body with `truncated`; a body that no `</cell>` ends; a cell tag that starts a line of a body; a `</cell>`, `<RawBoxes>`, `<MakeBoxes>` or `<ToBoxes>` without its other tag; LaTeX that can't be read; a URI that is not known any more |
+| The tags and their places | Text outside of cell tags: anything but white space and selection markers before the first cell tag, between a `</cell>` or a `/>` and the next cell tag, and after the last one. An unknown attribute or id; a body with `truncated`; a body that no `</cell>` ends; a cell tag that starts a line of a body; a `</cell>`, `<RawBoxes>`, `<MakeBoxes>`, `<ToBoxes>` or `<Iconize>` without its other tag; an `<Iconize>` whose content is not complete code, or that has another tag with boxes in it; LaTeX that can't be read; a URI that is not known any more |
 
 With the evaluator tool and `"Method" -> "Session"` (the Notebook Assistant's), the model can run any code in the user's kernel, so what it writes is not checked for code (`sessionEvaluatorQ`): the rule for data and the check of what is made of text for dynamic boxes and options that hold code are not applied, and `<RawBoxes>` and `options` can name any symbol, which is made in `$Context`, as the evaluator makes the symbols of code. The data is evaluated as it is written, as code would be: a value after `->` is evaluated, one after `:>` is not. What `<RawBoxes>` give only has to be boxes or an inline `Cell` (`boxDataQ`), as the result of `<ToBoxes>` has to be: `<RawBoxes>Graphics[Disk[]]</RawBoxes>` is refused, and `<RawBoxes>ToBoxes[x^2]</RawBoxes>` gives the boxes of `x^2`. The checks of text (control characters, linear syntax, also in the strings of boxes that are made of a body), the options that a tag never shows, code fences and the tags still apply. Without the evaluator tool everything is checked, whatever its method.
 
@@ -167,14 +191,20 @@ With the evaluator tool and `"Method" -> "Session"` (the Notebook Assistant's), 
 
 Different boxes read as the same Markdown (`[link](url)` may be a `ButtonBox` or a `TemplateBox`), and a model can't write every box that it reads. So the reader records what each piece stands for, and the writer puts a piece that it finds back as it was, unchecked: it is the user's own content.
 
-- A caller that sets `$cellOriginals` to an association gets `<|id -> <|text -> boxes|>|>` in it: Markdown under its text (`**bold**`), `<RawBoxes>` under the text between its tags. Reading a cell again replaces its records, and nothing is recorded for a cell without an id.
+- A caller that sets `$cellOriginals` to an association gets `<|id -> <|text -> boxes|>|>` in it: Markdown under its text (`**bold**`), `<RawBoxes>` under the text between its tags, `<Iconize>` under its text with the tags. Reading a cell again replaces its records, and nothing is recorded for a cell without an id.
 - In one cell a piece of Markdown stands for one thing: boxes that would read as Markdown that already stands for other boxes in the cell are `<RawBoxes>`.
 - The writer looks a piece up in the records of its cell first, then in those of the other cells, where a text that stands for different boxes is not used. A piece without a record is new: a link is a `ButtonBox`, a formula a `TeXAssistantTemplate` formula, inline code an `InlineCode` cell.
 - `<RawBoxes>` without a record are the model's, but a `TemplateBox` in them that the existing cell holds is not (`ownTemplates`): a table with a link template in one entry can have another entry changed. The template is found by its text as the cell was read, so one that is written in another way is refused like any template of the model's. A string stands for it while the rest is read and checked, and the template of the cell is written in its place, unchecked. A new cell, `options` and the results of a sandboxed evaluator have no such templates.
 
 ## In Chat Replies
 
-The tags are not read in chat replies, where a tag is the text that it is, and the `"CellSyntax"` prompt tells the model not to write them there.
+Only `<Iconize>` is read in chat replies, in Wolfram Language code blocks, and in the code of the evaluator tool. The `"CodeFolding"` prompt tells the model to fold code that is not important with it. The other tags are the text that they are, and the `"CellSyntax"` prompt tells the model not to write them there.
+
+- `preprocessSandboxString` replaces each tag by a call of an internal function, which parses as one expression (`foldedCodeString`). `formatFoldedCode` makes it an iconized expression in a code block, and the evaluator unwraps it (`makeSegmentProgram`), so the code is evaluated as if it had no tag.
+- Content that is not complete code, or that has linear syntax, is shown and evaluated without the tag.
+- Turning off the formatting of a reply, or copying it as plain text, gives long folded code in full instead of a link.
+- While a code block streams, a fold is an empty icon, up to the end of the code until its tag is closed.
+- Before the tag, code was folded with `IconizedObject[code, "label"]`. A code block still shows that as an icon, for saved chats, but nothing asks models for it and the evaluator does not unwrap it.
 
 ## Tests
 
