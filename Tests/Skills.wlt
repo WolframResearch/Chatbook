@@ -578,7 +578,7 @@ VerificationTest[
             { "Using skill sample-skill", "Used skill sample-skill" },
             { "Reading skill file sample-skill:guide.md", "Read skill file sample-skill:guide.md" }
         },
-        { Dynamic[ _[ "ChatbookStrings", "FormattingToolLabelActiveActivateSkill" ] ], _Dynamic }
+        { _[ "ChatbookStrings", "FormattingToolLabelActiveActivateSkill" ], _[ "ChatbookStrings", _ ] }
     },
     SameTest -> MatchQ,
     TestID   -> "SkillTool-Labels"

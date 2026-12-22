@@ -512,17 +512,24 @@ defaultToolCallLabels[ tool: $$llmTool | _Association, state_String ] :=
     defaultToolCallLabels[ Lookup[ toolData @ tool, "Origin" ], toolName @ tool, state ];
 
 defaultToolCallLabels[ "BuiltIn", name_String, state_String ] /; MemberQ[ $defaultToolCallLabelNames, name ] := {
-    tr @ If[ state === "Writing" && MemberQ[ $writingToolCallLabelNames, name ],
+    toolCallLabelResource @ If[ state === "Writing" && MemberQ[ $writingToolCallLabelNames, name ],
         "FormattingToolLabelWriting" <> name,
         "FormattingToolLabelActive" <> name
     ],
-    tr[ "FormattingToolLabelDone" <> name ]
+    toolCallLabelResource[ "FormattingToolLabelDone" <> name ]
 };
 
 defaultToolCallLabels[ ___ ] :=
     Missing[ "NotAvailable" ];
 
 defaultToolCallLabels // endDefinition;
+
+(* The resource without the Dynamic that tr gives, since the labels are kept in the tool call cell's tagging rules (see
+   parseToolCallString in Formatting/ToolCalls.wl). The front end evaluates a Dynamic in them each time it formats the
+   cell, and asks the kernel to do so. The Dynamic is added where the label is shown (see toolCallHeaderText): *)
+toolCallLabelResource // beginDefinition;
+toolCallLabelResource[ name_String ] := Replace[ tr @ name, Dynamic[ resource_ ] :> resource ];
+toolCallLabelResource // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)

@@ -639,11 +639,11 @@ VerificationTest[
         { "Reading Hamiltonian Mechanics", "Read Hamiltonian Mechanics" },
         { "Reading cells in Other", "Read cells in Other" },
         { "Opening Other", "Opened Other" },
-        { _, Dynamic[ _[ "ChatbookStrings", "FormattingToolLabelDoneOpenNotebook" ] ] },
-        { _, Dynamic[ _[ "ChatbookStrings", "FormattingToolLabelDoneGetOutline" ] ] },
-        { _, Dynamic[ _[ "ChatbookStrings", "FormattingToolLabelDoneGetOutline" ] ] },
+        { _, _[ "ChatbookStrings", "FormattingToolLabelDoneOpenNotebook" ] },
+        { _, _[ "ChatbookStrings", "FormattingToolLabelDoneGetOutline" ] },
+        { _, _[ "ChatbookStrings", "FormattingToolLabelDoneGetOutline" ] },
         { "Closing Other", "Closed Other" },
-        { _, Dynamic[ _[ "ChatbookStrings", "FormattingToolLabelDoneCloseNotebook" ] ] }
+        { _, _[ "ChatbookStrings", "FormattingToolLabelDoneCloseNotebook" ] }
     },
     SameTest -> MatchQ,
     TestID   -> "NotebookTools-ToolCallLabels"
@@ -673,7 +673,7 @@ VerificationTest[
         { "Closing Other", "Closed Other" },
         "Closed 12345678; its edits were discarded.",
         { "Closing Other", "Closed Other" },
-        { _, Dynamic[ _[ "ChatbookStrings", "FormattingToolLabelDoneCloseNotebook" ] ] }
+        { _, _[ "ChatbookStrings", "FormattingToolLabelDoneCloseNotebook" ] }
     },
     SameTest -> MatchQ,
     TestID   -> "NotebookTools-ToolCallLabels-Run"
@@ -729,7 +729,7 @@ VerificationTest[
     {
         { "Reading Reader Notes", "Read Reader Notes" },
         { "Reading Reader Notes", "Read Reader Notes" },
-        { _, Dynamic[ _[ "ChatbookStrings", "FormattingToolLabelDoneReadCells" ] ] }
+        { _, _[ "ChatbookStrings", "FormattingToolLabelDoneReadCells" ] }
     },
     SameTest -> MatchQ,
     TestID   -> "NotebookTools-ToolCallLabels-SelectionRead"
@@ -2769,15 +2769,16 @@ VerificationTest[
 (* The toolbar that a notebook that shows changes gets at the end of the turn (finishShownDiff) has the approval menu
    after CellDiff's buttons, showing the scope that approves the edits. The toolbar that the notebook's dynamic
    expression attaches when it is opened again has no menu. If the notebook's edits are approved, its Accept All is
-   pressed, which is evaluated when the turn has ended. This needs no snapshots, so it runs where CI runs. *)
+   pressed, which is evaluated when the turn has ended. This needs no snapshots, so it runs where CI runs.
+   Each case has its own notebook: once a notebook has the dynamic expression, setting its tagging rules evaluates it
+   again, which can attach the toolbar without the menu before the next finishShownDiff attaches its own. *)
 VerificationTest[
-    UsingFrontEnd @ WithoutGlobalChatSetting[ "AutoApplyNotebookEdits", Module[ { nb, options, finish },
-        WithCleanup[
-            nb      = NotebookPut @ Notebook @ { Cell[ "Changed", "Text", CellTags -> { "NotebookDiff" } ] };
-            options = Options[ nb, { StyleDefinitions, NotebookDynamicExpression } ];
-            finish  = Function[ approve, Module[ { pressed = { }, toolbars },
+    UsingFrontEnd @ WithoutGlobalChatSetting[ "AutoApplyNotebookEdits", Module[ { finish },
+        finish = Function[ approve, Module[ { nb, options, pressed = { }, toolbars },
+            WithCleanup[
+                nb      = NotebookPut @ Notebook @ { Cell[ "Changed", "Text", CellTags -> { "NotebookDiff" } ] };
+                options = Options[ nb, { StyleDefinitions, NotebookDynamicExpression } ];
                 CurrentValue[ nb, { TaggingRules, "ChatNotebookSettings", "AutoApplyNotebookEdits" } ] = approve;
-                NotebookDelete @ Cells[ nb, AttachedCell -> True ];
                 Block[ { Wolfram`Chatbook`Tools`NotebookTools`Private`pressButton = AppendTo[ pressed, { ## } ] & },
                     Wolfram`Chatbook`Tools`NotebookTools`Private`finishShownDiff[ nb, options ]
                 ];
@@ -2797,11 +2798,11 @@ VerificationTest[
                     Cases[ NotebookRead @ toolbars, HoldPattern[ BoxID -> id_String ] :> id, Infinity ],
                     MatchQ[ pressed, { } | { { nb, _CellObject, "NotebookDiffAcceptAll" } } ] && NotebookRead @ pressed[[ All, 2 ]] === NotebookRead @ Take[ toolbars, Length @ pressed ],
                     Length @ pressed
-                }
-            ] ];
-            { finish[ Inherited ], finish[ True ] },
-            NotebookClose @ nb
-        ]
+                },
+                NotebookClose @ nb
+            ]
+        ] ];
+        { finish[ Inherited ], finish[ True ] }
     ] ],
     {
         { 1, { { { "Always ask", "Ask" }, { "Don't ask again", "Always" }, { "Don't ask again this session", "Session" }, { "Don't ask again for this notebook", "Notebook" } } }, { "Always ask" }, True, { "NotebookDiffAcceptAll", "NotebookDiffRejectAll" }, True, 0 },

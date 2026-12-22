@@ -20,7 +20,6 @@ $inputFieldGridMagnification = Inherited;
 $inputFieldOuterBackground   = color @ "Blue_EEF9FF_263541";
 $maxHistoryItems             = 20;
 $historyNotice               = None; (* shown above the History overlay, e.g. after a chat failed to load *)
-$sidebarScrollPosition;        (* never has a value, uses Unique to create variables per sidebar *)
 
 (* the docked cells below the window's top stripe (see writeWorkspaceChatSubDockedCell): *)
 $$workspaceChatSubDockedCellTag = "WorkspaceChatTitleDockedCell" | "WorkspaceChatMovedToHistoryDockedCell";
@@ -276,8 +275,10 @@ Cell[ BoxData @ ToBoxes @
 
 (* This version is perhaps more efficient if the CellObjects already exist as we can reference them directly in the dynamic ImageSize *)
 makeSidebarChatScrollingCell[ nbo_NotebookObject, sidebarCell_CellObject, cells:{ ___Cell } ] := Enclose[
-    Unset[ $sidebarScrollPosition ];
-    With[ { sym = Unique @ $sidebarScrollPosition },
+    (* The scroll position is a variable of the front end, which reads it each time it formats or draws the sidebar. With a
+       kernel symbol, each of those was a kernel evaluation, which made writing to the chat outputs slow. It outlives the
+       kernel, so the name must be unique across kernel sessions: *)
+    With[ { sym = Symbol[ "FEPrivate`sidebarScrollPosition$" <> StringDelete[ createUUID[ ], "-" ] ] },
         Function[ { cell1, cell2 },
             Cell[ BoxData @
                 PaneBox[
@@ -299,7 +300,7 @@ makeSidebarChatScrollingCell[ nbo_NotebookObject, sidebarCell_CellObject, cells:
                                 FrontEnd`AbsoluteCurrentValue[ cell2, { CellSize, 2 } ]
                             ] },
                     Scrollbars     -> { False, Automatic },
-                    ScrollPosition -> Dynamic @ sym
+                    ScrollPosition -> Dynamic[ sym, FEPrivate`Set[ sym, # ] & ]
                 ],
                 "NotebookAssistant`Sidebar`ScrollingContentCell",
                 Background    -> color @ "Gray100_10",
@@ -3295,7 +3296,10 @@ useGravatarImagesQ // endDefinition;
 (*attachAssistantMessageButtons*)
 attachAssistantMessageButtons // beginDefinition;
 
-attachAssistantMessageButtons[ cell_ ] /; $dynamicText || MatchQ[ $ChatEvaluationCell, _CellObject ] := Null;
+(* The buttons aren't shown while a chat is in progress. The front end only reports that the pointer entered a message
+   once, so finishChatOutputInPlace has to know about it: *)
+attachAssistantMessageButtons[ cell_ ] /; $dynamicText || MatchQ[ $ChatEvaluationCell, _CellObject ] :=
+    ($messageButtonsPending = True; Null);
 
 attachAssistantMessageButtons[ cell_CellObject ] :=
     attachAssistantMessageButtons[ cell, workspaceOrSidebarChatQ @ cell ];

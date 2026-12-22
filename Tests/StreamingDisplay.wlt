@@ -171,6 +171,28 @@ VerificationTest[
     TestID   -> "WriteChunk0-FirstVisibleText"
 ]
 
+(* The display gives the box that static parts are written before when it's first shown. The closed output of automatic
+   assistance may never be, so the text is only collected until then: *)
+VerificationTest[
+    Block[
+        {
+            Wolfram`Chatbook`Common`$alwaysOpen             = False,
+            Wolfram`Chatbook`SendChat`Private`$dynamicSplit = True,
+            Wolfram`Chatbook`SendChat`Private`openChatCell  = Function[ Null ],
+            $AutomaticAssistance                            = True
+        },
+        Module[ { container, text },
+            container = <| "DynamicContent" -> None, "FullContent" -> "" |>;
+            text = "Try this:\n\n```wl\n1 + 1\n```\n\nThat gives two.";
+            Wolfram`Chatbook`SendChat`Private`writeChunk0[ Dynamic @ container, None, #, # ] & /@ StringPartition[ text, UpTo[ 6 ] ];
+            { container[ "DynamicContent" ], container[ "FullContent" ] } === { text, text }
+        ]
+    ],
+    True,
+    SameTest -> MatchQ,
+    TestID   -> "WriteChunk0-Collects-Until-Displayed"
+]
+
 VerificationTest[
     Block[
         {
@@ -181,7 +203,7 @@ VerificationTest[
         },
         Module[ { container, trigger, written = { }, first, afterStatic, afterNext },
             Wolfram`Chatbook`SendChat`Private`writeDynamicChunkAsStatic[ static_, box_ ] := AppendTo[ written, static ];
-            container = <| "DynamicContent" -> None, "FullContent" -> "", "DynamicBoxObject" -> None |>;
+            container = <| "DynamicContent" -> None, "FullContent" -> "", "DynamicBoxObject" -> BoxObject[ FrontEndObject[ ], 1 ] |>;
             trigger = Wolfram`Chatbook`SendChat`Private`createDynamicTrigger @ container;
 
             Wolfram`Chatbook`SendChat`Private`writeChunk0[ Dynamic @ container, None, #, # ] & /@ {
@@ -228,7 +250,7 @@ activeDynamic[ dm_ ] := First @ Cases[
 VerificationTest[
     Module[ { container, dm, body, opts },
         container = <| "DynamicContent" -> None, "FullContent" -> "", "UUID" -> "test" |>;
-        dm = Wolfram`Chatbook`SendChat`Private`activeAIAssistantDynamicModule[ container, <| |>, None, #1 &, True ];
+        dm = Wolfram`Chatbook`SendChat`Private`activeAIAssistantDynamicModule[ container, None, #1 &, True ];
         { body, opts } = activeDynamic @ dm;
         { Head @ dm, opts, container[ "DynamicTrigger" ] }
     ],
@@ -246,7 +268,7 @@ VerificationTest[
 VerificationTest[
     Module[ { container, dm },
         container = <| "DynamicContent" -> None, "FullContent" -> "", "UUID" -> "test" |>;
-        dm = Wolfram`Chatbook`SendChat`Private`activeAIAssistantDynamicModule[ container, <| |>, None, #1 &, True ];
+        dm = Wolfram`Chatbook`SendChat`Private`activeAIAssistantDynamicModule[ container, None, #1 &, True ];
         Replace[
             dm,
             Verbatim[ DynamicModule ][ { vars___ }, ___ ] :>
@@ -260,8 +282,8 @@ VerificationTest[
 
 VerificationTest[
     Module[ { container, dm, body, opts, calls = 0, scrolls = 0, tick, results },
-        container = <| "DynamicContent" -> None, "FullContent" -> "", "UUID" -> "test" |>;
-        dm = Wolfram`Chatbook`SendChat`Private`activeAIAssistantDynamicModule[ container, <| |>, None, #1 &, True ];
+        container = <| "DynamicContent" -> None, "FullContent" -> "", "UUID" -> "test", "ScrollFunction" -> Function[ scrolls++ ] |>;
+        dm = Wolfram`Chatbook`SendChat`Private`activeAIAssistantDynamicModule[ container, None, #1 &, True ];
         { body, opts } = activeDynamic @ dm;
         Block[
             {
@@ -269,7 +291,6 @@ VerificationTest[
                 Wolfram`Chatbook`SendChat`Private`displayedContentHash = None,
                 Wolfram`Chatbook`SendChat`Private`scrollPending        = False,
                 Wolfram`Chatbook`SendChat`Private`finishedSignal       = False,
-                Wolfram`Chatbook`SendChat`Private`scrollToEnd          = (scrolls++) &,
                 Wolfram`Chatbook`SendChat`Private`dynamicTextDisplay   = Function[ Null, calls++; { "Formatted", #1[ "DynamicContent" ] }, HoldFirst ]
             },
             (* Evaluates the Dynamic once and returns its output with the running format and scroll counts: *)
@@ -316,7 +337,7 @@ VerificationTest[
 VerificationTest[
     Module[ { container, dm, body, opts, calls = 0 },
         container = <| "DynamicContent" -> "Hello", "FullContent" -> "Hello", "UUID" -> "test" |>;
-        dm = Wolfram`Chatbook`SendChat`Private`activeAIAssistantDynamicModule[ container, <| |>, None, #1 &, True ];
+        dm = Wolfram`Chatbook`SendChat`Private`activeAIAssistantDynamicModule[ container, None, #1 &, True ];
         { body, opts } = activeDynamic @ dm;
         Block[
             {
@@ -324,7 +345,6 @@ VerificationTest[
                 Wolfram`Chatbook`SendChat`Private`displayedContentHash = None,
                 Wolfram`Chatbook`SendChat`Private`scrollPending        = False,
                 Wolfram`Chatbook`SendChat`Private`finishedSignal       = False,
-                Wolfram`Chatbook`SendChat`Private`scrollToEnd          = Null &,
                 Wolfram`Chatbook`SendChat`Private`dynamicTextDisplay   = Function[ Null, calls++; Failure[ "Test", <| |> ], HoldFirst ]
             },
             (* Failed formatting is not cached, so it is retried on the next update: *)
@@ -341,7 +361,7 @@ VerificationTest[
 VerificationTest[
     Module[ { container, dm, body, opts, reads = 0 },
         container = <| "DynamicContent" -> "Hello", "FullContent" -> "Hello", "UUID" -> "test" |>;
-        dm = Wolfram`Chatbook`SendChat`Private`activeAIAssistantDynamicModule[ container, <| |>, None, #1 &, True ];
+        dm = Wolfram`Chatbook`SendChat`Private`activeAIAssistantDynamicModule[ container, None, #1 &, True ];
         { body, opts } = activeDynamic @ dm;
         Replace[
             container[ "DynamicTrigger" ],
@@ -352,7 +372,6 @@ VerificationTest[
                     Wolfram`Chatbook`SendChat`Private`displayedContentHash = None,
                     Wolfram`Chatbook`SendChat`Private`scrollPending        = False,
                     Wolfram`Chatbook`SendChat`Private`finishedSignal       = False,
-                    Wolfram`Chatbook`SendChat`Private`scrollToEnd          = Null &,
                     Wolfram`Chatbook`SendChat`Private`dynamicTextDisplay   = Function[ Null, "Formatted", HoldFirst ]
                 },
                 trigger := reads++;
@@ -369,13 +388,33 @@ VerificationTest[
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
+(*Sidebar Scrolling*)
+
+(* The front end reads the scroll position each time it formats or draws the sidebar, which must not evaluate anything in
+   the kernel, since each write to a chat output waits for that. The chat scrolls it with the same variable: *)
+VerificationTest[
+    Module[ { cell, position, rules },
+        cell = Block[ { Cells = { CellObject[ "Docked" ], CellObject[ "Input" ] } & },
+            Wolfram`Chatbook`Common`makeSidebarChatScrollingCell[ NotebookObject[ "Test" ], CellObject[ "Sidebar" ], { } ]
+        ];
+        position = FirstCase[ cell, HoldPattern[ ScrollPosition -> Dynamic[ sym_, _ ] ] :> sym, None, Infinity ];
+        rules    = FirstCase[ cell, HoldPattern[ TaggingRules -> as_ ] :> as, <| |>, Infinity ];
+        { Context @@ { position }, rules[ "ScrollPositionSymbol" ] === position }
+    ],
+    { "FEPrivate`", True },
+    SameTest -> MatchQ,
+    TestID   -> "Sidebar-ScrollPosition-In-FrontEnd"
+]
+
+(* ::**************************************************************************************************************:: *)
+(* ::Section::Closed:: *)
 (*activeAIAssistantCell*)
 
 (* The active dingbat is only for chat outputs in notebooks. The ChatOutput styles of the assistant window and the
-   sidebar have no dingbat, and an explicit CellDingbat option would override them. The outputs here aren't written in
-   place (see InPlaceChatOutput.wlt), since that's only for notebooks: *)
+   sidebar have no dingbat, and an explicit CellDingbat option would override them. Outputs that aren't formatted aren't
+   written in place (see InPlaceChatOutput.wlt): *)
 VerificationTest[
-    Function[ { workspace, sidebar },
+    Function[ { workspace, sidebar, format },
         Block[
             {
                 $WorkspaceChat                          = workspace,
@@ -388,7 +427,7 @@ VerificationTest[
                 Count[
                     Wolfram`Chatbook`SendChat`Private`activeAIAssistantCell[
                         container,
-                        <| "AutoFormat" -> False, "CellObject" :> cell, "Task" :> None |>,
+                        <| "AutoFormat" -> format, "CellObject" :> cell, "Task" :> None |>,
                         { }
                     ],
                     CellDingbat -> _,
@@ -396,8 +435,15 @@ VerificationTest[
                 ]
             ]
         ]
-    ] @@@ { { True, False }, { False, True }, { False, False } },
-    { 0, 0, 1 },
+    ] @@@ {
+        { True , False, False },
+        { False, True , False },
+        { False, False, False },
+        { True , False, True  },
+        { False, True , True  },
+        { False, False, True  }
+    },
+    { 0, 0, 1, 0, 0, 1 },
     SameTest -> MatchQ,
     TestID   -> "ActiveCell-Dingbat-GH#2043"
 ]

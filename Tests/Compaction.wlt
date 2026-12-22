@@ -407,17 +407,15 @@ VerificationTest[
 (*withActivityLabel*)
 
 (* What a chat in the assistant window shows during `eval`, and after it. `work` is whether it has a work group: *)
-activityLabel[ work_ ] := Module[ { container, header, label, shown },
-    header    = TemplateBox[ { 0, "Evaluating" }, "ChatWorkGroupActiveHeader" ];
-    label     = If[ work, header &, container[ "DynamicContent" ] & ];
+activityLabel[ work_ ] := Module[ { container, label, shown },
+    label     = If[ work, container[ "WorkGroup", "Label" ] &, container[ "DynamicContent" ] & ];
     container = <|
         "DynamicContent" -> "Some text",
         If[ work,
             "WorkGroup" -> <|
                 "Start" -> 0,
                 "Label" -> "Evaluating",
-                "IDs"   -> <| "Header" -> "header" |>,
-                "State" -> HoldComplete[ header, boxes, opened ]
+                "IDs"   -> <| "Header" -> "header" |>
             |>,
             Nothing
         ]
@@ -434,10 +432,7 @@ activityLabel[ work_ ] := Module[ { container, header, label, shown },
 
 VerificationTest[
     activityLabel @ True,
-    {
-        TemplateBox[ { 0, _? (! FreeQ[ #, "ProgressTextCompactingConversation" ] &) }, "ChatWorkGroupActiveHeader", ___ ],
-        TemplateBox[ { 0, "Evaluating" }, "ChatWorkGroupActiveHeader", ___ ]
-    },
+    { _? (! FreeQ[ #, "ProgressTextCompactingConversation" ] &), "Evaluating" },
     SameTest -> MatchQ,
     TestID   -> "ActivityLabel-WorkGroup-GH#2131"
 ]
