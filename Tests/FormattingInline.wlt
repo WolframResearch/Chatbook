@@ -954,7 +954,8 @@ VerificationTest[
     {
         formatted[ "See [**Plot** documentation](https://example.com) now" ],
         bulletItemContent[ "- [**Plot** documentation](https://example.com)" ],
-        bulletItemContent[ "- [the $x^2$ term](https://example.com)" ]
+        bulletItemContent[ "- [the $x^2$ term](https://example.com)" ],
+        formatted[ "[**the _Plot_ function**](https://example.com)" ]
     },
     {
         {
@@ -963,7 +964,13 @@ VerificationTest[
             " now"
         },
         { hyperlinkButton[ RowBox @ { StyleBox[ "Plot", FontWeight -> Bold ], " documentation" }, "https://example.com" ] },
-        { hyperlinkButton[ RowBox @ { "the ", Cell[ BoxData[ _FormBox ] ], " term" }, "https://example.com" ] }
+        { hyperlinkButton[ RowBox @ { "the ", Cell[ BoxData[ _FormBox ] ], " term" }, "https://example.com" ] },
+        {
+            hyperlinkButton[
+                RowBox @ { "the ", StyleBox[ "Plot", FontSlant -> Italic ], " function" },
+                "https://example.com"
+            ]
+        }
     },
     SameTest -> MatchQ,
     TestID   -> "Inline-Hyperlink-Partly-Formatted-Label-GH#2096"
@@ -1279,6 +1286,38 @@ VerificationTest[
     },
     SameTest -> MatchQ,
     TestID   -> "Inline-Link-Mixed-Code-Label-In-List-Item-GH#2096"
+]
+
+(* Letters can be right next to the code: *)
+VerificationTest[
+    formatted /@ {
+        "See [\:4f7f\:7528`Plot`\:51fd\:6570](https://example.com) now",
+        "See [the `Integer`s page](https://example.com) now"
+    },
+    {
+        { "See ", hyperlinkButton[ "\:4f7f\:7528Plot\:51fd\:6570", "https://example.com" ], " now" },
+        { "See ", hyperlinkButton[ "the Integers page", "https://example.com" ], " now" }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "Inline-Link-Mixed-Code-Label-Next-To-Letters-GH#2096"
+]
+
+(* A context mark doesn't end the code, so only the first label is mixed: *)
+VerificationTest[
+    {
+        formatted[ "See [the ``Developer`ToPackedArray`` page](https://example.com) now" ],
+        formatted[ "See [``Developer`ToPackedArray``](https://example.com) now" ],
+        formatted[ "See [`Developer`ToPackedArray`](https://example.com) now" ],
+        bulletItemContent[ "- [Wolfram`Chatbook`FormatChatOutput](paclet:Wolfram/Chatbook/ref/FormatChatOutput)" ]
+    },
+    {
+        { "See ", hyperlinkButton[ "the Developer`ToPackedArray page", "https://example.com" ], " now" },
+        { "See ", hyperlinkButton[ codeTemplateCell[ "Developer`ToPackedArray" ], "https://example.com" ], " now" },
+        { "See ", hyperlinkButton[ "Developer`ToPackedArray", "https://example.com" ], " now" },
+        { Cell @ BoxData @ TemplateBox[ { "Wolfram`Chatbook`FormatChatOutput", __ }, "TextRefLink" ] }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "Inline-Link-Context-Name-Label-GH#2096"
 ]
 
 (* Brackets with code in them that aren't a link are left alone, and so is a link inside of code: *)

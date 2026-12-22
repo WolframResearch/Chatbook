@@ -393,7 +393,7 @@ Each item was reproduced against main (375156fb). **[not encoded]** means no tes
 ### Inline code next to other text in a link label becomes plain text [encoded]
 
 - **Repro:** FormatMarkdown["See [the `Plot` page](https://example.com) now"]
-- **Observed:** ButtonBox["the Plot page", ...] (verified). The code is formatted as prose, so `*x*` in it is italic
+- **Observed:** ButtonBox["the Plot page", ...] (verified). The code is formatted as prose, so `*x*` in it is italic, and text between two context marks is code: [``Wolfram`Chatbook`FormatChatOutput`` docs](https://example.com) gives RowBox[{"Wolfram", code template "Chatbook", "FormatChatOutput docs"}]. A label that starts like WL code, such as [`PlotRange -> All` setting](https://example.com), becomes one InlineWL cell
 - **Expected:** Plausible: an all-code label is plain text at paragraph level too, and formatted code can be a documentation link inside of the web link. Tested in Inline-Link-Mixed-Code-Label-GH#2096
 
 ### Emphasis around a documentation link is dropped [encoded]

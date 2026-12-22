@@ -36,7 +36,7 @@ hyperlink // beginDefinition;
 
 (* Code next to other text in a label becomes plain text, since the name of a System symbol would be a link of its own: *)
 hyperlink[ label_String? mixedCodeLabelQ, uri_ ] :=
-    hyperlink[ StringReplace[ label, $$codeSpan :> code ], uri ];
+    hyperlink[ StringReplace[ label, $$codeSpan -> "$2" ], uri ];
 
 (* An expression URI from another kernel session (e.g. one in a documentation page) has nothing to link to: *)
 hyperlink[ label_String, uri_String? expressionURIQ ] /; ! validExpressionURIQ @ uri :=
@@ -70,7 +70,8 @@ hyperlink[ label_String, uri_String ] /; StringStartsQ[ uri, "paclet:" ] :=
         "TextRefLink"
     ];
 
-hyperlink[ label_String, url_String ] := hyperlink[ formatTextString @ label, url ];
+(* A style with several pieces in it is a list: *)
+hyperlink[ label_String, url_String ] := hyperlink[ Flatten @ formatTextString @ label, url ];
 
 hyperlink[ label: { _, __ }, url_ ] := hyperlink[ { RowBox @ label }, url ];
 

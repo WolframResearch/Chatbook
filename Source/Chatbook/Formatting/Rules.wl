@@ -103,7 +103,10 @@ $$codeLink             = "[`" ~~ label: Except[ "[" ].. ~~ "`](" ~~ url: Except[
 
 (* A link whose label can have inline code next to other text (tested with mixedCodeLabelQ): *)
 $$mixedCodeLink = link: ("[" ~~ label: Except[ "["|"]"|"\n" ].. ~~ "](" ~~ Except[ ")"|"\n" ].. ~~ ")");
-$$codeSpan      = "`".. ~~ code: Except[ "`" ].. ~~ "`"..;
+
+(* A code span in a link label. It ends with as many backticks as it starts with. A backtick inside of a name is a
+   context mark, as in ``Developer`ToPackedArray``. (Not \w for the letters, since it matches Chinese text too.) *)
+$$codeSpan = RegularExpression[ "(?<![A-Za-z0-9$`])(`+)(?!`)(.+?)(?<!`)\\1(?![A-Za-z0-9$]*`)" ];
 
 (* Inline code and math, which are in both $textDataFormatRules and $stringFormatRules. autoCorrect rewrites ```x``` on
    one line as ``x``, and ````x```` as ```x```, so the triple backtick rules are for code in four backticks: *)
@@ -230,7 +233,7 @@ $textDataFormatRules = {
 (* ::Subsubsection::Closed:: *)
 (*mixedCodeLabelQ*)
 mixedCodeLabelQ // beginDefinition;
-mixedCodeLabelQ[ label_String ] := StringContainsQ[ label, $$codeSpan ] && ! StringMatchQ[ label, $$codeSpan ];
+mixedCodeLabelQ[ label_String ] := ! MatchQ[ StringDelete[ label, $$codeSpan ], label|"" ];
 mixedCodeLabelQ // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
