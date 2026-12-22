@@ -1298,7 +1298,7 @@ Each item was reproduced against main (375156fb). **[not encoded]** means no tes
 - **Observed:** The speech rule is not in $$thoughtsExcludedRule, so it applies inside thoughts. An element with no characters between the tags, or one with no closing tag, is plain text.
 - **Expected:** Plausibly fine.
 
-## Images (26)
+## Images (25)
 
 ### Attachment image serialization drops the URL scheme [not encoded]
 
@@ -1407,12 +1407,6 @@ Each item was reproduced against main (375156fb). **[not encoded]** means no tes
 - **Repro:** `800x10 PNG vs 801x10 PNG, finished`
 - **Observed:** The 800x10 image shows at its natural 800 px. The 801x10 image is resized to 800x10 and shown at {UpTo[400], UpTo[5]} (half size, a HiDPI assumption).
 - **Expected:** Plausibly intentional (large images are assumed to be high resolution)
-
-### Large Image values in $attachments are never resized [not encoded]
-
-- **Repro:** `Block[{$attachments = <|"content-img01" -> HoldComplete[Image[ConstantArray[0.5,{900,1000}]]]|>}, FormatMarkdown["![pic](attachment://content-img01)"]]`
-- **Observed:** Shown at the full 1000x900 with no ImageSize, because the key-match branch of image[] bypasses resizeImage. attachment[]'s resize branch is unreachable for existing keys.
-- **Expected:** Resized like imported images
 
 ### Held attachment values are evaluated for display [not encoded]
 
