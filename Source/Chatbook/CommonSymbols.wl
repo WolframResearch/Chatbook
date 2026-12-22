@@ -250,6 +250,7 @@ BeginPackage[ "Wolfram`Chatbook`Common`" ];
 `errorMessageBox;
 `escapeMarkdownString;
 `estimateTokenCount;
+`evaluateFromFrontEnd;
 `evaluateSidebarChat;
 `evaluateToBoxes;
 `evaluateToCells;

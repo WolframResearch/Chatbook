@@ -2978,7 +2978,7 @@ writeAtOutputBox // endDefinition;
 (* ::Subsubsection::Closed:: *)
 (*evaluateFromFrontEnd*)
 
-(* Evaluates `eval`, which writes to an output cell, in an evaluation that the front end starts, like that of a Dynamic,
+(* Evaluates `eval`, which writes a cell of the chat, in an evaluation that the front end starts, like that of a Dynamic,
    and waits for it. While the chat's evaluation waits for a reply from the front end, the kernel only answers other
    evaluations every 50 ms. In the sidebar, the front end needs several of those for each write (e.g. for the scroll
    position), so writes that wait for a reply took up to a second. Here, the kernel only waits for `run` to be evaluated,
