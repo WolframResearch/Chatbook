@@ -51,8 +51,9 @@ Needs[ "Wolfram`Chatbook`ACP`Common`"       ];
    * A call runs with the state that the tools read, as in a Notebook Assistant chat (withToolState): the chat settings
      and tools resolved when the server started, and the chat of the calling window (its ConversationUUID), for which
      the notebook tools keep their snapshots. The user sees the edits of a call to an open notebook as a diff right
-     after it (showToolCallEdits), and the other edits (new notebooks, files) when the window's turn ends, its chat is
-     cleared, or its connection ends (acpMCPShowEdits: showChatEdits).
+     after it (showToolCallEdits), and the other edits (new notebooks, files, and all of them where the front end makes
+     no snapshots) when the window's turn ends, its chat is cleared, or its connection ends (acpMCPShowEdits:
+     showChatEdits).
    * The server runs only while it is used: housekeeping stops it once no connection has had a valid token for
      $mcpIdleStopDelay seconds (the next connect starts it again), and for the rest of the kernel session once the kernel
      holds too many file descriptors (the 15.0.1 kernel leaks some for every connection SocketListen accepts, with or
@@ -80,8 +81,9 @@ $mcpServerFunction    = "Wolfram`AgentTools`StartMCPSocketServer";
 
 (* Machine names (the LLMTools' "Name") of the tools the server offers that change notebooks the user has open, and of
    the tools OpenCode asks the user about before it calls them (acpMCPToolPermissions). The edit tools don't ask: the
-   user sees their edits as a diff to accept or reject (showToolCallEdits), as in a Notebook Assistant chat. That
-   includes code that their "evaluate" runs, which runs before the user accepts the edit; the evaluator asks. *)
+   user accepts or rejects their edits afterwards, or has them applied without asking ("AutoApplyNotebookEdits"), as in
+   a Notebook Assistant chat. That includes code that their "evaluate" runs, which runs before the user accepts the
+   edit; the evaluator asks. *)
 $acpNotebookEditTools = { "edit_in_cell", "write_cells" };
 $acpMCPAskTools       = { "wolfram_language_evaluator" };
 
@@ -94,7 +96,8 @@ $mcpUntrustedTextTools = { "create_notebook" };
 (* Canonical names (the keys of $selectedTools) of the Notebook Assistant's tools that the server leaves out
    (resolveToolState): WebFetcher, since OpenCode has its own webfetch tool (without it, web_searcher's results don't
    ask for web_fetcher either: toolSelectedQ), and ActivateSkill, since the agent doesn't get the list of skills that
-   its description points to (the skills catalog of the system prompt). FileReader is kept for its Import-based reading
+   its description points to (the skills catalog of the system prompt; the plan is to offer the skills over MCP once
+   AgentTools supports that). FileReader is kept for its Import-based reading
    of files (PDF pages, images, data and other formats). *)
 $mcpLeftOutTools = { "ActivateSkill", "WebFetcher" };
 
@@ -112,9 +115,17 @@ $mcpNotebookInstructions = "\
 * You are not shown the user's notebooks: start with list_notebooks, or read_cells, which reads the notebook the user \
 is working in unless you give another one. read_cells with cells \"selection\" gives the cells around the user's \
 selection.
-* The notebooks are open in the front end, unsaved changes included; they are not files in your workspace.
+* The notebooks are open in the front end, unsaved changes included; they are not files in your workspace.";
+
+$mcpShownEditsInstructions = "\
 * Edits go to a hidden snapshot of a notebook, which the user sees as a diff to accept or reject: in an open notebook \
 right after each call, for a new notebook or a .nb file at the end of your turn.";
+
+(* Where the front end makes no snapshots (Tools/StagedNotebookEdits.wl): *)
+$mcpStagedEditsInstructions = "\
+* Edits of an open notebook go to a hidden copy of it: the notebook does not change during your turn, and the user \
+applies or discards your edits when it has ended. A new notebook is shown at the end of your turn. A .nb file that is \
+not open can only be read.";
 
 $mcpEvaluatorInstructions = "\
 * wolfram_language_evaluator evaluates code in the user's kernel session.";
@@ -537,8 +548,8 @@ mcpWindowQ // endDefinition;
 
 (* The tools that the server offers: the Notebook Assistant's, as its chat settings resolve them (selectTools), with the
    user's tool selections and tool options (ToolSelections, ToolSelectionType and ToolOptions, which the tool manager
-   keeps for the front end) except $mcpLeftOutTools, without the notebook tools if the user turned notebook editing off
-   (NotebookEditing), and the evaluator's options of the Notebook Assistant (in session mode, in the user's kernel
+   keeps for the front end) except $mcpLeftOutTools, with the notebook tools if notebook editing is on (NotebookEditing),
+   and the evaluator's options of the Notebook Assistant (in session mode, in the user's kernel
    session, with the expression URI prompt: the window shows the expressions of expression URIs in the agent's answers
    and in its code, see Rendering.wl's withCodeAsWritten). Gives <| "Tools" -> $selectedTools without $mcpLeftOutTools
    (name -> LLMTool), "ToolOptions" -> $toolOptions, "Settings" -> the resolved chat settings |>, read inside the chat
@@ -547,10 +558,9 @@ mcpWindowQ // endDefinition;
    is fixed while the server runs: a change of these settings takes effect when the server starts again.
    The tools do not depend on the model, so it is given (LLMKit's fallback model) and marked as resolved: LLMKit's
    default model takes a network request to look up the first time (seconds, in a kernel with a front end).
-   In a front end without snapshots (15.0, the stock 16.0.0), notebook editing is a preview that is off by default
-   (notebookEditingQ) and that the server doesn't offer (frontEndToolSettings), and without a front end the notebook
-   tools are not supported (notebookToolsSupportedQ): the server then offers the other tools, NotebookReader among
-   them. *)
+   Notebook editing is on by default, except in a front end without snapshots (15.0, the stock 16.0.0), where it is a
+   preview that the user turns on (notebookEditingQ). Without it, and without a front end (notebookToolsSupportedQ), the
+   server offers the other tools, NotebookReader among them. *)
 resolveToolState // beginDefinition;
 
 (* :!CodeAnalysis::BeginBlock:: *)
@@ -589,9 +599,7 @@ chatbookEvaluationQ // endDefinition;
 
 
 (* The user's tool settings for the front end. Read one at a time: AbsoluteCurrentChatSettings @ $FrontEnd would resolve
-   all of the settings, the model too (a network request the first time). Of "NotebookEditing" only False is used: True
-   turns on the preview of notebook editing where the front end makes no snapshots (StagedNotebookEdits.wl), whose edits
-   are a proposal at the end of the turn, unlike what $mcpNotebookInstructions says. *)
+   all of the settings, the model too (a network request the first time). *)
 frontEndToolSettings // beginDefinition;
 
 frontEndToolSettings[ ] := If[ $FrontEnd === Null,
@@ -601,7 +609,7 @@ frontEndToolSettings[ ] := If[ $FrontEnd === Null,
             CurrentChatSettings[ $FrontEnd, # ] &,
             { "ToolSelections", "ToolSelectionType", "ToolOptions", "NotebookEditing" }
         ],
-        AssociationQ @ # || # === False &
+        AssociationQ @ # || BooleanQ @ # &
     ]
 ];
 
@@ -618,7 +626,16 @@ mcpInstructions[ tools_Association ] := Block[ { $selectedTools = tools },
     StringRiffle[
         {
             $mcpInstructions,
-            If[ TrueQ @ notebookToolsSelectedQ[ ], $mcpNotebookInstructions, Nothing ],
+            If[ TrueQ @ notebookToolsSelectedQ[ ],
+                Splice @ {
+                    $mcpNotebookInstructions,
+                    If[ Wolfram`Chatbook`Tools`NotebookTools`notebookEditingPreviewQ[ ],
+                        $mcpStagedEditsInstructions,
+                        $mcpShownEditsInstructions
+                    ]
+                },
+                Nothing
+            ],
             If[ KeyExistsQ[ tools, "WolframLanguageEvaluator" ], $mcpEvaluatorInstructions, Nothing ],
             $mcpWaitInstructions,
             (* the cell syntax of the notebook tools, "" without them, and the links that stand for graphics in cells *)
@@ -639,30 +656,25 @@ mcpInstructions // endDefinition;
    settings in $ChatHandlerData with the ConversationUUID chat (the notebook tools keep their snapshots and shown diffs
    per chat: currentChat in Tools/NotebookTools.wl), the selected tools and their options, a base prompt builder of its
    own (so that CellToString's bookkeeping does not reach a chat that the call interrupted), the sources of citations
-   (Wolfram|Alpha's results are added to them, as in a chat), and $WorkspaceChat (the notebook the user is working in is
-   the focused notebook, as for the Notebook Assistant). Without a server (no state) the tools see no settings.
-   Unlike the Notebook Assistant's, the edits always wait for the user, also in notebooks whose edits are applied without
-   asking ("AutoApplyNotebookEdits"): the user allowed that for the AI Assistant, not for the agent, and the diff is all
-   that asks about the agent's edits ($acpNotebookEditTools). *)
+   (Wolfram|Alpha's results are added to them, as in a chat), $WorkspaceChat (the notebook the user is working in is
+   the focused notebook, as for the Notebook Assistant), and $chatStopRequested (the Stop of the Notebook Assistant's
+   chats is not this window's: acpMCPShowEdits). Without a server (no state) the tools see no settings. *)
 withToolState // beginDefinition;
 withToolState // Attributes = { HoldRest };
 
-(* :!CodeAnalysis::BeginBlock:: *)
-(* :!CodeAnalysis::Disable::PrivateContextSymbol:: *)
 withToolState[ chat_, eval_ ] := With[ { state = toolState[ ] },
     Block[
         {
-            $ChatHandlerData = <| "ChatNotebookSettings" -> <| state[ "Settings" ], "ConversationUUID" -> chat |> |>,
-            $selectedTools   = state[ "Tools" ],
-            $toolOptions     = state[ "ToolOptions" ],
-            $sources         = <| |>,
-            $WorkspaceChat   = True,
-            Wolfram`Chatbook`Tools`NotebookTools`Private`autoApplyEditsQ = False &
+            $ChatHandlerData   = <| "ChatNotebookSettings" -> <| state[ "Settings" ], "ConversationUUID" -> chat |> |>,
+            $selectedTools     = state[ "Tools" ],
+            $toolOptions       = state[ "ToolOptions" ],
+            $sources           = <| |>,
+            $WorkspaceChat     = True,
+            $chatStopRequested = False
         },
         withBasePromptBuilder @ eval
     ]
 ];
-(* :!CodeAnalysis::EndBlock:: *)
 
 withToolState // endDefinition;
 
@@ -711,19 +723,35 @@ mcpResult // endDefinition;
 (*acpMCPShowEdits*)
 
 (* Shows the user the edits that the tool calls of the window nbo made and that were not shown after their call (new
-   notebooks, files, and any that could not be shown then): showChatEdits for each chat that its calls ran for
-   since the last time, as a main link job (it makes front end calls). Called when a turn of the window ends
-   (UI.wl's acpFinalizeTurn, also after a stop or an error), before its chat is cleared (New, restoring a session,
-   clearWindowCells), and when its connection ended (pruneTokens: also a closed window). Only queues, so it can be
-   called from a preemptive evaluation; nothing if no calls ran for the window. *)
+   notebooks, files, any that could not be shown then, and all edits where the front end makes no snapshots), and has
+   the edits applied that the user lets be applied without asking ("AutoApplyNotebookEdits"): showChatEdits for each
+   chat that its calls ran for since the last time, as a main link job (it makes front end calls). Called when a turn
+   of the window ends (UI.wl's acpFinalizeTurn, also after a stop or an error), before its chat is cleared (New,
+   restoring a session, clearWindowCells), and when its connection ended (pruneTokens: also a closed window). stopped:
+   whether the user stopped the turn. Then the edits wait for the user in any case, as after Stop in a Notebook
+   Assistant chat, and also if the calls' turn did not end by itself (one argument). An abort (Alt+.) waits until all
+   edits are shown, as in a Notebook Assistant chat: the job is not run again, and the hidden copy of a notebook that it
+   left out would keep other chats from editing that notebook (requireEditable). Only queues, so it can be called from a
+   preemptive evaluation; nothing if no calls ran for the window. *)
 acpMCPShowEdits // beginDefinition;
 
-acpMCPShowEdits[ nbo_NotebookObject ] := Module[ { chats },
+acpMCPShowEdits[ nbo_ ] := acpMCPShowEdits[ nbo, True ];
+
+acpMCPShowEdits[ nbo_NotebookObject, stopped: True|False ] := Module[ { chats },
     PreemptProtect[ chats = Lookup[ $mcpWindowChats, nbo, { } ]; KeyDropFrom[ $mcpWindowChats, nbo ] ];
-    Scan[ Function[ chat, acpMainLinkRun[ nbo, withToolState[ chat, showChatEdits[ ] ], "ShowEdits" ] ], chats ]
+    Scan[
+        Function[ chat,
+            acpMainLinkRun[
+                nbo,
+                withToolState[ chat, Block[ { $chatStopRequested = stopped }, AbortProtect @ showChatEdits[ ] ] ],
+                "ShowEdits"
+            ]
+        ],
+        chats
+    ]
 ];
 
-acpMCPShowEdits[ _ ] := Null;
+acpMCPShowEdits[ _, _ ] := Null;
 
 acpMCPShowEdits // endDefinition;
 
@@ -893,7 +921,8 @@ windowToken // endDefinition;
 
 
 (* Forgets revoked tokens. The edits that calls of their connections made and that were not shown yet (the connection
-   ended outside of a turn, or the window was closed) are shown now. *)
+   ended outside of a turn, or the window was closed) are shown now, and wait for the user. Known edge case: if the
+   agent dies during a turn, this can come before the turn's end (acpFinalizeTurn), which would have applied them. *)
 pruneTokens // beginDefinition;
 
 pruneTokens[ ] := Module[ { revoked },

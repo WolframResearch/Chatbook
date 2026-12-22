@@ -52,9 +52,12 @@ These are binding unless the user says otherwise:
   evaluator in the user's kernel session, documentation, ...), not tools of its own (December 2026; until then the
   window had six notebook tools of its own and none that evaluated code), except `web_fetcher` (OpenCode has its own
   webfetch tool). The evaluator (`$acpMCPAskTools`: `wolfram_language_evaluator`) needs the user's approval through
-  OpenCode's `"ask"` permission rule. The notebook edit tools (`edit_in_cell`, `write_cells`) don't ask: the diff that
-  the user accepts or rejects after each edit is their gate, as in a Notebook Assistant chat. Known and accepted: code
-  that their `evaluate` runs runs without asking, before the user accepts the edit.
+  OpenCode's `"ask"` permission rule. The notebook edit tools (`edit_in_cell`, `write_cells`) don't ask: the user
+  accepts or rejects their edits afterwards, as in a Notebook Assistant chat. Known and accepted: code that their
+  `evaluate` runs runs without asking, before the user accepts the edit.
+* **The user's settings for notebook edits count for agents as for the Notebook Assistant** (2026-12-22, to be revisited
+  if necessary): `"AutoApplyNotebookEdits"` applies an agent's edits without asking when its turn ends, but not after
+  Stop, and `"NotebookEditing"` counts both ways, so it also turns on the preview in 15.0 and the stock 16.0.0.
 * **The server is named `WolframFrontend`**, not `Wolfram`: OpenCode would replace the user's own Wolfram MCP servers
   (AgentTools adds them under `Wolfram`) with a session server of that name. The agent of a local window that gets the
   server keeps the user's Wolfram MCP servers, except for their tools that conflict with the server's
@@ -314,6 +317,9 @@ Measured with experiments; the design depends on them.
   * `ACPMCP-Queue-DrainAbortReleases` is probabilistic (300 seeded random aborts).
   * `Formatting.wlt` `Markdown-External-Slash-ToolCall` fails only after the Reasoning and Skills tests in the same
     kernel.
+  * `ACPRendering-LiveView-Frozen`, and rarely `ACPRendering-ToolCard-DeclinedStoppedNoOutput`, fail only after
+    `ACPFolderPicker.wlt` in the same kernel. For the second, the pump that it leaves running drops the test's made-up
+    turn (2-3% of its runs in a loop, 2026-12-22).
 * The MCP server and mock-agent tests need AgentTools with `StartMCPSocketServer`, ACPLink and python3. CI has none of
   them, so those tests give `Missing["TestSkipped"]` there: run them locally.
 * Each fix of this work was checked with a mutation run: the fix is reverted and the new test must fail. Keep doing
@@ -368,8 +374,11 @@ search_notebook, write_cells (insert, replace, evaluate), edit_in_cell, open_not
 rejected edit; the edits were shown as diffs in the notebook. That run had the server as it was then: named
 `WolframNotebooks`, with `web_fetcher`, and with permission requests for the edit tools. The idle stop and the abort
 were not rerun. The notebook
-tools need a front end that makes snapshots (15.0 and the stock 16.0.0 don't: main edits notebooks there with a preview
-that the server doesn't offer); otherwise the server offers notebook_reader instead.
+tools need a front end that makes snapshots, or the preview of notebook editing that the user turns on in 15.0 and the
+stock 16.0.0 (docs/staged-notebook-edits.md); otherwise the server offers notebook_reader instead. The preview was run
+on 2026-12-22 in a 15.0 front end with the mock agent (Tests/Data/ACP/MockAgent, `mcp_request` steps), not yet with a
+real one: a turn's edits offered at its end, a second turn that goes on from them, Apply, edits applied without asking
+(`"AutoApplyNotebookEdits"`) and their Undo, Stop, and another chat that edits the notebook during the turn.
 
 ## Open issues and ideas
 
@@ -384,6 +393,8 @@ that the server doesn't offer); otherwise the server offers notebook_reader inst
 * An abort in the last few evaluation steps of `StartMCPSocketServer`'s return can still leave a server running.
   This is documented in AgentTools.
 * Remote windows would need ssh reverse forwarding to offer the server.
+* The agent doesn't get Chatbook's skills (`activate_skill` is left out). An MCP extension offers skills over MCP: once
+  AgentTools supports it, the server can offer them that way.
 * Switching `"ACPMCPServer"` between `Automatic` and `True` reconnects a local window even when what is offered stays
   the same.
 * The localized `.tr` files hold English text for the ACP strings.

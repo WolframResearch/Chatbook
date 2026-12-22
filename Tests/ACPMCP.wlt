@@ -87,8 +87,8 @@ VerificationTest[
 
     (* The server and agent tests let the pump drain the queue, also in a notebook front end's kernel, whose pump would
        fire the queued button instead: its evaluation would wait for the test's own (main link) evaluation to end. A
-       server that they start offers the notebook tools, which it otherwise only does with a front end that makes
-       snapshots. The Block encloses the tests' waits, so the pump's tasks see it. *)
+       server that they start offers the notebook tools, which it otherwise only does with a front end (one that makes
+       snapshots, or with the preview of notebook editing turned on). The Block encloses the tests' waits, so the pump's tasks see it. *)
     ifMCP // Attributes = { HoldFirst };
     ifMCP[ eval_ ] := If[ TrueQ @ $mcpTestsQ,
         Block[
@@ -369,8 +369,8 @@ VerificationTest[
     TestID   -> "ACPMCP-EnabledQ"
 ]
 
-(* OpenCode asks before the evaluator (the edit tools' gate is the diff the user accepts or rejects): its permission
-   names are <server>_<tool>, with characters outside [a-zA-Z0-9_-] replaced by "_" *)
+(* OpenCode asks before the evaluator (not before the edit tools, whose edits the user reviews afterwards): its
+   permission names are <server>_<tool>, with characters outside [a-zA-Z0-9_-] replaced by "_" *)
 VerificationTest[
     {
         $acpMCPServerName,
@@ -1047,8 +1047,9 @@ VerificationTest[
     TestID   -> "ACPMCP-ToolState-Resolve"
 ]
 
-(* The user's "NotebookEditing" setting for the front end, by its value (Automatic, True, False): False leaves out the
-   notebook tools. Where notebook editing is a preview (without snapshots), they are left out also with True. *)
+(* The user's "NotebookEditing" setting for the front end, by its value (Automatic, True, False), decides about the
+   notebook tools as in a Notebook Assistant chat: they are on by default, except where notebook editing is a preview
+   (without snapshots) *)
 VerificationTest[
     If[ ! TrueQ @ $mcpFrontEndQ, Missing[ "TestSkipped" ], Function[ preview,
         Function[ setting,
@@ -1072,7 +1073,7 @@ VerificationTest[
     ] /@ { False, True } ],
     Missing[ "TestSkipped" ] | {
         { { True, False }, { True, False }, { False, True } },
-        { { False, True }, { False, True }, { False, True } }
+        { { False, True }, { True, False }, { False, True } }
     },
     SameTest -> MatchQ,
     TestID   -> "ACPMCP-ToolState-NotebookEditing"
@@ -1158,16 +1159,19 @@ VerificationTest[
 ]
 
 (* The instructions name the tools that the server offers: the notebook tools' part, the cell syntax and the links in
-   cells only with them, the evaluator's part only with the evaluator *)
+   cells only with them, the evaluator's part only with the evaluator. When the user sees an edit depends on whether
+   notebook editing is a preview (without snapshots). *)
 VerificationTest[
-    Module[ { instructions, full, plain, none },
+    Module[ { instructions, tools, full, staged, plain, none },
         instructions = Wolfram`Chatbook`ACP`MCP`Private`mcpInstructions;
-        full  = instructions @ Block[
+        { full, staged } = Block[ { Wolfram`Chatbook`Tools`NotebookTools`notebookEditingPreviewQ = False & },
+            tools = Block[ { Wolfram`Chatbook`Tools`NotebookTools`notebookToolsSupportedQ = True & },
+                Wolfram`Chatbook`ACP`MCP`Private`resolveToolState[ ][ "Tools" ]
+            ];
             {
-                Wolfram`Chatbook`Tools`NotebookTools`notebookToolsSupportedQ = True &,
-                Wolfram`Chatbook`Tools`NotebookTools`notebookEditingPreviewQ = False &
-            },
-            Wolfram`Chatbook`ACP`MCP`Private`resolveToolState[ ][ "Tools" ]
+                instructions @ tools,
+                Block[ { Wolfram`Chatbook`Tools`NotebookTools`notebookEditingPreviewQ = True & }, instructions @ tools ]
+            }
         ];
         plain = instructions @ Block[ { Wolfram`Chatbook`Tools`NotebookTools`notebookToolsSupportedQ = False & },
             Wolfram`Chatbook`ACP`MCP`Private`resolveToolState[ ][ "Tools" ]
@@ -1175,15 +1179,16 @@ VerificationTest[
         none  = instructions @ <| |>;
         Function[ text,
             StringContainsQ[ text, # ] & /@ {
-                "list_notebooks", "\"selection\"", "snapshot", "<cell id=", "![label](attachment://",
-                "wolfram_language_evaluator", "kernel session"
+                "list_notebooks", "\"selection\"", "right after each call", "does not change during your turn", "<cell id=",
+                "![label](attachment://", "wolfram_language_evaluator", "kernel session"
             }
-        ] /@ { full, plain, none }
+        ] /@ { full, staged, plain, none }
     ],
     {
-        { True, True, True, True, True, True, True },
-        { False, False, False, False, False, True, True },
-        { False, False, False, False, False, False, False }
+        { True, True, True, False, True, True, True, True },
+        { True, True, False, True, True, True, True, True },
+        { False, False, False, False, False, False, True, True },
+        { False, False, False, False, False, False, False, False }
     },
     SameTest -> MatchQ,
     TestID   -> "ACPMCP-Instructions"
@@ -1224,6 +1229,7 @@ VerificationTest[
                             Wolfram`Chatbook`Common`$toolOptions[ "WolframLanguageEvaluator", "Method" ],
                             Wolfram`Chatbook`$ChatHandlerData[ "ChatNotebookSettings", "MaxContextTokens" ],
                             Wolfram`Chatbook`$WorkspaceChat,
+                            Wolfram`Chatbook`Common`$chatStopRequested,
                             Wolfram`Chatbook`Common`$sources
                         } ];
                         Wolfram`Chatbook`AddToSources[ "https://example.com/result", "a result" ];
@@ -1245,9 +1251,9 @@ VerificationTest[
     ],
     {
         {
-            { "chat-1", { "ReadCells" }, "Session", 1234, True, <| |> },
-            { "chat-2", { "ReadCells" }, "Session", 1234, True, <| |> },
-            { "chat-1", { "ReadCells" }, "Session", 1234, True, <| |> }
+            { "chat-1", { "ReadCells" }, "Session", 1234, True, False, <| |> },
+            { "chat-2", { "ReadCells" }, "Session", 1234, True, False, <| |> },
+            { "chat-1", { "ReadCells" }, "Session", 1234, True, False, <| |> }
         },
         { "chat-1", "chat-2", "chat-1" },
         True,
@@ -1256,25 +1262,6 @@ VerificationTest[
     },
     SameTest -> MatchQ,
     TestID   -> "ACPMCP-ToolState-PerCall"
-]
-
-(* The agent's edits wait for the user, also in a notebook whose edits by the AI Assistant are applied without asking
-   ("AutoApplyNotebookEdits") *)
-VerificationTest[
-    withMCPState @ With[ { nb = mcpWindow @ <| |> },
-        Block[ { CurrentChatSettings = True & },
-            {
-                Wolfram`Chatbook`Tools`NotebookTools`Private`autoApplyEditsQ @ nb,
-                Wolfram`Chatbook`ACP`MCP`Private`withToolState[
-                    "chat",
-                    Wolfram`Chatbook`Tools`NotebookTools`Private`autoApplyEditsQ @ nb
-                ]
-            }
-        ]
-    ],
-    { True, False },
-    SameTest -> MatchQ,
-    TestID   -> "ACPMCP-ToolState-NoAutoApply"
 ]
 
 (* The tools give an error as <| "Result" -> Failure[ ... ], "String" -> text |>: the response function gets a Failure
@@ -1337,8 +1324,9 @@ VerificationTest[
 ]
 
 (* The edits that the calls of a window made and that were not shown after their call are shown for each of its chats,
-   as main link jobs (here the pump drains them): when its turn ends (acpMCPShowEdits), and when its connection ended
-   (housekeeping's pruneTokens); only once, and nothing for a window without calls *)
+   as main link jobs (here the pump drains them): when its chat is cleared (acpMCPShowEdits), and when its connection
+   ended (housekeeping's pruneTokens); only once, and nothing for a window without calls. They wait for the user, as
+   after Stop ($chatStopRequested), also if edits are applied without asking. *)
 VerificationTest[
     withMCPState @ Module[ { w1, w2, w3, shown = { }, jobs },
         w1 = mcpWindow[ <| |>, "Connection" -> "conn-v1" ];
@@ -1347,7 +1335,12 @@ VerificationTest[
         Wolfram`Chatbook`ACP`MCP`Private`issueToken[ w2, "conn-v2" ];
         Block[
             {
-                Wolfram`Chatbook`Common`showChatEdits = (AppendTo[ shown, Wolfram`Chatbook`Tools`NotebookTools`Private`currentChat[ ] ]) &
+                Wolfram`Chatbook`Common`showChatEdits = (
+                    AppendTo[
+                        shown,
+                        { Wolfram`Chatbook`Tools`NotebookTools`Private`currentChat[ ], Wolfram`Chatbook`Common`$chatStopRequested }
+                    ]
+                ) &
             },
             Wolfram`Chatbook`ACP`MCP`Private`noteWindowChat @@@ { { w1, "chat-a" }, { w1, "chat-b" }, { w1, "chat-a" }, { w2, "chat-c" } };
             acpMCPShowEdits /@ { w1, w1, w3 };
@@ -1360,35 +1353,79 @@ VerificationTest[
         ];
         { jobs, shown, Wolfram`Chatbook`ACP`MCP`Private`$mcpWindowChats, Wolfram`Chatbook`ACP`MCP`Private`$mcpTokens }
     ],
-    { { "ShowEdits", "ShowEdits" }, { "chat-a", "chat-b", "chat-c" }, <| |>, <| |> },
+    { { "ShowEdits", "ShowEdits" }, { { "chat-a", True }, { "chat-b", True }, { "chat-c", True } }, <| |>, <| |> },
     SameTest -> MatchQ,
     TestID   -> "ACPMCP-ShowEdits"
 ]
 
-(* However a turn ends (here a stopped one), finalizing it (UI.wl's acpFinalizeTurn) shows the edits that the calls of
-   its window left, as a main link job for the chat that they ran for *)
+(* An abort (Alt+.) while the edits are shown waits until all are: the job is not run again, and a hidden copy that it
+   left out would keep other chats from editing the notebook. The drain runs here, without AbortProtect, like the pump
+   button's. *)
 VerificationTest[
-    withMCPState @ Module[ { w, shown = { }, id = "acp-mcp-turn-end-" <> CreateUUID[ ] },
-        w = mcpWindow[ <| |>, "Status" -> "Running", "CurrentTurn" -> id ];
-        acpTurnCreate @ acpNewTurn @ <|
-            "ID"         -> id,
-            "Notebook"   -> w,
-            "Prompt"     -> "prompt",
-            "StartTime"  -> AbsoluteTime[ ] - 10,
-            "EndTime"    -> AbsoluteTime[ ] - 5,
-            "StopReason" -> "cancelled"
-        |>;
-        Block[
+    withMCPState @ Module[ { w, shown = { }, result },
+        w = mcpWindow[ <| |>, "Connection" -> "conn-abort" ];
+        PreemptProtect @ Block[
             {
-                Wolfram`Chatbook`Common`showChatEdits = (AppendTo[ shown, Wolfram`Chatbook`Tools`NotebookTools`Private`currentChat[ ] ]) &
+                acpSchedule = Function[ eval, Null, HoldFirst ],
+                Wolfram`Chatbook`Common`showChatEdits = (AppendTo[ shown, "first" ]; Abort[ ]; AppendTo[ shown, "second" ]) &
             },
-            Wolfram`Chatbook`ACP`MCP`Private`noteWindowChat[ w, "chat-turn" ];
-            acpFinalizeTurn @ id;
-            mcpWait[ shown =!= { } && Wolfram`Chatbook`ACP`MCP`Private`$mcpJobs === { } && ! Wolfram`Chatbook`ACP`MCP`Private`$mcpDraining ]
+            Wolfram`Chatbook`ACP`MCP`Private`noteWindowChat[ w, "chat-abort" ];
+            acpMCPShowEdits[ w, False ];
+            result = CheckAbort[ Wolfram`Chatbook`ACP`MCP`Private`drainQueue[ "MainLinkTest" ], "Aborted" ]
         ];
-        { shown, Wolfram`Chatbook`ACP`MCP`Private`$mcpWindowChats, acpTurnGet @ id }
+        { result, shown, Wolfram`Chatbook`ACP`MCP`Private`$mcpJobs }
     ],
-    { { "chat-turn" }, <| |>, _Missing },
+    { "Aborted", { "first", "second" }, { } },
+    SameTest -> MatchQ,
+    TestID   -> "ACPMCP-ShowEdits-Abort"
+]
+
+(* However a turn ends (here by itself, with an error, or stopped by the user), finalizing it (UI.wl's acpFinalizeTurn)
+   shows the edits that the calls of its window left, as a main link job for the chat that they ran for. Edits that the
+   user lets be applied without asking ("AutoApplyNotebookEdits") are applied then (autoApplyEditsQ), but they wait
+   after Stop, as in a Notebook Assistant chat. The Stop of such a chat ($chatStopRequested) doesn't count here. *)
+VerificationTest[
+    Function[ end,
+        withMCPState @ Module[ { w, shown = { }, id = "acp-mcp-turn-end-" <> CreateUUID[ ] },
+            w = mcpWindow[ <| |>, "Status" -> "Running", "CurrentTurn" -> id ];
+            acpTurnCreate @ acpNewTurn @ <|
+                "ID"        -> id,
+                "Notebook"  -> w,
+                "Prompt"    -> "prompt",
+                "StartTime" -> AbsoluteTime[ ] - 10,
+                "EndTime"   -> AbsoluteTime[ ] - 5,
+                end
+            |>;
+            Block[
+                {
+                    CurrentChatSettings = #2 === "AutoApplyNotebookEdits" &,
+                    Wolfram`Chatbook`Common`$chatStopRequested = True,
+                    Wolfram`Chatbook`Common`showChatEdits = (
+                        AppendTo[
+                            shown,
+                            {
+                                Wolfram`Chatbook`Tools`NotebookTools`Private`currentChat[ ],
+                                Wolfram`Chatbook`Tools`NotebookTools`Private`autoApplyEditsQ @ w
+                            }
+                        ]
+                    ) &
+                },
+                Wolfram`Chatbook`ACP`MCP`Private`noteWindowChat[ w, "chat-turn" ];
+                acpFinalizeTurn @ id;
+                mcpWait[ shown =!= { } && Wolfram`Chatbook`ACP`MCP`Private`$mcpJobs === { } && ! Wolfram`Chatbook`ACP`MCP`Private`$mcpDraining ]
+            ];
+            { shown, Wolfram`Chatbook`ACP`MCP`Private`$mcpWindowChats, acpTurnGet @ id }
+        ]
+    ] /@ {
+        <| "StopReason" -> "end_turn" |>,
+        <| "Error" -> <| "Code" -> "TestError", "Message" -> "failed" |> |>,
+        <| "StopReason" -> "cancelled", "ClientCancel" -> "Stop" |>
+    },
+    {
+        { { { "chat-turn", True } }, <| |>, _Missing },
+        { { { "chat-turn", True } }, <| |>, _Missing },
+        { { { "chat-turn", False } }, <| |>, _Missing }
+    },
     SameTest -> MatchQ,
     TestID   -> "ACPMCP-ShowEdits-TurnEnd"
 ]

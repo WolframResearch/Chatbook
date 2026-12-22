@@ -604,6 +604,29 @@ VerificationTest[
     TestID   -> "StagedNotebookEdits-OtherChat"
 ]
 
+(* Nor while the turn of the chat with the edits is running, as an ACP window's agent can work while the user chats: its
+   edits stay, and are offered when its turn ends *)
+VerificationTest[
+    sntWithNotebook[ $sntCells, {
+        sntFix[ "c2", "first" -> "second" ];
+        sntChat[ "chat2", sntWrite[ "<cell id='c4' delete='true'/>" ] ],
+        StringContainsQ[ sntChat[ "chat2", snt[ "ReadCells" ] ], "The first text" ],
+        sntFix[ "c2", "second" -> "third" ];
+        sntEndTurn[ ],
+        sntBarText[ ],
+        sntClick[ "Apply" ]; sntContents[ ]
+    } ],
+    {
+        _String? (StringStartsQ[ "Another chat is editing \"Test\". Nothing was written." ]),
+        True,
+        { 1, 0 },
+        { "Cells: 1 changed, 0 added, 0 deleted. The notebook has not changed yet." },
+        { "Title", "The third text", _BoxData, "The last text" }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "StagedNotebookEdits-OtherChat-Running"
+]
+
 (* A notebook that the user closes takes its bar and its proposal with it, also if the file is opened again *)
 VerificationTest[
     sntWithNotebook[ $sntCells, Module[ { edit },

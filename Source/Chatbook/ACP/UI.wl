@@ -4222,8 +4222,9 @@ acpFinalizeTurn[ turnID_String ] := Catch @ Module[ { turn, delay, claimed, cell
     If[ ! claimed, Throw @ Null ];
 
     (* The edits of the MCP server's tools in the turn that were not shown after their calls (new notebooks, files) are
-       shown now, however the turn ended (MCP.wl: only queues a main link job) *)
-    acpMCPShowEdits @ turn[ "Notebook" ];
+       shown now, however the turn ended, and applied if the user lets them be, but not after Stop (MCP.wl: only queues
+       a main link job) *)
+    acpMCPShowEdits[ turn[ "Notebook" ], turn[ "ClientCancel" ] === "Stop" ];
 
     (* Once the turn is claimed nothing else finalizes it, so everything below must always end in acpFinishTurnState
        (acpWriteFinalCell, or the housekeeping fallback, acpForceFinishTurn) *)

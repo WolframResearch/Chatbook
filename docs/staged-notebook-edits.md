@@ -31,7 +31,7 @@ Notebook editing is off until the user checks "Allow the AI Assistant to edit no
 - **Undo.** Only the writes of a `Method -> "Queued"` button in a cell that is attached to the edited notebook are one correct Undo step. Writes of the chat's evaluation, or of a button in another window, are undone in a wrong order or not at all. So Apply in the review window presses the Apply button of the bar (`pressButton`), and so does the end of the turn when the edits are approved (`autoApplyEditsQ` in `offerEdits`). A pressed button is evaluated when the evaluation that pressed it has ended.
 - **The model** is told with each edit that it waits for the user, or that it is applied when the turn ends if the edits are approved (`withWaitingText`). At its next call for the notebook, it is told whether the user applied or discarded the edits, and which ones were left out (`$editNotes`).
 - **Regenerate** takes back the waiting edits of the answer that it replaces (`undoTurnEdits`).
-- **Other chats** can read a notebook with waiting edits, but not edit it (`requireEditable`).
+- **Other chats** can read a notebook with waiting edits, but not edit it (`requireEditable`). The same goes for a notebook that a running turn has edits of: the agent of an [ACP window](acp-window.md#tools-of-the-mcp-server) can work on it while the user chats.
 
 ## Differences and Known Gaps
 
@@ -61,6 +61,6 @@ Once every supported front end makes snapshots:
 
 1. Delete `Source/Chatbook/Tools/StagedNotebookEdits.wl`, `Tests/StagedNotebookEdits.wlt` and this file.
 2. Search for `stagedEdits` and `StagedNotebookEdits`, and remove what is found in `NotebookTools.wl` (a comment, two conditions and the `Get`), the tests and the docs.
-3. Remove `notebookEditingPreviewQ`, so that `notebookEditingQ` gives `True` for `Automatic`, and the "Preview" label of the checkbox (`notebookEditingLabel` in `PreferencesContent.wl` and the text `"PreferencesContentPreview"`).
+3. Remove `notebookEditingPreviewQ`, so that `notebookEditingQ` gives `True` for `Automatic`, with `$mcpStagedEditsInstructions` in `ACP/MCP.wl`, and the "Preview" label of the checkbox (`notebookEditingLabel` in `PreferencesContent.wl` and the text `"PreferencesContentPreview"`).
 4. Remove `undoTurnEdits` and `notebookEditsAction` from `Actions.wl` and `CommonSymbols.wl`.
 5. Remove the texts `"NotebookEdits..."` from the `ChatbookStrings.tr` files.

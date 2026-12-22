@@ -20,7 +20,7 @@ Needs[ "Wolfram`Chatbook`Common`" ];
      a cell that the user changed, moved or deleted since the copy was made is left out (editPlan).
    * The chat's next call for the notebook goes on from the proposal (replayEdits), and the model is told what the user
      did with it at its next call for the notebook ($editNotes). Other chats can't edit the notebook until the user has
-     decided (requireEditable).
+     decided, nor while the chat's turn is running (requireEditable).
    * Known gaps: a proposal is gone if the user closes the notebook or quits the kernel (the bar goes too, and a click
      on a button of the review closes it). If two kernels have a turn for the same notebook at the same time, the bar
      of the one that ends last replaces the other. Regenerate of an answer before the last one adds its edits again
@@ -147,7 +147,9 @@ closeHiddenCopy // endDefinition;
 
 
 (* Only a notebook that is open can show a bar, so a file is only read. An open notebook with the bar of another chat, also
-   one of another kernel, is not edited before the user has decided. The argument is what resolveNotebook gives. *)
+   one of another kernel, is not edited before the user has decided. Nor is one that another chat has a copy of, whose
+   turn is then still running: the turns of ACP windows' agents run at the same time as other chats, and newSnapshot
+   would discard that copy with its edits. The argument is what resolveNotebook gives. *)
 requireEditable // beginDefinition;
 
 requireEditable[ handle_String ] := requireEditable @ $snapshots @ handle;
@@ -157,11 +159,17 @@ requireEditable[ KeyValuePattern[ "Source" -> file_String ] ] := toolError[
     file
 ];
 
-requireEditable[ target: KeyValuePattern[ "Source" -> nb_NotebookObject ] ] := If[ chatEdits @ nb === None && editsBars @ nb =!= { },
-    toolError[
-        "`1` has proposed edits of another chat that wait for the user's decision. Nothing was written. Ask the user to apply or discard them first, with the bar at the top of the notebook.",
-        quoted @ inlineText @ target[ "Title" ]
-    ]
+requireEditable[ target: KeyValuePattern[ "Source" -> nb_NotebookObject ] ] := Which[
+    AnyTrue[ $snapshots, #[ "Chat" ] =!= currentChat[ ] && sameSourceQ[ #[ "Source" ], nb ] & ],
+        toolError[
+            "Another chat is editing `1`. Nothing was written. Its edits are proposed to the user when its turn ends: ask the user to apply or discard them first.",
+            quoted @ inlineText @ target[ "Title" ]
+        ],
+    chatEdits @ nb === None && editsBars @ nb =!= { },
+        toolError[
+            "`1` has proposed edits of another chat that wait for the user's decision. Nothing was written. Ask the user to apply or discard them first, with the bar at the top of the notebook.",
+            quoted @ inlineText @ target[ "Title" ]
+        ]
 ];
 
 requireEditable[ _Association ] := Null;

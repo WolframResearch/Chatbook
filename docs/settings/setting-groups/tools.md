@@ -45,7 +45,7 @@ A built-in tool can be version-gated through its `"Enabled"` and `"Hidden"` keys
 
 The notebook tools (ListNotebooks, OpenNotebook, GetOutline, ReadCells, SearchNotebook, EditInCell, WriteCells, CloseNotebook; `Tools/NotebookTools.wl`, registered in `Tools/DefaultToolDefinitions/NotebookTools.wl`) let the model read the user's notebooks and edit them through hidden snapshots, whose edits the user is shown as a comparison in the notebook right after each call (those of a file or a new notebook when the chat's turn ends). See [Notebook Tools](../../notebook-tools.md). Like NotebookReader, they are listed in `$notebookAssistanceBaseSettings["Tools"]` and in no persona's tool list, and:
 
-- Are enabled only in sidebar and Notebook Assistant window chats, and only where `notebookToolsSupportedQ[]` is `True`: not in the cloud, with a front end. If the front end makes no snapshots (15.0 and the stock 16.0.0), the edits of a turn wait until the user applies them ([Notebook Edits Without Snapshots](../../staged-notebook-edits.md)).
+- Are enabled only in sidebar and Notebook Assistant window chats and for the agents of ACP windows, and only where `notebookToolsSupportedQ[]` is `True`: not in the cloud, with a front end. If the front end makes no snapshots (15.0 and the stock 16.0.0), the edits of a turn wait until the user applies them ([Notebook Edits Without Snapshots](../../staged-notebook-edits.md)).
 - Are hidden from the tool manager UI, since they are enabled only in those chats.
 - Are dropped when [`"NotebookEditing"`](#notebookediting) is off.
 - Are dropped with NotebookReader when `"AllowSelectionContext"` is not `True`, since they read the user's notebooks. So the sidebar only offers them when "Ignore notebook content" is unchecked.
@@ -233,7 +233,7 @@ Exposed via `makeToolsEnabledMenu` (`PreferencesContent.wl`) as a `PopupMenu` wi
 
 ## `"NotebookEditing"`
 
-Whether the sidebar and the Notebook Assistant window get the [notebook tools](#notebook-tools), where they are supported.
+Whether the sidebar, the Notebook Assistant window and the agents of ACP windows get the [notebook tools](#notebook-tools), where they are supported.
 
 ### Accepted Values
 
@@ -246,6 +246,7 @@ Whether the sidebar and the Notebook Assistant window get the [notebook tools](#
 ### Integration Points
 
 - **Assistant warm-up**: `initializeCellSyntax` (`ChatModes/UI.wl`) only loads CodeParser for the cell syntax when it is on in the `$FrontEnd` settings.
+- **ACP windows**: the MCP server reads the `$FrontEnd` value when it starts (`frontEndToolSettings` in `ACP/MCP.wl`), so a change counts for agents from its next start: once no agent window has been connected for 30 s (New and Reconnect keep the running server).
 - Not listed in `$usableChatSettingsKeys`, `$popOutSettings`, or `$nonInheritedPersonaValues`.
 
 ### Preferences UI
@@ -254,7 +255,7 @@ Exposed via `makeNotebookEditingCheckbox` (`PreferencesContent.wl`) as the check
 
 ## `"AutoApplyNotebookEdits"`
 
-Whether the edits that the [notebook tools](#notebook-tools) make to a notebook are applied without asking the user.
+Whether the edits that the [notebook tools](#notebook-tools) make to a notebook are applied without asking the user, also those of an [ACP window's agent](../../acp-window.md#tools-of-the-mcp-server).
 
 ### Accepted Values
 
