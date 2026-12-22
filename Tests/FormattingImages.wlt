@@ -104,12 +104,15 @@ VerificationTest[
 
     (* The pixel dimensions { width, height } of the first raster and the first ImageSize setting in some boxes: *)
     imgDims[ boxes_ ] := FirstCase[ boxes, RasterBox[ data_, ___ ] :> Reverse @ Take[ Dimensions @ data, 2 ], Missing[ ], Infinity ];
-    imgSize[ boxes_ ] := FirstCase[ boxes, HoldPattern[ ImageSize -> size_ ] :> size, Missing[ ], Infinity ];
 
-    (* Image sizes that display the raster at its own size (ImageSize -> Automatic, or no ImageSize), and sizes that
-       display it at w x h: *)
-    $imgNaturalSize = Automatic | _Missing;
-    imgShownAt[ { w_Integer, h_Integer } ] := { UpTo[ w ], UpTo[ h ] } | { w, h };
+    (* The ImageSize that the boxes set, or else imgNatural[ w, h ] with the size that the pixels and the resolution
+       give. The front end shrinks only images without an ImageSize to fit a narrow window, such as the sidebar: *)
+    imgSize[ boxes_ ] := FirstCase[
+        boxes,
+        HoldPattern[ ImageSize -> size: Except[ Automatic ] ] :> size,
+        FirstCase[ boxes, HoldPattern[ ImageSizeRaw -> { w_, h_ } ] :> imgNatural[ Round @ w, Round @ h ], Missing[ ], Infinity ],
+        Infinity
+    ];
 
     (* The expression that the first raster's graphics box gives back, which is what copying it from the answer gives
        (for an Image, it should be an Image, not a Graphics): *)
@@ -311,8 +314,8 @@ VerificationTest[
     ],
     { uri_String, formatted_, streaming_, rt_, { 1000, 900 } } /; And[
         MatchQ[ formatted, { imgCell[ _? imgRasterQ, "Image", uri ] } ],
-        MatchQ[ { imgDims @ formatted, imgSize @ formatted }, { { 800, 720 }, imgShownAt @ { 400, 360 } } ],
-        MatchQ[ { imgDims @ streaming, imgSize @ streaming }, { { 200, 180 }, imgShownAt @ { 400, 360 } } ],
+        MatchQ[ { imgDims @ formatted, imgSize @ formatted }, { { 800, 720 }, imgNatural[ 400, 360 ] } ],
+        MatchQ[ { imgDims @ streaming, imgSize @ streaming }, { { 200, 180 }, imgNatural[ 400, 360 ] } ],
         ImageQ @ imgExpr @ formatted && ImageQ @ imgExpr @ streaming,
         MatchQ[ rt, uri ]
     ],
@@ -324,10 +327,10 @@ VerificationTest[
    shown at that size: *)
 VerificationTest[
     imgWithURI[
-        Image[ ConstantArray[ 0.5, { 900, 1000 } ], ImageSize -> 200 ],
+        Image[ ConstantArray[ 0.5, { 1000, 700 } ], ImageSize -> 200 ],
         Function[ uri, { imgDims @ #, imgSize @ # } & /@ { FormatMarkdown @ uri, FormatMarkdown[ uri, "Streaming" ] } ]
     ],
-    { { { 800, 720 }, 200 }, { { 200, 180 }, 200 } },
+    { { { 560, 800 }, 200 }, { { 140, 200 }, 200 } },
     SameTest -> MatchQ,
     TestID   -> "Images-Real-Image-URI-Resized-ImageSize"
 ]
@@ -336,12 +339,12 @@ VerificationTest[
    $maxDynamicImageSize are resized), so their size doesn't change when the answer finishes: *)
 VerificationTest[
     imgWithURI[
-        Image @ ConstantArray[ 0.5, { 250, 300 } ],
+        Image @ ConstantArray[ 0.5, { 600, 800 } ],
         Function[ uri,
             { imgDims @ #, imgSize @ #, ImageQ @ imgExpr @ # } & /@ { FormatMarkdown @ uri, FormatMarkdown[ uri, "Streaming" ] }
         ]
     ],
-    { { { 300, 250 }, $imgNaturalSize, True }, { { 300, 250 }, $imgNaturalSize, True } },
+    { { { 800, 600 }, imgNatural[ 800, 600 ], True }, { { 800, 600 }, imgNatural[ 800, 600 ], True } },
     SameTest -> MatchQ,
     TestID   -> "Images-Real-Image-URI-Medium"
 ]
@@ -979,10 +982,10 @@ VerificationTest[
         imgFormat[ "![a](" <> $imgMaxFile <> ")", "Finished" ]
     },
     {
-        { { 20, 10 }, $imgNaturalSize },
-        { { 20, 10 }, $imgNaturalSize },
-        { { 250, 300 }, $imgNaturalSize },
-        { { 800, 10 }, $imgNaturalSize }
+        { { 20, 10 }, imgNatural[ 20, 10 ] },
+        { { 20, 10 }, imgNatural[ 20, 10 ] },
+        { { 250, 300 }, imgNatural[ 250, 300 ] },
+        { { 800, 10 }, imgNatural[ 800, 10 ] }
     },
     SameTest -> MatchQ,
     TestID   -> "Images-Resize-Small-Unchanged"
@@ -996,8 +999,8 @@ VerificationTest[
         imgFormat[ "![a](" <> $imgOverMaxFile <> ")", "Finished" ]
     },
     {
-        { { 800, 720 }, imgShownAt @ { 400, 360 } },
-        { { 800, 10 }, imgShownAt @ { 400, 5 } }
+        { { 800, 720 }, imgNatural[ 400, 360 ] },
+        { { 800, 10 }, imgNatural[ 400, 5 ] }
     },
     SameTest -> MatchQ,
     TestID   -> "Images-Resize-Large"
@@ -1007,7 +1010,7 @@ VerificationTest[
    which is cheaper to display. Large images are shown at the same size as when finished: *)
 VerificationTest[
     { imgDims @ #, imgSize @ # } & @ imgFormat[ "![a](" <> $imgLargeFile <> ")", "Streaming" ],
-    { { 200, 180 }, imgShownAt @ { 400, 360 } },
+    { { 200, 180 }, imgNatural[ 400, 360 ] },
     SameTest -> MatchQ,
     TestID   -> "Images-Resize-Large-Streaming"
 ]
@@ -1021,8 +1024,8 @@ VerificationTest[
     TestID   -> "Images-Resize-Medium-Streaming-Resolution"
 ]
 
-(* Shown images are Image values (so copying one gives an Image), without the original's metadata, which can include
-   where a photo was taken: *)
+(* resizeImage gives Image values (so copying a shown image gives an Image), without the original's metadata, which can
+   include where a photo was taken: *)
 VerificationTest[
     Module[ { meta, images },
         meta   = <| "Exif" -> <| "Make" -> "TestCameraMake" |> |>;
@@ -1532,7 +1535,7 @@ VerificationTest[
             ___
         ],
         { 800, 720 },
-        { UpTo[ 400 ], UpTo[ 360 ] }
+        imgNatural[ 400, 360 ]
     },
     SameTest -> MatchQ,
     TestID   -> "Images-Private-Attachment-Image"

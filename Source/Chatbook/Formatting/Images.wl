@@ -274,7 +274,8 @@ resizeImage0[ img: $$image, dims: { _Integer, _Integer } ] /; $dynamicText && Ma
 resizeImage0[ img: $$image, dims: { _Integer, _Integer } ] /; Max @ dims > $maxImageSize :=
     showResized[ ImageResize[ img, { UpTo @ $maxImageSize, UpTo @ $maxImageSize } ], img ];
 
-(* Displayed images leave out the original's metadata, such as Exif data, which can include where a photo was taken: *)
+(* Images that go through resizeImage are shown without the original's metadata, such as Exif data, which can include
+   where a photo was taken: *)
 resizeImage0[ img: $$image, dims: { _Integer, _Integer } ] :=
     Image[ img, MetaInformation -> <| |> ];
 
@@ -288,13 +289,18 @@ resizeImage0 // endDefinition;
 (*showResized*)
 showResized // beginDefinition;
 
-(* A resized image is shown at the size that the original image sets (as ImageCollage[ ..., ImageSize -> 600 ] does),
-   or else at targetImageSize: *)
+(* A resized image is shown at the ImageSize that the original image sets (as ImageCollage[ ..., ImageSize -> 600 ]
+   does), or else at half the size of its $maxImageSize copy, also while streaming. The half size is set through the
+   resolution, since the front end only shrinks an image to fit a narrow window, such as the sidebar, if it has no
+   ImageSize: *)
 showResized[ img: $$image, original_ ] :=
     With[ { size = Lookup[ Options[ original, ImageSize ], ImageSize, Automatic ] },
         Image[
             img,
-            ImageSize       -> If[ size === Automatic, UpTo /@ targetImageSize @ img, size ],
+            If[ size === Automatic,
+                ImageResolution -> If[ TrueQ @ $dynamicText, 144 * $dynamicImageScale, 144 ],
+                ImageSize -> size
+            ],
             MetaInformation -> <| |>
         ]
     ];
@@ -302,14 +308,6 @@ showResized[ img: $$image, original_ ] :=
 showResized[ img_, _ ] := img;
 
 showResized // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsubsubsection::Closed:: *)
-(*targetImageSize*)
-targetImageSize // beginDefinition;
-targetImageSize[ img: $$image ] /; $dynamicText := Ceiling[ (ImageDimensions @ img / 2) / $dynamicImageScale ];
-targetImageSize[ img: $$image ] := Ceiling[ ImageDimensions @ img / 2 ];
-targetImageSize // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
