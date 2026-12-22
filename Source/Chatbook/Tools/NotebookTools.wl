@@ -4,6 +4,8 @@ BeginPackage[ "Wolfram`Chatbook`Tools`NotebookTools`" ];
 
 HoldComplete[
     `$notebookToolSpecs,
+    `notebookEditingPreviewQ,
+    `notebookEditingQ,
     `notebookToolsSupportedQ
 ];
 
@@ -23,6 +25,9 @@ Needs[ "Wolfram`Chatbook`Common`" ];
      edits are shown in the user's notebook as changes that the user accepts or rejects (showToolCallEdits, CellDiff),
      and the snapshot is closed; the next edit starts from the notebook with those changes. A snapshot of a file or a
      new notebook is shown when the chat's turn ends (showChatEdits).
+   * Where the front end makes no snapshots (15.0, the stock 16.0.0), the edits go another way: StagedNotebookEdits.wl
+     has definitions for some of the functions here that then come first ($stagedEdits). There notebook editing is a
+     preview, which the user turns on (notebookEditingQ).
    * Cells are text in the cell syntax of docs/cell-syntax.md, which the kernel reads and writes: CellToString with
      "IncludeXML" and "PreserveBoxes", and cellsFromString. The front end only gives and takes cell expressions.
    * What is done with a notebook goes through notebookFrontEnd. Which notebooks there are comes from listedNotebooks,
@@ -56,12 +61,13 @@ $maxCellTables    = 20;    (* tables of cell ids that are kept: one for each cha
 $ignoreFileCase := $OperatingSystem =!= "Unix";
 
 (* The function of CellDiff's notebook comparison (Assets/CellDiff/CellDiffNotebookDiff.wl, see notebookDiffFunction),
-   the cell tag that it gives every cell that shows a change, and the tags of a cell that only shows a deletion or an
-   insertion *)
+   the cell tag that it gives every cell that shows a change, the tags of a cell that only shows a deletion or an
+   insertion, and the tag of its toolbar *)
 $notebookDiffFunction = "CellDiffNotebookDiff`ShowNotebookDiff";
 $diffTag              = "NotebookDiff";
 $deletedTag           = "NotebookDiffDeleted";
 $insertedTag          = "NotebookDiffInserted";
+$toolbarTag           = "NotebookDiffToolbar";
 
 $toolErrorTag = "Wolfram`Chatbook`Tools`NotebookTools`ToolError";
 $writeTag     = "Wolfram`Chatbook`Tools`NotebookTools`Write";
@@ -108,11 +114,12 @@ $userChangesNote = "";
 
 (* Whether the notebook tools can work in this session: in a desktop kernel of 16.0+ whose front end makes snapshots
    (FrontEnd`NotebookSnapshot). The kernel's version alone is not enough: the stock 16.0.0 front end lacks the packet.
+   Without snapshots, the edits are staged in another way ($stagedEdits, StagedNotebookEdits.wl).
    Checked whenever tools are selected (the tools' "Enabled"), so the front end is probed only once per session. Not
    memoized as a whole: the MX is built on 15.0 without a front end. *)
 notebookToolsSupportedQ // beginDefinition;
 
-notebookToolsSupportedQ[ ] := And[
+notebookToolsSupportedQ[ ] := $stagedEdits || And[
     ! TrueQ @ $CloudEvaluation,
     sufficientVersionQ[ 16.0 ],
     $FrontEnd =!= Null,
@@ -147,6 +154,122 @@ snapshotPacketProbe[ ] := Internal`WithLocalSettings[
 ];
 
 snapshotPacketProbe // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*notebookEditingQ*)
+
+(* Whether a chat whose "NotebookEditing" setting has this value gets the tools where they are supported (selectTools).
+   The user sets it with a checkbox on the Notebooks tab of the preferences. Notebook editing is on by default, except
+   where it is a preview, which the user turns on. *)
+notebookEditingQ // beginDefinition;
+notebookEditingQ[ setting_ ] := Replace[ setting, Except[ True|False ] :> ! notebookEditingPreviewQ[ ] ];
+notebookEditingQ // endDefinition;
+
+(* Notebook editing is a preview where the front end makes no snapshots (StagedNotebookEdits.wl) *)
+notebookEditingPreviewQ // beginDefinition;
+notebookEditingPreviewQ[ ] := $stagedEdits;
+notebookEditingPreviewQ // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*Approval*)
+
+(* Whether the edits of a notebook are applied without asking: its "AutoApplyNotebookEdits" setting, which it inherits
+   from the session and from $FrontEnd. Then the end of the turn presses the button that applies them (Apply in the bar
+   of StagedNotebookEdits.wl, Accept All in CellDiff's toolbar), since only the writes of that button are one correct
+   Undo step. The user sets it with the menu of the bar and the toolbar (approvalMenu), with a checkbox in the
+   preferences, and for one notebook in its Advanced Settings. It is read without the chat's cache of settings, so that
+   a change that the user makes during the turn counts. After Stop, the edits wait for the user. *)
+autoApplyEditsQ // beginDefinition;
+autoApplyEditsQ[ nb_NotebookObject ] := ! chatStopRequestedQ[ ] && Block[ { $currentSettingsCache = None },
+    TrueQ @ CurrentChatSettings[ nb, "AutoApplyNotebookEdits" ]
+];
+autoApplyEditsQ // endDefinition;
+
+
+(* The menu of the bar and the toolbar, which starts at the narrowest scope that the setting is True for in the
+   notebook (approvalChoice). A choice resets the setting for the notebook, the session and $FrontEnd, and sets it for
+   the scope chosen (setEditApproval), so that the setting is what the menu says. The menu evaluates in the kernel of the
+   bar or the toolbar, and its texts are plain strings (frontEndText): it is made in the chat's kernel. As the scope menu
+   of the tool manager (scopeSelector), it is an ActionMenu whose label shows the choice and an arrow, in the look of
+   the buttons beside it, which label gives (editsButtonFace, toolbarMenuLabel). The label shows the text of the choice
+   (shown), which the front end draws by itself, without a kernel. A PaneSelector of the texts would also, but it puts
+   them a pixel low in the toolbar. *)
+approvalMenu // beginDefinition;
+
+approvalMenu[ nb_NotebookObject, label_ ] := DynamicModule[ { shown = approvalText @ approvalChoice @ nb },
+    Tooltip[
+        ActionMenu[
+            label @ Row @ { Dynamic[ shown, Evaluator -> None ], " \[DownPointer]" },
+            Function[ scope,
+                With[ { text = approvalText @ scope },
+                    text :> (
+                        Needs[ "Wolfram`Chatbook`" -> None ];
+                        Symbol[ "Wolfram`Chatbook`ChatbookAction" ][ "AutoApplyNotebookEdits", EvaluationNotebook[ ], scope ];
+                        shown = text
+                    )
+                ]
+            ] /@ { "Ask", "Always", "Session", "Notebook" },
+            Appearance       -> "Frameless",
+            BaselinePosition -> Baseline
+        ],
+        frontEndText[ "AutoApplyNotebookEditsTooltip" ]
+    ]
+];
+
+approvalMenu // endDefinition;
+
+
+approvalText // beginDefinition;
+approvalText[ scope_String ] := frontEndText[ "AutoApplyNotebookEdits" <> scope ];
+approvalText // endDefinition;
+
+
+approvalChoice // beginDefinition;
+
+approvalChoice[ nb_NotebookObject ] := SelectFirst[
+    { "Notebook", "Session", "Always" },
+    TrueQ @ CurrentValue[ approvalScope[ nb, # ], { TaggingRules, "ChatNotebookSettings", "AutoApplyNotebookEdits" } ] &,
+    "Ask"
+];
+
+approvalChoice // endDefinition;
+
+
+setEditApproval // beginDefinition;
+
+setEditApproval[ nb_NotebookObject, choice_String ] := (
+    Scan[ (CurrentChatSettings[ approvalScope[ nb, # ], "AutoApplyNotebookEdits" ] =.) &, { "Notebook", "Session", "Always" } ];
+    If[ choice =!= "Ask", CurrentChatSettings[ approvalScope[ nb, choice ], "AutoApplyNotebookEdits" ] = True ];
+);
+
+setEditApproval // endDefinition;
+
+
+approvalScope // beginDefinition;
+approvalScope[ _, "Always" ] := $FrontEnd;
+approvalScope[ _, "Session" ] := $FrontEndSession;
+approvalScope[ nb_NotebookObject, "Notebook" ] := nb;
+approvalScope // endDefinition;
+
+
+(* A text of the front end as a plain string, in English if the front end doesn't have it: its resources can be older
+   than the paclet in the kernel (see templatedToolCallLabels) *)
+frontEndText // beginDefinition;
+frontEndText[ name_String ] := Replace[ Quiet @ FrontEndResource[ "ChatbookStrings", name ], Except[ _String ] :> trPaclet @ name ];
+frontEndText // endDefinition;
+
+
+(* Presses a button of a cell that is attached to a notebook, as a click does. The evaluation of a "Queued" button waits
+   for the one that presses it (e.g. the chat's turn). *)
+pressButton // beginDefinition;
+
+pressButton[ nb_NotebookObject, cell_CellObject, id_String ] :=
+    MathLink`CallFrontEnd @ FrontEnd`TriggerControlBoxObject @ MathLink`CallFrontEnd @
+        FrontEnd`BoxReferenceBoxObject[ FE`BoxReference[ nb, { { id } } ], FE`SearchStart -> cell, FE`SearchStop -> cell ];
+
+pressButton // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
@@ -186,11 +309,11 @@ cell's content as ReadCells shows it. Gives one line per match: id (style) line:
 $editInCellDescription = "\
 Edits the content of one cell by exact text replacement: each edit replaces oldText, which must occur exactly count \
 times (default 1) in the cell's content, with newText. The cell's id and text can be taken directly from the \
-notebook context or ReadCells. The edits apply in order, all or none, in a hidden snapshot (shown to the user as a \
-diff right after the call). Gives the cell as it now reads.";
+notebook context or ReadCells. The edits apply in order, all or none, in a hidden snapshot (the user then accepts \
+or rejects its edits). Gives the cell as it now reads.";
 
 $writeCellsDescription = "\
-Writes cells of a notebook, in a hidden snapshot (shown to the user as a diff right after the call). cells is cell \
+Writes cells of a notebook, in a hidden snapshot (the user then accepts or rejects its edits). cells is cell \
 tags in the cell syntax and nothing else, with the cell ids of the notebook context and ReadCells. \
 <cell id='c3'>new content</cell> replaces the content of c3: keep its <RawBoxes> and links as they are, and read a \
 cell that you have not seen whole first. <cell id='c3' CellTags=''/> changes attributes only: those you leave out \
@@ -621,16 +744,16 @@ notebookFrontEnd // endDefinition;
 
 frontEndWrite // beginDefinition;
 
-frontEndWrite[ nb_, { "Replace", uuid_String, cell_Cell } ] := (
-    NotebookWrite[ uuidCell[ nb, uuid ], cell, All ];
+frontEndWrite[ nb_, { "Replace", uuid_String, cell_Cell } ] := With[ { old = uuidCell[ nb, uuid ] },
+    FrontEndExecute @ { unlockPacket @ old, FrontEnd`NotebookWrite[ old, cell, All ] };
     KeyDropFrom[ $writeCells, uuid ];
     rememberSelectedCells @ nb
-);
+];
 
-frontEndWrite[ nb_, { "Delete", uuids: { __String } } ] := (
-    NotebookDelete[ uuidCell[ nb, # ] & /@ uuids ];
+frontEndWrite[ nb_, { "Delete", uuids: { __String } } ] := With[ { old = uuidCell[ nb, # ] & /@ uuids },
+    FrontEndExecute @ { unlockPacket /@ old, FrontEnd`NotebookDelete @ old };
     KeyDropFrom[ $writeCells, uuids ]
-);
+];
 
 frontEndWrite[ nb_, { "Insert", anchor_, position: "After" | "Before", cells: { __Cell } } ] := (
     If[ StringQ @ anchor,
@@ -642,6 +765,15 @@ frontEndWrite[ nb_, { "Insert", anchor_, position: "After" | "Before", cells: { 
 );
 
 frontEndWrite // endDefinition;
+
+
+(* What goes before a write to a cell, or its deletion: the front end does not delete a cell that is not deletable, so a
+   write would leave the old cell next to the new one. The new cell has the options that it is written with, so it is as
+   locked as it says itself. What the model may do to such a cell is checked before (requireUnlocked). It can still be
+   deleted here: if the model moves the cells around it, inPlaceSets can take this one for the cell that moved. *)
+unlockPacket // beginDefinition;
+unlockPacket[ cell_CellObject ] := FrontEnd`SetOptions[ cell, Deletable -> True ];
+unlockPacket // endDefinition;
 
 
 (* The writes of one call find their cells in $writeCells, which has the CellObjects of the notebook by their
@@ -774,11 +906,11 @@ showDiffInPlace[ nb_NotebookObject, snapshot_NotebookObject, edited_List, start_
            would also resolve the changes of this turn, and the options that it restores are the notebook's own: *)
         If[ MissingQ @ options && plan[ "Shown" ] =!= <| |>,
             options = Options[ nb, { StyleDefinitions, NotebookDynamicExpression } ];
-            If[ FreeQ[ options, "NotebookDiffToolbar" ],
+            If[ FreeQ[ options, $toolbarTag ],
                 { FrontEnd`SetOptions[ nb, StyleDefinitions -> cellDiff[ "CellDiffStyleDefinitions" ][
                     Lookup[ cellDiff[ "restoreOptions" ][ options ], StyleDefinitions ] ] ] },
                 options = toolbarOptions @ options;
-                FrontEnd`NotebookDelete[ #, AutoScroll -> False ] & /@ Cells[ nb, AttachedCell -> True, CellTags -> "NotebookDiffToolbar" ]
+                FrontEnd`NotebookDelete[ #, AutoScroll -> False ] & /@ Cells[ nb, AttachedCell -> True, CellTags -> $toolbarTag ]
             ],
             { }
         ],
@@ -790,8 +922,8 @@ showDiffInPlace[ nb_NotebookObject, snapshot_NotebookObject, edited_List, start_
             },
             { 1 }
         ],
-        FrontEnd`NotebookWrite[ objects[ #1 ], #2, None ] & @@@ plan[ "Replace" ],
-        FrontEnd`NotebookDelete[ objects @ #, AutoScroll -> False ] & /@ plan[ "Delete" ]
+        { unlockPacket @ objects[ #1 ], FrontEnd`NotebookWrite[ objects[ #1 ], #2, None ] } & @@@ plan[ "Replace" ],
+        { unlockPacket @ objects @ #, FrontEnd`NotebookDelete[ objects @ #, AutoScroll -> False ] } & /@ plan[ "Delete" ]
     ];
     If[ packets =!= { }, FrontEndExecute @ packets ];
     (* what a cell shows is recorded as the front end has it, which userChanges compares the cell with later (the
@@ -1015,7 +1147,8 @@ stableCell // endDefinition;
    it resolves them, are used as they are *)
 cellDiff // beginDefinition;
 
-cellDiff[ name: "CellDiffStyleDefinitions" ] := (notebookDiffFunction[ ]; Symbol[ "CellDiffControlStyles`" <> name ]);
+cellDiff[ name: "CellDiffStyleDefinitions"|"CellDiffToolbarButton"|"CellDiffToolbarGroup" ] :=
+    (notebookDiffFunction[ ]; Symbol[ "CellDiffControlStyles`" <> name ]);
 cellDiff[ name_String ] := (notebookDiffFunction[ ]; Symbol[ "CellDiffNotebookDiff`Private`" <> name ]);
 
 cellDiff // endDefinition;
@@ -1028,7 +1161,10 @@ cellDiff // endDefinition;
    Accept All and Reject All give it its own options back, and which its dynamic expression attaches again when the
    notebook is opened again (as CellDiff's show does). If the user resolved them all already, it gets its own
    options back now, as Accept All gives them (also the dynamic expression, which may still have the toolbar of an
-   earlier comparison). options are the notebook's own options, or None if the turn showed no change in it. *)
+   earlier comparison). options are the notebook's own options, or None if the turn showed no change in it.
+   The toolbar that is attached has the menu of approvalMenu too. The one that the dynamic expression attaches when the
+   notebook is opened again doesn't, so that it needs no Chatbook, as CellDiff's own. If the notebook's edits are
+   approved, Accept All is pressed, which runs when the turn has ended. *)
 finishShownDiff // beginDefinition;
 
 finishShownDiff[ _NotebookObject, None ] := Null;
@@ -1037,8 +1173,15 @@ finishShownDiff[ nb_NotebookObject, options_List ] := With[ { restore = cellDiff
     If[ Cells[ nb, CellTags -> $diffTag ] === { },
         SetOptions[ nb, restore ],
         With[ { toolbar = cellDiff[ "diffToolbar" ][ restore, False ] },
+            (* first, since setting the dynamic expression can evaluate it, which attaches its own toolbar: *)
+            cellDiff[ "$attachToolbar" ][ nb, withApprovalMenu[ toolbar, nb ] ];
             SetOptions[ nb, Select[ cellDiff[ "diffOptions" ][ restore, toolbar ], MatchQ[ NotebookDynamicExpression -> _ ] ] ];
-            cellDiff[ "$attachToolbar" ][ nb, toolbar ]
+            If[ autoApplyEditsQ @ nb,
+                Replace[
+                    Cells[ nb, AttachedCell -> True, CellTags -> $toolbarTag ],
+                    { cell_CellObject, ___ } :> pressButton[ nb, cell, $diffTag <> "AcceptAll" ]
+                ]
+            ]
         ]
     ]
 ];
@@ -1046,9 +1189,47 @@ finishShownDiff[ nb_NotebookObject, options_List ] := With[ { restore = cellDiff
 finishShownDiff // endDefinition;
 
 
+(* CellDiff's toolbar with approvalMenu after its buttons, in a frame of its own as they are. A toolbar of another form
+   stays as it is. *)
+withApprovalMenu // beginDefinition;
+
+withApprovalMenu[ toolbar_Cell, nb_NotebookObject ] := Replace[
+    toolbar,
+    Cell[ BoxData @ FrameBox[ GridBox[ { row_List }, grid___ ], frame___ ], cell___ ] :> Cell[
+        BoxData @ FrameBox[
+            GridBox[ { Append[ row, cellDiff[ "CellDiffToolbarGroup" ][ ToBoxes @ approvalMenu[ nb, toolbarMenuLabel ] ] ] }, grid ],
+            frame
+        ],
+        cell
+    ]
+];
+
+withApprovalMenu // endDefinition;
+
+
+(* The label of the toolbar's menu: the frame of a button of CellDiff's toolbar, without the button, with the size and
+   color of the text of its buttons. The text is in a grid as theirs is (labeledGlyph), which puts it on their baseline:
+   a plain string sits a pixel lower. *)
+toolbarMenuLabel // beginDefinition;
+
+toolbarMenuLabel[ content_ ] := RawBoxes @ First @ cellDiff[ "CellDiffToolbarButton" ][
+    GridBox[
+        { { ToBoxes @ Style[ content, FontSize -> 12, FontColor -> cellDiff[ "$toolbarInk" ] ] } },
+        GridBoxAlignment -> { "Columns" -> { { Center } }, "Rows" -> { { Center } } },
+        GridBoxSpacings  -> { "Columns" -> { { 0 } }, "Rows" -> { { 0 } } }
+    ],
+    Automatic,
+    Automatic
+];
+
+toolbarMenuLabel // endDefinition;
+
+
 (* The files in Assets/CellDiff (CellDiffNotebookDiff.wl, which loads CellDiffControlStyles.wl from its own directory)
    are copied from the FE repository's docs/CellDiff (as of its commit cb4e2cdb163) until the front end ships
-   the comparison; keep them in sync. The edits of an open notebook are written with private functions of
+   the comparison; keep them in sync. The copy has one change that the FE repository does not have yet, and that a new
+   copy must not drop: cells that are not deletable are made deletable before they are written over (unlockPacket in
+   CellDiffNotebookDiff.wl). The edits of an open notebook are written with private functions of
    CellDiffNotebookDiff.wl, by their names (cellDiff), which a new copy must still have. They are loaded once per
    session, when edits are first shown, with their contexts kept off $ContextPath; the function is kept only once it
    is defined. *)
@@ -1639,7 +1820,7 @@ withCellTable // endDefinition;
 
 (* The ids of the cells whose whole body a result gives the model: those of its cell tags that do not say truncated
    (an outline line and a search line are no tags). Known gap: the notebook context that is only made for the prompts
-   of searches (notebookContextTurnMessages0) counts too, though it is not sent. *)
+   of searches (notebookContextMessages) counts too, though it is not sent. *)
 wholeCells // beginDefinition;
 wholeCells[ text_String ] := StringCases[ text, $$wholeCellTag :> "$1" ];
 wholeCells[ { text_String, ___ } ] := wholeCells @ text;
@@ -1884,17 +2065,20 @@ namedEntry // endDefinition;
 
 
 (* A cell in the cell syntax. The body of a generated cell is not exact, and a graphic in it is a link, as it is in
-   the other cells (a multimodal chat gets the images of the first links of a result). *)
+   the other cells (a multimodal chat gets the images of the first links of a result). Audio and video are links too
+   (see $uriBoxWrappers). *)
 cellText // beginDefinition;
 
 cellText[ cell_Cell, limit_ ] := With[
     {
-        text = CellToString[
-            cell,
-            "IncludeXML"          -> True,
-            "PreserveBoxes"       -> Automatic,
-            "MaxCellStringLength" -> limit,
-            Sequence @@ If[ limit === Infinity, { "MaxOutputCellStringLength" -> Infinity }, { } ]
+        text = Block[ { $uriBoxWrappers = False },
+            CellToString[
+                cell,
+                "IncludeXML"          -> True,
+                "PreserveBoxes"       -> Automatic,
+                "MaxCellStringLength" -> limit,
+                Sequence @@ If[ limit === Infinity, { "MaxOutputCellStringLength" -> Infinity }, { } ]
+            ]
         ]
     },
     If[ StringQ @ text, text, throwInternalFailure @ cellText[ cell, limit ] ]
@@ -1925,16 +2109,14 @@ with evaluate: true, which replaces its outputs. A tag without content moves a g
 (<cell id='c48' after='c47'/>) or deletes it (<cell id='c48' delete='true'/>). Nothing was written.";
 
 
-(* Ends the tool if one of the cells (entries) is locked in the notebook: it is not deletable, or not editable, as the
-   front end resolves the two options (the cell's own, or those of its notebook or stylesheet). The front end does
-   not delete a cell that is not deletable, so a write to one would leave the old cell next to the new one. *)
+(* Ends the tool if one of the cells (entries) is locked in the notebook for what the call does to it (lockedEntries) *)
 requireUnlocked // beginDefinition;
 
-requireUnlocked[ record_Association, entries_List ] := Replace[
-    lockedEntries[ record, entries ],
+requireUnlocked[ record_Association, entries_List, removed_List ] := Replace[
+    lockedEntries[ record, entries, removed ],
     locked: { __ } :> toolError[
-        "Locked in `1`: `2`. A cell that the user or the author of the notebook made not editable or not deletable \
-is not changed, moved or deleted. Nothing was written.",
+        "Locked in `1`: `2`. A cell that the user or the author of the notebook made not editable is not changed, \
+moved or deleted. One that is only not deletable can be changed in its place, but not moved or deleted. Nothing was written.",
         notebookLabel @ record,
         StringRiffle[ DeleteDuplicates @ locked[[ All, "ID" ]], ", " ]
     ]
@@ -1959,18 +2141,28 @@ is added to it. Nothing was written.",
 requireNotebookUnlocked // endDefinition;
 
 
-(* Those of the entries that are locked. Some generated cells are not editable by their style (a Message), and none is
-   edited by hand: a generated cell is only locked if it is not deletable. *)
+(* Those of the entries that are locked, as the front end resolves the options Editable and Deletable (the cell's own, or
+   those of its notebook or stylesheet). A cell that is not editable is locked. One that is only not deletable is locked
+   if the call deletes or moves it, which the ids removed tell (a move deletes the cell and inserts it again). Some
+   generated cells are not editable by their style (a Message), and none is edited by hand, so that alone does not lock
+   them. *)
 lockedEntries // beginDefinition;
 
-lockedEntries[ _Association, { } ] := { };
+lockedEntries[ _Association, { }, _List ] := { };
 
-lockedEntries[ record_Association, entries: { __Association } ] := With[
+lockedEntries[ record_Association, entries: { __Association }, removed_List ] := With[
     { locks = notebookFrontEnd[ "Locks", record[ "Notebook" ], entries[[ All, "Object" ]] ] },
     Pick[
         entries,
         MapThread[
-            Function[ { entry, lock }, Last @ lock === False || (First @ lock === False && ! generatedCellQ @ entry[ "Cell" ]) ],
+            Function[ { entry, lock },
+                Switch[ lock,
+                    { False, False }, True,
+                    { False, _ }, ! generatedCellQ @ entry[ "Cell" ],
+                    { _, False }, MemberQ[ removed, entry[ "ID" ] ],
+                    _, False
+                ]
+            ],
             { entries, locks }
         ]
     ]
@@ -2330,13 +2522,23 @@ editInCell[ args_Association ] := withSnapshot[ args[ "notebook" ], Function[ re
         uuid     = entry[ "UUID" ];
         cellName = id <> " of " <> notebookLabel @ record;
         If[ generatedCellQ @ entry[ "Cell" ], toolError[ $generatedCellText, cellName ] ];
-        requireUnlocked[ record, { entry } ];
+        requireUnlocked[ record, { entry }, { } ];
         body     = Fold[ editedText[ cellName, ## ] &, entry[ "Body" ], editsArgument @ args[ "edits" ] ];
-        (* No body has a cell tag as it is read, so one that is there now is the model's: *)
-        If[ StringContainsQ[ body, "</cell>" | ("<cell" ~~ (WhitespaceCharacter | ">" | "/")) ],
-            toolError[ "The edits put a cell tag into `1`, which is one cell. Write a < that is text as &lt;. Nothing was written.", cellName ]
+        (* The body is read as WriteCells reads it, so code can have a </cell> in a string or a comment. Edits that
+           make more than one cell tag of it are the model's: *)
+        cell     = Replace[
+            convertCells[ "<cell id='" <> id <> "'>\n" <> body <> "\n</cell>", <| id -> entry[ "Cell" ] |> ],
+            {
+                { edited_ } :> edited[ "Cell" ],
+                _ :> toolError[
+                    "The edits put a cell tag into `1`, which is one cell. Write a < that is text as &lt; in text; \
+in code, a cell tag can only be inside of a string or a comment. Nothing was written.",
+                    cellName
+                ]
+            }
         ];
-        cell     = First[ convertCells[ "<cell id='" <> id <> "'>\n" <> body <> "\n</cell>", <| id -> entry[ "Cell" ] |> ] ][ "Cell" ];
+        (* An edit of the label of a link changes nothing: the link is written back as what it stands for *)
+        If[ First @ cell === First @ entry[ "Cell" ], toolError[ $unchangedCellText, cellName ] ];
         applyWrites[ record, { { "Replace", uuid, withUUID[ cell, uuid ] } }, { uuid } ];
         StringJoin[
             "Edited ", id, " of ", record[ "Name" ], ". It now reads:\n",
@@ -2347,6 +2549,10 @@ editInCell[ args_Association ] := withSnapshot[ args[ "notebook" ], Function[ re
 ] ];
 
 editInCell // endDefinition;
+
+$unchangedCellText = "\
+The edits leave `1` as it was. The label of a link like ![label](expression://content-id) is only a preview, and an \
+edit of it changes nothing: to change what a link stands for, use the link in code. Nothing was written.";
 
 
 (* Text with an edit { oldText, newText, count } applied. cellName is what its errors call the cell: its id and
@@ -2455,7 +2661,7 @@ writeCells[ args_Association ] := withSnapshot[ args[ "notebook" ], Function[ re
     Module[ { evaluate, plan, parts, evaluated },
         evaluate  = booleanArgument[ args[ "evaluate" ], "evaluate" ];
         plan      = writePlan[ record, notebookCells @ record, Replace[ args[ "cells" ], Except[ _String ] :> missingArgument[ "cells" ] ] ];
-        requireUnlocked[ record, plan[ "Touched" ] ];
+        requireUnlocked[ record, plan[ "Touched" ], Join[ plan[ "Moved" ], plan[ "Deleted" ] ] ];
         If[ plan[ "New" ] =!= <| |>, requireNotebookUnlocked @ record ];
         applyWrites[ record, plan[ "Writes" ], plan[ "Edited" ] ];
         If[ plan[ "Deleted" ] =!= { },
@@ -2517,7 +2723,8 @@ newCellPlaces // endDefinition;
      "Edited"   the ExpressionUUIDs of the cells that read differently afterwards, which a later tag may not write
                 (planTag)
      "Written"  those of the cells that the text names or makes, which evaluate evaluates
-     "Touched"  the entries of the cells that the writes replace, move or delete, which must not be locked
+     "Touched"  the entries of the cells that the writes replace, move or delete, which must not be locked for that
+                (requireUnlocked)
      "Changed", "Moved", "Deleted"  their ids, for the result
      "New"      ExpressionUUID -> "id (styles)" of the new cells, for the result
      "Order"    the ExpressionUUIDs of the notebook's cells as the writes so far leave them
@@ -2921,7 +3128,7 @@ evaluateCell[ record_Association, entry_Association ] := Module[
     { id, outputs, result, cells, missing, labels, new },
     id      = entry[ "ID" ];
     outputs = outputEntries[ record, entry ];
-    If[ lockedEntries[ record, outputs ] =!= { },
+    If[ lockedEntries[ record, outputs, outputs[[ All, "ID" ]] ] =!= { },
         Return[ id <> " was not evaluated: an output of it is locked in the notebook (not deletable), so it can't be replaced.", Module ]
     ];
     result  = evaluateToCells @ cellCode @ entry;
@@ -3097,7 +3304,7 @@ showChatEdits // endDefinition;
 
 showToolCallEdits // beginDefinition;
 
-showToolCallEdits[ ] := If[ $snapshots =!= <| |>,
+showToolCallEdits[ ] := If[ $snapshots =!= <| |> && ! $stagedEdits,
     Scan[
         catchAlways @ showEdits @ # &,
         Keys @ Select[ chatSnapshots[ ], #[ "Edits" ] =!= None && MatchQ[ #[ "Source" ], _NotebookObject ] & ]
@@ -3557,6 +3764,13 @@ labelTitle // beginDefinition;
 labelTitle[ title_String ] := If[ StringTrim @ title === "", None, title ];
 labelTitle[ _ ] := None;
 labelTitle // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Section::Closed:: *)
+(*Front Ends Without Snapshots*)
+
+(* Shares this file's private context, and adds definitions to some of its functions *)
+Get[ "Wolfram`Chatbook`Tools`StagedNotebookEdits`" ];
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)

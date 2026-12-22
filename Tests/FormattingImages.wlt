@@ -54,12 +54,11 @@ VerificationTest[
     (* The boxes of { 1, 2, 3 }, which most attachment tests use as the attached expression: *)
     $imgList = RowBox @ { "{", RowBox @ { "1", ",", "2", ",", "3" }, "}" };
 
-    (* When the URL contains a known attachment key, CellToStringData currently has the bare key instead of the URL the
-       model wrote. Both forms are allowed, since either one can be read back by GetExpressionURI: *)
+    (* When the URL contains a known attachment key, CellToStringData has the scheme of the URL the model wrote and the
+       key: *)
     imgKeyMD[ alt_String ] := imgKeyMD[ alt, "content-abc12" ];
     imgKeyMD[ alt_String, key_String ] := imgKeyMD[ alt, key, "attachment" ];
-    imgKeyMD[ alt_String, key_String, scheme_String ] :=
-        Alternatives[ "![" <> alt <> "](" <> scheme <> "://" <> key <> ")", "![" <> alt <> "](" <> key <> ")" ];
+    imgKeyMD[ alt_String, key_String, scheme_String ] := "![" <> alt <> "](" <> scheme <> "://" <> key <> ")";
 
     $imgSmallImage = Image[ ConstantArray[ 0.5, { 10, 20 } ] ];
 
@@ -102,10 +101,6 @@ VerificationTest[
         ];
 
     imgKey[ uri_String ] := First @ StringCases[ uri, "content-" ~~ (LetterCharacter|DigitCharacter).. ];
-
-    (* The serialized forms allowed for a formatted expression URI with alt text: the URI itself, or the same with the
-       bare key (see imgKeyMD): *)
-    imgURIMD[ uri_String ] := uri | StringReplace[ uri, "](" ~~ LetterCharacter.. ~~ "://" -> "](" ];
 
     (* The pixel dimensions { width, height } of the first raster and the first ImageSize setting in some boxes: *)
     imgDims[ boxes_ ] := FirstCase[ boxes, RasterBox[ data_, ___ ] :> Reverse @ Take[ Dimensions @ data, 2 ], Missing[ ], Infinity ];
@@ -180,7 +175,8 @@ VerificationTest[
 ]
 
 (* An attachment is found by looking for any known key in the URL, ignoring case. So the scheme does not matter, a bare
-   key works, and so do URLs that models mangle, e.g. by adding a file extension: *)
+   key works, and so do URLs that models mangle, e.g. by adding a file extension. The image serializes with the scheme
+   of the URL, or with attachment:// when the URL has none, and with the key as it is in $attachments: *)
 VerificationTest[
     imgFormat /@ {
         "![alt](expression://content-abc12)",
@@ -192,9 +188,9 @@ VerificationTest[
     {
         { imgCell[ $imgList, "alt", imgKeyMD[ "alt", "content-abc12", "expression" ] ] },
         { imgCell[ $imgList, "alt", imgKeyMD[ "alt", "content-abc12", "dynamic" ] ] },
-        { imgCell[ $imgList, "alt", imgKeyMD[ "alt", "CONTENT-ABC12" ] | imgKeyMD[ "alt" ] ] },
-        { imgCell[ $imgList, "alt", "![alt](content-abc12)" ] },
-        { imgCell[ $imgList, "alt", "![alt](attachment://content-abc12.png)" | "![alt](content-abc12)" ] }
+        { imgCell[ $imgList, "alt", imgKeyMD[ "alt" ] ] },
+        { imgCell[ $imgList, "alt", imgKeyMD[ "alt" ] ] },
+        { imgCell[ $imgList, "alt", imgKeyMD[ "alt" ] ] }
     },
     SameTest -> MatchQ,
     TestID   -> "Images-Attachment-Key-Anywhere-In-URL"
@@ -210,6 +206,23 @@ VerificationTest[
     { imgKeyMD[ "alt" ], imgKeyMD[ "alt" ], imgKeyMD[ "pic", "content-img01" ] },
     SameTest -> MatchQ,
     TestID   -> "Images-Attachment-Round-Trip"
+]
+
+(* A reply in the chat history keeps the scheme of its image links, and a link with a bare key gets the attachment
+   scheme: *)
+VerificationTest[
+    {
+        imgRoundTrip[ "Here: ![My plot](attachment://content-abc12)" ],
+        imgRoundTrip[ "Here: ![My plot](expression://content-abc12)" ],
+        imgRoundTrip[ "Here: ![alt](content-abc12)" ]
+    },
+    {
+        "Here: ![My plot](attachment://content-abc12)",
+        "Here: ![My plot](expression://content-abc12)",
+        "Here: ![alt](attachment://content-abc12)"
+    },
+    SameTest -> MatchQ,
+    TestID   -> "Images-Attachment-Round-Trip-Scheme"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -258,8 +271,8 @@ VerificationTest[
     imgWithURI[ { 1, 2, 3 }, Function[ uri, { uri, FormatMarkdown @ uri, MarkdownRoundTrip @ uri } ] ],
     { uri_String, formatted_, rt_ } /; And[
         StringMatchQ[ uri, "![Data](expression://content-" ~~ Repeated[ LetterCharacter|DigitCharacter, { 5 } ] ~~ ")" ],
-        MatchQ[ formatted, { imgCell[ $imgList, "Data", imgURIMD @ uri ] } ],
-        MatchQ[ rt, imgURIMD @ uri ]
+        MatchQ[ formatted, { imgCell[ $imgList, "Data", uri ] } ],
+        MatchQ[ rt, uri ]
     ],
     SameTest -> MatchQ,
     TestID   -> "Images-Real-Expression-URI"
@@ -272,10 +285,10 @@ VerificationTest[
     ],
     { uri_String, formatted_, streaming_, rt_ } /; And[
         StringStartsQ[ uri, "![Image](attachment://content-" ],
-        MatchQ[ formatted, { imgCell[ _? imgRasterQ, "Image", imgURIMD @ uri ] } ],
-        MatchQ[ streaming, { imgCell[ _? imgRasterQ, "Image", imgURIMD @ uri ] } ],
+        MatchQ[ formatted, { imgCell[ _? imgRasterQ, "Image", uri ] } ],
+        MatchQ[ streaming, { imgCell[ _? imgRasterQ, "Image", uri ] } ],
         MatchQ[ imgExpr @ formatted, i_Image /; ImageDimensions @ i === { 20, 10 } ],
-        MatchQ[ rt, imgURIMD @ uri ]
+        MatchQ[ rt, uri ]
     ],
     SameTest -> MatchQ,
     TestID   -> "Images-Real-Image-URI"
@@ -297,11 +310,11 @@ VerificationTest[
         ]
     ],
     { uri_String, formatted_, streaming_, rt_, { 1000, 900 } } /; And[
-        MatchQ[ formatted, { imgCell[ _? imgRasterQ, "Image", imgURIMD @ uri ] } ],
+        MatchQ[ formatted, { imgCell[ _? imgRasterQ, "Image", uri ] } ],
         MatchQ[ { imgDims @ formatted, imgSize @ formatted }, { { 800, 720 }, imgShownAt @ { 400, 360 } } ],
         MatchQ[ { imgDims @ streaming, imgSize @ streaming }, { { 200, 180 }, imgShownAt @ { 400, 360 } } ],
         ImageQ @ imgExpr @ formatted && ImageQ @ imgExpr @ streaming,
-        MatchQ[ rt, imgURIMD @ uri ]
+        MatchQ[ rt, uri ]
     ],
     SameTest -> MatchQ,
     TestID   -> "Images-Real-Image-URI-Resized"
@@ -352,11 +365,11 @@ VerificationTest[
             formatted,
             {
                 "Here is the plot:\n",
-                imgCell[ GraphicsBox[ DiskBox[ { 0, 0 } ], ImageSize -> 50 ], "Image", imgURIMD @ uri ],
+                imgCell[ GraphicsBox[ DiskBox[ { 0, 0 } ], ImageSize -> 50 ], "Image", uri ],
                 "\nDone."
             }
         ],
-        MatchQ[ rt, imgURIMD @ uri ]
+        MatchQ[ rt, uri ]
     ],
     SameTest -> MatchQ,
     TestID   -> "Images-Real-Graphics-URI"
@@ -724,13 +737,10 @@ VerificationTest[
         imgRoundTrip[ "| a | b |\n|---|---|\n| ![x](attachment://content-abc12) | 2 |" ]
     },
     {
-        ("* item " <> # &) /@ imgKeyMD[ "alt" ],
-        ("## Title " <> # &) /@ imgKeyMD[ "a" ],
-        ("> " <> # &) /@ imgKeyMD[ "x" ],
-        s_String /; StringMatchQ[
-            s,
-            "| a" ~~ ___ ~~ "\n" ~~ ___ ~~ "\n| ![x](" ~~ ("attachment://"|"") ~~ "content-abc12) | 2 |"
-        ]
+        "* item " <> imgKeyMD[ "alt" ],
+        "## Title " <> imgKeyMD[ "a" ],
+        "> " <> imgKeyMD[ "x" ],
+        s_String /; StringMatchQ[ s, "| a" ~~ ___ ~~ "\n" ~~ ___ ~~ "\n| ![x](attachment://content-abc12) | 2 |" ]
     },
     SameTest -> MatchQ,
     TestID   -> "Images-Inside-Constructs-Round-Trip"
@@ -1246,7 +1256,7 @@ VerificationTest[
     { uri_String, a_, b_, c_ } /; And[
         MatchQ[ a, { "See ", imgCell[ $imgList, None, uri ], " here" } ],
         MatchQ[ b, { "See ", imgCell[ $imgList, None, uri ], " here" } ],
-        MatchQ[ c, { "See ", imgCell[ $imgList, "Data", imgURIMD @ uri ], " here" } ]
+        MatchQ[ c, { "See ", imgCell[ $imgList, "Data", uri ], " here" } ]
     ],
     SameTest -> MatchQ,
     TestID   -> "Images-Inline-URI-Auto-Corrected"

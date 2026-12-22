@@ -471,7 +471,7 @@ VerificationTest[
 needsGenerator[ names_ ] := LLMPromptGenerator[ (Wolfram`Chatbook`Common`needsBasePrompt /@ names; "Generated") &, "Messages" ];
 
 $cellLabelsText = "NEVER include \"In[...]:=\"";
-$audioText      = "![label](audio://content-id) represents an interactive audio player";
+$uriText        = "Both stand for the thing itself";
 $firstCells     = { Cell[ "Hello", "ChatInput" ] };
 
 systemContent[ messages_ ] := contentString @ First @ messages;
@@ -516,7 +516,7 @@ VerificationTest[
                 <| "LLMEvaluator" -> persona, "PromptGenerators" -> { needsGenerator @ names } |>,
                 systemContent @ First @ constructWithData[ $settings, $firstCells ]
             ],
-            { names, { { }, { "CellLabels" }, { "MarkdownImageBox", "Checkboxes" } } }
+            { names, { { }, { "CellLabels" }, { "ExpressionURIs", "Checkboxes" } } }
         ],
         { persona, { "PlainChat", "CodeAssistant" } }
     ],
@@ -575,13 +575,13 @@ VerificationTest[
         <| |>,
         Module[ { first, data, second, third },
             { first, data } = constructWithData[ $settings, $firstCells ];
-            Wolfram`Chatbook`Common`needsBasePrompt[ "SpecialURIAudio" ];
+            Wolfram`Chatbook`Common`needsBasePrompt[ "ExpressionURIs" ];
             second = toolLoopMessages[ $settings, data ];
             third  = toolLoopMessages[ $settings, data ];
             {
                 systemContent @ second === systemContent @ first,
                 Lookup[ second, "Role" ],
-                StringContainsQ[ contentString @ second[[ 3 ]], "<system-hint>" ~~ ___ ~~ $audioText ],
+                StringContainsQ[ contentString @ second[[ 3 ]], "<system-hint>" ~~ ___ ~~ $uriText ],
                 sentMessages @ third === sentMessages @ second,
                 Length @ Wolfram`Chatbook`PromptCache`Private`promptCacheRecord[ data[ "PromptCacheID" ] ][ "Messages" ]
             }
@@ -831,8 +831,8 @@ VerificationTest[
     TestID   -> "History-BlockTrimming"
 ]
 
-(* A history message that doesn't fit is left out with all older ones instead of being shortened, which would give a
-   different message in every request: *)
+(* A history message that doesn't fit anymore is left out with all older ones instead of being shortened, which would
+   give a different message in every request: *)
 VerificationTest[
     Module[ { request },
         request = First @ cacheRequest[
@@ -841,12 +841,12 @@ VerificationTest[
                 Cell[ "question 1", "ChatInput" ],
                 Cell[ StringRepeat[ "y ", 50 ], "ChatOutput" ],
                 Cell[ "question 2", "ChatInput" ],
-                Cell[ StringRepeat[ "x ", 7900 ], "ChatOutput" ],
+                Cell[ StringRepeat[ "x ", 5500 ], "ChatOutput" ],
                 Cell[ "question 3", "ChatInput" ]
             }
         ];
         {
-            FreeQ[ request, s_String /; StringStartsQ[ s, "x x" ] && StringLength @ s < 15800 ],
+            FreeQ[ request, s_String /; StringStartsQ[ s, "x x" ] ],
             FreeQ[ request, "question 1" ],
             excisedCellCount @ request
         }
@@ -892,19 +892,233 @@ VerificationTest[
 ]
 
 (* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*Complete Messages*)
+
+$longText = StringRiffle[ Table[ "line " <> IntegerString[ i, 10, 4 ] <> " with some words", { i, 1500 } ], "\n" ];
+
+(* A response with a tool call, as it's kept in the output cell's tagging rules: *)
+$longResponse = StringJoin[
+    "I'll check.\n/wl\nf[ ]\n/exec\nRESULT\n", $longText, "\nENDRESULT(a1b2c3)\n\nThe  result   has \"1500\" lines."
+];
+
+responseCell[ text_, rules___ ] :=
+    Cell[ "The formatted response.", "ChatOutput", TaggingRules -> <| "CellToStringData" -> text, rules |> ];
+
+historyContents[ extra_, cells_ ] := withCacheSettings[
+    <| "PromptGenerators" -> { }, extra |>,
+    contentString /@ Select[
+        Wolfram`Chatbook`Common`constructMessages[ $settings, cells ],
+        #[ "Role" ] =!= "System" &
+    ]
+];
+
+(* Every message of the chat is sent in full, whether it's the current input or an earlier one: *)
+VerificationTest[
+    StringCount[
+        historyContents[
+            <| |>,
+            {
+                Cell[ $longText, "ChatInput" ],
+                Cell[ $longText, "ChatOutput" ],
+                Cell[ $longText, "Text" ],
+                Cell[ $longText, "ChatInput" ]
+            }
+        ],
+        "with some words"
+    ],
+    { 1500, 1500, 3000 },
+    SameTest -> MatchQ,
+    TestID   -> "History-Complete-GH#2129"
+]
+
+(* A limit that the user has set still applies: *)
+VerificationTest[
+    StringLength @ historyContents[
+        <| "MaxCellStringLength" -> 5000 |>,
+        { Cell[ $longText, "ChatInput" ], responseCell @ $longResponse, Cell[ $longText, "ChatInput" ] }
+    ],
+    { Repeated[ _? (LessThan[ 6000 ]), { 3 } ] },
+    SameTest -> MatchQ,
+    TestID   -> "History-Complete-ExplicitLimit-GH#2129"
+]
+
+(* An earlier message that is too long for any request is shortened to the same length in all of them, instead of leaving
+   out the whole history: *)
+VerificationTest[
+    Module[ { cells, contents },
+        cells = { Cell[ StringRepeat[ $longText, 10 ], "ChatInput" ], responseCell[ "Answer 1" ], Cell[ "Question 2", "ChatInput" ] };
+        contents = historyContents[ <| "MaxContextTokens" -> 20000 |>, # ] & /@ {
+            cells,
+            Join[ cells, { responseCell[ "Answer 2" ], Cell[ "Question 3", "ChatInput" ] } ]
+        };
+        {
+            StringLength @ First @ First @ contents,
+            Rest @ First @ contents,
+            First @ contents === Take[ Last @ contents, 3 ]
+        }
+    ],
+    { _? (Between @ { 10000, 16384 }), { "Answer 1", "Question 2" }, True },
+    SameTest -> MatchQ,
+    TestID   -> "History-Complete-LongMessage-GH#2129"
+]
+
+(* The history only gets the tokens that the current message leaves. Each of these long messages fits in the budget, but
+   not both of them: *)
+VerificationTest[
+    historyContents[
+        <| "MaxContextTokens" -> 30000 |>,
+        { Cell[ $longText, "ChatInput" ], responseCell[ "Answer 1" ], Cell[ $longText, "ChatInput" ] }
+    ],
+    { $longText },
+    SameTest -> SameQ,
+    TestID   -> "History-Complete-CurrentMessageCounted-GH#2129"
+]
+
+(* Without prompt cache optimization, an explicit setting also applies to everything else: *)
+VerificationTest[
+    withCacheSettings[
+        <| "PromptCacheOptimization" -> #, "MaxCellStringLength" -> Infinity |>,
+        Wolfram`Chatbook`Common`$initialCellStringBudget
+    ] & /@ { True, False },
+    { 16384, Infinity },
+    SameTest -> MatchQ,
+    TestID   -> "History-Complete-ExplicitInfinity-GH#2129"
+]
+
+(* What an evaluation has written to the notebook is not sent in full, while other cells that the user wrote are: *)
+VerificationTest[
+    Map[
+        StringLength @ historyContents[
+            <| "MergeMessages" -> False |>,
+            { Cell[ "Hi", "ChatInput" ], Cell[ BoxData @ ToBoxes @ $longText, Sequence @@ # ], Cell[ "Thanks", "ChatInput" ] }
+        ][[ 2 ]] &,
+        {
+            { "Output" }, { "Print" },
+            { "PrintTemporary" }, { "Echo" }, { "Message", "MSG" }, { "MSG" }, { "Text", GeneratedCell -> True },
+            { "Text" }, { "Input" }, { "ChatOutput", GeneratedCell -> True }
+        }
+    ],
+    { Repeated[ _? (LessThan[ 1000 ]), { 2 } ], Repeated[ _? (LessThan[ 17000 ]), { 5 } ], Repeated[ _? (GreaterThan[ 40000 ]), { 3 } ] },
+    SameTest -> MatchQ,
+    TestID   -> "History-EvaluationOutput-GH#2129"
+]
+
+(* Only chat history is sent in full. Tool results and other text (e.g. the notebook context) still have limits: *)
+VerificationTest[
+    withCacheSettings[
+        <| |>,
+        {
+            $settings[ "MaxCellStringLength" ],
+            Wolfram`Chatbook`Common`$initialCellStringBudget,
+            Wolfram`Chatbook`Common`$toolResultStringLength,
+            Wolfram`Chatbook`ChatModes`Context`Private`notebookContextLimits[ $settings ][ "MaxCellStringLength" ]
+        }
+    ],
+    { Infinity, 16384, 8192, 16384 },
+    SameTest -> MatchQ,
+    TestID   -> "History-Complete-OtherLimits-GH#2129"
+]
+
+(* Earlier responses are sent exactly as the model wrote them, instead of converting their formatted content: *)
+VerificationTest[
+    historyContents[
+        <| "PromptCacheOptimization" -> # |>,
+        { Cell[ "Hi", "ChatInput" ], responseCell @ $longResponse, Cell[ "Thanks", "ChatInput" ] }
+    ][[ 2 ]] & /@ { True, False },
+    { $longResponse, "The formatted response." },
+    SameTest -> SameQ,
+    TestID   -> "History-OriginalResponse-GH#2129"
+]
+
+(* The tagging rules have the text of the last page, so an earlier page is converted from the content it shows: *)
+VerificationTest[
+    historyContents[
+        <| |>,
+        {
+            Cell[ "Hi", "ChatInput" ],
+            responseCell[ "Second page", "PageData" -> <| "PageCount" -> 2, "CurrentPage" -> # |> ],
+            Cell[ "Thanks", "ChatInput" ]
+        }
+    ][[ 2 ]] & /@ { 1, 2 },
+    { "The formatted response.", "Second page" },
+    SameTest -> SameQ,
+    TestID   -> "History-OriginalResponse-Pages-GH#2129"
+]
+
+(* A chat that is restored from the history continues with the same text: *)
+VerificationTest[
+    historyContents[
+        <| |>,
+        {
+            Cell[ "Hi", "ChatInput" ],
+            ChatMessageToCell @ <| "Role" -> "Assistant", "Content" -> $longResponse |>,
+            Cell[ "Thanks", "ChatInput" ]
+        }
+    ][[ 2 ]],
+    $longResponse,
+    SameTest -> SameQ,
+    TestID   -> "History-OriginalResponse-Restored-GH#2129"
+]
+
+(* The model is told how to use the expression URIs of an earlier response, since a restored chat doesn't have the turn
+   messages that explained them: *)
+VerificationTest[
+    withCacheSettings[
+        <| "PromptGenerators" -> { } |>,
+        StringContainsQ[
+            contentString @ Last @ Wolfram`Chatbook`Common`constructMessages[
+                $settings,
+                { Cell[ "Hi", "ChatInput" ], responseCell @ #, Cell[ "Thanks", "ChatInput" ] }
+            ],
+            "<system-hint>" ~~ ___ ~~ "<!"
+        ]
+    ] & /@ { "![Plot](attachment://content-a1b2c)", "No links." },
+    { True, False },
+    SameTest -> SameQ,
+    TestID   -> "History-OriginalResponse-ExpressionURIs-GH#2129"
+]
+
+(* A cell can also be converted outside of a chat, e.g. by SaveChat: *)
+VerificationTest[
+    CellToChatMessage[ responseCell[ "The answer." ], withCacheSettings[ <| |>, $settings ] ],
+    KeyValuePattern @ { "Role" -> "Assistant", "Content" -> "The answer." },
+    SameTest -> MatchQ,
+    TestID   -> "History-OriginalResponse-OutsideChat-GH#2129"
+]
+
+(* Text that the model writes after a tool call doesn't change the result of the tool: *)
+VerificationTest[
+    With[ { result = "RESULT\n/wl \n<think>\n \\!\\(x\\)\nENDRESULT(a1b2c3)" },
+        StringStartsQ[
+            Fold[
+                Wolfram`Chatbook`SendChat`Private`appendStringContent,
+                "/wl\nf[ ]\n/exec\n" <> result,
+                { "\n\nThe", " result", "\n" }
+            ],
+            "/wl\nf[ ]\n/exec\n" <> result
+        ]
+    ],
+    True,
+    SameTest -> SameQ,
+    TestID   -> "History-OriginalResponse-ToolResult-GH#2129"
+]
+
+
+(* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
 (*Records*)
 
 (* The record ID is written to the output cell's tagging rules: *)
 VerificationTest[
     Wolfram`Chatbook`SendChat`Private`makeReformattedCellTaggingRules[
-        <| "Data" -> <| "Messages" -> { }, "PromptCacheID" -> "abc" |> |>,
+        <| "Data" -> <| "Messages" -> { }, "PromptCacheID" -> "abc", "Compaction" -> <| "Summary" -> "S" |> |> |>,
         "Hi there",
         Inherited,
         TextData[ "Hi there" ],
         None
     ],
-    KeyValuePattern[ "PromptCacheID" -> "abc" ],
+    KeyValuePattern @ { "PromptCacheID" -> "abc", "Compaction" -> <| "Summary" -> "S" |> },
     SameTest -> MatchQ,
     TestID   -> "Records-TaggingRules"
 ]
@@ -943,13 +1157,23 @@ VerificationTest[
 (* Regenerated responses have pages, which use the other definition: *)
 VerificationTest[
     Wolfram`Chatbook`SendChat`Private`makeReformattedCellTaggingRules[
-        <| "Data" -> <| "Messages" -> { <| "Role" -> "User", "Content" -> "Hello" |> }, "PromptCacheID" -> "abc" |> |>,
+        <|
+            "Data" -> <|
+                "Messages"      -> { <| "Role" -> "User", "Content" -> "Hello" |> },
+                "PromptCacheID" -> "abc",
+                "Compaction"    -> <| "Summary" -> "S" |>
+            |>
+        |>,
         "Hi there",
         Inherited,
         TextData[ "Hi there" ],
         <| "Pages" -> <| 1 -> "Previous page" |>, "PageCount" -> 1, "CurrentPage" -> 1 |>
     ],
-    KeyValuePattern @ { "PromptCacheID" -> "abc", "PageData" -> KeyValuePattern[ "PageCount" -> 2 ] },
+    KeyValuePattern @ {
+        "PromptCacheID" -> "abc",
+        "Compaction"    -> <| "Summary" -> "S" |>,
+        "PageData"      -> KeyValuePattern[ "PageCount" -> 2 ]
+    },
     SameTest -> MatchQ,
     TestID   -> "Records-TaggingRulesPages"
 ]
@@ -1050,7 +1274,7 @@ VerificationTest[
         { first, data } = cacheRequest[ <| "PromptGenerators" -> { needsGenerator @ { "CellLabels" } } |>, $firstCells ];
         second = withCacheSettings[
             <| |>,
-            Wolfram`Chatbook`Common`needsBasePrompt[ "SpecialURIAudio" ];
+            Wolfram`Chatbook`Common`needsBasePrompt[ "ExpressionURIs" ];
             toolLoopMessages[ $settings, data ]
         ];
         systemContent @ second === systemContent @ first
@@ -1068,12 +1292,12 @@ VerificationTest[
 VerificationTest[
     Module[ { messages },
         messages = First @ cacheRequest[
-            <| "PromptGenerators" -> { needsGenerator @ { "SpecialURIAudio" } } |>,
+            <| "PromptGenerators" -> { needsGenerator @ { "CheckboxesIndeterminate" } } |>,
             $firstCells
         ];
         Last[ messages ][ "BasePromptComponents" ]
     ],
-    _? (SubsetQ[ #, { "SpecialURI", "SpecialURIAudio" } ] &),
+    _? (SubsetQ[ #, { "Checkboxes", "CheckboxesIndeterminate" } ] &),
     SameTest -> MatchQ,
     TestID   -> "HintContents-Dependencies"
 ]
@@ -1338,7 +1562,7 @@ VerificationTest[
                 $settings,
                 { Cell[ "Be brief.", "ChatSystemInput" ], Cell[ "Hello", "ChatInput" ] }
             ];
-            Wolfram`Chatbook`Common`needsBasePrompt[ "SpecialURIAudio" ];
+            Wolfram`Chatbook`Common`needsBasePrompt[ "ExpressionURIs" ];
             second = toolLoopMessages[ $settings, data ];
             sent = sentMessages @ Wolfram`Chatbook`SendChat`Private`prepareMessagesForLLM[ $settings, # ] &;
             { Lookup[ sent @ first, "Role" ], Take[ sent @ second, Length @ first ] === sent @ first }
@@ -1356,7 +1580,7 @@ VerificationTest[
         <| "Model" -> <| "Service" -> "Anthropic", "Name" -> "claude-sonnet-5-5" |> |>,
         Module[ { first, data, toolLoop, output, second, sent, n },
             { first, data } = turnRequest[ $settings, { Cell[ "Hello", "ChatInput" ] } ];
-            Wolfram`Chatbook`Common`needsBasePrompt[ "SpecialURIAudio" ];
+            Wolfram`Chatbook`Common`needsBasePrompt[ "ExpressionURIs" ];
             toolLoop = toolLoopMessages[ $settings, data ];
             output = Cell[ "Hi there", "ChatOutput", TaggingRules -> <| "PromptCacheID" -> data[ "PromptCacheID" ] |> ];
             second = First @ turnRequest[ $settings, { Cell[ "Hello", "ChatInput" ], output, Cell[ "Next", "ChatInput" ] } ];

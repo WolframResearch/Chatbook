@@ -560,7 +560,7 @@ Each item was reproduced against main (375156fb). **[not encoded]** means no tes
 - **Observed:** "$$\\alpha + \\beta$$", "$$100000 + x$$", "$$\\text{if $\\alpha$ > 0}$$" (re-verified).
 - **Expected:** Probably intentional, since this is the TeX that parsed. A rewrite must take "input" from the makeTeXBoxes result, not from the markdown source.
 
-### Streaming math serializes through TeX export, not its source [not encoded]
+### Streaming math serializes through its boxes, not its source [not encoded]
 
 - **Repro:** `MarkdownRoundTrip["$$\\frac{1}{2}$$", "Streaming"]; MarkdownRoundTrip["$x^2$", "Streaming"]; MarkdownRoundTrip["$$\\frac{a}{b$$", "Streaming"]`
 - **Observed:** "(1/2)"; "``x``^2"; a "Failure[\"TeXAssistantError\", ...]" string (re-verified). StyleBox[..., "TeXAssistantBoxes"] has no "input".
@@ -1181,7 +1181,7 @@ Each item was reproduced against main (375156fb). **[not encoded]** means no tes
 - **Observed:** "Intro \n\n" <> tc2 <> "\nDone.": the DiscardedMaterial cell is ignored, but the "\n" after it is kept
 - **Expected:** Harmless; encoded
 
-## Thinking (20)
+## Thinking (19)
 
 ### formatSpeechInput always fails: templateBox is called with an Association [not encoded]
 
@@ -1297,12 +1297,6 @@ Each item was reproduced against main (375156fb). **[not encoded]** means no tes
 - **Repro:** `FormatChatOutput["<think>a <speech-input>A</speech-input> b</think>"]; FormatChatOutput["<speech-input></speech-input>"]`
 - **Observed:** The speech rule is not in $$thoughtsExcludedRule, so it applies inside thoughts. An element with no characters between the tags, or one with no closing tag, is plain text.
 - **Expected:** Plausibly fine.
-
-### Serialized audio reference embeds a markdown image link inside AudioBox[...] [encoded]
-
-- **Repro:** `MakeExpressionURI["audio", "Recorded Speech Input", Audio[ConstantArray[0., 800], SampleRate -> 8000]] (as called by serializeSpeechInput)`
-- **Observed:** Re-verified. It returns "![Recorded Speech Input](audio://content-zfais)", so the result is <audio>\!\(\*AudioBox["![Recorded Speech Input](audio://...)"]\)</audio>. parseAudio still reads it back.
-- **Expected:** Probably only the URI was intended. It works, so the test asserts it loosely and accepts either form.
 
 ## Images (25)
 

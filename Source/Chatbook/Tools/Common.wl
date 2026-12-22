@@ -505,6 +505,11 @@ selectTools[ as_Association ] := Enclose[
             KeyDropFrom[ $selectedTools, Prepend[ $notebookTools, "NotebookReader" ] ]
         ];
         $selectedTools = Select[ $selectedTools, toolEnabledQ ];
+        (* The user can turn notebook editing off, and where it is a preview, it is off until the user turns it on.
+           Asked after the "Enabled" checks, so only in chats that can have the tools: *)
+        If[ notebookToolsSelectedQ[ ] && ! Wolfram`Chatbook`Tools`NotebookTools`notebookEditingQ @ as[ "NotebookEditing" ],
+            KeyDropFrom[ $selectedTools, $notebookTools ]
+        ];
         (* One reader per chat: ReadCells also shows where the user's selection is (cells "selection"), so a chat that
            has it doesn't get NotebookReader. Chats without the notebook tools keep NotebookReader, which is why this
            comes after the "Enabled" checks: before them ReadCells is selected wherever the settings name it. *)
@@ -785,8 +790,14 @@ $toolConfiguration := $toolConfiguration = LLMConfiguration @ <| "Tools" -> Valu
 (*toolRequestParser*)
 toolRequestParser // beginDefinition;
 
+(* A tool call is at the end of the content, as in the pattern below. Content that ends otherwise, such as a turn that
+   ends with an answer after long tool results, is not matched against that pattern: it fails slowly, with a time that
+   grows much faster than the length of the content, and can exceed the regular expression recursion limit
+   (RegularExpression::maxrec). *)
+toolRequestParser[ content_String ] /; ! StringEndsQ[ content, "ENDARGUMENTS" ~~ WhitespaceCharacter... ] := None;
+
 toolRequestParser[ content_String ] := Enclose[
-    Catch @ Module[ { calls, toolName, paramsJSON, rawCallString, callPosition, bag, params },
+    Catch @ Module[ { calls, toolName, paramsJSON, untrimmed, rawCallString, start, callPosition, bag, params },
 
         calls = StringCases[
             content,
@@ -802,12 +813,18 @@ toolRequestParser[ content_String ] := Enclose[
                     WhitespaceCharacter...,
                     EndOfString
                 ]
-            ] :> { StringTrim @ toolNameStr, paramsStr, StringTrim @ callString }
+            ] :> { StringTrim @ toolNameStr, paramsStr, callString }
         ];
 
         If[ Length @ calls =!= 1, Throw @ None ];
-        { toolName, paramsJSON, rawCallString } = First @ calls;
-        callPosition = Last @ StringPosition[ content, rawCallString ];
+        { toolName, paramsJSON, untrimmed } = First @ calls;
+        rawCallString = StringTrim @ untrimmed;
+
+        (* The call is at the end of the content, so its position follows from the lengths. Searching for it with
+           StringPosition takes time that grows with the square of its length: *)
+        start = StringLength @ content - StringLength @ untrimmed + 1;
+        callPosition = { start, start + StringLength @ rawCallString - 1 };
+
         bag = Internal`Bag[ ];
 
         params = Quiet @ Internal`HandlerBlock[ { "Message", jsonMessageHandler @ bag },
@@ -914,7 +931,8 @@ simpleToolRequestParser[ string_String ] := Enclose[
 
         { command, argString, callString } = ConfirmMatch[ First @ calls, { _String, _String, _String }, "CallParts" ];
 
-        callPos = ConfirmMatch[ Last[ StringPosition[ string, callString ], $Failed ], { __Integer }, "CallPosition" ];
+        (* The call is at the end of the string (see toolRequestParser): *)
+        callPos = { StringLength @ string - StringLength @ callString + 1, StringLength @ string };
         tool = ConfirmMatch[ AssociationThread[ commands -> tools ][ command ], _LLMTool, "Tool" ];
 
         name = ConfirmBy[ tool[ "Name" ], StringQ, "ToolName" ];

@@ -160,6 +160,7 @@ $ChatbookContexts = {
     "Wolfram`Chatbook`CloudToolbar`",
     "Wolfram`Chatbook`CodeCheck`",
     "Wolfram`Chatbook`Common`",
+    "Wolfram`Chatbook`Compaction`",
     "Wolfram`Chatbook`ConvertChatNotebook`",
     "Wolfram`Chatbook`CreateChatNotebook`",
     "Wolfram`Chatbook`Dialogs`",

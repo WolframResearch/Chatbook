@@ -23,7 +23,7 @@ image[ alt_, url_String ] := Enclose[
             Cell[
                 BoxData @ markdownImageBoxes[
                     alt,
-                    key,
+                    attachmentURI[ url, key ],
                     (* Images over $maxImageSize are shown resized ($attachments keeps the original). Smaller ones
                        are shown as they are, also while streaming, so their size doesn't change when the answer
                        finishes: *)
@@ -50,6 +50,27 @@ image[ alt_, url_, _ ] :=
     importedImage[ alt, url ];
 
 image // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*attachmentURI*)
+attachmentURI // beginDefinition;
+
+(* The address that a link to a known key serializes as: the link's own scheme with the key, if that is an attachment
+   URI, or else the "attachment" scheme. The key is the one in $attachments, so a mangled address such as
+   attachment://CONTENT-ABC12 or content-abc12.png gives the real one: *)
+attachmentURI[ url_String, key_String ] :=
+    With[
+        {
+            uri = StringReplace[
+                url,
+                StartOfString ~~ scheme: LetterCharacter.. ~~ "://" ~~ ___ :> scheme <> "://" <> key
+            ]
+        },
+        If[ StringMatchQ[ uri, $$attachmentURI ], uri, "attachment://" <> key ]
+    ];
+
+attachmentURI // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)

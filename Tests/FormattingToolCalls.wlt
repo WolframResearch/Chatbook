@@ -126,7 +126,8 @@ VerificationTest[
     tcLabelTag[ Cell[ ___, TaggingRules -> tags_, ___ ] ] := Lookup[ tags, "Label", None ];
     tcLabelTag[ _ ] := None;
 
-    tcLabelText[ Dynamic[ FEPrivate`FrontEndResource[ "ChatbookStrings", s_String ], ___ ] ] := s;
+    tcLabelText[ Dynamic[ resource_, ___ ] ] := tcLabelText @ resource;
+    tcLabelText[ FEPrivate`FrontEndResource[ "ChatbookStrings", s_String ] ] := s;
     tcLabelText[ s_String ] := s;
 
     (* A header drawn in the kernel has a "Used `1`" style template, or a label (a text resource, or a string): *)
@@ -145,8 +146,8 @@ VerificationTest[
     (* The "Label" tagging rules of the default labels of these tools: *)
     tcDefaultLabels[ name_String ] := tcDefaultLabels[ name, "FormattingToolLabelActive" <> name ];
     tcDefaultLabels[ name_String, active_String ] := With[ { done = "FormattingToolLabelDone" <> name }, {
-        Dynamic[ FEPrivate`FrontEndResource[ "ChatbookStrings", active ] ],
-        Dynamic[ FEPrivate`FrontEndResource[ "ChatbookStrings", done ] ]
+        FEPrivate`FrontEndResource[ "ChatbookStrings", active ],
+        FEPrivate`FrontEndResource[ "ChatbookStrings", done ]
     } ];
 
     (* The opener's DynamicModule variable holds its open state (its name is incidental): *)

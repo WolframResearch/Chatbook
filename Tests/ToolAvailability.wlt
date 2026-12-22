@@ -265,12 +265,14 @@ VerificationTest[
 (*Notebook Tools*)
 
 (* The number of notebook tools selected with the given settings, and the resolved "MaxToolResponses", where the
-   front end does or doesn't support the tools. Prompt cache optimization is off unless the settings turn it on, since
+   front end does or doesn't support the tools. One that supports them here makes snapshots, so notebook editing is on
+   by default (NotebookTools-NotebookEditing). Prompt cache optimization is off unless the settings turn it on, since
    it raises the automatic "MaxToolResponses" above 20: *)
 VerificationTest[
     notebookToolSelection[ settings_Association, supported_ ] := Block[
         {
             Wolfram`Chatbook`Tools`NotebookTools`notebookToolsSupportedQ = supported &,
+            Wolfram`Chatbook`Tools`NotebookTools`Private`$stagedEdits = False,
             Wolfram`Chatbook`$ChatHandlerData       = Wolfram`Chatbook`$ChatHandlerData,
             Wolfram`Chatbook`Common`$lastCellObject = Wolfram`Chatbook`Common`$lastCellObject,
             Wolfram`Chatbook`Common`$lastTask       = Wolfram`Chatbook`Common`$lastTask,
@@ -319,6 +321,44 @@ VerificationTest[
     TestID   -> "NotebookTools-SelectedTools"
 ]
 
+(* Notebook editing is on by default, except where it is a preview (a front end without snapshots), and the user turns
+   it on or off ("NotebookEditing", a checkbox on the Notebooks tab of the preferences). A chat without it has
+   NotebookReader, like one where the tools aren't supported: *)
+VerificationTest[
+    Table[
+        Block[
+            {
+                Wolfram`Chatbook`Tools`NotebookTools`notebookToolsSupportedQ = True &,
+                Wolfram`Chatbook`Tools`NotebookTools`Private`$stagedEdits    = preview,
+                Wolfram`Chatbook`$ChatHandlerData       = Wolfram`Chatbook`$ChatHandlerData,
+                Wolfram`Chatbook`Common`$lastCellObject = Wolfram`Chatbook`Common`$lastCellObject,
+                Wolfram`Chatbook`Common`$lastTask       = Wolfram`Chatbook`Common`$lastTask,
+                Wolfram`Chatbook`Common`$tokenBudgetLog = Wolfram`Chatbook`Common`$tokenBudgetLog
+            },
+            Intersection[
+                #[ "Data" ][ "CanonicalName" ] & /@ Wolfram`Chatbook`Common`withChatState[
+                    Wolfram`Chatbook`Common`resolveAutoSettings[
+                        <|
+                            Wolfram`Chatbook`Common`$defaultChatSettings,
+                            Wolfram`Chatbook`ChatModes`Common`$notebookAssistanceWorkspaceSettings,
+                            "NotebookEditing" -> setting
+                        |>
+                    ][ "Tools" ]
+                ],
+                { "EditInCell", "NotebookReader", "ReadCells" }
+            ]
+        ],
+        { preview, { False, True } },
+        { setting, { Automatic, True, False } }
+    ],
+    {
+        { { "EditInCell", "ReadCells" }, { "EditInCell", "ReadCells" }, { "NotebookReader" } },
+        { { "NotebookReader" }, { "EditInCell", "ReadCells" }, { "NotebookReader" } }
+    },
+    SameTest -> SameQ,
+    TestID   -> "NotebookTools-NotebookEditing"
+]
+
 (* A larger "MaxToolResponses" is kept: *)
 VerificationTest[
     notebookToolSelection[
@@ -354,6 +394,7 @@ VerificationTest[
         Block[
             {
                 Wolfram`Chatbook`Tools`NotebookTools`notebookToolsSupportedQ = supported &,
+                Wolfram`Chatbook`Tools`NotebookTools`Private`$stagedEdits = False,
                 Wolfram`Chatbook`$ChatHandlerData       = Wolfram`Chatbook`$ChatHandlerData,
                 Wolfram`Chatbook`Common`$lastCellObject = Wolfram`Chatbook`Common`$lastCellObject,
                 Wolfram`Chatbook`Common`$lastTask       = Wolfram`Chatbook`Common`$lastTask,
@@ -400,6 +441,7 @@ VerificationTest[
     Block[
         {
             Wolfram`Chatbook`Tools`NotebookTools`notebookToolsSupportedQ = True &,
+            Wolfram`Chatbook`Tools`NotebookTools`Private`$stagedEdits = False,
             Wolfram`Chatbook`$ChatHandlerData       = Wolfram`Chatbook`$ChatHandlerData,
             Wolfram`Chatbook`Common`$lastCellObject = Wolfram`Chatbook`Common`$lastCellObject,
             Wolfram`Chatbook`Common`$lastTask       = Wolfram`Chatbook`Common`$lastTask,
@@ -439,6 +481,7 @@ VerificationTest[
         Block[
             {
                 Wolfram`Chatbook`Tools`NotebookTools`notebookToolsSupportedQ = supported &,
+                Wolfram`Chatbook`Tools`NotebookTools`Private`$stagedEdits = False,
                 Wolfram`Chatbook`$ChatHandlerData       = Wolfram`Chatbook`$ChatHandlerData,
                 Wolfram`Chatbook`Common`$lastCellObject = Wolfram`Chatbook`Common`$lastCellObject,
                 Wolfram`Chatbook`Common`$lastTask       = Wolfram`Chatbook`Common`$lastTask,

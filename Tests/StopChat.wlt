@@ -41,7 +41,7 @@ VerificationTest[
                 Wolfram`Chatbook`Common`$lastCellObject          = lastCell,
                 Wolfram`Chatbook`Common`$lastTask                = lastTask,
                 Wolfram`Chatbook`Common`parentCell               = parent,
-                Wolfram`Chatbook`Actions`Private`chatOutputCellQ = MatchQ[ CellObject[ "TestOutputCell" ] ],
+                Wolfram`Chatbook`Common`chatOutputCellQ          = MatchQ[ CellObject[ "TestOutputCell" ] ],
                 Wolfram`Chatbook`Common`chatInputCellQ           = MatchQ[ CellObject[ "TestInputCell" ] ],
                 (* Every cell that StopChat stops passes through here: *)
                 Wolfram`Chatbook`Actions`Private`ensureChatOutputCell = (Internal`StuffBag[ stopped, # ]; None) &
@@ -138,7 +138,7 @@ VerificationTest[
             Wolfram`Chatbook`Common`$lastTask                     = None,
             Wolfram`Chatbook`Common`parentCell                    = None &,
             Wolfram`Chatbook`Common`writeReformattedCell          = Null &,
-            Wolfram`Chatbook`Actions`Private`chatOutputCellQ      = True &,
+            Wolfram`Chatbook`Common`chatOutputCellQ               = True &,
             Wolfram`Chatbook`Actions`Private`ensureChatOutputCell = Identity,
             Wolfram`Chatbook`Common`currentChatSettings           = <|
                 "Container" -> <| "FullContent" -> ProgressIndicator[ Appearance -> "Percolate" ] |>,
@@ -602,7 +602,7 @@ VerificationTest[
                 Wolfram`Chatbook`SendChat`Private`activeAIAssistantCell     = Cell[ "", "ChatOutput" ] &,
                 Wolfram`Chatbook`SendChat`Private`prepareMessagesForLLM     = #2 &,
                 Wolfram`Chatbook`SendChat`Private`createNewChatOutput       = outputCell &,
-                Wolfram`Chatbook`Actions`Private`chatOutputCellQ            = MatchQ[ outputCell ],
+                Wolfram`Chatbook`Common`chatOutputCellQ                     = MatchQ[ outputCell ],
                 Wolfram`Chatbook`Common`constructMessages = Function[
                     (* The stop button is pressed halfway through the wait: *)
                     SessionSubmit @ ScheduledTask[ Wolfram`Chatbook`ChatbookAction[ "StopChat" ], { 0.5 } ];

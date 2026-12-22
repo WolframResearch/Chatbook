@@ -22,6 +22,7 @@ $defaultChatSettings = <|
     "AppName"                        -> Automatic,
     "Assistance"                     -> Automatic,
     "Authentication"                 -> Automatic,
+    "AutoApplyNotebookEdits"         -> Automatic,
     "AutoFormat"                     -> True,
     "AutoSaveConversations"          -> Automatic,
     "BasePrompt"                     -> Automatic,
@@ -30,6 +31,7 @@ $defaultChatSettings = <|
     "ChatDrivenNotebook"             -> False,
     "ChatHistoryLength"              -> 1000,
     "ChatInputIndicator"             -> Automatic,
+    "ContextCompaction"              -> Automatic,
     "ConversationUUID"               -> None,
     "ConversionRules"                -> None,
     "ConvertSystemRoleToUser"        -> Automatic,
@@ -58,6 +60,7 @@ $defaultChatSettings = <|
     "MinimumResponsesToSave"         -> 1,
     "Model"                          :> $DefaultModel,
     "Multimodal"                     -> Automatic,
+    "NotebookEditing"                -> Automatic,
     "NotebookWriteMethod"            -> Automatic,
     "OpenAIAPICompletionURL"         -> "https://api.openai.com/v1/chat/completions",
     "OpenAIKey"                      -> Automatic,
@@ -577,7 +580,7 @@ $modelAutoSettings[ Automatic, "DeepSeekFlash" ] = <|
 (* ::Subsubsubsection::Closed:: *)
 (* Kimi *)
 $modelAutoSettings[ Automatic, "KimiK25" ] = <|
-    "EnabledBasePrompts"   -> { "FunctionRepositoryIntegration", "FunctionRepositoryFunctionSyntax", "ExpressionURIResults" },
+    "EnabledBasePrompts"   -> { "FunctionRepositoryIntegration", "FunctionRepositoryFunctionSyntax" },
     "EndToken"             -> None,
     "HybridToolMethod"     -> False,
     "MaxContextTokens"     -> 262144,
@@ -1061,6 +1064,7 @@ resolveAutoSetting0[ as_, "Authentication"                 ] := autoAuthenticati
 resolveAutoSetting0[ as_, "AutoSaveConversations"          ] := autoSaveConversationsQ @ as;
 resolveAutoSetting0[ as_, "BypassResponseChecking"         ] := bypassResponseCheckingQ @ as;
 resolveAutoSetting0[ as_, "ChatInputIndicator"             ] := "\|01f4ac";
+resolveAutoSetting0[ as_, "ContextCompaction"              ] := promptCacheOptimizationQ @ as;
 resolveAutoSetting0[ as_, "DynamicAutoFormat"              ] := dynamicAutoFormatQ @ as;
 resolveAutoSetting0[ as_, "EnableLLMServices"              ] := $useLLMServices;
 resolveAutoSetting0[ as_, "ExperimentalFeatures"           ] := autoExperimentalFeatures @ as;
@@ -1102,11 +1106,12 @@ $autoSettingKeyDependencies = <|
     "Authentication"             -> "Model",
     "AutoSaveConversations"      -> { "AppName", "ConversationUUID" },
     "BypassResponseChecking"     -> "ForceSynchronous",
+    "ContextCompaction"          -> "PromptCacheOptimization",
     "ExperimentalFeatures"       -> { "WolframAlphaCAGEnabled", "WebSearchRAGMethod", "PromptGenerators" },
     "ForceSynchronous"           -> "Model",
     "HandlerFunctionsKeys"       -> "EnableLLMServices",
     "HybridToolMethod"           -> { "Model", "ToolsEnabled", "ToolMethod" },
-    "MaxCellStringLength"        -> { "Model", "MaxContextTokens" },
+    "MaxCellStringLength"        -> { "Model", "MaxContextTokens", "PromptCacheOptimization" },
     "MaxContextTokens"           -> { "Authentication", "Model" },
     "MaxOutputCellStringLength"  -> "MaxCellStringLength",
     "MaxTokens"                  -> "Model",
@@ -1420,10 +1425,18 @@ styleStopTokens // endDefinition;
 (*chooseMaxCellStringLength*)
 (* FIXME: need to hook into token pressure to gradually decrease limits *)
 chooseMaxCellStringLength // beginDefinition;
-chooseMaxCellStringLength[ as_Association ] := chooseMaxCellStringLength[ as, as[ "MaxContextTokens" ] ];
-chooseMaxCellStringLength[ as_, Infinity ] := Infinity;
-chooseMaxCellStringLength[ as_, tokens: $$size ] := Min[ Ceiling[ $defaultMaxCellStringLength * tokens / 2^14 ], 2^14 ];
+(* Messages that are sent again in every later request are sent in full (see PromptCache.wl): *)
+chooseMaxCellStringLength[ as_Association? promptCacheOptimizationQ ] := Infinity;
+chooseMaxCellStringLength[ as_Association ] := limitedCellStringLength @ as[ "MaxContextTokens" ];
 chooseMaxCellStringLength // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*limitedCellStringLength*)
+limitedCellStringLength // beginDefinition;
+limitedCellStringLength[ Infinity ] := Infinity;
+limitedCellStringLength[ tokens: $$size ] := Min[ Ceiling[ $defaultMaxCellStringLength * tokens / 2^14 ], 2^14 ];
+limitedCellStringLength // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)

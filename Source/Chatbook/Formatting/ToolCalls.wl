@@ -642,7 +642,13 @@ makeToolCallBoxLabel0 // endDefinition;
 toolCallHeaderText // beginDefinition;
 
 toolCallHeaderText[ KeyValuePattern[ "Label" -> { active_, done_ } ], _, template_String ] :=
-    Style[ If[ template === "FormattingToolUsedTemplate", done, active ], FontWeight -> "Plain" ];
+    Style[
+        Replace[
+            If[ template === "FormattingToolUsedTemplate", done, active ],
+            resource: FEPrivate`FrontEndResource[ __ ] :> Dynamic @ resource
+        ],
+        FontWeight -> "Plain"
+    ];
 
 toolCallHeaderText[ _, string_String, template_String ] :=
     trTemplate[ template, Style[ string, FontWeight -> "Plain" ] ];

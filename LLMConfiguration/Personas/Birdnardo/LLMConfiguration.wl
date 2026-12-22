@@ -3,6 +3,7 @@
 	"DisplayName"    	-> Dynamic @ FEPrivate`FrontEndResource[ "ChatbookStrings", "PersonaNameBirdnardo" ],
 	"DocumentationLink" -> "https://resources.wolframcloud.com/PromptRepository/resources/Birdnardo/",
 	"PromptGenerators"  -> { "RelatedDocumentationList", ParentList },
+	"Skills"            -> { "resource-function-authoring", ParentList },
 	"Tools"             -> {
 		"WolframLanguageEvaluator",
 		"DocumentationSearcher",

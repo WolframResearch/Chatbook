@@ -297,7 +297,7 @@ constructMessages[ settings_Association? AssociationQ, messages0: { __Associatio
         $lastSettings = settings;
         $lastMessages = processed;
 
-        outgoing = foldContextImageMessage @ processed;
+        outgoing = compactedMessages[ settings, foldContextImageMessage @ processed ];
         (* LLMConnections already gives consecutive Anthropic messages with the same role one message with a content
            block for each. Merging them here would put a hint that is added after a tool call (updateTurnMessages) in
            the block of the other turn messages, so the next request would no longer start with the blocks of this one.
@@ -597,7 +597,7 @@ makeContextImageMessage[ images_List ] := <|
     "Content"   -> Flatten @ {
         <|
             "Type" -> "Text",
-            "Data" -> If[ TrueQ @ notebookToolsSelectedQ[ ], $contextImageLinksLabel, $contextImagesLabel ]
+            "Data" -> $contextImagesLabel
         |>,
         Replace[
             images,
@@ -614,12 +614,6 @@ makeContextImageMessage[ images_List ] := <|
 makeContextImageMessage // endDefinition;
 
 $contextImagesLabel = "\
-[Original images for the MarkdownImageBoxes in the notebook context. Each image follows its markdown link. \
-The user's message follows the images.]";
-
-(* A chat with the notebook tools gets the notebook context in the cell syntax (see withContextCellSyntax), where an
-   image is only its link: *)
-$contextImageLinksLabel = "\
 [Original images for the image links in the notebook context. Each image follows its link. \
 The user's message follows the images.]";
 
@@ -667,7 +661,7 @@ contextImageMessageQ // beginDefinition;
 
 contextImageMessageQ[ KeyValuePattern @ {
     "Role"      -> "User",
-    "Content"   -> { KeyValuePattern[ "Data" -> $contextImagesLabel | $contextImageLinksLabel ], ___ },
+    "Content"   -> { KeyValuePattern[ "Data" -> $contextImagesLabel ], ___ },
     "Temporary" -> True
 } ] := True;
 
@@ -793,7 +787,7 @@ makeChatMessages0[ settings_, { cells___, cell_ ? promptFunctionCellQ }, include
 );
 
 makeChatMessages0[ settings0_, cells_List, includeSystem_ ] := Enclose[
-    Module[ { settings, role, message, toMessage0, toMessage, cell, history, messages },
+    Module[ { settings, role, message, toMessage0, toMessage, cell, summarized, recent, convertHistory, history, messages },
         settings = ConfirmBy[
             <|
                 settings0,
@@ -806,6 +800,9 @@ makeChatMessages0[ settings0_, cells_List, includeSystem_ ] := Enclose[
             AssociationQ,
             "Settings"
         ];
+        If[ promptCacheOptimizationQ @ settings && $cellStringBudget =!= 0,
+            $cellStringBudget = settings[ "MaxCellStringLength" ]
+        ];
         role       = If[ TrueQ @ includeSystem, makeCurrentRole @ settings, Missing[ ] ];
         cell       = ConfirmMatch[ Last[ cells, $Failed ], _Cell, "Cell" ];
         toMessage0 = Confirm[ getCellMessageFunction @ settings, "CellMessageFunction" ];
@@ -815,29 +812,27 @@ makeChatMessages0[ settings0_, cells_List, includeSystem_ ] := Enclose[
             tokenCheckedMessage[ #2, msg ]
         ];
 
-        message = ConfirmMatch[
-            (* Ensure _some_ content from current chat input is used, regardless of remaining tokens: *)
-            Block[ { $tokenBudget = Max[ $tokenBudget, $currentMessageMinimumTokens ] }, toMessage[ cell, settings ] ],
-            $$validMessageResults,
-            "Message"
-        ];
+        (* Ensure _some_ content from current chat input is used, regardless of remaining tokens. The history only gets the
+           tokens that this message leaves: *)
+        $tokenBudget = Max[ $tokenBudget, $currentMessageMinimumTokens ];
+        message = ConfirmMatch[ toMessage[ cell, settings ], $$validMessageResults, "Message" ];
 
         (* Cells are converted newest first, so that older cells are the first to be shortened by the token budget: *)
-        history = ConfirmMatch[
-            Flatten @ Reverse @ blockTrimmedHistory[
-                settings,
-                MapIndexed[
-                    withTurnMessages[
-                        settings,
-                        #1,
-                        toMessage[ #1, <| settings, "HistoryPosition" -> First[ #2 ] |> ]
-                    ] &,
-                    Reverse @ Most @ cells
-                ]
-            ],
-            $$validMessageResults,
-            "History"
+        { summarized, recent } = splitCompactedCells[ settings, Most @ cells ];
+        convertHistory = Function @ MapIndexed[
+            withTurnMessages[ settings, #1, toMessage[ #1, <| settings, "HistoryPosition" -> First[ #2 ] |> ] ] &,
+            Reverse @ #
         ];
+        recent = blockTrimmedHistory[ settings, convertHistory @ recent ];
+
+        (* The cells up to the last summary are not sent (see compactedMessages in Compaction.wl), but they are part of the
+           saved chat, so they are converted without a token budget. This also doesn't count the part of a response that
+           follows its summary: *)
+        summarized = Block[ { $tokenBudget = Infinity, $cellStringBudget = settings[ "MaxCellStringLength" ] },
+            convertHistory @ summarized
+        ];
+
+        history = ConfirmMatch[ Flatten @ Reverse @ Join[ recent, summarized ], $$validMessageResults, "History" ];
 
         messages = addExcisedCellMessage @ DeleteMissing @ Flatten @ { role, history, message };
 
@@ -969,9 +964,17 @@ makeTokenBudget // endDefinition;
 (* ::Subsubsection::Closed:: *)
 (*makeCellStringBudget*)
 makeCellStringBudget // beginDefinition;
-makeCellStringBudget[ settings_Association ] := makeCellStringBudget @ settings[ "MaxCellStringLength" ];
-makeCellStringBudget[ max: $$size ] := max;
-makeCellStringBudget[ Except[ $$size ] ] := $defaultMaxCellStringLength;
+
+(* The limit for cells that aren't chat history and for tool results ($toolResultStringLength). They still have one when
+   chat messages are sent in full (see chooseMaxCellStringLength): *)
+makeCellStringBudget[ settings_Association ] := Replace[
+    settings[ "MaxCellStringLength" ],
+    {
+        Infinity /; promptCacheOptimizationQ @ settings :> limitedCellStringLength @ settings[ "MaxContextTokens" ],
+        Except[ $$size ] :> $defaultMaxCellStringLength
+    }
+];
+
 makeCellStringBudget // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
@@ -1058,18 +1061,24 @@ tokenCheckedMessage[
         tokenCheckedMessage[ as, message ] /; MatchQ[ message, KeyValuePattern[ "Content" -> _String ] ]
     ];
 
-tokenCheckedMessage[ as_Association, message_ ] /; $cellStringBudget === Infinity := message;
+tokenCheckedMessage[ as_Association, message_ ] /; $tokenBudget === Infinity := message;
 
 tokenCheckedMessage[ as_Association, message_ ] := Enclose[
-    Catch @ Module[ { count, budget, resized },
+    Catch @ Module[ { count, budget, content, limit, resized },
 
         count  = ConfirmMatch[ tokenCount[ as, message ], $$size, "Count" ];
         budget = ConfirmMatch[ $tokenBudget, $$size, "Budget" ];
 
         If[ count > budget,
             (* With prompt cache optimization, a history message is not shortened to fit, since it would be shortened by
-               a different amount in every request. It is left out with all older messages instead: *)
+               a different amount in every request. It is left out with all older messages instead, unless it's too long
+               for any request. Then it's shortened to the same length in all of them: *)
             If[ cachedHistoryMessageQ[ as, message ],
+                content = message[ "Content" ];
+                limit   = limitedCellStringLength @ as[ "MaxContextTokens" ];
+                If[ count > makeTokenBudget @ as && StringQ @ content && StringLength @ content > limit,
+                    Throw @ tokenCheckedMessage[ as, <| message, "Content" -> cutCellString[ content, limit ] |> ]
+                ];
                 endHistory[ ];
                 Throw @ <| KeyTake[ message, "Role" ], "Content" -> "[Cell Excised]" |>
             ];
@@ -1084,7 +1093,7 @@ tokenCheckedMessage[ as_Association, message_ ] := Enclose[
                                 $tokenBudget < $reservedTokens, 0,
                                 (* Older messages would be shortened by a different amount after every new message,
                                    so they wouldn't be sent the same way in later requests: *)
-                                promptCacheOptimizationQ @ as, $initialCellStringBudget,
+                                promptCacheOptimizationQ @ as, $cellStringBudget,
                                 True, Ceiling[ (1 - $tokenPressure) * $initialCellStringBudget ]
                             ];
 
@@ -1214,6 +1223,10 @@ tokenCount[ as_Association, message_ ] := Enclose[
 ];
 
 tokenCount // endDefinition;
+
+messageTokenCount // beginDefinition;
+messageTokenCount[ settings_Association, messages: { ___Association } ] := tokenCount[ settings, messages ];
+messageTokenCount // endDefinition;
 
 $tokenCountCache = <| |>;
 
@@ -1621,6 +1634,13 @@ makeCurrentCellMessage // endDefinition;
 (*makeMessageContent*)
 makeMessageContent // beginDefinition;
 
+makeMessageContent[ cell_Cell, role_String, settings_ ] :=
+    With[ { text = originalResponse[ cell, role, settings ] },
+        (* The budget is Automatic outside of a chat, e.g. for SaveChat: *)
+        stringTrimMiddle[ text, Replace[ $cellStringBudget, Automatic -> Infinity ] ] /;
+            StringQ @ text && $cellStringBudget =!= 0
+    ];
+
 makeMessageContent[ cell_Cell, role_String, settings_ ] /; $multimodalMessages := Enclose[
     Module[ { string, roles },
         string = ConfirmBy[ cellToString @ cell, StringQ, "CellToString" ];
@@ -1637,6 +1657,40 @@ makeMessageContent[ cell_Cell, role_, settings_ ] :=
     cellToString @ cell;
 
 makeMessageContent // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*originalResponse*)
+
+(* With prompt cache optimization, a response is sent in later turns as the model wrote it, along with its tool calls and
+   their results. The output cell has this text in its tagging rules (see makeReformattedCellTaggingRules), since its
+   formatted content doesn't convert back to the same text. Like the text that is sent for earlier tool calls during a
+   turn, it has links instead of images. Changes that the user makes to the formatted content are not sent. *)
+originalResponse // beginDefinition;
+
+originalResponse[
+    cell: Cell[ __, TaggingRules -> rules: KeyValuePattern[ "CellToStringData" -> text_String ], ___ ],
+    "Assistant",
+    settings_? promptCacheOptimizationQ
+] /; lastPageQ @ Lookup[ rules, "PageData" ] := (
+    (* In a new kernel, the signatures of the response's reasoning summaries are only in the formatted content, and
+       converting it restores them (see reasoningBoxToString): *)
+    If[ ! AllTrue[ reasoningIDs @ text, KeyExistsQ[ $reasoningData, # ] & ], cellToString @ cell ];
+    (* Converting the cell would also add the instructions for expression URIs, which a restored chat doesn't have: *)
+    needsExpressionURIRule @ text;
+    text
+);
+
+originalResponse[ _Cell, _, _ ] := None;
+
+originalResponse // endDefinition;
+
+
+(* The tagging rules have the text of the last page of a paged output, so another page is converted from its content: *)
+lastPageQ // beginDefinition;
+lastPageQ[ KeyValuePattern @ { "PageCount" -> count_, "CurrentPage" -> page_ } ] := page === count;
+lastPageQ[ _ ] := True;
+lastPageQ // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
@@ -1672,13 +1726,16 @@ expandMultimodalString // beginDefinition;
 expandMultimodalString[ string_String ] := expandMultimodalString[ string, Infinity ];
 
 (* At most max images are attached, the first ones of the string. The other links stay as they are. A link's label
-   can't hold another link ($$linkLabel), so a link that stays text doesn't take the links after it with it: *)
+   can't hold another link ($$linkLabel), so a link that stays text doesn't take the links after it with it. The
+   evaluator's hints are text: the links in them (e.g. the "ExpressionURI" hint) stay text, and get no second copy of
+   an image that the output already attached: *)
 expandMultimodalString[ string_String, max_ ] /; $multimodalMessages := Enclose[
     Module[ { split, joined, typed },
 
         split = Flatten @ StringSplit[
             string,
             {
+                hints: Shortest[ "<system-hints>" ~~ __ ~~ "</system-hints>" ] :> hints,
                 md: Shortest[ "MarkdownImageBox[\"" ~~ link: ("![" ~~ $$linkLabel ~~ "](" ~~ uri: $$graphicsURI ~~ ")") ~~ "\"]" ] /;
                     graphicsURIQ @ uri :> {
                         md,
@@ -1755,10 +1812,11 @@ graphicsURIQ[ uri_String ] := MatchQ[
 
 graphicsURIQ // endDefinition;
 
-(* The address of an image link: a scheme and the key of an attachment, or the key alone (as the formatter writes the
-   image of a reply). A long output is cut in the middle (stringTrimMiddle), and an address that the cut went through,
-   such as attachment://c ... ://content-xxxxx, is neither: its link stays text. An address that may hold anything would
-   also make the match try every ")" after each "](" of the links before an image link. *)
+(* The address of an image link: a scheme and the key of an attachment, or the key alone (older notebooks hold that
+   for the image of a reply, which the formatter wrote without the scheme). A long output is cut in the middle
+   (stringTrimMiddle), and an address that the cut went through, such as attachment://c ... ://content-xxxxx, is
+   neither: its link stays text. An address that may hold anything would also make the match try every ")" after each
+   "](" of the links before an image link. *)
 $$graphicsURI = Repeated[ LetterCharacter.. ~~ "://", { 0, 1 } ] ~~ "content-" ~~ (LetterCharacter|DigitCharacter)..;
 
 (* ::**************************************************************************************************************:: *)
@@ -1766,13 +1824,39 @@ $$graphicsURI = Repeated[ LetterCharacter.. ~~ "://", { 0, 1 } ] ~~ "content-" ~
 (*cellToString*)
 cellToString // beginDefinition;
 
-cellToString[ cell_Cell ] := CellToString[
-    cell,
-    "ContentTypes"        -> If[ TrueQ @ $multimodalMessages, { "Text", "Image" }, Automatic ],
-    "MaxCellStringLength" -> $cellStringBudget
+(* Images, audio and video are links, without the boxes of other CellToString output (see $uriBoxWrappers): *)
+cellToString[ cell_Cell ] := Block[ { $uriBoxWrappers = False },
+    CellToString[
+        cell,
+        "ContentTypes"        -> If[ TrueQ @ $multimodalMessages, { "Text", "Image" }, Automatic ],
+        "MaxCellStringLength" -> cellStringLimit @ cell
+    ]
 ];
 
 cellToString // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*cellStringLimit*)
+(* Chat messages are sent in full with prompt cache optimization (see chooseMaxCellStringLength), and so are other cells
+   that the user wrote, but not what an evaluation has written to the notebook, which can be very long: *)
+cellStringLimit // beginDefinition;
+cellStringLimit[ _? evaluationOutputQ ] /; $cellStringBudget === Infinity := $initialCellStringBudget;
+cellStringLimit[ _ ] := $cellStringBudget;
+cellStringLimit // endDefinition;
+
+
+$$evaluationOutputStyle = Alternatives[
+    "Output", "Print", "PrintTemporary", "Echo", "EchoTiming", "EchoBefore", "EchoAfter", "Message", "MSG"
+];
+
+(* CellPrint sets the GeneratedCell option, e.g. for a generated "Text" cell. Chat outputs have it too: *)
+evaluationOutputQ // beginDefinition;
+evaluationOutputQ[ Cell[ __, $$chatOutputStyle, ___ ] ] := False;
+evaluationOutputQ[ Cell[ __, $$evaluationOutputStyle, ___ ] ] := True;
+evaluationOutputQ[ Cell[ __, GeneratedCell -> True, ___ ] ] := True;
+evaluationOutputQ[ _ ] := False;
+evaluationOutputQ // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
@@ -1797,7 +1881,7 @@ makeCellMessage // beginDefinition;
 
 makeCellMessage[ cell_Cell, settings_ ] :=
     With[ { role = cellRole @ cell },
-        addWorkDurations[
+        addOutputCellData[
             <|
                 "Role"    -> role,
                 "Content" -> makeMessageContent[ cell, role, settings  ]
@@ -1810,21 +1894,26 @@ makeCellMessage // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
-(*addWorkDurations*)
+(*addOutputCellData*)
 
-(* The time that each folded run of tool calls and thoughts in an output cell took (see Formatting/WorkGroups.wl), so
-   that a saved chat shows it when it's restored (see chatMessageToCell). It's in the output cell's tagging rules (see
-   makeReformattedCellTaggingRules), and prepareMessagesForLLM removes it: *)
-addWorkDurations // beginDefinition;
+(* Data in an output cell's tagging rules (see makeReformattedCellTaggingRules) that its message keeps. A saved chat has it
+   too, and it's written to the cell again when the chat is restored (see outputCellData in ChatMessageToCell.wl).
+   prepareMessagesForLLM removes it:
+     - "WorkDurations": the time that each folded run of tool calls and thoughts took (see Formatting/WorkGroups.wl)
+     - "Compaction": the summary of the conversation up to this response (see Compaction.wl) *)
+$outputCellDataKeys = { "WorkDurations", "Compaction" };
 
-addWorkDurations[ message_Association, Cell[ __, TaggingRules -> rules: KeyValuePattern @ { }, ___ ] ] :=
-    With[ { durations = Lookup[ rules, "WorkDurations" ] },
-        If[ MatchQ[ durations, { __ } ], <| message, "WorkDurations" -> durations |>, message ]
-    ];
+addOutputCellData // beginDefinition;
 
-addWorkDurations[ message_Association, _Cell ] := message;
+addOutputCellData[ message_Association, Cell[ __, TaggingRules -> rules: KeyValuePattern @ { }, ___ ] ] :=
+    addOutputCellData[ message, Association @ rules ];
 
-addWorkDurations // endDefinition;
+addOutputCellData[ message_Association, rules_Association ] :=
+    <| message, Select[ KeyTake[ rules, $outputCellDataKeys ], MatchQ[ { __ } | _Association ] ] |>;
+
+addOutputCellData[ message_Association, _Cell ] := message;
+
+addOutputCellData // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
@@ -1878,7 +1967,7 @@ mergeMessageData // endDefinition;
 
 mergeMessageData0 // beginDefinition;
 mergeMessageData0[ messages_List ] := Flatten[
-    mergeMessages /@ SplitBy[ messages, { Lookup[ #, "Role" ], temporaryMessageQ @ # } & ]
+    mergeMessages /@ SplitBy[ messages, { Lookup[ #, "Role" ], temporaryMessageQ @ #, Lookup[ #, "Compaction" ] } & ]
 ];
 mergeMessageData0 // endDefinition;
 

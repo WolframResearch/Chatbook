@@ -1874,8 +1874,8 @@ VerificationTest[
     TestID   -> "Thinking-Speech-Parse-Transcript"
 ]
 
-(* The audio is read from an expression URI in the <audio> element (wrapped in an AudioBox, or after autoCorrect has
-   unwrapped it), or None: *)
+(* The audio is read from an expression URI in the <audio> element (the link that serializeSpeechInput writes, or the
+   link in an AudioBox, which earlier versions wrote), or None: *)
 VerificationTest[
     Module[ { uri },
         uri = MakeExpressionURI[ "audio", "Recorded Speech Input", Audio[ ConstantArray[ 0., 800 ], SampleRate -> 8000 ] ];
@@ -1931,27 +1931,46 @@ VerificationTest[
     TestID   -> "Thinking-Speech-Serialize-Empty-Transcript"
 ]
 
-(* With audio, the audio is stored as an attachment, referenced from an AudioBox: *)
+(* With audio, the audio is stored as an attachment and the element has its link, which gives the audio back. Chats
+   get the link itself, and public CellToString output has it in an AudioBox, as for other audio: *)
 VerificationTest[
-    CellToString @ Cell[
-        TextData @ {
-            Cell[
-                BoxData @ TemplateBox[
-                    <| "Audio" -> Audio[ ConstantArray[ 0., 800 ], SampleRate -> 8000 ], "Transcript" -> "Hello" |>,
-                    "NotebookAssistantSpeechInput"
-                ],
-                "NotebookAssistantSpeechInput",
-                Background -> None
-            ]
-        },
-        "ChatOutput"
+    Module[ { audio, cell, chat, public },
+        audio = Audio[ ConstantArray[ 0., 800 ], SampleRate -> 8000 ];
+        cell = Cell[
+            TextData @ {
+                Cell[
+                    BoxData @ TemplateBox[
+                        <| "Audio" -> audio, "Transcript" -> "Hello" |>,
+                        "NotebookAssistantSpeechInput"
+                    ],
+                    "NotebookAssistantSpeechInput",
+                    Background -> None
+                ]
+            },
+            "ChatOutput"
+        ];
+        chat = Block[ { Wolfram`Chatbook`Common`$uriBoxWrappers = False }, CellToString @ cell ];
+        public = CellToString @ cell;
+        {
+            chat,
+            public,
+            Wolfram`Chatbook`SpeechInput`Private`parseAudio @ chat === audio,
+            Wolfram`Chatbook`SpeechInput`Private`parseAudio @ public === audio
+        }
     ],
-    (* String patterns containing the linear syntax characters "\!\(" don't match as expected, so this avoids them: *)
-    s_String /; And[
-        StringStartsQ[ s, "<speech-input>\n<audio>" ],
-        StringContainsQ[ s, "AudioBox[\"" ~~ Except[ "\"" ].. ~~ "audio://content-" ~~ Except[ "\"" ].. ~~ "\"]" ],
-        StringEndsQ[ s, "</audio>\n<transcript>\nHello\n</transcript>\n</speech-input>" ]
-    ],
+    {
+        s_String /; StringMatchQ[
+            s,
+            "<speech-input>\n<audio>![Recorded Speech Input](audio://content-" ~~ WordCharacter.. ~~
+                ")</audio>\n<transcript>\nHello\n</transcript>\n</speech-input>"
+        ],
+        (* StringMatchQ would read \* as an escaped wildcard: *)
+        t_String /; StringReplace[ t, "audio://content-" ~~ WordCharacter.. -> "audio://key" ] ===
+            "<speech-input>\n<audio>\\!\\(\\*AudioBox[\"![Recorded Speech Input](audio://key)\"]\\)</audio>\n" <>
+                "<transcript>\nHello\n</transcript>\n</speech-input>",
+        True,
+        True
+    },
     SameTest -> MatchQ,
     TestID   -> "Thinking-Speech-Serialize-Audio"
 ]
