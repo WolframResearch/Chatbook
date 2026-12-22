@@ -2417,6 +2417,62 @@ VerificationTest[
     TestID   -> "Write-CellEndAtLineStart"
 ]
 
+(* A quote or a comment that a body leaves open goes on past a cell tag that does not start a line, so two cells that
+   are on one line, or the second one indented, would be written as one. This is refused, and the same cells are read
+   when each tag starts a line, as the message says. *)
+VerificationTest[
+    Module[ { cells, texts },
+        cells = "Cells" -> <| "c3" -> Cell[ "three", "Text" ], "c4" -> Cell[ "four", "Text" ] |>;
+        texts = {
+            "<cell id='c3'>Use a 12\" pipe.</cell><cell id='c4'>Then call \"Import\" on it.</cell>",
+            "<cell id='c3'>Use Plot (**not** ListPlot).</cell> <cell options=\"FontSize -> 12\" id=\"c4\">See the docs (e.g. **Plot**).</cell>",
+            "<cell style='Text'>Filter (*.txt) files.</cell>\n  <cell style='Text'>A regex like (.*) matches all.</cell>",
+            "<cell style='Program'>int (*f)(int);</cell> <cell style='Program'>void g(char *);</cell>"
+        };
+        {
+            csMessage[ #, cells ] & /@ texts,
+            csCells[ StringReplace[ #, "</cell>" ~~ WhitespaceCharacter... ~~ "<cell" -> "</cell>\n<cell" ], cells ] & /@ texts
+        }
+    ],
+    {
+        {
+            _String? (StringStartsQ[ "Cell c3 has a </cell> and another cell tag after it in its body" ]),
+            _String? (StringStartsQ[ "Cell c3 has a </cell> and another cell tag after it in its body" ]),
+            _String? (StringStartsQ[ "Cell tag 1 (a new cell) has a </cell> and another cell tag after it in its body" ]),
+            _String? (StringStartsQ[ "Cell tag 1 (a new cell) has a </cell> and another cell tag after it in its body" ])
+        },
+        {
+            { Cell[ "Use a 12\" pipe.", "Text" ], Cell[ "Then call \"Import\" on it.", "Text" ] },
+            { Cell[ _TextData, "Text" ], Cell[ _TextData, "Text", FontSize -> 12 ] },
+            { Cell[ "Filter (*.txt) files.", "Text" ], Cell[ "A regex like (.*) matches all.", "Text" ] },
+            { Cell[ "int (*f)(int);", "Program" ], Cell[ "void g(char *);", "Program" ] }
+        }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "Write-MergedCells-Refused-GH#2116"
+]
+
+(* XML with cell tags is still content: in a string of code whatever its attributes are, and in text and Program bodies
+   if they are not those of a cell tag, or if it is written with entities (in text). *)
+VerificationTest[
+    {
+        csHeld /@ csCells[ "<cell style='Input'>\nImportString[\"<row><cell style='a'>5</cell><cell style='b'>7</cell></row>\", \"XML\"]\n</cell>" ],
+        csCells[ "<cell id='c3'>\nx = \"<cell style='a'>5</cell><cell style='b'>7</cell>\"\n</cell>", "Cells" -> <| "c3" -> Cell[ "x = 1", "Input" ] |> ],
+        csCells[ "<cell style='Text'>\nThe row \"<cell r='1'>5</cell><cell r='2'>7</cell>\"\n</cell>" ],
+        csCells[ "<cell style='Program'>\nx = \"<cell r='1'>5</cell><cell r='2'>7</cell>\"\n</cell>" ],
+        csCells[ "<cell style='Text'>\nThe row \"<cell style='a'>5&lt;/cell><cell style='b'>7&lt;/cell>\"\n</cell>" ]
+    },
+    {
+        { HoldComplete @ ImportString[ "<row><cell style='a'>5</cell><cell style='b'>7</cell></row>", "XML" ] },
+        { Cell[ "x = \"<cell style='a'>5</cell><cell style='b'>7</cell>\"", "Input" ] },
+        { Cell[ "The row \"<cell r='1'>5</cell><cell r='2'>7</cell>\"", "Text" ] },
+        { Cell[ "x = \"<cell r='1'>5</cell><cell r='2'>7</cell>\"", "Program" ] },
+        { Cell[ "The row \"<cell style='a'>5</cell><cell style='b'>7</cell>\"", "Text" ] }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "Write-CellTagsInXML-GH#2116"
+]
+
 (* As in Wolfram Language, a quote after a backslash starts no string, also outside of a string: a text or Program body
    with many escaped quotes, such as escaped JSON, reads as one cell. A string that ends in an escaped backslash ends at
    its quote. *)
