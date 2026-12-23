@@ -53,6 +53,18 @@ VerificationTest[
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
+(*Packages*)
+
+(* The style guidelines ask for existing functions, so they come with the rule against guessing the names of packages: *)
+VerificationTest[
+    BasePrompt[ "WolframLanguageStyle" ],
+    _String? (StringContainsQ[ #, "Never guess their names" ] &),
+    SameTest -> MatchQ,
+    TestID   -> "BasePrompt-Packages-WolframLanguageStyle"
+]
+
+(* ::**************************************************************************************************************:: *)
+(* ::Section::Closed:: *)
 (*Code Folding*)
 VerificationTest[
     (* The system prompt of a chat that has the Wolfram Language style guidelines: *)
