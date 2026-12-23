@@ -252,6 +252,27 @@ VerificationTest[
     TestID   -> "ModelSelector-ReportsServicesFailure-GH#1212"
 ]
 
+(* A failure must not be permanent. In 15.0, the kernel doesn't evaluate an association again that was invalid before: *)
+VerificationTest[
+    Module[ { services = Missing[ "TestBadServices" ] },
+        Block[ { Wolfram`Chatbook`Services`Private`getAvailableServices },
+            Wolfram`Chatbook`Services`Private`getAvailableServices[ ] := services;
+            {
+                FailureQ @ Quiet @ Wolfram`Chatbook`Common`makeModelSelector[
+                    "Services", prefCache, default, service, model, state, serviceSelector, modelNameSelector
+                ],
+                services = $testServices;
+                FailureQ @ Wolfram`Chatbook`Common`makeModelSelector[
+                    "Services", prefCache, default, service, model, state, serviceSelector, modelNameSelector
+                ]
+            }
+        ]
+    ],
+    { True, False },
+    SameTest -> MatchQ,
+    TestID   -> "ModelSelector-RecoversFromInvalidServices-GH#1212"
+]
+
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
 (*Negative model list cache*)

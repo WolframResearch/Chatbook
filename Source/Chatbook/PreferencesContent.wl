@@ -652,7 +652,8 @@ makeModelSelector0[ type_String, dmPrefCache_, default_, service_, model_, state
         {
             type,
             <|
-                (* An invalid value would leave this association unevaluated, which hides the value in failure reports: *)
+                (* An invalid value would leave this association unevaluated, which hides the value in failure reports.
+                   In 15.0, the kernel also wouldn't evaluate it again, so this would fail until a kernel restart: *)
                 ConfirmBy[ $availableServices, AssociationQ, "AvailableServices" ],
                 "LLMKit" -> <|
                     "Service" -> "Wolfram AI Access",
