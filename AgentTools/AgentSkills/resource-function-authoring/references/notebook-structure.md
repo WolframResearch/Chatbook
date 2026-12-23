@@ -148,7 +148,7 @@ The cell syntax turns Markdown into chat-style cells, which is wrong for several
 | The function's own name in text | `<RawBoxes>Cell[BoxData["StringCounts"], "InlineFormula", FontFamily -> "Source Sans Pro"]</RawBoxes>` | An `InlineFormula` cell |
 | A System symbol in text | `[StringCases](paclet:ref/StringCases)` | `ButtonBox["StringCases", BaseStyle -> "Link", ButtonData -> "paclet:ref/StringCases"]` |
 | A web link | `[Transitive Group (MathWorld)](https://mathworld.wolfram.com/TransitiveGroup.html)` | `ButtonBox[label, BaseStyle -> "Hyperlink", ButtonData -> {URL[url], None}, ButtonNote -> url]` |
-| An option or value table | `<cell style='TableNotes'><RawBoxes>GridBox[{{Cell[...,"TableText"], ...}, ...}]</RawBoxes></cell>` | The grid inside `TextData`. It looks the same as the toolbar's table and passes the check. |
+| An option or value table | `<cell style='TableNotes'><RawBoxes>GridBox[{{Cell[...,"TableText"], ...}, ...}]</RawBoxes></cell>` | `Cell[BoxData[GridBox[...]], "TableNotes"]`, like the toolbar's table |
 | An example delimiter | `<cell style='ExampleDelimiter'/>` | The full delimiter cell |
 | Code | `<cell style='Input'>StringCounts["hello world", {"l", "o"}]</cell>` | Input boxes, parsed by the front end |
 | An output | Not by hand: write the Input and use `evaluate: true` | The real Output cell, with labels |

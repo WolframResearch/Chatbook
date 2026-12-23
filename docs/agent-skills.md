@@ -40,7 +40,7 @@ Write SKILL.md for both. Say how to tell them apart, and put the evaluator-only 
 - Cell syntax that is right for chat cells can be wrong for other styles:
   - ``` ``x`` ``` gives an `InlineCode` cell. Arguments in documentation are `StyleBox["x", "TI"]`, written as `<RawBoxes>StyleBox["x", "TI"]</RawBoxes>`.
   - A Markdown table gives chat boxes.
-  - A new cell of a style that holds boxes needs a body of one `<RawBoxes>` piece. Add such styles to `$boxContentStyles` (`CellsFromString.wl`), as `UsageInputs` and `ExampleDelimiter` were.
+  - A new cell of a style that holds boxes needs a body of one `<RawBoxes>` piece. Add such styles to `$boxContentStyles` (`CellsFromString.wl`), as `UsageInputs` was. `TableNotes` has its own rule in `textContent`, since its cells can also hold a Markdown table.
 
 **Tool output is formatted like a chat answer.** `ResourceFunction["Name"]` in a code block of a file that the model reads is drawn as a resource function box, which looks the resource up the first time each name appears in a session (0.4 s for a name that doesn't exist, about 1.8 s for the first one). Prefer names that exist, or few distinct names.
 

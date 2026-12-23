@@ -726,8 +726,9 @@ textContent // beginDefinition;
 (* A marker of the default markdown at the start of the body says what the style of the cell says already ("## " in a
    heading, "- " in an item), and is not content. One piece that is not text is the content of a cell of boxes, which
    CellToString writes that way (a formula in a DisplayFormula cell, or the template of a function's usage in a
-   UsageInputs cell of a resource definition notebook). Other content has the form that the cell had: a string, TextData
-   of one item, or TextData of a list. *)
+   UsageInputs cell of a resource definition notebook). So is a grid in a TableNotes cell, but not a Markdown table: that
+   is an inline cell, and without its style it would be read as raw boxes. Other content has the form that the cell had:
+   a string, TextData of one item, or TextData of a list. *)
 textContent[ body_String, old_, styles_List ] :=
     With[ { items = checkedItems @ textItems @ StringDelete[ StringDelete[ body, $$selectionMarker ], StartOfString ~~ bodyMarker @ styles ] },
         Which[
@@ -735,6 +736,8 @@ textContent[ body_String, old_, styles_List ] :=
                 "",
             MatchQ[ items, { Except[ _String ] } ] && (MatchQ[ old, Cell[ _BoxData, ___ ] ] || IntersectingQ[ styles, $boxContentStyles ]),
                 Replace[ First @ items, { Cell[ content_BoxData, ___ ] :> content, box_ :> BoxData @ box } ],
+            MatchQ[ items, { Cell[ BoxData[ _GridBox ] ] } ] && MemberQ[ styles, "TableNotes" ],
+                items[[ 1, 1 ]],
             MatchQ[ items, { _String } ] && ! MatchQ[ old, Cell[ _TextData, ___ ] ],
                 First @ items,
             MatchQ[ items, { _ } ] && MatchQ[ old, Cell[ TextData[ Except[ _List ], ___ ], ___ ] ],

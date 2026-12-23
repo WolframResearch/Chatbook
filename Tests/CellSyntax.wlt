@@ -3417,6 +3417,23 @@ VerificationTest[
     TestID   -> "WriteText-ResourceDefinitionCells"
 ]
 
+(* A grid in a new TableNotes cell is the content of the cell, like the tables that a definition notebook's Tables button
+   writes. A Markdown table stays an inline cell with its style, by which it is read as a Markdown table again: *)
+VerificationTest[
+    csCells /@ {
+        "<cell style='TableNotes'>\n<RawBoxes>GridBox[{{Cell[\"All\", \"TableText\"], Cell[\"every match\", \"TableText\"]}}]</RawBoxes>\n</cell>",
+        "<cell style='TableNotes'>\n<RawBoxes>Cell[BoxData[GridBox[{{Cell[\"All\", \"TableText\"], Cell[\"every match\", \"TableText\"]}}]]]</RawBoxes>\n</cell>",
+        "<cell style='TableNotes'>\n| a | b |\n|---|---|\n| 1 | 2 |\n</cell>"
+    },
+    {
+        { Cell[ BoxData @ GridBox @ { { Cell[ "All", "TableText" ], Cell[ "every match", "TableText" ] } }, "TableNotes" ] },
+        { Cell[ BoxData @ GridBox @ { { Cell[ "All", "TableText" ], Cell[ "every match", "TableText" ] } }, "TableNotes" ] },
+        { Cell[ TextData @ { Cell[ _BoxData, "TextTableForm", ___ ] }, "TableNotes" ] }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "WriteText-TableNotes-GH#2128"
+]
+
 (* A table that is not changed is the grid that it was read from, also when text next to it changes. A table that is
    changed is the table that the chat formatter makes: *)
 VerificationTest[
