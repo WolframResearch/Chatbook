@@ -11,7 +11,7 @@ Notebook[
   Cell["Chatbook Core.nb Extensions", "Title"],
   Cell[
    StyleData["ChatStyleSheetInformation"],
-   TaggingRules -> <|"StyleSheetVersion" -> "2.7.285.4006994373"|>
+   TaggingRules -> <|"StyleSheetVersion" -> "2.7.285.4006997079"|>
   ],
   Cell[
    StyleData["NotebookAssistant`Text"],
@@ -6330,6 +6330,7 @@ Notebook[
                         Evaluator -> None
                        ],
                        CapForm["Round"],
+                       JoinForm["Round"],
                        Thickness[0.6],
                        LineBox[{{0, -1}, {1, 0}, {0, 1}}]
                       },
@@ -6484,6 +6485,7 @@ Notebook[
                         Evaluator -> None
                        ],
                        CapForm["Round"],
+                       JoinForm["Round"],
                        Thickness[0.3],
                        LineBox[{{-1, 0}, {0, -1}, {1, 0}}]
                       },
@@ -6819,6 +6821,7 @@ Notebook[
                         Evaluator -> None
                        ],
                        CapForm["Round"],
+                       JoinForm["Round"],
                        Thickness[0.3],
                        LineBox[{{-1, 0}, {0, 1}, {1, 0}}]
                       },
@@ -6977,6 +6980,7 @@ Notebook[
                         Evaluator -> None
                        ],
                        CapForm["Round"],
+                       JoinForm["Round"],
                        Thickness[0.6],
                        LineBox[{{0, -1}, {1, 0}, {0, 1}}]
                       },
@@ -7138,6 +7142,7 @@ Notebook[
                         Evaluator -> None
                        ],
                        CapForm["Round"],
+                       JoinForm["Round"],
                        Thickness[0.3],
                        LineBox[{{-1, 0}, {0, -1}, {1, 0}}]
                       },
@@ -7447,6 +7452,7 @@ Notebook[
                         Evaluator -> None
                        ],
                        CapForm["Round"],
+                       JoinForm["Round"],
                        Thickness[0.3],
                        LineBox[{{-1, 0}, {0, 1}, {1, 0}}]
                       },
@@ -7595,15 +7601,15 @@ Notebook[
                         ],
                         Evaluator -> None
                        ],
-                       AbsoluteThickness[1.7],
                        CapForm["Round"],
                        JoinForm["Round"],
-                       LineBox[{{-0.5, -1}, {0.5, 0}, {-0.5, 1}}]
+                       Thickness[0.6],
+                       LineBox[{{0, -1}, {1, 0}, {0, 1}}]
                       },
-                      ImageSize -> {10, 10},
-                      ImagePadding -> 0,
-                      PlotRange -> {{-1.7, 1.7}, {-1.7, 1.7}},
-                      BaselinePosition -> Scaled[0.12]
+                      AspectRatio -> Full,
+                      ImageSize -> {8, 8},
+                      ImagePadding -> {{3, 2}, {1, 1}},
+                      BaselinePosition -> Center -> Center
                      ],
                      PaneBox[
                       DynamicBox[
@@ -7718,15 +7724,15 @@ Notebook[
                         ],
                         Evaluator -> None
                        ],
-                       AbsoluteThickness[1.7],
                        CapForm["Round"],
                        JoinForm["Round"],
-                       LineBox[{{-1, 0.5}, {0, -0.5}, {1, 0.5}}]
+                       Thickness[0.3],
+                       LineBox[{{-1, 0}, {0, -1}, {1, 0}}]
                       },
-                      ImageSize -> {10, 10},
-                      ImagePadding -> 0,
-                      PlotRange -> {{-1.7, 1.7}, {-1.7, 1.7}},
-                      BaselinePosition -> Scaled[0.12]
+                      AspectRatio -> Full,
+                      ImageSize -> {8, 8},
+                      ImagePadding -> {{1, 1}, {2, 3}},
+                      BaselinePosition -> Center -> Center
                      ],
                      PaneBox[
                       DynamicBox[
@@ -7880,6 +7886,7 @@ Notebook[
                         Evaluator -> None
                        ],
                        CapForm["Round"],
+                       JoinForm["Round"],
                        Thickness[0.3],
                        LineBox[{{-1, 0}, {0, 1}, {1, 0}}]
                       },
@@ -8003,8 +8010,8 @@ Notebook[
               {
                GraphicsBox[
                 { },
-                ImageSize -> {10, 10},
-                BaselinePosition -> Scaled[0.12]
+                ImageSize -> {8, 8},
+                BaselinePosition -> Center -> Center
                ],
                PaneBox[
                 DynamicBox[
@@ -8071,8 +8078,8 @@ Notebook[
               {
                GraphicsBox[
                 { },
-                ImageSize -> {10, 10},
-                BaselinePosition -> Scaled[0.12]
+                ImageSize -> {8, 8},
+                BaselinePosition -> Center -> Center
                ],
                PaneBox[
                 DynamicBox[
@@ -8175,15 +8182,15 @@ Notebook[
                         ],
                         Evaluator -> None
                        ],
-                       AbsoluteThickness[1.7],
                        CapForm["Round"],
                        JoinForm["Round"],
-                       LineBox[{{-0.5, -1}, {0.5, 0}, {-0.5, 1}}]
+                       Thickness[0.6],
+                       LineBox[{{0, -1}, {1, 0}, {0, 1}}]
                       },
-                      ImageSize -> {10, 10},
-                      ImagePadding -> 0,
-                      PlotRange -> {{-1.7, 1.7}, {-1.7, 1.7}},
-                      BaselinePosition -> Scaled[0.12]
+                      AspectRatio -> Full,
+                      ImageSize -> {8, 8},
+                      ImagePadding -> {{3, 2}, {1, 1}},
+                      BaselinePosition -> Center -> Center
                      ],
                      PaneBox[
                       DynamicBox[
@@ -8294,15 +8301,15 @@ Notebook[
                         ],
                         Evaluator -> None
                        ],
-                       AbsoluteThickness[1.7],
                        CapForm["Round"],
                        JoinForm["Round"],
-                       LineBox[{{-1, 0.5}, {0, -0.5}, {1, 0.5}}]
+                       Thickness[0.3],
+                       LineBox[{{-1, 0}, {0, -1}, {1, 0}}]
                       },
-                      ImageSize -> {10, 10},
-                      ImagePadding -> 0,
-                      PlotRange -> {{-1.7, 1.7}, {-1.7, 1.7}},
-                      BaselinePosition -> Scaled[0.12]
+                      AspectRatio -> Full,
+                      ImageSize -> {8, 8},
+                      ImagePadding -> {{1, 1}, {2, 3}},
+                      BaselinePosition -> Center -> Center
                      ],
                      PaneBox[
                       DynamicBox[
@@ -8456,6 +8463,7 @@ Notebook[
                         Evaluator -> None
                        ],
                        CapForm["Round"],
+                       JoinForm["Round"],
                        Thickness[0.3],
                        LineBox[{{-1, 0}, {0, 1}, {1, 0}}]
                       },
@@ -8599,6 +8607,7 @@ Notebook[
                         Evaluator -> None
                        ],
                        CapForm["Round"],
+                       JoinForm["Round"],
                        Thickness[0.3],
                        LineBox[{{-1, 0}, {0, -1}, {1, 0}}]
                       },
@@ -8623,6 +8632,7 @@ Notebook[
                         Evaluator -> None
                        ],
                        CapForm["Round"],
+                       JoinForm["Round"],
                        Thickness[0.6],
                        LineBox[{{0, -1}, {1, 0}, {0, 1}}]
                       },
@@ -8784,6 +8794,7 @@ Notebook[
                         Evaluator -> None
                        ],
                        CapForm["Round"],
+                       JoinForm["Round"],
                        Thickness[0.3],
                        LineBox[{{-1, 0}, {0, -1}, {1, 0}}]
                       },
@@ -8808,6 +8819,7 @@ Notebook[
                         Evaluator -> None
                        ],
                        CapForm["Round"],
+                       JoinForm["Round"],
                        Thickness[0.6],
                        LineBox[{{0, -1}, {1, 0}, {0, 1}}]
                       },
@@ -8986,6 +8998,7 @@ Notebook[
                      Evaluator -> None
                     ],
                     CapForm["Round"],
+                    JoinForm["Round"],
                     Thickness[0.3],
                     LineBox[{{-1, 0}, {0, 1}, {1, 0}}]
                    },
@@ -10917,7 +10930,7 @@ Notebook[
     "NotebookAssistant`Sidebar`StyleSheetInformation"
    ],
    TaggingRules -> <|
-    "WorkspaceChatStyleSheetVersion" -> "2.7.285.4006994373"
+    "WorkspaceChatStyleSheetVersion" -> "2.7.285.4006997079"
    |>
   ],
   Cell[

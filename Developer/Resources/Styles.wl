@@ -1618,6 +1618,7 @@ toolCallChevron[ hover_Symbol, direction_, colors_: $toolCallColors ] :=
                     Evaluator -> None
                 ],
                 CapForm[ "Round" ],
+                JoinForm[ "Round" ],
                 Thickness[ thickness ],
                 LineBox[ line ]
             },
@@ -2038,25 +2039,7 @@ $thoughtsColors = <|
 $thoughtsIconPane = toolCallIconPane[ "ThoughtsIcon" ];
 
 
-thoughtsChevron[ hover_Symbol, direction_ ] := With[
-    {
-        default = $thoughtsColors[ "Default2" ],
-        hoverColor = $thoughtsColors[ "Hover" ],
-        pressed = $thoughtsColors[ "Pressed" ],
-        line = Replace[ direction, {
-            Right -> { { -0.5, -1 }, { 0.5, 0 }, { -0.5, 1 } },
-            Down  -> { { -1, 0.5 }, { 0, -0.5 }, { 1, 0.5 } }
-        } ]
-    },
-    GraphicsBox[
-        { DynamicBox[ FEPrivate`If[ hover, FEPrivate`If[ CurrentValue[ "MouseButtonTest" ], pressed, hoverColor ], default ], Evaluator -> None ],
-          AbsoluteThickness[ 1.7 ], CapForm[ "Round" ], JoinForm[ "Round" ], LineBox[ line ] },
-        ImageSize -> { 10, 10 }, ImagePadding -> 0, PlotRange -> { { -1.7, 1.7 }, { -1.7, 1.7 } },
-        BaselinePosition -> Scaled[ 0.12 ]
-    ]
-];
-
-$thoughtsChevronSpace = GraphicsBox[ { }, ImageSize -> { 10, 10 }, BaselinePosition -> Scaled[ 0.12 ] ];
+$thoughtsChevronSpace = GraphicsBox[ { }, ImageSize -> { 8, 8 }, BaselinePosition -> Center -> Center ];
 
 
 $thoughtsContent = FrameBox[
@@ -2082,7 +2065,7 @@ thoughtsClosedView[ label_ ] := GridBox[
     {
         {
             toolCallHeader[
-                { thoughtsChevron[ Typeset`hover$$, Right ], $thoughtsIconPane, label },
+                { toolCallChevron[ Typeset`hover$$, Right, $thoughtsColors ], $thoughtsIconPane, label },
                 $thoughtsColors
             ]
         }
@@ -2095,7 +2078,7 @@ $thoughtsOpenView = GridBox[
     {
         {
             toolCallHeader[
-                { thoughtsChevron[ Typeset`hover$$, Down ], $thoughtsIconPane, thoughtsRowLabel[ #2 ] },
+                { toolCallChevron[ Typeset`hover$$, Down, $thoughtsColors ], $thoughtsIconPane, thoughtsRowLabel[ #2 ] },
                 $thoughtsColors
             ],
             "\[SpanFromLeft]"
