@@ -104,6 +104,22 @@ VerificationTest[
     TestID   -> "ExplodeCell-InlineCode"
 ]
 
+(* Emphasis around inline code is an option of its cell: *)
+VerificationTest[
+    With[ { cells = ExplodeCell @ FormatChatOutput[ "- **`loc`**: the location\n- ~~`skyMap`~~", <| "Status" -> "Finished" |> ] },
+        { cells, CellToString /@ cells }
+    ],
+    {
+        {
+            Cell[ TextData @ { Cell[ "loc", "InlineCode", FontWeight -> Bold ], ": the location" }, "Item" ],
+            Cell[ TextData @ { Cell[ "skyMap", "InlineCode", FontVariations -> { "StrikeThrough" -> True } ] }, "Item" ]
+        },
+        { "* **``loc``**: the location", "* ~~``skyMap``~~" }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "ExplodeCell-InlineCode-Emphasis"
+]
+
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
 (*Line Breaks Next to Inline Formatting*)
