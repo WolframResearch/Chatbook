@@ -688,11 +688,11 @@ Each item was reproduced against main (375156fb). **[not encoded]** means no tes
 - **Observed:** "Before \n| a | b |\n| - | - |\n| 1 | 2 |\nAfter". In GFM "After" would become a table row. Formatting it again puts it on the table's line.
 - **Expected:** "...| 1 | 2 |\n\nAfter"
 
-### A leading '||' empty cell is dropped, and a body of only '||' shows '{}' [not encoded]
+### A leading '||' empty cell is dropped [not encoded]
 
-- **Repro:** `FormatChatOutput["|| b |\n| 1 | 2 |"] and FormatChatOutput["| a | b |\n|---|---|\n||"]`
-- **Observed:** The first gives {{b,""},{1,2}}: cells shift left. The second gives a grid with a single literal "{}" item and no headings (the body {{}} is MatrixQ). '||' as the first row gives an empty row.
-- **Expected:** {{"",b},{1,2}} (StringSplit[..., "|", All], dropping only the outer pieces). An empty row under the headings.
+- **Repro:** `FormatChatOutput["|| b |\n| 1 | 2 |"]`
+- **Observed:** {{b,""},{1,2}}: cells shift left. '||' as the first row gives an empty row.
+- **Expected:** {{"",b},{1,2}} (StringSplit[..., "|", All], dropping only the outer pieces).
 
 ### All-empty columns: kept in a rectangular display, trimmed in a ragged display, always dropped by CellToString [not encoded]
 

@@ -47,9 +47,10 @@ $$mdRow   = $$mdRow1 | $$mdRow2;
 $$mdTable = $$mdRow ~~ ("\n" ~~ $$mdRow)..;
 
 (* In a code fence, rows are only a table with a row of dashes under the first one, since code can have "|" in every line
-   too, e.g. associations. The rows below it only need one "|", so it stays a table while a row streams. They can't
-   backtrack, since $$mdRow matches most rows in two ways, and a match that fails would try them all (2^n for n rows): *)
-$$mdDashes      = RegularExpression[ "[ \\t]*\\|?(?:[ \\t]*:?-+:?[ \\t]*\\|)+(?:[ \\t]*:?-+:?)?[ \\t]*" ];
+   too, e.g. associations. The rows below it only need one "|", so a row that streams is part of the table from its first
+   "|" on. They can't backtrack, since $$mdRow matches most rows in two ways, and a match that fails would try them all
+   (2^n for n rows): *)
+$$mdDashes      = RegularExpression[ "[ \\t]*\\|?(?:[ \\t]*:?-+:?[ \\t]*\\|)+(?:[ \\t]*:?-+:?)?[ \\t]*+" ];
 $$mdFencedTable = $$mdRow ~~ "\n" ~~ $$mdDashes ~~ RegularExpression[ "(?:\\n\\s*+[^\\n|]*+\\|[^\\n]*+)*+\\s*+" ];
 
 $$blockQuoteLine = StartOfLine ~~ ">" ~~ $$wsShortest ~~ Except[ "\n" ]..;

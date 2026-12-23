@@ -30,20 +30,19 @@ makeTableCell0[ string_String ] :=
 makeTableCell0 @ { { __String? emptyTableItemQ }, { b__String? delimiterItemQ }, items__ } :=
     Cell[ BoxData @ alignTable[ ToBoxes @ textTableForm @ { items }, { b } ], "TextTableForm" ];
 
-(* Rows are padded to the width of the header, since TableForm drops the headings of columns that no row has: *)
+(* The rows are padded together with the header, since TableForm drops the headings of columns that no row has: *)
 makeTableCell0[ { a_List, { b__String? delimiterItemQ }, c__ } ] :=
-    Cell[
-        BoxData @ PaneBox[
-            alignTable[
-                ToBoxes @ textTableForm[
-                    PadRight[ #, Max[ Length @ #, Length @ a ], "" ] & /@ { c },
-                    TableHeadings -> { None, formatRaw /@ a }
+    With[ { rows = PadRight[ { a, c }, Automatic, "" ] },
+        Cell[
+            BoxData @ PaneBox[
+                alignTable[
+                    ToBoxes @ textTableForm[ Rest @ rows, TableHeadings -> { None, formatRaw /@ First @ rows } ],
+                    { b }
                 ],
-                { b }
+                ImageMargins -> { { 0, 0 }, { 5, 5 } }
             ],
-            ImageMargins -> { { 0, 0 }, { 5, 5 } }
-        ],
-        "TextTableForm"
+            "TextTableForm"
+        ]
     ];
 
 makeTableCell0[ items_List ] :=
