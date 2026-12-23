@@ -566,7 +566,7 @@ Each item was reproduced against main (375156fb). **[not encoded]** means no tes
 - **Observed:** TextRefLink to paclet:ref/Gamma, Plot or Pi, serialized as "[Gamma](paclet:ref/Gamma)" (re-verified).
 - **Expected:** Probably intentional, but it can misfire for math such as $Re$, $Det$ or $Pi$ that happens to be a System name.
 
-## Tables (30)
+## Tables (29)
 
 ### Text right after a table with no blank line renders on the same line as the table [not encoded]
 
@@ -621,12 +621,6 @@ Each item was reproduced against main (375156fb). **[not encoded]** means no tes
 - **Repro:** FormatChatOutput["Use a | b | c syntax.\nAnd x | y | z."], "1. a | b | c\n2. d | e | f", "`a|b|c`\n`d|e|f`"
 - **Observed:** Headless tables with cells like "Use a", "1. a", "`a" / "c`". (Bullet items with pipes stay list items, which is encoded.)
 - **Expected:** Text. GFM needs a delimiter row; a heuristic may be needed because headless tables are supported on purpose.
-
-### Code blocks whose every line has 2+ pipes become tables, whatever the fence language [not encoded]
-
-- **Repro:** FormatChatOutput["```bash\ncat a.txt | grep x | sort\nls -l | wc -l | head\n```"] or "```wl\nf[x_Integer | x_Real | x_String] := x\ng[a | b | c] := 2\n```"
-- **Observed:** A headless TextTableForm with cells "cat a.txt", "grep x", ... The code block is lost.
-- **Expected:** Code stays code (convert only bare or markdown fences, or only content with a delimiter row)
 
 ### Blockquoted tables are broken [not encoded]
 
@@ -855,7 +849,7 @@ Each item was reproduced against main (375156fb). **[not encoded]** means no tes
 ### A tagged fence holding only a markdown table renders as a table [not encoded]
 
 - **Repro:** FormatMarkdown["```markdown\n| a | b |\n|---|---|\n| 1 | 2 |\n```"] (also ```python)
-- **Observed:** A TextTableForm table cell with no code block, whatever the language. The rule checks StringMatchQ[code, $$mdTable] without looking at the tag.
+- **Observed:** A TextTableForm table cell with no code block, whatever the language. The rule checks StringMatchQ[code, $$mdFencedTable] without looking at the tag.
 - **Expected:** Rendering is plausible for an untagged fence (tested as CodeBlocks-Table-Only-Block). A tagged fence, especially ```markdown where the user asked for source, should stay code.
 
 ### DateObject literals in code are evaluated and normalized [encoded]

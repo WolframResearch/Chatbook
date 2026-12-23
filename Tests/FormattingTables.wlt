@@ -447,17 +447,18 @@ VerificationTest[
     TestID   -> "Tables-Fenced-Unterminated"
 ]
 
-(* A code block stays code unless every line is a table row, and a single row is not a table: *)
+(* A code block stays code unless every line is a table row, even with a row of dashes, and a single row is not a
+   table: *)
 VerificationTest[
     {
-        FormatMarkdown[ "```\n| a | b |\nnot a row\n```" ],
+        FormatMarkdown[ "```\n| a | b |\n|---|---|\nnot a row\n```" ],
         FormatMarkdown[ "```\n| a | b |\n```" ],
         FormatMarkdown[ "```\n| a | b |\n", "Streaming" ]
     },
     {
         {
             Cell[
-                BoxData @ TemplateBox[ { Cell[ "| a | b |\nnot a row", "ChatPreformatted", ___ ], ___ }, "ChatCodeBlockTemplate" ],
+                BoxData @ TemplateBox[ { Cell[ "| a | b |\n|---|---|\nnot a row", "ChatPreformatted", ___ ], ___ }, "ChatCodeBlockTemplate" ],
                 "ChatCodeBlock",
                 ___
             ]

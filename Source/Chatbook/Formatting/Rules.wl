@@ -46,6 +46,11 @@ $$mdRow2  = RegularExpression[ "[^\\n][^\\n|]*+\\|[^\\n|]*+\\|[^\\n]*+" ];
 $$mdRow   = $$mdRow1 | $$mdRow2;
 $$mdTable = $$mdRow ~~ ("\n" ~~ $$mdRow)..;
 
+(* In a code fence, rows are only a table with a row of dashes under the first one, since code can have "|" in every line
+   too, e.g. associations: *)
+$$mdDashes      = RegularExpression[ "[ \\t]*\\|?(?:[ \\t]*:?-+:?[ \\t]*\\|)+(?:[ \\t]*:?-+:?)?[ \\t]*" ];
+$$mdFencedTable = $$mdRow ~~ "\n" ~~ $$mdDashes ~~ ("\n" ~~ $$mdRow)...;
+
 $$blockQuoteLine = StartOfLine ~~ ">" ~~ $$wsShortest ~~ Except[ "\n" ]..;
 $$blockQuote     = Longest[ $$blockQuoteLine ~~ ("\n" ~~ $$blockQuoteLine)... ];
 
@@ -172,8 +177,9 @@ $$escapedDisplayMathInline = RegularExpression[ "(?s)(?<=\\s)" <> esc[ "[" ] <> 
    7      escaped \[...\] between whitespace         mathCell                    only when the text has escapes
    8      code fence                                 codeBlockCell, tableCell    can open mid-line; closes at the next
                                                                                  ``` or the end; a body that is all
-                                                                                 table becomes a table; not when the
-                                                                                 body has a tool call (then 9-10 match)
+                                                                                 table becomes a table (it needs a row
+                                                                                 of dashes); not when the body has a
+                                                                                 tool call (then 9-10 match)
    9-11   TOOLCALL:, simple /cmd, /retry             inlineToolCallCell,         see $toolCallFormatRules;
                                                      $discardPreviousToolCall    simpleToolCallStringQ reads
                                                                                  ToolShortNames
@@ -208,7 +214,7 @@ $textDataFormatRules = {
     speech: Shortest[ "<speech-input>"~~__~~"</speech-input>" ] :> speechCell @ speech,
     math: $$escapedDisplayMath :> mathCell @ StringTake[ math, { 5, -5 } ],
     $$codeFenceOpen ~~ $$codeFenceBody ~~ ("```"|EndOfString) /; toolCallStringFreeQ @ code :>
-        If[ StringMatchQ[ code, $$mdTable ~~ ("\n"|"") ], tableCell @ code, codeBlockCell[ language, code ] ],
+        If[ StringMatchQ[ code, $$mdFencedTable ~~ ("\n"|"") ], tableCell @ code, codeBlockCell[ language, code ] ],
     Sequence @@ $toolCallFormatRules,
     $$markdownImage /; StringFreeQ[ alt, "["~~___~~"]("~~__~~")" ] :> imageCell[ alt, url ],
     $$bulletLine :> bulletCell[ w, item ],
