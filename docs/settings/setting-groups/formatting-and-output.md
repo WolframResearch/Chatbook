@@ -151,7 +151,7 @@ When a cell has more than one page (`PageCount > 1`), the cell dingbat uses an `
 
 ### Reformatting and Empty Responses
 
-When reformatting the final output (`writeReformattedCell` and `reformatCell` in `SendChat.wl`), if `PageData` exists, the page metadata is carried forward via `makeReformattedCellTaggingRules`, which appends the current page's encoded content to the `"Pages"` association and increments the page count. If a response is empty (`None` string), `restoreLastPage` restores the previous page's content instead of deleting the cell.
+When reformatting the final output (`writeReformattedCell` and `reformatCell` in `SendChat.wl`), if `PageData` exists, the page metadata is carried forward via `makeReformattedCellTaggingRules`, which appends the current page's encoded content to the `"Pages"` association and increments the page count. If a response is empty (`None` string), `restoreLastPage` restores the previous page's content, and the other tagging rules that its cell had, instead of deleting the cell. While the new response is generated, `prepareChatOutputPage` keeps those rules in `"PageData"` as `"PreviousTaggingRules"`.
 
 ### Chat Mode Overrides
 

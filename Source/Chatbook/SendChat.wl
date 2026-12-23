@@ -5339,7 +5339,7 @@ createNewChatOutput // endDefinition;
 prepareChatOutputPage // beginDefinition;
 
 prepareChatOutputPage[ target_CellObject, cell_Cell ] := Enclose[
-    Catch @ Module[ { prevCellExpr, prevPage, encoded, pageData, newCellObject },
+    Catch @ Module[ { prevCellExpr, prevPage, rules, encoded, pageData, newCellObject },
 
         prevCellExpr = ConfirmMatch[ NotebookRead @ target, _Cell | $Failed, "NotebookRead" ];
 
@@ -5378,14 +5378,14 @@ prepareChatOutputPage[ target_CellObject, cell_Cell ] := Enclose[
             "PageContent"
         ];
 
+        (* Cloud: this formulation works on Cloud and Desktop,  Cell[ ___, TaggingRules -> KeyValuePattern[ { "ChatData" -> cd_ } ], ___ ] does not *)
+        rules = Association @ FirstCase[ prevCellExpr, Cell[ ___, TaggingRules -> tr_, ___ ] :> tr, <| |>, { 0 } ];
+
         encoded = ConfirmBy[
             makeMinimalPageData[
                 prevPage,
-                (* Cloud: this formulation works on Cloud and Desktop,  Cell[ ___, TaggingRules -> KeyValuePattern[ { "ChatData" -> cd_ } ], ___ ] does not *)
-                With[ { rules = FirstCase[ prevCellExpr, Cell[ ___, TaggingRules -> tr_, ___ ] :> tr, <| |>, { 0 } ] },
-                    (* Cells written by earlier versions only have the persona in their chat data: *)
-                    Lookup[ rules, "ChatData", Association @ rules, BinaryDeserialize @ BaseDecode @ # & ]
-                ]
+                (* Cells written by earlier versions only have the persona in their chat data: *)
+                Lookup[ rules, "ChatData", rules, BinaryDeserialize @ BaseDecode @ # & ]
             ],
             StringQ,
             "BaseEncode"
@@ -5407,6 +5407,9 @@ prepareChatOutputPage[ target_CellObject, cell_Cell ] := Enclose[
         If[ ! IntegerQ @ pageData[ "PageCount" ], pageData[ "PageCount" ] = 1 ];
         If[ ! IntegerQ @ pageData[ "CurrentPage" ], pageData[ "CurrentPage" ] = 1 ];
         pageData[ "PagedOutput" ] = True;
+
+        (* Used by restoreLastPage if the chat is stopped before its response starts: *)
+        pageData[ "PreviousTaggingRules" ] = KeyDrop[ rules, "PageData" ];
 
         newCellObject = cellPrint @ cell;
         setCurrentValue[ newCellObject, { TaggingRules, "PageData" }, pageData ];
@@ -6029,12 +6032,11 @@ writeReformattedCell[ settings_, $$progressIndicator, cell_CellObject ] :=
     writeReformattedCell[ settings, None, cell ];
 
 writeReformattedCell[ settings_, None, cell_CellObject ] :=
-    With[ { taggingRules = Association @ CurrentValue[ cell, TaggingRules ] },
+    With[ { pageData = CurrentValue[ cell, { TaggingRules, "PageData" } ] },
         $lastChatString = None;
         $lastOutputData = <| |>;
-        If[ AssociationQ @ taggingRules[ "PageData" ],
-            (* The settings of the active cell (including the messages, see writeChatOutputData) aren't kept: *)
-            restoreLastPage[ settings, KeyDrop[ taggingRules, "ChatNotebookSettings" ], cell ],
+        If[ AssociationQ @ pageData,
+            restoreLastPage[ settings, pageData, cell ],
             NotebookDelete @ cell
         ]
     ];
@@ -6480,10 +6482,15 @@ $exprToNameRules := AssociationMap[ Reverse, $AvailableTools ];
 (*restoreLastPage*)
 restoreLastPage // beginDefinition;
 
-restoreLastPage[ settings_, rules_Association, cellObject_CellObject ] := Enclose[
-    Module[ { pageData, b64, bytes, content, uuid, cell },
+(* The cell gets the tagging rules that it had before the chat (see prepareChatOutputPage). Those of the active cell, such
+   as its settings (including the messages, see writeChatOutputData), aren't kept: *)
+restoreLastPage[ settings_, pageData_Association, cellObject_CellObject ] := Enclose[
+    Module[ { rules, b64, bytes, content, uuid, cell },
 
-        pageData = ConfirmBy[ rules[ "PageData" ], AssociationQ, "PageData" ];
+        rules    = Append[
+            Lookup[ pageData, "PreviousTaggingRules", <| |> ],
+            "PageData" -> KeyDrop[ pageData, "PreviousTaggingRules" ]
+        ];
         b64      = ConfirmBy[ pageData[ "Pages", pageData[ "CurrentPage" ] ], StringQ, "Base64" ];
         bytes    = ConfirmBy[ ByteArray @ b64, ByteArrayQ, "ByteArray" ];
         content  = ConfirmMatch[ BinaryDeserialize @ bytes, _TextData | _Association, "TextData" ];
@@ -6508,7 +6515,7 @@ restoreLastPage[ settings_, rules_Association, cellObject_CellObject ] := Enclos
             attachChatOutputMenu[ $lastChatOutput = CellObject @ uuid ]
         ]
     ],
-    throwInternalFailure[ restoreLastPage[ settings, rules, cellObject ], ## ] &
+    throwInternalFailure[ restoreLastPage[ settings, pageData, cellObject ], ## ] &
 ];
 
 restoreLastPage // endDefinition;
