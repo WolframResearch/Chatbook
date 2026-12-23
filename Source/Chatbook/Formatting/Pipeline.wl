@@ -229,7 +229,8 @@ makeResultCell // beginDefinition;
 makeResultCell[ expr_inlineToolCallCell ] /; $dynamicText && MatchQ[ $streamingToolCallOpen, Hold[ _Symbol ] ] :=
     makeResultCell1 @ expr;
 
-makeResultCell[ expr_ ] /; $dynamicText :=
+(* Code in a link label isn't a cell, so it can't share the cache with the same code elsewhere: *)
+makeResultCell[ expr_ ] /; $dynamicText && ! $inLinkLabel :=
     Lookup[ $resultCellCache,
             HoldComplete @ expr,
             $resultCellCache[ HoldComplete @ expr ] = makeResultCell1 @ expr

@@ -33,6 +33,7 @@ $trimTextDataEnds        = True;
 $pendingToolCall         = False;
 $streamingToolCallOpen   = None;
 $streamingToolCallShown  = False;
+$inLinkLabel             = False;
 
 (* When True, \[FreeformPrompt] inputs are formatted without a Wolfram|Alpha call, as they are while streaming: *)
 $useFastNLInputFormatting = False;

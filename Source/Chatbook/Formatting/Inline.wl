@@ -34,7 +34,7 @@ styleBox // endDefinition;
 (*hyperlink*)
 hyperlink // beginDefinition;
 
-(* Code next to other text in a label becomes plain text, since the name of a System symbol would be a link of its own: *)
+(* Code next to other text in a label becomes plain text, since the label of a documentation link isn't formatted: *)
 hyperlink[ label_String? mixedCodeLabelQ, uri_ ] :=
     hyperlink[ StringReplace[ label, $$codeSpan -> "$2" ], uri ];
 
@@ -71,13 +71,10 @@ hyperlink[ label_String, uri_String ] /; StringStartsQ[ uri, "paclet:" ] :=
     ];
 
 (* A style with several pieces in it is a list: *)
-hyperlink[ label_String, url_String ] := hyperlink[ Flatten @ formatTextString @ label, url ];
+hyperlink[ label_String, url_String ] :=
+    hyperlink[ Flatten @ Block[ { $inLinkLabel = True }, formatTextString @ label ], url ];
 
 hyperlink[ label: { _, __ }, url_ ] := hyperlink[ { RowBox @ label }, url ];
-
-(* Clicking a cell in a button doesn't press the button, so a label that is inline code can't be a cell: *)
-hyperlink[ { Cell[ BoxData @ TemplateBox[ { Cell[ code_, ___ ] }, "ChatCodeInlineTemplate" ], ___ ] }, url_ ] :=
-    hyperlink[ { StyleBox[ code, "InlineCode" ] }, url ];
 
 hyperlink[ { label: _String|_StyleBox|_Cell|_RowBox }, url_ ] := ButtonBox[
     label,
@@ -96,6 +93,9 @@ hyperlink // endDefinition;
 (* ::Subsection::Closed:: *)
 (*makeInlineCodeCell*)
 makeInlineCodeCell // beginDefinition;
+
+(* Clicking a cell in a button doesn't press the button, so code in the label of a web link can't be a cell: *)
+makeInlineCodeCell[ code_String ] /; $inLinkLabel := makeInlineWL @ code;
 
 makeInlineCodeCell[ s_String? systemNameQ ] :=
     hyperlink[ s, "paclet:ref/" <> Last @ StringSplit[ s, "`" ] ];
@@ -124,6 +124,8 @@ unescapeInlineMarkdown // endDefinition;
 (* ::Subsubsection::Closed:: *)
 (*makeInlineWL*)
 makeInlineWL // beginDefinition;
+
+makeInlineWL[ code_String ] /; $inLinkLabel := StyleBox[ code, "InlineCode", ShowStringCharacters -> True ];
 
 makeInlineWL[ code_String ] := Cell[
     BoxData @ wlStringToBoxes @ code,
