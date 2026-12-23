@@ -700,19 +700,20 @@ makeSkillsPrompt // endDefinition;
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
 (*skillCatalogEntry*)
+(* The text is not escaped: HTML entities in the prompt lead models to write entities in their notebook edits too. *)
 skillCatalogEntry // beginDefinition;
 
 skillCatalogEntry[ skill: $$llmSkill ] :=
     skillCatalogEntry[ skillName @ skill, skillDescription @ skill ];
 
 skillCatalogEntry[ name_String, "" ] :=
-    "  <skill>\n    <name>" <> escapeXML @ name <> "</name>\n  </skill>";
+    "  <skill>\n    <name>" <> name <> "</name>\n  </skill>";
 
 skillCatalogEntry[ name_String, description_String ] := StringJoin[
     "  <skill>\n    <name>",
-    escapeXML @ name,
+    name,
     "</name>\n    <description>",
-    escapeXML @ description,
+    description,
     "</description>\n  </skill>"
 ];
 
@@ -824,7 +825,7 @@ notebookSkillContent // endDefinition;
 skillActivatedQ // beginDefinition;
 
 skillActivatedQ[ messages_List, name_String ] :=
-    With[ { marker = "<skill_content name=\"" <> escapeXML @ name <> "\">" },
+    With[ { marker = "<skill_content name=\"" <> name <> "\">" },
         ! FreeQ[ DeleteCases[ messages, _? userInputMessageQ ], s_String /; StringContainsQ[ s, marker ] ]
     ];
 
@@ -1037,7 +1038,7 @@ skillInstructions[ skill_, dir_, read_String ] := Enclose[
         name = ConfirmBy[ skillName @ skill, StringQ, "Name" ];
         body = ConfirmBy[ Lookup[ skillData @ skill, "Body" ], StringQ, "Body" ];
         StringJoin[
-            "<skill_content name=\"", escapeXML @ name, "\">\n",
+            "<skill_content name=\"", name, "\">\n",
             StringTrim @ body,
             skillDirectoryInformation[ dir, read ],
             "\n</skill_content>"
@@ -1068,7 +1069,7 @@ skillDirectoryInformation[ dir_String, read_String, files: { __String } ] := Str
     "\nRelative paths in this skill are relative to the skill directory. ",
     "To read one of the files listed below, ", read, " as the path parameter.",
     "\n\n<skill_resources>\n",
-    StringRiffle[ "<file>" <> escapeXML[ # ] <> "</file>" & /@ Take[ files, UpTo[ $maxSkillResources ] ], "\n" ],
+    StringRiffle[ "<file>" <> # <> "</file>" & /@ Take[ files, UpTo[ $maxSkillResources ] ], "\n" ],
     If[ Length @ files > $maxSkillResources,
         "\n(" <> ToString[ Length @ files - $maxSkillResources ] <> " more files are not listed)",
         ""
@@ -1113,7 +1114,7 @@ skillFileContent // beginDefinition;
 skillFileContent[ name_String, path_String, text0_String ] :=
     With[ { text = StringDelete[ text0, "\n".. ~~ EndOfString ] },
         StringJoin[
-            "<skill_file name=\"", escapeXML @ name, "\" path=\"", escapeXML @ path, "\">\n",
+            "<skill_file name=\"", name, "\" path=\"", path, "\">\n",
             If[ StringLength @ text > $maxSkillFileLength,
                 StringJoin[
                     StringTake[ text, $maxSkillFileLength ],
@@ -1150,13 +1151,6 @@ skillFailure[ tag_String, params___ ] := Failure[
 ];
 
 skillFailure // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsection::Closed:: *)
-(*escapeXML*)
-escapeXML // beginDefinition;
-escapeXML[ string_String ] := StringReplace[ string, { "&" -> "&amp;", "<" -> "&lt;", ">" -> "&gt;", "\"" -> "&quot;" } ];
-escapeXML // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)

@@ -28,7 +28,7 @@ Contents
 
 ```wl
 Needs["DefinitionNotebookClient`" -> None];
-Needs["FunctionResource`"];
+Needs["FunctionResource`" -> None];
 
 hints = DefinitionNotebookClient`CheckDefinitionNotebook[nbo,
    "Format" -> {"List", {"CellID", "Level", "Tag", "Message", "Parameters"}}]

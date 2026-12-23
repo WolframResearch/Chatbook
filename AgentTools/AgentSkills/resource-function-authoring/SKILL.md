@@ -45,7 +45,7 @@ Why the exact cell forms matter:
 - The evaluator shares the user's session, so your variables and helpers land among theirs. Before you assign common names such as `nb`, `file` or `info`, check ``Names["Global`*"]`` and pick other names if the user has them.
 - If you have no evaluator tool (the user turned it off), you can still read and write every cell except the checkboxes, but not evaluate cells, create a notebook, check or deploy. Say so, and that the user can turn the evaluator on in the assistant's tool settings.
 
-**Notebook Assistant with notebook editing off** (you have the activate_skill tool but no WriteCells): editing is a setting, and in some versions a preview that is off by default. When the task would change the user's notebook, tell them that they can turn on "Allow the AI Assistant to edit notebooks" in the AI Settings, under Notebooks, and give them the content to put in until then. Don't write it into the notebook from the evaluator or change its file instead. You can still create a new notebook, check and deploy.
+**Notebook Assistant with notebook editing off** (you have the activate_skill tool but no WriteCells): editing is a setting, and in some versions a preview that is off by default. When the task would change the user's notebook, tell them that they can turn on "Allow the AI Assistant to edit notebooks" in the preferences window (menu: Edit > Preferences..., or on a Mac, Settings... in the application menu), on the Notebooks tab of AI Settings, and give them the content to put in until then. Don't write it into the notebook from the evaluator or change its file instead. You can still create a new notebook, check and deploy.
 
 **In other apps** (for example Claude Code with the Wolfram MCP server) you have a Wolfram Language evaluator, usually in a separate kernel, and perhaps Markdown notebook tools that lose cell styles, tags and boxes. Read `references/evaluator-only.md` before you touch a notebook: you read the `.nb` file into the kernel with `Get`, change the `Notebook` expression, save it with `Export`, and use `UsingFrontEnd` with a hidden notebook to check and deploy. Ask the user for the file's path, and ask them to save and close the notebook before you change the file; otherwise their next save overwrites your work.
 
@@ -53,10 +53,10 @@ Before you build, check or deploy a notebook, load the paclets in the evaluator:
 
 ```wl
 Needs["DefinitionNotebookClient`" -> None];
-Needs["FunctionResource`"];
+Needs["FunctionResource`" -> None];
 ```
 
-`-> None` keeps the paclet off `$ContextPath`, so use full names such as ``DefinitionNotebookClient`CheckDefinitionNotebook``.
+`-> None` keeps the paclets off `$ContextPath`, so use full names such as ``DefinitionNotebookClient`CheckDefinitionNotebook``.
 
 ## Reference files
 
