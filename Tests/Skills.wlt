@@ -921,8 +921,8 @@ VerificationTest[
         "ToolsEnabled" -> True,
         "Skills"       -> {
             Wolfram`Chatbook`Skills`Private`constructSkill @ <|
-                "Name"             -> "escaped-skill",
-                "Description"      -> "Use <b>this</b> &\n  that.",
+                "Name"             -> "unescaped-skill",
+                "Description"      -> "Use \"<b>this</b>\" &\n  that.",
                 "Location"         -> None,
                 "Body"             -> "Body",
                 "Options"          -> { },
@@ -930,9 +930,9 @@ VerificationTest[
             |>
         }
     |>,
-    _String? (StringContainsQ[ "<description>Use &lt;b&gt;this&lt;/b&gt; &amp; that.</description>" ]),
+    _String? (StringContainsQ[ "<description>Use \"<b>this</b>\" & that.</description>" ]),
     SameTest -> MatchQ,
-    TestID   -> "SkillsPrompt-Escaping"
+    TestID   -> "SkillsPrompt-NoEscaping"
 ]
 
 (* ::**************************************************************************************************************:: *)

@@ -32,10 +32,10 @@ Every route starts from the template. Don't build a definition notebook from a p
 
 ```wl
 Needs["DefinitionNotebookClient`" -> None];
-Needs["FunctionResource`"];
+Needs["FunctionResource`" -> None];
 ```
 
-`-> None` loads the paclet without adding it to `$ContextPath`, so use full names such as ``DefinitionNotebookClient`GenerateDefinitionNotebook``. In Notebook Assistant this runs in the user's own kernel, where it changes nothing else.
+`-> None` loads the paclets without adding them to `$ContextPath`, so use full names such as ``DefinitionNotebookClient`GenerateDefinitionNotebook``. In Notebook Assistant this runs in the user's own kernel, where it changes nothing else.
 
 ---
 

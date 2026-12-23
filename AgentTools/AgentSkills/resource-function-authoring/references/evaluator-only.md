@@ -31,7 +31,7 @@ You change the file on disk; a copy the user has open in their Wolfram app doesn
 
 ```wl
 Needs["DefinitionNotebookClient`" -> None];
-Needs["FunctionResource`"];
+Needs["FunctionResource`" -> None];
 ```
 
 Use full names such as ``DefinitionNotebookClient`CheckDefinitionNotebook``, and absolute file paths.

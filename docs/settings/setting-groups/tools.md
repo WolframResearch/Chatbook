@@ -139,7 +139,7 @@ Skills whose `"Location"` is not a directory containing a `SKILL.md` file (e.g.,
 
 ### System Prompt
 
-`getSkillsPrompt` adds a `# Skills` section after the tool instructions in the system prompt (the `Skills` slot of `$promptTemplate` in `ChatMessages.wl`). It lists the `name` and `description` of each resolved skill in an `<available_skills>` block and tells the LLM to call the skill tool when a task matches a skill's description. The section is omitted when there are no resolved skills.
+`getSkillsPrompt` adds a `# Skills` section after the tool instructions in the system prompt (the `Skills` slot of `$promptTemplate` in `ChatMessages.wl`). It lists the `name` and `description` of each resolved skill in an `<available_skills>` block and tells the LLM to call the skill tool when a task matches a skill's description. Names and descriptions are not XML-escaped: with entities such as `&quot;` in the prompt, models also write entities instead of the raw characters in their notebook edits. The section is omitted when there are no resolved skills.
 
 ### Built-in Skills
 
