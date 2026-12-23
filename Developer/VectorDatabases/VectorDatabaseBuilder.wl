@@ -811,7 +811,7 @@ getSentenceBERTEmbeddingFunction // beginDefinition;
 getSentenceBERTEmbeddingFunction[ ] := Enclose[
     Module[ { name },
 
-        Needs[ "SemanticSearch`" -> None ];
+        Wolfram`Chatbook`Common`needsPackage[ "SemanticSearch`" ];
 
         name = ConfirmBy[
             SelectFirst[

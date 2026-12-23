@@ -79,6 +79,7 @@ System`HoldCompleteForm;
 `lineWrap;
 `messageFailure;
 `messagePrint;
+`needsPackage;
 `setServiceCaller;
 `throwFailure;
 `throwInternalFailure;
@@ -860,12 +861,29 @@ $priorityFailureKeys = { "Information", "ConfirmationType", "Expression", "Funct
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
+(*needsPackage*)
+(* Loads a package if it isn't loaded yet. If an abort (e.g. Alt+.) interrupted that, the context would already be in
+   $Packages but definitions would be missing, and Needs wouldn't load it again for the rest of the session. So aborts
+   are deferred until it has finished loading. Needs can also check for a paclet update first, which can take long.
+   FindFile does the same check, so it's called before, where it can still be aborted: *)
+needsPackage // beginDefinition;
+
+needsPackage[ context_String ] :=
+    If[ ! MemberQ[ $Packages, context ],
+        FindFile @ context;
+        AbortProtect @ Needs[ context -> None ]
+    ];
+
+needsPackage // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
 (*setServiceCallerAndID*)
 setServiceCallerAndID // beginDefinition;
 setServiceCallerAndID // Attributes = { HoldFirst };
 
 setServiceCallerAndID[ eval_, uuid_String ] := (
-    Quiet @ Needs[ "ServiceFramework`" -> None ];
+    Quiet @ needsPackage[ "ServiceFramework`" ];
     Block[ { ServiceFramework`$TransactionID = uuid }, setServiceCaller @ eval ]
 );
 
@@ -880,7 +898,7 @@ setServiceCaller[ eval_ ] :=
     setServiceCaller[ eval, chatbookServiceCaller[ ] ];
 
 setServiceCaller[ eval_, caller_ ] := (
-    Quiet @ Needs[ "ServiceFramework`" -> None ];
+    Quiet @ needsPackage[ "ServiceFramework`" ];
     setServiceCaller[ eval, caller, ServiceFramework`$Caller ]
 );
 

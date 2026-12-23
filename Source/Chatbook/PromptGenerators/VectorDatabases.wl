@@ -3050,7 +3050,7 @@ getUSearchFunctions // beginDefinition;
 getUSearchFunctions[ ] := Enclose[
     Module[ { names, functions },
 
-        Needs[ "SemanticSearch`" -> None ];
+        needsPackage[ "SemanticSearch`" ];
 
         names = <|
             "deserializeIndex"     -> "SemanticSearch`PackageScope`deserializeIndex",
@@ -3223,7 +3223,7 @@ getSentenceBERTEmbeddingFunction // beginDefinition;
 getSentenceBERTEmbeddingFunction[ ] := Enclose[
     Module[ { name },
 
-        Needs[ "SemanticSearch`" -> None ];
+        needsPackage[ "SemanticSearch`" ];
         cacheSentenceBERTTokenizer[ ];
 
         name = ConfirmBy[
