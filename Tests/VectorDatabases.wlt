@@ -965,6 +965,42 @@ VerificationTest[
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
+(*Aborted Loading*)
+(* If loading SemanticSearch is aborted, the embedding function must still be available afterwards. The abort happens
+   when SemanticSearch creates its package scope symbols, which is after its context is added to $Packages, but before
+   anything is defined. This needs a new kernel, since SemanticSearch is usually already loaded in this one, and that
+   isn't possible in every test environment: *)
+$kernels = Quiet @ LaunchKernels[ 1 ];
+
+If[ MatchQ[ $kernels, { _KernelObject } ],
+    VerificationTest[
+        With[ { dir = PacletObject[ "Wolfram/Chatbook" ][ "Location" ] },
+            ParallelEvaluate[
+                PacletDirectoryLoad @ dir;
+                Get[ "Wolfram`Chatbook`" ];
+                {
+                    Block[ { $NewSymbol = If[ #2 === "SemanticSearch`PackageScope`", Abort[ ] ] & },
+                        CheckAbort[
+                            Wolfram`Chatbook`PromptGenerators`VectorDatabases`Private`getSentenceBERTEmbeddingFunction[ ],
+                            "Aborted"
+                        ]
+                    ],
+                    ToString @ Wolfram`Chatbook`PromptGenerators`VectorDatabases`Private`getSentenceBERTEmbeddingFunction[ ]
+                },
+                $kernels,
+                DistributedContexts -> None
+            ]
+        ],
+        { { "Aborted", "SemanticSearch`SentenceBERTEmbedding" } },
+        SameTest       -> MatchQ,
+        TimeConstraint -> 120,
+        TestID         -> "AbortedSemanticSearchLoading-GH#1171"
+    ];
+    CloseKernels @ $kernels
+]
+
+(* ::**************************************************************************************************************:: *)
+(* ::Section::Closed:: *)
 (*Non-ASCII Directory*)
 (* On Windows, SemanticSearch can't open index files whose paths have non-ASCII characters (e.g. in the user name), so
    searches use the short form of the directory (see toWindowsShortPath). On other systems, these paths just work: *)

@@ -811,7 +811,7 @@ getSentenceBERTEmbeddingFunction // beginDefinition;
 getSentenceBERTEmbeddingFunction[ ] := Enclose[
     Module[ { name },
 
-        Needs[ "SemanticSearch`" -> None ];
+        AbortProtect @ Needs[ "SemanticSearch`" -> None ];
 
         name = ConfirmBy[
             SelectFirst[
