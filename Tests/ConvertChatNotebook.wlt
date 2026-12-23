@@ -25,8 +25,7 @@ VerificationTest[
     $outputTags = <|
         "CellToStringData" -> "OK",
         "MessageTag"       -> "",
-        "ChatData"         -> "compressed",
-        "HasChatData"      -> True
+        "ChatDataID"       -> "some-id"
     |>;
 
     workspaceInput[ content_ ] := Cell[
@@ -74,7 +73,7 @@ VerificationTest[
         TextData[ "OK" | { "OK" } ],
         "ChatOutput",
         OrderlessPatternSequence[
-            TaggingRules      -> KeyValuePattern @ { "CellToStringData" -> "OK", "ChatData" -> "compressed" },
+            TaggingRules      -> KeyValuePattern @ { "CellToStringData" -> "OK", "ChatDataID" -> "some-id" },
             GeneratedCell     -> True,
             CellAutoOverwrite -> True,
             CellDingbat       -> _

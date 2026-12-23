@@ -306,10 +306,27 @@ Cell[
         "ChatWidget"   -> <| "Visible" -> False |>,
         "ChatFeedback" -> <| "Content" ->
             Cell[ BoxData @ ToBoxes @
+                (* The chat data is in the kernel's memory, so there are no buttons while the kernel isn't running. The
+                   front end checks that by itself, since asking the kernel would start it again after it was quit: *)
                 PaneSelector[
-                    { True -> $feedbackButtonsV, False -> Graphics[ ImageSize -> 0 ] },
-                    Dynamic[ CurrentValue[ ParentCell @ EvaluationCell[ ], { TaggingRules, "ChatData" } ] =!= Inherited ],
-                    ImageSize -> Automatic ],
+                    {
+                        "Running" -> PaneSelector[
+                            { True -> $feedbackButtonsV, False -> Graphics[ ImageSize -> 0 ] },
+                            Dynamic[
+                                (* Makes this update after the kernel was restarted, which loses the chat data: *)
+                                FE`Evaluate @ FEPrivate`EvaluatorStatus @ FrontEnd`CurrentValue @ Evaluator;
+                                Quiet @ Needs[ "Wolfram`Chatbook`" -> None ];
+                                Symbol[ "Wolfram`Chatbook`ChatbookAction" ][ "ChatDataQ", ParentCell @ EvaluationCell[ ] ],
+                                SynchronousUpdating -> False,
+                                TrackedSymbols      :> { }
+                            ],
+                            ImageSize -> Automatic
+                        ]
+                    },
+                    Dynamic @ FEPrivate`EvaluatorStatus @ FrontEnd`CurrentValue @ Evaluator,
+                    Graphics[ ImageSize -> 0 ],
+                    ImageSize -> Automatic
+                ],
                 "ChatFeedback" ] |>
     |>,
     menuInitializer[ "ChatOutput", LightDarkSwitched[ RGBColor[ "#ECF0F5" ], RGBColor[ "#282C35" ] ] ]
@@ -934,7 +951,16 @@ Cell[
 Cell[
     StyleData[ "ChatOutputMenu" ],
     TemplateBoxOptions -> {
-        DisplayFunction -> Function @ Evaluate @ $chatOutputMenu
+        DisplayFunction -> Function @ Evaluate @ chatOutputMenu @ True
+    }
+]
+
+
+(* For outputs whose chat data is no longer available (see openChatOutputMenu in Actions.wl): *)
+Cell[
+    StyleData[ "ChatOutputMenuNoChatObject" ],
+    TemplateBoxOptions -> {
+        DisplayFunction -> Function @ Evaluate @ chatOutputMenu @ False
     }
 ]
 

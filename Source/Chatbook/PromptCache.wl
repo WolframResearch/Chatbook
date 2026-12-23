@@ -167,9 +167,9 @@ promptCacheHistoryMessages // endDefinition;
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
 (*dropReplayedTurnMessages*)
-(* Removes the turn messages that were inserted from the records of earlier turns, so that the copy of the messages that
-   is written to the output cell ("ChatData") doesn't grow with each turn. These come before the user's message, and the
-   current turn's turn messages come after it: *)
+(* Removes the turn messages that were inserted from the records of earlier turns, so that the copy of the messages in
+   the chat data of the output cell (see ChatData.wl) doesn't grow with each turn. These come before the user's message,
+   and the current turn's turn messages come after it: *)
 dropReplayedTurnMessages // beginDefinition;
 
 dropReplayedTurnMessages[ messages_List ] :=

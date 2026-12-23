@@ -101,6 +101,7 @@ PacletInfo.wl defines three kernel extensions loaded in order:
 - **CommonSymbols.wl** — Symbol declarations shared across subpackages
 - **SendChat.wl** — Core chat message sending logic
 - **Serialization.wl** — Chat data serialization/deserialization
+- **ChatData.wl** — The settings and messages behind each chat output (for "Copy ChatObject" and feedback), kept in memory instead of in the notebook
 - **ChatMessages.wl** / **ChatState.wl** — Message history and session state
 - **Settings.wl** — User preferences management; **PreferencesContent.wl** — preferences UI
 - **Sandbox.wl** — Sandboxed Wolfram Language evaluation for LLM-generated code

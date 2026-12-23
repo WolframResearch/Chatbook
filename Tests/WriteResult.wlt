@@ -82,8 +82,9 @@ VerificationTest[
     ];
 
     (* The final chat output cell: *)
-    finalCell[ text_String ] :=
-        Wolfram`Chatbook`SendChat`Private`reformatCell[ $formatSettings, text, Inherited, True, None, Inherited, { }, "id" ];
+    finalCell[ text_String ] := Block[ { Wolfram`Chatbook`Common`storeChatData = "chat-data-id" & },
+        Wolfram`Chatbook`SendChat`Private`reformatCell[ $formatSettings, text, Inherited, True, None, Inherited, { }, "id" ]
+    ];
 
     (* Evaluates `eval` as if there was no static code block cache: *)
     withoutCodeBlockCache // Attributes = { HoldFirst };

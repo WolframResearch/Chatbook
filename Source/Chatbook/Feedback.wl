@@ -42,11 +42,9 @@ sendFeedback // endDefinition;
 createFeedbackData // beginDefinition;
 
 createFeedbackData[ cell_CellObject, positive: True|False ] := Enclose[
-    Module[ { b64, wxf, data, chatData, systemData, settings, image },
+    Module[ { data, chatData, systemData, settings, image },
 
-        b64        = ConfirmBy[ CurrentValue[ cell, { TaggingRules, "ChatData" } ], StringQ, "Base64" ];
-        wxf        = ConfirmBy[ BaseDecode @ b64, ByteArrayQ, "WXF" ];
-        data       = ConfirmBy[ BinaryDeserialize @ wxf, AssociationQ, "Data" ];
+        data       = ConfirmBy[ getChatData @ cell, AssociationQ, "Data" ];
         chatData   = ConfirmBy[ Lookup[ data, "Data" ], AssociationQ, "ChatData" ];
         systemData = ConfirmBy[ $debugData, AssociationQ, "SystemData" ];
         settings   = ConfirmBy[ Association[ $settingsData, KeyDrop[ data, "Data" ] ], AssociationQ, "SettingsData" ];

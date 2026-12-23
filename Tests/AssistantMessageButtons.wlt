@@ -175,83 +175,61 @@ VerificationTest[
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
-(*chatDataQ*)
-
-(* Output cells written by reformatCell have a small flag, so the chat data itself is not read: *)
-VerificationTest[
-    hoverTestStubs[
-        <| "TaggingRules" -> <| "ChatData" -> "abc", "HasChatData" -> True |> |>,
-        Wolfram`Chatbook`ChatModes`UI`Private`chatDataQ @ CellObject[ "test" ]
-    ],
-    { True, { { "CV", { TaggingRules, "HasChatData" } } } },
-    SameTest -> MatchQ,
-    TestID   -> "ChatDataQ-Flag"
-]
-
-(* Cells written before the flag was added: *)
-VerificationTest[
-    hoverTestStubs[
-        <| "TaggingRules" -> <| "ChatData" -> "abc" |> |>,
-        Wolfram`Chatbook`ChatModes`UI`Private`chatDataQ @ CellObject[ "test" ]
-    ],
-    { True, { { "CV", { TaggingRules, "HasChatData" } }, { "CV", { TaggingRules, "ChatData" } } } },
-    SameTest -> MatchQ,
-    TestID   -> "ChatDataQ-NoFlag"
-]
-
-(* Cells that were restored from chat history have neither: *)
-VerificationTest[
-    hoverTestStubs[
-        <| "TaggingRules" -> <| |> |>,
-        Wolfram`Chatbook`ChatModes`UI`Private`chatDataQ @ CellObject[ "test" ]
-    ],
-    { False, { { "CV", { TaggingRules, "HasChatData" } }, { "CV", { TaggingRules, "ChatData" } } } },
-    SameTest -> MatchQ,
-    TestID   -> "ChatDataQ-NoChatData"
-]
-
-(* ::**************************************************************************************************************:: *)
-(* ::Section::Closed:: *)
 (*makeReformattedCellTaggingRules*)
+
+(* The chat data has all messages, so the cell only gets an ID for it: *)
 VerificationTest[
     $testReformattedRules = Wolfram`Chatbook`SendChat`Private`makeReformattedCellTaggingRules[
-        <| "Data" -> <| "Messages" -> { <| "Role" -> "User", "Content" -> "Hello" |> } |> |>,
+        <| "LLMEvaluator" -> "Birdnardo", "Data" -> <| "Messages" -> { <| "Role" -> "User", "Content" -> "Hello" |> } |> |>,
         "Hi there",
         Inherited,
         TextData[ "Hi there" ],
         Inherited
     ],
-    KeyValuePattern @ { "CellToStringData" -> "Hi there", "ChatData" -> _String, "HasChatData" -> True },
+    <| "CellToStringData" -> "Hi there", "ChatDataID" -> _String, "LLMEvaluator" -> "Birdnardo" |>,
     SameTest -> MatchQ,
-    TestID   -> "ReformattedCellTaggingRules-HasChatData"
+    TestID   -> "ReformattedCellTaggingRules-ChatDataID-GH#2138"
 ]
 
 VerificationTest[
-    BinaryDeserialize @ BaseDecode @ $testReformattedRules[ "ChatData" ],
+    First @ hoverTestStubs[
+        <| "TaggingRules" -> $testReformattedRules |>,
+        Wolfram`Chatbook`Common`getChatData @ CellObject[ "test" ]
+    ],
     KeyValuePattern[ "Data" -> KeyValuePattern[ "Messages" -> { _, KeyValuePattern @ { "Role" -> "Assistant", "Content" -> "Hi there" } } ] ],
     SameTest -> MatchQ,
     TestID   -> "ReformattedCellTaggingRules-ChatData"
 ]
 
+(* Pages only have what's shown when switching to them: the response and the icon of its persona: *)
 VerificationTest[
-    Wolfram`Chatbook`SendChat`Private`makeReformattedCellTaggingRules[
-        <| "Data" -> <| "Messages" -> { <| "Role" -> "User", "Content" -> "Hello" |> } |> |>,
-        "Hi there",
-        "[WARNING]",
-        TextData[ "Hi there" ],
-        <| "Pages" -> <| 1 -> "abc" |>, "PageCount" -> 1, "CurrentPage" -> 1 |>
+    Module[ { rules },
+        rules = Wolfram`Chatbook`SendChat`Private`makeReformattedCellTaggingRules[
+            <|
+                "LLMEvaluator" -> <| "LLMEvaluatorName" -> "Birdnardo", "BasePrompt" -> "Long prompt" |>,
+                "Data"         -> <| "Messages" -> { <| "Role" -> "User", "Content" -> "Hello" |> } |>
+            |>,
+            "Hi there",
+            "[WARNING]",
+            TextData[ "Hi there" ],
+            <| "Pages" -> <| 1 -> "abc" |>, "PageCount" -> 1, "CurrentPage" -> 1 |>
+        ];
+        { rules, BinaryDeserialize @ BaseDecode @ rules[ "PageData", "Pages", 2 ] }
     ],
-    KeyValuePattern @ {
-        "MessageTag"  -> "[WARNING]",
-        "ChatData"    -> _String,
-        "HasChatData" -> True,
-        "PageData"    -> KeyValuePattern @ { "PageCount" -> 2, "CurrentPage" -> 2 }
+    {
+        KeyValuePattern @ {
+            "MessageTag"   -> "[WARNING]",
+            "ChatDataID"   -> _String,
+            "LLMEvaluator" -> "Birdnardo",
+            "PageData"     -> KeyValuePattern @ { "PageCount" -> 2, "CurrentPage" -> 2 }
+        },
+        <| "Response" -> TextData[ "Hi there" ], "LLMEvaluator" -> "Birdnardo" |>
     },
     SameTest -> MatchQ,
-    TestID   -> "ReformattedCellTaggingRules-HasChatData-Pages"
+    TestID   -> "ReformattedCellTaggingRules-Pages-GH#2138"
 ]
 
-(* No flag is written when there's no chat data: *)
+(* No ID is written when there's no chat data: *)
 VerificationTest[
     Block[ { Wolfram`Chatbook`Common`$cloudNotebooks = True },
         Wolfram`Chatbook`SendChat`Private`makeReformattedCellTaggingRules[
@@ -265,20 +243,6 @@ VerificationTest[
     <| "CellToStringData" -> "Hi there" |>,
     SameTest -> MatchQ,
     TestID   -> "ReformattedCellTaggingRules-NoChatData"
-]
-
-(* The flag gives the same answer as checking the chat data directly: *)
-VerificationTest[
-    {
-        First @ hoverTestStubs[
-            <| "TaggingRules" -> $testReformattedRules |>,
-            Wolfram`Chatbook`ChatModes`UI`Private`chatDataQ @ CellObject[ "test" ]
-        ],
-        StringQ @ $testReformattedRules[ "ChatData" ]
-    },
-    { True, True },
-    SameTest -> MatchQ,
-    TestID   -> "ReformattedCellTaggingRules-ChatDataQ"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -358,7 +322,7 @@ VerificationTest[
         hoverTestStubs[
             <|
                 "Inherited"    -> <| "WorkspaceChat" -> True |>,
-                "TaggingRules" -> <| "ChatData" -> "abc", "HasChatData" -> True |>
+                "TaggingRules" -> $testReformattedRules
             |>,
             Wolfram`Chatbook`Common`attachAssistantMessageButtons @ CellObject[ "test" ]
         ]
@@ -367,7 +331,7 @@ VerificationTest[
         CellObject[ "attached" ],
         {
             { "ACV", { TaggingRules, "ChatNotebookSettings", "WorkspaceChat" } },
-            { "CV", { TaggingRules, "HasChatData" } },
+            { "CV", { TaggingRules, "ChatDataID" } },
             "Cells",
             "NotebookDelete",
             { "ACV", Magnification },
@@ -405,7 +369,7 @@ VerificationTest[
         {
             { "ACV", { TaggingRules, "ChatNotebookSettings", "WorkspaceChat" } },
             { "ACV", { TaggingRules, "ChatNotebookSettings", "SidebarChat" } },
-            { "CV", { TaggingRules, "HasChatData" } },
+            { "CV", { TaggingRules, "ChatDataID" } },
             { "CV", { TaggingRules, "ChatData" } },
             "Cells",
             "NotebookDelete",

@@ -79,6 +79,7 @@ chatbookAction[ "AttachAssistantMessageButtons"   , args___ ] := attachAssistant
 chatbookAction[ "AttachCodeButtons"               , args___ ] := AttachCodeButtons @ args;
 chatbookAction[ "AttachWorkspaceChatInput"        , args___ ] := attachWorkspaceChatInput @ args;
 chatbookAction[ "AutoApplyNotebookEdits"          , args___ ] := setEditApproval @ args;
+chatbookAction[ "ChatDataQ"                       , args___ ] := chatDataQ @ args;
 chatbookAction[ "CodeBlockButton"                 , args___ ] := codeBlockButtonAction @ args;
 chatbookAction[ "CodeBlockTargetLabel"            , args___ ] := targetNotebookLabel @ args;
 chatbookAction[ "CopyChatObject"                  , args___ ] := CopyChatObject @ args;
@@ -947,20 +948,12 @@ removeTask // endDefinition;
 CopyChatObject // beginDefinition;
 
 CopyChatObject[ cell0_ ] := Enclose[
-    Module[ { cell, encodedString, chatData, messages, chatObject },
+    Module[ { cell, chatData, messages, chatObject },
 
         Quiet[ PacletInstall[ "Wolfram/LLMFunctions" ]; Needs[ "Wolfram`LLMFunctions`" -> None ] ];
         cell = ConfirmMatch[ ensureChatOutputCell @ cell0, _CellObject, "CellObject" ];
 
-        encodedString = ConfirmMatch[
-            CurrentValue[ cell, { TaggingRules, "ChatData" } ],
-            _String|Inherited,
-            "EncodedString"
-        ];
-
-        If[ encodedString === Inherited, throwMessageDialog[ "ChatObjectNotAvailable" ] ];
-
-        chatData   = ConfirmBy[ BinaryDeserialize @ BaseDecode @ encodedString, AssociationQ, "ChatData" ];
+        chatData   = ConfirmBy[ getChatData @ cell, AssociationQ, "ChatData" ];
         messages   = ConfirmMatch[ chatData[ "Data", "Messages" ], { __Association? AssociationQ }, "Messages" ];
         chatObject = Confirm[ constructChatObject @ messages, "ChatObject" ];
 
@@ -1060,14 +1053,17 @@ OpenChatMenu // endDefinition;
 (*openChatOutputMenu*)
 openChatOutputMenu // beginDefinition;
 
-openChatOutputMenu[ cell_CellObject ] := AttachCell[
-    parentCell @ cell,
-    RawBoxes @ TemplateBox[ { }, "ChatOutputMenu" ],
-    { Right, Top },
-    Offset[ { -7, -7 }, { 0, 0 } ],
-    { Right, Top },
-    RemovalConditions -> { "EvaluatorQuit", "MouseClickOutside" }
-];
+openChatOutputMenu[ cell_CellObject ] :=
+    With[ { outputCell = parentCell @ cell },
+        AttachCell[
+            outputCell,
+            RawBoxes @ TemplateBox[ { }, If[ chatDataQ @ outputCell, "ChatOutputMenu", "ChatOutputMenuNoChatObject" ] ],
+            { Right, Top },
+            Offset[ { -7, -7 }, { 0, 0 } ],
+            { Right, Top },
+            RemovalConditions -> { "EvaluatorQuit", "MouseClickOutside" }
+        ]
+    ];
 
 openChatOutputMenu // endDefinition;
 
