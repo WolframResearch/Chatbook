@@ -1618,6 +1618,7 @@ toolCallChevron[ hover_Symbol, direction_, colors_: $toolCallColors ] :=
                     Evaluator -> None
                 ],
                 CapForm[ "Round" ],
+                JoinForm[ "Round" ],
                 Thickness[ thickness ],
                 LineBox[ line ]
             },
@@ -2010,15 +2011,14 @@ With[ { label = toolCallLabel[ "FormattingToolUsingTemplate", 1 ] },
 (*Thoughts*)
 
 
-(* Reasoning in chat output (see makeResultCell0 in Formatting/Pipeline.wl) is drawn like a tool call, in gray and with a
-   thought bubble icon. Finished thoughts are "ThoughtsOpener" cells and streaming thoughts are "StreamingThoughts"
+(* Reasoning in chat output (see makeResultCell0 in Formatting/Pipeline.wl) is drawn like a tool call, in gray with a
+   brain icon. Finished thoughts are "ThoughtsOpener" cells and streaming thoughts are "StreamingThoughts"
    cells, with these templates:
-       "ThoughtsOpener":    { thoughts, label, meta, preview }  finished thoughts: closed, the row shows the preview (the
-                                                                first line of the thoughts), and open, the label (e.g.
-                                                                "Thought for 3 seconds") and the thoughts
+       "ThoughtsOpener":    { thoughts, label, meta, preview }  finished thoughts: the preview while closed, the duration
+                                                                label and thoughts while open
        "EmptyThoughts":     { "", label, meta }                 finished thoughts without any text: only the label
-       "StreamingThoughts": { preview }                         thoughts that are still streaming: the preview and a
-                                                                progress indicator; it can't be opened until it's finished
+       "StreamingThoughts": { preview }                         thoughts still streaming: the preview and a progress
+                                                                indicator; it can't be opened until it's finished
        "ThinkingOpener":    { thoughts, label, ___ }            only in chats saved by earlier versions, which used it for
                                                                 think tags that were never closed (e.g. a stopped chat):
                                                                 like "ThoughtsOpener", with the label in place of a preview
@@ -2027,12 +2027,12 @@ With[ { label = toolCallLabel[ "FormattingToolUsingTemplate", 1 ] },
    move when the thoughts are finished. *)
 
 
-(* The gray of the old thoughts label and its hover color. A pressed row goes back to the default color: *)
+(* The brain inherits the label color. Only the resting chevron has a separate color. *)
 $thoughtsColors = <|
-    "Default"  -> color @ "Gray47_78",
-    "Default2" -> color @ "Gray75_51",
-    "Hover"    -> color @ "Gray39_83",
-    "Pressed"  -> color @ "Gray47_78"
+    "Default"  -> LightDarkSwitched[ GrayLevel[ 0.5342 ], GrayLevel[ 0.651 ] ],
+    "Default2" -> LightDarkSwitched[ GrayLevel[ 0.6728 ], GrayLevel[ 0.5859 ] ],
+    "Hover"    -> LightDarkSwitched[ GrayLevel[ 0.749 ], GrayLevel[ 0.8 ] ],
+    "Pressed"  -> LightDarkSwitched[ GrayLevel[ 0.537 ], GrayLevel[ 0.667 ] ]
 |>;
 
 
@@ -2053,13 +2053,11 @@ $thoughtsContent = FrameBox[
 
 thoughtsRowLabel[ label_ ] := StyleBox[ label, FontWeight -> "Plain" ];
 
-
-(* The preview stays on one line, which is cut off where there isn't enough room for it (e.g. in the sidebar): *)
+(* Keep previews on one line in the sidebar. *)
 thoughtsPreviewLabel[ label_ ] := StyleBox[ label, FontWeight -> "Plain", LineBreakWithin -> False ];
 
 
-(* The progress indicator after a streaming preview has about as much space before it as the preview has after the icon
-   (measured in a screenshot), so it doesn't look like part of the text: *)
+(* Keep the streaming progress indicator distinct from the label: *)
 $thoughtsProgress = AdjustmentBox[ $toolCallProgress, BoxMargins -> { { 0.7, 0 }, { 0, 0 } } ];
 
 

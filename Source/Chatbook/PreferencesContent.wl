@@ -2371,7 +2371,7 @@ resetButton[ Dynamic[ tab_ ], Dynamic[ dmPrefCache_ ] ] :=
     Module[ { icon, label },
         icon = Style[
             Dynamic[ RawBoxes @ FEPrivate`FrontEndResource[ "FEBitmaps", "SyntaxColorResetIcon" ][ # ] ]&[
-                color @ "Gray39_83"
+                LightDarkSwitched[ GrayLevel[ 0.3922 ], GrayLevel[ 0.8329 ] ]
             ],
             GraphicsBoxOptions -> { BaselinePosition -> Scaled[ 0.1 ] }
         ];

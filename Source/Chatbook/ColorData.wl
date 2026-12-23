@@ -102,10 +102,8 @@ $colorData = <|
     "Gray54_71"            -> LightDarkSwitched[ GrayLevel[ 0.5373 ], GrayLevel[ 0.7111 ] ], (* hover: ChatMenuCheckboxLabelFontHover *)
     "Gray50_75"            -> LightDarkSwitched[ GrayLevel[ 0.502 ], GrayLevel[ 0.7484 ] ],
     "Gray50_79"            -> LightDarkSwitched[ GrayLevel[ 0.5 ], GrayLevel[ 0.7863 ] ],
-    "Gray47_78"            -> LightDarkSwitched[ GrayLevel[ 0.4666 ], GrayLevel[ 0.7797 ] ],
     "Gray45_85"            -> LightDarkSwitched[ GrayLevel[ 0.45 ], GrayLevel[ 0.85 ] ],
     "Gray39_72"            -> LightDarkSwitched[ GrayLevel[ 0.3922 ], GrayLevel[ 0.72 ] ],
-    "Gray39_83"            -> LightDarkSwitched[ GrayLevel[ 0.3922 ], GrayLevel[ 0.8329 ] ], (* hover: ThinkingOpenerFontHover *)
     "Gray35_86"            -> LightDarkSwitched[ GrayLevel[ 0.35 ], GrayLevel[ 0.8583 ] ], (* pressed: PreferencesContentServicesNAInfoIconPressed *)
     "Gray25_92"            -> LightDarkSwitched[ GrayLevel[ 0.25 ], GrayLevel[ 0.9188 ] ],
     "Gray20_Auto"          -> LightDarkSwitched[ GrayLevel[ 0.2 ] ],

@@ -11,7 +11,7 @@ Notebook[
   Cell["Chatbook Core.nb Extensions", "Title"],
   Cell[
    StyleData["ChatStyleSheetInformation"],
-   TaggingRules -> <|"StyleSheetVersion" -> "2.7.279.4006832966"|>
+   TaggingRules -> <|"StyleSheetVersion" -> "2.7.285.4006997079"|>
   ],
   Cell[
    StyleData["NotebookAssistant`Text"],
@@ -6330,6 +6330,7 @@ Notebook[
                         Evaluator -> None
                        ],
                        CapForm["Round"],
+                       JoinForm["Round"],
                        Thickness[0.6],
                        LineBox[{{0, -1}, {1, 0}, {0, 1}}]
                       },
@@ -6484,6 +6485,7 @@ Notebook[
                         Evaluator -> None
                        ],
                        CapForm["Round"],
+                       JoinForm["Round"],
                        Thickness[0.3],
                        LineBox[{{-1, 0}, {0, -1}, {1, 0}}]
                       },
@@ -6819,6 +6821,7 @@ Notebook[
                         Evaluator -> None
                        ],
                        CapForm["Round"],
+                       JoinForm["Round"],
                        Thickness[0.3],
                        LineBox[{{-1, 0}, {0, 1}, {1, 0}}]
                       },
@@ -6977,6 +6980,7 @@ Notebook[
                         Evaluator -> None
                        ],
                        CapForm["Round"],
+                       JoinForm["Round"],
                        Thickness[0.6],
                        LineBox[{{0, -1}, {1, 0}, {0, 1}}]
                       },
@@ -7138,6 +7142,7 @@ Notebook[
                         Evaluator -> None
                        ],
                        CapForm["Round"],
+                       JoinForm["Round"],
                        Thickness[0.3],
                        LineBox[{{-1, 0}, {0, -1}, {1, 0}}]
                       },
@@ -7447,6 +7452,7 @@ Notebook[
                         Evaluator -> None
                        ],
                        CapForm["Round"],
+                       JoinForm["Round"],
                        Thickness[0.3],
                        LineBox[{{-1, 0}, {0, 1}, {1, 0}}]
                       },
@@ -7588,14 +7594,15 @@ Notebook[
                          Typeset`hover$$,
                          FEPrivate`If[
                           CurrentValue["MouseButtonTest"],
-                          LightDarkSwitched[GrayLevel[0.4666], GrayLevel[0.7797]],
-                          LightDarkSwitched[GrayLevel[0.3922], GrayLevel[0.8329]]
+                          LightDarkSwitched[GrayLevel[0.537], GrayLevel[0.667]],
+                          LightDarkSwitched[GrayLevel[0.749], GrayLevel[0.8]]
                          ],
-                         LightDarkSwitched[GrayLevel[0.75], GrayLevel[0.505]]
+                         LightDarkSwitched[GrayLevel[0.6728], GrayLevel[0.5859]]
                         ],
                         Evaluator -> None
                        ],
                        CapForm["Round"],
+                       JoinForm["Round"],
                        Thickness[0.6],
                        LineBox[{{0, -1}, {1, 0}, {0, 1}}]
                       },
@@ -7638,10 +7645,10 @@ Notebook[
                      Typeset`hover$$,
                      FEPrivate`If[
                       CurrentValue["MouseButtonTest"],
-                      LightDarkSwitched[GrayLevel[0.4666], GrayLevel[0.7797]],
-                      LightDarkSwitched[GrayLevel[0.3922], GrayLevel[0.8329]]
+                      LightDarkSwitched[GrayLevel[0.537], GrayLevel[0.667]],
+                      LightDarkSwitched[GrayLevel[0.749], GrayLevel[0.8]]
                      ],
-                     LightDarkSwitched[GrayLevel[0.4666], GrayLevel[0.7797]]
+                     LightDarkSwitched[GrayLevel[0.5342], GrayLevel[0.651]]
                     ],
                     Evaluator -> None
                    ],
@@ -7710,14 +7717,15 @@ Notebook[
                          Typeset`hover$$,
                          FEPrivate`If[
                           CurrentValue["MouseButtonTest"],
-                          LightDarkSwitched[GrayLevel[0.4666], GrayLevel[0.7797]],
-                          LightDarkSwitched[GrayLevel[0.3922], GrayLevel[0.8329]]
+                          LightDarkSwitched[GrayLevel[0.537], GrayLevel[0.667]],
+                          LightDarkSwitched[GrayLevel[0.749], GrayLevel[0.8]]
                          ],
-                         LightDarkSwitched[GrayLevel[0.75], GrayLevel[0.505]]
+                         LightDarkSwitched[GrayLevel[0.6728], GrayLevel[0.5859]]
                         ],
                         Evaluator -> None
                        ],
                        CapForm["Round"],
+                       JoinForm["Round"],
                        Thickness[0.3],
                        LineBox[{{-1, 0}, {0, -1}, {1, 0}}]
                       },
@@ -7756,10 +7764,10 @@ Notebook[
                      Typeset`hover$$,
                      FEPrivate`If[
                       CurrentValue["MouseButtonTest"],
-                      LightDarkSwitched[GrayLevel[0.4666], GrayLevel[0.7797]],
-                      LightDarkSwitched[GrayLevel[0.3922], GrayLevel[0.8329]]
+                      LightDarkSwitched[GrayLevel[0.537], GrayLevel[0.667]],
+                      LightDarkSwitched[GrayLevel[0.749], GrayLevel[0.8]]
                      ],
-                     LightDarkSwitched[GrayLevel[0.4666], GrayLevel[0.7797]]
+                     LightDarkSwitched[GrayLevel[0.5342], GrayLevel[0.651]]
                     ],
                     Evaluator -> None
                    ],
@@ -7870,14 +7878,15 @@ Notebook[
                          Typeset`hover$$,
                          FEPrivate`If[
                           CurrentValue["MouseButtonTest"],
-                          LightDarkSwitched[GrayLevel[0.4666], GrayLevel[0.7797]],
-                          LightDarkSwitched[GrayLevel[0.3922], GrayLevel[0.8329]]
+                          LightDarkSwitched[GrayLevel[0.537], GrayLevel[0.667]],
+                          LightDarkSwitched[GrayLevel[0.749], GrayLevel[0.8]]
                          ],
-                         LightDarkSwitched[GrayLevel[0.75], GrayLevel[0.505]]
+                         LightDarkSwitched[GrayLevel[0.6728], GrayLevel[0.5859]]
                         ],
                         Evaluator -> None
                        ],
                        CapForm["Round"],
+                       JoinForm["Round"],
                        Thickness[0.3],
                        LineBox[{{-1, 0}, {0, 1}, {1, 0}}]
                       },
@@ -7910,10 +7919,10 @@ Notebook[
                      Typeset`hover$$,
                      FEPrivate`If[
                       CurrentValue["MouseButtonTest"],
-                      LightDarkSwitched[GrayLevel[0.4666], GrayLevel[0.7797]],
-                      LightDarkSwitched[GrayLevel[0.3922], GrayLevel[0.8329]]
+                      LightDarkSwitched[GrayLevel[0.537], GrayLevel[0.667]],
+                      LightDarkSwitched[GrayLevel[0.749], GrayLevel[0.8]]
                      ],
-                     LightDarkSwitched[GrayLevel[0.4666], GrayLevel[0.7797]]
+                     LightDarkSwitched[GrayLevel[0.5342], GrayLevel[0.651]]
                     ],
                     Evaluator -> None
                    ],
@@ -8029,7 +8038,7 @@ Notebook[
              BaselinePosition -> {1, 1}
             ],
             FontColor ->
-             LightDarkSwitched[GrayLevel[0.4666], GrayLevel[0.7797]],
+             LightDarkSwitched[GrayLevel[0.5342], GrayLevel[0.651]],
             FontFamily -> "Source Sans Pro",
             FontSize -> 13,
             ShowStringCharacters -> False
@@ -8114,7 +8123,7 @@ Notebook[
              BaselinePosition -> {1, 1}
             ],
             FontColor ->
-             LightDarkSwitched[GrayLevel[0.4666], GrayLevel[0.7797]],
+             LightDarkSwitched[GrayLevel[0.5342], GrayLevel[0.651]],
             FontFamily -> "Source Sans Pro",
             FontSize -> 13,
             ShowStringCharacters -> False
@@ -8166,14 +8175,15 @@ Notebook[
                          Typeset`hover$$,
                          FEPrivate`If[
                           CurrentValue["MouseButtonTest"],
-                          LightDarkSwitched[GrayLevel[0.4666], GrayLevel[0.7797]],
-                          LightDarkSwitched[GrayLevel[0.3922], GrayLevel[0.8329]]
+                          LightDarkSwitched[GrayLevel[0.537], GrayLevel[0.667]],
+                          LightDarkSwitched[GrayLevel[0.749], GrayLevel[0.8]]
                          ],
-                         LightDarkSwitched[GrayLevel[0.75], GrayLevel[0.505]]
+                         LightDarkSwitched[GrayLevel[0.6728], GrayLevel[0.5859]]
                         ],
                         Evaluator -> None
                        ],
                        CapForm["Round"],
+                       JoinForm["Round"],
                        Thickness[0.6],
                        LineBox[{{0, -1}, {1, 0}, {0, 1}}]
                       },
@@ -8212,10 +8222,10 @@ Notebook[
                      Typeset`hover$$,
                      FEPrivate`If[
                       CurrentValue["MouseButtonTest"],
-                      LightDarkSwitched[GrayLevel[0.4666], GrayLevel[0.7797]],
-                      LightDarkSwitched[GrayLevel[0.3922], GrayLevel[0.8329]]
+                      LightDarkSwitched[GrayLevel[0.537], GrayLevel[0.667]],
+                      LightDarkSwitched[GrayLevel[0.749], GrayLevel[0.8]]
                      ],
-                     LightDarkSwitched[GrayLevel[0.4666], GrayLevel[0.7797]]
+                     LightDarkSwitched[GrayLevel[0.5342], GrayLevel[0.651]]
                     ],
                     Evaluator -> None
                    ],
@@ -8284,14 +8294,15 @@ Notebook[
                          Typeset`hover$$,
                          FEPrivate`If[
                           CurrentValue["MouseButtonTest"],
-                          LightDarkSwitched[GrayLevel[0.4666], GrayLevel[0.7797]],
-                          LightDarkSwitched[GrayLevel[0.3922], GrayLevel[0.8329]]
+                          LightDarkSwitched[GrayLevel[0.537], GrayLevel[0.667]],
+                          LightDarkSwitched[GrayLevel[0.749], GrayLevel[0.8]]
                          ],
-                         LightDarkSwitched[GrayLevel[0.75], GrayLevel[0.505]]
+                         LightDarkSwitched[GrayLevel[0.6728], GrayLevel[0.5859]]
                         ],
                         Evaluator -> None
                        ],
                        CapForm["Round"],
+                       JoinForm["Round"],
                        Thickness[0.3],
                        LineBox[{{-1, 0}, {0, -1}, {1, 0}}]
                       },
@@ -8330,10 +8341,10 @@ Notebook[
                      Typeset`hover$$,
                      FEPrivate`If[
                       CurrentValue["MouseButtonTest"],
-                      LightDarkSwitched[GrayLevel[0.4666], GrayLevel[0.7797]],
-                      LightDarkSwitched[GrayLevel[0.3922], GrayLevel[0.8329]]
+                      LightDarkSwitched[GrayLevel[0.537], GrayLevel[0.667]],
+                      LightDarkSwitched[GrayLevel[0.749], GrayLevel[0.8]]
                      ],
-                     LightDarkSwitched[GrayLevel[0.4666], GrayLevel[0.7797]]
+                     LightDarkSwitched[GrayLevel[0.5342], GrayLevel[0.651]]
                     ],
                     Evaluator -> None
                    ],
@@ -8444,14 +8455,15 @@ Notebook[
                          Typeset`hover$$,
                          FEPrivate`If[
                           CurrentValue["MouseButtonTest"],
-                          LightDarkSwitched[GrayLevel[0.4666], GrayLevel[0.7797]],
-                          LightDarkSwitched[GrayLevel[0.3922], GrayLevel[0.8329]]
+                          LightDarkSwitched[GrayLevel[0.537], GrayLevel[0.667]],
+                          LightDarkSwitched[GrayLevel[0.749], GrayLevel[0.8]]
                          ],
-                         LightDarkSwitched[GrayLevel[0.75], GrayLevel[0.505]]
+                         LightDarkSwitched[GrayLevel[0.6728], GrayLevel[0.5859]]
                         ],
                         Evaluator -> None
                        ],
                        CapForm["Round"],
+                       JoinForm["Round"],
                        Thickness[0.3],
                        LineBox[{{-1, 0}, {0, 1}, {1, 0}}]
                       },
@@ -8484,10 +8496,10 @@ Notebook[
                      Typeset`hover$$,
                      FEPrivate`If[
                       CurrentValue["MouseButtonTest"],
-                      LightDarkSwitched[GrayLevel[0.4666], GrayLevel[0.7797]],
-                      LightDarkSwitched[GrayLevel[0.3922], GrayLevel[0.8329]]
+                      LightDarkSwitched[GrayLevel[0.537], GrayLevel[0.667]],
+                      LightDarkSwitched[GrayLevel[0.749], GrayLevel[0.8]]
                      ],
-                     LightDarkSwitched[GrayLevel[0.4666], GrayLevel[0.7797]]
+                     LightDarkSwitched[GrayLevel[0.5342], GrayLevel[0.651]]
                     ],
                     Evaluator -> None
                    ],
@@ -8587,14 +8599,15 @@ Notebook[
                          Typeset`hover$$,
                          FEPrivate`If[
                           CurrentValue["MouseButtonTest"],
-                          LightDarkSwitched[GrayLevel[0.4666], GrayLevel[0.7797]],
-                          LightDarkSwitched[GrayLevel[0.3922], GrayLevel[0.8329]]
+                          LightDarkSwitched[GrayLevel[0.537], GrayLevel[0.667]],
+                          LightDarkSwitched[GrayLevel[0.749], GrayLevel[0.8]]
                          ],
-                         LightDarkSwitched[GrayLevel[0.75], GrayLevel[0.505]]
+                         LightDarkSwitched[GrayLevel[0.6728], GrayLevel[0.5859]]
                         ],
                         Evaluator -> None
                        ],
                        CapForm["Round"],
+                       JoinForm["Round"],
                        Thickness[0.3],
                        LineBox[{{-1, 0}, {0, -1}, {1, 0}}]
                       },
@@ -8611,14 +8624,15 @@ Notebook[
                          Typeset`hover$$,
                          FEPrivate`If[
                           CurrentValue["MouseButtonTest"],
-                          LightDarkSwitched[GrayLevel[0.4666], GrayLevel[0.7797]],
-                          LightDarkSwitched[GrayLevel[0.3922], GrayLevel[0.8329]]
+                          LightDarkSwitched[GrayLevel[0.537], GrayLevel[0.667]],
+                          LightDarkSwitched[GrayLevel[0.749], GrayLevel[0.8]]
                          ],
-                         LightDarkSwitched[GrayLevel[0.75], GrayLevel[0.505]]
+                         LightDarkSwitched[GrayLevel[0.6728], GrayLevel[0.5859]]
                         ],
                         Evaluator -> None
                        ],
                        CapForm["Round"],
+                       JoinForm["Round"],
                        Thickness[0.6],
                        LineBox[{{0, -1}, {1, 0}, {0, 1}}]
                       },
@@ -8680,10 +8694,10 @@ Notebook[
                   Typeset`hover$$,
                   FEPrivate`If[
                    CurrentValue["MouseButtonTest"],
-                   LightDarkSwitched[GrayLevel[0.4666], GrayLevel[0.7797]],
-                   LightDarkSwitched[GrayLevel[0.3922], GrayLevel[0.8329]]
+                   LightDarkSwitched[GrayLevel[0.537], GrayLevel[0.667]],
+                   LightDarkSwitched[GrayLevel[0.749], GrayLevel[0.8]]
                   ],
-                  LightDarkSwitched[GrayLevel[0.4666], GrayLevel[0.7797]]
+                  LightDarkSwitched[GrayLevel[0.5342], GrayLevel[0.651]]
                  ],
                  Evaluator -> None
                 ],
@@ -8772,14 +8786,15 @@ Notebook[
                          Typeset`hover$$,
                          FEPrivate`If[
                           CurrentValue["MouseButtonTest"],
-                          LightDarkSwitched[GrayLevel[0.4666], GrayLevel[0.7797]],
-                          LightDarkSwitched[GrayLevel[0.3922], GrayLevel[0.8329]]
+                          LightDarkSwitched[GrayLevel[0.537], GrayLevel[0.667]],
+                          LightDarkSwitched[GrayLevel[0.749], GrayLevel[0.8]]
                          ],
-                         LightDarkSwitched[GrayLevel[0.75], GrayLevel[0.505]]
+                         LightDarkSwitched[GrayLevel[0.6728], GrayLevel[0.5859]]
                         ],
                         Evaluator -> None
                        ],
                        CapForm["Round"],
+                       JoinForm["Round"],
                        Thickness[0.3],
                        LineBox[{{-1, 0}, {0, -1}, {1, 0}}]
                       },
@@ -8796,14 +8811,15 @@ Notebook[
                          Typeset`hover$$,
                          FEPrivate`If[
                           CurrentValue["MouseButtonTest"],
-                          LightDarkSwitched[GrayLevel[0.4666], GrayLevel[0.7797]],
-                          LightDarkSwitched[GrayLevel[0.3922], GrayLevel[0.8329]]
+                          LightDarkSwitched[GrayLevel[0.537], GrayLevel[0.667]],
+                          LightDarkSwitched[GrayLevel[0.749], GrayLevel[0.8]]
                          ],
-                         LightDarkSwitched[GrayLevel[0.75], GrayLevel[0.505]]
+                         LightDarkSwitched[GrayLevel[0.6728], GrayLevel[0.5859]]
                         ],
                         Evaluator -> None
                        ],
                        CapForm["Round"],
+                       JoinForm["Round"],
                        Thickness[0.6],
                        LineBox[{{0, -1}, {1, 0}, {0, 1}}]
                       },
@@ -8885,10 +8901,10 @@ Notebook[
                   Typeset`hover$$,
                   FEPrivate`If[
                    CurrentValue["MouseButtonTest"],
-                   LightDarkSwitched[GrayLevel[0.4666], GrayLevel[0.7797]],
-                   LightDarkSwitched[GrayLevel[0.3922], GrayLevel[0.8329]]
+                   LightDarkSwitched[GrayLevel[0.537], GrayLevel[0.667]],
+                   LightDarkSwitched[GrayLevel[0.749], GrayLevel[0.8]]
                   ],
-                  LightDarkSwitched[GrayLevel[0.4666], GrayLevel[0.7797]]
+                  LightDarkSwitched[GrayLevel[0.5342], GrayLevel[0.651]]
                  ],
                  Evaluator -> None
                 ],
@@ -8974,14 +8990,15 @@ Notebook[
                       Typeset`hover$$,
                       FEPrivate`If[
                        CurrentValue["MouseButtonTest"],
-                       LightDarkSwitched[GrayLevel[0.4666], GrayLevel[0.7797]],
-                       LightDarkSwitched[GrayLevel[0.3922], GrayLevel[0.8329]]
+                       LightDarkSwitched[GrayLevel[0.537], GrayLevel[0.667]],
+                       LightDarkSwitched[GrayLevel[0.749], GrayLevel[0.8]]
                       ],
-                      LightDarkSwitched[GrayLevel[0.75], GrayLevel[0.505]]
+                      LightDarkSwitched[GrayLevel[0.6728], GrayLevel[0.5859]]
                      ],
                      Evaluator -> None
                     ],
                     CapForm["Round"],
+                    JoinForm["Round"],
                     Thickness[0.3],
                     LineBox[{{-1, 0}, {0, 1}, {1, 0}}]
                    },
@@ -9014,10 +9031,10 @@ Notebook[
                   Typeset`hover$$,
                   FEPrivate`If[
                    CurrentValue["MouseButtonTest"],
-                   LightDarkSwitched[GrayLevel[0.4666], GrayLevel[0.7797]],
-                   LightDarkSwitched[GrayLevel[0.3922], GrayLevel[0.8329]]
+                   LightDarkSwitched[GrayLevel[0.537], GrayLevel[0.667]],
+                   LightDarkSwitched[GrayLevel[0.749], GrayLevel[0.8]]
                   ],
-                  LightDarkSwitched[GrayLevel[0.4666], GrayLevel[0.7797]]
+                  LightDarkSwitched[GrayLevel[0.5342], GrayLevel[0.651]]
                  ],
                  Evaluator -> None
                 ],
@@ -10913,7 +10930,7 @@ Notebook[
     "NotebookAssistant`Sidebar`StyleSheetInformation"
    ],
    TaggingRules -> <|
-    "WorkspaceChatStyleSheetVersion" -> "2.7.279.4006832966"
+    "WorkspaceChatStyleSheetVersion" -> "2.7.285.4006997079"
    |>
   ],
   Cell[
