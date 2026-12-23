@@ -207,6 +207,53 @@ VerificationTest[
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
+(*makeModelSelector*)
+
+(* If the available services are invalid, the failure report has to show the value that was given instead of them: *)
+VerificationTest[
+    Block[ { Wolfram`Chatbook`Common`$availableServices = Failure[ "TestBadServices", <| |> ] },
+        Wolfram`Chatbook`Common`makeModelSelector[
+            "Services", prefCache, default, service, model, state, serviceSelector, modelNameSelector
+        ]
+    ],
+    Failure[
+        _,
+        KeyValuePattern[
+            "MessageParameters" :> { _, KeyValuePattern[ "Expression" :> Failure[ "TestBadServices", _ ] ] }
+        ]
+    ],
+    { General::ChatbookInternal },
+    SameTest -> MatchQ,
+    TestID   -> "ModelSelector-ReportsInvalidServices-GH#1212"
+]
+
+(* An internal failure while getting the services is reported itself, not as a value in another internal failure: *)
+VerificationTest[
+    Block[ { Wolfram`Chatbook`Services`Private`getAvailableServices },
+        Wolfram`Chatbook`Services`Private`getAvailableServices[ ] :=
+            Wolfram`Chatbook`Services`Private`getAvailableServices0 @ Missing[ "TestBadServices" ];
+        Wolfram`Chatbook`Common`makeModelSelector[
+            "Services", prefCache, default, service, model, state, serviceSelector, modelNameSelector
+        ]
+    ],
+    Failure[
+        _,
+        KeyValuePattern[
+            "MessageParameters" :> {
+                _,
+                KeyValuePattern[
+                    "Evaluation" :> Wolfram`Chatbook`Services`Private`getAvailableServices0[ Missing[ "TestBadServices" ] ]
+                ]
+            }
+        ]
+    ],
+    { General::ChatbookInternal },
+    SameTest -> MatchQ,
+    TestID   -> "ModelSelector-ReportsServicesFailure-GH#1212"
+]
+
+(* ::**************************************************************************************************************:: *)
+(* ::Section::Closed:: *)
 (*Negative model list cache*)
 VerificationTest[
     Module[ { fetches = 0, info, results },
