@@ -23,16 +23,24 @@ makeTableCell // endDefinition;
 
 makeTableCell0 // beginDefinition;
 
+(* A row that is only "|" (e.g. the start of a row that is streaming) has one empty item: *)
 makeTableCell0[ string_String ] :=
-    makeTableCell0[ StringTrim /@ StringSplit[ StringSplit[ string, "\n" ], "|" ] ];
+    makeTableCell0 @ Replace[ StringTrim /@ StringSplit[ StringSplit[ string, "\n" ], "|" ], { } -> { "" }, { 1 } ];
 
 makeTableCell0 @ { { __String? emptyTableItemQ }, { b__String? delimiterItemQ }, items__ } :=
     Cell[ BoxData @ alignTable[ ToBoxes @ textTableForm @ { items }, { b } ], "TextTableForm" ];
 
+(* Rows are padded to the width of the header, since TableForm drops the headings of columns that no row has: *)
 makeTableCell0[ { a_List, { b__String? delimiterItemQ }, c__ } ] :=
     Cell[
         BoxData @ PaneBox[
-            alignTable[ ToBoxes @ textTableForm[ { c }, TableHeadings -> { None, formatRaw /@ a } ], { b } ],
+            alignTable[
+                ToBoxes @ textTableForm[
+                    PadRight[ #, Max[ Length @ #, Length @ a ], "" ] & /@ { c },
+                    TableHeadings -> { None, formatRaw /@ a }
+                ],
+                { b }
+            ],
             ImageMargins -> { { 0, 0 }, { 5, 5 } }
         ],
         "TextTableForm"

@@ -671,6 +671,17 @@ VerificationTest[
     TestID   -> "Tables-Ragged-Trim-Empty-Column"
 ]
 
+(* All headings are kept when every row is shorter than the header: *)
+VerificationTest[
+    formatTables /@ { "| a | b |\n|---|---|\n| 1 |", "| a | b | c |\n|---|---|---|\n| 1 |\n| 2 | 3 |" },
+    {
+        { headedTable @ { { "a", "b" }, { "1", "" } } },
+        { headedTable @ { { "a", "b", "c" }, { "1", "", "" }, { "2", "3", "" } } }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "Tables-Short-Rows-Keep-Headings"
+]
+
 (* Empty cells in the middle of a row are kept, whether they contain spaces or not: *)
 VerificationTest[
     {
@@ -1398,6 +1409,23 @@ VerificationTest[
     { { headedTable @ { { "a", "b" }, { "1", "2" } } }, { headedTable @ { { "a", "b" }, { "1", "2" } }, "\n| 3" } },
     SameTest -> MatchQ,
     TestID   -> "Tables-Streaming-Partial-Row"
+]
+
+(* In a code fence, a row is part of the table from its first "|" on, so the display doesn't switch between a table and a
+   code block for each row: *)
+VerificationTest[
+    formatTables[ "```\n| a | b |\n|---|---|\n" <> #, "Streaming" ] & /@
+        { "|", "| 1", "| 1 | 2", "| 1 | 2 |\n", "| 1 | 2 |\n|", "| 1 | 2 |\n| 3 | 4" },
+    {
+        { headedTable @ { { "a", "b" }, { "", "" } } },
+        { headedTable @ { { "a", "b" }, { "1", "" } } },
+        { headedTable @ { { "a", "b" }, { "1", "2" } } },
+        { headedTable @ { { "a", "b" }, { "1", "2" } } },
+        { headedTable @ { { "a", "b" }, { "1", "2" }, { "", "" } } },
+        { headedTable @ { { "a", "b" }, { "1", "2" }, { "3", "4" } } }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "Tables-Streaming-Fenced-Partial-Row"
 ]
 
 (* The text after a table is serialized on its own line (the space before a line break is invisible), and formatting
