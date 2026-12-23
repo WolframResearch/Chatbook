@@ -916,7 +916,13 @@ emphasized // endDefinition;
 (* ::Subsubsection::Closed:: *)
 (*linkLabel*)
 linkLabel // beginDefinition;
-linkLabel[ label_String ] := Replace[ joinStrings @ textItems @ label, { { item_ } :> item, items_List :> RowBox @ items } ];
+
+(* Clicking a cell in a button doesn't press the button, so inline code in a label is styled text: *)
+linkLabel[ label_String ] := Replace[
+    joinStrings[ textItems @ label /. Cell[ BoxData[ code_String ] | code_String, "InlineCode", ___ ] :> StyleBox[ code, "InlineCode" ] ],
+    { { item_ } :> item, items_List :> RowBox @ items }
+];
+
 linkLabel // endDefinition;
 
 (* ::**************************************************************************************************************:: *)

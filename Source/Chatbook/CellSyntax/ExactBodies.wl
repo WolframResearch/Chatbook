@@ -557,8 +557,12 @@ insideWordQ // endDefinition;
 (* Bold or italic text that is not struck through, whose markdown starts and ends with an asterisk *)
 $$starEmphasis = StyleBox[ _String, Except[ FontVariations -> _, $$emphasisOption ].. ];
 
+$$linkButton = ButtonBox[ _, OrderlessPatternSequence[ BaseStyle -> "Link" | "Hyperlink", ButtonData -> _, ___ ] ];
+
+(* The front end stores a link whose label is code with the style around the link *)
 $$linkBox = Alternatives[
-    ButtonBox[ _, OrderlessPatternSequence[ BaseStyle -> "Link" | "Hyperlink", ButtonData -> _, ___ ] ],
+    $$linkButton,
+    StyleBox[ $$linkButton, "InlineCode" ],
     TemplateBox[ { _, __ }, "HyperlinkURL" | "HyperlinkDefault" | "HyperlinkTemplate" | $$refLinkTemplate, ___ ]
 ];
 
@@ -676,7 +680,7 @@ textPiece // endDefinition;
 linkMarkdown // beginDefinition;
 
 (* The link of the default markdown, which trims the label. The spaces at the ends of the label are put back: *)
-linkMarkdown[ link: ButtonBox[ label_, ___ ] | TemplateBox[ { label_, ___ }, ___ ] ] :=
+linkMarkdown[ link: ButtonBox[ label_, ___ ] | TemplateBox[ { label_, ___ }, ___ ] | label_StyleBox ] :=
     Replace[
         Block[ { $escapeMarkdown = True }, boxToString @ link ],
         markdown_String :> longNames @ StringReplace[

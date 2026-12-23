@@ -3265,6 +3265,64 @@ VerificationTest[
     TestID   -> "WriteText-LinkLabels"
 ]
 
+(* Clicking a cell in a button doesn't press the button, so code in the label of a link is styled text: *)
+VerificationTest[
+    csCells[ "<cell style='Text'>\n[`numpy`](https://numpy.org), [`Plot`](paclet:ref/Plot), [`numpy` docs](https://numpy.org) and `code`\n</cell>" ],
+    {
+        Cell[
+            TextData @ {
+                ButtonBox[ StyleBox[ "numpy", "InlineCode" ], BaseStyle -> "Hyperlink", ButtonData -> { URL[ "https://numpy.org" ], None }, ButtonNote -> "https://numpy.org" ],
+                ", ",
+                ButtonBox[ StyleBox[ "Plot", "InlineCode" ], BaseStyle -> "Link", ButtonData -> "paclet:ref/Plot" ],
+                ", ",
+                ButtonBox[ RowBox @ { StyleBox[ "numpy", "InlineCode" ], " docs" }, BaseStyle -> "Hyperlink", ButtonData -> { URL[ "https://numpy.org" ], None }, ButtonNote -> "https://numpy.org" ],
+                " and ",
+                Cell[ BoxData[ "code" ], "InlineCode" ]
+            },
+            "Text"
+        ]
+    },
+    SameTest -> MatchQ,
+    TestID   -> "WriteText-CodeLinkLabels-GH#2151"
+]
+
+(* These links still read as links with code in the label, also after the front end has stored them (it puts the style
+   around the link), and when a link is all that the cell has: *)
+VerificationTest[
+    Module[ { read },
+        read[ body_String ] := With[ { cell = First @ csCells[ "<cell style='Text'>\n" <> body <> "\n</cell>" ] },
+            With[ { stored = First @ csFrontEnd @ cell }, { csExactBody @ cell, csExactBody @ stored, CellToString @ stored } ]
+        ];
+        read /@ { "[``numpy``](https://numpy.org)", "See [``Plot``](paclet:ref/Plot)." }
+    ],
+    {
+        { "[``numpy``](https://numpy.org)", "[``numpy``](https://numpy.org)", "[``numpy``](https://numpy.org)" },
+        { "See [``Plot``](paclet:ref/Plot).", "See [``Plot``](paclet:ref/Plot).", "See [``Plot``](paclet:ref/Plot)." }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "WriteText-CodeLinkLabels-ReadBack-GH#2151"
+]
+
+(* The same for code that the cell already has and that is made a link: *)
+VerificationTest[
+    csRoundTrip[
+        Cell[ TextData @ { "Use ", Cell[ BoxData[ "numpy" ], "InlineCode", ExpressionUUID -> "a" ], " or ", Cell[ "scipy", "InlineCode" ], "." }, "Text" ],
+        StringReplace[ { "``numpy``" -> "[``numpy``](https://numpy.org)", "``scipy``" -> "[``scipy``](https://scipy.org)" } ]
+    ],
+    Cell[
+        TextData @ {
+            "Use ",
+            ButtonBox[ StyleBox[ "numpy", "InlineCode" ], BaseStyle -> "Hyperlink", ButtonData -> { URL[ "https://numpy.org" ], None }, ButtonNote -> "https://numpy.org" ],
+            " or ",
+            ButtonBox[ StyleBox[ "scipy", "InlineCode" ], BaseStyle -> "Hyperlink", ButtonData -> { URL[ "https://scipy.org" ], None }, ButtonNote -> "https://scipy.org" ],
+            "."
+        },
+        "Text"
+    ],
+    SameTest -> MatchQ,
+    TestID   -> "WriteText-ExistingCodeLinkLabels-GH#2151"
+]
+
 (* A pipe is text unless the body holds a table: a header row and a row of dashes under it. Inline code in such text is
    not made a link by the chat formatter. *)
 VerificationTest[
