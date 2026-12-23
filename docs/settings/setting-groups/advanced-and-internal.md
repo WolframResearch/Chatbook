@@ -95,7 +95,7 @@ Each handler function is invoked via `applyHandlerFunction` (`Handlers.wl`), whi
 - `"ChatNotebookSettings"` — current settings with `"Data"` and `"OpenAIKey"` keys dropped
 - Event-specific data (see table above)
 
-This argument association is accumulated in the `$ChatHandlerData` global variable (publicly exported) via `addHandlerArguments`, which merges new data with existing handler state (supporting nested association merging). The handler receives `$ChatHandlerData` with `"DefaultProcessingFunction"` dropped.
+This argument association is accumulated in the `$ChatHandlerData` global variable (publicly exported) via `addHandlerArguments`, which merges new data with existing handler state (supporting nested association merging). The handler receives `$ChatHandlerData` with `"DefaultProcessingFunction"` dropped, so it can also use data from earlier in the chat. For example, `"ChatPost"` gets the text of the response as `"Result"` (if there was one).
 
 ### Streaming Integration
 
