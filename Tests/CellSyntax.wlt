@@ -2526,6 +2526,26 @@ VerificationTest[
     TestID   -> "Write-NestedComments-GH#1921"
 ]
 
+(* The start of a comment without its end is normal outside of Wolfram Language, such as *args in the call of a Python
+   function. Bodies with thousands of them read as one cell each. A comment before the first one, and a string after
+   it, can still have a </cell> in it. *)
+VerificationTest[
+    Module[ { lines, bodies },
+        lines = Function[ { line, n }, StringRiffle[ ConstantArray[ line, n ], "\n" ] ];
+        bodies = {
+            { "Program", lines[ "    return f(*args, **kwargs)", 3000 ] },
+            { "Program", lines[ "    if ((*fp)(x) && (*gp)(y)) return (*fp)(x);", 800 ] <> "\nint g(int, char *);" },
+            { "Text"   , lines[ "Filter (*.txt) files.", 1500 ] },
+            { "Program", "(* a (* b *) </cell> *)\nf(*args)\nx = \"</cell>\"" }
+        };
+        csCells[ "<cell style='" <> #1 <> "'>\n" <> #2 <> "\n</cell>\n<cell style='Text'>\nnext\n</cell>" ] ===
+            { Cell[ #2, #1 ], Cell[ "next", "Text" ] } & @@@ bodies
+    ],
+    { True, True, True, True },
+    SameTest -> MatchQ,
+    TestID   -> "Write-UnclosedComments-GH#2117"
+]
+
 (* The names of tags are read without regard to case, and a byte order mark at the start is not text: *)
 VerificationTest[
     csCells[ "\:feff<Cell style='Input'>\n<rawboxes>SuperscriptBox[\"x\", \"2\"]</RAWBOXES>\n</CELL>" ],

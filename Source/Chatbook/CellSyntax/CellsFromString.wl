@@ -71,24 +71,42 @@ $$selectionMarker = "<selection>" | "</selection>";
    nothing, e.g. a lone quote in text or one that a cut left in a truncated body. *)
 $innerLineBreak = "\\n(?!(?i)</?cell[\\s>/])";
 
-$stringOrComment = StringJoin[
-    "\"(?:[^\"\\\\\\n]++|\\\\[\\s\\S]|", $innerLineBreak, ")*+\"|",
+$codeString = "\"(?:[^\"\\\\\\n]++|\\\\[\\s\\S]|" <> $innerLineBreak <> ")*+\"";
+
+$codeComment = StringJoin[
     "(?<comment>\\(\\*(?:[^(*\\\\\\n]++|\\\\[\\\\(]?|\\((?!\\*)|\\*(?!\\))|", $innerLineBreak, "|(?&comment))*+\\*\\))"
 ];
 
+$stringOrComment = $codeString <> "|" <> $codeComment;
+
 $$stringOrComment = RegularExpression @ $stringOrComment;
+
+(* The steps of a body up to its </cell> (see $blockRules), which are not taken in another way when what follows them
+   does not match. The argument is what a "(" with a star after it starts. *)
+bodySteps // beginDefinition;
+
+bodySteps[ commentStart_String ] := StringJoin[
+    "(?:(?!\\n?</cell>)(?:(?:[^\"(<\\n\\\\]++|\\((?!\\*)|\\\\(?!\"))++|[<\\n]|\\\\\"|",
+    $codeString, "|\"|", commentStart,
+    "))*+"
+];
+
+bodySteps // endDefinition;
 
 (* What the text is split by. A cell tag is read wherever it starts outside of a body, so tags can follow one another
    on a line.
    - A cell tag without a body, which only changes attributes.
    - A cell tag with a body. The body ends at the first </cell> that is not inside of a string or a comment of code
      (models write XML with </cell> in strings). Every body is read this way; in text a lone quote starts nothing (see
-     $innerLineBreak). CellToString writes no </cell> in a body. Each step of the body takes a run of other characters
-     (a backslash too, unless a quote follows it), a backslash with the quote after it, a string, a comment or one
-     character as a whole (an atomic group): without it, a text whose last </cell> is missing would be searched again in
-     every other way of taking its steps. As in Wolfram Language, a quote after a backslash starts no string: otherwise
-     each quote of escaped JSON would start a string that is searched to the end of the body. The line breaks around a
-     body are not part of it.
+     $innerLineBreak). CellToString writes no </cell> in a body. Each step of the body (see bodySteps) takes a run of
+     other characters (a backslash too, unless a quote follows it), a backslash with the quote after it, a string, a
+     comment or one character. As in Wolfram Language, a quote after a backslash starts no string: otherwise each quote
+     of escaped JSON would start a string that is searched to the end of the body. The line breaks around a body are not
+     part of it.
+     Many starts of comments without an end are normal in other languages (a star after the "(" of a call in Python).
+     If the end of each one was searched for, large bodies would be slow and then not read at all
+     (RegularExpression::maxrec, GH#2117). So the first part of the body stops at the first one, and the second part
+     reads the rest without comments.
      A body with a quote or a comment that Wolfram Language leaves open (a 12" pipe, a quote in inline code,
      "C:\temp\", f followed by an open comment and args), whose </cell> does not start a line (tags on one line, or
      indented), runs on to the next </cell> outside of a string if a closing quote or the end of a comment follows
@@ -98,7 +116,7 @@ $blockRules = {
     RegularExpression[ "(?i)<cell" <> $tagAttributes <> "\\s*/>" ] :> cellTag[ "$1", None ],
     RegularExpression @ StringJoin[
         "(?i)<cell", $tagAttributes, "\\s*>\\n?",
-        "((?:(?>(?:[^\"(<\\n\\\\]|\\\\(?!\"))++|\\\\\"|", $stringOrComment, "|[\\s\\S]))*?)\\n?</cell>"
+        "(", bodySteps @ $codeComment, bodySteps[ "\\(" ], ")\\n?</cell>"
     ] :> cellTag[ "$1", "$2" ]
 };
 
