@@ -3323,6 +3323,24 @@ VerificationTest[
     TestID   -> "WriteText-ExistingCodeLinkLabels-GH#2151"
 ]
 
+(* The front end stores code of more than one token as a RowBox. It is made a link with its text as the cell has it. *)
+VerificationTest[
+    csRoundTrip[
+        Cell[ TextData @ { "Use ", Cell[ BoxData @ RowBox @ { "scikit", "-", "learn" }, "InlineCode" ], "." }, "Text" ],
+        StringReplace[ "``scikit - learn``" -> "[``scikit - learn``](https://scikit-learn.org)" ]
+    ],
+    Cell[
+        TextData @ {
+            "Use ",
+            ButtonBox[ StyleBox[ "scikit-learn", "InlineCode" ], BaseStyle -> "Hyperlink", ButtonData -> { URL[ "https://scikit-learn.org" ], None }, ButtonNote -> "https://scikit-learn.org" ],
+            "."
+        },
+        "Text"
+    ],
+    SameTest -> MatchQ,
+    TestID   -> "WriteText-ExistingCodeLinkLabels-RowBox-GH#2151"
+]
+
 (* A pipe is text unless the body holds a table: a header row and a row of dashes under it. Inline code in such text is
    not made a link by the chat formatter. *)
 VerificationTest[
