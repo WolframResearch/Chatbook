@@ -167,7 +167,7 @@ When it is written:
 
 | Tag in a body | Meaning |
 |---|---|
-| `<RawBoxes>boxes</RawBoxes>` | The boxes as they are |
+| `<RawBoxes>boxes</RawBoxes>` | The boxes as they are, without a `BoxData` around them. `TextData` is refused: the front end can't show either inside of a cell's `BoxData`. |
 | `![label](uri)`, `<!uri!>` | The boxes that the URI was read from, into any cell, or an icon for the code of a long `<Iconize>` tag. Any other URI is a value of the evaluator, which is typeset in Chatbook's kernel. |
 | `<Iconize label='label'>code</Iconize>` | An iconized expression ([above](#iconized-expressions)): the one that the tag was read from, or a new one. Its content is code and links, which are the expressions of their URIs. |
 | `<MakeBoxes>expr</MakeBoxes>`, `<ToBoxes>expr</ToBoxes>` | The boxes of the expression, unevaluated or evaluated, typeset in the kernel of the WolframLanguageEvaluator tool (30 seconds each, in the order of the text; `form='TraditionalForm'`). Without the tool they are refused. A tag has run when something after it in the text is refused. |
