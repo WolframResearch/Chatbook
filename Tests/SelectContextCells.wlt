@@ -58,6 +58,14 @@ VerificationTest[
     TestID   -> "AboveFirstCell"
 ]
 
+(* The cell above the cursor is not in the list: *)
+VerificationTest[
+    selectIndices @ syntheticCellInfo[ 10, 4 -> "AboveCell" ],
+    <| "Before" -> Range[ 3 ], "Selected" -> { }, "After" -> Range[ 4, 10 ] |>,
+    SameTest -> MatchQ,
+    TestID   -> "AboveCellOnly-GH#1058"
+]
+
 VerificationTest[
     selectIndices @ syntheticCellInfo[ 10, 4 -> "BelowCell" ],
     <| "Before" -> Range[ 4 ], "Selected" -> { }, "After" -> Range[ 5, 10 ] |>,
@@ -91,6 +99,102 @@ VerificationTest[
     <| "Before" -> Range[ 10 ], "Selected" -> { }, "After" -> { } |>,
     SameTest -> MatchQ,
     TestID   -> "NoCursor"
+]
+
+(* An output is written at the cursor after the cells were listed: *)
+VerificationTest[
+    UsingFrontEnd @ Module[ { nb, cells },
+        WithCleanup[
+            nb = CreateDocument @ { Cell[ "First", "Input" ], Cell[ "Second", "Input" ] };
+            cells = Cells @ nb;
+            SelectionMove[ First @ cells, After, Cell ];
+            NotebookWrite[ nb, Cell[ "Output", "Output" ] ];
+            Wolfram`Chatbook`ChatModes`Context`Private`selectContextCells @ cells === <|
+                "Before"   -> { First @ cells },
+                "Selected" -> { },
+                "After"    -> { Last @ cells }
+            |>,
+            NotebookClose @ nb
+        ]
+    ],
+    True,
+    SameTest -> MatchQ,
+    TestID   -> "OutputWrittenAtCursor-GH#1058"
+]
+
+(* ::**************************************************************************************************************:: *)
+(* ::Section::Closed:: *)
+(*Failure Reports*)
+
+(* The report of a failure must show the cursor positions. No known position causes a failure, so these tests use one
+   that doesn't exist: *)
+VerificationTest[
+    reportedCursorData[ cells_ ] := (
+        Wolfram`Chatbook`Common`catchAlways @ Wolfram`Chatbook`ChatModes`Context`Private`selectContextCells @ cells;
+        StringCases[
+            Wolfram`Chatbook`$LastChatbookFailureText,
+            "\"Arguments\" -> " ~~ args: Except[ "\n" ].. :> ToExpression @ args
+        ]
+    ),
+    Null,
+    SameTest -> MatchQ,
+    TestID   -> "FailureReportDefinitions"
+]
+
+VerificationTest[
+    UsingFrontEnd @ Module[ { nb, info },
+        WithCleanup[
+            nb = CreateDocument @ { Cell[ "First", "Text" ], Cell[ "Second", "Section" ] };
+            info = MapThread[
+                Append,
+                { Wolfram`Chatbook`Common`cellInformation @ nb, Thread[ "CursorPosition" -> { None, "Unknown" } ] }
+            ];
+            SelectionMove[ First @ Cells @ nb, After, Cell ];
+            NotebookWrite[ nb, Cell[ "Output", "Output" ] ];
+            reportedCursorData @ info,
+            NotebookClose @ nb
+        ]
+    ],
+    {
+        {
+            <|
+                "Received" -> <|
+                    "CellCount" -> 2,
+                    "Cursor"    -> <| 1 -> { None, "Text" }, 2 -> { "Unknown", "Section" } |>
+                |>,
+                "Current" -> <|
+                    "CellCount" -> 3,
+                    "Cursor"    -> <|
+                        1 -> { None, "Text" },
+                        2 -> { "BelowCell", "Output" },
+                        3 -> { "AboveCell", "Section" }
+                    |>
+                |>
+            |>
+        }
+    },
+    { General::ChatbookInternal },
+    SameTest -> MatchQ,
+    TestID   -> "FailureReport-NotebookChanged-GH#1058"
+]
+
+(* The cells of a notebook that can't be read anymore: *)
+VerificationTest[
+    UsingFrontEnd @ reportedCursorData @ syntheticCellInfo[ 3000, 1500 -> "Unknown" ],
+    {
+        {
+            <|
+                "Received" -> <|
+                    "CellCount" -> 3000,
+                    "Cursor"    -> <| 1499 -> { None, None }, 1500 -> { "Unknown", None } |>
+                |>,
+                "Current" -> _Cells
+            |>
+        }
+    },
+    { General::ChatbookInternal },
+    SameTest -> MatchQ,
+    TestID   -> "FailureReport-NotebookUnavailable-GH#1058"
 ]
 
 (* ::**************************************************************************************************************:: *)

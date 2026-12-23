@@ -817,8 +817,13 @@ selectContextCells[ cells: { __CellObject } ] :=
 selectContextCells[ info: { __Association } ] := Module[ { cursor, i, n },
     cursor = Lookup[ info, "CursorPosition", None ];
     Which[
-        First @ cursor === "AboveCell",
-            selectContextCells0 @ <| "Before" -> { }, "Selected" -> { }, "After" -> info |>,
+        (* The cell above the cursor isn't in the list if it was written after the cells were listed, e.g. an output: *)
+        IntegerQ[ i = firstCursorIndex[ cursor, "AboveCell" ] ],
+            selectContextCells0 @ <|
+                "Before"   -> Take[ info, i - 1 ],
+                "Selected" -> { },
+                "After"    -> Drop[ info, i - 1 ]
+            |>,
 
         IntegerQ[ i = firstCursorIndex[ cursor, "BelowCell" ] ],
             selectContextCells0 @ <| "Before" -> Take[ info, i ], "Selected" -> { }, "After" -> Drop[ info, i ] |>,
@@ -842,11 +847,46 @@ selectContextCells[ info: { __Association } ] := Module[ { cursor, i, n },
             selectContextCells0 @ <| "Before" -> info, "Selected" -> { }, "After" -> { } |>,
 
         True,
-            throwInternalFailure @ selectContextCells @ info
+            throwInternalFailure[ selectContextCells @ info, cursorFailureData @ info ]
     ]
 ];
 
 selectContextCells // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*cursorFailureData*)
+(* The cursor positions for the failure report, which only has room for the information of the first cell. "Current" is
+   read again from the front end: if it differs from "Received", the cells or the selection changed in the meantime. *)
+cursorFailureData // beginDefinition;
+
+cursorFailureData[ info: { first_Association, ___ } ] := <|
+    "Received" -> cursorSummary @ info,
+    "Current"  -> cursorSummary @ Cells @ parentNotebook @ first[ "CellObject" ]
+|>;
+
+cursorFailureData // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*cursorSummary*)
+(* The number of cells, and the cursor position and style of those that have a cursor position and of the cells before
+   them, by index: *)
+cursorSummary // beginDefinition;
+
+cursorSummary[ cells: { __CellObject } ] :=
+    cursorSummary @ cellInformation @ cells;
+
+cursorSummary[ info: { __Association } ] := Module[ { cells, cursor },
+    cells  = AssociationThread[ Range @ Length @ info, Lookup[ info, { "CursorPosition", "Style" }, None ] ];
+    cursor = Keys @ DeleteCases[ cells, { None, _ } ];
+    <| "CellCount" -> Length @ info, "Cursor" -> KeyTake[ cells, Union[ cursor - 1, cursor ] ] |>
+];
+
+(* The notebook was closed, or its first cell, which is used to find it, was deleted: *)
+cursorSummary[ other_ ] := other;
+
+cursorSummary // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
