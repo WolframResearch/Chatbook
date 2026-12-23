@@ -1348,10 +1348,13 @@ rawData // endDefinition;
 
 (* With the user's session as the evaluator the rule for data does not apply, and <RawBoxes> are evaluated as they
    are: what they give has to be boxes, as the result of a <ToBoxes> tag has to be. An expression is not
-   (Graphics[...], Style[...], Null after a ;). A Cell is an inline cell of text. *)
+   (Graphics[...], Style[...], Null after a ;). A Cell is an inline cell of text.
+   The boxes go into the BoxData of a cell, and the front end shows BoxData or TextData in there as an error, so with
+   any evaluator a BoxData around them is taken off and TextData is refused. *)
 requireBoxes // beginDefinition;
+requireBoxes[ HoldComplete[ BoxData[ data_ ] ], text_String ] := requireBoxes[ HoldComplete @ data, text ];
 requireBoxes[ HoldComplete[ data: _Cell | _? boxDataQ ], _String ] := data;
-requireBoxes[ HoldComplete[ data_ ], _String ] /; ! sessionEvaluatorQ[ ] := data;
+requireBoxes[ HoldComplete[ data: Except[ _BoxData | _TextData ] ], _String ] /; ! sessionEvaluatorQ[ ] := data;
 requireBoxes[ _HoldComplete, text_String ] := refuse[ $notBoxesText, "<RawBoxes>", quoted @ text ];
 requireBoxes // endDefinition;
 

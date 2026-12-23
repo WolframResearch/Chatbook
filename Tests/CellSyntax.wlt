@@ -3455,6 +3455,40 @@ VerificationTest[
     TestID   -> "WriteText-RawBoxes"
 ]
 
+(* The front end can't show BoxData or TextData inside of BoxData. BoxData around the boxes is taken off, and TextData is
+   refused, with any evaluator: *)
+VerificationTest[
+    Module[ { raw, text, refused },
+        raw     = "<RawBoxes>BoxData[SuperscriptBox[\"x\", \"2\"]]</RawBoxes>";
+        text    = StringJoin[
+            "<cell style='Input'>\n", raw, "\n</cell>\n",
+            "<cell style='Input'>\ng[", raw, "]\n</cell>\n",
+            "<cell style='DisplayFormula'>\n", raw, "\n</cell>\n",
+            "<cell style='Text'>\nSome ", raw, " text.\n</cell>"
+        ];
+        refused = { { "RawBoxes", "TextData[{\"x\"}]", "<RawBoxes> that are not boxes" } };
+        {
+            csCells @ text,
+            csEvaluator[ "Session", csCells @ text ],
+            csNotRefused @ refused,
+            csEvaluator[ "Session", csNotRefused @ refused ]
+        }
+    ],
+    With[
+        {
+            cells = {
+                Cell[ BoxData @ SuperscriptBox[ "x", "2" ], "Input" ],
+                Cell[ BoxData @ RowBox @ { "g", "[", SuperscriptBox[ "x", "2" ], "]" }, "Input" ],
+                Cell[ BoxData @ SuperscriptBox[ "x", "2" ], "DisplayFormula" ],
+                Cell[ TextData @ { "Some ", Cell @ BoxData @ SuperscriptBox[ "x", "2" ], " text." }, "Text" ]
+            }
+        },
+        { cells, cells, { }, { } }
+    ],
+    SameTest -> MatchQ,
+    TestID   -> "Write-RawBoxesWithBoxData-GH#2126"
+]
+
 (* A StyleBox or a link that holds other boxes than text corrupts the cell if it is an item of text itself, so it is in
    an inline cell. The front end gives the cell back as it is written (and the cell after it, which a corrupt cell
    takes with it). *)
