@@ -58,6 +58,14 @@ VerificationTest[
     TestID   -> "AboveFirstCell"
 ]
 
+(* The cell above the cursor is not in the list: *)
+VerificationTest[
+    selectIndices @ syntheticCellInfo[ 10, 4 -> "AboveCell" ],
+    <| "Before" -> Range[ 3 ], "Selected" -> { }, "After" -> Range[ 4, 10 ] |>,
+    SameTest -> MatchQ,
+    TestID   -> "AboveCellOnly-GH#1058"
+]
+
 VerificationTest[
     selectIndices @ syntheticCellInfo[ 10, 4 -> "BelowCell" ],
     <| "Before" -> Range[ 4 ], "Selected" -> { }, "After" -> Range[ 5, 10 ] |>,
@@ -93,12 +101,33 @@ VerificationTest[
     TestID   -> "NoCursor"
 ]
 
+(* An output is written at the cursor after the cells were listed: *)
+VerificationTest[
+    UsingFrontEnd @ Module[ { nb, cells },
+        WithCleanup[
+            nb = CreateDocument @ { Cell[ "First", "Input" ], Cell[ "Second", "Input" ] };
+            cells = Cells @ nb;
+            SelectionMove[ First @ cells, After, Cell ];
+            NotebookWrite[ nb, Cell[ "Output", "Output" ] ];
+            Wolfram`Chatbook`ChatModes`Context`Private`selectContextCells @ cells === <|
+                "Before"   -> { First @ cells },
+                "Selected" -> { },
+                "After"    -> { Last @ cells }
+            |>,
+            NotebookClose @ nb
+        ]
+    ],
+    True,
+    SameTest -> MatchQ,
+    TestID   -> "OutputWrittenAtCursor-GH#1058"
+]
+
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
 (*Failure Reports*)
 
-(* The report of a failure must show the cursor positions. An output written at the cursor after the cells were listed is
-   one way to get here: *)
+(* The report of a failure must show the cursor positions. No known position causes a failure, so these tests use one
+   that doesn't exist: *)
 VerificationTest[
     reportedCursorData[ cells_ ] := (
         Wolfram`Chatbook`Common`catchAlways @ Wolfram`Chatbook`ChatModes`Context`Private`selectContextCells @ cells;
@@ -113,13 +142,16 @@ VerificationTest[
 ]
 
 VerificationTest[
-    UsingFrontEnd @ Module[ { nb, cells },
+    UsingFrontEnd @ Module[ { nb, info },
         WithCleanup[
             nb = CreateDocument @ { Cell[ "First", "Text" ], Cell[ "Second", "Section" ] };
-            cells = Cells @ nb;
-            SelectionMove[ First @ cells, After, Cell ];
+            info = MapThread[
+                Append,
+                { Wolfram`Chatbook`Common`cellInformation @ nb, Thread[ "CursorPosition" -> { None, "Unknown" } ] }
+            ];
+            SelectionMove[ First @ Cells @ nb, After, Cell ];
             NotebookWrite[ nb, Cell[ "Output", "Output" ] ];
-            reportedCursorData @ cells,
+            reportedCursorData @ info,
             NotebookClose @ nb
         ]
     ],
@@ -128,7 +160,7 @@ VerificationTest[
             <|
                 "Received" -> <|
                     "CellCount" -> 2,
-                    "Cursor"    -> <| 1 -> { None, "Text" }, 2 -> { "AboveCell", "Section" } |>
+                    "Cursor"    -> <| 1 -> { None, "Text" }, 2 -> { "Unknown", "Section" } |>
                 |>,
                 "Current" -> <|
                     "CellCount" -> 3,
@@ -143,18 +175,18 @@ VerificationTest[
     },
     { General::ChatbookInternal },
     SameTest -> MatchQ,
-    TestID   -> "FailureReport-CellListOutOfDate-GH#1058"
+    TestID   -> "FailureReport-NotebookChanged-GH#1058"
 ]
 
 (* The cells of a notebook that can't be read anymore: *)
 VerificationTest[
-    UsingFrontEnd @ reportedCursorData @ syntheticCellInfo[ 3000, 1500 -> "AboveCell" ],
+    UsingFrontEnd @ reportedCursorData @ syntheticCellInfo[ 3000, 1500 -> "Unknown" ],
     {
         {
             <|
                 "Received" -> <|
                     "CellCount" -> 3000,
-                    "Cursor"    -> <| 1499 -> { None, None }, 1500 -> { "AboveCell", None } |>
+                    "Cursor"    -> <| 1499 -> { None, None }, 1500 -> { "Unknown", None } |>
                 |>,
                 "Current" -> _Cells
             |>

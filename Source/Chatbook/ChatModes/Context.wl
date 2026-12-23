@@ -817,8 +817,13 @@ selectContextCells[ cells: { __CellObject } ] :=
 selectContextCells[ info: { __Association } ] := Module[ { cursor, i, n },
     cursor = Lookup[ info, "CursorPosition", None ];
     Which[
-        First @ cursor === "AboveCell",
-            selectContextCells0 @ <| "Before" -> { }, "Selected" -> { }, "After" -> info |>,
+        (* The cell above the cursor isn't in the list if it was written after the cells were listed, e.g. an output: *)
+        IntegerQ[ i = firstCursorIndex[ cursor, "AboveCell" ] ],
+            selectContextCells0 @ <|
+                "Before"   -> Take[ info, i - 1 ],
+                "Selected" -> { },
+                "After"    -> Drop[ info, i - 1 ]
+            |>,
 
         IntegerQ[ i = firstCursorIndex[ cursor, "BelowCell" ] ],
             selectContextCells0 @ <| "Before" -> Take[ info, i ], "Selected" -> { }, "After" -> Drop[ info, i ] |>,
@@ -852,9 +857,7 @@ selectContextCells // endDefinition;
 (* ::Subsubsection::Closed:: *)
 (*cursorFailureData*)
 (* The cursor positions for the failure report, which only has room for the information of the first cell. "Current" is
-   read again from the front end: if it differs from "Received", the cells or the selection changed in the meantime. For
-   example, an output written at the cursor after the cells were listed is not in "Received", which then has "AboveCell"
-   without the "BelowCell" of that output. *)
+   read again from the front end: if it differs from "Received", the cells or the selection changed in the meantime. *)
 cursorFailureData // beginDefinition;
 
 cursorFailureData[ info: { first_Association, ___ } ] := <|
@@ -880,7 +883,7 @@ cursorSummary[ info: { __Association } ] := Module[ { cells, cursor },
     <| "CellCount" -> Length @ info, "Cursor" -> KeyTake[ cells, Union[ cursor - 1, cursor ] ] |>
 ];
 
-(* The notebook was closed or has no cells left: *)
+(* The notebook was closed, or its first cell, which is used to find it, was deleted: *)
 cursorSummary[ other_ ] := other;
 
 cursorSummary // endDefinition;
