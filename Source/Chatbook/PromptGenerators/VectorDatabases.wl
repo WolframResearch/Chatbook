@@ -3050,7 +3050,7 @@ getUSearchFunctions // beginDefinition;
 getUSearchFunctions[ ] := Enclose[
     Module[ { names, functions },
 
-        AbortProtect @ Needs[ "SemanticSearch`" -> None ]; (* See getSentenceBERTEmbeddingFunction *)
+        needsPackage[ "SemanticSearch`" ];
 
         names = <|
             "deserializeIndex"     -> "SemanticSearch`PackageScope`deserializeIndex",
@@ -3223,9 +3223,7 @@ getSentenceBERTEmbeddingFunction // beginDefinition;
 getSentenceBERTEmbeddingFunction[ ] := Enclose[
     Module[ { name },
 
-        (* If an abort (e.g. Alt+.) interrupts loading, the context is already in $Packages but definitions are missing,
-           and Needs won't load it again for the rest of the session. So defer aborts until it has finished loading: *)
-        AbortProtect @ Needs[ "SemanticSearch`" -> None ];
+        needsPackage[ "SemanticSearch`" ];
         cacheSentenceBERTTokenizer[ ];
 
         name = ConfirmBy[

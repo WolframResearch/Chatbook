@@ -1601,7 +1601,7 @@ withCacheControl // Attributes = { HoldRest };
 
 (* :!CodeAnalysis::Disable::VariableError::Block:: *)
 withCacheControl[ settings_Association? anthropicServiceQ, eval_ ] := (
-    Quiet @ Needs[ "ServiceFramework`" -> None ];
+    Quiet @ needsPackage[ "ServiceFramework`" ];
     Replace[
         ToExpression[ $cacheControlSymbols, InputForm, Hold ],
         Hold @ { allowAnyParameter_Symbol, destination_Symbol } :>
