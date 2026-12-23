@@ -636,7 +636,9 @@ makeModelSelector // beginDefinition;
 
 Attributes[ makeModelSelector ] = { HoldRest };
 
-makeModelSelector[ type_String, heldRest__ ] := makeModelSelector0[ type, heldRest ];
+(* The preferences dialog evaluates this outside of catchTop. Without catchTop here, an internal failure from
+   $availableServices would be returned instead of thrown, then buried inside of a second failure: *)
+makeModelSelector[ type_String, heldRest__ ] := catchTop @ makeModelSelector0[ type, heldRest ];
 
 makeModelSelector // endDefinition;
 
@@ -645,12 +647,14 @@ makeModelSelector0 // beginDefinition;
 
 Attributes[ makeModelSelector0 ] = { HoldRest };
 
-makeModelSelector0[ type_String, dmPrefCache_, default_, service_, model_, state_, serviceSelector_, modelNameSelector_ ] :=
+makeModelSelector0[ type_String, dmPrefCache_, default_, service_, model_, state_, serviceSelector_, modelNameSelector_ ] := Enclose[
     makeModelSelector0[
         {
             type,
             <|
-                $availableServices,
+                (* An invalid value would leave this association unevaluated, which hides the value in failure reports.
+                   In 15.0, the kernel also wouldn't evaluate it again, so this would fail until a kernel restart: *)
+                ConfirmBy[ $availableServices, AssociationQ, "AvailableServices" ],
                 "LLMKit" -> <|
                     "Service" -> "Wolfram AI Access",
                     (* CLOUD-27832: ImageSizeAction doesn't work, so resize Graphics before displaying it. This change does not affect Desktop. *)
@@ -659,7 +663,9 @@ makeModelSelector0[ type_String, dmPrefCache_, default_, service_, model_, state
             |>
         },
         dmPrefCache, default, service, model, state, serviceSelector, modelNameSelector
-    ]
+    ],
+    throwInternalFailure
+];
 
 makeModelSelector0[ { type_String, services_Association? AssociationQ }, dmPrefCache_, default_, service_, model_, state_, serviceSelector_, modelNameSelector_ ] := Enclose[
     With[ { highlight = highlightControl[ Row @ { #1, Spacer[ 1 ], #2 }, "Notebooks", #3 ] & },
