@@ -23,19 +23,30 @@ makeTableCell // endDefinition;
 
 makeTableCell0 // beginDefinition;
 
+(* Spaces after the last "|" of a row would be an extra item. Spaces before a row are kept, since they are an empty first
+   item if the rows don't start with "|". A row that is only "|" (e.g. the start of a row that is streaming) has one empty
+   item: *)
 makeTableCell0[ string_String ] :=
-    makeTableCell0[ StringTrim /@ StringSplit[ StringSplit[ string, "\n" ], "|" ] ];
+    With[ { rows = StringTrim[ StringSplit[ string, "\n" ], Whitespace ~~ EndOfString ] },
+        makeTableCell0 @ Replace[ StringTrim /@ StringSplit[ rows, "|" ], { } -> { "" }, { 1 } ]
+    ];
 
 makeTableCell0 @ { { __String? emptyTableItemQ }, { b__String? delimiterItemQ }, items__ } :=
     Cell[ BoxData @ alignTable[ ToBoxes @ textTableForm @ { items }, { b } ], "TextTableForm" ];
 
+(* The rows are padded together with the header, since TableForm drops the headings of columns that no row has: *)
 makeTableCell0[ { a_List, { b__String? delimiterItemQ }, c__ } ] :=
-    Cell[
-        BoxData @ PaneBox[
-            alignTable[ ToBoxes @ textTableForm[ { c }, TableHeadings -> { None, formatRaw /@ a } ], { b } ],
-            ImageMargins -> { { 0, 0 }, { 5, 5 } }
-        ],
-        "TextTableForm"
+    With[ { rows = PadRight[ { a, c }, Automatic, "" ] },
+        Cell[
+            BoxData @ PaneBox[
+                alignTable[
+                    ToBoxes @ textTableForm[ Rest @ rows, TableHeadings -> { None, formatRaw /@ First @ rows } ],
+                    { b }
+                ],
+                ImageMargins -> { { 0, 0 }, { 5, 5 } }
+            ],
+            "TextTableForm"
+        ]
     ];
 
 makeTableCell0[ items_List ] :=

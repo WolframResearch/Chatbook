@@ -37,10 +37,8 @@ VerificationTest[
    Table cells are replaced with these summaries, and the remaining text items are normalized with NormalizeTextData. *)
 VerificationTest[
     tableItem[ TagBox[ box_, HoldForm ] ] := tableItem @ box;
-    tableItem[ TagBox[ StyleBox[ box_, ShowStringCharacters -> False ], ___ ] ] := tableItem @ box;
-    (* TableForm pads missing headings with an invisible "\[Null]", which is removed here too: *)
     tableItem[ s_String ] /; StringMatchQ[ s, "\"" ~~ ___ ~~ "\"" ] :=
-        StringDelete[ StringReplace[ StringTake[ s, { 2, -2 } ], "\\\"" -> "\"" ], "\[Null]" ];
+        StringReplace[ StringTake[ s, { 2, -2 } ], "\\\"" -> "\"" ];
     tableItem[ other_ ] := other;
 
     tableSummary[ Cell[ BoxData[ boxes_ ], "TextTableForm", ___ ] ] :=
@@ -669,6 +667,29 @@ VerificationTest[
     { plainTable @ { { "a", "b" }, { "1", "2" } } },
     SameTest -> MatchQ,
     TestID   -> "Tables-Ragged-Trim-Empty-Column"
+]
+
+(* Spaces after the last "|" of the header, the row of dashes or another row don't add an empty column: *)
+VerificationTest[
+    formatTables /@ {
+        "| a | b | \n|---|---|\n| 1 | 2 |\n| 3 | 4 |",
+        "| a | b |\n|---|---| \n| 1 | 2 |\n| 3 | 4 |",
+        "| a | b |\n|---|---|\n| 1 | 2 | \n| 3 | 4 |"
+    },
+    ConstantArray[ { headedTable @ { { "a", "b" }, { "1", "2" }, { "3", "4" } } }, 3 ],
+    SameTest -> MatchQ,
+    TestID   -> "Tables-Trailing-Spaces"
+]
+
+(* All headings are kept when every row is shorter than the header: *)
+VerificationTest[
+    formatTables /@ { "| a | b |\n|---|---|\n| 1 |", "| a | b | c |\n|---|---|---|\n| 1 |\n| 2 | 3 |" },
+    {
+        { headedTable @ { { "a", "b" }, { "1", "" } } },
+        { headedTable @ { { "a", "b", "c" }, { "1", "", "" }, { "2", "3", "" } } }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "Tables-Short-Rows-Keep-Headings"
 ]
 
 (* Empty cells in the middle of a row are kept, whether they contain spaces or not: *)
@@ -1398,6 +1419,31 @@ VerificationTest[
     { { headedTable @ { { "a", "b" }, { "1", "2" } } }, { headedTable @ { { "a", "b" }, { "1", "2" } }, "\n| 3" } },
     SameTest -> MatchQ,
     TestID   -> "Tables-Streaming-Partial-Row"
+]
+
+(* In a code fence, a row is part of the table from its first "|" on, so the display doesn't switch between a table and a
+   code block for each row: *)
+VerificationTest[
+    formatTables[ "```\n| a | b |\n|---|---|\n" <> #, "Streaming" ] & /@
+        { "|", "| 1", "| 1 | 2", "| 1 | 2 |\n", "| 1 | 2 |\n|", "| 1 | 2 |\n| 3 | 4" },
+    {
+        { headedTable @ { { "a", "b" }, { "", "" } } },
+        { headedTable @ { { "a", "b" }, { "1", "" } } },
+        { headedTable @ { { "a", "b" }, { "1", "2" } } },
+        { headedTable @ { { "a", "b" }, { "1", "2" } } },
+        { headedTable @ { { "a", "b" }, { "1", "2" }, { "", "" } } },
+        { headedTable @ { { "a", "b" }, { "1", "2" }, { "3", "4" } } }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "Tables-Streaming-Fenced-Partial-Row"
+]
+
+(* The row of dashes doesn't switch the display to a code block either, e.g. when an update ends after a ":": *)
+VerificationTest[
+    formatTables[ "```\n| a | b |\n" <> #, "Streaming" ] & /@ { "|:-|", "|:-|:", "|:-|:-", "|:-|:-:", "|:-|:-:|" },
+    { { _Association }.. },
+    SameTest -> MatchQ,
+    TestID   -> "Tables-Streaming-Fenced-Partial-Dashes"
 ]
 
 (* The text after a table is serialized on its own line (the space before a line break is invisible), and formatting

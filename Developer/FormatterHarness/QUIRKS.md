@@ -566,7 +566,7 @@ Each item was reproduced against main (375156fb). **[not encoded]** means no tes
 - **Observed:** TextRefLink to paclet:ref/Gamma, Plot or Pi, serialized as "[Gamma](paclet:ref/Gamma)" (re-verified).
 - **Expected:** Probably intentional, but it can misfire for math such as $Re$, $Det$ or $Pi$ that happens to be a System name.
 
-## Tables (29)
+## Tables (27)
 
 ### Text right after a table with no blank line renders on the same line as the table [not encoded]
 
@@ -586,12 +586,6 @@ Each item was reproduced against main (375156fb). **[not encoded]** means no tes
 - **Observed:** A headless grid {{a,b,""},{"",---,---},{"",1,2}}: the leading spaces of the later lines become an empty first cell, so the delimiter row is not recognized
 - **Expected:** Trim each line before splitting, giving a headed table
 
-### Trailing whitespace on rows or \r\n line endings break the delimiter row [not encoded]
-
-- **Repro:** `FormatChatOutput["| a | b |  \n|---|---|  \n| 1 | 2 |  "] and FormatChatOutput["| a | b |\r\n|---|---|\r\n| 1 | 2 |\r\n\r\nAfter"]`
-- **Observed:** Headless grid {{a,b},{---,---},{1,2}}. With CRLF, "\r\nAfter" is also left in the text.
-- **Expected:** A headed table (trim each line and normalize \r\n)
-
 ### A header plus delimiter row with no body rows shows '---' as a data row (also seen while streaming) [not encoded]
 
 - **Repro:** `FormatChatOutput["| a | b |\n|---|---|"]. Streaming: "| a | b |\n|---|", "| a | b |\n|---|---|\n", "| a | b |\n|---|---|\n| 1", "| a | b |\n|---|---|\n| 1 | 2". Also "| | |\n|---|---|".`
@@ -603,12 +597,6 @@ Each item was reproduced against main (375156fb). **[not encoded]** means no tes
 - **Repro:** `FormatChatOutput["| a | b |\n|---|---|\n| 1 | 2 |\n| 3", <|"Status" -> "Streaming"|>] and the same ending in "| 3 | 4"`
 - **Observed:** {table, "| 3"} / {table, "| 3 | 4"}: the raw row text appears on the table's line until its closing pipe arrives. Then it joins the table (this part is encoded in Tables-Streaming-Later-Rows).
 - **Expected:** Hide the partial row, or add it to the table as it streams
-
-### Headings are dropped when every body row is shorter than the header [not encoded]
-
-- **Repro:** `FormatChatOutput["| a | b |\n|---|---|\n| 1 |"]`
-- **Observed:** Grid {{a},{1}}: heading "b" is gone. The rectangular body is not padded, and TableForm truncates TableHeadings to the data width. The same thing loses headings when a pipe inside code, math or an entity adds a header cell.
-- **Expected:** Pad body rows to the header width
 
 ### Two-column tables without outer pipes, and tables with only leading pipes, are not detected [not encoded]
 
@@ -628,11 +616,11 @@ Each item was reproduced against main (375156fb). **[not encoded]** means no tes
 - **Observed:** Headless grid {{>,a,b},{>,---,---},{>,1,2}}: the table rule beats the blockquote rule
 - **Expected:** A BlockQuote containing a table
 
-### Pipes inside math or inline code split cells and drop headings [not encoded]
+### Pipes inside math or inline code split cells [not encoded]
 
 - **Repro:** FormatChatOutput["| $|x|$ | b |\n|---|---|\n| 1 | 2 |"] and "| `a|b` | c |\n|---|---|\n| 1 | 2 |"
-- **Observed:** Headings {"$","x"} or {"`a","b`"}. The last header cells are dropped (see the short-body quirk).
-- **Expected:** At least keep all headings. GFM itself splits on unescaped pipes in code spans.
+- **Observed:** Headings {"$","x","$","b"} or {"`a","b`","c"}, so the body is under the wrong headings.
+- **Expected:** Plausible: GFM itself splits on unescaped pipes in code spans.
 
 ### Escaped pipes inside fenced tables are not handled [not encoded]
 
@@ -643,7 +631,7 @@ Each item was reproduced against main (375156fb). **[not encoded]** means no tes
 ### HTML entity pipes (&#124;, &vert;) split cells [not encoded]
 
 - **Repro:** `FormatChatOutput["| a &#124; b | c |\n|---|---|\n| 1 | 2 |"]`
-- **Observed:** Headings {"a","b"} and "c" is lost: importHTMLEntities runs before table detection, so the entity becomes a separator
+- **Observed:** Headings {"a","b","c"} over the row {"1","2",""}: importHTMLEntities runs before table detection, so the entity becomes a separator
 - **Expected:** A literal | in the cell: headings "a | b", "c". GFM splits cells before decoding entities. LLMs use &#124; to put pipes in cells.
 
 ### Display math \[...\] in a cell breaks the table [not encoded]
@@ -694,16 +682,16 @@ Each item was reproduced against main (375156fb). **[not encoded]** means no tes
 - **Observed:** "Before \n| a | b |\n| - | - |\n| 1 | 2 |\nAfter". In GFM "After" would become a table row. Formatting it again puts it on the table's line.
 - **Expected:** "...| 1 | 2 |\n\nAfter"
 
-### A leading '||' empty cell is dropped, and a body of only '||' shows '{}' [not encoded]
+### A leading '||' empty cell is dropped [not encoded]
 
-- **Repro:** `FormatChatOutput["|| b |\n| 1 | 2 |"] and FormatChatOutput["| a | b |\n|---|---|\n||"]`
-- **Observed:** The first gives {{b,""},{1,2}}: cells shift left. The second gives a grid with a single literal "{}" item and no headings (the body {{}} is MatrixQ). '||' as the first row gives an empty row.
-- **Expected:** {{"",b},{1,2}} (StringSplit[..., "|", All], dropping only the outer pieces). An empty row under the headings.
+- **Repro:** `FormatChatOutput["|| b |\n| 1 | 2 |"]`
+- **Observed:** {{b,""},{1,2}}: cells shift left. '||' as the first row gives an empty row.
+- **Expected:** {{"",b},{1,2}} (StringSplit[..., "|", All], dropping only the outer pieces).
 
 ### All-empty columns: kept in a rectangular display, trimmed in a ragged display, always dropped by CellToString [not encoded]
 
 - **Repro:** `FormatChatOutput["| a | b | |\n| 1 | 2 | |"] vs FormatChatOutput["| a | b | |\n| 1 | 2 |"]. MarkdownRoundTrip["| a |  | c |\n|---|---|---|\n| 1 || 3 |"]`
-- **Observed:** The rectangular table shows an empty third column; the ragged one trims it (only the ragged case is encoded). Serialization drops every all-empty column, including middle ones: the last repro gives "| a | c |...". The writer's report said the rectangular empty column is serialized, which is wrong.
+- **Observed:** The rectangular table shows an empty third column; the ragged one trims it (only the ragged case is encoded). A table with a delimiter row always shows it, e.g. when one row has an extra empty cell. Serialization drops every all-empty column, including middle ones: the last repro gives "| a | c |...". The writer's report said the rectangular empty column is serialized, which is wrong.
 - **Expected:** Consistent handling: probably trim trailing empty columns in both, and keep middle columns in serialization
 
 ### <br> in cells is shown literally [not encoded]
