@@ -224,9 +224,11 @@ $$previewString = RegularExpression[ "\"(?:[^\"\\\\]|\\\\.)*\"" ];
 previewExpressionURI // beginDefinition;
 
 (* A link for held code that is too long to be given as text (an iconized expression), with a short form of the code as
-   its label. Its symbols are the ones that the code has when it is evaluated or written as text. *)
+   its label. Its symbols are the ones that the code has when it is evaluated or written as text. The key is one
+   character shorter than those of other links, which marks it as held code (see heldCodeURIQ), also in a saved chat that
+   is opened in another session. *)
 previewExpressionURI[ held_HoldComplete ] :=
-    With[ { id = "content-" <> tinyHash @ held },
+    With[ { id = "content-" <> tinyHash[ held, $tinyHashLength - 1 ] },
         If[ ! KeyExistsQ[ $attachments, id ], $attachments[ id ] = withoutCellContext @ held ];
         needsBasePrompt[ "ExpressionURIs" ];
         "![" <> codePreview @ held <> "](expression://" <> id <> ")"
@@ -248,7 +250,7 @@ codePreview[ held_HoldComplete ] :=
         {
             text = StringReplace[
                 StringReplace[
-                    heldCodeString[ held, TotalWidth -> $maxPreviewLength ],
+                    heldCodeString[ withoutMediaData @ held, TotalWidth -> $maxPreviewLength ],
                     {
                         "<<" ~~ n: DigitCharacter.. ~~ ">>" :> "\[LeftGuillemet]" <> n <> "\[RightGuillemet]",
                         RegularExpression[ "\\[(?:[^\\[\\]]++|(?R))*+\\]" ] -> "\[Ellipsis]"
@@ -262,6 +264,18 @@ codePreview[ held_HoldComplete ] :=
     ];
 
 codePreview // endDefinition;
+
+
+withoutMediaData // beginDefinition;
+
+(* Only the heads of images and the like are in a preview, but ToString converts all of their data before it shortens
+   the text. Other code is given back as it is, since a replacement would unpack its arrays: *)
+withoutMediaData[ held_HoldComplete ] /; FreeQ[ held, $$mediaObject ] := held;
+withoutMediaData[ held_HoldComplete ] := held /. media: $$mediaObject :> With[ { head = Head @ Unevaluated @ media }, head[ ] /; True ];
+
+withoutMediaData // endDefinition;
+
+$$mediaObject = _Image | _Image3D | _Audio | _Video | _NumericArray | _ByteArray;
 
 $maxPreviewLength = 100;
 
@@ -301,10 +315,7 @@ heldCodeURIQ // beginDefinition;
 
 (* True for a link to an iconized expression of a notebook (see previewExpressionURI). It is code that may never have been
    evaluated, unlike the values and boxes of other links, so showing it to anyone must not evaluate it. *)
-heldCodeURIQ[ uri_String ] := With[ { key = expressionURIKey @ uri },
-    KeyExistsQ[ $notebookAttachments, key ] && ! MatchQ[ $attachments[ key ], HoldComplete[ _RawBoxes ] ]
-];
-
+heldCodeURIQ[ uri_String ] := StringLength @ expressionURIKey @ uri === StringLength[ "content-" ] + $tinyHashLength - 1;
 heldCodeURIQ[ _ ] := False;
 
 heldCodeURIQ // endDefinition;

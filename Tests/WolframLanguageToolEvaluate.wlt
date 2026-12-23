@@ -1509,6 +1509,17 @@ VerificationTest[
     TestID   -> "Parsing-FoldedCode"
 ]
 
+(* A line break in one expression doesn't end it, and a fold that only has a comment is nothing: *)
+VerificationTest[
+    WolframLanguageToolEvaluate[ #, "Result", Method -> "Session" ] & /@ {
+        "Solve[<Iconize label='equation'>\n  x^2\n  + 2 x\n  - 3 == 0\n</Iconize>, x]",
+        "f[1, <Iconize label='options'>(* the same as above *)</Iconize>]"
+    },
+    { HoldCompleteForm @ { { x -> -3 }, { x -> 1 } }, HoldCompleteForm @ f[ 1 ] },
+    SameTest -> MatchQ,
+    TestID   -> "Parsing-FoldedCode-MultilineExpression"
+]
+
 (* Folded statements are evaluated in order with the rest of the input. The ones on separate lines are separate, and code
    after the tag is another statement if the last one in it ends with a semicolon: *)
 VerificationTest[
@@ -1517,6 +1528,7 @@ VerificationTest[
         "Module[{a, b}, <Iconize label='setup'>\n    a = 2 (* base *)\n    b =\n        3\n</Iconize>; a^b]",
         "<Iconize label='setup'>\nfoldedBase = 2;\nfoldedPower = 3;\n</Iconize>\nfoldedBase^foldedPower",
         "Module[{a, b},\n    <Iconize label='setup'>\n        a = 2;\n        b = 3;\n    </Iconize>\n    a^b\n]",
+        "Module[{a, b},\n    <Iconize label='setup'>\n        a = 2; (* base *)\n        b = 3; (* power *)\n    </Iconize>\n    a^b\n]",
         "<Iconize>foldedBase = 2;</Iconize> <Iconize>foldedPower = 3;</Iconize> foldedBase^foldedPower"
     },
     { HoldCompleteForm[ 8 ] .. },

@@ -124,16 +124,17 @@ Total[<Iconize label='data'>![{0.65, 0.15, 0.66, «99996», 0.38}](expression://
 ```
 
 - The content is the code on one line, without the `Sequence` around several arguments. A symbol is written as in any InputForm, without ``$CellContext` ``. Text that reads like a tag or a URI is escaped in its strings, as in `<RawBoxes>`.
-- Content over `$maxInlineLength` characters (in an output cell, over half of the cell's limit) is a link. Its label is a short form of the code (`previewExpressionURI`), in which an ellipsis stands for the arguments of a function, since a label can't hold brackets. The URI is the expression itself, not boxes, with the same symbols as the text, and is bounded with the others (`$notebookAttachments`). The expression may be code that was never evaluated, so a reply that shows the link shows the code (`heldCodeURIQ`), and an iconized graphic is not made an image for multimodal chats. What `Iconize` compressed is uncompressed for this.
+- Content over `$maxInlineLength` characters (in an output cell, over half of the cell's limit) is a link. Its label is a short form of the code (`previewExpressionURI`), in which an ellipsis stands for the arguments of a function, since a label can't hold brackets. The URI is the expression itself, not boxes, with the same symbols as the text, and is bounded with the others (`$notebookAttachments`). The expression may be code that was never evaluated, so a reply that shows the link shows the code, and an iconized graphic is not made an image for multimodal chats. The key of such a link is one character shorter than others (`heldCodeURIQ`), so this also holds in a saved chat that is opened in another session. What `Iconize` compressed is uncompressed for this.
 - The `label` is the name that the expression was given, with `&amp;`, `&apos;`, `&lt;`, `&quot;` and `&#10;` for those characters. Without one there is no attribute.
 - The default Markdown has the same tag and the same links. Inside of other boxes, and in a text cell, an exact body has an iconized expression in the link of those boxes.
 
 When it is written:
 
 - The label is optional, its value can be in either kind of quotes, and names are read without regard to case. A tag in a string or a comment is text. An icon inside of an icon has no use, so tags inside of the content are left out, with their code in their place (`replaceIconizeTags`).
-- Statements on separate lines are separate statements (`foldedCodeString`), although a line break inside of brackets is not one in Wolfram Language. If the last one ends with a semicolon, code after the tag gets another one before it (`needsSemicolonQ`), since it would be multiplied with the icon.
+- Statements on separate lines are separate statements (`separateStatements`), although a line break inside of brackets is not one in Wolfram Language. Code without an assignment, a definition or a semicolon is one expression, whatever its line breaks (a long formula). If the last statement ends with a semicolon, code after the tag gets another one before it (`needsSemicolonQ`), since it would be multiplied with the icon.
+- The link of long code is an icon without a label where it is written outside of a tag. The code is not typeset: a `Manipulate` would run, and a `Graphics` with code in it would be a broken graphic.
 - Comments in the content are lost, since an iconized expression has no comments.
-- Not handled: a comma that belongs outside of the tag (`{x, 0, 10}<Iconize>, PlotStyle -> Red</Iconize>`), and an apostrophe in a label in single quotes (`label='Newton's data'`), which is not read as a tag.
+- Not handled: an implicit product at a line break of code that has statements, a comma that belongs outside of the tag (`{x, 0, 10}<Iconize>, PlotStyle -> Red</Iconize>`), some of the variables of a `Module` (`Module[{<Iconize>a = 1, b = 2</Iconize>, c}, ...]`; the whole list works), and an apostrophe in a label in single quotes (`label='Newton's data'`), which is not read as a tag.
 - The content is parsed as a whole, so symbols of a package that it loads are not found. The prompt tells the model not to fold such code.
 
 ## Writing
@@ -167,7 +168,7 @@ When it is written:
 | Tag in a body | Meaning |
 |---|---|
 | `<RawBoxes>boxes</RawBoxes>` | The boxes as they are |
-| `![label](uri)`, `<!uri!>` | The boxes that the URI was read from, into any cell, or the expression that it was read from, typeset. Any other URI is a value of the evaluator, which is typeset in Chatbook's kernel. |
+| `![label](uri)`, `<!uri!>` | The boxes that the URI was read from, into any cell, or an icon for the code of a long `<Iconize>` tag. Any other URI is a value of the evaluator, which is typeset in Chatbook's kernel. |
 | `<Iconize label='label'>code</Iconize>` | An iconized expression ([above](#iconized-expressions)): the one that the tag was read from, or a new one. Its content is code and links, which are the expressions of their URIs. |
 | `<MakeBoxes>expr</MakeBoxes>`, `<ToBoxes>expr</ToBoxes>` | The boxes of the expression, unevaluated or evaluated, typeset in the kernel of the WolframLanguageEvaluator tool (30 seconds each, in the order of the text; `form='TraditionalForm'`). Without the tool they are refused. A tag has run when something after it in the text is refused. |
 
@@ -202,7 +203,7 @@ Only `<Iconize>` is read in chat replies, in Wolfram Language code blocks, and i
 
 - `preprocessSandboxString` replaces each tag by a call of an internal function, which parses as one expression (`foldedCodeString`). `formatFoldedCode` makes it an iconized expression in a code block, and the evaluator unwraps it (`makeSegmentProgram`), so the code is evaluated as if it had no tag.
 - Content that is not complete code, or that has linear syntax, is shown and evaluated without the tag.
-- Turning off the formatting of a reply, or copying it as plain text, gives long folded code in full instead of a link.
+- Turning off the formatting of a reply, or copying it as plain text, gives long folded code in full instead of a link. So does the chat history for a model that gets its replies from the formatted cells (without prompt cache optimization), up to 10,000 characters.
 - While a code block streams, a fold is an empty icon, up to the end of the code until its tag is closed.
 - Before the tag, code was folded with `IconizedObject[code, "label"]`. A code block still shows that as an icon, for saved chats, but nothing asks models for it and the evaluator does not unwrap it.
 

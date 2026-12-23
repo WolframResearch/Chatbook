@@ -979,13 +979,31 @@ VerificationTest[
     TestID   -> "CodeFolding-Statements"
 ]
 
-(* Code after a fold that ends with a semicolon is another statement, and nothing is added where no code follows: *)
+(* The lines of one expression stay together, also in code that has statements: *)
+VerificationTest[
+    First @ First @ foldedCode @ StringToBoxes[ "f[<Iconize label='formula'>\n" <> # <> "\n</Iconize>, x]", "WL" ] & /@ {
+        "3 x^2\n+ 2 x\n- 5 == 0",
+        "u v +\nu Cos[0]\n  v w",
+        "a = u\n  + v;\nb = 2\n++b"
+    },
+    { HoldComplete[ 3 x^2 + 2 x - 5 == 0 ], HoldComplete[ u v + u Cos[ 0 ] v w ], HoldComplete[ a = u + v; b = 2; ++b ] },
+    SameTest -> MatchQ,
+    TestID   -> "CodeFolding-MultilineExpressions"
+]
+
+(* Code after a fold that ends with a semicolon is another statement, also if a comment follows the semicolon, and
+   nothing is added where no code follows: *)
 VerificationTest[
     ToExpression[ StringToBoxes[ #, "WL" ], StandardForm, HoldComplete ] & /@ {
         "Module[{a}, <Iconize label='setup'>a = 1;</Iconize>\n a + 1]",
+        "Module[{a, b}, <Iconize label='setup'>a = 1; (* one *)\nb = 2; (* two *)</Iconize>\n a + b]",
         "{<Iconize>a = 1;</Iconize>, 2}"
     },
-    { HoldComplete @ Module[ { a }, (a = 1;); a + 1 ], HoldComplete @ { a = 1;, 2 } },
+    {
+        HoldComplete @ Module[ { a }, (a = 1;); a + 1 ],
+        HoldComplete @ Module[ { a, b }, (a = 1; b = 2;); a + b ],
+        HoldComplete @ { a = 1;, 2 }
+    },
     SameTest -> MatchQ,
     TestID   -> "CodeFolding-Semicolon"
 ]
@@ -1011,12 +1029,23 @@ VerificationTest[
     TestID   -> "CodeFolding-Strings"
 ]
 
-(* Code that can't be folded is displayed without the tag: code with embedded boxes, and code that isn't complete: *)
+(* Code that can't be folded is displayed without the tag: code with embedded boxes, code that isn't complete, and a
+   link to an object whose summary box can't be read: *)
 VerificationTest[
-    With[ { boxes = StringToBoxes[ "{<Iconize label='math'>\\!\\(x\\^2\\)</Iconize>, <Iconize label='open'>f[1</Iconize>]}", "WL" ] },
-        { foldedCode @ boxes, FreeQ[ boxes, _String? (StringContainsQ[ "conize" | "foldedCode" ]) ] }
+    With[ { large = MakeExpressionURI[ "large", Interpolation @ RandomReal[ 1, 10^5 ] ] },
+        Map[
+            Function[ code,
+                With[ { boxes = StringToBoxes[ code, "WL" ] },
+                    { foldedCode @ boxes, FreeQ[ boxes, _String? (StringContainsQ[ "conize" | "foldedCode" ]) ] }
+                ]
+            ],
+            {
+                "{<Iconize label='math'>\\!\\(x\\^2\\)</Iconize>, <Iconize label='open'>f[1</Iconize>]}",
+                "f[<Iconize label='data'>" <> large <> "</Iconize>]"
+            }
+        ]
     ],
-    { { }, True },
+    { { { }, True }, { { }, True } },
     SameTest -> MatchQ,
     TestID   -> "CodeFolding-Not-Folded"
 ]
@@ -1096,6 +1125,30 @@ VerificationTest[
     True,
     SameTest -> MatchQ,
     TestID   -> "CodeFolding-ToggleFormatting"
+]
+
+(* A model without prompt cache optimization gets its reply from the formatted cell. It has the folded code in full, but
+   data from a link is a link again: *)
+VerificationTest[
+    With[ { options = StringRiffle[ Table[ "PlotStyle -> {Red, Thickness[" <> ToString @ i <> "]}", { i, 100 } ], ", " ] },
+        Map[
+            Function[ code,
+                With[ { text = "```wl\nf[<Iconize label='options'>" <> code <> "</Iconize>]\n```" },
+                    StringReplace[
+                        CellToChatMessage[
+                            Cell[ TextData @ Wolfram`Chatbook`Common`reformatTextData @ text, "ChatOutput" ],
+                            <| "PromptCacheOptimization" -> False |>
+                        ][ "Content" ],
+                        { options -> "OPTIONS", "![{" ~~ Shortest[ __ ] ~~ "}](expression://content-" ~~ WordCharacter.. ~~ ")" -> "LINK" }
+                    ]
+                ]
+            ],
+            { options, MakeExpressionURI @ RandomReal[ 1, 3000 ] }
+        ]
+    ],
+    { "```wl\nf[<Iconize label='options'>OPTIONS</Iconize>]\n```", "```wl\nf[<Iconize label='options'>LINK</Iconize>]\n```" },
+    SameTest -> MatchQ,
+    TestID   -> "CodeFolding-ChatHistory"
 ]
 
 (* Expressions that the user iconized are given in the same way. Without an interpretation there is only the label: *)

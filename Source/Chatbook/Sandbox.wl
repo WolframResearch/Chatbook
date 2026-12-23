@@ -2331,8 +2331,8 @@ foldedCodeString[ label_, code_String ] :=
             StringJoin[
                 "Wolfram`Chatbook`Common`foldedCode[",
                 ToString[ label, InputForm ],
-                If[ code === "", "", ", " ],
-                separateStatements[ code, tree ],
+                (* There may be nothing to fold, e.g. only a comment: *)
+                If[ MatchQ[ tree, CodeParser`ContainerNode[ _, { }, _ ] ], "", ", " <> separateStatements[ code, tree ] ],
                 "]"
             ]
         ]
@@ -2343,16 +2343,36 @@ foldedCodeString // endDefinition;
 
 separateStatements // beginDefinition;
 
-(* Statements on their own lines need a semicolon between them inside of brackets, where a line break isn't one: *)
+(* Statements on their own lines need a semicolon between them inside of brackets, where a line break isn't one. The lines
+   of one expression are parsed the same way (a formula with a + or an implicit product at a line break), so only code
+   that has a statement is separated, and not before a line that starts with a + or a -.
+   Not handled: an implicit product at a line break in code that has statements. *)
 separateStatements[ code_String, CodeParser`ContainerNode[ _, nodes_List, _ ] ] :=
-    With[ { ends = Cases[ nodes, _[ _, _, KeyValuePattern[ CodeParser`Source -> { _, end_ } ] ] :> end ] },
-        If[ FreeQ[ nodes, CodeParser`InfixNode[ CodeParser`Comma, __ ], { 1 } ],
-            StringInsert[ code, ";", Select[ DeleteCases[ ends, Max @ ends ], StringTake[ code, { # } ] =!= ";" & ] + 1 ],
-            code
-        ]
+    If[ MemberQ[ nodes, $$statementNode ],
+        StringInsert[
+            code,
+            ";",
+            1 + Cases[
+                Partition[ nodes, 2, 1 ],
+                {
+                    Except[ $$semicolonNode, _[ _, _, KeyValuePattern[ CodeParser`Source -> { _, end_ } ] ] ],
+                    _[ _, _, KeyValuePattern[ CodeParser`Source -> { start_, _ } ] ]
+                } /; ! StringStartsQ[ StringDrop[ code, start - 1 ], RegularExpression[ "([+-])(?!\\1)" ] ] :> end
+            ]
+        ],
+        code
     ];
 
 separateStatements // endDefinition;
+
+
+$$semicolonNode = CodeParser`InfixNode[ CompoundExpression, { __, CodeParser`LeafNode[ Token`Fake`ImplicitNull, _, _ ] }, _ ];
+
+$$statementNode = Alternatives[
+    CodeParser`InfixNode[ CompoundExpression, _, _ ],
+    CodeParser`BinaryNode[ Set | SetDelayed | UpSet | UpSetDelayed, _, _ ],
+    CodeParser`TernaryNode[ TagSet | TagSetDelayed, _, _ ]
+];
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)

@@ -290,7 +290,8 @@ formatFoldedCode[ box_RowBox ] := Replace[
         (* Saved chats can have code that was folded with IconizedObject instead of a tag, where a string as the last
            argument is the label: *)
         HoldComplete @ IconizedObject[ code__, label_String: Automatic ] :> foldedCodeBoxes @ foldedCode[ label, code ],
-        _ :> box
+        (* Something in the code has boxes that can't be read (e.g. the summary box of a large object): *)
+        _ :> Replace[ box, RowBox @ { Except[ "IconizedObject" ], "[", RowBox @ { _, ",", code__ }, "]" } :> RowBox @ { code } ]
     }
 ];
 

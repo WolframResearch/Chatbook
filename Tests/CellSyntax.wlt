@@ -4414,7 +4414,19 @@ VerificationTest[
     TestID   -> "Iconize-ReadLongSymbols"
 ]
 
-(* Linked code may never have been evaluated. It isn't when a reply shows the link, or when a message is made: *)
+(* An image in the code is only its head in the label, which doesn't take time for its data: *)
+VerificationTest[
+    csStores @ With[ { box = csIconized[ HoldComplete @ { image, 1 }, "photo" ] /. image -> RandomImage[ 1, { 3000, 2000 } ] },
+        csCode @ box;
+        { StringReplace[ #2, "content-" ~~ WordCharacter.. -> "KEY" ], #1 < 0.2 } & @@ AbsoluteTiming @ csCode @ box
+    ],
+    { "<Iconize label='photo'>![{Image\[Ellipsis], 1}](expression://KEY)</Iconize>", True },
+    SameTest -> MatchQ,
+    TestID   -> "Iconize-ReadLongImage"
+]
+
+(* Linked code may never have been evaluated. It isn't when a reply shows the link, or when a message is made, also in
+   a saved chat that is opened in another session, which only has the attachments: *)
 VerificationTest[
     csStores @ Block[ { $evaluated = False, Wolfram`Chatbook`Common`$multimodalMessages = True },
         With[
@@ -4425,15 +4437,21 @@ VerificationTest[
                 ]
             },
             With[ { link = First @ StringCases[ code, "![" ~~ __ ~~ ")" ] },
-                {
-                    Wolfram`Chatbook`Common`expandMultimodalString @ code === code,
-                    FreeQ[ FormatChatOutput[ "The code: " <> # ] & /@ { link, StringDelete[ link, "!" ] }, _Failure ],
+                Append[
+                    Table[
+                        Wolfram`Chatbook`Common`$notebookAttachments = keys;
+                        {
+                            Wolfram`Chatbook`Common`expandMultimodalString @ code === code,
+                            FreeQ[ FormatChatOutput[ "The code: " <> # ] & /@ { link, StringDelete[ link, "!" ] }, _Failure ]
+                        },
+                        { keys, { Wolfram`Chatbook`Common`$notebookAttachments, <| |> } }
+                    ],
                     $evaluated
-                }
+                ]
             ]
         ]
     ],
-    { True, True, False },
+    { { True, True }, { True, True }, False },
     SameTest -> MatchQ,
     TestID   -> "Iconize-ReadLongHeld"
 ]
@@ -4553,6 +4571,19 @@ VerificationTest[
     TestID   -> "Iconize-Edit"
 ]
 
+(* Outside of the tag, the link of code is an icon without a label. The code isn't typeset, which could run it: *)
+VerificationTest[
+    With[ { held = HoldComplete @ Manipulate[ Plot[ x, { x, 0, a } ], { a, data } ] /. data -> Range[ 1000 ] },
+        csFolds @ csRoundTrip[
+            csIconized[ Cell, held, "app" ],
+            StringReplace[ "<Iconize label='app'>" ~~ uri: Shortest[ __ ] ~~ "</Iconize>" :> uri ]
+        ] === { { None, held } }
+    ],
+    True,
+    SameTest -> MatchQ,
+    TestID   -> "Iconize-EditLinkOfCode"
+]
+
 (* The label of a link is not read, whatever text of the data it has: *)
 VerificationTest[
     With[ { cell = csIconized[ Cell, HoldComplete @@ { # }, "data" ] },
@@ -4591,6 +4622,21 @@ VerificationTest[
     { { "\"disk\"", HoldComplete[ Graphics[ Disk[ { 0, 0 } ], ___ ] ] } },
     SameTest -> MatchQ,
     TestID   -> "Iconize-WriteGraphicsLink"
+]
+
+(* With a sandboxed evaluator, boxes that are refused elsewhere are refused in a tag too, before reading them runs code: *)
+VerificationTest[
+    csStores @ Block[ { $csRan = False },
+        With[ { uri = MakeExpressionURI @ RawBoxes @ TemplateBox[ { "1" }, "csTemplate", InterpretationFunction -> (($csRan = True; "1") &) ] },
+            {
+                csEvaluator[ "Local", csMessage[ "<cell style='Input'>\nf[<Iconize label='x'>" <> uri <> "</Iconize>]\n</cell>" ] ],
+                $csRan
+            }
+        ]
+    ],
+    { _String? (StringContainsQ[ "The evaluator runs in a sandbox" ]), False },
+    SameTest -> MatchQ,
+    TestID   -> "Iconize-WriteSandboxLink"
 ]
 
 (* The front end keeps the boxes, and the kernel reads them as the code: *)

@@ -1741,9 +1741,17 @@ $$stoppedTag = Alternatives[
 (*uriBoxes*)
 uriBoxes // beginDefinition;
 
-(* The boxes that a URI stands for in $attachments. Boxes and expressions that CellToString put there from a notebook
-   are the user's own. Anything else is a value of the evaluator, which is typeset in this kernel and then follows the
-   rule for results. *)
+(* The boxes that a URI stands for in $attachments. Boxes that CellToString put there from a notebook are the user's
+   own. Anything else is a value of the evaluator, which is typeset in this kernel and then follows the rule for
+   results. *)
+
+(* The code of a long <Iconize> tag is an icon outside of the tag too. It may never have been evaluated, and typesetting
+   it could run it (a Manipulate) or show something else than the code (a Graphics): *)
+uriBoxes[ uri_String ] /; heldCodeURIQ @ uri := Replace[
+    attachment @ uri,
+    HoldComplete[ expr_ ] :> original @ foldedCodeBoxes @ foldedCode[ Automatic, expr ]
+];
+
 uriBoxes[ uri_String ] := Replace[
     attachment @ uri,
     {
@@ -1751,9 +1759,8 @@ uriBoxes[ uri_String ] := Replace[
             original @ boxes,
         HoldComplete[ RawBoxes[ boxes_ ] ] :>
             resultBoxes[ HoldComplete @ boxes, "the URI " <> uriKey @ uri ],
-        HoldComplete[ expr_ ] :> With[ { boxes = MakeBoxes[ expr, StandardForm ] },
-            If[ notebookURIQ @ uri, original @ boxes, resultBoxes[ HoldComplete @ boxes, "the URI " <> uriKey @ uri ] ]
-        ]
+        HoldComplete[ expr_ ] :>
+            With[ { boxes = MakeBoxes[ expr, StandardForm ] }, resultBoxes[ HoldComplete @ boxes, "the URI " <> uriKey @ uri ] ]
     }
 ];
 
@@ -1761,13 +1768,16 @@ uriBoxes // endDefinition;
 
 
 (* The expression that a URI stands for, for the code of an <Iconize> tag. For boxes (e.g. a graphic that was read from
-   a notebook) it is what they are the boxes of. *)
+   a notebook) it is what they are the boxes of. Reading boxes can run code (an InterpretationFunction), so the ones that
+   uriBoxes refuses are refused here too. *)
 uriExpression // beginDefinition;
 
 uriExpression[ uri_String ] := Replace[
     attachment @ uri,
-    held: HoldComplete[ RawBoxes[ boxes_ ] ] :>
+    held: HoldComplete[ RawBoxes[ boxes_ ] ] :> (
+        uriBoxes @ uri;
         Replace[ Quiet @ ToExpression[ boxes, StandardForm, HoldComplete ], Except[ HoldComplete[ _ ] ] -> held ]
+    )
 ];
 
 uriExpression // endDefinition;

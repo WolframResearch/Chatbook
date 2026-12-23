@@ -76,8 +76,12 @@ iconizeContent // endDefinition;
 (* ::Subsubsection::Closed:: *)
 (*needsSemicolonQ*)
 needsSemicolonQ // beginDefinition;
-(* The ";" of the last statement is inside of the tag, so code after the tag would be multiplied with it: *)
-needsSemicolonQ[ piece: iconizePiece[ _, _, _, next_String ] ] := next =!= "" && StringEndsQ[ iconizeContent @ piece, ";" ];
+(* The ";" of the last statement is inside of the tag (maybe with a comment after it), so code after the tag would be
+   multiplied with it: *)
+needsSemicolonQ[ piece: iconizePiece[ _, _, _, next_String ] ] := next =!= "" && StringEndsQ[
+    StringReplace[ iconizeContent @ piece, text: $$stringOrComment :> If[ StringStartsQ[ text, "(" ], "", text ] ],
+    ";" ~~ WhitespaceCharacter...
+];
 needsSemicolonQ // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
