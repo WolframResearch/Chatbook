@@ -937,7 +937,17 @@ emphasized // endDefinition;
 (* ::Subsubsection::Closed:: *)
 (*linkLabel*)
 linkLabel // beginDefinition;
-linkLabel[ label_String ] := Replace[ joinStrings @ textItems @ label, { { item_ } :> item, items_List :> RowBox @ items } ];
+
+(* Clicking a cell in a button doesn't press the button, so inline code in a label is styled text. The front end stores
+   code of more than one token as a RowBox, so code that the notebook already has can be one: *)
+linkLabel[ label_String ] := Replace[
+    joinStrings[
+        textItems @ label /. Cell[ BoxData[ code_? codeTokensQ ] | code_String, "InlineCode", ___ ] :>
+            StyleBox[ StringJoin @ Cases[ code, _String, { 0, Infinity } ], "InlineCode" ]
+    ],
+    { { item_ } :> item, items_List :> RowBox @ items }
+];
+
 linkLabel // endDefinition;
 
 (* ::**************************************************************************************************************:: *)

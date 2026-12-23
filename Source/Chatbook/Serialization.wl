@@ -1899,6 +1899,10 @@ boxToString[
     Cell[ BoxData[ link: TemplateBox[ _, $$refLinkTemplate, ___ ], ___ ], "InlineCode"|"InlineFormula"|"InlineWL", ___ ]
 ] /; ! $inlineCode := boxToString @ link;
 
+(* The front end stores a link whose label is code with the style around the link: *)
+boxToString[ StyleBox[ ButtonBox[ label_, opts___ ], "InlineCode" ] ] /; ! $inlineCode :=
+    boxToString @ ButtonBox[ StyleBox[ label, "InlineCode" ], opts ];
+
 boxToString[ Cell[ BoxData[ FormBox[ box_, TextForm, ___ ], ___ ], ___, "InlineCode"|"InlineFormula"|"InlineWL", ___ ] ] :=
     Block[ { $showStringCharacters = False, $escapeMarkdown = True }, boxToString @ box ];
 
