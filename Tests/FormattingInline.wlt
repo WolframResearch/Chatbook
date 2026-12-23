@@ -33,6 +33,7 @@ VerificationTest[
         refLinkCell,
         codeTemplateCell,
         inlineWLCell,
+        codeLabel,
         resourceFunctionBoxesQ,
         hyperlinkButton,
         bulletItemContent,
@@ -69,6 +70,9 @@ VerificationTest[
             extra
         ]
     ];
+
+    (* Inline code of any kind in the label of a web link: *)
+    codeLabel[ code_String, extra___ ] := StyleBox[ code, "InlineCode", ShowStringCharacters -> True, extra ];
 
     (* The resource function box for ResourceFunction[name]. Its internals come from the FunctionResource paclet, so
        only its tag and the function name are checked: *)
@@ -1224,27 +1228,57 @@ VerificationTest[
         MarkdownRoundTrip[ "See [``code``](https://example.com) now" ]
     },
     {
-        { hyperlinkButton[ StyleBox[ "code", "InlineCode" ], "https://example.com" ] },
-        { hyperlinkButton[ StyleBox[ "foo bar", "InlineCode" ], "https://example.com" ] },
-        { "See ", hyperlinkButton[ StyleBox[ "code", "InlineCode" ], "https://example.com" ], " now" },
+        { hyperlinkButton[ codeLabel[ "code" ], "https://example.com" ] },
+        { hyperlinkButton[ codeLabel[ "foo bar" ], "https://example.com" ] },
+        { "See ", hyperlinkButton[ codeLabel[ "code" ], "https://example.com" ], " now" },
         "See [``code``](https://example.com) now"
     },
     SameTest -> MatchQ,
     TestID   -> "Inline-Link-Code-Label"
 ]
 
-(* A label that is entirely WL code is put in the button as a cell (see Wolfram Language Responses): *)
+(* The same goes for WL code, which is code without backticks too, and for the name of a System symbol, which would be a
+   documentation link of its own: *)
 VerificationTest[
     {
         formatted[ "See [Plot[x]](https://example.com) now" ],
-        formatted[ "See [Plot[x]](https://example.com) now", "Streaming" ]
+        formatted[ "See [`PlotRange -> All`](https://example.com) now" ],
+        formatted[ "See [``Plot``](https://example.com) now" ],
+        bulletItemContent[ "- [`Plot[x]`](https://example.com)" ],
+        bulletItemContent[ "- [`Plot`](https://example.com)" ],
+        bulletItemContent[ "- [**`Plot[x]`**](https://example.com)" ],
+        bulletItemContent[ "- [**`Plot[x]`** docs](https://example.com)" ]
     },
     {
-        { "See ", hyperlinkButton[ inlineWLCell @ RowBox @ { "Plot", "[", "x", "]" }, "https://example.com" ], " now" },
-        { "See ", hyperlinkButton[ inlineWLCell[ "Plot[x]" ], "https://example.com" ], " now" }
+        { "See ", hyperlinkButton[ codeLabel[ "Plot[x]" ], "https://example.com" ], " now" },
+        { "See ", hyperlinkButton[ codeLabel[ "PlotRange -> All" ], "https://example.com" ], " now" },
+        { "See ", hyperlinkButton[ codeLabel[ "Plot" ], "https://example.com" ], " now" },
+        { hyperlinkButton[ codeLabel[ "Plot[x]" ], "https://example.com" ] },
+        { hyperlinkButton[ codeLabel[ "Plot" ], "https://example.com" ] },
+        { hyperlinkButton[ codeLabel[ "Plot[x]", FontWeight -> Bold ], "https://example.com" ] },
+        {
+            hyperlinkButton[
+                RowBox @ { codeLabel[ "Plot[x]", FontWeight -> Bold ], " docs" },
+                "https://example.com"
+            ]
+        }
     },
     SameTest -> MatchQ,
-    TestID   -> "Inline-Link-Cell-Label"
+    TestID   -> "Inline-Link-WL-Code-Label-GH#2145"
+]
+
+(* While streaming, inline code is cached, but the code in a label is not shared with the same code outside of it: *)
+VerificationTest[
+    bulletItemContent[ #, "Streaming" ] & /@ {
+        "- `Plot[x]` or [`Plot[x]`](https://example.com)",
+        "- [`Plot[y]`](https://example.com) or `Plot[y]`"
+    },
+    {
+        { inlineWLCell[ "Plot[x]" ], " or ", hyperlinkButton[ codeLabel[ "Plot[x]" ], "https://example.com" ] },
+        { hyperlinkButton[ codeLabel[ "Plot[y]" ], "https://example.com" ], " or ", inlineWLCell[ "Plot[y]" ] }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "Inline-Link-WL-Code-Label-Streaming-GH#2145"
 ]
 
 (* Code next to other text in a label becomes plain text, so the link is kept, and the name of a System symbol isn't a
@@ -1319,7 +1353,7 @@ VerificationTest[
     },
     {
         { "See ", hyperlinkButton[ "the Developer`ToPackedArray page", "https://example.com" ], " now" },
-        { "See ", hyperlinkButton[ StyleBox[ "Developer`ToPackedArray", "InlineCode" ], "https://example.com" ], " now" },
+        { "See ", hyperlinkButton[ codeLabel[ "Developer`ToPackedArray" ], "https://example.com" ], " now" },
         { "See ", hyperlinkButton[ "Developer`ToPackedArray", "https://example.com" ], " now" },
         { Cell @ BoxData @ TemplateBox[ { "Wolfram`Chatbook`FormatChatOutput", __ }, "TextRefLink" ] }
     },
@@ -1639,8 +1673,8 @@ VerificationTest[
 (* ::Subsection::Closed:: *)
 (*Links*)
 
-(* Links serialize as markdown links. Emphasis around a link serializes inside the label, and backticks around a
-   label are gone: *)
+(* Links serialize as markdown links. Emphasis around a link serializes inside the label. Single backticks around a label
+   without brackets are gone (see Inline-Link-Backticked-Label), and other code labels keep them: *)
 VerificationTest[
     MarkdownRoundTrip /@ {
         "See [Example](https://example.com) now",
@@ -1651,6 +1685,9 @@ VerificationTest[
         "See [the guide](paclet:guide/ListManipulation) now",
         "See [`code`](https://example.com) now",
         "See [`Plot`](paclet:ref/Plot) now",
+        "See [``Plot``](https://example.com) now",
+        "See [`Import[\"a.csv\", \"Data\"]`](https://example.com) now",
+        "## [`\"abc\"`](https://example.com)",
         "See [the `Plot` page](https://example.com) now",
         "See [**Plot** documentation](https://example.com) now"
     },
@@ -1663,6 +1700,9 @@ VerificationTest[
         "See [the guide](paclet:guide/ListManipulation) now",
         "See [code](https://example.com) now",
         "See [Plot](paclet:ref/Plot) now",
+        "See [``Plot``](https://example.com) now",
+        "See [``Import[\"a.csv\", \"Data\"]``](https://example.com) now",
+        "## [``\"abc\"``](https://example.com)",
         "See [the Plot page](https://example.com) now",
         "See [**Plot** documentation](https://example.com) now"
     },

@@ -226,7 +226,7 @@ Each item was reproduced against main (375156fb). **[not encoded]** means no tes
 - **Observed:** {"Text", ChatCodeBlock containing "More"}
 - **Expected:** Plain text (code-block area)
 
-## Inline (34)
+## Inline (33)
 
 ### Emphasis around inline code at paragraph level is not applied; markers shown literally [not encoded]
 
@@ -384,17 +384,11 @@ Each item was reproduced against main (375156fb). **[not encoded]** means no tes
 - **Observed:** A leading FP stays a plain character (the makeResultCell0 almostCertainlyWLCodeQ clause skips the FP replacement). A non-leading FP becomes the small colored $freeformPromptBox in Finished mode only: in Streaming the BoxData string is not split, so it stays plain. A bold FP in text becomes a bold InlineWL cell, not the HyperlinkPaclet link used for an FP in plain text
 - **Expected:** Probably the same FP rendering everywhere. Minor visual difference
 
-### A link label that is entirely WL code becomes a cell inside the ButtonBox [encoded]
-
-- **Repro:** FormatMarkdown["See [Plot[x]](https://example.com) now"]
-- **Observed:** ButtonBox[Cell[BoxData[RowBox[{"Plot","[","x","]"}]], "InlineWL", ...], BaseStyle -> "Hyperlink", ...]. Serializes as [``Plot[x]``](url). In the front end, it doesn't look like a link, and clicking it does nothing (verified)
-- **Expected:** A link that can be clicked, like the one for other code, which has StyleBox[code, "InlineCode"] as its label. Tested in Inline-Link-Cell-Label
-
 ### Inline code next to other text in a link label becomes plain text [encoded]
 
 - **Repro:** FormatMarkdown["See [the `Plot` page](https://example.com) now"]
-- **Observed:** ButtonBox["the Plot page", ...] (verified). The code is formatted as prose, so `*x*` in it is italic, and text between two context marks is code: [``Wolfram`Chatbook`FormatChatOutput`` docs](https://example.com) gives RowBox[{"Wolfram", code template "Chatbook", "FormatChatOutput docs"}]. A label that starts like WL code, such as [`PlotRange -> All` setting](https://example.com), becomes one InlineWL cell
-- **Expected:** Plausible: an all-code label is plain text at paragraph level too, and formatted code can be a documentation link inside of the web link. Tested in Inline-Link-Mixed-Code-Label-GH#2096
+- **Observed:** ButtonBox["the Plot page", ...] (verified). The code is formatted as prose, so `*x*` in it is italic, and text between two context marks is code: [``Wolfram`Chatbook`FormatChatOutput`` docs](https://example.com) gives RowBox[{"Wolfram", StyleBox["Chatbook", "InlineCode"], "FormatChatOutput docs"}]. A label that starts like WL code, such as [`PlotRange -> All` setting](https://example.com), is code as a whole
+- **Expected:** Plausible: an all-code label is plain text at paragraph level too. The code could be styled text in a web link, like an all-code label in a list item. Tested in Inline-Link-Mixed-Code-Label-GH#2096
 
 ### Emphasis around a documentation link is dropped [encoded]
 
