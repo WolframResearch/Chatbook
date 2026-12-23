@@ -361,7 +361,7 @@ VerificationTest[
         " and ",
         StyleBox[ "\:65e5\:672c", FontSlant -> Italic ],
         " and ",
-        StyleBox[ "\[Alpha]", "TI" ],
+        codeTemplateCell[ "\[Alpha]" ],
         " and ",
         StyleBox[ "\:2764", FontWeight -> Bold ]
     },
@@ -405,7 +405,7 @@ VerificationTest[
 ]
 
 (* In list items the whole item text goes through formatTextString, so emphasis around inline code is applied to the
-   code cell: options are appended to the Cell or StyleBox. A documentation link drops the emphasis: *)
+   code cell: options are appended to the Cell. A documentation link drops the emphasis: *)
 VerificationTest[
     bulletItemContent /@ { "- **`foo bar`**", "- *`foo`*", "- **`Plot[x]`**", "- **`Plot`**" },
     {
@@ -416,7 +416,7 @@ VerificationTest[
                 FontWeight -> Bold
             ]
         },
-        { StyleBox[ "foo", "TI", FontSlant -> Italic ] },
+        { Append[ codeTemplateCell[ "foo" ], FontSlant -> Italic ] },
         { inlineWLCell[ RowBox @ { "Plot", "[", "x", "]" }, FontWeight -> Bold ] },
         { refLinkCell[ "Plot" ] }
     },
@@ -450,7 +450,7 @@ VerificationTest[
             ", ",
             StyleBox[ "old", FontVariations -> { "StrikeThrough" -> True } ],
             " and ",
-            StyleBox[ "x", "TI" ],
+            codeTemplateCell[ "x" ],
             "."
         },
         2
@@ -585,16 +585,16 @@ VerificationTest[
     TestID   -> "Inline-Code-Not-System-Symbol"
 ]
 
-(* All-lowercase code is shown in the "TI" (italic variable) style instead of as code: *)
+(* All-lowercase code is verbatim code too, instead of being shown like a variable in math: *)
 VerificationTest[
     formatted[ "Use `x`, `integrate`, and `\[Alpha]`" ],
-    { "Use ", StyleBox[ "x", "TI" ], ", ", StyleBox[ "integrate", "TI" ], ", and ", StyleBox[ "\[Alpha]", "TI" ] },
+    { "Use ", codeTemplateCell[ "x" ], ", ", codeTemplateCell[ "integrate" ], ", and ", codeTemplateCell[ "\[Alpha]" ] },
     SameTest -> MatchQ,
     TestID   -> "Inline-Code-Lowercase"
 ]
 
-(* Code with any character that isn't a lowercase letter (including underscores and spaces) is verbatim code.
-   Markdown markers inside inline code are not formatted: *)
+(* Code with other characters (including underscores and spaces) is verbatim code. Markdown markers inside inline code
+   are not formatted: *)
 VerificationTest[
     formatted[ "Use `" <> # <> "` here" ] & /@ {
         "foo_bar",
@@ -765,7 +765,7 @@ VerificationTest[
     },
     {
         { "Use ", codeTemplateCell[ "a`b" ], " here" },
-        { "Use ", StyleBox[ "x", "TI" ], " here" },
+        { "Use ", codeTemplateCell[ "x" ], " here" },
         { "Use ", refLinkCell[ "Plot" ], " here" }
     },
     SameTest -> MatchQ,
@@ -1214,25 +1214,32 @@ VerificationTest[
     TestID   -> "Inline-Link-Backticked-Label"
 ]
 
-(* That rewrite only happens at the paragraph level. In a list item the label is formatted as inline code inside the
-   link instead: *)
-VerificationTest[
-    bulletItemContent[ "- [`code`](https://example.com)" ],
-    { hyperlinkButton[ StyleBox[ "code", "TI" ], "https://example.com" ] },
-    SameTest -> MatchQ,
-    TestID   -> "Inline-Link-Backticked-Label-In-List-Item"
-]
-
-(* A label that formats to a single cell is put in the button as is, e.g. verbatim inline code in a list item, or a
-   label that is entirely WL code (see Wolfram Language Responses): *)
+(* That rewrite only happens at the paragraph level, and only removes one backtick on each side. Otherwise, the label is
+   shown in the code style, not in the cell of other inline code, since a click on a cell doesn't open the link: *)
 VerificationTest[
     {
+        bulletItemContent[ "- [`code`](https://example.com)" ],
         bulletItemContent[ "- [`foo bar`](https://example.com)" ],
+        formatted[ "See [``code``](https://example.com) now" ],
+        MarkdownRoundTrip[ "See [``code``](https://example.com) now" ]
+    },
+    {
+        { hyperlinkButton[ StyleBox[ "code", "InlineCode" ], "https://example.com" ] },
+        { hyperlinkButton[ StyleBox[ "foo bar", "InlineCode" ], "https://example.com" ] },
+        { "See ", hyperlinkButton[ StyleBox[ "code", "InlineCode" ], "https://example.com" ], " now" },
+        "See [``code``](https://example.com) now"
+    },
+    SameTest -> MatchQ,
+    TestID   -> "Inline-Link-Code-Label"
+]
+
+(* A label that is entirely WL code is put in the button as a cell (see Wolfram Language Responses): *)
+VerificationTest[
+    {
         formatted[ "See [Plot[x]](https://example.com) now" ],
         formatted[ "See [Plot[x]](https://example.com) now", "Streaming" ]
     },
     {
-        { hyperlinkButton[ codeTemplateCell[ "foo bar" ], "https://example.com" ] },
         { "See ", hyperlinkButton[ inlineWLCell @ RowBox @ { "Plot", "[", "x", "]" }, "https://example.com" ], " now" },
         { "See ", hyperlinkButton[ inlineWLCell[ "Plot[x]" ], "https://example.com" ], " now" }
     },
@@ -1312,7 +1319,7 @@ VerificationTest[
     },
     {
         { "See ", hyperlinkButton[ "the Developer`ToPackedArray page", "https://example.com" ], " now" },
-        { "See ", hyperlinkButton[ codeTemplateCell[ "Developer`ToPackedArray" ], "https://example.com" ], " now" },
+        { "See ", hyperlinkButton[ StyleBox[ "Developer`ToPackedArray", "InlineCode" ], "https://example.com" ], " now" },
         { "See ", hyperlinkButton[ "Developer`ToPackedArray", "https://example.com" ], " now" },
         { Cell @ BoxData @ TemplateBox[ { "Wolfram`Chatbook`FormatChatOutput", __ }, "TextRefLink" ] }
     },
@@ -1462,7 +1469,7 @@ VerificationTest[
     {
         { "Escaped *not italic* and ", StyleBox[ "italic", FontSlant -> Italic ] },
         { "Escaped _not_ and ", StyleBox[ "italic", FontSlant -> Italic ] },
-        { "Escaped `not code` and ", StyleBox[ "code", "TI" ] }
+        { "Escaped `not code` and ", codeTemplateCell[ "code" ] }
     },
     SameTest -> MatchQ,
     TestID   -> "Inline-Escaped-Markers"

@@ -75,6 +75,10 @@ hyperlink[ label_String, url_String ] := hyperlink[ Flatten @ formatTextString @
 
 hyperlink[ label: { _, __ }, url_ ] := hyperlink[ { RowBox @ label }, url ];
 
+(* Clicking a cell in a button doesn't press the button, so a label that is inline code can't be a cell: *)
+hyperlink[ { Cell[ BoxData @ TemplateBox[ { Cell[ code_, ___ ] }, "ChatCodeInlineTemplate" ], ___ ] }, url_ ] :=
+    hyperlink[ { StyleBox[ code, "InlineCode" ] }, url ];
+
 hyperlink[ { label: _String|_StyleBox|_Cell|_RowBox }, url_ ] := ButtonBox[
     label,
     BaseStyle  -> "Hyperlink",
@@ -101,9 +105,6 @@ makeInlineCodeCell[ refLink_String ] /; StringMatchQ[ refLink, "[" ~~ name__ ~~ 
 
 makeInlineCodeCell[ code_String /; almostCertainlyWLCodeQ[ code, True ] ] :=
     makeInlineWL @ code;
-
-makeInlineCodeCell[ s_String? LowerCaseQ ] :=
-    StyleBox[ s, "TI" ];
 
 makeInlineCodeCell[ code_String ] := Cell[
     BoxData @ TemplateBox[ { Cell[ code, Background -> None ] }, "ChatCodeInlineTemplate" ],

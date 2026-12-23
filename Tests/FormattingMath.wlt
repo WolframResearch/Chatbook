@@ -496,7 +496,11 @@ VerificationTest[
             Cell[ BoxData @ TemplateBox[ { Cell[ "x^2", ___ ] }, "ChatCodeInlineTemplate" ], "ChatCodeActive" ],
             " end"
         },
-        { "Then ", StyleBox[ "x", "TI" ], " end" },
+        {
+            "Then ",
+            Cell[ BoxData @ TemplateBox[ { Cell[ "x", ___ ] }, "ChatCodeInlineTemplate" ], "ChatCodeActive" ],
+            " end"
+        },
         {
             "Cost $5 and ",
             Cell[ BoxData @ TemplateBox[ { Cell[ "$x", ___ ] }, "ChatCodeInlineTemplate" ], "ChatCodeActive" ]
@@ -1093,8 +1097,15 @@ VerificationTest[
 VerificationTest[
     mathItems /@ { "`x` and $x^2$", "$x^2$`code`", "Use `Sin` and $$Sin$$" },
     {
-        { StyleBox[ "x", "TI" ], " and ", MathTeX[ "x^2", "Boxes" ] },
-        { MathTeX[ "x^2", "Boxes" ], StyleBox[ "code", "TI" ] },
+        {
+            Cell[ BoxData @ TemplateBox[ { Cell[ "x", ___ ] }, "ChatCodeInlineTemplate" ], "ChatCodeActive" ],
+            " and ",
+            MathTeX[ "x^2", "Boxes" ]
+        },
+        {
+            MathTeX[ "x^2", "Boxes" ],
+            Cell[ BoxData @ TemplateBox[ { Cell[ "code", ___ ] }, "ChatCodeInlineTemplate" ], "ChatCodeActive" ]
+        },
         {
             "Use ",
             Cell @ BoxData @ TemplateBox[ { "Sin", "paclet:ref/Sin", _ }, "TextRefLink" ],

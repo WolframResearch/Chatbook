@@ -84,6 +84,44 @@ VerificationTest[
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
+(*Inline Code*)
+
+(* Inline code is a text cell, so the notebook tools read it as code instead of boxes: *)
+VerificationTest[
+    With[ { cells = ExplodeCell @ FormatChatOutput[ "Set `loc` or `\"a\" -> b` first", <| "Status" -> "Finished" |> ] },
+        { cells, CellToString[ #, "PreserveBoxes" -> Automatic ] & /@ cells }
+    ],
+    {
+        {
+            Cell[
+                TextData @ { "Set ", Cell[ "loc", "InlineCode" ], " or ", Cell[ "\"a\" -> b", "InlineCode" ], " first" },
+                "Text"
+            ]
+        },
+        { "Set ``loc`` or ``\"a\" -> b`` first" }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "ExplodeCell-InlineCode"
+]
+
+(* Emphasis around inline code is an option of its cell: *)
+VerificationTest[
+    With[ { cells = ExplodeCell @ FormatChatOutput[ "- **`loc`**: the location\n- ~~`skyMap`~~", <| "Status" -> "Finished" |> ] },
+        { cells, CellToString /@ cells }
+    ],
+    {
+        {
+            Cell[ TextData @ { Cell[ "loc", "InlineCode", FontWeight -> Bold ], ": the location" }, "Item" ],
+            Cell[ TextData @ { Cell[ "skyMap", "InlineCode", FontVariations -> { "StrikeThrough" -> True } ] }, "Item" ]
+        },
+        { "* **``loc``**: the location", "* ~~``skyMap``~~" }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "ExplodeCell-InlineCode-Emphasis"
+]
+
+(* ::**************************************************************************************************************:: *)
+(* ::Section::Closed:: *)
 (*Line Breaks Next to Inline Formatting*)
 
 (* The formatter has no numbered lists, so these items are text. The line break after the inline code still starts a

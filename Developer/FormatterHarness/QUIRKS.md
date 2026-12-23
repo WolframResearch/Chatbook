@@ -231,7 +231,7 @@ Each item was reproduced against main (375156fb). **[not encoded]** means no tes
 ### Emphasis around inline code at paragraph level is not applied; markers shown literally [not encoded]
 
 - **Repro:** FormatMarkdown["**`Plot`**"]; FormatMarkdown["*`Plot`*"]; FormatMarkdown["**bold with `code` inside**"]; FormatMarkdown["Use `Plot`, then **`Plot`**"]
-- **Observed:** {"**", TextRefLink, "**"}; {"*", link, "*"}; {"**bold with ", StyleBox["code","TI"], " inside**"}. $textDataFormatRules splits out inline code before the emphasis rules in $stringFormatRules see the text (verified)
+- **Observed:** {"**", TextRefLink, "**"}; {"*", link, "*"}; {"**bold with ", template "code", " inside**"}. $textDataFormatRules splits out inline code before the emphasis rules in $stringFormatRules see the text (verified)
 - **Expected:** Emphasis applied around the code, with no literal asterisks (as happens in list items)
 
 ### Emphasis whose content formats to more than one item loses its style [not encoded]
@@ -303,7 +303,7 @@ Each item was reproduced against main (375156fb). **[not encoded]** means no tes
 ### Unbalanced backtick runs are mis-split [not encoded]
 
 - **Repro:** FormatMarkdown["`Plot``ListPlot`"]; FormatMarkdown["Use ``x` here"]
-- **Observed:** {template "Plot`", "ListPlot`"} (inlineSyntaxQ accepts "Plot`" as a context name); {"Use `", StyleBox["x","TI"], " here"} (stray backtick plus code) (verified)
+- **Observed:** {template "Plot`", "ListPlot`"} (inlineSyntaxQ accepts "Plot`" as a context name); {"Use `", template "x", " here"} (stray backtick plus code) (verified)
 - **Expected:** Two inline code items for the first. Literal text "Use ``x` here" (CommonMark) for the second
 
 ### Backticked ResourceFunction link label in list items keeps the backticks in the WL cell [not encoded]
@@ -384,11 +384,11 @@ Each item was reproduced against main (375156fb). **[not encoded]** means no tes
 - **Observed:** A leading FP stays a plain character (the makeResultCell0 almostCertainlyWLCodeQ clause skips the FP replacement). A non-leading FP becomes the small colored $freeformPromptBox in Finished mode only: in Streaming the BoxData string is not split, so it stays plain. A bold FP in text becomes a bold InlineWL cell, not the HyperlinkPaclet link used for an FP in plain text
 - **Expected:** Probably the same FP rendering everywhere. Minor visual difference
 
-### A link label that is entirely WL code (or code in a list item) becomes a cell inside the ButtonBox [encoded]
+### A link label that is entirely WL code becomes a cell inside the ButtonBox [encoded]
 
-- **Repro:** FormatMarkdown["See [Plot[x]](https://example.com) now"]; FormatMarkdown["- [`foo bar`](https://example.com)"]
-- **Observed:** ButtonBox[Cell[BoxData[RowBox[{"Plot","[","x","]"}]], "InlineWL", ...], BaseStyle -> "Hyperlink", ...]; ButtonBox[code template cell, ...]. Serializes as [``Plot[x]``](url) / [``foo bar``](url)
-- **Expected:** Plausible: consistent with the whole-fragment WL shortcut and with list-item code labels. I did not check in the front end that a link with an inline cell as its label is still clickable. Tested in Inline-Link-Cell-Label
+- **Repro:** FormatMarkdown["See [Plot[x]](https://example.com) now"]
+- **Observed:** ButtonBox[Cell[BoxData[RowBox[{"Plot","[","x","]"}]], "InlineWL", ...], BaseStyle -> "Hyperlink", ...]. Serializes as [``Plot[x]``](url). In the front end, it doesn't look like a link, and clicking it does nothing (verified)
+- **Expected:** A link that can be clicked, like the one for other code, which has StyleBox[code, "InlineCode"] as its label. Tested in Inline-Link-Cell-Label
 
 ### Inline code next to other text in a link label becomes plain text [encoded]
 
@@ -405,7 +405,7 @@ Each item was reproduced against main (375156fb). **[not encoded]** means no tes
 ### [`code`](url) differs between paragraphs and list items [encoded]
 
 - **Repro:** FormatMarkdown["See [`code`](https://example.com) now"]; FormatMarkdown["- [`code`](https://example.com)"]
-- **Observed:** Paragraph: ButtonBox["code"] (a $textDataFormatRules rewrite strips the backticks). List item: ButtonBox[StyleBox["code", "TI"]] (verified)
+- **Observed:** Paragraph: ButtonBox["code"] (a $textDataFormatRules rewrite strips the backticks). List item: ButtonBox[StyleBox["code", "InlineCode"]] (verified)
 - **Expected:** Probably the same in both places; both are reasonable
 
 ### Escaped backticks are allowed inside single-backtick code [encoded]
