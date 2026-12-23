@@ -125,4 +125,22 @@ VerificationTest[
     TestID   -> "Output-Menu-GH#2138"
 ]
 
+(* ::**************************************************************************************************************:: *)
+(* ::Section::Closed:: *)
+(*Feedback Buttons*)
+
+(* The feedback buttons' check has to be a displayed Dynamic. As the selector of a PaneSelector, its TrackedSymbols would be
+   ignored, so it would run again after every Chatbook call, and the checks of two outputs would trigger each other
+   endlessly: *)
+VerificationTest[
+    Count[
+        Import[ FileNameJoin @ { ParentDirectory @ DirectoryName @ $TestFileName, "FrontEnd", "StyleSheets", "Chatbook.nb" }, "NB" ],
+        DynamicBox[ check_ /; ! FreeQ[ Unevaluated @ check, "ChatDataQ" ], ___, TrackedSymbols :> { }, ___ ],
+        Infinity
+    ],
+    1,
+    SameTest -> MatchQ,
+    TestID   -> "Feedback-Buttons-Check-Once-GH#2138"
+]
+
 (* :!CodeAnalysis::EndBlock:: *)

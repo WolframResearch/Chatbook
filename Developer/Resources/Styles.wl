@@ -310,17 +310,20 @@ Cell[
                    front end checks that by itself, since asking the kernel would start it again after it was quit: *)
                 PaneSelector[
                     {
-                        "Running" -> PaneSelector[
-                            { True -> $feedbackButtonsV, False -> Graphics[ ImageSize -> 0 ] },
+                        (* This Dynamic can't be the selector of a PaneSelector, which would ignore its options. The checks of two
+                           outputs would then trigger each other endlessly: *)
+                        "Running" -> With[ { buttons = RawBoxes @ ToBoxes @ $feedbackButtonsV },
                             Dynamic[
                                 (* Makes this update after the kernel was restarted, which loses the chat data: *)
                                 FE`Evaluate @ FEPrivate`EvaluatorStatus @ FrontEnd`CurrentValue @ Evaluator;
                                 Quiet @ Needs[ "Wolfram`Chatbook`" -> None ];
-                                Symbol[ "Wolfram`Chatbook`ChatbookAction" ][ "ChatDataQ", ParentCell @ EvaluationCell[ ] ],
+                                If[ TrueQ @ Symbol[ "Wolfram`Chatbook`ChatbookAction" ][ "ChatDataQ", ParentCell @ EvaluationCell[ ] ],
+                                    buttons,
+                                    Graphics[ ImageSize -> 0 ]
+                                ],
                                 SynchronousUpdating -> False,
                                 TrackedSymbols      :> { }
-                            ],
-                            ImageSize -> Automatic
+                            ]
                         ]
                     },
                     Dynamic @ FEPrivate`EvaluatorStatus @ FrontEnd`CurrentValue @ Evaluator,

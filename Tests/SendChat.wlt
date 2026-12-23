@@ -319,10 +319,10 @@ VerificationTest[
 (* ::Subsection::Closed:: *)
 (*Multimodal Messages*)
 
-(* The chat data keeps the images for the requests that follow tool calls, but they're removed from what's written to
-   the output cell: *)
+(* The settings keep the images for the requests that follow tool calls, but they're removed from what's written to the
+   output cell, and from its chat data: *)
 VerificationTest[
-    Module[ { written, image, data },
+    Module[ { written, image, data, chatData },
         written = Internal`Bag[ ];
         image   = <| "Type" -> "Image", "Data" -> ConstantImage[ Red, { 8, 8 } ] |>;
         data    = <| "Messages" -> { <| "Role" -> "User", "Content" -> { "What color is this image?", image } |> } |>;
@@ -333,15 +333,25 @@ VerificationTest[
                     Internal`StuffBag[ written, { ## } ]
                 ]
             },
-            Wolfram`Chatbook`SendChat`Private`writeChatOutputData[ CellObject[ "TestOutputCell" ], data ]
+            Wolfram`Chatbook`SendChat`Private`writeChatOutputData[ CellObject[ "TestOutputCell" ], data ];
+            chatData = Wolfram`Chatbook`SendChat`Private`makeCompactChatData[ "Red", Inherited, <| "Data" -> data |> ]
         ];
-        Internal`BagPart[ written, All ]
+        {
+            Internal`BagPart[ written, All ],
+            chatData[ "Data", "Messages" ]
+        }
     ],
     {
         {
-            CellObject[ "TestOutputCell" ],
-            "Data",
-            <| "Messages" -> { <| "Role" -> "User", "Content" -> "What color is this image?" |> } |>
+            {
+                CellObject[ "TestOutputCell" ],
+                "Data",
+                <| "Messages" -> { <| "Role" -> "User", "Content" -> "What color is this image?" |> } |>
+            }
+        },
+        {
+            <| "Role" -> "User", "Content" -> "What color is this image?" |>,
+            <| "Role" -> "Assistant", "Content" -> "Red" |>
         }
     },
     SameTest -> SameQ,
