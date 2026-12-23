@@ -3475,6 +3475,9 @@ finishChatOutputInPlace[ settings_, container_Association, cell_CellObject ] := 
             If[ assistantOutputQ[ ] && TrueQ @ $messageButtonsPending, SetOptions[ ParentBox @ First @ Cells @ cell, { } ] ]
         ];
 
+        (* As in writeReformattedCell, e.g. for "ChatPost" handlers: *)
+        addHandlerArguments[ "Result" -> string ];
+
         $lastChatString = string;
         $lastOutputData = addOutputCellData[ <| |>, rules ];
         $reformattedCell = None;
@@ -6053,6 +6056,9 @@ writeReformattedCell[ settings_, string0_String, cell_CellObject ] := Enclose[
             new      = reformatCell[ settings, string, tag, open, label, pageData, cellTags, uuid ];
             If[ TrueQ @ $keepOpenToolCalls, new = keepOpenToolCalls[ cell, new ] ];
 
+            (* For "WriteChatOutputCell" and "ChatPost". The cloud returns before the first, but still calls the second: *)
+            addHandlerArguments[ "Result" -> string ];
+
             $lastChatString  = string;
             $lastOutputData  = addOutputCellData[ <| |>, new ];
             $reformattedCell = new;
@@ -6063,7 +6069,6 @@ writeReformattedCell[ settings_, string0_String, cell_CellObject ] := Enclose[
             info = addProcessingArguments[
                 "WriteChatOutputCell",
                 <|
-                    "Result"         -> string,
                     "CellOpen"       -> open,
                     "ExpressionUUID" -> uuid
                 |>

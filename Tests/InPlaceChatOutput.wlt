@@ -421,6 +421,40 @@ VerificationTest[
     TestID   -> "FrontEnd-Stream-And-Finish-In-Place"
 ]
 
+(* The text of the response is in the handler data (e.g. for "ChatPost" handlers), as it is for a rewritten output: *)
+VerificationTest[
+    WithTestNotebook[ Module[ { cell },
+        cell = createStreamingOutput[ ];
+        streamText[ cell, "Some text.\n" ];
+        withChat[
+            Wolfram`Chatbook`SendChat`Private`writeFinalCell[ $inPlaceSettings, $container, cell ];
+            Wolfram`Chatbook`$ChatHandlerData[ "Result" ]
+        ]
+    ], { } ],
+    "Some text.",
+    SameTest -> MatchQ,
+    TestID   -> "FrontEnd-Finished-In-Place-Handler-Data"
+]
+
+(* A rewritten output gives the text to the "WriteChatOutputCell" function too. In the cloud, where the cell rewrites
+   itself, that function isn't called, but the text is still in the handler data: *)
+VerificationTest[
+    WithTestNotebook[ Module[ { cell, info, settings },
+        cell = createStreamingOutput[ ];
+        settings = <| $inPlaceSettings, "ProcessingFunctions" -> <| "WriteChatOutputCell" -> Function[ info = #3 ] |> |>;
+        Function[
+            info = <| |>;
+            withChat @ Block[ { Wolfram`Chatbook`Common`$cloudNotebooks = # },
+                Wolfram`Chatbook`Common`writeReformattedCell[ settings, "Some text.\n", cell ];
+                { Wolfram`Chatbook`$ChatHandlerData[ "Result" ], info[ "Result" ] }
+            ]
+        ] /@ { False, True }
+    ], { } ],
+    { { "Some text.", "Some text." }, { "Some text.", _Missing } },
+    SameTest -> MatchQ,
+    TestID   -> "FrontEnd-Rewritten-Handler-Data"
+]
+
 (* The feedback buttons are shown on a finished output, as they are on a rewritten one: *)
 VerificationTest[
     WithTestNotebook[ Module[ { cell },
