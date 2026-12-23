@@ -566,7 +566,7 @@ Each item was reproduced against main (375156fb). **[not encoded]** means no tes
 - **Observed:** TextRefLink to paclet:ref/Gamma, Plot or Pi, serialized as "[Gamma](paclet:ref/Gamma)" (re-verified).
 - **Expected:** Probably intentional, but it can misfire for math such as $Re$, $Det$ or $Pi$ that happens to be a System name.
 
-## Tables (28)
+## Tables (27)
 
 ### Text right after a table with no blank line renders on the same line as the table [not encoded]
 
@@ -585,12 +585,6 @@ Each item was reproduced against main (375156fb). **[not encoded]** means no tes
 - **Repro:** `FormatChatOutput["  | a | b |\n  |---|---|\n  | 1 | 2 |"], "- Item\n  | a | b |\n  |---|---|\n  | 1 | 2 |", "| a | b |\n |---|---|\n | 1 | 2 |"`
 - **Observed:** A headless grid {{a,b,""},{"",---,---},{"",1,2}}: the leading spaces of the later lines become an empty first cell, so the delimiter row is not recognized
 - **Expected:** Trim each line before splitting, giving a headed table
-
-### Trailing whitespace on rows or \r\n line endings break the delimiter row [not encoded]
-
-- **Repro:** `FormatChatOutput["| a | b |  \n|---|---|  \n| 1 | 2 |  "] and FormatChatOutput["| a | b |\r\n|---|---|\r\n| 1 | 2 |\r\n\r\nAfter"]`
-- **Observed:** Headless grid {{a,b},{---,---},{1,2}}. With CRLF, "\r\nAfter" is also left in the text.
-- **Expected:** A headed table (trim each line and normalize \r\n)
 
 ### A header plus delimiter row with no body rows shows '---' as a data row (also seen while streaming) [not encoded]
 
@@ -697,7 +691,7 @@ Each item was reproduced against main (375156fb). **[not encoded]** means no tes
 ### All-empty columns: kept in a rectangular display, trimmed in a ragged display, always dropped by CellToString [not encoded]
 
 - **Repro:** `FormatChatOutput["| a | b | |\n| 1 | 2 | |"] vs FormatChatOutput["| a | b | |\n| 1 | 2 |"]. MarkdownRoundTrip["| a |  | c |\n|---|---|---|\n| 1 || 3 |"]`
-- **Observed:** The rectangular table shows an empty third column; the ragged one trims it (only the ragged case is encoded). Serialization drops every all-empty column, including middle ones: the last repro gives "| a | c |...". The writer's report said the rectangular empty column is serialized, which is wrong.
+- **Observed:** The rectangular table shows an empty third column; the ragged one trims it (only the ragged case is encoded). A table with a delimiter row always shows it, e.g. when one row has an extra empty cell. Serialization drops every all-empty column, including middle ones: the last repro gives "| a | c |...". The writer's report said the rectangular empty column is serialized, which is wrong.
 - **Expected:** Consistent handling: probably trim trailing empty columns in both, and keep middle columns in serialization
 
 ### <br> in cells is shown literally [not encoded]

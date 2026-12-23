@@ -23,9 +23,13 @@ makeTableCell // endDefinition;
 
 makeTableCell0 // beginDefinition;
 
-(* A row that is only "|" (e.g. the start of a row that is streaming) has one empty item: *)
+(* Spaces after the last "|" of a row would be an extra item. Spaces before a row are kept, since they are an empty first
+   item if the rows don't start with "|". A row that is only "|" (e.g. the start of a row that is streaming) has one empty
+   item: *)
 makeTableCell0[ string_String ] :=
-    makeTableCell0 @ Replace[ StringTrim /@ StringSplit[ StringSplit[ string, "\n" ], "|" ], { } -> { "" }, { 1 } ];
+    With[ { rows = StringTrim[ StringSplit[ string, "\n" ], Whitespace ~~ EndOfString ] },
+        makeTableCell0 @ Replace[ StringTrim /@ StringSplit[ rows, "|" ], { } -> { "" }, { 1 } ]
+    ];
 
 makeTableCell0 @ { { __String? emptyTableItemQ }, { b__String? delimiterItemQ }, items__ } :=
     Cell[ BoxData @ alignTable[ ToBoxes @ textTableForm @ { items }, { b } ], "TextTableForm" ];

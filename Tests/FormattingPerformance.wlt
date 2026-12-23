@@ -42,7 +42,8 @@ VerificationTest[
 ]
 
 (* A fenced table with text after it fails to match right away. When the rows could backtrack, this ran into the recursion
-   limit from about 15 rows on (RegularExpression::maxrec, about 150 ms), as did every update of a streaming table: *)
+   limit from about 15 rows on (RegularExpression::maxrec, about 150 ms), as did every update of a streaming table that
+   ended in the middle of a row: *)
 VerificationTest[
     StringMatchQ[
         "| a | b |\n|---|---|\n" <> StringRepeat[ "| 1 | 2 |\n", 100 ] <> # & /@ { "| 3", "text" },
