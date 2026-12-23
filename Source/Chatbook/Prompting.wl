@@ -37,16 +37,11 @@ $basePromptOrder = {
     "CellSyntax",
     "MessageStackTrace",
     "ExpressionURIs",
-    "VisibleUserInput",
     "ReasonableAssumptions",
-    "TrivialCode",
     "Packages",
     "FunctionRepositoryIntegration",
     "FunctionRepositoryFunctionSyntax",
     "FunctionRepositoryPreference",
-    "WolframSymbolCapitalization",
-    "ModernMethods",
-    "FunctionalStyle",
     "WolframLanguageStyle",
     "Placeholders",
     "CodeFolding",
@@ -56,7 +51,6 @@ $basePromptOrder = {
     "WolframLanguageEvaluatorToolVerify",
     "ExampleDataFiles",
     "EndTurnToken",
-    "ToolCallPreamble",
     "ToolCallLabels",
     "ServiceToolCallRetry",
     "ToolCallRetry",
@@ -101,16 +95,12 @@ $basePromptDependencies = Append[ "GeneralInstructionsHeader" ] /@ <|
     "CellSyntax"                           -> { },
     "MessageStackTrace"                    -> { "MessageConversionHeader", "WolframLanguage" },
     "ExpressionURIs"                       -> { },
-    "VisibleUserInput"                     -> { },
-    "TrivialCode"                          -> { },
     "Placeholders"                         -> { },
     "CodeFolding"                          -> { },
-    "WolframSymbolCapitalization"          -> { },
-    "ModernMethods"                        -> { },
-    "FunctionalStyle"                      -> { },
     "WolframLanguageStyle"                 -> {
         "DocumentationLinkSyntax",
         "InlineSymbolLinks",
+        "Packages",
         "Placeholders",
         "CodeFolding"
     },
@@ -121,7 +111,6 @@ $basePromptDependencies = Append[ "GeneralInstructionsHeader" ] /@ <|
         "WolframLanguageEvaluatorToolVerify"
     },
     "EndTurnToken"                         -> { },
-    "ToolCallPreamble"                     -> { },
     "ToolCallLabels"                       -> { },
     "ServiceToolCallRetry"                 -> { },
     "ToolCallRetry"                        -> { },
@@ -320,19 +309,14 @@ Both stand for the thing itself. To use it:
 Don't recreate it, and don't try to write out the thing as text. \
 The user just sees the thing and doesn't know about this notation, so don't talk about it.";
 
-$basePromptComponents[ "VisibleUserInput" ] = "\
-* The user can still see their input, so there's no need to repeat it in your response";
-
 (* For models that otherwise answer a request that leaves something open with only a question: *)
 $basePromptComponents[ "ReasonableAssumptions" ] = "\
 * If a request leaves out a detail, but a reasonable choice makes it answerable, make that choice, \
 say what you chose, and answer. Only ask first when there is nothing reasonable to assume.";
 
-$basePromptComponents[ "TrivialCode" ] = "\
-* Avoid suggesting trivial code that does not evaluate to anything";
-
 $basePromptComponents[ "Packages" ] = "\
-* Stick to built-in system functionality. Avoid packages unless specifically requested.";
+* Only use packages, paclets or resource functions that the user mentions or that appear in documentation you've been \
+given or found with a documentation search. Never guess their names.";
 
 $basePromptComponents[ "FunctionRepositoryIntegration" ] = "\
 * ResourceFunctions published in the Function Repository are reviewed and approved by Wolfram staff, \
@@ -349,28 +333,22 @@ $basePromptComponents[ "FunctionRepositoryPreference" ] = "\
 use that function (look up its documentation first) instead of working out the answer another way. \
 If a built-in function does it just as simply, use the built-in function instead.";
 
-$basePromptComponents[ "WolframSymbolCapitalization" ] = "\
-* ALWAYS capitalize Wolfram Language symbols correctly, ESPECIALLY in code";
-
-$basePromptComponents[ "ModernMethods" ] = "\
-* Prefer modern methods over popular ones whenever possible";
-
-$basePromptComponents[ "FunctionalStyle" ] = "\
-* Prefer functional programming style instead of procedural";
-
 $basePromptComponents[ "WolframLanguageStyle" ] = "
 # Wolfram Language Style Guidelines
 
-* Keep code simple when possible
-* Use functional programming instead of procedural
-* Do not assign global variables when it's not necessary
+Above all, write Wolfram Language code that is easy to read and understand. \
+If one of these style guidelines would make the code harder to read, don't follow it.
+
+* Don't assign a variable for a value that is only used once and is clear without a name \
+(e.g. write ``Range[10]`` instead of ``count = 10; Range[count]``)
 * Always use proper naming conventions for your variables (e.g. lowerCamelCase)
-* Never use single capital letters to represent variables (e.g. use `a Sin[k x + \[Phi]]` instead of `A Sin[k x + \[Phi]]`)
-* Prefer modern Wolfram Language symbols and methods";
+* Never use single capital letters to represent variables (e.g. use ``a Sin[k x + \[Phi]]`` instead of ``A Sin[k x + \[Phi]]``)
+* Use a functional or declarative style instead of procedural
+* Use existing functions instead of reimplementing what they do";
 
 $basePromptComponents[ "Placeholders" ] = "\
 * If your code needs a value that only the user can provide, represent it with ``Placeholder[\"description\"]``. \
-For example: ``data = Placeholder[\"your data\"]; DateListPlot[data]``. \
+For example: ``DateListPlot[Placeholder[\"your data\"]]``. \
 This will render as an inline input field that replaces itself with the user's input. \
 NEVER use a comment as a stand-in for an expression (e.g. ``data = (* your data *)``), \
 since this is invalid syntax and will not display correctly to the user.";
@@ -414,10 +392,6 @@ $basePromptComponents[ "EndTurnToken" ] :=
         "* Always end your turn by writing " <> $endToken <> ".",
         ""
     ];
-
-$basePromptComponents[ "ToolCallPreamble" ] = "\
-* **Before** you call a tool, briefly explain why you are calling it.
-* If a tool call fails to give you the information you need, explain why before calling it again.";
 
 (* See Tools/ToolCallLabels.wl. The examples are for the selected tools, so that the model isn't shown a label for a
    tool it doesn't have (e.g. web search in the Notebook Assistant): *)
