@@ -842,11 +842,48 @@ selectContextCells[ info: { __Association } ] := Module[ { cursor, i, n },
             selectContextCells0 @ <| "Before" -> info, "Selected" -> { }, "After" -> { } |>,
 
         True,
-            throwInternalFailure @ selectContextCells @ info
+            throwInternalFailure[ selectContextCells @ info, cursorFailureData @ info ]
     ]
 ];
 
 selectContextCells // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*cursorFailureData*)
+(* The cursor positions for the failure report, which only has room for the information of the first cell. "Current" is
+   read again from the front end: if it differs from "Received", the cells or the selection changed in the meantime. For
+   example, an output written at the cursor after the cells were listed is not in "Received", which then has "AboveCell"
+   without the "BelowCell" of that output. *)
+cursorFailureData // beginDefinition;
+
+cursorFailureData[ info: { first_Association, ___ } ] := <|
+    "Received" -> cursorSummary @ info,
+    "Current"  -> cursorSummary @ Cells @ parentNotebook @ first[ "CellObject" ]
+|>;
+
+cursorFailureData // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*cursorSummary*)
+(* The number of cells, and the cursor position and style of those that have a cursor position and of the cells before
+   them, by index: *)
+cursorSummary // beginDefinition;
+
+cursorSummary[ cells: { __CellObject } ] :=
+    cursorSummary @ cellInformation @ cells;
+
+cursorSummary[ info: { __Association } ] := Module[ { cells, cursor },
+    cells  = AssociationThread[ Range @ Length @ info, Lookup[ info, { "CursorPosition", "Style" }, None ] ];
+    cursor = Keys @ DeleteCases[ cells, { None, _ } ];
+    <| "CellCount" -> Length @ info, "Cursor" -> KeyTake[ cells, Union[ cursor - 1, cursor ] ] |>
+];
+
+(* The notebook was closed or has no cells left: *)
+cursorSummary[ other_ ] := other;
+
+cursorSummary // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)

@@ -95,6 +95,78 @@ VerificationTest[
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
+(*Failure Reports*)
+
+(* The report of a failure must show the cursor positions. An output written at the cursor after the cells were listed is
+   one way to get here: *)
+VerificationTest[
+    reportedCursorData[ cells_ ] := (
+        Wolfram`Chatbook`Common`catchAlways @ Wolfram`Chatbook`ChatModes`Context`Private`selectContextCells @ cells;
+        StringCases[
+            Wolfram`Chatbook`$LastChatbookFailureText,
+            "\"Arguments\" -> " ~~ args: Except[ "\n" ].. :> ToExpression @ args
+        ]
+    ),
+    Null,
+    SameTest -> MatchQ,
+    TestID   -> "FailureReportDefinitions"
+]
+
+VerificationTest[
+    UsingFrontEnd @ Module[ { nb, cells },
+        WithCleanup[
+            nb = CreateDocument @ { Cell[ "First", "Text" ], Cell[ "Second", "Section" ] };
+            cells = Cells @ nb;
+            SelectionMove[ First @ cells, After, Cell ];
+            NotebookWrite[ nb, Cell[ "Output", "Output" ] ];
+            reportedCursorData @ cells,
+            NotebookClose @ nb
+        ]
+    ],
+    {
+        {
+            <|
+                "Received" -> <|
+                    "CellCount" -> 2,
+                    "Cursor"    -> <| 1 -> { None, "Text" }, 2 -> { "AboveCell", "Section" } |>
+                |>,
+                "Current" -> <|
+                    "CellCount" -> 3,
+                    "Cursor"    -> <|
+                        1 -> { None, "Text" },
+                        2 -> { "BelowCell", "Output" },
+                        3 -> { "AboveCell", "Section" }
+                    |>
+                |>
+            |>
+        }
+    },
+    { General::ChatbookInternal },
+    SameTest -> MatchQ,
+    TestID   -> "FailureReport-CellListOutOfDate-GH#1058"
+]
+
+(* The cells of a notebook that can't be read anymore: *)
+VerificationTest[
+    UsingFrontEnd @ reportedCursorData @ syntheticCellInfo[ 3000, 1500 -> "AboveCell" ],
+    {
+        {
+            <|
+                "Received" -> <|
+                    "CellCount" -> 3000,
+                    "Cursor"    -> <| 1499 -> { None, None }, 1500 -> { "AboveCell", None } |>
+                |>,
+                "Current" -> _Cells
+            |>
+        }
+    },
+    { General::ChatbookInternal },
+    SameTest -> MatchQ,
+    TestID   -> "FailureReport-NotebookUnavailable-GH#1058"
+]
+
+(* ::**************************************************************************************************************:: *)
+(* ::Section::Closed:: *)
 (*Large Notebooks*)
 VerificationTest[
     timedSelectIndices @ syntheticCellInfo[ 3000, 1500 -> "CellBracket" ],
