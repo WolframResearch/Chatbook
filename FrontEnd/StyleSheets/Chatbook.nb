@@ -55,7 +55,7 @@ Notebook[
   ],
   Cell[
    StyleData["ChatStyleSheetInformation"],
-   TaggingRules -> <|"StyleSheetVersion" -> "2.7.286.4007004258"|>
+   TaggingRules -> <|"StyleSheetVersion" -> "2.7.287.4007008313"|>
   ],
   Cell[
    StyleData["NotebookAssistant`Text"],
@@ -569,185 +569,187 @@ Notebook[
         PaneSelectorBox[
          {
           "Running" ->
-           PaneSelectorBox[
-            {
-             True ->
-              TagBox[
-               GridBox[
-                {
-                 {
-                  ButtonBox[
-                   TagBox[
-                    TagBox[
-                     TooltipBox[
-                      PaneSelectorBox[
-                       {
-                        False ->
-                         DynamicBox[
-                          FEPrivate`FrontEndResource[
-                           "ChatbookExpressions",
-                           "ThumbsUpInactive"
-                          ]
-                         ],
-                        True ->
-                         DynamicBox[
-                          FEPrivate`FrontEndResource[
-                           "ChatbookExpressions",
-                           "ThumbsUpActive"
-                          ]
-                         ]
-                       },
-                       Dynamic[CurrentValue["MouseOver"]],
-                       ImageSize -> Automatic,
-                       FrameMargins -> 0
-                      ],
-                      DynamicBox[
-                       ToBoxes[
-                        FEPrivate`FrontEndResource[
-                         "ChatbookStrings",
-                         "StylesheetFeedbackButtonTooltip"
-                        ],
-                        StandardForm
-                       ]
-                      ]
-                     ],
-                     Function[
-                      Annotation[
-                       #1,
-                       Dynamic[
-                        FEPrivate`FrontEndResource[
-                         "ChatbookStrings",
-                         "StylesheetFeedbackButtonTooltip"
-                        ]
-                       ],
-                       "Tooltip"
-                      ]
-                     ]
-                    ],
-                    MouseAppearanceTag["LinkHand"]
-                   ],
-                   ButtonFunction :>
-                    With[ { Wolfram`ChatNB`cell$ = EvaluationCell[] },
-                     Quiet[Needs["Wolfram`Chatbook`" -> None]];
-                     Catch[
-                      Symbol["Wolfram`Chatbook`ChatbookAction"][
-                       "SendFeedback",
-                       Wolfram`ChatNB`cell$,
-                       True
-                      ],
-                      Blank[]
-                     ]
-                    ],
-                   Appearance ->
-                    Dynamic[
-                     FEPrivate`FrontEndResource[
-                      "FEExpressions",
-                      "SuppressMouseDownNinePatchAppearance"
-                     ]
-                    ],
-                   Evaluator -> Automatic,
-                   Method -> "Preemptive"
-                  ]
-                 },
-                 {
-                  ButtonBox[
-                   TagBox[
-                    TagBox[
-                     TooltipBox[
-                      PaneSelectorBox[
-                       {
-                        False ->
-                         DynamicBox[
-                          FEPrivate`FrontEndResource[
-                           "ChatbookExpressions",
-                           "ThumbsDownInactive"
-                          ]
-                         ],
-                        True ->
-                         DynamicBox[
-                          FEPrivate`FrontEndResource[
-                           "ChatbookExpressions",
-                           "ThumbsDownActive"
-                          ]
-                         ]
-                       },
-                       Dynamic[CurrentValue["MouseOver"]],
-                       ImageSize -> Automatic,
-                       FrameMargins -> 0
-                      ],
-                      DynamicBox[
-                       ToBoxes[
-                        FEPrivate`FrontEndResource[
-                         "ChatbookStrings",
-                         "StylesheetFeedbackButtonTooltip"
-                        ],
-                        StandardForm
-                       ]
-                      ]
-                     ],
-                     Function[
-                      Annotation[
-                       #1,
-                       Dynamic[
-                        FEPrivate`FrontEndResource[
-                         "ChatbookStrings",
-                         "StylesheetFeedbackButtonTooltip"
-                        ]
-                       ],
-                       "Tooltip"
-                      ]
-                     ]
-                    ],
-                    MouseAppearanceTag["LinkHand"]
-                   ],
-                   ButtonFunction :>
-                    With[ { Wolfram`ChatNB`cell$ = EvaluationCell[] },
-                     Quiet[Needs["Wolfram`Chatbook`" -> None]];
-                     Catch[
-                      Symbol["Wolfram`Chatbook`ChatbookAction"][
-                       "SendFeedback",
-                       Wolfram`ChatNB`cell$,
-                       False
-                      ],
-                      Blank[]
-                     ]
-                    ],
-                   Appearance ->
-                    Dynamic[
-                     FEPrivate`FrontEndResource[
-                      "FEExpressions",
-                      "SuppressMouseDownNinePatchAppearance"
-                     ]
-                    ],
-                   Evaluator -> Automatic,
-                   Method -> "Preemptive"
-                  ]
-                 }
-                },
-                GridBoxAlignment -> {"Columns" -> {{Left}}},
-                DefaultBaseStyle -> "Column",
-                GridBoxItemSize -> {"Columns" -> {{Automatic}}, "Rows" -> {{Automatic}}},
-                GridBoxSpacings -> {"Columns" -> {{0}}, "Rows" -> {0, 0.25, 0}}
-               ],
-               "Column"
-              ],
-             False -> GraphicsBox[ImageSize -> 0]
-            },
-            Dynamic[
+           DynamicBox[
+            ToBoxes[
              
              FE`Evaluate[
               FEPrivate`EvaluatorStatus[FrontEnd`CurrentValue[Evaluator]]
              ];
 
              Quiet[Needs["Wolfram`Chatbook`" -> None]];
-             Symbol["Wolfram`Chatbook`ChatbookAction"][
-              "ChatDataQ",
-              ParentCell[EvaluationCell[]]
+             If[ TrueQ[
+               Symbol["Wolfram`Chatbook`ChatbookAction"][
+                "ChatDataQ",
+                ParentCell[EvaluationCell[]]
+               ]
+              ],
+              RawBoxes[
+               TagBox[
+                GridBox[
+                 {
+                  {
+                   ButtonBox[
+                    TagBox[
+                     TagBox[
+                      TooltipBox[
+                       PaneSelectorBox[
+                        {
+                         False ->
+                          DynamicBox[
+                           FEPrivate`FrontEndResource[
+                            "ChatbookExpressions",
+                            "ThumbsUpInactive"
+                           ]
+                          ],
+                         True ->
+                          DynamicBox[
+                           FEPrivate`FrontEndResource[
+                            "ChatbookExpressions",
+                            "ThumbsUpActive"
+                           ]
+                          ]
+                        },
+                        Dynamic[CurrentValue["MouseOver"]],
+                        ImageSize -> Automatic,
+                        FrameMargins -> 0
+                       ],
+                       DynamicBox[
+                        ToBoxes[
+                         FEPrivate`FrontEndResource[
+                          "ChatbookStrings",
+                          "StylesheetFeedbackButtonTooltip"
+                         ],
+                         StandardForm
+                        ]
+                       ]
+                      ],
+                      Function[
+                       Annotation[
+                        #1,
+                        Dynamic[
+                         FEPrivate`FrontEndResource[
+                          "ChatbookStrings",
+                          "StylesheetFeedbackButtonTooltip"
+                         ]
+                        ],
+                        "Tooltip"
+                       ]
+                      ]
+                     ],
+                     MouseAppearanceTag["LinkHand"]
+                    ],
+                    ButtonFunction :>
+                     With[ { Wolfram`ChatNB`cell$ = EvaluationCell[] },
+                      Quiet[Needs["Wolfram`Chatbook`" -> None]];
+                      Catch[
+                       Symbol["Wolfram`Chatbook`ChatbookAction"][
+                        "SendFeedback",
+                        Wolfram`ChatNB`cell$,
+                        True
+                       ],
+                       Blank[]
+                      ]
+                     ],
+                    Appearance ->
+                     Dynamic[
+                      FEPrivate`FrontEndResource[
+                       "FEExpressions",
+                       "SuppressMouseDownNinePatchAppearance"
+                      ]
+                     ],
+                    Evaluator -> Automatic,
+                    Method -> "Preemptive"
+                   ]
+                  },
+                  {
+                   ButtonBox[
+                    TagBox[
+                     TagBox[
+                      TooltipBox[
+                       PaneSelectorBox[
+                        {
+                         False ->
+                          DynamicBox[
+                           FEPrivate`FrontEndResource[
+                            "ChatbookExpressions",
+                            "ThumbsDownInactive"
+                           ]
+                          ],
+                         True ->
+                          DynamicBox[
+                           FEPrivate`FrontEndResource[
+                            "ChatbookExpressions",
+                            "ThumbsDownActive"
+                           ]
+                          ]
+                        },
+                        Dynamic[CurrentValue["MouseOver"]],
+                        ImageSize -> Automatic,
+                        FrameMargins -> 0
+                       ],
+                       DynamicBox[
+                        ToBoxes[
+                         FEPrivate`FrontEndResource[
+                          "ChatbookStrings",
+                          "StylesheetFeedbackButtonTooltip"
+                         ],
+                         StandardForm
+                        ]
+                       ]
+                      ],
+                      Function[
+                       Annotation[
+                        #1,
+                        Dynamic[
+                         FEPrivate`FrontEndResource[
+                          "ChatbookStrings",
+                          "StylesheetFeedbackButtonTooltip"
+                         ]
+                        ],
+                        "Tooltip"
+                       ]
+                      ]
+                     ],
+                     MouseAppearanceTag["LinkHand"]
+                    ],
+                    ButtonFunction :>
+                     With[ { Wolfram`ChatNB`cell$ = EvaluationCell[] },
+                      Quiet[Needs["Wolfram`Chatbook`" -> None]];
+                      Catch[
+                       Symbol["Wolfram`Chatbook`ChatbookAction"][
+                        "SendFeedback",
+                        Wolfram`ChatNB`cell$,
+                        False
+                       ],
+                       Blank[]
+                      ]
+                     ],
+                    Appearance ->
+                     Dynamic[
+                      FEPrivate`FrontEndResource[
+                       "FEExpressions",
+                       "SuppressMouseDownNinePatchAppearance"
+                      ]
+                     ],
+                    Evaluator -> Automatic,
+                    Method -> "Preemptive"
+                   ]
+                  }
+                 },
+                 GridBoxAlignment -> {"Columns" -> {{Left}}},
+                 DefaultBaseStyle -> "Column",
+                 GridBoxItemSize -> {"Columns" -> {{Automatic}}, "Rows" -> {{Automatic}}},
+                 GridBoxSpacings -> {"Columns" -> {{0}}, "Rows" -> {0, 0.25, 0}}
+                ],
+                "Column"
+               ]
+              ],
+              Graphics[ImageSize -> 0]
              ],
-             SynchronousUpdating -> False,
-             TrackedSymbols :> { }
+             StandardForm
             ],
-            ImageSize -> Automatic
+            SynchronousUpdating -> False,
+            TrackedSymbols :> { }
            ]
          },
          Dynamic[
