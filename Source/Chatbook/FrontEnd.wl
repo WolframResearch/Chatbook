@@ -1173,7 +1173,15 @@ checkedRasterize // endDefinition;
 (*replaceCellContext*)
 replaceCellContext // beginDefinition;
 
-replaceCellContext[ expr_ ] := replaceCellContext[ Verbatim[ expr ] ] = ReplaceAll[
+replaceCellContext[ expr_ ] := replaceCellContext[ Verbatim[ expr ] ] = withoutCellContext @ expr;
+
+replaceCellContext // endDefinition;
+
+
+withoutCellContext // beginDefinition;
+
+(* The same, for expressions that are too large to keep: *)
+withoutCellContext[ expr_ ] := ReplaceAll[
     expr,
     s_Symbol /; AtomQ @ Unevaluated @ s && Context @ Unevaluated @ s === "$CellContext`" :>
         With[ { new = ToExpression[ $Context <> SymbolName @ Unevaluated @ s, InputForm, $ConditionHold ] },
@@ -1181,7 +1189,7 @@ replaceCellContext[ expr_ ] := replaceCellContext[ Verbatim[ expr ] ] = ReplaceA
         ]
 ];
 
-replaceCellContext // endDefinition;
+withoutCellContext // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)

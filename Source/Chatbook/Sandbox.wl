@@ -58,11 +58,6 @@ $evaluationCells           = False; (* whether the "Cells" property is requested
 $segmentCells              = None;  (* the bag of the cells of the segment that is being evaluated *)
 $plainEvaluationCells      = False; (* whether Message and Print cells are made as plain data (see the Cells section) *)
 
-(* Code that the AI folded with IconizedObject (see "CodeFolding" in Prompting.wl) is unwrapped before it's evaluated.
-   This applies to the evaluator tool, but not to `WolframLanguageToolEvaluate`: its callers (e.g. the MCP server)
-   haven't been told to fold code, so their code is evaluated as it was written. *)
-$unwrapFoldedCode = True;
-
 (* Tests for expressions that lose their initialized status when sending over a link: *)
 $initializationTests = Join[
 
@@ -239,7 +234,6 @@ wolframLanguageToolEvaluate[ code_, property_, opts_Association ] := Enclose[
     Block[
         {
             $returnFullResult         = True,
-            $unwrapFoldedCode         = False,
             $appendRetryNotice        = getOption[ "AppendRetryNotice"    , opts ],
             $appendURIInstructions    = getOption[ "AppendURIInstructions", opts ],
             $evaluatorMethod          = getOption[ "Method"               , opts ],
@@ -2268,8 +2262,15 @@ $$emptyListString = WhitespaceCharacter... ~~ "{" ~~ WhitespaceCharacter... ~~ "
 
 preprocessSandboxString // beginDefinition;
 
-preprocessSandboxString[ s_String ] := StringReplace[
-    autoCorrect @ s,
+preprocessSandboxString[ s_String ] := replaceIconizeTags[ expandShorthand @ autoCorrect @ s, foldedCodeString ];
+
+preprocessSandboxString // endDefinition;
+
+
+expandShorthand // beginDefinition;
+
+expandShorthand[ s_String ] := StringReplace[
+    s,
     {
         "\[FreeformPrompt]\"" ~~ query: Except[ "\"" ].. ~~ "\"" :>
             "\[FreeformPrompt][\"" <> query <> "\"]",
@@ -2311,7 +2312,67 @@ preprocessSandboxString[ s_String ] := StringReplace[
     }
 ];
 
-preprocessSandboxString // endDefinition;
+expandShorthand // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*foldedCodeString*)
+foldedCodeString // beginDefinition;
+
+(* Code that the AI folded (see "CodeFolding" in Prompting.wl), as a call of foldedCode with the label and the code as
+   arguments, so that it parses as one expression. It's displayed as an iconized expression (see formatFoldedCode), and
+   evaluated as the code. Code that isn't complete by itself is left as it is without the tag, and so is code with
+   linear syntax, which would be evaluated when it's parsed.
+   Not handled: a comma that belongs outside of the tag (e.g. before the first option). *)
+foldedCodeString[ label_, code_String ] :=
+    With[ { tree = parseSandboxCode @ code },
+        If[ syntaxErrorQ @ tree || StringContainsQ[ code, "\\!" ],
+            code,
+            StringJoin[
+                "Wolfram`Chatbook`Common`foldedCode[",
+                ToString[ label, InputForm ],
+                (* There may be nothing to fold, e.g. only a comment: *)
+                If[ MatchQ[ tree, CodeParser`ContainerNode[ _, { }, _ ] ], "", ", " <> separateStatements[ code, tree ] ],
+                "]"
+            ]
+        ]
+    ];
+
+foldedCodeString // endDefinition;
+
+
+separateStatements // beginDefinition;
+
+(* Statements on their own lines need a semicolon between them inside of brackets, where a line break isn't one. The lines
+   of one expression are parsed the same way (a formula with a + or an implicit product at a line break), so only code
+   that has a statement is separated, and not before a line that starts with a + or a -.
+   Not handled: an implicit product at a line break in code that has statements. *)
+separateStatements[ code_String, CodeParser`ContainerNode[ _, nodes_List, _ ] ] :=
+    If[ MemberQ[ nodes, $$statementNode ],
+        StringInsert[
+            code,
+            ";",
+            1 + Cases[
+                Partition[ nodes, 2, 1 ],
+                {
+                    Except[ $$semicolonNode, _[ _, _, KeyValuePattern[ CodeParser`Source -> { _, end_ } ] ] ],
+                    _[ _, _, KeyValuePattern[ CodeParser`Source -> { start_, _ } ] ]
+                } /; ! StringStartsQ[ StringDrop[ code, start - 1 ], RegularExpression[ "([+-])(?!\\1)" ] ] :> end
+            ]
+        ],
+        code
+    ];
+
+separateStatements // endDefinition;
+
+
+$$semicolonNode = CodeParser`InfixNode[ CompoundExpression, { __, CodeParser`LeafNode[ Token`Fake`ImplicitNull, _, _ ] }, _ ];
+
+$$statementNode = Alternatives[
+    CodeParser`InfixNode[ CompoundExpression, _, _ ],
+    CodeParser`BinaryNode[ Set | SetDelayed | UpSet | UpSetDelayed, _, _ ],
+    CodeParser`TernaryNode[ TagSet | TagSetDelayed, _, _ ]
+];
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
@@ -3631,7 +3692,7 @@ $outputCell = With[ { withFormat = $withBoxFormat },
 
    Each program:
     - parses its input string using the evaluator's current $Context, $ContextPath, etc.
-    - unwraps code that was folded with IconizedObject (for the evaluator tool)
+    - unwraps folded code (see foldedCodeString)
     - replaces macro placeholders with their expanded expressions
     - finds undefined symbols (for the "UndefinedSymbols" hint)
     - evaluates the input with time and memory constraints
@@ -3663,7 +3724,6 @@ makeSegmentProgram[ segment_Association, opts_Association ] := Enclose[
                 evaluate  = ConfirmMatch[ segmentEvaluation[ ], _Function, "Evaluation" ],
                 undefined = $undefinedSymbols,
                 initQ     = $initializationTest,
-                unwrap    = TrueQ @ $unwrapFoldedCode,
                 cells     = TrueQ @ $evaluationCells,
                 capture   = ConfirmMatch[
                     cellCapture[ TrueQ @ $evaluationCells, Lookup[ opts, "MessageCells", True ] ],
@@ -3702,17 +3762,8 @@ makeSegmentProgram[ segment_Association, opts_Association ] := Enclose[
 
                         If[ MatchQ[ segmentHeld, _HoldComplete ],
 
-                            (* Folded code (see $unwrapFoldedCode) is evaluated as if it were written normally. A string
-                               as the last argument is its label. This applies to every IconizedObject in the input, so
-                               code that's about IconizedObject itself (e.g. a pattern) is changed too. Macros are still
-                               placeholder strings here, so one that's the last of several arguments is taken for the
-                               label: *)
-                            If[ unwrap,
-                                segmentHeld = segmentHeld //. {
-                                    HoldPattern @ IconizedObject[ folded__, _String ] :> folded,
-                                    HoldPattern @ IconizedObject[ folded__ ] :> folded
-                                }
-                            ];
+                            (* Folded code is evaluated as if it were written normally: *)
+                            segmentHeld = segmentHeld /. HoldPattern @ foldedCode[ _, folded___ ] :> folded;
 
                             (* Replace macro placeholders with their expanded expressions without evaluating them. A value
                                that is boxes (the RawBoxes of an expression URI, e.g. a graphic that was read from a
@@ -3734,7 +3785,9 @@ makeSegmentProgram[ segment_Association, opts_Association ] := Enclose[
                                             },
                                             RuleCondition[ e, True ]
                                         ]
-                                ]
+                                ];
+                                (* A Sequence (e.g. folded options) is still held here: *)
+                                segmentHeld = segmentHeld /. HoldPattern @ $ConditionHold[ args___ ] :> args
                             ];
 
                             (* Multiple expressions are only possible here if the input could not be split: *)

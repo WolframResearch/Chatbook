@@ -33,7 +33,7 @@ VerificationTest[
     ClearAll[
         csTag, csExact, csBody, csExactBody, csCode, csText, csStores, csKey, csWrite, csCells, csFailureMessage, csMessage,
         csRoundTrip, csSelected, csSelectedRoundTrip, csFormula, csFrontEnd, csEvaluator, csHeld, csRefusal, csNotRefused,
-        csList
+        csList, csIconized, csFolds
     ];
 
     (* Cells in cell tags, with lossy and with exact bodies *)
@@ -4309,6 +4309,361 @@ VerificationTest[
     },
     SameTest -> MatchQ,
     TestID   -> "Refused-CodeFence-GH#1922"
+]
+
+(* ::**************************************************************************************************************:: *)
+(* ::Section::Closed:: *)
+(*Iconized Expressions*)
+VerificationTest[
+    (* The boxes of an iconized expression, and a cell of code f[iconized, 1] *)
+    csIconized // Attributes = { HoldFirst };
+    csIconized[ HoldComplete[ expr_ ], label_, opts___ ] := MakeBoxes @ IconizedObject[ expr, label, opts ];
+    csIconized[ Cell, held_, label_, opts___ ] :=
+        Cell[ BoxData @ RowBox @ { "f", "[", RowBox @ { csIconized[ Evaluate @ held, label, opts ], ",", "1" }, "]" }, "Input" ];
+
+    (* The label and the code of each iconized expression in a cell *)
+    csFolds[ cell_ ] := Cases[
+        cell,
+        InterpretationBox[ DynamicModuleBox[ _, TemplateBox[ { _, label_, ___ }, "IconizedObject", ___ ], ___ ], code_, ___ ] :>
+            { Replace[ label, { StyleBox[ name_, "IconizedCustomName", ___ ] :> name, _ :> None } ], HoldComplete @ code },
+        Infinity
+    ];
+    ,
+    Null,
+    SameTest -> MatchQ,
+    TestID   -> "Iconize-Definitions"
+]
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*Reading Tags*)
+
+(* An iconized expression is a tag with its label and its code. The arguments of a Sequence are written without it: *)
+VerificationTest[
+    csStores[ csCode /@ {
+        csIconized[ HoldComplete @ { 1, 2, 3 }, "data" ],
+        csIconized[ HoldComplete @ Sequence[ PlotStyle -> Red, Filling -> Axis ], "it's \"red\"" ],
+        csIconized[ HoldComplete[ $CellContext`a = 1; $CellContext`b = 2; ], "setup" ],
+        csIconized[ HoldComplete @ Range[ 100 ], Automatic ]
+    } ],
+    {
+        "<Iconize label='data'>{1, 2, 3}</Iconize>",
+        "<Iconize label='it&apos;s &quot;red&quot;'>PlotStyle -> Red, Filling -> Axis</Iconize>",
+        "<Iconize label='setup'>a = 1; b = 2;</Iconize>",
+        "<Iconize>Range[100]</Iconize>"
+    },
+    SameTest -> MatchQ,
+    TestID   -> "Iconize-Read"
+]
+
+(* Long code is a link to the expression, with a short form of it as the label, also if Iconize compressed it: *)
+VerificationTest[
+    csStores @ With[
+        {
+            data    = Range[ 5000 ],
+            options = HoldComplete @ Sequence[ PlotRange -> All, f[ x, { 1 } ], Epilog -> Range[ 2, 5000 ] ] /. r_Range :> RuleCondition @ r
+        },
+        Map[
+            Function[ boxes,
+                With[ { code = csCode @ boxes },
+                    {
+                        StringReplace[ code, csKey @ code -> "KEY" ],
+                        Wolfram`Chatbook`Common`$attachments[ csKey @ code ] === HoldComplete @@ { data },
+                        KeyExistsQ[ Wolfram`Chatbook`Common`$notebookAttachments, csKey @ code ]
+                    }
+                ]
+            ],
+            {
+                csIconized[ HoldComplete @ data, "data" ],
+                csIconized[ HoldComplete @ data, "data", Method -> Compress ],
+                csIconized[ Evaluate @ options, "options" ]
+            }
+        ]
+    ],
+    {
+        { "<Iconize label='data'>![{" ~~ __ ~~ "\[LeftGuillemet]" ~~ DigitCharacter.. ~~ "\[RightGuillemet]" ~~ __ ~~ "5000}](expression://KEY)</Iconize>", True, True },
+        { "<Iconize label='data'>![{" ~~ __ ~~ "5000}](expression://KEY)</Iconize>", True, True },
+        { "<Iconize label='options'>![PlotRange -> All, f\[Ellipsis], Epilog -> {" ~~ __ ~~ "}](expression://KEY)</Iconize>", False, True }
+    },
+    SameTest -> (AllTrue[ Transpose @ { #1, #2 }, Apply[ StringMatchQ[ #1[[ 1 ]], #2[[ 1 ]] ] && Rest @ #1 === Rest @ #2 & ] ] &),
+    TestID   -> "Iconize-ReadLong"
+]
+
+(* A long string is shown by its start, in quotes that are closed, and a graphic by its head: *)
+VerificationTest[
+    csStores[ StringReplace[ csCode @ #, "content-" ~~ WordCharacter.. -> "KEY" ] & /@ {
+        csIconized[ HoldComplete @ s, "text" ] /. s -> StringRepeat[ "a \"]<b> ", 500 ],
+        csIconized[ HoldComplete @ g, "disk" ] /. g -> Graphics @ Table[ Disk[ { i, i } ], { i, 500 } ]
+    } ],
+    {
+        _String? (StringMatchQ[ "<Iconize label='text'>![\"a \\\"\[Ellipsis]\[Ellipsis]b> a " ~~ Except[ "[" | "]" | "<" ].. ~~ "\"](expression://KEY)</Iconize>" ]),
+        "<Iconize label='disk'>![Graphics\[Ellipsis]](expression://KEY)</Iconize>"
+    },
+    SameTest -> MatchQ,
+    TestID   -> "Iconize-ReadLongKinds"
+]
+
+(* The symbols of linked code are the ones of the text, as if the code were short: *)
+VerificationTest[
+    csStores @ With[ { data = Table[ $CellContext`linked -> i, { i, 500 } ], symbol = Symbol[ $Context <> "linked" ] },
+        csCode @ csIconized[ HoldComplete @ data, "data" ];
+        Values @ Wolfram`Chatbook`Common`$attachments === { HoldComplete @@ { Table[ symbol -> i, { i, 500 } ] } }
+    ],
+    True,
+    SameTest -> MatchQ,
+    TestID   -> "Iconize-ReadLongSymbols"
+]
+
+(* An image in the code is only its head in the label, which doesn't take time for its data: *)
+VerificationTest[
+    csStores @ With[ { box = csIconized[ HoldComplete @ { image, 1 }, "photo" ] /. image -> RandomImage[ 1, { 3000, 2000 } ] },
+        csCode @ box;
+        { StringReplace[ #2, "content-" ~~ WordCharacter.. -> "KEY" ], #1 < 0.2 } & @@ AbsoluteTiming @ csCode @ box
+    ],
+    { "<Iconize label='photo'>![{Image\[Ellipsis], 1}](expression://KEY)</Iconize>", True },
+    SameTest -> MatchQ,
+    TestID   -> "Iconize-ReadLongImage"
+]
+
+(* Linked code may never have been evaluated. It isn't when a reply shows the link, or when a message is made, also in
+   a saved chat that is opened in another session, which only has the attachments: *)
+VerificationTest[
+    csStores @ Block[ { $evaluated = False, Wolfram`Chatbook`Common`$multimodalMessages = True },
+        With[
+            {
+                code = csCode[
+                    csIconized[ HoldComplete @ Graphics @ { $evaluated = True; Red, disks }, "disks" ] /.
+                        disks -> Table[ Disk[ { i, i } ], { i, 500 } ]
+                ]
+            },
+            With[ { link = First @ StringCases[ code, "![" ~~ __ ~~ ")" ] },
+                Append[
+                    Table[
+                        Wolfram`Chatbook`Common`$notebookAttachments = keys;
+                        {
+                            Wolfram`Chatbook`Common`expandMultimodalString @ code === code,
+                            FreeQ[ FormatChatOutput[ "The code: " <> # ] & /@ { link, StringDelete[ link, "!" ] }, _Failure ]
+                        },
+                        { keys, { Wolfram`Chatbook`Common`$notebookAttachments, <| |> } }
+                    ],
+                    $evaluated
+                ]
+            ]
+        ]
+    ],
+    { { True, True }, { True, True }, False },
+    SameTest -> MatchQ,
+    TestID   -> "Iconize-ReadLongHeld"
+]
+
+(* The default markdown has the same tag. In an output cell the link has to fit in the limit for the cell: *)
+VerificationTest[
+    csStores @ With[ { boxes = csIconized[ HoldComplete @ data, "data" ] /. data -> Range[ 200 ] },
+        StringReplace[ CellToString @ Cell[ BoxData @ boxes, # ], "content-" ~~ WordCharacter.. -> "KEY" ] & /@ { "Input", "Output" }
+    ],
+    {
+        "```wl\n<Iconize label='data'>" <> ToString[ Range[ 200 ], InputForm ] <> "</Iconize>\n```",
+        _String? (StringMatchQ[ ___ ~~ "<Iconize label='data'>![{1, 2, " ~~ __ ~~ "200}](expression://KEY)</Iconize>" ~~ ___ ])
+    },
+    SameTest -> MatchQ,
+    TestID   -> "Iconize-ReadDefault"
+]
+
+(* Text of the user that reads like the tag is escaped: *)
+VerificationTest[
+    csStores @ {
+        csCode @ csIconized[ HoldComplete[ "</Iconize> expression://content-x" ], "<b>" ],
+        csText @ { "An <Iconize> tag" },
+        csCode @ "\"<Iconize>\""
+    },
+    {
+        "<Iconize label='&lt;b>'>\"\\.3c/Iconize> expression:\\.2f/content-x\"</Iconize>",
+        "An &lt;Iconize> tag",
+        "<RawBoxes>\"\\\"\\.3cIconize>\\\"\"</RawBoxes>"
+    },
+    SameTest -> MatchQ,
+    TestID   -> "Iconize-ReadEscapes"
+]
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*Writing Tags*)
+
+(* A tag in new code is an iconized expression, in the place of an operand: *)
+VerificationTest[
+    csStores @ csCells[
+        "<cell style='Input'>\nPlot[{Exp[x], x}, {x, -3, 3}, <Iconize label='plot options'>PlotRange -> 3, AspectRatio -> Automatic</Iconize>]\n</cell>"
+    ],
+    {
+        Cell[
+            BoxData @ RowBox @ {
+                "Plot",
+                "[",
+                RowBox @ { RowBox @ { "{", __ }, ",", RowBox @ { "{", __ }, ",", InterpretationBox[ _, Sequence[ PlotRange -> 3, AspectRatio -> Automatic ], __ ] },
+                "]"
+            },
+            "Input"
+        ]
+    },
+    SameTest -> MatchQ,
+    TestID   -> "Iconize-Write"
+]
+
+(* Statements, a tag inside of a tag, no label, nothing to iconize, and a tag in text, where it is an inline cell: *)
+VerificationTest[
+    csStores[ csFolds @ csCells @ # & /@ {
+        "<cell style='Code'>\n<Iconize label='setup'>\na = 1;\nb = 2\n</Iconize>;\na + b\n</cell>",
+        "<cell style='Input'>\nf[<Iconize label='outer'>1, {<Iconize label='inner'>2</Iconize>}</Iconize>]\n</cell>",
+        "<cell style='Input'>\nf[<Iconize>Range[3]</Iconize>, <Iconize label='none'></Iconize>]\n</cell>",
+        "<cell style='Text'>\nThe *code* <Iconize label='sum'>1 + 1</Iconize> is short.\n</cell>"
+    } ],
+    {
+        { { "\"setup\"", HoldComplete[ a = 1; b = 2 ] } },
+        { { "\"outer\"", HoldComplete @ Sequence[ 1, { 2 } ] } },
+        { { None, HoldComplete @ Range[ 3 ] }, { "\"none\"", HoldComplete @ Sequence[ ] } },
+        { { "\"sum\"", HoldComplete[ 1 + 1 ] } }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "Iconize-WriteKinds"
+]
+
+(* A tag that was read is the user's own boxes when it is written back, in a cell that is unchanged and in one where
+   something else changed. Without the records of what was read it is an iconized expression with the same code: *)
+VerificationTest[
+    Table[
+        With[ { cell = csIconized[ Cell, held, "data", opts ] },
+            {
+                csRoundTrip @ cell === cell,
+                csRoundTrip[ cell, StringReplace[ ", 1]" -> ", 2 + 3]" ] ] ===
+                    (cell /. RowBox @ { box_, ",", "1" } :> RowBox @ { box, ",", RowBox @ { "2", "+", "3" } }),
+                csFolds @ csRoundTrip[ cell, StringReplace[ ", 1]" -> ", 2 + 3]" ], False ] ===
+                    { { "\"data\"", held } }
+            }
+        ],
+        { held, { HoldComplete @ { 1, 2 }, HoldComplete @@ { Range[ 1000 ] }, HoldComplete @ Sequence[ a -> 1, b -> 2 ] } },
+        { opts, { Sequence[ ], Method -> Compress } }
+    ],
+    { { { True, True, True } .. } .. },
+    SameTest -> MatchQ,
+    TestID   -> "Iconize-RoundTrip"
+]
+
+(* An edit of the code or of the label. The link of long code can be used in the new code, inside of the tag and
+   outside of it: *)
+VerificationTest[
+    With[
+        {
+            short = csIconized[ Cell, HoldComplete @ { 1, 2 }, "data" ],
+            long  = csIconized[ Cell, HoldComplete @@ { Range[ 1000 ] }, "data" ],
+            tag   = "<Iconize label='data'>" ~~ uri: Shortest[ __ ] ~~ "</Iconize>"
+        },
+        {
+            csFolds @ csRoundTrip[ short, StringReplace[ "{1, 2}" -> "{1, 2, 3}" ] ],
+            csFolds @ csRoundTrip[ short, StringReplace[ "'data'" -> "'numbers'" ] ],
+            csFolds @ csRoundTrip[ long, StringReplace[ tag :> "<Iconize label='total'>Total[" <> uri <> "]</Iconize>" ] ] ===
+                ({ { "\"total\"", HoldComplete @ Total @ r } } /. r -> Range[ 1000 ]),
+            ToExpression[ csRoundTrip[ long, StringReplace[ tag :> uri ] ][[ 1, 1 ]], StandardForm, HoldComplete ] ===
+                (HoldComplete @ f[ r, 1 ] /. r -> Range[ 1000 ])
+        }
+    ],
+    { { { "\"data\"", HoldComplete @ { 1, 2, 3 } } }, { { "\"numbers\"", HoldComplete @ { 1, 2 } } }, True, True },
+    SameTest -> MatchQ,
+    TestID   -> "Iconize-Edit"
+]
+
+(* Outside of the tag, the link of code is an icon without a label. The code isn't typeset, which could run it: *)
+VerificationTest[
+    With[ { held = HoldComplete @ Manipulate[ Plot[ x, { x, 0, a } ], { a, data } ] /. data -> Range[ 1000 ] },
+        csFolds @ csRoundTrip[
+            csIconized[ Cell, held, "app" ],
+            StringReplace[ "<Iconize label='app'>" ~~ uri: Shortest[ __ ] ~~ "</Iconize>" :> uri ]
+        ] === { { None, held } }
+    ],
+    True,
+    SameTest -> MatchQ,
+    TestID   -> "Iconize-EditLinkOfCode"
+]
+
+(* The label of a link is not read, whatever text of the data it has: *)
+VerificationTest[
+    With[ { cell = csIconized[ Cell, HoldComplete @@ { # }, "data" ] },
+        csFolds @ csRoundTrip[ cell, StringReplace[ "'data'" -> "'new'" ] ] === { { "\"new\"", HoldComplete @@ { # } } }
+    ] & /@ {
+        Table[ { "content-type", "https://example.com/" <> ToString @ i }, { i, 100 } ],
+        Table[ "\!\(\*SubscriptBox[\(x\), \(" <> ToString @ i <> "\)]\)", { i, 100 } ]
+    },
+    { True, True },
+    SameTest -> MatchQ,
+    TestID   -> "Iconize-EditLabelOfLink"
+]
+
+(* Code after statements that end with a semicolon is another statement, which the user's own icon doesn't need: *)
+VerificationTest[
+    With[ { cell = Cell[ BoxData @ { csIconized[ HoldComplete[ a = 1; ], "setup" ], "\n", "b" }, "Code" ] },
+        {
+            csStores @ ToExpression[
+                csCells[ "<cell style='Input'>\nModule[{a}, <Iconize label='setup'>a = 1;</Iconize> a + 1]\n</cell>" ][[ 1, 1, 1 ]],
+                StandardForm,
+                HoldComplete
+            ],
+            csRoundTrip[ cell, StringReplace[ "\nb\n" -> "\nc\n" ] ] === (cell /. "b" -> "c")
+        }
+    ],
+    { HoldComplete @ Module[ { a }, (a = 1;); a + 1 ], True },
+    SameTest -> MatchQ,
+    TestID   -> "Iconize-Semicolon"
+]
+
+(* The link of a graphic that was read from the notebook is its expression in an iconized expression: *)
+VerificationTest[
+    csStores @ With[ { uri = csCode @ ToBoxes @ Graphics @ Disk[ ] },
+        csFolds @ csCells[ "<cell style='Input'>\nShow[<Iconize label='disk'>" <> uri <> "</Iconize>]\n</cell>" ]
+    ],
+    { { "\"disk\"", HoldComplete[ Graphics[ Disk[ { 0, 0 } ], ___ ] ] } },
+    SameTest -> MatchQ,
+    TestID   -> "Iconize-WriteGraphicsLink"
+]
+
+(* With a sandboxed evaluator, boxes that are refused elsewhere are refused in a tag too, before reading them runs code: *)
+VerificationTest[
+    csStores @ Block[ { $csRan = False },
+        With[ { uri = MakeExpressionURI @ RawBoxes @ TemplateBox[ { "1" }, "csTemplate", InterpretationFunction -> (($csRan = True; "1") &) ] },
+            {
+                csEvaluator[ "Local", csMessage[ "<cell style='Input'>\nf[<Iconize label='x'>" <> uri <> "</Iconize>]\n</cell>" ] ],
+                $csRan
+            }
+        ]
+    ],
+    { _String? (StringContainsQ[ "The evaluator runs in a sandbox" ]), False },
+    SameTest -> MatchQ,
+    TestID   -> "Iconize-WriteSandboxLink"
+]
+
+(* The front end keeps the boxes, and the kernel reads them as the code: *)
+VerificationTest[
+    csStores @ With[ { cell = csFrontEnd @ First @ csCells[ "<cell style='Input'>\nf[<Iconize label='more'>1, 2</Iconize>, 3]\n</cell>" ] },
+        { Length @ csFolds @ cell, ToExpression[ cell[[ 1, 1 ]], StandardForm ] }
+    ],
+    { 1, f[ 1, 2, 3 ] },
+    SameTest -> MatchQ,
+    TestID   -> "Iconize-FrontEnd"
+]
+
+(* What can't be written: *)
+VerificationTest[
+    csStores @ csNotRefused @ {
+        { "Input", "f[<Iconize label='x'>{1, 2</Iconize>]", "content that is not valid code: {1, 2" },
+        { "Input", "f[<Iconize label='x'>1, 2]", "the tag <Iconize> without the tag that closes it" },
+        { "Input", "f[1, 2</Iconize>]", "the tag </Iconize> without the tag that opens it" },
+        { "Input", "f[<Iconize label='x'><RawBoxes>SqrtBox[\"2\"]</RawBoxes></Iconize>]", "can only hold code and links" },
+        { "Input", "f[<Iconize label='x'>![data](expression://content-none)</Iconize>]", "not available any more" },
+        { "Input", "f[<Iconize label='x'>\"\\!\\(x\\)\"</Iconize>]", "linear syntax" },
+        { "Input", "f[<Iconize label='&#63433;x'>1</Iconize>]", "linear syntax" },
+        { "Text", "An <Iconize> tag", "the tag <Iconize> without the tag that closes it" }
+    },
+    { },
+    SameTest -> MatchQ,
+    TestID   -> "Iconize-Refused"
 ]
 
 (* ::**************************************************************************************************************:: *)

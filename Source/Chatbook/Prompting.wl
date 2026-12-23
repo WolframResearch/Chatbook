@@ -296,8 +296,9 @@ $cellSyntaxPrompt = "\
 The id names the cell in the notebook tools. \
 Text cells hold Markdown, and code cells Wolfram Language as typed. Do not escape code with HTML entities.
 \t* <RawBoxes>...</RawBoxes> is typeset content with no Markdown form: copy it unchanged, with its tags.
+\t* <Iconize label='label'>code</Iconize> is code shown as an icon, with a link for long code.
 \t* Output cells are shortened and are not edited as text. A cell with truncated='true' is not shown whole.
-\t* This is only how you see notebooks: NEVER write these tags in replies to the user.
+\t* This is only how you see notebooks: NEVER write these tags in replies to the user (except <Iconize> in code).
 \t* Make a change to a notebook that the user asks for with the notebook tools, without asking first: the user \
 reviews the edits and accepts or rejects them. Do not put the new content in your reply instead.";
 
@@ -377,11 +378,11 @@ since this is invalid syntax and will not display correctly to the user.";
 (* Excluded when the response is not formatted in a notebook (see resolveAutoSettings): *)
 $basePromptComponents[ "CodeFolding" ] = "\
 * Fold code that isn't important to what you're showing the user (e.g. styling options, example data setup) \
-with ``IconizedObject[code, \"label\"]``. \
-It displays as an icon that the user can expand and evaluates the same as the code inside. \
-Use ``Sequence`` to fold multiple arguments: \
-``Plot[Sin[x], {x, 0, 10}, IconizedObject[Sequence[PlotStyle -> Red, Filling -> Axis], \"options\"]]``. \
-Don't fold code that the user asked about.";
+with ``<Iconize label='label'>code</Iconize>``. \
+It displays as an icon that the user can expand and evaluates the same as the code inside, \
+which can be multiple arguments or statements: \
+``Plot[Sin[x], {x, 0, 10}, <Iconize label='options'>PlotStyle -> Red, Filling -> Axis</Iconize>]``. \
+Don't fold code that the user asked about, or code that loads packages.";
 
 $basePromptComponents[ "WolframLanguageEvaluatorTool" ] = "\
 * If the user is asking for a result instead of code to produce that result, use the wolfram_language_evaluator tool";

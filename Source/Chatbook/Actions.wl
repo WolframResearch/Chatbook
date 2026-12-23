@@ -197,7 +197,8 @@ copyPlainText // beginDefinition;
 copyPlainText[ cellObject0_ ] := Enclose[
     Module[ { cellObject, text },
         cellObject = ConfirmMatch[ ensureChatOutputCell @ cellObject0, _CellObject, "CellObject" ];
-        text       = ConfirmBy[ CellToString @ cellObject, StringQ, "String" ];
+        (* Links to long folded code would be no use outside of this session: *)
+        text       = ConfirmBy[ Block[ { $maxInlineLength = Infinity }, CellToString @ cellObject ], StringQ, "String" ];
         CopyToClipboard @ text
     ],
     throwInternalFailure
@@ -298,8 +299,9 @@ toggleFormatting0[ cell: Cell[ content_String, rest___ ] ] :=
     Block[ { $workGroupDurations = cellWorkDurations @ cell },
         Cell[ TextData @ reformatTextData @ content, rest ]
     ];
-(* Convert formatted TextData to a plain string: *)
-toggleFormatting0[ Cell[ content_TextData, rest___ ] ] := Cell[ CellToString @ Cell[ content, "ChatOutput" ], rest ];
+(* Convert formatted TextData to a plain string, which has long folded code in full, since links don't outlast the session: *)
+toggleFormatting0[ Cell[ content_TextData, rest___ ] ] :=
+    Block[ { $maxInlineLength = Infinity }, Cell[ CellToString @ Cell[ content, "ChatOutput" ], rest ] ];
 toggleFormatting0 // endDefinition;
 
 

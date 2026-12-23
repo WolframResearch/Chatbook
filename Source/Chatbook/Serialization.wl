@@ -273,6 +273,9 @@ $$generatedCellStyle = "Output" | "Print" | "Echo" | "EchoTiming" | "EchoBefore"
 (* The start of a cell tag, which no body holds *)
 $$cellTagStart = "<" ~~ ("/" | "") ~~ "cell";
 
+(* An iconized expression, which is written as an <Iconize> tag *)
+$$iconizedBox = InterpretationBox[ DynamicModuleBox[ _, TemplateBox[ _, "IconizedObject", ___ ], ___ ], _, ___ ];
+
 (* Whether to include a stack trace for message cells *)
 $includeStackTrace = False;
 
@@ -2555,58 +2558,8 @@ outputSizeLimitString // endDefinition;
 (* ::Subsubsubsection::Closed:: *)
 (*Iconized Expressions*)
 
-(* Code that the AI folded (see formatIconizedObjectBoxes) is given in full, unlike other iconized expressions: *)
-boxToString[ InterpretationBox[
-    DynamicModuleBox[ _, TemplateBox[ { _, label_, ___ }, "IconizedObject", ___ ], ___ ],
-    code_,
-    ___,
-    BaseStyle -> "FoldedCode",
-    ___
-] ] := StringJoin[
-    "IconizedObject[",
-    inputFormString @ Unevaluated @ code,
-    Replace[
-        label,
-        {
-            StyleBox[ name_, "IconizedCustomName", ___ ] :>
-                ", " <> Block[ { $showStringCharacters = True }, boxToString @ name ],
-            _ :> ""
-        }
-    ],
-    "]"
-];
-
-boxToString[
-    InterpretationBox[ DynamicModuleBox[ { ___ }, iconized: TemplateBox[ _, "IconizedObject", ___ ] ], expr_, ___ ]
-] := serializeIconizedObject[ iconized, HoldComplete @ expr ];
-
-boxToString[ box: TemplateBox[ _, "IconizedObject", ___ ] ] :=
-    serializeIconizedObject[ box, None ];
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsubsubsubsection::Closed:: *)
-(*serializeIconizedObject*)
-serializeIconizedObject // beginDefinition;
-
-serializeIconizedObject[
-    TemplateBox[ { _, (StyleBox|TagBox)[ n_, "IconizedCustomName"|"IconizedName", ___ ], ___ }, "IconizedObject" ],
-    _
-] :=
-    Block[ { $showStringCharacters = False },
-        "IconizedObject[\[LeftSkeleton]" <> boxToString @ n <> "\[RightSkeleton]]"
-    ];
-
-serializeIconizedObject[ TemplateBox[ { _, "ListIcon", ___ }, "IconizedObject", ___ ], _ ] := "{...}";
-serializeIconizedObject[ TemplateBox[ { _, "AssociationIcon", ___ }, "IconizedObject", ___ ], _ ] := "<|...|>";
-serializeIconizedObject[ TemplateBox[ { _, "StringIcon", ___ }, "IconizedObject", ___ ], _ ] := "\"...\"";
-serializeIconizedObject[ TemplateBox[ { _, "SequenceIcon", ___ }, "IconizedObject", ___ ], _ ] := "...";
-
-serializeIconizedObject[ TemplateBox[ _, "IconizedObject", ___ ], HoldComplete[ (s_Symbol)[ ___ ] ] ] :=
-    ToString @ Unevaluated @ s <> "[...]";
-
-serializeIconizedObject[ TemplateBox[ _, "IconizedObject", ___ ], _ ] := "...";
-
-serializeIconizedObject // endDefinition;
+(* Shown as an <Iconize> tag, also without the interpretation (see CellSyntax/Iconize.wl): *)
+boxToString[ box: $$iconizedBox | TemplateBox[ _, "IconizedObject", ___ ] ] := iconizeTag @ box;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsubsection::Closed:: *)
@@ -4135,10 +4088,11 @@ Wolfram`Chatbook`Serialization`CellToString = CellToString;
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
 (*Load Files*)
-(* The cell syntax beyond the cell tag (docs/cell-syntax.md): the exact bodies of cells, and cellsFromString, which
-   reads the syntax. The files share this context, and use its patterns while they load: *)
+(* The cell syntax beyond the cell tag (docs/cell-syntax.md): the exact bodies of cells, cellsFromString, which reads
+   the syntax, and the <Iconize> tag. The files share this context, and use its patterns while they load: *)
 Get[ "Wolfram`Chatbook`CellSyntax`ExactBodies`"     ];
 Get[ "Wolfram`Chatbook`CellSyntax`CellsFromString`" ];
+Get[ "Wolfram`Chatbook`CellSyntax`Iconize`"         ];
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)

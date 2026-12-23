@@ -1497,71 +1497,85 @@ VerificationTest[
 (* ::Subsection::Closed:: *)
 (*Folded Code*)
 
-(* :!CodeAnalysis::BeginBlock:: *)
-(* :!CodeAnalysis::Disable::PrivateContextSymbol:: *)
-
-(* The chat tool evaluates code with sandboxEvaluate instead of WolframLanguageToolEvaluate: *)
+(* Code that the AI folded with an <Iconize> tag is evaluated as if it were written normally: *)
 VerificationTest[
-    chatToolEvaluate[ code_String, method_String: "Session" ] :=
-        Block[
-            {
-                Wolfram`Chatbook`Sandbox`Private`$evaluatorMethod  = method,
-                Wolfram`Chatbook`Sandbox`Private`$returnFullResult = True,
-                $Line                                              = $Line
-            },
-            Wolfram`Chatbook`Common`sandboxEvaluate[ <| "code" -> code |> ][ "Result" ]
-        ];
-    ,
-    Null,
-    SameTest -> MatchQ,
-    TestID   -> "Parsing-FoldedCode-Definitions"
-]
-
-(* Code that the AI folded with IconizedObject is evaluated as if it were written normally, like the front end does for
-   iconized input: *)
-VerificationTest[
-    chatToolEvaluate[ "{1, IconizedObject[Sequence[2, 3], \"more\"], Total[IconizedObject[{4, 5}]]}" ],
-    HoldCompleteForm @ { 1, 2, 3, 9 },
+    WolframLanguageToolEvaluate[
+        "{1, <Iconize label='more'>2, 3</Iconize>, 2 * <Iconize>1 + 2</Iconize>, f[<Iconize label='none'></Iconize>]}",
+        "Result",
+        Method -> "Session"
+    ],
+    HoldCompleteForm @ { 1, 2, 3, 6, f[ ] },
     SameTest -> MatchQ,
     TestID   -> "Parsing-FoldedCode"
 ]
 
-(* Folded statements are evaluated in order with the rest of the input: *)
+(* A line break in one expression doesn't end it, and a fold that only has a comment is nothing: *)
 VerificationTest[
-    chatToolEvaluate[ "Module[{a, b}, IconizedObject[a = 2; b = 3, \"setup\"]; a^b]" ],
-    HoldCompleteForm[ 8 ],
+    WolframLanguageToolEvaluate[ #, "Result", Method -> "Session" ] & /@ {
+        "Solve[<Iconize label='equation'>\n  x^2\n  + 2 x\n  - 3 == 0\n</Iconize>, x]",
+        "f[1, <Iconize label='options'>(* the same as above *)</Iconize>]"
+    },
+    { HoldCompleteForm @ { { x -> -3 }, { x -> 1 } }, HoldCompleteForm @ f[ 1 ] },
+    SameTest -> MatchQ,
+    TestID   -> "Parsing-FoldedCode-MultilineExpression"
+]
+
+(* Folded statements are evaluated in order with the rest of the input. The ones on separate lines are separate, and code
+   after the tag is another statement if the last one in it ends with a semicolon: *)
+VerificationTest[
+    WolframLanguageToolEvaluate[ #, "Result", Method -> "Session" ] & /@ {
+        "Module[{a, b}, <Iconize label='setup'>a = 2; b = 3</Iconize>; a^b]",
+        "Module[{a, b}, <Iconize label='setup'>\n    a = 2 (* base *)\n    b =\n        3\n</Iconize>; a^b]",
+        "<Iconize label='setup'>\nfoldedBase = 2;\nfoldedPower = 3;\n</Iconize>\nfoldedBase^foldedPower",
+        "Module[{a, b},\n    <Iconize label='setup'>\n        a = 2;\n        b = 3;\n    </Iconize>\n    a^b\n]",
+        "Module[{a, b},\n    <Iconize label='setup'>\n        a = 2; (* base *)\n        b = 3; (* power *)\n    </Iconize>\n    a^b\n]",
+        "<Iconize>foldedBase = 2;</Iconize> <Iconize>foldedPower = 3;</Iconize> foldedBase^foldedPower"
+    },
+    { HoldCompleteForm[ 8 ] .. },
     SameTest -> MatchQ,
     TestID   -> "Parsing-FoldedCode-Statements"
 ]
 
-(* A string as the last argument is the label, and the other arguments are the code, with or without Sequence: *)
+(* Tags inside of a fold are left out, and nothing is evaluated early: *)
 VerificationTest[
-    chatToolEvaluate[
-        "{IconizedObject[1, 2], IconizedObject[3, 4, \"label\"], IconizedObject[\"a\"], IconizedObject[\"b\", \"label\"]}"
+    WolframLanguageToolEvaluate[
+        "Hold[<Iconize label='outer'>{<Iconize label='inner'>1 + 1</Iconize>}</Iconize>]",
+        "Result",
+        Method -> "Session"
     ],
-    HoldCompleteForm @ { 1, 2, 3, 4, "a", "b" },
-    SameTest -> MatchQ,
-    TestID   -> "Parsing-FoldedCode-MissingSequence"
-]
-
-(* Nested folds are unwrapped too, and nothing is evaluated early: *)
-VerificationTest[
-    chatToolEvaluate[ "Hold[IconizedObject[{IconizedObject[1 + 1, \"inner\"]}, \"outer\"]]" ],
     HoldCompleteForm @ Hold @ { 1 + 1 },
     SameTest -> MatchQ,
-    TestID   -> "Parsing-FoldedCode-Held"
+    TestID   -> "Parsing-FoldedCode-Nested"
 ]
 
-(* Other callers of WolframLanguageToolEvaluate (e.g. the MCP server) haven't been told to fold code, so an
-   IconizedObject in their code is evaluated as it was written: *)
+(* The link in a trimmed fold is the expression, also if it's a Sequence: *)
+VerificationTest[
+    With[
+        {
+            data = Range[ 1000 ],
+            text = StringDelete[ CellToString @ Cell[ BoxData @ #, "Input" ], "```wl\n" | "\n```" ] &
+        },
+        WolframLanguageToolEvaluate[
+            StringJoin[
+                "{Total[", text @ ToBoxes @ Iconize[ data, "data" ], "], ",
+                "Length[{", text @ MakeBoxes @ IconizedObject[ Sequence[ 1, data ], "options" ], "}]}"
+            ],
+            "Result",
+            Method -> "Session"
+        ]
+    ],
+    HoldCompleteForm @ { 500500, 2 },
+    SameTest -> MatchQ,
+    TestID   -> "Parsing-FoldedCode-Links"
+]
+
+(* An IconizedObject in code is what it is: *)
 VerificationTest[
     WolframLanguageToolEvaluate[ "Head[IconizedObject[{1, 2, 3}, \"data\"]]", "Result", Method -> "Session" ],
     HoldCompleteForm[ IconizedObject ],
     SameTest -> MatchQ,
-    TestID   -> "Parsing-FoldedCode-NotUnwrapped"
+    TestID   -> "Parsing-IconizedObject"
 ]
-
-(* :!CodeAnalysis::EndBlock:: *)
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
@@ -1934,7 +1948,7 @@ If[ $localEvaluatorAvailable,
 (* Folded code is unwrapped in the evaluator kernel, which doesn't have Chatbook's definitions: *)
 If[ $localEvaluatorAvailable,
     VerificationTest[
-        chatToolEvaluate[ "{1, IconizedObject[Sequence[2, 3], \"more\"]}", "Local" ],
+        WolframLanguageToolEvaluate[ "{1, <Iconize label='more'>2, 3</Iconize>}", "Result", Method -> "Local" ],
         HoldCompleteForm @ { 1, 2, 3 },
         SameTest -> MatchQ,
         TestID   -> "LocalEvaluator-FoldedCode"

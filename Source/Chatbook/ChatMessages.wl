@@ -1805,7 +1805,8 @@ inferMultimodalTypes0 // endDefinition;
 (*graphicsURIQ*)
 graphicsURIQ // beginDefinition;
 
-graphicsURIQ[ uri_String ] := MatchQ[
+(* An iconized graphic is not shown as an image, like other code: *)
+graphicsURIQ[ uri_String ] := ! heldCodeURIQ @ uri && MatchQ[
     Lookup[ $attachments, StringDelete[ uri, StartOfString ~~ LetterCharacter.. ~~ "://" ] ],
     HoldComplete[ e_ ] /; graphicsQ @ Unevaluated @ e
 ];
@@ -1825,7 +1826,12 @@ $$graphicsURI = Repeated[ LetterCharacter.. ~~ "://", { 0, 1 } ] ~~ "content-" ~
 cellToString // beginDefinition;
 
 (* Images, audio and video are links, without the boxes of other CellToString output (see $uriBoxWrappers): *)
-cellToString[ cell_Cell ] := Block[ { $uriBoxWrappers = False },
+cellToString[ cell_Cell ] := Block[
+    {
+        $uriBoxWrappers  = False,
+        (* Code that the AI folded in a reply is given in full, unless it is long enough to be data from a link: *)
+        $maxInlineLength = If[ MatchQ[ cell, Cell[ __, $$chatOutputStyle, ___ ] ], 5 * $maxInlineLength, $maxInlineLength ]
+    },
     CellToString[
         cell,
         "ContentTypes"        -> If[ TrueQ @ $multimodalMessages, { "Text", "Image" }, Automatic ],
