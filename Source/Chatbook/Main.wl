@@ -149,6 +149,7 @@ $ChatbookContexts = {
     "Wolfram`Chatbook`ColorData`",
     "Wolfram`Chatbook`Actions`",
     "Wolfram`Chatbook`ChatbookFiles`",
+    "Wolfram`Chatbook`ChatData`",
     "Wolfram`Chatbook`ChatGroups`",
     "Wolfram`Chatbook`ChatHistory`",
     "Wolfram`Chatbook`ChatMessages`",

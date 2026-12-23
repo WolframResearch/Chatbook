@@ -391,7 +391,7 @@ feedbackButton[ positive: True|False, name_String ] :=
 
 
 (* ::Subsection::Closed:: *)
-(*$chatOutputMenu*)
+(*chatOutputMenu*)
 
 
 makeMenu[ items_List, frameColor_, width_ ] := Pane[
@@ -458,7 +458,7 @@ menuItem[ icon_, label_, Hold[ code_ ] ] :=
 menuItem[ icon_, label_, code_ ] :=
     RawBoxes @ TemplateBox[ { ToBoxes @ icon, ToBoxes @ label, code }, "ChatMenuItem" ];
 
-$chatOutputMenu := $chatOutputMenu = ToBoxes @ makeMenu[
+chatOutputMenu[ copyChatObject: True|False ] := ToBoxes @ makeMenu[
     {
         (* Icon              , Label                                  , ActionName          *)
         { "DivideCellsIcon"  , tr[ "StylesheetExplodeCellsInPlace" ]  , "ExplodeInPlace"     },
@@ -466,7 +466,10 @@ $chatOutputMenu := $chatOutputMenu = ToBoxes @ makeMenu[
         { "HyperlinkCopyIcon", tr[ "StylesheetCopyExplodedCells" ]    , "CopyExplodedCells"  },
         Delimiter,
         { "TypesettingIcon"  , tr[ "StylesheetToggleFormatting" ]     , "ToggleFormatting"   },
-        { "InPlaceIcon"      , tr[ "StylesheetCopyChatObject" ]       , "CopyChatObject"     }
+        If[ copyChatObject,
+            { "InPlaceIcon"  , tr[ "StylesheetCopyChatObject" ]       , "CopyChatObject"     },
+            Nothing
+        ]
     },
     color @ "Gray85_41",
     250

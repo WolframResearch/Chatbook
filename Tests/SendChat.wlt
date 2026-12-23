@@ -319,10 +319,10 @@ VerificationTest[
 (* ::Subsection::Closed:: *)
 (*Multimodal Messages*)
 
-(* The chat data keeps the images for the requests that follow tool calls, but they're removed from what's written to
-   the output cell: *)
+(* The settings keep the images for the requests that follow tool calls, but they're removed from what's written to the
+   output cell, and from its chat data: *)
 VerificationTest[
-    Module[ { written, image, data, pageData },
+    Module[ { written, image, data, chatData },
         written = Internal`Bag[ ];
         image   = <| "Type" -> "Image", "Data" -> ConstantImage[ Red, { 8, 8 } ] |>;
         data    = <| "Messages" -> { <| "Role" -> "User", "Content" -> { "What color is this image?", image } |> } |>;
@@ -334,11 +334,11 @@ VerificationTest[
                 ]
             },
             Wolfram`Chatbook`SendChat`Private`writeChatOutputData[ CellObject[ "TestOutputCell" ], data ];
-            pageData = Wolfram`Chatbook`SendChat`Private`makeMinimalPageData[ TextData[ "Red" ], <| "Data" -> data |> ]
+            chatData = Wolfram`Chatbook`SendChat`Private`makeCompactChatData[ "Red", Inherited, <| "Data" -> data |> ]
         ];
         {
             Internal`BagPart[ written, All ],
-            BinaryDeserialize[ BaseDecode @ pageData ][ "Messages" ]
+            chatData[ "Data", "Messages" ]
         }
     ],
     {
@@ -349,10 +349,44 @@ VerificationTest[
                 <| "Messages" -> { <| "Role" -> "User", "Content" -> "What color is this image?" |> } |>
             }
         },
-        { <| "Role" -> "User", "Content" -> "What color is this image?" |> }
+        {
+            <| "Role" -> "User", "Content" -> "What color is this image?" |>,
+            <| "Role" -> "Assistant", "Content" -> "Red" |>
+        }
     },
     SameTest -> SameQ,
     TestID   -> "WriteChatOutputData-RemovesImages"
+]
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*Previous Page*)
+
+(* When a chat input is evaluated again, the previous response becomes a page that keeps the icon of its persona. The
+   persona comes from the output cell (not from a tool call in it), or from the chat data that cells written by earlier
+   versions have: *)
+VerificationTest[
+    Module[ { toolCall, previousPage },
+        toolCall = Cell[ BoxData[ "tool" ], "InlineToolCall", TaggingRules -> <| "ID" -> "abc" |> ];
+        previousPage[ rules_ ] := Block[
+            {
+                Wolfram`Chatbook`Common`$cloudNotebooks  = False,
+                Wolfram`Chatbook`Common`cellPrint        = CellObject[ "new" ] &,
+                Wolfram`Chatbook`Common`setCurrentValue  = Function[ $pageData = #3 ],
+                NotebookRead = Function[ Cell[ TextData @ { toolCall, "Answer" }, "ChatOutput", TaggingRules -> rules ] ],
+                $pageData
+            },
+            Wolfram`Chatbook`SendChat`Private`prepareChatOutputPage[ CellObject[ "old" ], Cell[ "", "ChatOutput" ] ];
+            BinaryDeserialize @ BaseDecode @ $pageData[ "Pages", 1 ]
+        ];
+        previousPage /@ {
+            <| "ChatDataID" -> "id", "LLMEvaluator" -> "Birdnardo" |>,
+            <| "ChatData" -> BaseEncode @ BinarySerialize @ <| "LLMEvaluator" -> "Birdnardo" |> |>
+        }
+    ],
+    { Repeated[ <| "Response" -> TextData @ { _Cell, "Answer" }, "LLMEvaluator" -> "Birdnardo" |>, { 2 } ] },
+    SameTest -> MatchQ,
+    TestID   -> "PreviousPage-Persona-GH#2138"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -430,7 +464,7 @@ VerificationTest[
 
 VerificationTest[
     stopChatTaggingRuleKeys @ <| Wolfram`Chatbook`Common`$defaultChatSettings, "Data" -> $stopChatData |>,
-    { { "CellToStringData", "ChatData", "HasChatData" } },
+    { { "CellToStringData", "ChatDataID", "LLMEvaluator" } },
     SameTest -> SameQ,
     TestID   -> "StopChat-ChatOutputData"
 ]
@@ -439,7 +473,10 @@ VerificationTest[
 VerificationTest[
     Replace[
         stopChatTaggingRules @ <| Wolfram`Chatbook`Common`$defaultChatSettings, "Data" -> $stopChatData |>,
-        rules: { ___Association } :> Map[ BinaryDeserialize[ BaseDecode @ #[ "ChatData" ] ][ "Data", "Messages" ] &, rules ]
+        rules: { ___Association } :> Map[
+            Wolfram`Chatbook`Common`getChatData[ CellObject[ "TestOutputCell" ], #[ "ChatDataID" ] ][ "Data", "Messages" ] &,
+            rules
+        ]
     ],
     {
         {
@@ -452,10 +489,10 @@ VerificationTest[
 ]
 
 (* For asynchronous requests, a chat can be stopped after a response chunk arrives but before sendChat writes "Data" to
-   the output cell. The final cell is then written without "ChatData" or its "HasChatData" flag: *)
+   the output cell. There's no chat data for the final cell then: *)
 VerificationTest[
     stopChatTaggingRuleKeys @ Wolfram`Chatbook`Common`$defaultChatSettings,
-    { { "CellToStringData" } },
+    { { "CellToStringData", "LLMEvaluator" } },
     SameTest -> SameQ,
     TestID   -> "StopChat-ChatOutputData-Not-Written-GH#1709"
 ]
@@ -463,7 +500,7 @@ VerificationTest[
 (* The same goes for a regenerated chat, which still gets its new page: *)
 VerificationTest[
     stopChatTaggingRuleKeys[ Wolfram`Chatbook`Common`$defaultChatSettings, $stopChatPageData ],
-    { { "CellToStringData", "PageData" } },
+    { { "CellToStringData", "LLMEvaluator", "PageData" } },
     SameTest -> SameQ,
     TestID   -> "StopChat-ChatOutputData-Not-Written-Paged-GH#1709"
 ]

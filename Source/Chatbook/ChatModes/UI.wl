@@ -3311,7 +3311,8 @@ attachAssistantMessageButtons[ cell0_CellObject, True ] := Enclose[
         If[ ! MatchQ[ cell, _CellObject ], Throw @ Null ];
         sidebarCellQ = cellTaggedQ[ cell, "SidebarTopCell" ];
 
-        (* If chat has been reloaded from history, it no longer has the necessary metadata for feedback: *)
+        (* Feedback needs the chat data, which is no longer available after restarting the kernel or reloading the chat
+           from history: *)
         includeFeedback = chatDataQ @ cell;
 
         (* Remove existing attached cell, if any: *)
@@ -3354,20 +3355,6 @@ workspaceOrSidebarChatQ[ cell_CellObject ] := Or[
 ];
 
 workspaceOrSidebarChatQ // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsubsection::Closed:: *)
-(*chatDataQ*)
-chatDataQ // beginDefinition;
-
-chatDataQ[ cell_CellObject ] := Or[
-    (* Avoids transferring the encoded chat data (which contains the full message history) just to check for it: *)
-    TrueQ @ CurrentValue[ cell, { TaggingRules, "HasChatData" } ],
-    (* Cells written before the "HasChatData" flag was added: *)
-    StringQ @ CurrentValue[ cell, { TaggingRules, "ChatData" } ]
-];
-
-chatDataQ // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)

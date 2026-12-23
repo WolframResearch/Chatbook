@@ -736,6 +736,40 @@ VerificationTest[
     TestID   -> "FrontEnd-Paged-Output-Finished-In-Place"
 ]
 
+(* A response without any formatting, which the front end gives as a string instead of TextData: *)
+VerificationTest[
+    WithTestNotebook[ Module[ { cell },
+        cell = createStreamingOutput[ ];
+        CurrentValue[ cell, { TaggingRules, "PageData" } ] = <| "Pages" -> <| 1 -> "previous" |>, "PageCount" -> 1, "CurrentPage" -> 1 |>;
+        streamText[ cell, "Just text." ];
+        $container[ "FullContent" ] = "Just text.";
+        withChat @ Wolfram`Chatbook`SendChat`Private`writeFinalCell[ $inPlaceSettings, $container, cell ];
+        {
+            First @ NotebookRead @ cell,
+            BinaryDeserialize[ BaseDecode @ CurrentValue[ cell, { TaggingRules, "PageData", "Pages", 2 } ] ][ "Response" ]
+        }
+    ], { } ],
+    { "Just text.", TextData @ { "Just text." } },
+    SameTest -> MatchQ,
+    TestID   -> "FrontEnd-Paged-Plain-Text-Output-GH#2139"
+]
+
+(* When a chat input that was evaluated again is stopped before its response starts, the previous page is restored without
+   the settings (and messages) of the active cell: *)
+VerificationTest[
+    WithTestNotebook[ Module[ { cell, page },
+        cell = createStreamingOutput[ ];
+        page = Wolfram`Chatbook`SendChat`Private`makeMinimalPageData[ TextData @ { "Previous" }, <| |> ];
+        CurrentValue[ cell, { TaggingRules, "PageData" } ] = <| "Pages" -> <| 1 -> page |>, "PageCount" -> 1, "CurrentPage" -> 1 |>;
+        CurrentValue[ cell, { TaggingRules, "ChatNotebookSettings", "Data" } ] = <| "Messages" -> { } |>;
+        withChat @ Wolfram`Chatbook`Common`writeReformattedCell[ $inPlaceSettings, None, cell ];
+        { NotebookRead @ #, Keys @ CurrentValue[ #, TaggingRules ] } & @ Last @ Cells @ $TestNotebook
+    ], { } ],
+    { Cell[ "Previous" | TextData[ "Previous" | { "Previous" } ], "ChatOutput", ___ ], { "PageData" } },
+    SameTest -> MatchQ,
+    TestID   -> "FrontEnd-Stopped-Paged-Output-Without-Settings-GH#2138"
+]
+
 (* The open state of a tool call in a paged output survives the end of the response: *)
 VerificationTest[
     WithTestNotebook[ Module[ { cell, toolCell },

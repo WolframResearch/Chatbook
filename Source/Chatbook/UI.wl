@@ -1167,7 +1167,9 @@ DynamicModule[
 							chatbookIcon[ "ChatOutputCellDingbat", False ],
 						KeyExistsQ[ tagRules, "PageData" ],
 							makeChatOutputPagedDingbat[ Typeset`targetCell, Typeset`dingbatCell, Lookup[ tagRules, "PageData", <| |> ] ],
-						KeyExistsQ[ tagRules, "ChatData" ],
+						KeyExistsQ[ tagRules, "ChatDataID" ],
+							makeChatOutputDingbat @ tagRules,
+						KeyExistsQ[ tagRules, "ChatData" ], (* cells written by earlier versions *)
 							makeChatOutputDingbat @ Lookup[ tagRules, "ChatData", <| |>, BinaryDeserialize[ BaseDecode[ # ] ]& ],
 						True,
 							chatbookIcon[ "ChatOutputCellDingbat", False ]

@@ -1182,14 +1182,14 @@ VerificationTest[
 (* ::Section::Closed:: *)
 (*Chat Data*)
 
-(* The chat data that is written to the output cell of the second turn: *)
+(* The chat data that is stored for the output cell of the second turn: *)
 secondTurnChatData[ ] := withCacheSettings[
     <| |>,
     Module[ { data, output, cells },
         data   = Last @ turnRequest[ $settings, { Cell[ "Hello", "ChatInput" ] } ];
         output = Cell[ "Hi there", "ChatOutput", TaggingRules -> <| "PromptCacheID" -> data[ "PromptCacheID" ] |> ];
         cells  = { Cell[ "Hello", "ChatInput" ], output, Cell[ "Next", "ChatInput" ] };
-        BinaryDeserialize @ BaseDecode @ Wolfram`Chatbook`SendChat`Private`makeCompactChatData[
+        Wolfram`Chatbook`SendChat`Private`makeCompactChatData[
             "Answer",
             Inherited,
             <| $settings, "Data" -> Last @ turnRequest[ $settings, cells ] |>
@@ -1197,7 +1197,7 @@ secondTurnChatData[ ] := withCacheSettings[
     ]
 ];
 
-(* Only the current turn's turn messages are written to the output cell, since the earlier turns' are in their records: *)
+(* The chat data only has the current turn's turn messages, since the earlier turns' are in their records: *)
 VerificationTest[
     Cases[ secondTurnChatData[ ][ "Data", "Messages" ], KeyValuePattern[ "Content" -> c_String ] :> c ],
     { _String, "Hello", "Hi there", "Next", "Generated prompt 2", "Answer" },

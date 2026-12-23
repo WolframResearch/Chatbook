@@ -3431,7 +3431,11 @@ finishChatOutputInPlace[ settings_, container_Association, cell_CellObject ] := 
 
         pageData = CurrentValue[ cell, { TaggingRules, "PageData" } ];
         content  = If[ AssociationQ @ pageData,
-                       ConfirmMatch[ First @ NotebookRead @ cell, _TextData, "Content" ],
+                       ConfirmMatch[
+                           Replace[ First @ NotebookRead @ cell, text_String :> TextData @ { text } ],
+                           _TextData,
+                           "Content"
+                       ],
                        TextData @ { }
                    ];
 
@@ -5375,11 +5379,9 @@ prepareChatOutputPage[ target_CellObject, cell_Cell ] := Enclose[
             makeMinimalPageData[
                 prevPage,
                 (* Cloud: this formulation works on Cloud and Desktop,  Cell[ ___, TaggingRules -> KeyValuePattern[ { "ChatData" -> cd_ } ], ___ ] does not *)
-                Lookup[
-                    FirstCase[ prevCellExpr, Cell[ ___, TaggingRules -> tr_, ___ ] :> tr, <| |>, { 0, Infinity } ],
-                    "ChatData",
-                    <| |>,
-                    BinaryDeserialize @ BaseDecode @ # &
+                With[ { rules = FirstCase[ prevCellExpr, Cell[ ___, TaggingRules -> tr_, ___ ] :> tr, <| |>, { 0 } ] },
+                    (* Cells written by earlier versions only have the persona in their chat data: *)
+                    Lookup[ rules, "ChatData", Association @ rules, BinaryDeserialize @ BaseDecode @ # & ]
                 ]
             ],
             StringQ,
@@ -6028,7 +6030,8 @@ writeReformattedCell[ settings_, None, cell_CellObject ] :=
         $lastChatString = None;
         $lastOutputData = <| |>;
         If[ AssociationQ @ taggingRules[ "PageData" ],
-            restoreLastPage[ settings, taggingRules, cell ],
+            (* The settings of the active cell (including the messages, see writeChatOutputData) aren't kept: *)
+            restoreLastPage[ settings, KeyDrop[ taggingRules, "ChatNotebookSettings" ], cell ],
             NotebookDelete @ cell
         ]
     ];
@@ -6328,12 +6331,12 @@ makeReformattedCellTaggingRules[
     content_,
     KeyValuePattern @ { "Pages" -> pages_Association, "PageCount" -> count_Integer, "CurrentPage" -> page_Integer }
 ] :=
-    With[ { p = count + 1, chatData = makeCompactChatData[ string, tag, settings ] },
+    With[ { p = count + 1 },
     DeleteCases[ <|
             "CellToStringData" -> string,
             "MessageTag"       -> tag,
-            "ChatData"         -> chatData,
-            "HasChatData"      -> hasChatData @ chatData,
+            "ChatDataID"       -> storeChatData @ makeCompactChatData[ string, tag, settings ],
+            "LLMEvaluator"     -> outputPersonaName @ settings,
             "PromptCacheID"    -> promptCacheID @ settings,
             "WorkDurations"    -> outputWorkDurations @ content,
             "Compaction"       -> compactionRecord @ settings,
@@ -6348,19 +6351,17 @@ makeReformattedCellTaggingRules[
 ];
 
 makeReformattedCellTaggingRules[ settings_, string_, tag: _String|Inherited, content_, pageData_ ] :=
-    With[ { chatData = makeCompactChatData[ string, tag, settings ] },
-        DeleteCases[
-            <|
-                "CellToStringData" -> string,
-                "MessageTag"       -> tag,
-                "ChatData"         -> chatData,
-                "HasChatData"      -> hasChatData @ chatData,
-                "PromptCacheID"    -> promptCacheID @ settings,
-                "WorkDurations"    -> outputWorkDurations @ content,
-                "Compaction"       -> compactionRecord @ settings
-            |>,
-            Inherited
-        ]
+    DeleteCases[
+        <|
+            "CellToStringData" -> string,
+            "MessageTag"       -> tag,
+            "ChatDataID"       -> storeChatData @ makeCompactChatData[ string, tag, settings ],
+            "LLMEvaluator"     -> outputPersonaName @ settings,
+            "PromptCacheID"    -> promptCacheID @ settings,
+            "WorkDurations"    -> outputWorkDurations @ content,
+            "Compaction"       -> compactionRecord @ settings
+        |>,
+        Inherited
     ];
 
 makeReformattedCellTaggingRules // endDefinition;
@@ -6384,13 +6385,13 @@ outputWorkDurations // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
-(*hasChatData*)
-hasChatData // beginDefinition;
-(* A small flag that lets UI code check for "ChatData" without transferring it from the front end. chatDataQ trusts
-   it, so code that removes "ChatData" from a cell must also remove this flag: *)
-hasChatData[ _String ] := True;
-hasChatData[ _ ] := Inherited;
-hasChatData // endDefinition;
+(*outputPersonaName*)
+outputPersonaName // beginDefinition;
+(* The dingbat of the output cell shows the persona, also when the chat data is no longer available: *)
+outputPersonaName[ KeyValuePattern[ "LLMEvaluator" -> name_String ] ] := name;
+outputPersonaName[ KeyValuePattern[ "LLMEvaluator" -> KeyValuePattern[ "LLMEvaluatorName" -> name_String ] ] ] := name;
+outputPersonaName[ _ ] := Inherited;
+outputPersonaName // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
@@ -6404,22 +6405,19 @@ makeCompactChatData[
     tag_,
     as: KeyValuePattern[ "Data" -> data: KeyValuePattern[ "Messages" -> messages_List ] ]
 ] :=
-    BaseEncode @ BinarySerialize[
-        DeleteCases[
-            Association[
-                toSmallSettings @ as,
-                "MessageTag" -> tag,
-                "Data" -> Association[
-                    data,
-                    "Messages" -> revertMultimodalContent @ Append[
-                        dropReplayedTurnMessages @ messages,
-                        <| "Role" -> "Assistant", "Content" -> message |>
-                    ]
+    DeleteCases[
+        Association[
+            toSmallSettings @ as,
+            "MessageTag" -> tag,
+            "Data" -> Association[
+                data,
+                "Messages" -> revertMultimodalContent @ Append[
+                    dropReplayedTurnMessages @ messages,
+                    <| "Role" -> "Assistant", "Content" -> message |>
                 ]
-            ],
-            Inherited
+            ]
         ],
-        PerformanceGoal -> "Size"
+        Inherited
     ];
 
 (* For asynchronous requests, sendChat writes "Data" to the output cell after submitting the request, so a chat that is
@@ -6436,30 +6434,8 @@ makeMinimalPageData // beginDefinition;
 
 makeMinimalPageData[ content_, settings_Association ] /; $cloudNotebooks := Inherited;
 
-makeMinimalPageData[ content_, settings_Association ] :=
-BaseEncode @ BinarySerialize[
-    <|
-        "Response"     -> content,
-        "LLMEvaluator" -> Lookup[ settings, "LLMEvaluator" ],
-        "Messages"     -> Lookup[
-            settings, "Data", Missing[ "NoData" ],
-            If[ ! AssociationQ[ # ],
-                Missing[ "UnexpectedData" ]
-                ,
-                Lookup[
-                    #, "Messages", Missing[ "NoMessages" ],
-                    If[ ! MatchQ[ #, { ___Association } ],
-                        Missing[ "UnexpectedMessages" ]
-                        , (* remove any surrounding non-user prompts and response messages, and the images *)
-                        revertMultimodalContent @
-                        If[ MatchQ[ Last @ #, KeyValuePattern[ { "Role" -> Except[ "User" ] } ] ], Most, Identity ] @
-                            If[ MatchQ[ First @ #, KeyValuePattern[ { "Role" -> Except[ "User" ] } ] ], Rest, Identity ] @
-                                #
-                    ]&
-                ]
-            ]&
-        ]
-    |>,
+makeMinimalPageData[ content_, settings_Association ] := BaseEncode @ BinarySerialize[
+    <| "Response" -> content, "LLMEvaluator" -> outputPersonaName @ settings |>,
     PerformanceGoal -> "Size"
 ];
 
