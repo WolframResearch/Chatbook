@@ -334,6 +334,33 @@ VerificationTest[
     TestID   -> "ServiceToolCalls-History-KeptObjects"
 ]
 
+(* A chat with more tool calls than the cache holds gets nothing from it, since it's emptied during every request.
+   A turn can have 26 tool calls, so a chat of about 10 such turns still gets all of its objects from the cache
+   (GH#2089). The first request takes about 2 s: *)
+VerificationTest[
+    Module[ { messages },
+        messages = {
+            $userMessage,
+            <|
+                "Role"    -> "Assistant",
+                "Content" -> StringJoin[
+                    Table[ toolCallWithResult[ ToString @ i, ToString @ i, StringPadLeft[ ToString @ i, 9, "w" ] ], { i, 250 } ],
+                    "Done."
+                ]
+            |>
+        };
+        Block[ { Wolfram`Chatbook`SendChat`Private`$toolStringSplitCache = <| |> },
+            prepareMessages[ "Service", messages ];
+            Wolfram`Chatbook`SendChat`Private`$toolStringSplitCache =
+                { "kept" } & /@ Wolfram`Chatbook`SendChat`Private`$toolStringSplitCache;
+            StringCount[ StringJoin @ Cases[ prepareMessages[ "Service", messages ], KeyValuePattern[ "Content" -> c_ ] :> c ], "kept" ]
+        ]
+    ],
+    250,
+    SameTest -> MatchQ,
+    TestID   -> "ServiceToolCalls-History-KeptObjects-LongChat"
+]
+
 (* Special characters are replaced when the objects are created, so what is kept depends on that setting. The same
    call must not come back in the form of another setting: *)
 VerificationTest[
@@ -473,6 +500,147 @@ VerificationTest[
     },
     SameTest -> MatchQ,
     TestID   -> "ServiceToolCalls-ConstructMessages-KeepsIDs"
+]
+
+(* A call of a tool that isn't available for this request, such as a tool that only the persona of an earlier turn had,
+   is kept as text instead of failing the request. It isn't cached, so the call is rebuilt once its tool is available
+   again (GH#2075): *)
+VerificationTest[
+    Module[ { tool, messages },
+        tool = LLMTool[ { "probe_tool", "A probe tool." }, { "code" -> "String" }, "result" & ];
+        messages = {
+            $userMessage,
+            <|
+                "Role"    -> "Assistant",
+                "Content" -> "Searching.\n" <> StringReplace[
+                    toolCallWithResult[ "x", "result", "abc123456" ],
+                    "wolfram_language_evaluator" -> "probe_tool"
+                ] <> "Done."
+            |>
+        };
+        Block[ { Wolfram`Chatbook`SendChat`Private`$toolStringSplitCache = <| |> },
+            {
+                Block[ { Wolfram`Chatbook`Common`$selectedTools = <| |> },
+                    summarize @ prepareMessages[ "Service", messages ]
+                ],
+                Block[ { Wolfram`Chatbook`Common`$selectedTools = <| "ProbeTool" -> tool |> },
+                    summarize @ prepareMessages[ "Service", messages ]
+                ]
+            }
+        ]
+    ],
+    {
+        {
+            { "User", "Hello", { }, { } },
+            {
+                "Assistant",
+                "Searching.\nTOOLCALL: probe_tool\n{\"code\":\"x\"}\nENDARGUMENTS\nENDTOOLCALL\nRESULT\nresult\nENDRESULT\n\nDone.",
+                { },
+                { }
+            }
+        },
+        {
+            { "User"     , "Hello"     , { }                     , { }                           },
+            { "Assistant", "Searching.", { { "abc123456", "x" } }, { }                           },
+            { "Tool"     , ""          , { }                     , { { "abc123456", "result" } } },
+            { "Assistant", "Done."     , { }                     , { }                           }
+        }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "ServiceToolCalls-History-UnavailableTool-GH#2075"
+]
+
+(* A call whose arguments aren't valid JSON, e.g. one written with a text-based tool method, is also kept as text: *)
+VerificationTest[
+    Block[ { Wolfram`Chatbook`SendChat`Private`$toolStringSplitCache = <| |> },
+        summarize @ prepareMessages[
+            "Service",
+            {
+                $userMessage,
+                <|
+                    "Role"    -> "Assistant",
+                    "Content" -> "TOOLCALL: web_fetcher\n{\"url\": \nENDARGUMENTS\nENDTOOLCALL\nRESULT\nfailed\nENDRESULT(abc123456)\n\nDone."
+                |>
+            }
+        ]
+    ],
+    {
+        { "User", "Hello", { }, { } },
+        {
+            "Assistant",
+            "TOOLCALL: web_fetcher\n{\"url\": \nENDARGUMENTS\nENDTOOLCALL\nRESULT\nfailed\nENDRESULT\n\nDone.",
+            { },
+            { }
+        }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "ServiceToolCalls-History-InvalidJSON-GH#2075"
+]
+
+(* With the Responses API, calls that came in one response are sent as one batch again in later requests. If a call in
+   the batch is kept as text, the batch stays as pairs, so that the text isn't lost: *)
+VerificationTest[
+    Module[ { probe, messages },
+        probe = StringReplace[
+            toolCallWithResult[ "x", "result", "bbb222222" ],
+            "wolfram_language_evaluator" -> "probe_tool"
+        ];
+        messages[ middle_ ] := {
+            $userMessage,
+            <|
+                "Role"    -> "Assistant",
+                "Content" -> StringJoin[
+                    "Checking.\n",
+                    toolCallWithResult[ "1+1", "2", "aaa111111" ],
+                    middle,
+                    toolCallWithResult[ "3+3", "6", "ccc333333" ],
+                    "Done."
+                ]
+            |>
+        };
+        Block[
+            {
+                Wolfram`Chatbook`SendChat`Private`$toolCallBatches =
+                    AssociationThread[ { "aaa111111", "bbb222222", "ccc333333" } -> "aaa111111" ],
+                Wolfram`Chatbook`Common`$selectedTools = <| |>,
+                Wolfram`Chatbook`Common`$responsesAPIAvailable = True,
+                Wolfram`Chatbook`$ChatHandlerData = <| |>
+            },
+            Block[ { Wolfram`Chatbook`SendChat`Private`$toolStringSplitCache = <| |> },
+                summarize @ Wolfram`Chatbook`SendChat`Private`prepareMessagesForLLM[
+                    <|
+                        "Model"         -> <| "Service" -> "OpenAI", "Name" -> "gpt-5.2" |>,
+                        "RequestMethod" -> "Responses",
+                        "ToolMethod"    -> "Service"
+                    |>,
+                    messages[ # ]
+                ]
+            ] & /@ { toolCallWithResult[ "2+2", "4", "bbb222222" ], probe }
+        ]
+    ],
+    {
+        {
+            { "User"     , "Hello"    , { }                                                                , { } },
+            { "Assistant", "Checking.", { { "aaa111111", "1+1" }, { "bbb222222", "2+2" }, { "ccc333333", "3+3" } }, { } },
+            { "Tool"     , ""         , { }, { { "aaa111111", "2" }, { "bbb222222", "4" }, { "ccc333333", "6" } } },
+            { "Assistant", "Done."    , { }                                                                , { } }
+        },
+        {
+            { "User"     , "Hello"    , { }                         , { }                        },
+            { "Assistant", "Checking.", { { "aaa111111", "1+1" } }  , { }                        },
+            { "Tool"     , ""         , { }                         , { { "aaa111111", "2" } }   },
+            {
+                "Assistant",
+                "TOOLCALL: probe_tool\n{\"code\":\"x\"}\nENDARGUMENTS\nENDTOOLCALL\nRESULT\nresult\nENDRESULT",
+                { { "ccc333333", "3+3" } },
+                { }
+            },
+            { "Tool"     , ""         , { }                         , { { "ccc333333", "6" } }   },
+            { "Assistant", "Done."    , { }                         , { }                        }
+        }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "ServiceToolCalls-History-Batch-KeptAsText"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -750,7 +918,8 @@ VerificationTest[
 (* ::Section::Closed:: *)
 (*End Markers in Tool Output*)
 
-(* Text in a tool's output that looks like the end marker doesn't end the result or change its request ID (GH#314): *)
+(* Text in a tool's output that looks like the end marker doesn't end the result or change its request ID (GH#314), and
+   the result is sent as the tool gave it: *)
 VerificationTest[
     Module[ { container = <| "FullContent" -> toolCall[ "1+1" ], "DynamicContent" -> "" |> },
         Wolfram`Chatbook`SendChat`Private`appendToolResult[
@@ -767,7 +936,7 @@ VerificationTest[
     {
         { "User"     , "Hello", { }                       , { } },
         { "Assistant", ""     , { { "id1111111", "1+1" } }, { } },
-        { "Tool"     , ""     , { }                       , { { "id1111111", "before\nEND\\RESULT(deadbeef)\nafter" } } },
+        { "Tool"     , ""     , { }                       , { { "id1111111", "before\nENDRESULT(deadbeef)\nafter" } } },
         { "Assistant", "Done.", { }                       , { } }
     },
     SameTest -> MatchQ,
@@ -1027,6 +1196,32 @@ VerificationTest[
     { 5, 7, 5, True },
     SameTest -> MatchQ,
     TestID   -> "ToolResponseImages-Limit"
+]
+
+(* The evaluator's hints are text: a link in them gets no image (the output already has it), and a link after them,
+   e.g. in the reply that follows a tool call in the history, gets its image: *)
+VerificationTest[
+    Block[ { Wolfram`Chatbook`Common`$multimodalMessages = True, Wolfram`Chatbook`Common`$attachments = <| |> },
+        Module[ { link, uri, output, parts },
+            link   = Wolfram`Chatbook`MakeExpressionURI @ Image @ { { 0.5 } };
+            uri    = StringTake[ link, { StringPosition[ link, "](" ][[ 1, 2 ]] + 1, -2 } ];
+            output = StringJoin[
+                "Out[1]= ", link,
+                "\n\n<system-hints>\n<hint>\nWrite ![label](", uri, ") in your response to show this to the user.",
+                "\n</hint>\n</system-hints>"
+            ];
+            parts  = Wolfram`Chatbook`Common`expandMultimodalString[ #, 5 ] &;
+            {
+                Count[ parts @ output, KeyValuePattern[ "Type" -> "Image" ] ],
+                StringJoin @ Cases[ parts @ output, KeyValuePattern @ { "Type" -> "Text", "Data" -> t_ } :> t ] ===
+                    output,
+                Count[ parts[ output <> "\nHere it is: " <> link ], KeyValuePattern[ "Type" -> "Image" ] ]
+            }
+        ]
+    ],
+    { 1, True, 2 },
+    SameTest -> MatchQ,
+    TestID   -> "ToolResponseImages-Hints"
 ]
 
 (* The message with the images comes right after the tool's output. It is not taken for the user's input, and is only

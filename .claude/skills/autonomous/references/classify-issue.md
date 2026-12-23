@@ -115,7 +115,8 @@ These are the maintainer's calls on real issues.
 
 ## How to investigate
 
-- **Read the issue and all its comments**: `gh issue view <N> --comments`.
+- **Read the issue and all its comments**: `gh issue view <N> --json title,body,author,createdAt,labels,comments`.
+  (With `--comments`, piped output has only the comments.)
 - **Machine-generated failure reports** have a `<details>` block with Debug Data, Settings, Failure Data and Stack
   Data. For these, use the signature and version-timeline method in
   `.claude/skills/triage-failure-reports/SKILL.md`. Its `scripts/extract_signatures.py` groups reports by
@@ -125,9 +126,9 @@ These are the maintainer's calls on real issues.
   - `gh pr list --state merged --search "<symbol>"`
   - `git log -S"<symbol>" --oneline` and `git log --grep`
 
-  Run `git` commands in the checkout you were given. Search for plain alphanumeric symbols, not Wolfram Language
-  syntax. `git tag --contains <sha>` shows which tags contain a fix, but not every tag is a release. Use the
-  latest release from the environment facts to say whether a fix has been released.
+  Run `git` commands in the checkout you were given (`git -C <checkout>`). Search for plain alphanumeric
+  symbols, not Wolfram Language syntax. `git tag --contains <sha>` shows which tags contain a fix, but not every
+  tag is a release. Use the latest release from the environment facts to say whether a fix has been released.
 - **Check the current code** to see whether the failing code path still exists and still fails.
 - **Prefer reading code to running it.** If running Wolfram Language code would settle the question, keep it
   short and use `wolframscript`, loading the checkout you were given with `PacletDirectoryLoad`. Don't load the

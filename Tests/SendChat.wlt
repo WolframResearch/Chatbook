@@ -378,7 +378,7 @@ VerificationTest[
                 Wolfram`Chatbook`Common`setCurrentValue                   = Null &,
                 Wolfram`Chatbook`Common`usingFrontEnd                     = Function[ eval, eval, HoldFirst ],
                 Wolfram`Chatbook`Actions`Private`ensureChatOutputCell     = # &,
-                Wolfram`Chatbook`Actions`Private`chatOutputCellQ          = MatchQ[ CellObject[ "TestOutputCell" ] ],
+                Wolfram`Chatbook`Common`chatOutputCellQ                   = MatchQ[ CellObject[ "TestOutputCell" ] ],
                 Wolfram`Chatbook`SendChat`Private`waitForLastChatOutput   = Null &,
                 (* StopChat sets these while it writes the final cell: *)
                 Wolfram`Chatbook`$ChatHandlerData = <| |>,
@@ -507,6 +507,64 @@ VerificationTest[
     ],
     { Null, Null, 0 },
     TestID -> "InitializeChatSubmit"
+]
+
+(* ::**************************************************************************************************************:: *)
+(* ::Section::Closed:: *)
+(*toolRequestParser*)
+
+(* A turn that ends with an answer after a long tool result has no tool call, and is answered without a
+   RegularExpression::maxrec message. A call at the end is still found after a long result: *)
+VerificationTest[
+    Module[ { result, call },
+        result = StringRiffle[ Table[ "- line " <> ToString @ i <> " of a long tool result, with `code`.", { i, 1000 } ], "\n" ];
+        call   = "TOOLCALL: read_file\n{\"path\": \"a.md\"}\nENDARGUMENTS\nENDTOOLCALL\nRESULT\n" <> result <> "\nENDRESULT\n";
+        {
+            Wolfram`Chatbook`Common`toolRequestParser[ call <> "The file says what to do." ],
+            Wolfram`Chatbook`Common`toolRequestParser[ call <> "TOOLCALL: write_cells\n{\"cells\": \"x\"}\nENDARGUMENTS\n" ]
+        }
+    ],
+    { None, { { _Integer, _Integer }, HoldPattern @ LLMToolRequest[ KeyValuePattern[ "Name" -> "write_cells" ] ] } },
+    SameTest -> MatchQ,
+    TestID   -> "ToolRequestParser-LongResultWithoutCall"
+]
+
+(* The position is that of the last call, also when the same call was made before. It leaves out whitespace after the
+   call, except with the "Simple" tool method, where that is part of the call: *)
+VerificationTest[
+    Module[ { json, simple, content, position },
+        json   = "TOOLCALL: read_file\n{\"path\": \"a.md\"}\nENDARGUMENTS";
+        simple = "/wl\n1 + 1\n";
+        {
+            content  = json <> "\nENDTOOLCALL\nRESULT\nx\nENDRESULT\n\n" <> json <> " \n\n";
+            position = First @ Wolfram`Chatbook`Common`toolRequestParser @ content;
+            { position, StringTake[ content, position ] === json },
+            content  = simple <> "/exec\nRESULT\n2\nENDRESULT\n\n" <> simple;
+            position = First @ Wolfram`Chatbook`Common`simpleToolRequestParser @ content;
+            { position, StringTake[ content, position ] === simple }
+        }
+    ],
+    { { { 83, 131 }, True }, { { 37, 46 }, True } },
+    SameTest -> SameQ,
+    TestID   -> "ToolRequestParser-CallPosition"
+]
+
+(* Parsing a call with long arguments, such as the contents of a file, takes time in proportion to its length. Each of
+   these took about 3 s when the position was found with StringPosition: *)
+VerificationTest[
+    Module[ { code },
+        code = StringRepeat[ "Table[ f @ i, { i, 10 } ]; ", 4000 ];
+        Wolfram`Chatbook`Common`simpleToolRequestParser[ "/wl\n1 + 1" ]; (* Looks up the tools *)
+        {
+            First @ AbsoluteTiming @ Wolfram`Chatbook`Common`toolRequestParser[
+                "TOOLCALL: write_file\n{\"content\": \"" <> code <> "\"}\nENDARGUMENTS\n"
+            ],
+            First @ AbsoluteTiming @ Wolfram`Chatbook`Common`simpleToolRequestParser[ "/wl\n" <> code ]
+        }
+    ],
+    { _? (LessThan[ 1 ]), _? (LessThan[ 1 ]) },
+    SameTest -> MatchQ,
+    TestID   -> "ToolRequestParser-LongArguments"
 ]
 
 (* :!CodeAnalysis::EndBlock:: *)

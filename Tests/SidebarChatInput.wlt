@@ -158,6 +158,28 @@ VerificationTest[
     TestID   -> "SidebarSend-PrebuiltResource-InputField-GH#1710"
 ]
 
+(* The chat input is written in an evaluation that the front end starts. Otherwise the front end waits up to 50 ms for
+   each evaluation that the earlier answers need, so sending would get slower with every answer in the sidebar: *)
+VerificationTest[
+    Module[ { cell = None, fromFrontEnd = False, written },
+        Block[
+            {
+                CurrentValue,
+                ChatCellEvaluate = Null &,
+                NextCell         = $sidebarChatOutput &,
+                Wolfram`Chatbook`Common`evaluateFromFrontEnd    = Function[ eval, Block[ { fromFrontEnd = True }, eval ], HoldFirst ],
+                Wolfram`Chatbook`Common`appendCellToSidebarChat = (written = fromFrontEnd; $sidebarChatInput) &,
+                Wolfram`Chatbook`Common`setCurrentValue         = Null &
+            },
+            Wolfram`Chatbook`Common`evaluateSidebarChat[ $userNotebook, $sidebarCell, "Hello", Dynamic @ cell ]
+        ];
+        { cell, written }
+    ],
+    { $sidebarChatInput, True },
+    SameTest -> MatchQ,
+    TestID   -> "EvaluateSidebarChat-InputWrittenFromFrontEnd"
+]
+
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
 (*Stopped Chats*)

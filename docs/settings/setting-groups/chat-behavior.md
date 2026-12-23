@@ -45,7 +45,7 @@ When `True`, consecutive non-system messages with the same role are merged into 
 
 ### Implementation
 
-The `mergeMessageData` function in `ChatMessages.wl` groups consecutive non-system messages by role (via `SplitBy[messages, Lookup["Role"]]`) and concatenates their text content into a single message per group. System messages at the start of the message list are always kept separate (not merged). The merge process also applies `mergeCodeBlocks`, which combines adjacent code blocks of the same language (e.g., two consecutive `` ```wl `` blocks) into a single code block, preventing fragmentation when multiple cells are combined. The check uses `TrueQ`, so only an explicit `True` triggers merging. Merging is applied in `augmentChatMessages` (`ChatMessages.wl`) after message construction but before prompt generator augmentation.
+The `mergeMessageData` function in `ChatMessages.wl` groups consecutive non-system messages by role (via `SplitBy[messages, Lookup["Role"]]`) and concatenates their text content into a single message per group. System messages at the start of the message list are always kept separate (not merged). The merge process also applies `mergeCodeBlocks`, which combines adjacent code blocks of the same language (e.g., two consecutive `` ```wl `` blocks) into a single code block, preventing fragmentation when multiple cells are combined. The check uses `TrueQ`, so only an explicit `True` triggers merging. Merging is applied in `augmentChatMessages` (`ChatMessages.wl`) after message construction but before prompt generator augmentation. After the messages are saved for the chat history, `mergeOutgoingMessageData` merges consecutive messages with the same role again in what is sent, except for the Anthropic service, where LLMConnections already does that with a content block for each. For Anthropic, `mergeMessageData` also leaves the turn messages of earlier turns unmerged (see [Anthropic Cache Control](prompting.md#anthropic-cache-control)).
 
 ### Integration Points
 
@@ -64,11 +64,13 @@ Maximum string length for cell content included in the LLM context, scaling prop
 
 ### Resolution
 
-When `Automatic`, resolved by `chooseMaxCellStringLength` (`Settings.wl`): if `MaxContextTokens` is `Infinity`, returns `Infinity`; otherwise computes `Min[Ceiling[$defaultMaxCellStringLength * tokens / 2^14], 2^14]`, where `$defaultMaxCellStringLength` is `10000` (`Serialization.wl`) and `tokens` is the resolved `MaxContextTokens` value. This scales the character limit proportionally to the model's context window, capping at 16,384 characters.
+When `Automatic`, resolved by `chooseMaxCellStringLength` (`Settings.wl`): if `"PromptCacheOptimization"` is `True` (the default for most models), returns `Infinity`, so chat messages are sent in full (see [`"PromptCacheOptimization"`](prompting.md#promptcacheoptimization)). Otherwise, `limitedCellStringLength` gives `Infinity` if `MaxContextTokens` is `Infinity`, and computes `Min[Ceiling[$defaultMaxCellStringLength * tokens / 2^14], 2^14]`, where `$defaultMaxCellStringLength` is `10000` (`Serialization.wl`) and `tokens` is the resolved `MaxContextTokens` value. This scales the character limit proportionally to the model's context window, capping at 16,384 characters.
 
 ### Implementation
 
 The resolved value is used as the initial `$cellStringBudget` in `makeChatMessages` (`ChatMessages.wl`), which dynamically decreases the budget as messages are added based on token pressure: `$cellStringBudget = Ceiling[(1 - $tokenPressure) * $initialCellStringBudget]`, dropping to `0` when the remaining token budget falls below `$reservedTokens` (500). When `"PromptCacheOptimization"` is `True`, the budget stays at its initial value for chat history instead (see [`"PromptCacheOptimization"`](prompting.md#promptcacheoptimization)). Each cell is serialized via `CellToString` with `"MaxCellStringLength" -> $cellStringBudget` (`ChatMessages.wl`), which truncates cell content exceeding this limit.
+
+Cells that an evaluation has written to the notebook (messages, echoes and other generated cells, see `cellStringLimit` in `ChatMessages.wl`) and text that isn't chat history still have a limit when the resolved value is `Infinity` because of `"PromptCacheOptimization"`: `makeCellStringBudget` (`ChatMessages.wl`) uses `limitedCellStringLength` for these cells, the notebook context, `NotebookReader` pages, and tool results (`$toolResultStringLength`, which is half of it: 8,192 characters for large context windows). The results of the `ActivateSkill` tool don't have this limit.
 
 ### Dependent Settings
 
@@ -81,7 +83,7 @@ The resolved value is used as the initial `$cellStringBudget` in `makeChatMessag
 
 ### Integration Points
 
-- **Dependencies**: Depends on `"Model"` and `"MaxContextTokens"` (declared in `$autoSettingKeyDependencies`).
+- **Dependencies**: Depends on `"Model"`, `"MaxContextTokens"` and `"PromptCacheOptimization"` (declared in `$autoSettingKeyDependencies`).
 - **Model-specific overrides**: None in `$modelAutoSettings`.
 - **LLM passthrough**: Not in `$llmConfigPassedKeys` (not passed to the LLM service).
 - **Persona inheritance**: Not listed in `$nonInheritedPersonaValues`, so it is inherited from persona configurations.

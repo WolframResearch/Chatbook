@@ -66,7 +66,7 @@ chatEvaluateHeadless[ messages0_, settings_? AssociationQ ] := Enclose[
         ! allowExternalLLMConnectivityQ[ ], throwFailure[ "ExternalLLMConnectivityDisabled" ],
         ! allowInternetQ[ ], throwFailure[ "InternetDisabled" ]
     ];
-    Block[ { $headlessChat = True },
+    Block[ { $headlessChat = True, $chatEvents = newChatEvents[ ] },
         ChatEvaluationBlock[
             Module[ { messages, as, container },
                 messages = ConfirmMatch[ ensureChatMessages @ messages0, $$chatMessages, "Messages" ];
@@ -229,6 +229,9 @@ sendChat[ evalCell_CellObject, nbo_NotebookObject, appContainer_, settings0_ ] /
             SelectionMove[ cellObj, After, Cell ] (* mimic the selection behavior of standard cell evaluations *)
         ];
 
+        If[ TrueQ @ $SidebarChat && scrollOutputQ @ settings, container[ "ScrollFunction" ] = sidebarScrollFunction @ cellObj ];
+        $messageButtonsPending = False;
+
         (* Fail before building the messages, since the request would be blocked anyway: *)
         If[ ! llmRequestsAllowedQ[ ], throwFailureToChatOutput @ llmRequestsBlockedFailure[ ] ];
 
@@ -236,7 +239,7 @@ sendChat[ evalCell_CellObject, nbo_NotebookObject, appContainer_, settings0_ ] /
 
         { messages, data } = Reap[
             ConfirmMatch[
-                constructMessages[ settings, cells ] // LogChatTiming[ "ConstructMessages" ],
+                constructTurnMessages[ settings, cells ] // LogChatTiming[ "ConstructMessages" ],
                 { __Association },
                 "ConstructMessages"
             ],
@@ -571,11 +574,11 @@ makeHTTPRequest // endDefinition;
 prepareMessagesForLLM // beginDefinition;
 
 prepareMessagesForLLM[ settings_, messages0_ ] := Enclose[
-    Module[ { messages, cleanAdded, newRoles, replaced, split, stringResults, noSources, cleanBase, reasoning },
+    Module[ { messages, cleanAdded, newRoles, replaced, split, noToolText, stringResults, noSources, cleanBase, reasoning },
 
-        (* The time of each work group is only for restoring saved chats (see addWorkDurations): *)
+        (* The data of output cells is only for restoring saved chats (see addOutputCellData): *)
         messages      = ConfirmMatch[
-            prepareMessagesForLLM0[ settings, KeyDrop[ "WorkDurations" ] /@ messages0 ],
+            prepareMessagesForLLM0[ settings, KeyDrop[ $outputCellDataKeys ] /@ messages0 ],
             { ___Association },
             "Messages"
         ];
@@ -584,7 +587,8 @@ prepareMessagesForLLM[ settings_, messages0_ ] := Enclose[
         replaced      = ConfirmMatch[ replaceUnicodeCharacters[ settings, newRoles ], { ___Association }, "Replaced" ];
         split         = ConfirmMatch[ splitToolResponses[ settings, replaced ], { ___Association }, "Split" ];
         stringResults = ConfirmMatch[ makeStringResults[ settings, split ], { ___Association }, "StringResults" ];
-        noSources     = ConfirmMatch[ removeSources @ stringResults, { ___Association }, "NoSources" ];
+        noToolText    = ConfirmMatch[ dropToolResponseText[ settings, stringResults ], { ___Association }, "NoToolText" ];
+        noSources     = ConfirmMatch[ removeSources @ noToolText, { ___Association }, "NoSources" ];
         cleanBase     = ConfirmMatch[ removeBasePromptTags @ noSources, { ___Association }, "CleanBase" ];
         reasoning     = ConfirmMatch[ convertReasoningMessages[ settings, cleanBase ], { ___Association }, "Reasoning" ];
 
@@ -620,12 +624,13 @@ prepareMessagesForLLM0 // endDefinition;
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
 (*normalizeToolCallWhitespace*)
-(* With a text-based tool method, the next turn rebuilds an assistant message from its output cell, whose text has
-   different whitespace around tool calls than the text sent during the turn. The formatter adds a space before the line
-   break that precedes a tool call (joinAdjacentStrings0 in Formatting/Pipeline.wl) and keeps one of the two line breaks
-   after a tool result, while the request after a tool call trims the line break that the ENDTOOLCALL stop token leaves
-   before the end token. The whitespace is normalized the same way in both, so that the text sent during a turn stays a
-   prefix of the next turn's (GH#1976): *)
+(* With a text-based tool method, the text of an assistant message in the next turn can have different whitespace around
+   tool calls than the text sent during the turn. The request after a tool call trims the line break that the ENDTOOLCALL
+   stop token leaves before the end token, and the text of the output cell has it. If that text is converted from the
+   cell's formatted content (a cell without the original text, see originalResponse in ChatMessages.wl), the formatter
+   has also added a space before the line break that precedes a tool call (joinAdjacentStrings0 in
+   Formatting/Pipeline.wl) and kept one of the two line breaks after a tool result. The whitespace is normalized the same
+   way in both, so that the text sent during a turn stays a prefix of the next turn's (GH#1976): *)
 normalizeToolCallWhitespace // beginDefinition;
 
 normalizeToolCallWhitespace[ message: KeyValuePattern[ "Role" -> "Assistant" ] ] :=
@@ -721,6 +726,44 @@ splitToolResponse // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
+(*dropToolResponseText*)
+(* LLMConnections sends both the tool responses and the content of a message to Anthropic, so the text of the newest tool
+   result would be sent twice. The tool messages of earlier tool calls have no content (serviceToolMessageThread), so
+   the text would also make the next request differ, and that request could not read this one from the prompt cache.
+   Only text that is the same as the tool response's output is left out. Other content (e.g. images, or the text of a
+   tool that doesn't give a string) is only sent here: *)
+dropToolResponseText // beginDefinition;
+
+dropToolResponseText[ settings_Association? anthropicServiceQ, messages_List ] := Replace[
+    messages,
+    message: KeyValuePattern @ {
+        "ToolResponses" -> { HoldPattern @ LLMToolResponse[ KeyValuePattern[ "Output" -> output_String ], ___ ] },
+        "Content"       -> content: Except[ "" ]
+    } :> <|
+        message,
+        "Content" -> Replace[
+            content,
+            {
+                s_String /; toolOutputTextQ[ s, output ] :> "",
+                list_List :> DeleteCases[ list, s_String /; toolOutputTextQ[ s, output ] ]
+            }
+        ]
+    |>,
+    { 1 }
+];
+
+dropToolResponseText[ settings_, messages_ ] := messages;
+
+dropToolResponseText // endDefinition;
+
+(* The content was trimmed by constructMessages. StringTrim takes about 40 ns per character, so it's only used when the
+   output is not the same already: *)
+toolOutputTextQ // beginDefinition;
+toolOutputTextQ[ text_String, output_String ] := text === output || text === StringTrim @ output;
+toolOutputTextQ // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
 (*replaceUnicodeCharacters*)
 replaceUnicodeCharacters // beginDefinition;
 
@@ -771,8 +814,8 @@ rewriteServiceToolCalls[ settings_, messages_List ] :=
         Flatten[ rewriteServiceToolCalls[ settings, custom, # ] & /@ messages ]
     ];
 
-(* The message for a tool call that is being evaluated ends with that call, which is given in "ToolRequests".
-   Earlier calls in the same response already have results, so they are split like any other assistant message: *)
+(* The message ends with the first call of the current batch. "ToolRequests" already has the entire batch.
+   Earlier batches in the same turn have results, so they are split like any other assistant message: *)
 rewriteServiceToolCalls[
     settings_,
     custom_,
@@ -795,7 +838,7 @@ rewriteServiceToolCalls[
     settings_,
     custom_,
     message: KeyValuePattern @ { "Role" -> "Assistant", "Content" -> content_String }
-] := serviceToolMessageThread[
+] := restoreToolBatches[ settings, serviceToolMessageThread[
     message,
     Flatten @ StringSplit[
         content,
@@ -806,12 +849,49 @@ rewriteServiceToolCalls[
             ("(" ~~ id: (LetterCharacter|DigitCharacter).. ~~ ")") | ""
         ] :> toolStringSplit[ settings, custom, req, result, id ]
     ]
-];
+] ];
 
 rewriteServiceToolCalls[ settings_, custom_, message_Association ] :=
     message;
 
 rewriteServiceToolCalls // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*restoreToolBatches*)
+(* The notebook keeps each result next to its call. Remember which IDs came together so that subsequent requests
+   have the same prefix as the first follow-up. After eviction, the calls still replay as individual pairs. *)
+$toolCallBatches = <| |>;
+
+restoreToolBatches // beginDefinition;
+
+restoreToolBatches[ KeyValuePattern[ "RequestMethod" -> "Responses" ], messages_List ] /;
+    Length @ messages >= 4 && $toolCallBatches =!= <| |> :=
+        Flatten[ If[ toolBatchQ @ #, batchToolMessages @ #, # ] & /@ SplitBy[ messages, toolBatchID ] ];
+
+restoreToolBatches[ _, messages_ ] := messages;
+
+restoreToolBatches // endDefinition;
+
+(* A call that stays text (its tool isn't available, see toolStringSplit) is merged into the message of the next call in
+   its batch. batchToolMessages would drop that text, so a batch with text after its first message stays as pairs: *)
+toolBatchQ // beginDefinition;
+toolBatchQ[ run_List ] := StringQ @ toolBatchID @ First @ run && AllTrue[ Rest @ run, blankContentQ ];
+toolBatchQ // endDefinition;
+
+blankContentQ // beginDefinition;
+blankContentQ[ KeyValuePattern[ "Content" -> content_ ] ] :=
+    StringTrim @ StringJoin @ Cases[ Flatten @ { content }, _String ] === "";
+blankContentQ[ _ ] := True;
+blankContentQ // endDefinition;
+
+toolBatchID // beginDefinition;
+toolBatchID[ KeyValuePattern[ "ToolRequests" -> { req_ } ] ] :=
+    Lookup[ $toolCallBatches, req[ "RequestID" ], None ];
+toolBatchID[ KeyValuePattern[ "ToolResponses" -> { resp_ } ] ] :=
+    Lookup[ $toolCallBatches, resp[ "Request" ][ "RequestID" ], None ];
+toolBatchID[ _ ] := None;
+toolBatchID // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
@@ -874,15 +954,30 @@ toolStringSplit // beginDefinition;
 (* Creating the request and the response of a tool call takes several milliseconds, and every request needs the ones of
    all earlier tool calls in the chat again, so they are kept. Their text doesn't change, and the settings only matter
    for the conversions below. The response's tool is the one that was available when it was created; services only get
-   its request and output. *)
+   its request and output.
+
+   A call that can't be rebuilt, because its tool isn't available for this request or its arguments aren't valid JSON, is
+   kept as text, as the text-based tool methods send it (GH#2075). The text isn't cached, so the call is rebuilt once its
+   tool is available again. A call that was already rebuilt in this session stays rebuilt, since the key doesn't include
+   which tools are available. *)
 toolStringSplit[ settings_, custom_, req_String, result_String, id_String ] :=
     With[ { key = { custom, TrueQ @ settings[ "ReplaceUnicodeCharacters" ], req, result, id } },
         Lookup[
             $toolStringSplitCache,
             Key @ key,
-            cacheToolStringSplit[ key, toolStringSplit[ settings, toolRequestParser @ req, result, id ] ]
+            Replace[
+                toolStringSplit[ settings, toolRequestParser @ req, result, id ],
+                {
+                    split_List :> cacheToolStringSplit[ key, split ],
+                    None       :> req <> "\nENDTOOLCALL\nRESULT\n" <> result <> "\nENDRESULT"
+                }
+            ]
         ]
     ];
+
+(* Arguments that aren't valid JSON: *)
+toolStringSplit[ settings_, { _, _Failure }, result_String, id_String ] :=
+    None;
 
 (* Results written without an ID, or with a 5 character ID from before 3eee65a8 (MistralAI only accepts 9 characters),
    get one from the request.
@@ -905,11 +1000,15 @@ toolStringSplit[
                 <| as, "RequestID" -> If[ StringLength @ id === 9, id, tinyHash[ req, 9 ] ] |>
             ]
         ],
-        replaceUnicodeCharacters[ settings, result ]
+        replaceUnicodeCharacters[ settings, unescapeToolCallEnd @ result ]
     ];
 
 toolStringSplit[ settings_, req: HoldPattern[ _LLMToolRequest ], result_String ] :=
     toolStringSplit[ settings, req, getToolByName @ req[ "Name" ], result ];
+
+(* A tool that isn't available, such as a tool that only the persona of an earlier turn had: *)
+toolStringSplit[ settings_, HoldPattern[ _LLMToolRequest ], _Missing, result_String ] :=
+    None;
 
 toolStringSplit[ settings_, req: HoldPattern[ _LLMToolRequest ], tool: HoldPattern[ _LLMTool ], result_String ] :=
     {
@@ -935,7 +1034,10 @@ toolStringSplit // endDefinition;
 cacheToolStringSplit // beginDefinition;
 
 (* The cache is emptied when it's full. The next request of a chat then adds its tool calls again, so a single chat
-   with more tool calls than this would get nothing from the cache: *)
+   with more tool calls than this would get nothing from the cache. A turn can have 26 tool calls, so the size allows
+   for about 38 such turns. Most entries share the same LLMTool, so their memory goes mostly to the results: about
+   4 KB for an entry with a short result, and about 70 KB for one with a web page at the 2^16 character limit
+   (GH#2089). *)
 cacheToolStringSplit[ key_List, value_List ] := (
     If[ Length @ $toolStringSplitCache >= $toolStringSplitCacheSize, $toolStringSplitCache = <| |> ];
     $toolStringSplitCache[ key ] = value
@@ -944,18 +1046,26 @@ cacheToolStringSplit[ key_List, value_List ] := (
 cacheToolStringSplit // endDefinition;
 
 $toolStringSplitCache     = <| |>;
-$toolStringSplitCacheSize = 200;
+$toolStringSplitCacheSize = 1000;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
 (*rewriteMessageRoles*)
 rewriteMessageRoles // beginDefinition;
 
+rewriteMessageRoles[ settings_, messages_ ] /; TrueQ @ settings[ "ConvertSystemRoleToUser" ] :=
+    convertSystemRoleToUser @ messages;
+
+(* LLMConnections moves every system message of an Anthropic request into its system prompt. The system prompt has to
+   be the same in every request of a conversation for prompt caching, so the turn messages (see PromptCache.wl) are sent
+   as user messages instead. Their content is either a <system-hint> or addressed to the model, like prompt generator
+   results with "PromptGeneratorMessageRole" -> "User". Other system messages, e.g. from system cells, are kept. The
+   MistralAI service, which rejects requests that end with a system message, could do the same: *)
+rewriteMessageRoles[ settings_Association? anthropicServiceQ, messages_List ] :=
+    Replace[ messages, message_? promptCacheMessageQ :> convertSystemRoleToUser @ message, { 1 } ];
+
 rewriteMessageRoles[ settings_, messages_ ] :=
-    If[ TrueQ @ settings[ "ConvertSystemRoleToUser" ],
-        convertSystemRoleToUser @ messages,
-        messages
-    ];
+    messages;
 
 rewriteMessageRoles // endDefinition;
 
@@ -1000,9 +1110,9 @@ chatIndicatorSymbol // endDefinition;
 (*prepareMessagesForHTTPRequest*)
 prepareMessagesForHTTPRequest // beginDefinition;
 
-(* The times of work groups are removed before the keys are made lower case (see prepareMessagesForLLM): *)
+(* The data of output cells is removed before the keys are made lower case (see prepareMessagesForLLM): *)
 prepareMessagesForHTTPRequest[ settings_, messages_List ] :=
-    $lastHTTPMessages = prepareMessagesForLLM[ settings, prepareMessageForHTTPRequest /@ KeyDrop[ messages, "WorkDurations" ] ];
+    $lastHTTPMessages = prepareMessagesForLLM[ settings, prepareMessageForHTTPRequest /@ KeyDrop[ messages, $outputCellDataKeys ] ];
 
 prepareMessagesForHTTPRequest // endDefinition;
 
@@ -1188,26 +1298,12 @@ chatSubmit0[
     cellObject_,
     settings_
 ] /; settings[ "ForceSynchronous" ] := Enclose[
-    Module[ { auth, stop, emulatedStop, chat, result, chunks, content },
-        auth = settings[ "Authentication" ];
-        If[ auth === "LLMKit", llmKitCheck[ ] ];
+    Module[ { stop, emulatedStop, result, chunks, content },
         stop = makeStopTokens @ settings;
         emulatedStop = emulatedStopTokens @ settings;
-        chat = ConfirmMatch[ chatFunction @ settings, LLMServices`Chat | LLMServices`Response, "ChatFunction" ];
 
         setProgressDisplay[ "WaitingForResponse", 1.0 ];
-        result = ConfirmMatch[
-            Quiet[
-                chat[
-                    standardizeMessageKeys @ messages,
-                    makeLLMConfiguration @ requestReasoningSummaries @ settings,
-                    Authentication -> auth
-                ],
-                { LLMServices`Chat::unsupported, LLMServices`Response::llmunsupported }
-            ],
-            _Association | _Failure,
-            "ChatResult"
-        ];
+        result = ConfirmMatch[ synchronousChatRequest[ settings, messages ], _Association | _Failure, "ChatResult" ];
 
         If[ FailureQ @ result, throwTop @ writeErrorCell[ cellObject, result ] ];
 
@@ -1216,7 +1312,7 @@ chatSubmit0[
             "ToolRequestsChunk" -> Lookup[ result, "ToolRequests", { } ]
         |>;
 
-        content = extractBodyChunks @ chunks;
+        content = Block[ { $queueToolCall = toolCallQueue[ container, settings ] }, extractBodyChunks @ chunks ];
 
         (* There's no streaming here, so the whole response is checked for an emulated stop token at once: *)
         If[ MatchQ[ emulatedStop, { __String } ] && MatchQ[ content, { __String } ],
@@ -1235,34 +1331,15 @@ chatSubmit0[
     throwInternalFailure
 ];
 
-chatSubmit0[ container_, messages: { __Association }, cellObject_, settings_ ] := Quiet[
-    Needs[ "LLMServices`" -> None ];
-    If[ settings[ "Authentication" ] === "LLMKit", llmKitCheck[ ] ];
-    With[ { submit = chatSubmitFunction @ settings },
-        $lastChatSubmitResult = ReleaseHold[
-            $lastChatSubmit = HoldForm @ applyProcessingFunction[
-                settings,
-                "ChatSubmit",
-                HoldComplete[
-                    standardizeMessageKeys @ messages,
-                    makeLLMConfiguration @ requestReasoningSummaries @ settings,
-                    Authentication       -> settings[ "Authentication" ],
-                    HandlerFunctions     -> chatHandlers[ container, cellObject, settings, messages ],
-                    HandlerFunctionsKeys -> chatHandlerFunctionsKeys @ settings,
-                    "TestConnection"     -> False
-                ],
-                <|
-                    "Container"             :> container,
-                    "Messages"              -> messages,
-                    "CellObject"            -> cellObject,
-                    "DefaultSubmitFunction" -> submit
-                |>,
-                submit
-            ]
+chatSubmit0[ container_, messages: { __Association }, cellObject_, settings_ ] :=
+    $lastChatSubmitResult = ReleaseHold[
+        $lastChatSubmit = HoldForm @ asynchronousChatRequest[
+            settings,
+            messages,
+            queueChatEvents[ settings, chatHandlers[ container, cellObject, settings, messages ] ],
+            <| "Container" :> container, "CellObject" -> cellObject |>
         ]
-    ],
-    { LLMServices`ChatSubmit::unsupported, LLMServices`ResponseSubmit::llmunsupported }
-];
+    ];
 
 (* TODO: this definition is obsolete once LLMServices is widely available: *)
 chatSubmit0[ container_, req: HoldPattern[ _HTTPRequest ], cellObject_, settings_ ] := (
@@ -1272,7 +1349,7 @@ chatSubmit0[ container_, req: HoldPattern[ _HTTPRequest ], cellObject_, settings
         "ChatSubmit",
         HoldComplete[
             req,
-            HandlerFunctions     -> chatHandlers[ container, cellObject, settings ],
+            HandlerFunctions     -> queueChatEvents[ settings, chatHandlers[ container, cellObject, settings ] ],
             HandlerFunctionsKeys -> chatHandlerFunctionsKeys @ settings,
             CharacterEncoding    -> "UTF8"
         ],
@@ -1287,6 +1364,116 @@ chatSubmit0[ container_, req: HoldPattern[ _HTTPRequest ], cellObject_, settings
 );
 
 chatSubmit0 // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*synchronousChatRequest*)
+synchronousChatRequest // beginDefinition;
+
+synchronousChatRequest[ settings_, messages_ ] := Quiet[
+    If[ settings[ "Authentication" ] === "LLMKit", llmKitCheck[ ] ];
+    withCacheControl[
+        settings,
+        (chatFunction @ settings)[
+            standardizeMessageKeys @ messages,
+            makeLLMConfiguration @ requestReasoningSummaries @ addCacheControl @ settings,
+            Authentication -> settings[ "Authentication" ]
+        ]
+    ],
+    { LLMServices`Chat::unsupported, LLMServices`Response::llmunsupported }
+];
+
+synchronousChatRequest // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*asynchronousChatRequest*)
+
+(* The arguments are held, since the handlers need the messages of this request for logging usage. They are only in
+   $ChatHandlerData when applyProcessingFunction evaluates the handlers (see chatHandlers): *)
+asynchronousChatRequest // beginDefinition;
+asynchronousChatRequest // Attributes = { HoldAll };
+
+asynchronousChatRequest[ settings_, messages_, handlers_, info_ ] := Quiet[
+    Needs[ "LLMServices`" -> None ];
+    If[ settings[ "Authentication" ] === "LLMKit", llmKitCheck[ ] ];
+    With[ { submit = chatSubmitFunction @ settings },
+        withCacheControl[
+            settings,
+            applyProcessingFunction[
+                settings,
+                "ChatSubmit",
+                HoldComplete[
+                    standardizeMessageKeys @ messages,
+                    makeLLMConfiguration @ requestReasoningSummaries @ addCacheControl @ settings,
+                    Authentication       -> settings[ "Authentication" ],
+                    HandlerFunctions     -> handlers,
+                    HandlerFunctionsKeys -> chatHandlerFunctionsKeys @ settings,
+                    "TestConnection"     -> False
+                ],
+                <| info, "Messages" -> messages, "DefaultSubmitFunction" -> submit |>,
+                submit
+            ]
+        ]
+    ],
+    { LLMServices`ChatSubmit::unsupported, LLMServices`ResponseSubmit::llmunsupported }
+];
+
+asynchronousChatRequest // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*requestChatText*)
+
+(* Sends a request whose response isn't part of the chat's output, waits for it, and gives its text, or None if it fails
+   or is cut off. Everything but the messages is the same as in the chat's own requests, since the provider's prompt cache
+   only matches a request that also has the same tools. Tool calls and reasoning in the response are left out. The stop
+   tokens of the text-based tool methods would end a response that mentions a tool call: *)
+requestChatText // beginDefinition;
+
+requestChatText[ settings_Association, messages_List, timeConstraint_ ] :=
+    Module[ { chunks, text },
+        throwIfChatStopped[ ];
+        chunks = requestChatChunks[
+            <| settings, "StopTokens" -> None |>,
+            prepareMessagesForLLM[ settings, messages ],
+            timeConstraint
+        ];
+        throwIfChatStopped[ ];
+        text = extractBodyChunksInBackground @ DeleteCases[ chunks, HoldPattern[ _LLMToolRequest ], Infinity ];
+        If[ MatchQ[ text, { __String } ] && FreeQ[ chunks, $$cutOffResponse ], StringJoin @ text, None ]
+    ];
+
+requestChatText // endDefinition;
+
+(* A response that reached the output token limit. Each service has its own finish reason for that: *)
+$$cutOffResponse = KeyValuePattern[ "FinishReason" -> "length"|"max_tokens"|"MAX_TOKENS"|"incomplete" ];
+
+
+requestChatChunks // beginDefinition;
+
+requestChatChunks[ settings_, messages_, _ ] /; settings[ "ForceSynchronous" ] :=
+    Replace[
+        synchronousChatRequest[ settings, messages ],
+        as_Association :> <| "ContentChunk" -> as[ "Content" ], "FinishReason" -> as[ "FinishReason" ] |>
+    ];
+
+requestChatChunks[ settings_, messages_, timeConstraint_ ] :=
+    Module[ { chunks = Internal`Bag[ ], finished = False, task },
+        task = asynchronousChatRequest[
+            settings,
+            messages,
+            <|
+                "BodyChunkReceived" -> Function[ Internal`StuffBag[ chunks, # ] ],
+                "TaskFinished"      -> Function[ finished = True ]
+            |>,
+            <| |>
+        ];
+        If[ MatchQ[ task, _TaskObject ], taskWaitYield[ task, TimeConstraint -> timeConstraint ] ];
+        If[ TrueQ @ finished, Internal`BagPart[ chunks, All ], { } ]
+    ];
+
+requestChatChunks // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
@@ -1366,9 +1553,65 @@ $llmConfigPassedKeys = {
     "Model",
     "PresencePenalty",
     "ProviderPreferences",
+    "RawParameters",
     "Reasoning",
     "Temperature"
 };
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*Anthropic Prompt Caching*)
+
+(* Anthropic only caches prompts when the request asks for it. A top-level "cache_control" parameter puts the cache
+   breakpoint on the last block of the request, so the next request of the conversation (e.g. after a tool call) can
+   read everything before it from the cache. LLMConnections doesn't declare this parameter, so it's sent through
+   "RawParameters", and ServiceFramework is told to put undeclared parameters in the request body.
+
+   This is only done for chat requests: one-off requests (e.g. chat titles) would pay the cache write without reading
+   it. A custom "ChatSubmit" processing function gets a configuration with "RawParameters", which it can only send to
+   the Anthropic service from within the Block. LLMFunctions versions before 2.3.2 (e.g. the one in Wolfram 15.0) leave
+   out "RawParameters", so requests are sent without "cache_control". *)
+$cacheControlParameters = <| "cache_control" -> <| "type" -> "ephemeral" |> |>;
+
+(* ServiceFramework makes these special symbols (Experimental`SetDelayedSpecialSymbol). If they were in the definitions
+   that are saved in the MX file, they would have no value after ServiceFramework is loaded with it (see bug 425251 in
+   BuildMX.wls), so they are only created when they are needed: *)
+$cacheControlSymbols = "{ ServiceFramework`$AllowAnyParameter, ServiceFramework`$AdditionalParametersDestination }";
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsubsection::Closed:: *)
+(*anthropicServiceQ*)
+anthropicServiceQ // beginDefinition;
+anthropicServiceQ[ settings_Association ] := settings[ "Model", "Service" ] === "Anthropic";
+anthropicServiceQ // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsubsection::Closed:: *)
+(*addCacheControl*)
+addCacheControl // beginDefinition;
+addCacheControl[ settings_Association? anthropicServiceQ ] := <| settings, "RawParameters" -> $cacheControlParameters |>;
+addCacheControl[ settings_Association ] := settings;
+addCacheControl // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsubsection::Closed:: *)
+(*withCacheControl*)
+withCacheControl // beginDefinition;
+withCacheControl // Attributes = { HoldRest };
+
+(* :!CodeAnalysis::Disable::VariableError::Block:: *)
+withCacheControl[ settings_Association? anthropicServiceQ, eval_ ] := (
+    Quiet @ Needs[ "ServiceFramework`" -> None ];
+    Replace[
+        ToExpression[ $cacheControlSymbols, InputForm, Hold ],
+        Hold @ { allowAnyParameter_Symbol, destination_Symbol } :>
+            Block[ { allowAnyParameter = True, destination = "Body" }, eval ]
+    ]
+);
+
+withCacheControl[ settings_Association, eval_ ] := eval;
+
+withCacheControl // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
@@ -1497,7 +1740,8 @@ chatHandlers[ container_, cellObject_, settings_, messages_ ] :=
             taskFinishedHandler = Lookup[ handlers, "TaskFinished"     , None ],
             stopEmulation       = MatchQ[ emulatedStop, { __String } ],
             recordFirstToken    = timeToFirstTokenHandler @ startTime,
-            toolCallStart       = toolCallStartHandler @ settings
+            toolCallStart       = toolCallStartHandler @ settings,
+            queueToolCall       = toolCallQueue[ container, settings ]
         },
         <|
             KeyDrop[ handlers, $chatSubmitDroppedHandlers ],
@@ -1513,6 +1757,7 @@ chatHandlers[ container_, cellObject_, settings_, messages_ ] :=
                         $dynamicSplit        = dynamicSplit,
                         $excludedBasePrompts = excluded,
                         $headlessChat        = headless,
+                        $queueToolCall       = queueToolCall,
                         $settings            = settings,
                         $usageData           = usageData
                     },
@@ -1592,6 +1837,33 @@ chatHandlers // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
+(*queueChatEvents*)
+
+(* The handlers of a chat's request only queue their events, and the chat's evaluation processes them while it waits for
+   the response (see runChatEvents). Handlers are asynchronous evaluations, whose front end calls use the kernel's service
+   link. The front end handles those right away, even while it's formatting the output cell and waits for a Dynamic in it.
+   If such a call wrote to that cell, the front end crashed. Calls from the chat's evaluation use the main link, whose
+   writes wait until the front end is done formatting.
+   Without this, a handler could also interrupt the chat's evaluation while that sent a large expression to the front end.
+   If the handler then called the front end, both waited for each other.
+   Without a queue, no evaluation waits for the response. That's always so in automatic assistance mode, whose handlers
+   can submit a request in the middle of another chat's evaluation, which has a queue: *)
+queueChatEvents // beginDefinition;
+
+queueChatEvents[ settings_, handlers_Association ] /; And[
+    ListQ @ $chatEvents,
+    ! $AutomaticAssistance,
+    asyncChatSubmitQ @ settings
+] :=
+    (* If the chat's evaluation was aborted while the request is running, there's no queue anymore: *)
+    Function[ handler, Function[ If[ ListQ @ $chatEvents, AppendTo[ $chatEvents, Hold @ handler @ # ], handler @ # ] ] ] /@ handlers;
+
+queueChatEvents[ settings_, handlers_Association ] := handlers;
+
+queueChatEvents // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
 (*timeToFirstTokenHandler*)
 
 (* Gives a function to call with each body chunk after it has been written. For the first chunk that wrote any content
@@ -1627,6 +1899,20 @@ addExtractedBodyChunks // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
+(*toolCallQueue*)
+toolCallQueue // beginDefinition;
+toolCallQueue // Attributes = { HoldFirst };
+
+toolCallQueue[ container_, KeyValuePattern[ "RequestMethod" -> "Responses" ] ] := (
+    container[ "QueuedToolCalls" ] = { };
+    Function[ text, AppendTo[ container[ "QueuedToolCalls" ], text ] ]
+);
+
+toolCallQueue[ _, _ ] := None;
+toolCallQueue // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
 (*toolCallStartHandler*)
 
 (* Gives a function to call with each body chunk before its text is extracted, which shows a service tool call as soon
@@ -1634,8 +1920,8 @@ addExtractedBodyChunks // endDefinition;
    take half a minute (e.g. the content of a notebook), so the output would look stalled until then. When a
    "ToolRequestStartChunk" arrives, the start of the tool call's text is written, which is enough for the formatter to
    show the tool's name and icon (see parsePartialToolCallString). When the complete request arrives, only the rest of
-   its text (from toolRequestToString) is written, so the response's text is the same as without this. As with
-   toolRequestToString, only the first tool call of a response is written. *)
+   its text (from toolRequestToString) is written, so the response's text is the same as without this. Later calls
+   in the same response are shown when they are evaluated. *)
 toolCallStartHandler // beginDefinition;
 
 toolCallStartHandler[ settings_Association ] /; toolCallStartQ @ settings :=
@@ -2238,10 +2524,6 @@ writeChunk0[ Dynamic[ container_ ], cell_, chunk_String, text_String ] := (
                         container[ "DynamicContent" ] = newContent,
                     TrueQ @ container[ "InPlace" ],
                         writeStaticChunkInPlace[ container, cell, First @ split, split[[ 2 ]] ],
-                    workGroupsQ @ container && MatchQ[ cell, _CellObject ],
-                        container[ "DynamicContent" ] = split[[ 2 ]];
-                        writeWorkItems[ container, cell, formatWorkPart[ container, First @ split ] ];
-                        container[ "DynamicUpdatePending" ] = True,
                     True,
                         writeDynamicChunkAsStatic[ First @ split, container[ "DynamicBoxObject" ] ];
                         container[ "DynamicContent" ] = split[[ 2 ]];
@@ -2249,7 +2531,7 @@ writeChunk0[ Dynamic[ container_ ], cell_, chunk_String, text_String ] := (
                         container[ "DynamicUpdatePending" ] = True
                 ];
                 (* Runs of tool calls and thoughts are folded into work groups as they stream: *)
-                If[ workGroupsQ @ container && MatchQ[ cell, _CellObject ], updateWorkGroup[ container, cell ] ]
+                If[ workGroupsQ @ container, updateWorkGroup[ container, cell ] ]
             ]
             ,
             container[ "DynamicContent" ] = newContent
@@ -2263,7 +2545,8 @@ writeChunk0[ Dynamic[ container_ ], cell_, chunk_String, text_String ] := (
         errorTaggedQ @ container, processErrorCell[ container, cell ],
         warningTaggedQ @ container, processWarningCell[ container, cell ],
         infoTaggedQ @ container, processInfoCell[ container, cell ],
-        untaggedQ @ container, openChatCellOnce[ container, cell ],
+        (* The sidebar and the assistant window have no closed outputs, and the calls would delay showing the first text: *)
+        untaggedQ @ container, If[ ! assistantOutputQ[ ], openChatCellOnce[ container, cell ] ],
         True, Null
     ];
 
@@ -2330,7 +2613,7 @@ appendStringContent // beginDefinition;
 
 appendStringContent[ container_, text_String ] := Quiet[
     If[ StringQ @ container,
-        autoCorrect @ StringDelete[ container <> convertUTF8 @ text, StartOfString~~Whitespace ],
+        autoCorrectNewText @ StringDelete[ container <> convertUTF8 @ text, StartOfString~~Whitespace ],
         autoCorrect @ convertUTF8 @ text
     ],
     $CharacterEncoding::utf8
@@ -2339,7 +2622,7 @@ appendStringContent[ container_, text_String ] := Quiet[
 (* The whitespace at the start of text that follows a part written in place is part of the response
    (see writeStaticChunkInPlace): *)
 appendStringContent[ container_String, text_String, "KeepWhitespace" ] := Quiet[
-    autoCorrect[ container <> convertUTF8 @ text ],
+    autoCorrectNewText[ container <> convertUTF8 @ text ],
     $CharacterEncoding::utf8
 ];
 
@@ -2347,6 +2630,20 @@ appendStringContent[ container_, text_String, _ ] :=
     appendStringContent[ container, text ];
 
 appendStringContent // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*autoCorrectNewText*)
+(* Only the text after the last tool result is corrected. The text before it was corrected when it was appended, and the
+   results have to stay as the tools gave them, since they are sent again in every later request: *)
+autoCorrectNewText // beginDefinition;
+
+autoCorrectNewText[ string_String ] :=
+    With[ { finished = Replace[ StringPosition[ string, "\nENDRESULT(" ], { { ___, { _, end_ } } :> end, _ -> 0 } ] },
+        StringTake[ string, finished ] <> autoCorrect @ StringDrop[ string, finished ]
+    ];
+
+autoCorrectNewText // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
@@ -2538,14 +2835,30 @@ writeDynamicChunkAsStatic[ static_String, dynamicBox_BoxObject ] := Enclose[
 writeDynamicChunkAsStatic // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*staticDisplayPendingQ*)
+
+(* Whether an output that isn't written in place can't have static parts yet, since its streaming display hasn't given the
+   box that they're written before. It does that when the front end first shows it, which can be after the first chunks,
+   or never in the closed output of automatic assistance. Until then, the text is only collected (see writeChunk0): *)
+staticDisplayPendingQ // beginDefinition;
+staticDisplayPendingQ // Attributes = { HoldFirst };
+
+staticDisplayPendingQ[ container_Symbol ] :=
+    ! TrueQ @ container[ "InPlace" ] && ! MatchQ[ container[ "DynamicBoxObject" ], _BoxObject ];
+
+staticDisplayPendingQ // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
 (*In-Place Chat Output*)
 
-(* In main desktop notebooks, the chat output cell has its final form while the response streams:
+(* In desktop notebooks, the chat output cell has its final form while the response streams:
    Cell[ TextData[ { static..., tail } ], "ChatOutput", ... ], where the tail is an inline cell with the dynamic display
-   of the text that isn't static yet (the "DynamicContent"). A completed part of the response is written before the
-   tail, and the tail is refreshed so it only shows the text after it (see replaceActiveTail). The parts are formatted
-   as they would be in the whole response (see joinTextDataParts in Formatting/Pipeline.wl), so the cell isn't
+   of the text that isn't static yet (the "DynamicContent"). In the sidebar and the assistant window, this text data is
+   in the message box of the finished output (see chatOutputMessageBox). A completed part of the response is written
+   before the tail, and the tail is refreshed so it only shows the text after it (see replaceActiveTail). The parts are
+   formatted as they would be in the whole response (see joinTextDataParts in Formatting/Pipeline.wl), so the cell isn't
    rewritten when the response is finished: the tail is replaced with the rest of the response, and the cell options
    are set.
 
@@ -2566,8 +2879,6 @@ inPlaceOutputQ // beginDefinition;
 
 inPlaceOutputQ[ settings_Association ] := TrueQ @ And[
     ! $cloudNotebooks,
-    ! $WorkspaceChat,
-    ! $SidebarChat,
     ! $AutomaticAssistance,
     dynamicSplitQ @ settings,
     TrueQ @ settings[ "AutoFormat" ],
@@ -2634,6 +2945,72 @@ findOutputBox // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
+(*writeAtOutputBox*)
+
+(* Writes `boxes` at the box with the given BoxID in an output cell: before the inline cell that has the box ("Before"),
+   instead of that cell ("Cell"), or instead of the box ("Box"). Gives False if there's no such box: *)
+writeAtOutputBox // beginDefinition;
+
+writeAtOutputBox[ cell_CellObject, id_String, position_, boxes_ ] := evaluateFromFrontEnd[
+    With[ { box = findOutputBox[ cell, id ] },
+        If[ MatchQ[ box, _BoxObject ],
+            If[ boxes =!= TextData @ { } || position === "Cell",
+                NotebookWrite[
+                    Switch[ position,
+                            "Before", NotebookLocationSpecifier[ ParentCell @ box, "Before" ],
+                            "Cell"  , ParentCell @ box,
+                            "Box"   , box
+                    ],
+                    boxes,
+                    None,
+                    AutoScroll -> False
+                ]
+            ];
+            True,
+            False
+        ]
+    ]
+];
+
+writeAtOutputBox // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*evaluateFromFrontEnd*)
+
+(* Evaluates `eval`, which writes a cell of the chat, in an evaluation that the front end starts, like that of a Dynamic,
+   and waits for it. While the chat's evaluation waits for a reply from the front end, the kernel only answers other
+   evaluations every 50 ms. In the sidebar, the front end needs several of those for each write (e.g. for the scroll
+   position), so writes that wait for a reply took up to a second. Here, the kernel only waits for `run` to be evaluated,
+   and answers at once.
+   The front end aborts such an evaluation after 6 seconds, hence the AbortProtect. If it doesn't start it (e.g. because
+   dynamic updating is disabled), `eval` is evaluated here: *)
+evaluateFromFrontEnd // beginDefinition;
+evaluateFromFrontEnd // Attributes = { HoldFirst };
+
+evaluateFromFrontEnd[ eval_ ] /; And[
+    $Notebooks,
+    MatchQ[ $ParentLink, _LinkObject ],
+    $CurrentTask === None,
+    ! MathLink`IsPreemptive[ ]
+] :=
+    Module[ { run, result, done = False, start = AbsoluteTime[ ] },
+        (* `eval` can throw (e.g. when the output cell was deleted), which is done again here: *)
+        run := AbortProtect[ run = Null; result = Catch[ Hold @@ { eval }, _, Hold @ Throw[ ## ] & ]; done = True; Null ];
+        LinkWrite[ $ParentLink, Unevaluated @ FrontEnd`SetValue @ FEPrivate`KernelEvaluate @ run ];
+        While[ ! done && AbsoluteTime[ ] - start < $frontEndStartTimeout, Pause[ 0.001 ] ];
+        run;
+        ReleaseHold @ result
+    ];
+
+evaluateFromFrontEnd[ eval_ ] := eval;
+
+evaluateFromFrontEnd // endDefinition;
+
+$frontEndStartTimeout = 1;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
 (*replaceActiveTail*)
 
 (* Writes `items` before the tail, or at the end of the response (when `tail` is None) replaces the tail with them. If the
@@ -2645,19 +3022,8 @@ findOutputBox // endDefinition;
 replaceActiveTail // beginDefinition;
 
 replaceActiveTail[ cell_CellObject, items_List, tail_ ] :=
-    With[ { box = findOutputBox[ cell, "DynamicTextDisplay" ] },
-        If[ ! MatchQ[ box, _BoxObject ], throwTop[ removeTask @ $lastTask; Null ] ];
-        Which[
-            tail === None,
-                NotebookWrite[ ParentCell @ box, TextData @ items, None, AutoScroll -> False ],
-            items =!= { },
-                NotebookWrite[
-                    NotebookLocationSpecifier[ ParentCell @ box, "Before" ],
-                    TextData @ items,
-                    None,
-                    AutoScroll -> False
-                ]
-        ]
+    If[ ! writeAtOutputBox[ cell, "DynamicTextDisplay", If[ tail === None, "Cell", "Before" ], TextData @ items ],
+        throwTop[ removeTask @ $lastTask; Null ]
     ];
 
 replaceActiveTail // endDefinition;
@@ -2681,12 +3047,13 @@ refreshTail // endDefinition;
 
 (* The tail can't stop the chat when the cell is deleted (a Deinitialization needs an Initialization, see
    inPlaceTailDynamicModule), and a response may have no part to write for a long time, so the chunk handler checks that
-   the cell still exists, at most every $outputCellCheckInterval seconds (the check takes well under a millisecond): *)
+   the cell still exists, at most every $outputCellCheckInterval seconds. The first chunk only starts the interval: the
+   check waits until the front end is done formatting the new cell, which would delay showing the first text: *)
 checkOutputCell // beginDefinition;
 checkOutputCell // Attributes = { HoldFirst };
 
 checkOutputCell[ container_, cell_CellObject ] :=
-    If[ AbsoluteTime[ ] - Lookup[ container, "CellCheckTime", 0 ] >= $outputCellCheckInterval,
+    If[ AbsoluteTime[ ] - Lookup[ container, "CellCheckTime", container[ "CellCheckTime" ] = AbsoluteTime[ ] ] >= $outputCellCheckInterval,
         container[ "CellCheckTime" ] = AbsoluteTime[ ];
         If[ FailureQ @ Quiet @ CurrentValue[ cell, CellStyle ], throwTop[ removeTask @ $lastTask; Null ] ]
     ];
@@ -2742,7 +3109,7 @@ writePendingToolCallInPlace[ container_Symbol, settings_, cell_CellObject, parse
        is written now and replaced when it's finished: *)
     If[ workGroupsQ @ container, Throw[ writePendingToolCallInGroup[ container, settings, cell, prefix, call ], $noPendingToolCall ] ];
     id   = "ChatbookPendingToolCall-" <> createUUID[ ];
-    blob = pendingToolCallItems[ settings, call, id, False, streamingToolCallOpenQ @ container ];
+    blob = pendingToolCallItems[ settings, call, id, streamingToolCallOpenQ @ container ];
 
     (* Whitespace before the tool call only matters after other parts (e.g. a line break after the text): *)
     items = If[ visibleTextQ @ prefix || (TrueQ @ container[ "StaticWritten" ] && prefix =!= ""),
@@ -2794,14 +3161,14 @@ splitPendingToolCall // endDefinition;
 (* ::Subsubsection::Closed:: *)
 (*pendingToolCallItems*)
 
-(* The formatted pending tool call, whose template (or the boxes of a custom "FormatToolCall") has the BoxID `id`, with
-   whitespace at the ends trimmed as given by `trim` (see formatStaticChunk). It's opened if `open` is True. Throws to
+(* The formatted pending tool call, whose template (or the boxes of a custom "FormatToolCall") has the BoxID `id`. The
+   whitespace at its ends is kept (see formatStaticChunk). It's opened if `open` is True. Throws to
    $noPendingToolCall if it has no tool call cell: *)
 pendingToolCallItems // beginDefinition;
 
-pendingToolCallItems[ settings_, call_String, id_String, trim_, open_ ] := Module[ { blob },
+pendingToolCallItems[ settings_, call_String, id_String, open_ ] := Module[ { blob },
     blob = Replace[
-        Block[ { $pendingToolCall = True }, formatStaticChunk[ settings, call, trim ] ],
+        Block[ { $pendingToolCall = True }, formatStaticChunk[ settings, call, False ] ],
         {
             Cell[ BoxData[ TemplateBox[ args_, "ChatToolCallPending", opts___ ] ], "InlineToolCall", rest___ ] :>
                 Cell[
@@ -2857,101 +3224,11 @@ streamingToolCallOpenQ // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
-(*writePendingToolCallAsStatic*)
-
-(* Chat outputs that aren't written in place (the sidebar, the assistant window, and other streaming outputs that are
-   split into static parts, see writeDynamicChunkAsStatic) get the pending tool call as a static part before the
-   dynamic display, so it can be opened while the tool is evaluated, as in main notebooks. The part is tagged with a
-   BoxID, and it's replaced with the finished tool call when the result is available (see
-   writeFinishedToolCallAsStatic). Writing into the tool call's own inline cell instead can crash the front end in the
-   sidebar. The text before the tool call is in the same part, as it would be when the tool call is finished (the parts
-   are inline cells, so line breaks in one part don't apply to the next). Like the other static parts, the part is
-   trimmed, and since a tool call is always followed by a line break (see appendToolResult), one is written after it.
-   The line break is outside the tagged part, so it stays when the finished tool call replaces the part. The whole cell
-   is still rewritten when the response is finished. *)
-writePendingToolCallAsStatic // beginDefinition;
-writePendingToolCallAsStatic // Attributes = { HoldFirst };
-
-writePendingToolCallAsStatic[ container_Symbol, settings_, cell_CellObject, parser_, found_ ] := Catch[ Module[
-    { dynamicBox, prefix, call, id, chunkID, blob },
-
-    dynamicBox = container[ "DynamicBoxObject" ];
-    If[ ! MatchQ[ dynamicBox, _BoxObject ] || FailureQ @ NotebookRead @ dynamicBox, Throw[ Null, $noPendingToolCall ] ];
-
-    { prefix, call } = splitPendingToolCall[ container[ "DynamicContent" ], found, parser ];
-    If[ workGroupsQ @ container, Throw[ writePendingToolCallInGroup[ container, settings, cell, prefix, call ], $noPendingToolCall ] ];
-    id      = "ChatbookPendingToolCall-" <> createUUID[ ];
-    chunkID = id <> "-Chunk";
-    blob    = pendingToolCallItems[ settings, prefix <> call, id, True, streamingToolCallOpenQ @ container ];
-
-    NotebookWrite[
-        NotebookLocationSpecifier[ dynamicBox, "Before" ],
-        RowBox @ { TagBox[ staticChunkCell @ blob, "ChatbookPendingToolCall", BoxID -> chunkID ], "\n" },
-        None,
-        AutoScroll -> False
-    ];
-
-    container[ "DynamicContent" ] = "";
-    container[ "ActiveToolCall" ] = <|
-        "BoxID"      -> id,
-        "ChunkBoxID" -> chunkID,
-        "String"     -> prefix <> call,
-        "CellObject" -> cell
-    |>;
-    container[ "DynamicUpdatePending" ] = True;
-    container[ "StaticToolCallWritten" ] = True;
-    updateDynamicDisplay @ container
-], $noPendingToolCall ] // LogChatTiming[ "WritePendingToolCall" ];
-
-writePendingToolCallAsStatic // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsubsection::Closed:: *)
-(*staticToolCallQ*)
-(* Whether a pending tool call is written as a static part (see writePendingToolCallAsStatic). Like the other static
-   parts, this needs the dynamic split (see writeChunk0). It's called after the response, outside the chunk handlers, so
-   it checks the settings instead of $dynamicSplit: *)
-staticToolCallQ // beginDefinition;
-
-staticToolCallQ[ settings_Association ] := TrueQ @ And[
-    $WorkspaceChat || $SidebarChat,
-    ! $cloudNotebooks,
-    ! $headlessChat,
-    dynamicSplitQ @ settings,
-    settings[ "AutoFormat" ]
-];
-
-staticToolCallQ // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsubsection::Closed:: *)
-(*writeFinishedToolCallAsStatic*)
-writeFinishedToolCallAsStatic // beginDefinition;
-writeFinishedToolCallAsStatic // Attributes = { HoldFirst };
-
-writeFinishedToolCallAsStatic[ container_Symbol, settings_, append_String ] := Catch[ Module[
-    { active, chunk, box, items },
-    active = container[ "ActiveToolCall" ];
-    KeyDropFrom[ container, "ActiveToolCall" ];
-    chunk = findOutputBox[ active[ "CellObject" ], active[ "ChunkBoxID" ] ];
-    box   = findOutputBox[ active[ "CellObject" ], active[ "BoxID" ] ];
-    If[ ! MatchQ[ chunk, _BoxObject ], Throw[ Null, $noPendingToolCall ] ];
-    items = Block[
-        { $openToolCallBoxes = TrueQ @ $openToolCallBoxes || MatchQ[ box, _BoxObject ] && pendingToolCallOpenQ @ box },
-        formatStaticChunk[ settings, active[ "String" ] <> append, True ]
-    ];
-    NotebookWrite[ chunk, staticChunkCell @ items, None, AutoScroll -> False ]
-], $noPendingToolCall ] // LogChatTiming[ "WriteFinishedToolCall" ];
-
-writeFinishedToolCallAsStatic // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsubsection::Closed:: *)
 (*writeFinishedToolCallInGroup*)
 
 (* Writes a finished tool call into its work group (see writePendingToolCallInGroup), opened if it was opened while its
-   arguments streamed. In place, its whitespace is kept as in the whole response (see writeWorkItems). The group is still
-   in progress, since the chunks of the next response wait until the tool call is written (see workToolCallPendingQ): *)
+   arguments streamed. The group is still in progress, since the chunks of the next response wait until the tool call is
+   written (see workToolCallPendingQ): *)
 writeFinishedToolCallInGroup // beginDefinition;
 writeFinishedToolCallInGroup // Attributes = { HoldFirst };
 
@@ -2961,7 +3238,7 @@ writeFinishedToolCallInGroup[ container_Symbol, settings_, append_String ] :=
             container,
             active[ "CellObject" ],
             Block[ { $openToolCallBoxes = TrueQ @ $openToolCallBoxes || TrueQ @ active[ "Open" ] },
-                formatStaticChunk[ settings, active[ "WorkGroupString" ] <> append, ! TrueQ @ container[ "InPlace" ] ]
+                formatStaticChunk[ settings, active[ "WorkGroupString" ] <> append, False ]
             ]
         ];
         KeyDropFrom[ container, "ActiveToolCall" ];
@@ -2987,11 +3264,7 @@ writePendingToolCallInGroup[ container_Symbol, settings_, cell_CellObject, prefi
         container[ "WorkLabel" ] = None;
         setWorkGroupLabel[ container, cell, label ];
         container[ "ActiveToolCall" ] = <| "WorkGroupString" -> call, "CellObject" -> cell, "Open" -> open |>;
-        If[ TrueQ @ container[ "InPlace" ],
-            refreshTail @ container,
-            container[ "DynamicUpdatePending" ] = True;
-            updateDynamicDisplay @ container
-        ]
+        refreshTail @ container
     ];
 
 writePendingToolCallInGroup // endDefinition;
@@ -3149,7 +3422,6 @@ finishChatOutputInPlace[ settings_, container_Association, cell_CellObject ] := 
         ];
 
         replaceActiveTail[ cell, restItems, None ];
-        removeWorkGroupTails[ container, cell ];
 
         tag = ConfirmMatch[
             Replace[ CurrentValue[ cell, { TaggingRules, "MessageTag" } ], $Failed -> Inherited ],
@@ -3169,32 +3441,46 @@ finishChatOutputInPlace[ settings_, container_Association, cell_CellObject ] := 
             "TaggingRules"
         ];
 
-        SetOptions[
-            cell,
-            CellAutoOverwrite  -> True,
-            CellDingbat        -> Inherited,
-            CellEditDuplicate  -> Inherited,
-            Editable           -> Inherited,
-            GeneratedCell      -> True,
-            Initialization     -> Inherited,
-            LanguageCategory   -> Inherited,
-            LineIndent         -> Inherited,
-            Selectable         -> Inherited,
-            ShowAutoSpellCheck -> Inherited,
-            ShowCursorTracker  -> Inherited,
-            TaggingRules       -> rules
+        evaluateFromFrontEnd[
+            removeWorkGroupTails[ container, cell ];
+
+            SetOptions[
+                cell,
+                CellAutoOverwrite  -> True,
+                CellDingbat        -> Inherited,
+                CellEditDuplicate  -> Inherited,
+                Editable           -> Inherited,
+                GeneratedCell      -> True,
+                Initialization     -> Inherited,
+                LanguageCategory   -> Inherited,
+                LineIndent         -> Inherited,
+                Selectable         -> Inherited,
+                ShowAutoSpellCheck -> Inherited,
+                ShowCursorTracker  -> Inherited,
+                TaggingRules       -> rules
+            ];
+
+            (* Options with sub-options are only removed one sub-option at a time: *)
+            CurrentValue[ cell, { PrivateCellOptions, "ContentsOpacity" } ] = Inherited;
+            CurrentValue[ cell, { CodeAssistOptions, "AutoDetectHyperlinks" } ] = Inherited;
+            (* The sidebar and the assistant window show feedback buttons when the pointer is over the message instead
+               (see attachAssistantMessageButtons): *)
+            If[ assistantOutputQ[ ],
+                CurrentValue[ cell, CellTrayWidgets ] = Inherited,
+                CurrentValue[ cell, { CellTrayWidgets, "ChatFeedback", "Visible" } ] = True
+            ];
+
+            (* If the pointer entered the message before the chat ended, the front end has to draw the message box again to
+               report the pointer's next movement as entering it. Setting any option of the box does that: *)
+            If[ assistantOutputQ[ ] && TrueQ @ $messageButtonsPending, SetOptions[ ParentBox @ First @ Cells @ cell, { } ] ]
         ];
 
-        (* Options with sub-options are only removed one sub-option at a time: *)
-        CurrentValue[ cell, { PrivateCellOptions, "ContentsOpacity" } ] = Inherited;
-        CurrentValue[ cell, { CodeAssistOptions, "AutoDetectHyperlinks" } ] = Inherited;
-        CurrentValue[ cell, { CellTrayWidgets, "ChatFeedback", "Visible" } ] = True;
-
         $lastChatString = string;
-        $lastWorkDurations = Lookup[ rules, "WorkDurations", None ];
+        $lastOutputData = addOutputCellData[ <| |>, rules ];
         $reformattedCell = None;
+        $lastChatOutput = cell;
         attachChatOutputMenu @ cell;
-        returnFocusToChatbar[ ]
+        If[ ! TrueQ @ $SidebarChat, returnFocusToChatbar[ ] ]
     ] ],
     throwInternalFailure
 ];
@@ -3245,13 +3531,11 @@ finishChatOutputInPlace // endDefinition;
 (*Work Groups*)
 
 (* While a response streams, a run of tool calls, thoughts and discarded material is folded into a work group (see
-   Formatting/WorkGroups.wl) from when it starts, in chat notebooks (in place) as well as in the sidebar and the
-   assistant window (static parts):
+   Formatting/WorkGroups.wl) from when it starts, in outputs that are written in place:
    - The group is written as a static part once the lexer has read the line that starts the run (see startWorkGroup), or
-     when a static part has a block and no group is in progress. In place, its content cell has an inner tail (see
+     when a static part has a block and no group is in progress. Its content cell has an inner tail (see
      workGroupTailDynamicModule), and each finished block of the run (a static part, or a finished tool call) is written
-     into the content before it, so it's a real cell that can be opened while the response streams. The sidebar and the
-     assistant window differ (see below).
+     into the content before it, so it's a real cell that can be opened while the response streams.
    - A tool call is only written into the group when it's finished: the header shows it while it's evaluated (see
      writePendingToolCallInGroup). Replacing a pending tool call with the finished one sometimes crashes the front end in
      chat notebooks when the tool takes a few seconds, also without groups (about one replayed response in three on
@@ -3268,37 +3552,21 @@ finishChatOutputInPlace // endDefinition;
    The container has the group in progress ("WorkGroup"), and the start and end of each group of the response
    ("WorkGroupTimes"), which the final formatting uses (see containerWorkDurations).
 
-   If the kernel quits while a group in a chat notebook is in progress, the group is left in the output like the tail,
-   and its header keeps counting the time (also when the notebook is saved and opened again), since only the kernel
-   replaces it.
-
-   The sidebar and the assistant window crashed the front end when the kernel wrote into the content of a group while
-   the response streamed: text inserted before an inline cell, a box replaced along with an inline cell in it, and
-   (about one response in three) a box at the end of the content replaced with a block. There, the kernel writes a
-   group once, and Dynamics show its header and blocks from symbols (see workGroupDynamicCell). An open group there only
-   shows finished blocks: the header shows the block that's streaming or being evaluated. The whole cell is rewritten
-   when the response is finished. *)
+   If the kernel quits while a group is in progress, the group is left in the output like the tail, and its header keeps
+   counting the time (also when the notebook is saved and opened again), since only the kernel replaces it. *)
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
 (*workGroupsQ*)
 
-(* Whether the response folds its work while it streams. This needs the static parts of the dynamic split (see
-   writeChunk0), and the default formatter, which leaves out the blocks of the group from the tail. It's decided once
-   for each response: *)
+(* Whether the response folds its work while it streams. The output must be written in place and split into static parts.
+   It's decided once for each response, by the first chunk: *)
 workGroupsQ // beginDefinition;
 workGroupsQ // Attributes = { HoldFirst };
 
 workGroupsQ[ container_Symbol ] := (
     If[ ! KeyExistsQ[ container, "WorkGroups" ],
-        container[ "WorkGroups" ] = TrueQ @ And[
-            $workGroups,
-            $dynamicSplit,
-            ! $cloudNotebooks,
-            AssociationQ @ $settings,
-            $settings[ "AutoFormat" ],
-            getProcessingFunction[ $settings, "FormatChatOutput" ] === FormatChatOutput
-        ]
+        container[ "WorkGroups" ] = TrueQ @ And[ $workGroups, $dynamicSplit, container[ "InPlace" ] ]
     ];
     container[ "WorkGroups" ]
 );
@@ -3324,26 +3592,6 @@ workToolCallPendingQ // beginDefinition;
 workToolCallPendingQ // Attributes = { HoldFirst };
 workToolCallPendingQ[ container_Symbol ] := KeyExistsQ[ container, "ActiveToolCall" ] && workGroupsQ @ container;
 workToolCallPendingQ // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsubsection::Closed:: *)
-(*staticDisplayPendingQ*)
-
-(* Whether the streaming display of the sidebar or the assistant window doesn't have the box yet that static parts are
-   written before (see activeAIAssistantDynamicModule, which gives it when it's first shown, possibly after the first
-   chunks). Until then, the text of a response with work groups is only collected (see writeChunk0), since writing a
-   group would stop the response (see writeWorkText): *)
-staticDisplayPendingQ // beginDefinition;
-staticDisplayPendingQ // Attributes = { HoldFirst };
-
-staticDisplayPendingQ[ container_Symbol ] := And[
-    ! TrueQ @ container[ "InPlace" ],
-    ! MatchQ[ container[ "DynamicBoxObject" ], _BoxObject ],
-    workGroupsQ @ container
-];
-
-staticDisplayPendingQ // endDefinition;
-
 
 (* The state of the work groups of a response that was refused, which the fallback response doesn't continue (see
    handleRefusal): *)
@@ -3412,8 +3660,9 @@ startWorkGroup[ container_Symbol, cell_CellObject ] :=
             If[ IntegerQ @ pos,
                 container[ "DynamicContent" ] = StringDrop[ content, pos - 1 ];
                 container[ "SplitState"     ] = None;
-                writeWorkItems[ container, cell, formatWorkPart[ container, StringTake[ content, pos - 1 ] ] ];
-                ensureWorkGroup[ container, cell ],
+                With[ { items = formatWorkPart[ container, StringTake[ content, pos - 1 ] ] },
+                    evaluateFromFrontEnd[ writeWorkItems[ container, cell, items ]; ensureWorkGroup[ container, cell ] ]
+                ],
                 container[ "WorkRunMissed" ] = True
             ]
         ]
@@ -3425,19 +3674,15 @@ startWorkGroup // endDefinition;
 (* ::Subsubsection::Closed:: *)
 (*formatWorkPart*)
 
-(* Formats a static part as writeStaticChunkInPlace or writeDynamicChunkAsStatic would. Whitespace before the first
-   block only matters after other parts: *)
+(* Formats a static part. Whitespace before the first block only matters after other parts: *)
 formatWorkPart // beginDefinition;
 formatWorkPart // Attributes = { HoldFirst };
 
-formatWorkPart[ container_Symbol, text_String ] := Which[
-    ! visibleTextQ @ text && ! (TrueQ @ container[ "StaticWritten" ] && text =!= ""),
+formatWorkPart[ container_Symbol, text_String ] :=
+    If[ ! visibleTextQ @ text && ! (TrueQ @ container[ "StaticWritten" ] && text =!= ""),
         { },
-    TrueQ @ container[ "InPlace" ],
-        formatStaticChunk[ $settings, text, staticTrim @ container ],
-    True,
-        activeCodeBlocks @ formatStaticChunk[ $settings, text, True ]
-];
+        formatStaticChunk[ $settings, text, staticTrim @ container ]
+    ];
 
 formatWorkPart // endDefinition;
 
@@ -3451,8 +3696,10 @@ formatWorkPart // endDefinition;
 writeWorkItems // beginDefinition;
 writeWorkItems // Attributes = { HoldFirst };
 
+writeWorkItems[ container_Symbol, cell_CellObject, { } ] := Null;
+
 writeWorkItems[ container_Symbol, cell_CellObject, items_List ] :=
-    Module[ { text = { }, work = { }, pending },
+    evaluateFromFrontEnd @ Module[ { text = { }, work = { }, pending },
         pending = If[ workGroupActiveQ @ container, container[ "WorkGroup", "Whitespace" ], { } ];
         Scan[
             Function[
@@ -3491,32 +3738,20 @@ $$whitespaceOnly = _String? (StringMatchQ[ WhitespaceCharacter... ]);
 (* ::Subsubsection::Closed:: *)
 (*writeWorkText*)
 
-(* Writes items outside of the groups: before the tail of an in-place output, where `record` is what's kept for the
-   comparison with the whole response (see finishChatOutputInPlace), or before the streaming display: *)
+(* Writes items outside of the groups, before the main tail. `record` is what's kept for the comparison with the whole
+   response (see finishChatOutputInPlace): *)
 writeWorkText // beginDefinition;
 writeWorkText // Attributes = { HoldFirst };
 
 writeWorkText[ container_Symbol, cell_, { }, _ ] :=
     Null;
 
-writeWorkText[ container_Symbol, cell_CellObject, items_List, record_List ] /; TrueQ @ container[ "InPlace" ] := (
+writeWorkText[ container_Symbol, cell_CellObject, items_List, record_List ] := (
     replaceActiveTail[ cell, items, container[ "TailCell" ] ];
     refreshTail @ container;
     addInPlaceItems[ container, record ];
     container[ "StaticWritten" ] = True
 );
-
-writeWorkText[ container_Symbol, cell_, items_List, _ ] :=
-    With[ { box = container[ "DynamicBoxObject" ] },
-        If[ ! MatchQ[ box, _BoxObject ] || FailureQ @ NotebookRead @ box, throwTop[ removeTask @ $lastTask; Null ] ];
-        NotebookWrite[
-            NotebookLocationSpecifier[ box, "Before" ],
-            RowBox @ { staticChunkCell @ items, "\n" },
-            None,
-            AutoScroll -> False
-        ];
-        container[ "DynamicUpdatePending" ] = True
-    ];
 
 writeWorkText // endDefinition;
 
@@ -3524,14 +3759,13 @@ writeWorkText // endDefinition;
 (* ::Subsubsection::Closed:: *)
 (*ensureWorkGroup*)
 
-(* Writes a new group, unless one is in progress. In place, it's an "active" group (see workGroupCell) with an
-   inner tail, and the output keeps its id in place of the group until it's finished. In the sidebar and the assistant
-   window, it's drawn from a symbol (see workGroupDynamicCell): *)
+(* Writes a new group with an inner tail (see workGroupCell), unless one is in progress. The output keeps its id in place
+   of the group until it's finished: *)
 ensureWorkGroup // beginDefinition;
 ensureWorkGroup // Attributes = { HoldFirst };
 
 ensureWorkGroup[ container_Symbol, cell_CellObject ] /; ! workGroupActiveQ @ container :=
-    Module[ { times, k, id, ids, start, label, header, state },
+    Module[ { times, k, id, ids, start, label, header },
         times  = Replace[ Lookup[ container, "WorkGroupTimes" ], Except[ _List ] -> { } ];
         k      = Length @ times + 1;
         id     = "ChatbookWorkGroup-" <> createUUID[ ];
@@ -3539,7 +3773,6 @@ ensureWorkGroup[ container_Symbol, cell_CellObject ] /; ! workGroupActiveQ @ con
         start  = AbsoluteTime[ ];
         label  = workLabelBoxes @ Replace[ container[ "WorkLabel" ], Except[ { _, _ } ] -> None ];
         header = TemplateBox[ { start, label }, "ChatWorkGroupActiveHeader", BoxID -> ids[ "Header" ] ];
-        state  = If[ TrueQ @ container[ "InPlace" ], None, createWorkGroupState @ header ];
         container[ "WorkGroupTimes" ] = Append[ times, { start, None } ];
         container[ "WorkGroup" ] = <|
             "Index"      -> k,
@@ -3548,26 +3781,19 @@ ensureWorkGroup[ container_Symbol, cell_CellObject ] /; ! workGroupActiveQ @ con
             "Start"      -> start,
             "Label"      -> label,
             "Items"      -> { },
-            "Whitespace" -> { },
-            "State"      -> state
+            "Whitespace" -> { }
         |>;
-        If[ TrueQ @ container[ "InPlace" ],
-            container[ "WorkGroupTails" ] = Append[ Replace[ Lookup[ container, "WorkGroupTails" ], Except[ _List ] -> { } ], ids[ "Tail" ] ];
-            writeWorkText[
-                container,
-                cell,
-                {
-                    workGroupCell[
-                        header,
-                        Cell[ TextData @ { workGroupTailCell[ container, k, ids[ "Tail" ] ] }, "ChatWorkGroupContent", Background -> None ]
-                    ]
-                },
-                { id }
-            ],
-            (* The groups' symbols are kept until the response is finished, since the groups show them until then (see
-               clearWorkGroupStates): *)
-            container[ "WorkGroupStates" ] = Append[ Replace[ Lookup[ container, "WorkGroupStates" ], Except[ _List ] -> { } ], state ];
-            writeWorkText[ container, cell, { workGroupDynamicCell @ state }, { id } ]
+        container[ "WorkGroupTails" ] = Append[ Replace[ Lookup[ container, "WorkGroupTails" ], Except[ _List ] -> { } ], ids[ "Tail" ] ];
+        writeWorkText[
+            container,
+            cell,
+            {
+                workGroupCell[
+                    header,
+                    Cell[ TextData @ { workGroupTailCell[ container, k, ids[ "Tail" ] ] }, "ChatWorkGroupContent", Background -> None ]
+                ]
+            },
+            { id }
         ]
     ];
 
@@ -3580,10 +3806,9 @@ ensureWorkGroup // endDefinition;
 (* ::Subsubsection::Closed:: *)
 (*insertWorkItems*)
 
-(* Writes blocks into the group in progress, before its inner tail (in place) or at the end of its symbol's blocks, and
-   keeps them for the in-place comparison. The whitespace before them (e.g. from earlier parts, see writeWorkItems)
-   becomes one line break after the group's last block, as in the whole response (see spaceWorkBlocks). The static parts
-   of the sidebar have no whitespace at their ends, and are shown on lines of their own (see workGroupContentBoxes): *)
+(* Writes blocks into the group in progress, before its inner tail, and keeps them for the in-place comparison. The
+   whitespace before them (e.g. from earlier parts, see writeWorkItems) becomes one line break after the group's last
+   block, as in the whole response (see spaceWorkBlocks): *)
 insertWorkItems // beginDefinition;
 insertWorkItems // Attributes = { HoldFirst };
 
@@ -3594,12 +3819,8 @@ insertWorkItems[ container_Symbol, cell_CellObject, items0_List ] :=
     Module[ { group, items },
         group = container[ "WorkGroup" ];
         items = If[ group[ "Items" ] === { }, items0, Rest @ spaceWorkBlocks @ Prepend[ items0, Last @ group[ "Items" ] ] ];
-        If[ TrueQ @ container[ "InPlace" ],
-            With[ { box = findOutputBox[ cell, group[ "IDs", "Tail" ] ] },
-                If[ ! MatchQ[ box, _BoxObject ], throwTop[ removeTask @ $lastTask; Null ] ];
-                NotebookWrite[ NotebookLocationSpecifier[ ParentCell @ box, "Before" ], TextData @ items, None, AutoScroll -> False ]
-            ],
-            appendWorkGroupBox[ group[ "State" ], staticChunkCell @ items0 ]
+        If[ ! writeAtOutputBox[ cell, group[ "IDs", "Tail" ], "Before", TextData @ items ],
+            throwTop[ removeTask @ $lastTask; Null ]
         ];
         container[ "WorkGroup", "Items" ] = Join[ group[ "Items" ], items ];
         (* A label that the tail found before these blocks were written isn't current: *)
@@ -3636,127 +3857,41 @@ setWorkGroupLabel // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
+(*withActivityLabel*)
+
+(* Shows what the chat is doing while `eval` is evaluated between a tool call and the next request, since the progress
+   display is only shown until the response starts (see setProgressDisplay). The label is in the header of the work group
+   in progress, or follows the text if there's none (e.g. in the cloud): *)
+withActivityLabel // beginDefinition;
+withActivityLabel // Attributes = { HoldAll };
+
+withActivityLabel[ container_Symbol, settings_, cell_, name_, eval_ ] /; MatchQ[ cell, _CellObject ] := (
+    (* This would replace the label if it was done after the next request is sent: *)
+    writeFinishedToolCall[ container, settings ];
+    With[ { label = container[ "WorkGroup" ][ "Label" ], text = container[ "DynamicContent" ] },
+        If[ workGroupActiveQ @ container,
+            setWorkGroupLabel[ container, cell, { None, tr @ name } ];
+            WithCleanup[ eval, setWorkGroupLabel[ container, cell, { None, RawBoxes @ label } ] ],
+            container[ "DynamicContent" ] = text <> "\n\n*" <> trRaw @ name <> "*";
+            refreshTail @ container;
+            WithCleanup[ eval, container[ "DynamicContent" ] = text; refreshTail @ container ]
+        ]
+    ]
+);
+
+withActivityLabel[ _, _, _, _, eval_ ] := eval;
+
+withActivityLabel // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
 (*writeWorkGroupHeader*)
 
-(* Replaces the header of a group, which is in a symbol in the sidebar and the assistant window: *)
+(* Replaces the header of a group: *)
 writeWorkGroupHeader // beginDefinition;
-
-writeWorkGroupHeader[ cell_, KeyValuePattern[ "State" -> HoldComplete[ headerSymbol_Symbol, __ ] ], header_TemplateBox ] :=
-    (headerSymbol = header; Null);
-
 writeWorkGroupHeader[ cell_CellObject, group_Association, header_TemplateBox ] :=
-    With[ { box = findOutputBox[ cell, group[ "IDs", "Header" ] ] },
-        If[ MatchQ[ box, _BoxObject ], NotebookWrite[ box, header, None, AutoScroll -> False ] ]
-    ];
-
+    writeAtOutputBox[ cell, group[ "IDs", "Header" ], "Box", header ];
 writeWorkGroupHeader // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsubsection::Closed:: *)
-(*workGroupDynamicCell*)
-
-(* A group in progress in the sidebar or the assistant window. The kernel doesn't write into it: the front end crashed
-   there when blocks were written into the content of a group while the response streamed, e.g. into a box at its end
-   (see "Work Groups"). Instead, Dynamics show its header and its blocks, which are in symbols that the chunk handlers
-   set (see createWorkGroupState). The blocks are only shown while the group is open, which the front end tracks along
-   with the symbol. The whole cell is rewritten when the response is finished, and it's only read then to keep groups
-   open if one was shown open (see workGroupsMaybeOpenQ): *)
-workGroupDynamicCell // beginDefinition;
-
-workGroupDynamicCell[ HoldComplete[ header_Symbol, boxes_Symbol, opened_Symbol ] ] :=
-    workGroupCell[
-        DynamicBox[ workGroupHeaderBoxes @ header, TrackedSymbols :> { header } ],
-        Cell[
-            BoxData @ DynamicBox[
-                If[ TrueQ @ CurrentValue[ EvaluationCell[ ], { TaggingRules, "WorkGroupOpen" } ],
-                    opened = True;
-                    workGroupContentBoxes @ boxes,
-                    ""
-                ],
-                TrackedSymbols :> { boxes }
-            ],
-            "ChatWorkGroupContent",
-            Background -> None
-        ]
-    ];
-
-workGroupDynamicCell // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsubsection::Closed:: *)
-(*createWorkGroupState*)
-
-(* The symbols of a group in progress in the sidebar or the assistant window: its header, its blocks (static parts, see
-   staticChunkCell), and whether its blocks were shown. The header and the blocks are separate, so that a new label
-   doesn't send the blocks of an open group again: *)
-createWorkGroupState // beginDefinition;
-
-createWorkGroupState[ header0_TemplateBox ] := Module[ { header, boxes, opened },
-    header = header0;
-    boxes  = { };
-    opened = False;
-    HoldComplete[ header, boxes, opened ]
-];
-
-createWorkGroupState // endDefinition;
-
-
-appendWorkGroupBox // beginDefinition;
-appendWorkGroupBox[ HoldComplete[ _, boxes_Symbol, _ ], box_ ] := (AppendTo[ boxes, box ]; Null);
-appendWorkGroupBox // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsubsection::Closed:: *)
-(*clearWorkGroupStates*)
-
-(* The container outlives the response (see sendChat), so the symbols of its groups are cleared once the cell that showed
-   them is rewritten (see writeReformattedCell), which releases their blocks: *)
-clearWorkGroupStates // beginDefinition;
-
-clearWorkGroupStates[ container_Association ] :=
-    Scan[
-        Replace[ HoldComplete[ symbols__Symbol ] :> Clear @ symbols ],
-        Replace[ Lookup[ container, "WorkGroupStates" ], Except[ _List ] -> { } ]
-    ];
-
-clearWorkGroupStates // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsubsection::Closed:: *)
-(*workGroupsMaybeOpenQ*)
-
-(* Whether a work group may have been opened while the response streamed, so the cell is read before it's rewritten (see
-   keepOpenWorkGroups). In place, a group can be opened at any time. In the sidebar and the assistant window, a group
-   that was opened has shown its blocks (see workGroupDynamicCell): *)
-workGroupsMaybeOpenQ // beginDefinition;
-
-workGroupsMaybeOpenQ[ container_Association ] /; TrueQ @ container[ "InPlace" ] :=
-    ListQ @ Lookup[ container, "WorkGroupTimes" ];
-
-workGroupsMaybeOpenQ[ container_Association ] :=
-    MemberQ[
-        Replace[ Lookup[ container, "WorkGroupStates" ], Except[ _List ] -> { } ],
-        HoldComplete[ _, _, opened_Symbol ] /; TrueQ @ opened
-    ];
-
-workGroupsMaybeOpenQ // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsubsection::Closed:: *)
-(*workGroupHeaderBoxes*)
-
-(* What the Dynamics of a group in progress show (see workGroupDynamicCell): the header, and the blocks on lines of their
-   own. They're empty when the symbols have no values (e.g. after the kernel quit): *)
-workGroupHeaderBoxes // beginDefinition;
-workGroupHeaderBoxes[ header_TemplateBox ] := header;
-workGroupHeaderBoxes[ _ ] := "";
-workGroupHeaderBoxes // endDefinition;
-
-
-workGroupContentBoxes // beginDefinition;
-workGroupContentBoxes[ boxes: { __ } ] := RowBox @ Riffle[ boxes, "\n" ];
-workGroupContentBoxes[ _ ] := "";
-workGroupContentBoxes // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
@@ -3764,23 +3899,21 @@ workGroupContentBoxes // endDefinition;
 
 (* The header of the group in progress says how long it took. The whitespace after its last block is written after it
    if `writeWhitespace` is True (whitespace at the end of the response is trimmed, and text that finishes the group is
-   written with it). An in-place output keeps the finished group for the comparison with the whole response: *)
+   written with it). The finished group is kept for the comparison with the whole response: *)
 finishWorkGroup // beginDefinition;
 finishWorkGroup // Attributes = { HoldFirst };
 
 finishWorkGroup[ container_Symbol, cell_CellObject, writeWhitespace_ ] :=
-    Module[ { group, end, seconds },
+    evaluateFromFrontEnd @ Module[ { group, end, seconds },
         group   = container[ "WorkGroup" ];
         end     = AbsoluteTime[ ];
         seconds = workGroupSeconds[ end - group[ "Start" ] ];
         container[ "WorkGroupTimes" ] = ReplacePart[ container[ "WorkGroupTimes" ], { group[ "Index" ], 2 } -> end ];
         writeWorkGroupHeader[ cell, group, TemplateBox[ { seconds }, "ChatWorkGroupHeader" ] ];
-        If[ TrueQ @ container[ "InPlace" ],
-            container[ "InPlaceItems" ] = Replace[
-                container[ "InPlaceItems" ],
-                group[ "ID" ] -> makeWorkGroupCell[ joinWorkGroupItems @ group[ "Items" ], seconds ],
-                { 1 }
-            ]
+        container[ "InPlaceItems" ] = Replace[
+            container[ "InPlaceItems" ],
+            group[ "ID" ] -> makeWorkGroupCell[ joinWorkGroupItems @ group[ "Items" ], seconds ],
+            { 1 }
         ];
         KeyDropFrom[ container, { "WorkGroup", "WorkLabel" } ];
         If[ TrueQ @ writeWhitespace, writeWorkText[ container, cell, group[ "Whitespace" ], group[ "Whitespace" ] ] ]
@@ -3797,12 +3930,7 @@ removeWorkGroupTails // beginDefinition;
 
 removeWorkGroupTails[ container_Association, cell_CellObject ] :=
     Scan[
-        Function[
-            id,
-            With[ { box = findOutputBox[ cell, id ] },
-                If[ MatchQ[ box, _BoxObject ], NotebookWrite[ ParentCell @ box, TextData @ { }, None, AutoScroll -> False ] ]
-            ]
-        ],
+        writeAtOutputBox[ cell, #, "Cell", TextData @ { } ] &,
         Replace[ Lookup[ container, "WorkGroupTails" ], Except[ _List ] -> { } ]
     ];
 
@@ -4158,16 +4286,90 @@ simpleToolFreeQ // endDefinition;
 (*toolEvaluation*)
 toolEvaluation // beginDefinition;
 
-toolEvaluation[ settings_, container_Symbol, cell_, as_Association ] := Enclose[
+toolEvaluation[ settings0_, container_Symbol, cell_, as_Association ] := Enclose[
     catchChatStopped @ Module[
+        { settings, messages, newMessages, queued, req, task, limit, ids },
+
+        settings = settings0;
+        messages = ConfirmMatch[ toolLoopBaseMessages @ settings, { __Association }, "Messages" ];
+        queued = Lookup[ container, "QueuedToolCalls", { } ];
+        limit = settings[ "MaxToolResponses" ];
+
+        (* The first call was streamed. Finish it before writing the next, so that each call and its result stay
+           together in the notebook. Submit only once for the batch. *)
+        newMessages = evaluateToolCall[ container, settings, cell, container[ "FullContent" ] ];
+        Do[
+            If[ IntegerQ @ limit && $toolCallCount >= limit, Break[ ] ];
+            writeFinishedToolCall[ container, settings ];
+            writeChunk0[ Dynamic @ container, cell, text, text ];
+            newMessages = Join[ newMessages, evaluateToolCall[ container, settings, cell, text ] ],
+            { text, queued }
+        ];
+        If[ queued =!= { } && settings[ "ToolMethod" ] === "Service",
+            newMessages = batchToolMessages @ newMessages;
+            ids = #[ "RequestID" ] & /@ First[ newMessages ][ "ToolRequests" ];
+            If[ Length @ $toolCallBatches + Length @ ids > $toolStringSplitCacheSize, $toolCallBatches = <| |> ];
+            AssociateTo[ $toolCallBatches, Thread[ ids -> First @ ids ] ]
+        ];
+
+        $finishReason = None;
+
+        If[ TrueQ @ $useLLMServices,
+            { settings, newMessages } = ConfirmMatch[
+                compactToolMessages[ container, settings, cell, messages, newMessages ],
+                { _Association, { __Association } },
+                "ConstructMessages"
+            ];
+            req = ConfirmMatch[ prepareMessagesForLLM[ settings, newMessages ], { __Association }, "PrepareMessages" ],
+            (* TODO: this path will be obsolete when LLMServices is widely available *)
+            req = ConfirmMatch[ makeHTTPRequest[ settings, Join[ messages, newMessages ] ], _HTTPRequest, "HTTPRequest" ]
+        ];
+
+        (* Stopped while the messages were constructed: *)
+        throwIfChatStopped[ ];
+
+        task = $lastTask = chatSubmit[ container, req, cell, settings ];
+
+        writeFinishedToolCall[ container, settings ];
+
+        (* The notebook edits of the call are shown to the user now, so that they can review them while the chat goes on
+           (see "Showing the Edits" in Tools/NotebookTools.wl). This is after the next request is sent, so that it takes
+           place while the model answers. If the chat ends before (stopped, or no request), the end of the turn shows
+           them. *)
+        showToolCallEdits[ ];
+
+        throwIfChatStopped @ task;
+
+        addHandlerArguments[ "Task" -> task ];
+
+        setCurrentValue[ cell, { TaggingRules, "ChatNotebookSettings", "CellObject" }, cell ];
+        setCurrentValue[ cell, { TaggingRules, "ChatNotebookSettings", "Task"       }, task ];
+
+        If[ FailureQ @ task, throwTop @ writeErrorCell[ cell, task ] ];
+
+        If[ task === $Canceled, throwTop @ StopChat @ cell ];
+
+        task
+    ] // LogChatTiming[ "ToolEvaluation" ],
+    throwInternalFailure
+];
+
+toolEvaluation // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*evaluateToolCall*)
+evaluateToolCall // beginDefinition;
+evaluateToolCall // Attributes = { HoldFirst };
+
+evaluateToolCall[ container_Symbol, settings_, cell_, string_String ] := Enclose[
+    Module[
         {
-            string, simple, parser, callPos, toolCall, toolResponse, output,
-            messages, roles, response, newMessages, req, toolID, task, converted, found, labels
+            simple, parser, callPos, toolCall, toolResponse, output, roles, response,
+            newMessages, toolID, converted, found, labels
         },
 
         $toolCallCount = If[ IntegerQ @ $toolCallCount, $toolCallCount + 1, 1 ];
-
-        string = ConfirmBy[ container[ "FullContent" ], StringQ, "FullContent" ];
 
         simple = settings[ "ToolMethod" ] === "Simple";
         parser = If[ simple, simpleToolRequestParser, toolRequestParser ];
@@ -4196,12 +4398,7 @@ toolEvaluation[ settings_, container_Symbol, cell_, as_Association ] := Enclose[
             (* The tool call as it was found, so that it isn't parsed again (see splitPendingToolCall): *)
             found = If[ MatchQ[ callPos, { _Integer, _Integer } ], StringDrop[ converted, First @ callPos - 1 ], None ];
             Block[ { $pendingToolCallLabels = labels },
-                Which[
-                    TrueQ @ container[ "InPlace" ],
-                        writePendingToolCallInPlace[ container, settings, cell, parser, found ],
-                    staticToolCallQ @ settings,
-                        writePendingToolCallAsStatic[ container, settings, cell, parser, found ]
-                ]
+                If[ TrueQ @ container[ "InPlace" ], writePendingToolCallInPlace[ container, settings, cell, parser, found ] ]
             ]
         ];
 
@@ -4234,8 +4431,6 @@ toolEvaluation[ settings_, container_Symbol, cell_, as_Association ] := Enclose[
             <| "ToolResponse" -> toolResponse, "ToolResponseString" -> output |>
         ];
 
-        messages = ConfirmMatch[ toolLoopBaseMessages @ settings, { __Association }, "Messages" ];
-
         roles = ConfirmMatch[ allowedMultimodalRoles @ settings, All | { __String }, "Roles" ];
 
         (* With the responses endpoint, the images in a tool's output are sent in a user message: the one from
@@ -4248,7 +4443,6 @@ toolEvaluation[ settings_, container_Symbol, cell_, as_Association ] := Enclose[
             ];
 
         newMessages = Flatten @ {
-            messages,
             <|
                 "Role"         -> "Assistant",
                 "Content"      -> appendToolCallEndToken[ settings, StringTrim @ string ],
@@ -4262,54 +4456,39 @@ toolEvaluation[ settings_, container_Symbol, cell_, as_Association ] := Enclose[
             ]
         };
 
-        $finishReason = None;
-
-        req = If[ TrueQ @ $useLLMServices,
-                  ConfirmMatch[
-                      prepareMessagesForLLM[ settings, constructToolResponseMessages[ settings, newMessages ] ],
-                      { __Association },
-                      "ConstructMessages"
-                  ],
-                  (* TODO: this path will be obsolete when LLMServices is widely available *)
-                  ConfirmMatch[ makeHTTPRequest[ settings, newMessages ], _HTTPRequest, "HTTPRequest" ]
-              ];
-
         $toolEvaluationResults[ toolID ] = toolResponse;
 
         appendToolResult[ container, settings, output, toolID ];
 
-        (* Stopped while the messages were constructed: *)
         throwIfChatStopped[ ];
-
         If[ ! sendToolResponseQ[ settings, toolResponse ], throwTop @ StopChat @ cell ];
 
-        task = $lastTask = chatSubmit[ container, req, cell, settings ];
-
-        writeFinishedToolCall[ container, settings ];
-
-        (* The notebook edits of the call are shown to the user now, so that they can review them while the chat goes on
-           (see "Showing the Edits" in Tools/NotebookTools.wl). This is after the next request is sent, so that it takes
-           place while the model answers. If the chat ends before (stopped, or no request), the end of the turn shows
-           them. *)
-        showToolCallEdits[ ];
-
-        throwIfChatStopped @ task;
-
-        addHandlerArguments[ "Task" -> task ];
-
-        setCurrentValue[ cell, { TaggingRules, "ChatNotebookSettings", "CellObject" }, cell ];
-        setCurrentValue[ cell, { TaggingRules, "ChatNotebookSettings", "Task"       }, task ];
-
-        If[ FailureQ @ task, throwTop @ writeErrorCell[ cell, task ] ];
-
-        If[ task === $Canceled, throwTop @ StopChat @ cell ];
-
-        task
-    ] // LogChatTiming[ "ToolEvaluation" ],
+        newMessages
+    ],
     throwInternalFailure
 ];
 
-toolEvaluation // endDefinition;
+evaluateToolCall // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*batchToolMessages*)
+(* In a Responses request all calls of a batch precede all outputs. Alternating calls and outputs tells the model
+   that it made several sequential calls, which can lead it to retry the whole batch. Images and hints go last. *)
+batchToolMessages // beginDefinition;
+
+batchToolMessages[ messages_List ] := {
+    <| First @ messages, "ToolRequests" -> Flatten @ Lookup[ messages, "ToolRequests", { } ] |>,
+    <|
+        "Role"          -> "Tool",
+        "Content"       -> "",
+        "ToolResponse"  -> True,
+        "ToolResponses" -> Flatten @ Lookup[ messages, "ToolResponses", { } ]
+    |>,
+    Splice @ DeleteCases[ messages, KeyValuePattern[ ("ToolRequests"|"ToolResponses") -> _ ] ]
+};
+
+batchToolMessages // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
@@ -4721,9 +4900,6 @@ writeFinishedToolCall[ container_Symbol, settings_ ] :=
 writeFinishedToolCall[ container_Symbol, settings_, KeyValuePattern @ { "WorkGroupString" -> _, "Append" -> append_ } ] :=
     writeFinishedToolCallInGroup[ container, settings, append ];
 
-writeFinishedToolCall[ container_Symbol, settings_, KeyValuePattern @ { "ChunkBoxID" -> _, "Append" -> append_ } ] :=
-    writeFinishedToolCallAsStatic[ container, settings, append ];
-
 writeFinishedToolCall[ container_Symbol, settings_, KeyValuePattern[ "Append" -> append_ ] ] :=
     writeFinishedToolCallInPlace[ container, settings, append ];
 
@@ -4737,10 +4913,15 @@ writeFinishedToolCall // endDefinition;
 (*escapeToolCallEnd*)
 (* A tool's output can contain the end marker (e.g. when reading a chat notebook), which would end the tool call there.
    This only changes the response text. The request right after the tool call and the Interpreted view of the tool call
-   (while the result is available) use the original output. The Raw view and later requests show the backslash. *)
+   (while the result is available) use the original output, and so do later requests with the "Service" tool method (see
+   toolStringSplit). The Raw view and later requests with the other tool methods show the backslash. *)
 escapeToolCallEnd // beginDefinition;
 escapeToolCallEnd[ output_String ] := StringReplace[ output, "ENDRESULT" -> "END\\RESULT" ];
 escapeToolCallEnd // endDefinition;
+
+unescapeToolCallEnd // beginDefinition;
+unescapeToolCallEnd[ output_String ] := StringReplace[ output, "END\\RESULT" -> "ENDRESULT" ];
+unescapeToolCallEnd // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
@@ -5313,15 +5494,21 @@ activeAIAssistantCell[
                 ],
                 ShowStringCharacters -> False
             ],
-            cellTags = Replace[ cellTags0, Except[ _String | { ___String } ] :> Inherited ]
+            cellTags  = Replace[ cellTags0, Except[ _String | { ___String } ] :> Inherited ],
+            assistant = assistantOutputQ[ ]
         },
         container[ "InPlace"  ] = True;
         container[ "TailCell" ] = tail;
         Cell[
-            TextData @ { tail },
-            "ChatOutput",
+            chatOutputMessageBox @ TextData @ { tail },
+            If[ TrueQ @ $SidebarChat, "NotebookAssistant`Sidebar`ChatOutput", "ChatOutput" ],
             Initialization     -> None,
-            CellDingbat        -> ToBoxes @ chatbookIcon[ "ChatOutputCellDingbatActive", False ],
+            (* As in the finished output, the assistant window and the sidebar have no dingbat (GH#2043), and only the text
+               in the message box is selectable: *)
+            If[ assistant,
+                Sequence @@ { },
+                CellDingbat -> ToBoxes @ chatbookIcon[ "ChatOutputCellDingbatActive", False ]
+            ],
             CellEditDuplicate  -> False,
             CellTags           -> cellTags,
             CellTrayWidgets    -> <| "ChatFeedback" -> <| "Visible" -> False |> |>,
@@ -5330,7 +5517,7 @@ activeAIAssistantCell[
             LanguageCategory   -> None,
             LineIndent         -> 0,
             PrivateCellOptions -> { "ContentsOpacity" -> 1 },
-            Selectable         -> True,
+            Selectable         -> ! assistant,
             ShowAutoSpellCheck -> False,
             ShowCursorTracker  -> False,
             TaggingRules       -> <| "ChatNotebookSettings" -> toSmallSettings @ settings |>
@@ -5351,14 +5538,14 @@ activeAIAssistantCell[
             uuid      = container[ "UUID" ],
             formatter = getFormattingFunction @ settings,
             cellTags  = Replace[ cellTags0, Except[ _String | { ___String } ] :> Inherited ],
-            assistant = TrueQ @ $WorkspaceChat || TrueQ @ $SidebarChat,
+            assistant = assistantOutputQ[ ],
             outer     = Which[
                 TrueQ @ $WorkspaceChat, assistantMessageBoxActive[ #, "Workspace" ]&,
                 TrueQ @ $SidebarChat,   assistantMessageBoxActive[ #, "Sidebar" ]&,
                 True,                   # & ]
         },
         Cell[
-            BoxData @ outer @ ToBoxes @ activeAIAssistantDynamicModule[ container, settings, task, formatter, reformat ],
+            BoxData @ outer @ ToBoxes @ activeAIAssistantDynamicModule[ container, task, formatter, reformat ],
             "Output",
             If[ $SidebarChat, "NotebookAssistant`Sidebar`ChatOutput", "ChatOutput" ],
             If[ TrueQ @ $AutomaticAssistance && MatchQ[ minimized, True|Automatic ],
@@ -5393,6 +5580,31 @@ activeAIAssistantCell // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
+(*assistantOutputQ*)
+
+(* Whether the chat output is in the sidebar or the assistant window: *)
+assistantOutputQ // beginDefinition;
+assistantOutputQ[ ] := TrueQ @ $WorkspaceChat || TrueQ @ $SidebarChat;
+assistantOutputQ // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*chatOutputMessageBox*)
+
+(* In the sidebar and the assistant window, the text of a chat output is an editable inline cell in a message box: *)
+chatOutputMessageBox // beginDefinition;
+
+chatOutputMessageBox[ text_TextData ] /; ! assistantOutputQ[ ] := text;
+
+chatOutputMessageBox[ text_TextData ] := BoxData @ TemplateBox[
+    { Cell[ text, Background -> None, Editable -> True, Selectable -> True ] },
+    If[ TrueQ @ $WorkspaceChat, "AssistantMessageBox", "NotebookAssistant`Sidebar`AssistantMessageBox" ]
+];
+
+chatOutputMessageBox // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
 (*inPlaceTailDynamicModule*)
 
 (* The tail of an in-place chat output (see inPlaceOutputQ). It's kept while the response streams and replaced at the end
@@ -5410,15 +5622,17 @@ inPlaceTailDynamicModule[ container_, formatter_ ] :=
     inPlaceTailDynamicModule[ container, formatter, createDynamicTrigger @ container ];
 
 inPlaceTailDynamicModule[ container_, formatter_, HoldComplete[ trigger_Symbol ] ] :=
-    DynamicModule[ { cachedDynamicOutput, displayedContentHash = None, toolCallOpen = False },
+    DynamicModule[ { cachedDynamicOutput, displayedContentHash = None, scrollPending = False, toolCallOpen = False },
         Dynamic[
             (* The chunk handlers can request an immediate update via the trigger (see updateDynamicDisplay): *)
             trigger;
             (* After a kernel quit, the container is gone, so the last display stays: *)
             If[ ! AssociationQ @ container,
                 cachedDynamicOutput,
-                With[ { contentHash = Hash @ { container[ "DynamicContent" ], toolCallOpen } },
-                    If[ contentHash =!= displayedContentHash,
+                With[
+                    { contentHash = Hash @ { container[ "DynamicContent" ], toolCallOpen } },
+                    { changed = contentHash =!= displayedContentHash },
+                    If[ changed,
                         cachedDynamicOutput = catchTop @ withStreamingToolCallState[
                             container,
                             toolCallOpen,
@@ -5426,6 +5640,8 @@ inPlaceTailDynamicModule[ container_, formatter_, HoldComplete[ trigger_Symbol ]
                         ];
                         displayedContentHash = If[ FailureQ @ cachedDynamicOutput, None, contentHash ]
                     ];
+                    (* Scrolling happens before new output is displayed, so scroll once more after it: *)
+                    If[ changed || scrollPending, scrollPending = scrollChatOutput @ container && changed ];
                     cachedDynamicOutput
                 ]
             ],
@@ -5439,6 +5655,35 @@ inPlaceTailDynamicModule // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
+(*scrollChatOutput*)
+
+(* Scrolls to the end of an output in the sidebar, which has a "ScrollFunction" (see sendChat). Gives whether it did: *)
+scrollChatOutput // beginDefinition;
+scrollChatOutput[ container_Association ] := scrollChatOutput @ container[ "ScrollFunction" ];
+scrollChatOutput[ scroll_Function ] := (scroll[ ]; True);
+scrollChatOutput[ _ ] := False;
+scrollChatOutput // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*sidebarScrollFunction*)
+
+(* The function that scrolls the sidebar of the chat output `cell` to its end. The sidebar's scrolling content cell has
+   the symbol of its scroll position (see makeSidebarChatScrollingCell). In 15.0, the front end replaces the position with
+   a number when the content grows, so there the sidebar stops at the start of a long response: *)
+sidebarScrollFunction // beginDefinition;
+
+sidebarScrollFunction[ cell_CellObject ] := Lookup[
+    CurrentValue[ ParentCell @ cell, TaggingRules ],
+    "ScrollPositionSymbol",
+    Function[ Null ],
+    Function[ x, Function[ FE`Evaluate @ FEPrivate`Set[ x, { 0, Scaled[ 1. ] } ] ], HoldFirst ]
+];
+
+sidebarScrollFunction // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
 (*withStreamingToolCallState*)
 
 (* Evaluates the streaming display `eval` with the open state of a tool call whose arguments are still streaming (see
@@ -5446,7 +5691,7 @@ inPlaceTailDynamicModule // endDefinition;
    which the front end toggles, and which it sends to the kernel when the display is refreshed. The display gives it to
    the chunk handlers in the container, so that the pending tool call can be opened if it was (see
    pendingToolCallItems), and the chunk handlers request a reset to closed once the tool call has been written, since the
-   next tool call is shown in the same display (in the sidebar and assistant window). *)
+   next tool call is shown in the same display. *)
 withStreamingToolCallState // beginDefinition;
 withStreamingToolCallState // Attributes = { HoldAll };
 
@@ -5478,19 +5723,18 @@ activeAIAssistantDynamicModule // beginDefinition;
 
 activeAIAssistantDynamicModule // Attributes = { HoldFirst };
 
-activeAIAssistantDynamicModule[ container_, settings_, task_, formatter_, reformat_ ] :=
-    activeAIAssistantDynamicModule[ container, settings, task, formatter, reformat, createDynamicTrigger @ container ];
+activeAIAssistantDynamicModule[ container_, task_, formatter_, reformat_ ] :=
+    activeAIAssistantDynamicModule[ container, task, formatter, reformat, createDynamicTrigger @ container ];
 
 (* Let the writeResult function do the final rewrite of the cell; it also ensures the cell is editable before rewrite *)
 activeAIAssistantDynamicModule[
     container_,
-    settings_,
     task_,
     formatter_,
     reformat_,
     HoldComplete[ trigger_Symbol ]
 ] :=
-DynamicModule[ { kernelWasQuitQ = False, originalSessionID = $SessionID, dmBox, topCell, finishedSignal = False, cachedDynamicOutput, displayedContentHash = None, scrollPending = False, scrollToEnd = Function[ Null ], toolCallOpen = False },
+DynamicModule[ { kernelWasQuitQ = False, originalSessionID = $SessionID, dmBox, topCell, finishedSignal = False, cachedDynamicOutput, displayedContentHash = None, scrollPending = False, toolCallOpen = False },
     DynamicWrapper[
         PaneSelector[
             {
@@ -5505,17 +5749,16 @@ DynamicModule[ { kernelWasQuitQ = False, originalSessionID = $SessionID, dmBox, 
                             (* Nothing changed since the last update, so there's nothing to reformat: *)
                             contentHash === displayedContentHash,
                                 (* Scrolling happens before new output is displayed, so scroll once more after it: *)
-                                If[ TrueQ @ scrollPending, scrollPending = False; scrollToEnd[ ] ];
+                                If[ scrollPending, scrollPending = False; scrollChatOutput @ container ];
                                 cachedDynamicOutput,
                             True,
-                                scrollToEnd[ ];
+                                scrollPending = scrollChatOutput @ container;
                                 cachedDynamicOutput = catchTop @ withStreamingToolCallState[
                                     container,
                                     toolCallOpen,
                                     dynamicTextDisplay[ container, formatter, reformat ]
                                 ];
                                 displayedContentHash = If[ FailureQ @ cachedDynamicOutput, None, contentHash ];
-                                scrollPending = True;
                                 cachedDynamicOutput
                         ]
                     ],
@@ -5539,21 +5782,10 @@ DynamicModule[ { kernelWasQuitQ = False, originalSessionID = $SessionID, dmBox, 
     Deinitialization :> Quiet @ TaskRemove @ task,
     Initialization   :> (
         dmBox = EvaluationBox[ ];
-        Which[
-            TrueQ @ $SidebarChat,
-                topCell = ParentCell @ EvaluationCell[ ];
-                If[ scrollOutputQ @ settings,
-                    scrollToEnd = Lookup[
-                        CurrentValue[ ParentCell @ topCell, TaggingRules ],
-                        "ScrollPositionSymbol",
-                        Function[ Null ],
-                        Function[ x, Function[ x = { 0, Scaled[ 1. ] } ], HoldFirst ]
-                    ]
-                ],
-            True,
-                (* Only the sidebar follows the response as it streams (see scrollOutputQ). In the assistant window,
-                   the display is in an inline cell of the chat output (its message box): *)
-                topCell = With[ { c = EvaluationCell[ ] }, Replace[ ParentCell @ c, Except[ _CellObject ] :> c ] ]
+        (* In the sidebar and the assistant window, the display is in an inline cell of the chat output (its message
+           box). The sidebar's outputs are always in another cell: *)
+        topCell = With[ { c = EvaluationCell[ ] },
+            If[ TrueQ @ $SidebarChat, ParentCell @ c, Replace[ ParentCell @ c, Except[ _CellObject ] :> c ] ]
         ];
         If[ AssociationQ @ container, container[ "DynamicBoxObject" ] = dmBox ];
         kernelWasQuitQ = (originalSessionID =!= $SessionID))  (* whenever the cell re-draws, check the $SessionID *)
@@ -5782,13 +6014,10 @@ writeReformattedCell // beginDefinition;
 writeReformattedCell[ settings_, container: KeyValuePattern[ "FullContent" -> string_ ], cell_CellObject ] :=
     Block[
         {
-            $keepOpenToolCalls  = TrueQ @ Lookup[ container, "StaticToolCallWritten" ] || workGroupsMaybeOpenQ @ container,
+            $keepOpenToolCalls  = KeyExistsQ[ container, "WorkGroupTimes" ],
             $workGroupDurations = containerWorkDurations @ container
         },
-        With[ { result = writeReformattedCell[ settings, string, cell ] },
-            clearWorkGroupStates @ container;
-            result
-        ]
+        writeReformattedCell[ settings, string, cell ]
     ];
 
 writeReformattedCell[ settings_, $$progressIndicator, cell_CellObject ] :=
@@ -5796,8 +6025,8 @@ writeReformattedCell[ settings_, $$progressIndicator, cell_CellObject ] :=
 
 writeReformattedCell[ settings_, None, cell_CellObject ] :=
     With[ { taggingRules = Association @ CurrentValue[ cell, TaggingRules ] },
-        $lastChatString    = None;
-        $lastWorkDurations = None;
+        $lastChatString = None;
+        $lastOutputData = <| |>;
         If[ AssociationQ @ taggingRules[ "PageData" ],
             restoreLastPage[ settings, taggingRules, cell ],
             NotebookDelete @ cell
@@ -5824,10 +6053,10 @@ writeReformattedCell[ settings_, string0_String, cell_CellObject ] := Enclose[
             new      = reformatCell[ settings, string, tag, open, label, pageData, cellTags, uuid ];
             If[ TrueQ @ $keepOpenToolCalls, new = keepOpenToolCalls[ cell, new ] ];
 
-            $lastChatString    = string;
-            $lastWorkDurations = Replace[ outputWorkDurations @ new, Inherited -> None ];
-            $reformattedCell   = new;
-            $lastChatOutput    = None;
+            $lastChatString  = string;
+            $lastOutputData  = addOutputCellData[ <| |>, new ];
+            $reformattedCell = new;
+            $lastChatOutput  = None;
 
             If[ $cloudNotebooks, Return[ ] ]; (* Cloud: $reformattedCell becoming a CellObject causes the output to rewrite; does not work on desktop *)
 
@@ -5880,9 +6109,8 @@ writeReformattedCell // endDefinition;
 (* ::Subsubsection::Closed:: *)
 (*keepOpenToolCalls*)
 
-(* Tool calls that were opened while the response streamed (see writePendingToolCallAsStatic) stay open when the cell
-   is rewritten. They're found by their "ID" tagging rule. This is only done if writePendingToolCallAsStatic wrote a
-   tool call or a work group may have been opened ($keepOpenToolCalls, see workGroupsMaybeOpenQ): *)
+(* Tool calls that were opened while the response streamed stay open when the cell is rewritten. They're found by their
+   "ID" tagging rule. This is only done if the output has work groups, or if it was written in place ($keepOpenToolCalls): *)
 keepOpenToolCalls // beginDefinition;
 
 keepOpenToolCalls[ cell_CellObject, new_Cell ] :=
@@ -5906,7 +6134,7 @@ keepOpenToolCalls // endDefinition;
 
 openToolCallIDs // beginDefinition;
 
-(* The tool calls are in the inline cells of static parts, which Cells doesn't give, so the cell is read: *)
+(* The tool calls are in the inline cells of work groups, which Cells doesn't give, so the cell is read: *)
 openToolCallIDs[ cell_ ] := Cases[
     cell,
     Cell[ ___, "InlineToolCall", ___, TaggingRules -> KeyValuePattern @ { "ID" -> id_String, "Open" -> True }, ___ ] :> id,
@@ -5977,7 +6205,7 @@ reformatCell // beginDefinition;
 
 (* FIXME: why does this actually need UsingFrontEnd here? *)
 reformatCell[ settings_, string_, tag_, open_, label_, pageData_, cellTags_, uuid_ ] := usingFrontEnd @ Enclose[
-    Module[ { formatter, toolFormatter, content, rules, outer },
+    Module[ { formatter, toolFormatter, content, rules },
 
         formatter = Confirm[ getFormattingFunction @ settings, "GetFormattingFunction" ];
         toolFormatter = Confirm[ getToolFormatter @ settings, "GetToolFormatter" ];
@@ -5999,23 +6227,8 @@ reformatCell[ settings_, string_, tag_, open_, label_, pageData_, cellTags_, uui
             "TaggingRules"
         ];
 
-        outer = Which[
-            TrueQ @ $WorkspaceChat,
-                BoxData @ TemplateBox[
-                    { Cell[ #, Background -> None, Editable -> True, Selectable -> True ] },
-                    "AssistantMessageBox"
-                ] &,
-            TrueQ @ $SidebarChat,
-                BoxData @ TemplateBox[
-                    { Cell[ #, Background -> None, Editable -> True, Selectable -> True ] },
-                    "NotebookAssistant`Sidebar`AssistantMessageBox"
-                ] &,
-            True,
-                # &
-        ];
-
         Cell[
-            outer @ content,
+            chatOutputMessageBox @ content,
             If[ TrueQ @ $AutomaticAssistance,
                 Switch[ tag,
                         "[ERROR]"  , "AssistantOutputError",
@@ -6123,6 +6336,7 @@ makeReformattedCellTaggingRules[
             "HasChatData"      -> hasChatData @ chatData,
             "PromptCacheID"    -> promptCacheID @ settings,
             "WorkDurations"    -> outputWorkDurations @ content,
+            "Compaction"       -> compactionRecord @ settings,
             "PageData"         -> If[ $cloudNotebooks, Inherited, <|
                 "Pages"      -> Append[ pages, p -> makeMinimalPageData[ content, settings ] ],
                 "PageCount"  -> p,
@@ -6142,7 +6356,8 @@ makeReformattedCellTaggingRules[ settings_, string_, tag: _String|Inherited, con
                 "ChatData"         -> chatData,
                 "HasChatData"      -> hasChatData @ chatData,
                 "PromptCacheID"    -> promptCacheID @ settings,
-                "WorkDurations"    -> outputWorkDurations @ content
+                "WorkDurations"    -> outputWorkDurations @ content,
+                "Compaction"       -> compactionRecord @ settings
             |>,
             Inherited
         ]
@@ -6155,7 +6370,7 @@ makeReformattedCellTaggingRules // endDefinition;
 (*outputWorkDurations*)
 
 (* The time that each work group in the output took (see Formatting/WorkGroups.wl), which a saved chat keeps (see
-   addWorkDurations in ChatMessages.wl). An output that's finished in place has its groups in the cell (`content` is
+   addOutputCellData in ChatMessages.wl). An output that's finished in place has its groups in the cell (`content` is
    empty), and they took $workGroupDurations. Nothing is kept when no time is known: *)
 outputWorkDurations // beginDefinition;
 
@@ -6345,7 +6560,7 @@ throwFailureToChatOutput[ failure_ ] :=
     throwFailureToChatOutput[ $lastTask, $lastCellObject, failure ];
 
 throwFailureToChatOutput[ task_, cell_CellObject, failure_ ] := (
-    Quiet @ TaskRemove @ task;
+    removeTask @ task;
     If[ StringQ @ CurrentValue[ cell, ExpressionUUID ],
         throwTop @ writeErrorCell[ cell, failure ],
         throwTop @ failure
@@ -6353,7 +6568,7 @@ throwFailureToChatOutput[ task_, cell_CellObject, failure_ ] := (
 );
 
 throwFailureToChatOutput[ task_, _, failure_Failure ] := (
-    Quiet @ TaskRemove @ task;
+    removeTask @ task;
     throwTop @ failure
 );
 

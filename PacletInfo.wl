@@ -1,7 +1,7 @@
 PacletObject[ <|
     "Name"           -> "Wolfram/Chatbook",
     "PublisherID"    -> "Wolfram",
-    "Version"        -> "2.7.258",
+    "Version"        -> "2.7.285",
     "WolframVersion" -> "15.0+",
     "Description"    -> "Wolfram Notebooks + LLMs",
     "License"        -> "MIT",
@@ -38,12 +38,14 @@ PacletObject[ <|
                 { "CellDiff"            , "CellDiff"                 },
                 { "DisplayFunctions"    , "DisplayFunctions.wxf"     },
                 { "Snippets"            , "Snippets"                 },
-                { "Skills"              , "Skills"                   },
                 { "TemplateBoxOptions"  , "TemplateBoxOptions.wxf"   },
                 { "Tokenizers"          , "Tokenizers"               },
                 { "SyntaxInformation"   , "SyntaxArguments.wxf"      },
                 { "SyntaxOptions"       , "SyntaxOptions.wxf"        }
             }
+        },
+        { "AgentTools",
+            "AgentSkills" -> { "resource-function-authoring" }
         },
         { "LLMConfiguration",
             "Personas" -> {

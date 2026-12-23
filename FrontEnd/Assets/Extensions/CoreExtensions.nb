@@ -11,7 +11,7 @@ Notebook[
   Cell["Chatbook Core.nb Extensions", "Title"],
   Cell[
    StyleData["ChatStyleSheetInformation"],
-   TaggingRules -> <|"StyleSheetVersion" -> "2.7.258.4006400695"|>
+   TaggingRules -> <|"StyleSheetVersion" -> "2.7.285.4006994373"|>
   ],
   Cell[
    StyleData["NotebookAssistant`Text"],
@@ -6355,7 +6355,7 @@ Notebook[
                      ],
                      DynamicBox[
                       ToBoxes[
-                       Function[{Typeset`name, Typeset`template, Typeset`index, Typeset`label}, Style[With[{Typeset`text = If[IntegerQ[Typeset`index] && MatchQ[Typeset`label, {Blank[], Blank[]}], Replace[Part[Typeset`label, Typeset`index], Dynamic[FEPrivate`FrontEndResource[Pattern[Typeset`resource, BlankNullSequence[]]], BlankNullSequence[]] :> FrontEndResource[Typeset`resource]], None]}, Which[StringQ[Typeset`text], Style[Typeset`text, FontWeight -> "Plain"], StringQ[Typeset`template], Row[MapIndexed[Function[{Typeset`s, Typeset`i}, If[EvenQ[First[Typeset`i]], Typeset`name, Typeset`s]], StringSplit[Typeset`template, "`", All]]], True, Typeset`name]], ShowStringCharacters -> False]][
+                       Function[{Typeset`name, Typeset`template, Typeset`index, Typeset`label}, Style[With[{Typeset`text = If[IntegerQ[Typeset`index] && MatchQ[Typeset`label, {Blank[], Blank[]}], Replace[Part[Typeset`label, Typeset`index], Alternatives[FEPrivate`FrontEndResource[Pattern[Typeset`resource, BlankNullSequence[]]], Dynamic[FEPrivate`FrontEndResource[Pattern[Typeset`resource, BlankNullSequence[]]], BlankNullSequence[]]] :> FrontEndResource[Typeset`resource]], None]}, Which[StringQ[Typeset`text], Style[Typeset`text, FontWeight -> "Plain"], StringQ[Typeset`template], Row[MapIndexed[Function[{Typeset`s, Typeset`i}, If[EvenQ[First[Typeset`i]], Typeset`name, Typeset`s]], StringSplit[Typeset`template, "`", All]]], True, Typeset`name]], ShowStringCharacters -> False]][
                         Style[#2, FontWeight -> "Plain"],
                         FrontEndResource[
                          "ChatbookStrings",
@@ -6509,7 +6509,7 @@ Notebook[
                      ],
                      DynamicBox[
                       ToBoxes[
-                       Function[{Typeset`name, Typeset`template, Typeset`index, Typeset`label}, Style[With[{Typeset`text = If[IntegerQ[Typeset`index] && MatchQ[Typeset`label, {Blank[], Blank[]}], Replace[Part[Typeset`label, Typeset`index], Dynamic[FEPrivate`FrontEndResource[Pattern[Typeset`resource, BlankNullSequence[]]], BlankNullSequence[]] :> FrontEndResource[Typeset`resource]], None]}, Which[StringQ[Typeset`text], Style[Typeset`text, FontWeight -> "Plain"], StringQ[Typeset`template], Row[MapIndexed[Function[{Typeset`s, Typeset`i}, If[EvenQ[First[Typeset`i]], Typeset`name, Typeset`s]], StringSplit[Typeset`template, "`", All]]], True, Typeset`name]], ShowStringCharacters -> False]][
+                       Function[{Typeset`name, Typeset`template, Typeset`index, Typeset`label}, Style[With[{Typeset`text = If[IntegerQ[Typeset`index] && MatchQ[Typeset`label, {Blank[], Blank[]}], Replace[Part[Typeset`label, Typeset`index], Alternatives[FEPrivate`FrontEndResource[Pattern[Typeset`resource, BlankNullSequence[]]], Dynamic[FEPrivate`FrontEndResource[Pattern[Typeset`resource, BlankNullSequence[]]], BlankNullSequence[]]] :> FrontEndResource[Typeset`resource]], None]}, Which[StringQ[Typeset`text], Style[Typeset`text, FontWeight -> "Plain"], StringQ[Typeset`template], Row[MapIndexed[Function[{Typeset`s, Typeset`i}, If[EvenQ[First[Typeset`i]], Typeset`name, Typeset`s]], StringSplit[Typeset`template, "`", All]]], True, Typeset`name]], ShowStringCharacters -> False]][
                         Style[#2, FontWeight -> "Plain"],
                         FrontEndResource[
                          "ChatbookStrings",
@@ -7002,7 +7002,7 @@ Notebook[
                      ],
                      DynamicBox[
                       ToBoxes[
-                       Function[{Typeset`name, Typeset`template, Typeset`index, Typeset`label}, Style[With[{Typeset`text = If[IntegerQ[Typeset`index] && MatchQ[Typeset`label, {Blank[], Blank[]}], Replace[Part[Typeset`label, Typeset`index], Dynamic[FEPrivate`FrontEndResource[Pattern[Typeset`resource, BlankNullSequence[]]], BlankNullSequence[]] :> FrontEndResource[Typeset`resource]], None]}, Which[StringQ[Typeset`text], Style[Typeset`text, FontWeight -> "Plain"], StringQ[Typeset`template], Row[MapIndexed[Function[{Typeset`s, Typeset`i}, If[EvenQ[First[Typeset`i]], Typeset`name, Typeset`s]], StringSplit[Typeset`template, "`", All]]], True, Typeset`name]], ShowStringCharacters -> False]][
+                       Function[{Typeset`name, Typeset`template, Typeset`index, Typeset`label}, Style[With[{Typeset`text = If[IntegerQ[Typeset`index] && MatchQ[Typeset`label, {Blank[], Blank[]}], Replace[Part[Typeset`label, Typeset`index], Alternatives[FEPrivate`FrontEndResource[Pattern[Typeset`resource, BlankNullSequence[]]], Dynamic[FEPrivate`FrontEndResource[Pattern[Typeset`resource, BlankNullSequence[]]], BlankNullSequence[]]] :> FrontEndResource[Typeset`resource]], None]}, Which[StringQ[Typeset`text], Style[Typeset`text, FontWeight -> "Plain"], StringQ[Typeset`template], Row[MapIndexed[Function[{Typeset`s, Typeset`i}, If[EvenQ[First[Typeset`i]], Typeset`name, Typeset`s]], StringSplit[Typeset`template, "`", All]]], True, Typeset`name]], ShowStringCharacters -> False]][
                         Style[#2, FontWeight -> "Plain"],
                         FrontEndResource[
                          "ChatbookStrings",
@@ -7163,7 +7163,7 @@ Notebook[
                      ],
                      DynamicBox[
                       ToBoxes[
-                       Function[{Typeset`name, Typeset`template, Typeset`index, Typeset`label}, Style[With[{Typeset`text = If[IntegerQ[Typeset`index] && MatchQ[Typeset`label, {Blank[], Blank[]}], Replace[Part[Typeset`label, Typeset`index], Dynamic[FEPrivate`FrontEndResource[Pattern[Typeset`resource, BlankNullSequence[]]], BlankNullSequence[]] :> FrontEndResource[Typeset`resource]], None]}, Which[StringQ[Typeset`text], Style[Typeset`text, FontWeight -> "Plain"], StringQ[Typeset`template], Row[MapIndexed[Function[{Typeset`s, Typeset`i}, If[EvenQ[First[Typeset`i]], Typeset`name, Typeset`s]], StringSplit[Typeset`template, "`", All]]], True, Typeset`name]], ShowStringCharacters -> False]][
+                       Function[{Typeset`name, Typeset`template, Typeset`index, Typeset`label}, Style[With[{Typeset`text = If[IntegerQ[Typeset`index] && MatchQ[Typeset`label, {Blank[], Blank[]}], Replace[Part[Typeset`label, Typeset`index], Alternatives[FEPrivate`FrontEndResource[Pattern[Typeset`resource, BlankNullSequence[]]], Dynamic[FEPrivate`FrontEndResource[Pattern[Typeset`resource, BlankNullSequence[]]], BlankNullSequence[]]] :> FrontEndResource[Typeset`resource]], None]}, Which[StringQ[Typeset`text], Style[Typeset`text, FontWeight -> "Plain"], StringQ[Typeset`template], Row[MapIndexed[Function[{Typeset`s, Typeset`i}, If[EvenQ[First[Typeset`i]], Typeset`name, Typeset`s]], StringSplit[Typeset`template, "`", All]]], True, Typeset`name]], ShowStringCharacters -> False]][
                         Style[#2, FontWeight -> "Plain"],
                         FrontEndResource[
                          "ChatbookStrings",
@@ -10777,11 +10777,6 @@ Notebook[
    ShowCellBracket -> False,
    CellMargins -> {{10, 5}, {30, 12}},
    Initialization :> None,
-   CellFrameColor ->
-    LightDarkSwitched[
-     RGBColor[0.921569, 0.952941, 0.968627],
-     RGBColor[0.215686, 0.258824, 0.290196]
-    ],
    Background -> None,
    FrameBoxOptions -> {BaselinePosition -> Baseline},
    PaneBoxOptions -> {BaselinePosition -> Baseline}
@@ -10922,7 +10917,7 @@ Notebook[
     "NotebookAssistant`Sidebar`StyleSheetInformation"
    ],
    TaggingRules -> <|
-    "WorkspaceChatStyleSheetVersion" -> "2.7.258.4006400695"
+    "WorkspaceChatStyleSheetVersion" -> "2.7.285.4006994373"
    |>
   ],
   Cell[

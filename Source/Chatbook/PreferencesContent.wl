@@ -1209,18 +1209,24 @@ makeMergeMessagesCheckbox // endDefinition;
 makeFeaturesContent // beginDefinition;
 
 makeFeaturesContent[ Dynamic[ dmPrefCache_ ] ] := Enclose[
-    Module[ { multimodal, toolsEnabled, toolFrequency },
+    Module[ { multimodal, toolsEnabled, toolFrequency, notebookEditing, autoApplyEdits },
 
-        multimodal    = ConfirmMatch[ makeMultimodalMenu[ Dynamic @ dmPrefCache ]           , _Style, "Multimodal"    ];
-        toolsEnabled  = ConfirmMatch[ makeToolsEnabledMenu[ Dynamic @ dmPrefCache ]         , _Style, "ToolsEnabled"  ];
-        toolFrequency = ConfirmMatch[ makeToolCallFrequencySelector[ Dynamic @ dmPrefCache ], _Style, "ToolFrequency" ];
+        multimodal      = ConfirmMatch[ makeMultimodalMenu[ Dynamic @ dmPrefCache ]           , _Style, "Multimodal"    ];
+        toolsEnabled    = ConfirmMatch[ makeToolsEnabledMenu[ Dynamic @ dmPrefCache ]         , _Style, "ToolsEnabled"  ];
+        toolFrequency   = ConfirmMatch[ makeToolCallFrequencySelector[ Dynamic @ dmPrefCache ], _Style, "ToolFrequency" ];
+        notebookEditing = ConfirmMatch[
+            makeNotebookEditingCheckbox[ Dynamic @ dmPrefCache ],
+            _Style|Nothing,
+            "NotebookEditing"
+        ];
+        autoApplyEdits = ConfirmMatch[
+            makeAutoApplyNotebookEditsCheckbox[ Dynamic @ dmPrefCache ],
+            _Style|Nothing,
+            "AutoApplyNotebookEdits"
+        ];
 
         Grid[
-            {
-                { multimodal    },
-                { toolsEnabled  },
-                { toolFrequency }
-            },
+            List /@ { multimodal, toolsEnabled, toolFrequency, notebookEditing, autoApplyEdits },
             Alignment -> { Left, Baseline },
             Spacings  -> { 0, 0.7 }
         ]
@@ -1371,6 +1377,94 @@ makeToolCallFrequencySelector[ Dynamic[ dmPrefCache_ ] ] := highlightControl[
 ];
 
 makeToolCallFrequencySelector // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*makeNotebookEditingCheckbox*)
+makeNotebookEditingCheckbox // beginDefinition;
+
+(* The notebook tools of the sidebar and the Notebook Assistant window ("NotebookEditing" in Tools/NotebookTools.wl),
+   which the cloud doesn't have. Checked by default, except where notebook editing is a preview: *)
+makeNotebookEditingCheckbox[ Dynamic[ dmPrefCache_ ] ] :=
+    If[ TrueQ @ $cloudNotebooks,
+        Nothing,
+        highlightControl[
+            prefsCheckbox[
+                Function[ dmPrefCache[ "NotebookEditing" ] = CurrentChatSettings[ $FrontEnd, "NotebookEditing" ] = # ],
+                infoTooltip[
+                    notebookEditingLabel @ Wolfram`Chatbook`Tools`NotebookTools`notebookEditingPreviewQ[ ],
+                    tr[ "PreferencesContentNotebookEditingTooltip" ]
+                ],
+                Hold @ Wolfram`Chatbook`Tools`NotebookTools`notebookEditingQ @ Lookup[ dmPrefCache, "NotebookEditing" ]
+            ],
+            "Notebooks",
+            "NotebookEditing"
+        ]
+    ];
+
+makeNotebookEditingCheckbox // endDefinition;
+
+
+notebookEditingLabel // beginDefinition;
+
+notebookEditingLabel[ False ] := tr[ "PreferencesContentNotebookEditingLabel" ];
+
+notebookEditingLabel[ True ] := Row @ {
+    tr[ "PreferencesContentNotebookEditingLabel" ],
+    Spacer[ 5 ],
+    Framed[
+        Style[ tr[ "PreferencesContentPreview" ], FontColor -> color @ "Blue_3383AC_BDE4FF", FontSize -> 10 ],
+        Background       -> color @ "Blue_E0F2FC_344858",
+        BaselinePosition -> Baseline,
+        FrameMargins     -> { { 4, 4 }, { 1, 1 } },
+        FrameStyle       -> None,
+        RoundingRadius   -> 3
+    ]
+};
+
+notebookEditingLabel // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*makeAutoApplyNotebookEditsCheckbox*)
+makeAutoApplyNotebookEditsCheckbox // beginDefinition;
+
+(* Whether the AI Assistant's notebook edits wait for the user ("AutoApplyNotebookEdits", autoApplyEditsQ in
+   Tools/NotebookTools.wl). The menu of the edits can stop asking for every notebook or for the session, which this
+   checkbox shows, and checking it asks again in both. A notebook's own value is in its Advanced Settings (UI.wl). Not
+   in the cloud, which doesn't have the notebook tools. *)
+makeAutoApplyNotebookEditsCheckbox[ Dynamic[ dmPrefCache_ ] ] :=
+    If[ TrueQ @ $cloudNotebooks,
+        Nothing,
+        highlightControl[
+            prefsCheckbox[
+                Function[ dmPrefCache[ "AutoApplyNotebookEdits" ] = askBeforeEdits @ # ],
+                infoTooltip[
+                    tr[ "PreferencesContentAutoApplyNotebookEditsLabel" ],
+                    tr[ "PreferencesContentAutoApplyNotebookEditsTooltip" ]
+                ],
+                Hold[ ! TrueQ @ CurrentChatSettings[ $FrontEndSession, "AutoApplyNotebookEdits" ] ]
+            ],
+            "Notebooks",
+            "AutoApplyNotebookEdits"
+        ]
+    ];
+
+makeAutoApplyNotebookEditsCheckbox // endDefinition;
+
+
+(* Sets the setting for the checkbox, and gives the value for $FrontEnd *)
+askBeforeEdits // beginDefinition;
+
+askBeforeEdits[ True ] := (
+    CurrentChatSettings[ $FrontEndSession, "AutoApplyNotebookEdits" ] =.;
+    CurrentChatSettings[ $FrontEnd, "AutoApplyNotebookEdits" ] =.;
+    Automatic
+);
+
+askBeforeEdits[ False ] := (CurrentChatSettings[ $FrontEnd, "AutoApplyNotebookEdits" ] = True; True);
+
+askBeforeEdits // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
@@ -2315,6 +2409,7 @@ $notebooksTabSettingKeys = {
     (* The "Assistance" checkbox is currently hidden (see makeDefaultSettingsContent), but versions that showed it may
        have stored "Assistance" -> True globally, and this reset is the only way to clear that from the UI: *)
     "Assistance",
+    "AutoApplyNotebookEdits",
     "AutoFormat",
     "ChatHistoryLength",
     "IncludeHistory",
@@ -2322,6 +2417,7 @@ $notebooksTabSettingKeys = {
     "MergeMessages",
     "Model",
     "Multimodal",
+    "NotebookEditing",
     "OpenAIAPICompletionURL",
     "ServiceDefaultModel",
     "Temperature",
@@ -2336,6 +2432,7 @@ resetChatPreferences // beginDefinition;
 
 resetChatPreferences[ Dynamic[ dmPrefCache_ ], "Notebooks" ] := (
     unsetChatSettingsKeys[ $FrontEnd, $notebooksTabSettingKeys ];
+    CurrentChatSettings[ $FrontEndSession, "AutoApplyNotebookEdits" ] =.; (* its checkbox shows the session's value *)
     dmPrefCache = CurrentChatSettings[ $FrontEnd ];
     updateDynamics[ "Preferences" ];
     forceRefreshCloudPreferences[ ];

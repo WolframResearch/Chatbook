@@ -22,6 +22,7 @@ $defaultChatSettings = <|
     "AppName"                        -> Automatic,
     "Assistance"                     -> Automatic,
     "Authentication"                 -> Automatic,
+    "AutoApplyNotebookEdits"         -> Automatic,
     "AutoFormat"                     -> True,
     "AutoSaveConversations"          -> Automatic,
     "BasePrompt"                     -> Automatic,
@@ -30,6 +31,7 @@ $defaultChatSettings = <|
     "ChatDrivenNotebook"             -> False,
     "ChatHistoryLength"              -> 1000,
     "ChatInputIndicator"             -> Automatic,
+    "ContextCompaction"              -> Automatic,
     "ConversationUUID"               -> None,
     "ConversionRules"                -> None,
     "ConvertSystemRoleToUser"        -> Automatic,
@@ -53,11 +55,12 @@ $defaultChatSettings = <|
     "MaxContextTokens"               -> Automatic,
     "MaxOutputCellStringLength"      -> Automatic,
     "MaxTokens"                      -> Automatic,
-    "MaxToolResponses"               -> 5,
+    "MaxToolResponses"               -> Automatic,
     "MergeMessages"                  -> True,
     "MinimumResponsesToSave"         -> 1,
     "Model"                          :> $DefaultModel,
     "Multimodal"                     -> Automatic,
+    "NotebookEditing"                -> Automatic,
     "NotebookWriteMethod"            -> Automatic,
     "OpenAIAPICompletionURL"         -> "https://api.openai.com/v1/chat/completions",
     "OpenAIKey"                      -> Automatic,
@@ -159,8 +162,6 @@ $modelAutoSettings[ "Anthropic" ] = <| |>;
 
 $modelAutoSettings[ "Anthropic", Automatic ] = <|
     "PresencePenalty"           -> Missing[ "NotSupported" ],
-    (* LLMConnections moves all system messages into the system prompt, so turn messages would collect there: *)
-    "PromptCacheOptimization"   -> False,
     "ReplaceUnicodeCharacters"  -> True,
     "SplitToolResponseMessages" -> True, (* Temporary workaround for bug 458548 *)
     "ToolMethod"                -> "Service"
@@ -526,7 +527,6 @@ $modelAutoSettings[ Automatic, "O1" ] = <|
     "ForceSynchronous"           -> True,
     "HybridToolMethod"           -> False,
     "MaxContextTokens"           -> 100000,
-    "MaxToolResponses"           -> 3,
     "Multimodal"                 -> True,
     "ToolCallExamplePromptStyle" -> "Basic",
     "ToolMethod"                 -> "Service"
@@ -544,7 +544,6 @@ $modelAutoSettings[ Automatic, "O3" ] = <|
     "ForceSynchronous"           -> True,
     "HybridToolMethod"           -> False,
     "MaxContextTokens"           -> 100000,
-    "MaxToolResponses"           -> 3,
     "Multimodal"                 -> True,
     "StopTokens"                 -> Missing[ "NotSupported" ],
     "ToolCallExamplePromptStyle" -> "Basic",
@@ -555,7 +554,6 @@ $modelAutoSettings[ Automatic, "O4Mini" ] = <|
     "ForceSynchronous"           -> True,
     "HybridToolMethod"           -> False,
     "MaxContextTokens"           -> 100000,
-    "MaxToolResponses"           -> 3,
     "Multimodal"                 -> True,
     "PresencePenalty"            -> Missing[ "NotSupported" ],
     "StopTokens"                 -> Missing[ "NotSupported" ],
@@ -582,7 +580,7 @@ $modelAutoSettings[ Automatic, "DeepSeekFlash" ] = <|
 (* ::Subsubsubsection::Closed:: *)
 (* Kimi *)
 $modelAutoSettings[ Automatic, "KimiK25" ] = <|
-    "EnabledBasePrompts"   -> { "FunctionRepositoryIntegration", "FunctionRepositoryFunctionSyntax", "ExpressionURIResults" },
+    "EnabledBasePrompts"   -> { "FunctionRepositoryIntegration", "FunctionRepositoryFunctionSyntax" },
     "EndToken"             -> None,
     "HybridToolMethod"     -> False,
     "MaxContextTokens"     -> 262144,
@@ -1066,6 +1064,7 @@ resolveAutoSetting0[ as_, "Authentication"                 ] := autoAuthenticati
 resolveAutoSetting0[ as_, "AutoSaveConversations"          ] := autoSaveConversationsQ @ as;
 resolveAutoSetting0[ as_, "BypassResponseChecking"         ] := bypassResponseCheckingQ @ as;
 resolveAutoSetting0[ as_, "ChatInputIndicator"             ] := "\|01f4ac";
+resolveAutoSetting0[ as_, "ContextCompaction"              ] := promptCacheOptimizationQ @ as;
 resolveAutoSetting0[ as_, "DynamicAutoFormat"              ] := dynamicAutoFormatQ @ as;
 resolveAutoSetting0[ as_, "EnableLLMServices"              ] := $useLLMServices;
 resolveAutoSetting0[ as_, "ExperimentalFeatures"           ] := autoExperimentalFeatures @ as;
@@ -1077,6 +1076,7 @@ resolveAutoSetting0[ as_, "MaxCellStringLength"            ] := chooseMaxCellStr
 resolveAutoSetting0[ as_, "MaxContextTokens"               ] := autoMaxContextTokens @ as;
 resolveAutoSetting0[ as_, "MaxOutputCellStringLength"      ] := chooseMaxOutputCellStringLength @ as;
 resolveAutoSetting0[ as_, "MaxTokens"                      ] := autoMaxTokens @ as;
+resolveAutoSetting0[ as_, "MaxToolResponses"               ] := autoMaxToolResponses @ as;
 resolveAutoSetting0[ as_, "Multimodal"                     ] := multimodalQ @ as;
 resolveAutoSetting0[ as_, "NotebookWriteMethod"            ] := "PreemptiveLink";
 resolveAutoSetting0[ as_, "OpenToolCallBoxes"              ] := openToolCallBoxesQ @ as;
@@ -1106,14 +1106,16 @@ $autoSettingKeyDependencies = <|
     "Authentication"             -> "Model",
     "AutoSaveConversations"      -> { "AppName", "ConversationUUID" },
     "BypassResponseChecking"     -> "ForceSynchronous",
+    "ContextCompaction"          -> "PromptCacheOptimization",
     "ExperimentalFeatures"       -> { "WolframAlphaCAGEnabled", "WebSearchRAGMethod", "PromptGenerators" },
     "ForceSynchronous"           -> "Model",
     "HandlerFunctionsKeys"       -> "EnableLLMServices",
     "HybridToolMethod"           -> { "Model", "ToolsEnabled", "ToolMethod" },
-    "MaxCellStringLength"        -> { "Model", "MaxContextTokens" },
+    "MaxCellStringLength"        -> { "Model", "MaxContextTokens", "PromptCacheOptimization" },
     "MaxContextTokens"           -> { "Authentication", "Model" },
     "MaxOutputCellStringLength"  -> "MaxCellStringLength",
     "MaxTokens"                  -> "Model",
+    "MaxToolResponses"           -> "PromptCacheOptimization",
     "Multimodal"                 -> { "EnableLLMServices", "Model" },
     "OpenToolCallBoxes"          -> "SendToolResponse",
     "RequestMethod"              -> { "Authentication", "Model" },
@@ -1423,10 +1425,18 @@ styleStopTokens // endDefinition;
 (*chooseMaxCellStringLength*)
 (* FIXME: need to hook into token pressure to gradually decrease limits *)
 chooseMaxCellStringLength // beginDefinition;
-chooseMaxCellStringLength[ as_Association ] := chooseMaxCellStringLength[ as, as[ "MaxContextTokens" ] ];
-chooseMaxCellStringLength[ as_, Infinity ] := Infinity;
-chooseMaxCellStringLength[ as_, tokens: $$size ] := Min[ Ceiling[ $defaultMaxCellStringLength * tokens / 2^14 ], 2^14 ];
+(* Messages that are sent again in every later request are sent in full (see PromptCache.wl): *)
+chooseMaxCellStringLength[ as_Association? promptCacheOptimizationQ ] := Infinity;
+chooseMaxCellStringLength[ as_Association ] := limitedCellStringLength @ as[ "MaxContextTokens" ];
 chooseMaxCellStringLength // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*limitedCellStringLength*)
+limitedCellStringLength // beginDefinition;
+limitedCellStringLength[ Infinity ] := Infinity;
+limitedCellStringLength[ tokens: $$size ] := Min[ Ceiling[ $defaultMaxCellStringLength * tokens / 2^14 ], 2^14 ];
+limitedCellStringLength // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
@@ -1513,6 +1523,15 @@ $maxTokensTable = <|
     "gpt-4-vision-preview" -> 4096,
     "gpt-4-1106-preview"   -> 4096
 |>;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*autoMaxToolResponses*)
+(* With prompt cache optimization, the request after each tool call can reuse the cached prompt prefix of the one before
+   it, so more tool calls are allowed per turn: *)
+autoMaxToolResponses // beginDefinition;
+autoMaxToolResponses[ as_Association ] := If[ promptCacheOptimizationQ @ as, 25, 5 ];
+autoMaxToolResponses // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)

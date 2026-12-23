@@ -18,9 +18,9 @@ Needs[ "Wolfram`Chatbook`UI`"      ];
          need the responses endpoint ("ResponsesRequired" in $modelAutoSettings), and nothing tells Chatbook whether
          the server supports that endpoint, so the default would switch as soon as the server lists the model. *)
 $llmKitPreferredModels = <|
-    "Pro"      -> { "gpt-5.4" },
-    "Research" -> { "gpt-5.4" },
-    "Basic"    -> { "gpt-5.4" }
+    "Pro"      -> { "gpt-6.2-sol", "gpt-5.4" },
+    "Research" -> { "gpt-6.2-sol", "gpt-5.4" },
+    "Basic"    -> { "gpt-6.2-sol", "gpt-5.4" }
 |>;
 
 $$llmKitAccessLevel = Alternatives @@ Keys @ $llmKitPreferredModels;

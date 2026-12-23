@@ -490,15 +490,15 @@ VerificationTest[
         }
     ],
     {
-        { Dynamic[ _[ "ChatbookStrings", "FormattingToolLabelActiveWolframLanguageEvaluator" ] ], Dynamic[ _[ "ChatbookStrings", "FormattingToolLabelDoneWolframLanguageEvaluator" ] ] },
-        { Dynamic[ _[ "ChatbookStrings", "FormattingToolLabelActiveWolframLanguageEvaluator" ] ], _Dynamic },
-        { Dynamic[ _[ "ChatbookStrings", "FormattingToolLabelWritingWolframLanguageEvaluator" ] ], Dynamic[ _[ "ChatbookStrings", "FormattingToolLabelDoneWolframLanguageEvaluator" ] ] },
+        { _[ "ChatbookStrings", "FormattingToolLabelActiveWolframLanguageEvaluator" ], _[ "ChatbookStrings", "FormattingToolLabelDoneWolframLanguageEvaluator" ] },
+        { _[ "ChatbookStrings", "FormattingToolLabelActiveWolframLanguageEvaluator" ], _[ "ChatbookStrings", _ ] },
+        { _[ "ChatbookStrings", "FormattingToolLabelWritingWolframLanguageEvaluator" ], _[ "ChatbookStrings", "FormattingToolLabelDoneWolframLanguageEvaluator" ] },
         { "Plot the data", "Plot the data" },
-        { Dynamic[ _[ "ChatbookStrings", "FormattingToolLabelActiveWolframAlpha" ] ], Dynamic[ _[ "ChatbookStrings", "FormattingToolLabelDoneWolframAlpha" ] ] },
+        { _[ "ChatbookStrings", "FormattingToolLabelActiveWolframAlpha" ], _[ "ChatbookStrings", "FormattingToolLabelDoneWolframAlpha" ] },
         _Missing,
         _Missing,
         _Missing,
-        { Dynamic[ _[ "ChatbookStrings", "FormattingToolLabelActiveDocumentationLookup" ] ], Dynamic[ _[ "ChatbookStrings", "FormattingToolLabelDoneDocumentationLookup" ] ] }
+        { _[ "ChatbookStrings", "FormattingToolLabelActiveDocumentationLookup" ], _[ "ChatbookStrings", "FormattingToolLabelDoneDocumentationLookup" ] }
     },
     SameTest -> MatchQ,
     TestID   -> "ToolCallLabels-Defaults"
@@ -513,7 +513,7 @@ VerificationTest[
     },
     {
         { "Plot the data", "Plot the data" },
-        { Dynamic[ _[ "ChatbookStrings", "FormattingToolLabelActiveWolframLanguageEvaluator" ] ], _Dynamic }
+        { _[ "ChatbookStrings", "FormattingToolLabelActiveWolframLanguageEvaluator" ], _[ "ChatbookStrings", _ ] }
     },
     SameTest -> MatchQ,
     TestID   -> "ToolCallLabels-Off-GH#2040"
@@ -577,7 +577,7 @@ VerificationTest[
             StringEndsQ[ done, "aaa/report.csv" ],
             StringLength @ done === StringLength[ "Read " ] + 40
         ],
-        { Dynamic[ _[ "ChatbookStrings", "FormattingToolLabelActiveFileReader" ] ], _Dynamic }
+        { _[ "ChatbookStrings", "FormattingToolLabelActiveFileReader" ], _[ "ChatbookStrings", _ ] }
     },
     SameTest -> MatchQ,
     TestID   -> "LabelFunction-FileReader"
@@ -718,7 +718,7 @@ VerificationTest[
         ];
         request   = LLMToolRequest[ "user_tool", <| "x" -> "hi" |> ];
         response  = GenerateLLMToolResponse[ LLMConfiguration @ <| "Tools" -> { tool } |>, request ];
-        container = <| "FullContent" -> "Calling a tool", "DynamicContent" -> "Calling a tool" |>;
+        container = <| "FullContent" -> "Calling a tool", "DynamicContent" -> "Calling a tool", "InPlace" -> True |>;
         Block[
             {
                 $labelState                                               = "before",
@@ -749,8 +749,7 @@ VerificationTest[
                 Wolfram`Chatbook`SendChat`Private`chatSubmit              = "TestTask" &,
                 Wolfram`Chatbook`Common`setCurrentValue                   = Null &,
                 (* The pending tool call is written with the labels, which are already made: *)
-                Wolfram`Chatbook`SendChat`Private`staticToolCallQ         = True &,
-                Wolfram`Chatbook`SendChat`Private`writePendingToolCallAsStatic = AppendTo[ pending, { calls, Wolfram`Chatbook`Common`$pendingToolCallLabels } ] &,
+                Wolfram`Chatbook`SendChat`Private`writePendingToolCallInPlace = AppendTo[ pending, { calls, Wolfram`Chatbook`Common`$pendingToolCallLabels } ] &,
                 (* The tool changes what its label is made from: *)
                 GenerateLLMToolResponse = Function[ $labelState = "after"; response ]
             },
@@ -843,8 +842,8 @@ VerificationTest[
         }[[ All, "Label", 1 ]]
     ],
     {
-        Dynamic[ _[ "ChatbookStrings", "FormattingToolLabelWritingWolframLanguageEvaluator" ] ],
-        Dynamic[ _[ "ChatbookStrings", "FormattingToolLabelActiveWolframLanguageEvaluator" ] ]
+        _[ "ChatbookStrings", "FormattingToolLabelWritingWolframLanguageEvaluator" ],
+        _[ "ChatbookStrings", "FormattingToolLabelActiveWolframLanguageEvaluator" ]
     },
     SameTest -> MatchQ,
     TestID   -> "ToolCallLabels-Writing"

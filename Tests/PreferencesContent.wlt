@@ -371,6 +371,45 @@ VerificationTest[
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
+(*NotebookEditing*)
+
+(* The Features section of the Notebooks tab has a checkbox for notebook editing, labeled "Preview" where notebook
+   editing is a preview. Not in the cloud, which doesn't have the notebook tools. The checkbox shows the setting, which
+   is on by default except where notebook editing is a preview: *)
+VerificationTest[
+    Table[
+        Block[
+            {
+                Wolfram`Chatbook`Tools`NotebookTools`notebookEditingPreviewQ = preview &,
+                Wolfram`Chatbook`Common`$cloudNotebooks                      = cloud
+            },
+            With[
+                {
+                    text = ToString[
+                        Wolfram`Chatbook`PreferencesContent`Private`makeFeaturesContent[ Dynamic @ cache ],
+                        InputForm
+                    ]
+                },
+                {
+                    StringContainsQ[ text, "\"PreferencesContentNotebookEditingLabel\"" ],
+                    StringContainsQ[ text, "\"PreferencesContentPreview\"" ],
+                    Wolfram`Chatbook`Tools`NotebookTools`notebookEditingQ /@ { Automatic, True, False }
+                }
+            ]
+        ],
+        { cloud, { False, True } },
+        { preview, { False, True } }
+    ],
+    {
+        { { True, False, { True, True, False } }, { True, True, { False, True, False } } },
+        { { False, False, { True, True, False } }, { False, False, { False, True, False } } }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "NotebookEditingCheckbox"
+]
+
+(* ::**************************************************************************************************************:: *)
+(* ::Section::Closed:: *)
 (*AllowExternalLLMConnectivity*)
 VerificationTest[
     UsingFrontEnd @ Block[ { Wolfram`Chatbook`Common`sufficientVersionQ, Wolfram`Chatbook`PreferencesContent`Private`allowAISettings },
@@ -546,6 +585,53 @@ VerificationTest[
     True,
     SameTest -> MatchQ,
     TestID   -> "CreatePreferencesContent-NoAllowExternalLLMConnectivityDependency"
+]
+
+(* ::**************************************************************************************************************:: *)
+(* ::Section::Closed:: *)
+(*AutoApplyNotebookEdits*)
+
+(* Below it, a checkbox that asks before the AI Assistant's notebook edits are applied ("AutoApplyNotebookEdits"), which
+   the tab's reset button resets. Not in the cloud either. *)
+VerificationTest[
+    {
+        Table[
+            Block[ { Wolfram`Chatbook`Common`$cloudNotebooks = cloud },
+                StringContainsQ[
+                    ToString[ Wolfram`Chatbook`PreferencesContent`Private`makeFeaturesContent[ Dynamic @ cache ], InputForm ],
+                    "\"PreferencesContentAutoApplyNotebookEditsLabel\""
+                ]
+            ],
+            { cloud, { False, True } }
+        ],
+        MemberQ[ Wolfram`Chatbook`PreferencesContent`Private`$notebooksTabSettingKeys, "AutoApplyNotebookEdits" ]
+    },
+    { { True, False }, True },
+    SameTest -> MatchQ,
+    TestID   -> "AutoApplyNotebookEditsCheckbox"
+]
+
+(* Unchecking it approves the edits for $FrontEnd. Checking it and the reset button ask again, also if the edits are
+   only approved for the session. Each value is whether they are approved then. *)
+VerificationTest[
+    UsingFrontEnd @ WithoutGlobalChatSetting[ "AutoApplyNotebookEdits", Module[ { cache, ask, reset, session, approved },
+        ask      = Wolfram`Chatbook`PreferencesContent`Private`askBeforeEdits;
+        reset    = Wolfram`Chatbook`PreferencesContent`Private`resetChatPreferences[ Dynamic @ cache, "Notebooks" ] &;
+        session  = (CurrentChatSettings[ $FrontEndSession, "AutoApplyNotebookEdits" ] = True) &;
+        approved = TrueQ @ CurrentChatSettings[ $FrontEndSession, "AutoApplyNotebookEdits" ] &;
+        Block[ { Wolfram`Chatbook`PreferencesContent`Private`$notebooksTabSettingKeys = { "AutoApplyNotebookEdits" } },
+            {
+                ask @ False; approved[ ],
+                ask @ True; approved[ ],
+                session[ ]; approved[ ],
+                ask @ True; approved[ ],
+                session[ ]; reset[ ]; approved[ ]
+            }
+        ]
+    ] ],
+    { True, False, True, False, False },
+    SameTest -> MatchQ,
+    TestID   -> "AutoApplyNotebookEditsCheckbox-AskAgain"
 ]
 
 (* :!CodeAnalysis::EndBlock:: *)

@@ -89,7 +89,7 @@ The setting is evaluated by the `dynamicSplitQ` function (`Settings.wl`), which 
 
 When dynamic splitting is enabled (`$dynamicSplit` is `True`), the `streamingSplit` function (`Formatting/StreamSplit.wl`) is called on each `"BodyChunkReceived"` event. A line-based lexer reads each new line once and proposes split points after finished code blocks, think blocks, images and tool call results, and before tool calls; the formatter rules (`$textDataFormatRules`) confirm each proposal, so a split never cuts a formatted part. The finished part is then written as final formatted notebook content, and only the remaining dynamic portion keeps updating live. This reduces the amount of content being dynamically re-rendered, improving performance for long responses.
 
-With dynamic splitting, a run of tool calls and thoughts is folded into its work group as soon as it starts, and the group's header shows "Working", the time since it started, and the current block (see "Work Groups" in `SendChat.wl`).
+With dynamic splitting, a run of tool calls and thoughts is folded into its work group as soon as it starts, and the group's header shows "Working", the time since it started, and the current block (see "Work Groups" in `SendChat.wl`). This only applies to outputs that are written in place (see "In-Place Chat Output" in `SendChat.wl`), so not to automatic assistance: there, runs are folded when the response is finished.
 
 When disabled, all streaming content remains in a single dynamic cell until the response completes.
 
@@ -268,7 +268,7 @@ Whether the sidebar scrolls to follow new output while the LLM response streams.
 
 ### Accepted Values
 
-- **`True`** — the sidebar scrolls to its end each time the streaming display updates, by setting the `"ScrollPositionSymbol"` of its scrolling content cell (see `activeAIAssistantDynamicModule` in `SendChat.wl`)
+- **`True`** — the sidebar scrolls to its end each time the streaming display updates, by setting the `"ScrollPositionSymbol"` of its scrolling content cell (see `sidebarScrollFunction` in `SendChat.wl`), which is a front end variable, so scrolling needs no kernel evaluation. In 15.0, the front end drops such a request when the output grows at the same time, so the sidebar stops at the start of a long response there
 - **`False`** — the sidebar doesn't scroll
 - **`Automatic`** (default) — resolves to `True` (see Resolution)
 

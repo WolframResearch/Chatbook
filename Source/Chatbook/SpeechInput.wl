@@ -7,16 +7,17 @@ Needs[ "Wolfram`Chatbook`"        ];
 Needs[ "Wolfram`Chatbook`Common`" ];
 
 (* TODO:
-    * If model supports audio input, need to expand the audio box to the raw audio
+    * If model supports audio input, need to expand the audio link to the raw audio
     * Do we need to make the audio available to the evaluator tool?
 *)
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
 (*String Templates*)
+(* `Audio` is the link of the audio, in an AudioBox unless it is for a chat (uriBox): *)
 $speechInputTemplate = StringTemplate[ "\
 <speech-input>
-<audio>\\!\\(\\*AudioBox[\"`Audio`\"]\\)</audio>
+<audio>`Audio`</audio>
 <transcript>
 `Transcript`
 </transcript>
@@ -76,6 +77,7 @@ parseAudio[ speech_String ] := Enclose[
 
         If[ refs === { }, Throw @ None ];
 
+        (* Chats saved by earlier versions have the link in an AudioBox: *)
         ref = StringDelete[ First @ refs, { "\\!\\(\\*AudioBox[\"", "\"]\\)" } ];
 
         audio = ConfirmMatch[
@@ -124,11 +126,13 @@ serializeSpeechInput[ KeyValuePattern @ { "Audio" -> audio_, "Transcript" -> tra
 serializeSpeechInput[ audio_Audio, transcript0_String ] := Enclose[
     Module[ { reference, transcript },
         needsBasePrompt[ "NotebookAssistantSpeechInput" ];
-        If[ toolSelectedQ[ "WolframLanguageEvaluator" ], needsBasePrompt[ "AudioBoxImporting" ] ];
         reference = ConfirmBy[ MakeExpressionURI[ "audio", "Recorded Speech Input", audio ], StringQ, "Reference" ];
         transcript = ConfirmBy[ StringTrim @ transcript0, StringQ, "Transcript" ];
         ConfirmBy[
-            TemplateApply[ $speechInputTemplate, <| "Audio" -> reference, "Transcript" -> transcript |> ],
+            TemplateApply[
+                $speechInputTemplate,
+                <| "Audio" -> uriBox[ "AudioBox", reference ], "Transcript" -> transcript |>
+            ],
             StringQ,
             "SpeechInput"
         ]

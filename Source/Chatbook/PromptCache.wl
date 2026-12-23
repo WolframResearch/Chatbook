@@ -21,15 +21,18 @@ Needs[ "Wolfram`Chatbook`Common`" ];
 
    The system prompt only includes the base prompt components that are determined by the settings (see
    withStaticBasePrompts in Prompting.wl). Components that become relevant because of the content of the conversation
-   (e.g. "MarkdownImageBox" for a notebook that contains images, or "SpecialURIAudio" after a tool returns audio) are
-   sent as hints in the turn messages instead, once per conversation. Instructions that should no longer be followed
-   can't be removed from earlier messages either, so they are disabled with a hint.
+   (e.g. "ExpressionURIs" for a notebook that contains images, or after a tool returns audio) are sent as hints in the
+   turn messages instead, once per conversation. Instructions that should no longer be followed can't be removed from
+   earlier messages either, so they are disabled with a hint.
 
-   The model isn't asked to write /retry before it retries a failed tool call. A /retry moves the failed tool call into
-   a discarded material section (see discardBadToolCalls in Formatting/Pipeline.wl), which is left out of the history
-   of later requests ($$ignoredCellStyle in Serialization.wl), so it would change messages that were already sent. The
-   instructions are left out in needsSettingsBasePrompts (ChatMessages.wl), getToolPostPrompt (Tools/Common.wl) and
-   $appendRetryNotice (Sandbox.wl). *)
+   The history has every message in full: the user's messages aren't shortened (see chooseMaxCellStringLength in
+   Settings.wl), and the assistant's are sent as the model wrote them, with all of their tool calls and results (see
+   originalResponse in ChatMessages.wl).
+
+   The model isn't asked to write /retry before it retries a failed tool call, which would only move the failed tool
+   call into a discarded material section of the output cell (see discardBadToolCalls in Formatting/Pipeline.wl), since
+   the model still sees it in later requests. The instructions are left out in needsSettingsBasePrompts
+   (ChatMessages.wl), getToolPostPrompt (Tools/Common.wl) and $appendRetryNotice (Sandbox.wl). *)
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
@@ -193,11 +196,13 @@ addTurnMessages[ settings_Association, messages_List ] /; StringQ @ $promptCache
     updateTurnMessages[ settings, messages, $promptCacheTurnID ];
 
 addTurnMessages[ settings_Association, messages_List ] := Enclose[
-    Module[ { role, context, generated, generatedMessages, turnMessages, id },
+    Module[ { role, sent, context, generated, generatedMessages, turnMessages, id },
         role = ConfirmBy[ settings[ "PromptGeneratorMessageRole" ], StringQ, "Role" ];
+        (* What was only in the part of the conversation that a summary replaces is needed again: *)
+        sent = ConfirmMatch[ compactedMessages[ settings, messages ], { __Association }, "Sent" ];
         (* The notebook context comes first, since prompt generators use it (see insertContextPrompt): *)
-        context = ConfirmMatch[ notebookContextTurnMessages[ settings, messages ], { ___Association }, "Context" ];
-        generated = ConfirmMatch[ applyPromptGenerators[ settings, messages ], { ___String }, "Generated" ];
+        context = ConfirmMatch[ notebookContextTurnMessages[ settings, sent ], { ___Association }, "Context" ];
+        generated = ConfirmMatch[ applyPromptGenerators[ settings, sent ], { ___String }, "Generated" ];
 
         generatedMessages = <|
             "Role"            -> role,
@@ -210,7 +215,7 @@ addTurnMessages[ settings_Association, messages_List ] := Enclose[
         turnMessages = Join[
             context,
             generatedMessages,
-            basePromptHints[ settings, Join[ messages, context, generatedMessages ] ]
+            basePromptHints[ settings, Join[ sent, context, generatedMessages ] ]
         ];
 
         (* The ID is also what tells requests that follow a tool call that the prompt generators already ran: *)
@@ -241,7 +246,7 @@ updateTurnMessages[ settings_Association, messages_List, id_String ] := Enclose[
 
         new = ConfirmMatch[
             Join[
-                basePromptHints[ settings, Join[ before, turn, rest ] ],
+                basePromptHints[ settings, compactedMessages[ settings, Join[ before, turn, rest ] ] ],
                 disabledPromptHints[ settings, Join[ before, turn ] ]
             ],
             { ___Association },

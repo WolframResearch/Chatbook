@@ -2514,6 +2514,7 @@ preprocessEmbeddingString[ s: _String | { ___String } ] := StringReplace[
         s,
         {
             Shortest[ "\\!\\(\\*MarkdownImageBox[\"![" ~~ __ ~~ "](" ~~ __ ~~ ")\"]\\)" ],
+            "![" ~~ $$linkLabel ~~ "](" ~~ $$attachmentURI ~~ ")",
             $leftSelectionIndicator,
             $rightSelectionIndicator
         }

@@ -45,8 +45,9 @@ A built-in tool can be version-gated through its `"Enabled"` and `"Hidden"` keys
 
 The notebook tools (ListNotebooks, OpenNotebook, GetOutline, ReadCells, SearchNotebook, EditInCell, WriteCells, CloseNotebook; `Tools/NotebookTools.wl`, registered in `Tools/DefaultToolDefinitions/NotebookTools.wl`) let the model read the user's notebooks and edit them through hidden snapshots, whose edits the user is shown as a comparison in the notebook right after each call (those of a file or a new notebook when the chat's turn ends). See [Notebook Tools](../../notebook-tools.md). Like NotebookReader, they are listed in `$notebookAssistanceBaseSettings["Tools"]` and in no persona's tool list, and:
 
-- Are enabled only in sidebar and Notebook Assistant window chats, and only where `notebookToolsSupportedQ[]` is `True`: Wolfram 16.0 or later, not in the cloud, with a front end that makes snapshots (probed once per session).
+- Are enabled only in sidebar and Notebook Assistant window chats, and only where `notebookToolsSupportedQ[]` is `True`: not in the cloud, with a front end. If the front end makes no snapshots (15.0 and the stock 16.0.0), the edits of a turn wait until the user applies them ([Notebook Edits Without Snapshots](../../staged-notebook-edits.md)).
 - Are hidden from the tool manager UI, since they are enabled only in those chats.
+- Are dropped when [`"NotebookEditing"`](#notebookediting) is off.
 - Are dropped with NotebookReader when `"AllowSelectionContext"` is not `True`, since they read the user's notebooks. So the sidebar only offers them when "Ignore notebook content" is unchecked.
 - Take NotebookReader's place: a chat in which ReadCells is selected does not get NotebookReader, though the settings name both. ReadCells with `cells` `selection` gives the cells around the user's selection (the notebook context as it is now), its result leaves out the "user does not see the output" notice like NotebookReader's, and its label is NotebookReader's ("Reading <title>").
 - Raise `"MaxToolResponses"` to at least 20 when any of them is selected, since one edit takes several calls (read, edit, fix). A larger value is kept.
@@ -102,10 +103,10 @@ Exposed indirectly via the "Tools" tab (`PreferencesContent.wl`), which renders 
 ### Accepted Values
 
 - **`Automatic`** (default) — the built-in skills that are enabled by default (currently none; see [Built-in Skills](#built-in-skills))
-- **`None`** — no skills
+- **`None`** — no skills, also none of the skills that the persona requests
 - **`All`** — all built-in skills, including opt-in skills
 - **`Inherited`** — inherit from parent scope
-- **A skill name** — e.g., `"test-skill"`, or a list of names
+- **A skill name** — e.g., `"resource-function-authoring"`, or a list of names
 - **List of `LLMSkill` objects**
 - **Mixed list** — names, `LLMSkill` objects, and `ParentList` (which includes the default skills)
 
@@ -142,25 +143,44 @@ Skills whose `"Location"` is not a directory containing a `SKILL.md` file (e.g.,
 
 ### Built-in Skills
 
-Built-in skills live in `Assets/Skills/<name>/SKILL.md` and are declared as the `"Skills"` asset in `PacletInfo.wl`. They are loaded by `getBuiltInSkills` and available as `$DefaultSkills`, an association of skill names to `LLMSkill` objects. Parsed skills are cached until their `SKILL.md` file is modified.
+Built-in skills live in `AgentTools/AgentSkills/<name>/SKILL.md` in the paclet. They are loaded by `getBuiltInSkills` and available as `$DefaultSkills`, an association of skill names to `LLMSkill` objects. Parsed skills are cached until their `SKILL.md` file is modified.
 
-Importing a skill is slow (the first YAML import loads the importer), so `getSkills` only imports the built-in skills that the setting can use (`builtInSkillPattern`): `Automatic` skips the directories of `$optInSkills`, names only import the matching directories, `All` imports everything, and `None` doesn't look for built-in skills at all. Built-in skills are selected by directory name before they are imported, so a built-in skill's `name` must match its directory name (checked by the `BuiltInSkills-NamesMatchDirectories` test).
+`getSkills` only imports the built-in skills that the setting can use (`builtInSkillPattern`): `Automatic` skips the directories of `$optInSkills`, names only import the matching directories, `All` imports everything, and `None` doesn't look for built-in skills at all. Built-in skills are selected by directory name before they are imported, so a built-in skill's `name` must match its directory name (checked by the `BuiltInSkills-NamesMatchDirectories` test).
+
+The frontmatter is read by `simpleYAML`, a small parser for the usual form: `key: value` lines with plain, single-quoted or double-quoted (without escapes) string values, and keys such as `metadata:` followed by an indented map of the same. Anything else (block scalars, lists, escapes, values that YAML would read as numbers, booleans or null, ...) goes to `ImportString[yaml, "YAML"]`. The first YAML import in a session loads the importer, which takes about 0.6 s, so keep the frontmatter of built-in skills in the simple form (checked by the `SimpleYAML-BuiltInSkills` test).
 
 The parser is lenient: it strips a byte order mark, normalizes line endings, and retries YAML with unquoted colons in values (e.g. `description: Use when: ...`) as block scalars. The name falls back to the directory name. A skill without a description is skipped.
 
-Skills listed in `$optInSkills` are excluded from `Automatic`, so they are only used when requested by name or with `All`:
+Skills listed in `$optInSkills` are excluded from `Automatic` and `ParentList`, so they are only used when requested by name or with `All`:
 
-- **`test-skill`** — used to check that skills work from end to end. Its instructions contain an activation code, and its `references/verification.md` file contains a verification code, so a chat can confirm that both the instructions and a bundled file were read. Enable it with `"Skills" -> {"test-skill"}`.
+- **`resource-function-authoring`** — creating, filling in, checking, test-deploying and updating [Wolfram Function Repository](https://resources.wolframcloud.com/FunctionRepository) definition notebooks, and answering reviewers' comments. Built-in personas that have the `WolframLanguageEvaluator` tool request it by name, except AgentOne and AgentOneCoder (see [Persona Overrides](#persona-overrides-1)), and it is [activated automatically](#notebook-skills) for function definition notebooks.
+
+Built-in skills are also offered to other AI apps through the `"AgentTools"` paclet extension in `PacletInfo.wl` (`"AgentSkills" -> {...}`), which is why they live in `AgentTools/AgentSkills`: `AgentTools` is the extension's default root. Validate the extension with ``Wolfram`AgentTools`ValidateAgentToolsPacletExtension[PacletObject["Wolfram/Chatbook"]]``. Validating and installing the skills needs AgentTools 2.2.37 or later: earlier versions, such as the 2.2.29 in Wolfram 16.0, list the extension but fail to read its skills. Skills exported this way can't rely on the Notebook Assistant's tools, so they need a section for apps that only have a Wolfram Language evaluator.
+
+### Notebook Skills
+
+Some skills belong to a kind of notebook. When the notebook that a Notebook Assistant window or sidebar chat is about (its notebook context, see [`"AllowSelectionContext"`](personas-and-ui.md#allowselectioncontext)) is a resource definition notebook whose `"ResourceType"` tagging rule is in `$notebookTypeSkills` (`Skills.wl`), and the chat's resolved skills include that type's skill, `notebookSkillMessages` adds the skill's instructions as a system message, as if the model had called the skill tool, so that the model doesn't have to recognize the notebook itself:
+
+| `"ResourceType"` | Skill |
+| --- | --- |
+| `"Function"` | `resource-function-authoring` |
+
+A resource definition notebook also has the tagging rule `"ResourceCreateNotebook" -> True` (`definitionNotebookType` in `FrontEnd.wl`). The preview of a definition notebook and the documentation notebook of a deployed resource have a `"ResourceType"` without it, so they don't count.
+
+The message is a prompt cache turn message (`notebookContextTurnMessages` in `ChatModes/Context.wl`, see [`"PromptCacheOptimization"`](prompting.md#promptcacheoptimization)), so it is kept in later requests of the same turn and replayed in later turns. It is added once per conversation: `skillActivatedQ` looks for the skill's `<skill_content name="...">` marker in the turn messages and in earlier responses, which have the tool's result if the model activated the skill itself. With `"PromptCacheOptimization"` off (as it is for some services and models), the message isn't added, but the notebook metadata line still names the resource type (`"ResourceType"` in `notebookInformation`), so the model can activate the skill itself. Without notebook context, the model only has the skill catalog.
+
+To add a notebook skill, add the notebook's `"ResourceType"` with the skill name and a short description of the notebook to `$notebookTypeSkills`. Costs: reading the tagging rules is one front end call, and a second one for notebooks that have a `"ResourceType"`. A call takes about 0.15 ms when the front end is idle, but in a chat it can wait for the front end, from 0.2 ms to tens of ms. `notebookInformation` and `notebooksInformation` make these calls, and so does `notebookSkillMessages` in the first turn of a sidebar chat, where the notebook information isn't known (the sidebar's notebook doesn't change, so later turns don't read it). Building the message takes about 4 to 6 ms, once per conversation.
 
 ### Persona Overrides
 
 - **RawModel**: `None` (no skills)
+- **Birdnardo**, **CodeAssistant**, **NotebookAssistant**, **Wolfie** and **WolframAIAssistant**: `{"resource-function-authoring", ParentList}`. Every built-in persona with the `WolframLanguageEvaluator` tool requests this skill, except AgentOne and AgentOneCoder, which run through an API without a notebook. The `PersonaSkills-EvaluatorPersonas` test checks this
 
 ### Integration Points
 
 - **Dependencies**: Resolved after `"ToolsEnabled"` in `resolveAutoSettings0`.
 - **LLM passthrough**: Not passed to `LLMConfiguration` as `"Skills"`. The skill tool is included in `"Tools"` and the catalog in the system prompt, so `GenerateLLMConfiguration` includes both.
-- **Persona inheritance**: Not listed in `$nonInheritedPersonaValues`, so it is inherited from persona configurations. `makeCurrentRole` drops the persona's unresolved `"Skills"` value along with `"Tools"` when building the system prompt.
+- **Persona inheritance**: Not listed in `$nonInheritedPersonaValues`, so it is inherited from persona configurations. A persona's list is merged with the chat's value like other persona settings: `ParentList` in the persona's list stands for the chat's value when that is set, and for the default skills otherwise. A chat value of `None` gives no skills, also with a persona's list (`toSkillRules`), so it turns off the skills that a persona requests. `makeCurrentRole` drops the persona's unresolved `"Skills"` value along with `"Tools"` when building the system prompt.
 
 ### Preferences UI
 
@@ -211,6 +231,54 @@ When `Automatic`, resolved per model via `toolsEnabledQ` (`Settings.wl`):
 
 Exposed via `makeToolsEnabledMenu` (`PreferencesContent.wl`) as a `PopupMenu` with three choices: "Enabled by Model" (`Automatic`), "Enabled Always" (`True`), and "Enabled Never" (`False`), in the Features content section.
 
+## `"NotebookEditing"`
+
+Whether the sidebar and the Notebook Assistant window get the [notebook tools](#notebook-tools), where they are supported.
+
+### Accepted Values
+
+`Automatic` (default), `True`, or `False`.
+
+### Resolution
+
+`notebookEditingQ` (`Tools/NotebookTools.wl`) resolves it when a chat that can have the tools selects them (`selectTools` in `Tools/Common.wl`, after the `"Enabled"` checks). `Automatic` is `True`, except where notebook editing is a preview: in a front end without snapshots (15.0 and the stock 16.0.0, see [Notebook Edits Without Snapshots](../../staged-notebook-edits.md)), where it is `False`. When it is off, the chat has NotebookReader instead of the tools.
+
+### Integration Points
+
+- **Assistant warm-up**: `initializeCellSyntax` (`ChatModes/UI.wl`) only loads CodeParser for the cell syntax when it is on in the `$FrontEnd` settings.
+- Not listed in `$usableChatSettingsKeys`, `$popOutSettings`, or `$nonInheritedPersonaValues`.
+
+### Preferences UI
+
+Exposed via `makeNotebookEditingCheckbox` (`PreferencesContent.wl`) as the checkbox "Allow the AI Assistant to edit notebooks" in the Features section of the Notebooks tab, labeled "Preview" where notebook editing is a preview. Not shown in the cloud. The tab's reset button resets it.
+
+## `"AutoApplyNotebookEdits"`
+
+Whether the edits that the [notebook tools](#notebook-tools) make to a notebook are applied without asking the user.
+
+### Accepted Values
+
+`Automatic` (default) or `True`. Any value other than `True` asks.
+
+### Resolution
+
+`autoApplyEditsQ` (`Tools/NotebookTools.wl`) reads it with `CurrentChatSettings[nb, "AutoApplyNotebookEdits"]` for the edited notebook, not for the chat, so a notebook inherits it from `$FrontEndSession` and `$FrontEnd`. It reads it without the chat's cache of settings, so a change that the user makes during a turn counts for that turn. With `True`, the end of the chat's turn presses the button that applies the edits: Apply in the bar of [Notebook Edits Without Snapshots](../../staged-notebook-edits.md), or Accept All in CellDiff's toolbar ([Showing the Edits](../../notebook-tools.md#showing-the-edits)). The button's evaluation runs after the turn, and its writes are one Undo step, as when the user clicks it. If the user stopped the chat with its stop button, the edits wait for the user instead. An abort or a failed request doesn't count as that. Without snapshots, the result of a writing tool tells the model that its edits are applied after the turn, rather than that they wait.
+
+### Preferences UI
+
+- **The bar and the toolbar** have a menu (`approvalMenu`): "Always ask", "Don't ask again" (`$FrontEnd`), "Don't ask again this session" (`$FrontEndSession`) and "Don't ask again for this notebook" (the notebook's own `TaggingRules`, saved with it). It starts at the narrowest of these scopes that has `True` (`approvalChoice`). A choice resets the setting for the notebook, the session and `$FrontEnd`, and sets `True` for its own scope right away (`setEditApproval`, the `ChatbookAction` `"AutoApplyNotebookEdits"`), so the setting is what the menu says. Apply, Discard, Accept All and Reject All still decide the edits that are shown. Only the toolbar that is attached at the end of the turn has the menu: the copy that the notebook's dynamic expression attaches when the notebook is opened again is CellDiff's own, which needs no Chatbook. Like the Tool Manager's scope menu (`scopeSelector`), the menu is an `ActionMenu` whose label shows the choice and an arrow in the look of the buttons beside it: Review and Discard in the bar (`editsButtonFace`), and a framed button of CellDiff's in the toolbar (`toolbarMenuLabel`, with CellDiff's `CellDiffToolbarButton` and `CellDiffToolbarGroup`).
+- **The preferences**: `makeAutoApplyNotebookEditsCheckbox` (`PreferencesContent.wl`) shows "Ask before applying the AI Assistant's notebook edits" under the notebook editing checkbox, checked unless the setting is `True` for `$FrontEndSession` (which inherits `$FrontEnd`). Checking it resets both, and unchecking it sets `True` for `$FrontEnd`. Not shown in the cloud. The tab's reset button resets both too.
+- **One notebook**: the Advanced Settings of its Notebook Properties (`createMenuAdvancedSettings` in `UI.wl`) have the checkbox "Apply without asking" under "AI Assistant Edits", for the notebook's own value. Unchecked, the notebook inherits the setting. Not shown for a cell or in the cloud. Once a notebook's edits are approved, a bar or toolbar only waits in it after Stop, so this checkbox (or the preferences, for the session and `$FrontEnd`) is how the user asks again.
+
+### Known Gaps
+
+- A notebook's own `True` is saved with it, so whoever opens a copy of the file has its edits applied without asking too.
+- After Stop, the edits only wait until the chat's next turn that edits the notebook, whose end applies them with its own. Without snapshots, a turn that only reads the notebook applies them too.
+- The notebook's checkbox only shows its own value: it is unchecked while `$FrontEnd` or the session approves edits.
+- A file that wasn't open when the snapshot was made is shown as a comparison with CellDiff's own toolbar, without the menu, and is not accepted automatically.
+- With snapshots, the model is not told that its edits are accepted when the turn ends: the descriptions of EditInCell and WriteCells and the `"CellSyntax"` prompt say that the user accepts or rejects them. The user still sees the changes during the turn, and can reject one with the controls of its cell.
+- Undo of an automatic Accept All gives back the changes as CellDiff shows them, without the toolbar, as Undo of a click on Accept All does.
+
 ## `"ToolMethod"`
 
 Controls the mechanism by which the LLM invokes tools.
@@ -238,8 +306,14 @@ When `Automatic`, resolved by `chooseToolMethod` (`Settings.wl`): if all resolve
 - Other methods: Uses `$toolPre`/`$toolListing`/`$toolPost`, and `$toolPostRetry` (the `/retry` instructions) unless `"PromptCacheOptimization"` is `True`.
 
 **Message Preparation:**
-- `"Service"`: `prepareMessagesForLLM0` rewrites messages via `rewriteServiceToolCalls`.
+- `"Service"`: `prepareMessagesForLLM0` rewrites messages via `rewriteServiceToolCalls`, which turns the tool calls of earlier messages into tool request and tool response objects (`toolStringSplit`). A call whose tool isn't available for the request, or whose arguments aren't valid JSON, stays text, as the other methods send it (GH#2075), unless an earlier request in the session already rebuilt it while its tool was available.
 - Other methods: `"ToolRequests"` and `"ToolResponses"` keys are dropped from messages, and the whitespace around tool calls in assistant messages is normalized (`normalizeToolCallWhitespace`), so that the text sent during a turn stays a prefix of the history rebuilt from the output cell (GH#1976).
+
+**Parallel tool calls**
+
+With ``"RequestMethod" -> "Responses"``, the model can request several tools in one response. Chatbook streams the first call and queues the rest until the response finishes. It evaluates them in order because tools can share kernel and notebook state. Each call counts toward [the tool limit](#maxtoolresponses). If the batch exceeds the remaining allowance, Chatbook sends the results it has with the usual final-call hint.
+
+With ``"ToolMethod" -> "Service"``, one follow-up request contains all the calls, then all the outputs with matching IDs. The notebook displays each result beside its call. Chatbook remembers the batch IDs for up to 1,000 calls so later requests can reconstruct the same order from the notebook. After a kernel restart or cache eviction, older calls replay as individual call and result pairs.
 
 **Tool Call Parsing:**
 - `"Simple"`: Uses `simpleToolRequestParser`.
@@ -290,7 +364,7 @@ The model gives each call of some built-in tools a short label, such as "Plot th
 A tool's `"LabelFunction"` property says which tools get one:
 
 - **`Automatic`**: the model writes the label. These are the open-ended tools, where the label says what the call is for: `"WolframAlpha"`, `"WolframLanguageEvaluator"`, `"DocumentationSearcher"`, `"WebFetcher"`, `"WebSearcher"`, `"WebImageSearcher"`, and the notebook tools `"SearchNotebook"`, `"EditInCell"` and `"WriteCells"` (`$notebookToolLabelFunctions`).
-- **A function**: the label comes from what's known about the call, so the model isn't asked for one. `"ActivateSkill"` shows "Using skill <name>" (or "Reading skill file <name>:<file>" for one of the skill's other files), `"FileReader"` shows "Reading <path>", without the start of a long path, and the notebook tools `"OpenNotebook"`, `"CloseNotebook"`, `"GetOutline"`, `"ReadCells"` and `"NotebookReader"` name the notebook, e.g. "Reading cells in <title>" (see [notebook-tools.md](../../notebook-tools.md#the-tools)). The function gets `<|"Name" -> name, "Parameters" -> params|>` for a call in progress, and also `"Result"` once the call is finished (`toolCallLabelFunctionLabels`). Until then, the parameter values are as the model wrote them (strings with the `"Simple"` method, JSON values with the others), and the interpreted values after that. It gives `{inProgress, finished}`, or one label for both, or anything else for the tool's default labels. A call in progress gets its labels once, right before its tool is evaluated (`runToolCallLabels` in `toolEvaluation`), and the pending tool call shows them (`$pendingToolCallLabels`). Until then, the header shows the default labels, also once the arguments are complete while the response streams (the `"Service"` method), so the function doesn't run while the response streams. Since a label function can depend on what's open (the notebook tools name a notebook), these labels are kept for the call's tool ID (`keepToolCallLabels`, at most 100 calls), and a finished call uses them when the label function gives no labels with the response (`finishedToolCallLabels`), as the notebook tools do. The labels are plain strings, filled into text resources such as `"FormattingToolLabelActiveReadTemplate"` ("Reading `1`") in the front end's language when the chat runs (`templatedToolCallLabels`), and in English without a front end.
+- **A function**: the label comes from what's known about the call, so the model isn't asked for one. `"ActivateSkill"` shows "Using skill <name>" (or "Reading skill file <name>:<file>" for one of the skill's other files), `"FileReader"` shows "Reading <path>", without the start of a long path, and the notebook tools `"OpenNotebook"`, `"CloseNotebook"`, `"GetOutline"`, `"ReadCells"` and `"NotebookReader"` name the notebook, e.g. "Reading cells in <title>" (see [notebook-tools.md](../../notebook-tools.md#the-tools)). The function gets `<|"Name" -> name, "Parameters" -> params|>` for a call in progress, and also `"Result"` once the call is finished (`toolCallLabelFunctionLabels`). Until then, the parameter values are as the model wrote them (strings with the `"Simple"` method, JSON values with the others), and the interpreted values after that. It gives `{inProgress, finished}`, or one label for both, or anything else for the tool's default labels. A call in progress gets its labels once, right before its tool is evaluated (`runToolCallLabels` in `evaluateToolCall`), and the pending tool call shows them (`$pendingToolCallLabels`). Until then, the header shows the default labels, also once the arguments are complete while the response streams (the `"Service"` method), so the function doesn't run while the response streams. Since a label function can depend on what's open (the notebook tools name a notebook), these labels are kept for the call's tool ID (`keepToolCallLabels`, at most 100 calls), and a finished call uses them when the label function gives no labels with the response (`finishedToolCallLabels`), as the notebook tools do. The labels are plain strings, filled into text resources such as `"FormattingToolLabelActiveReadTemplate"` ("Reading `1`") in the front end's language when the chat runs (`templatedToolCallLabels`), and in English without a front end.
 - **`None`** (or no `"LabelFunction"`): the model isn't asked for a label, and the header shows the tool's default label (see below), even if the model writes a label anyway. This is for tools with a narrow scope, where a label wouldn't say more than the default one (e.g. `"DocumentationLookup"` and `"ListNotebooks"`), and for user tools, which might have a `"label"` parameter of their own. A tool with its own `"label"` parameter never gets one.
 
 The model isn't asked for labels when they can't be shown (headless chats, `"AutoFormat" -> False` and `GenerateLLMConfiguration`), or when the [`"ToolCallLabels"`](#toolcalllabels) setting is `False`. These exclude the `"ToolCallLabels"` base prompt, which `toolCallLabelsQ` checks.
@@ -678,7 +752,7 @@ Maximum number of tool responses allowed per chat turn before the tool-calling l
 
 ### Default Value
 
-`5` (fixed numeric value, not `Automatic`).
+`Automatic`, which `autoMaxToolResponses` (`Settings.wl`) resolves to `25` when `"PromptCacheOptimization"` is `True` and to `5` otherwise. With prompt cache optimization, the request after each tool call can reuse the cached prompt prefix of the one before it, which makes more tool calls per turn affordable.
 
 ### Implementation
 
@@ -688,17 +762,13 @@ Note: the comparison uses `>` (not `>=`), so the LLM can make up to `n + 1` tool
 
 With the responses endpoint (`"RequestMethod" -> "Responses"`), the response to the `n`-th tool call is therefore followed by a hint that tells the model to answer with the results it has instead of calling another tool (`lastToolResponseMessage` in `SendChat.wl`, a user role message that is only part of that request). Other endpoints don't get the hint, since services differ in which messages they accept after a tool's output.
 
-### Model-Specific Overrides
-
-- **`3`**: O1, O3, O4-Mini (OpenAI reasoning models)
-
 ### Chat Mode Overrides
 
-NotebookAssistance mode explicitly sets this to `5` in `$notebookAssistanceBaseSettings`. When any of the [notebook tools](#notebook-tools) is selected, `resolveTools` raises it to at least `20` (`$notebookToolResponses` in `Tools/Common.wl`), since one notebook edit takes several tool calls; a larger value is kept.
+When any of the [notebook tools](#notebook-tools) is selected, `resolveTools` raises it to at least `20` (`$notebookToolResponses` in `Tools/Common.wl`), since one notebook edit takes several tool calls; a larger value is kept.
 
 ### Integration Points
 
-- **Dependencies**: None in `$autoSettingKeyDependencies`.
+- **Dependencies**: `"PromptCacheOptimization"` in `$autoSettingKeyDependencies`.
 - **LLM passthrough**: Not in `$llmConfigPassedKeys` (used internally to control the tool-calling loop).
 - **Persona inheritance**: Not listed in `$nonInheritedPersonaValues`, so it is inherited from persona configurations.
 - **Notebook conversion**: Listed in `$popOutSettings` (`ConvertChatNotebook.wl`).

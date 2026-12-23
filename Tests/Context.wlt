@@ -843,12 +843,12 @@ VerificationTest[
    before input i + 1. A change can also give settings to update for the later inputs. Each request gets the earlier
    requests' messages as history, including their turn messages, and starts without the context prompts for searches,
    like a new chat evaluation. Gives the requests, the context prompt for searches after the last request, and the last
-   request built again (like regenerating its response): *)
+   request built again (like regenerating its response). The cells can also be a Notebook expression: *)
 workspaceInputs // Attributes = { HoldRest };
 workspaceInputs[ cells_, settings0_Association, changes_List ] := UsingFrontEnd @ Module[
     { nb, settings, history, requests, request, data, contextPrompt },
     WithCleanup[
-        nb = NotebookPut @ Notebook @ cells;
+        nb = NotebookPut @ Replace[ cells, c: Except[ _Notebook ] :> Notebook @ c ];
         SelectionMove[ First @ Cells @ nb, All, Cell ];
         settings = <|
             AbsoluteCurrentChatSettings @ nb,
@@ -1096,6 +1096,45 @@ VerificationTest[
     TestID   -> "PromptCache-NotebookContextWithoutReader"
 ]
 
+(* The resource-function-authoring skill is activated for a function definition notebook: its instructions are added
+   once and kept in later turns. With PromptCacheOptimization off, only the metadata line names the notebook type. The
+   preview of a definition notebook has its "ResourceType", but is not one: *)
+VerificationTest[
+    (* With, since workspaceInputs holds its settings: *)
+    With[
+        {
+            skills = <| "Skills" -> Wolfram`Chatbook`Skills`Private`getSkills @ { "resource-function-authoring" } |>,
+            tags   = { "ResourceType" -> "Function", "ResourceCreateNotebook" -> True }
+        },
+        Module[ { skillCounts, metadataQ },
+            skillCounts = StringCount[
+                StringJoin[ contentString /@ # ],
+                "<skill_content name=\"resource-function-authoring\">"
+            ] &;
+            metadataQ = StringContainsQ[
+                StringJoin[ contentString /@ First @ # ],
+                "ResourceType: Function (a resource definition notebook)"
+            ] &;
+            Map[
+                { skillCounts /@ #, metadataQ @ # } &,
+                {
+                    First @ workspaceInputs[ Notebook[ $codenameCells, TaggingRules -> tags ], skills, { Identity, Identity } ],
+                    twoWorkspaceInputs[
+                        Notebook[ $codenameCells, TaggingRules -> tags ],
+                        <| skills, "PromptCacheOptimization" -> False |>,
+                        Identity
+                    ],
+                    twoWorkspaceInputs[ $codenameCells, skills, Identity ],
+                    twoWorkspaceInputs[ Notebook[ $codenameCells, TaggingRules -> Most @ tags ], skills, Identity ]
+                }
+            ]
+        ]
+    ],
+    { { { 1, 1, 1 }, True }, { { 0, 0 }, True }, { { 0, 0 }, False }, { { 0, 0 }, False } },
+    SameTest -> MatchQ,
+    TestID   -> "PromptCache-NotebookSkill"
+]
+
 (* The context is built without relative times, since it is sent again unchanged in later requests: *)
 VerificationTest[
     Module[ { file, first, second, context },
@@ -1289,6 +1328,7 @@ cellSyntaxNotebook // Attributes = { HoldRest };
 cellSyntaxNotebook[ cells_List, eval_ ] := Block[
     {
         Wolfram`Chatbook`$WorkspaceChat                             = True,
+        Wolfram`Chatbook`Tools`NotebookTools`Private`$stagedEdits   = False,
         Wolfram`Chatbook`Common`$selectedTools                      = <| |>,
         Wolfram`Chatbook`Common`$contextPrompt                      = None,
         Wolfram`Chatbook`Common`$selectionPrompt                    = None,
@@ -1497,6 +1537,96 @@ VerificationTest[
     TestID   -> "CellSyntax-EditFromContext"
 ]
 
+(* A long list of data is a link with a preview. Every reader shows the cell with the same whole body: the context
+   outside of a chat and in one, and ReadCells for the selection, for the cell and in full. An edit made with that text
+   keeps the list. *)
+VerificationTest[
+    With[ { list = RowBox @ { "{", RowBox @ Riffle[ ToString /@ Range[ 2000 ], "," ], "}" } },
+        cellSyntaxNotebook[
+            { Cell[ "A title", "Title" ], Cell[ BoxData @ RowBox @ { "data", "=", list }, "Input" ] },
+            SelectionMove[ Cells[ $cellSyntaxNotebook ][[ 1 ]], All, Cell ];
+            Module[ { cells, body },
+                cells = Map[
+                    First[ StringCases[ #, tag: ("<cell id='c2'" ~~ Except[ "\n" ]...) ~~ "\n" ~~ Shortest[ b___ ] ~~ "\n</cell>" :> { tag, b }, 1 ], None ] &,
+                    {
+                        cellSyntaxContext[ ],
+                        cellSyntaxChatContext[ 16384 ],
+                        cellSyntaxTool[ "ReadCells", <| "cells" -> "selection" |> ],
+                        cellSyntaxTool[ "ReadCells", <| "cells" -> "c2" |> ],
+                        cellSyntaxTool[ "ReadCells", <| "cells" -> "c2", "full" -> True |> ]
+                    }
+                ];
+                body = cells[[ 1, 2 ]];
+                {
+                    CountDistinct @ cells,
+                    cells[[ 1, 1 ]],
+                    StringMatchQ[ body, "data = ![List of 2,000 numbers: 1, 2, 3, 4, \[Ellipsis], 1999, 2000](expression://content-" ~~ WordCharacter.. ~~ ")" ],
+                    StringStartsQ[
+                        cellSyntaxTool[ "EditInCell", <| "cell" -> "c2", "edits" -> { <| "oldText" -> body, "newText" -> StringReplace[ body, "data = " -> "values = " ] |> } |> ],
+                        "Edited c2 "
+                    ],
+                    First @ NotebookRead[ Cells[ First @ $cellSyntaxSnapshots ][[ 2 ]] ] /. list -> "LIST"
+                }
+            ]
+        ]
+    ],
+    { 1, "<cell id='c2' style='Input'>", True, True, BoxData @ RowBox @ { "values", "=", "LIST" } },
+    SameTest -> MatchQ,
+    TestID   -> "CellSyntax-LongDataSameBodyEverywhere"
+]
+
+(* The same with the caret at the end of the cell, right after the list, as after pasting data into it: the context and
+   the selection read have the caret next to the link, and without it every reader has the same body *)
+VerificationTest[
+    With[ { list = RowBox @ { "{", RowBox @ Riffle[ ToString /@ Range[ 2000 ], "," ], "}" } },
+        cellSyntaxNotebook[
+            { Cell[ "A title", "Title" ], Cell[ BoxData @ RowBox @ { "data", "=", list }, "Input" ] },
+            SelectionMove[ Cells[ $cellSyntaxNotebook ][[ 2 ]], After, CellContents ];
+            Module[ { cells, body },
+                cells = Map[
+                    First[ StringCases[ #, tag: ("<cell id='c2'" ~~ Except[ "\n" ]...) ~~ "\n" ~~ Shortest[ b___ ] ~~ "\n</cell>" :> { tag, b }, 1 ], None ] &,
+                    {
+                        cellSyntaxContext[ ],
+                        cellSyntaxChatContext[ 16384 ],
+                        cellSyntaxTool[ "ReadCells", <| "cells" -> "selection" |> ],
+                        cellSyntaxTool[ "ReadCells", <| "cells" -> "c2" |> ],
+                        cellSyntaxTool[ "ReadCells", <| "cells" -> "c2", "full" -> True |> ]
+                    }
+                ];
+                body = StringDelete[ cells[[ 1, 2 ]], "<selection></selection>" ];
+                {
+                    CountDistinct @ cells[[ All, 1 ]],
+                    cells[[ 1, 1 ]],
+                    cells[[ All, 2 ]] === { body <> "<selection></selection>", body <> "<selection></selection>", body <> "<selection></selection>", body, body },
+                    StringMatchQ[ body, "data = ![List of 2,000 numbers: 1, 2, 3, 4, \[Ellipsis], 1999, 2000](expression://content-" ~~ WordCharacter.. ~~ ")" ],
+                    StringStartsQ[
+                        cellSyntaxTool[ "EditInCell", <| "cell" -> "c2", "edits" -> { <| "oldText" -> body, "newText" -> StringReplace[ body, "data = " -> "values = " ] |> } |> ],
+                        "Edited c2 "
+                    ],
+                    First @ NotebookRead[ Cells[ First @ $cellSyntaxSnapshots ][[ 2 ]] ] /. list -> "LIST"
+                }
+            ]
+        ]
+    ],
+    { 1, "<cell id='c2' style='Input'>", True, True, True, BoxData @ RowBox @ { "values", "=", "LIST" } },
+    SameTest -> MatchQ,
+    TestID   -> "CellSyntax-LongDataSameBodyEverywhere-CaretAfter"
+]
+
+(* The label of the link is only a preview: an edit of a value in it changes nothing, and EditInCell says so instead of
+   saying that it edited the cell *)
+VerificationTest[
+    With[ { list = RowBox @ { "{", RowBox @ Riffle[ ToString /@ Range[ 2000 ], "," ], "}" } },
+        cellSyntaxNotebook[
+            { Cell[ "A title", "Title" ], Cell[ BoxData @ RowBox @ { "data", "=", list }, "Input" ] },
+            cellSyntaxTool[ "EditInCell", <| "cell" -> "c2", "edits" -> { <| "oldText" -> "1, 2, 3, 4", "newText" -> "100, 2, 3, 4" |> } |> ]
+        ]
+    ],
+    _String? (StringMatchQ[ "The edits leave c2 of " ~~ __ ~~ " as it was. The label of a link " ~~ __ ~~ " Nothing was written." ]),
+    SameTest -> MatchQ,
+    TestID   -> "CellSyntax-LongDataLabelEdit"
+]
+
 (* A selection inside a cell is marked in its body: in text, in a string of a code cell (a Program cell), and as a caret
    in code. Styled text stays one piece of markdown, with the markers around it. Without the markers, the body is what
    the tools read for the cell. A formula has no place for a marker, so the whole cell is selected. *)
@@ -1682,9 +1812,8 @@ VerificationTest[
 ]
 
 (* A graphic is an image link in the body of its cell, in code and in an output, whether the chat gets images or not.
-   A multimodal chat gets the images of the links, each after its link and under a label that calls them image links
-   (there are no MarkdownImageBoxes in the cell syntax), and at most $maxContextImages of them, the ones next to the
-   selection first. A chat without images gets none. *)
+   A multimodal chat gets the images of the links, each after its link and under a label that calls them image links,
+   and at most $maxContextImages of them, the ones next to the selection first. A chat without images gets none. *)
 VerificationTest[
     cellSyntaxNotebook[
         {
@@ -1741,7 +1870,7 @@ VerificationTest[
     TestID   -> "CellSyntax-Images"
 ]
 
-(* Without the notebook tools, the label of the images is the one for the MarkdownImageBoxes of the markdown context: *)
+(* Chats without the notebook tools get the same label, since their context has image links too: *)
 VerificationTest[
     Table[
         Block[ { Wolfram`Chatbook`Common`$selectedTools = KeyTake[ Wolfram`Chatbook`$DefaultTools, tools ] },
@@ -1752,16 +1881,13 @@ VerificationTest[
         ],
         { tools, { { "NotebookReader" }, $cellSyntaxTools } }
     ],
-    {
-        {
-            "[Original images for the MarkdownImageBoxes in the notebook context. Each image follows its markdown link. The user's message follows the images.]",
-            "[Original images for the MarkdownImageBoxes in the notebook content above. Each image follows its markdown link.]"
-        },
+    ConstantArray[
         {
             "[Original images for the image links in the notebook context. Each image follows its link. The user's message follows the images.]",
             "[Original images for the image links in the notebook content above. Each image follows its link.]"
-        }
-    },
+        },
+        2
+    ],
     SameTest -> MatchQ,
     TestID   -> "CellSyntax-ImageLabels"
 ]

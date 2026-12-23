@@ -23,8 +23,8 @@ $maxSkillResourceDepth = 5;
 $maxSkillFileBytes     = 2^22;
 $maxSkillFileLength    = 2^16;
 
-(* Built-in skills that are only used when requested by name or with "Skills" -> All: *)
-$optInSkills = { "test-skill" };
+(* Built-in skills that are only used when requested by name (e.g. in a persona's "Skills" list) or with "Skills" -> All: *)
+$optInSkills = { "resource-function-authoring" };
 
 (* Directories that are never listed or read from skills (in addition to hidden files): *)
 $ignoredSkillFileNames = { "__pycache__", "node_modules" };
@@ -88,7 +88,8 @@ Omit this to read SKILL.md, which contains the skill's main instructions.";
 (*Built-in Skills*)
 $DefaultSkills := getBuiltInSkills[ ];
 
-$builtInSkillsDirectory := $thisPaclet[ "AssetLocation", "Skills" ];
+(* This is the directory where the "AgentTools" paclet extension looks for the skills that it offers to other AI apps: *)
+$builtInSkillsDirectory := FileNameJoin @ { $thisPaclet[ "Location" ], "AgentTools", "AgentSkills" };
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
@@ -200,8 +201,88 @@ parseSkillFrontmatter // endDefinition;
 
 
 importYAML // beginDefinition;
-importYAML[ yaml_String ] := Quiet @ ImportString[ yaml, "YAML" ];
+
+(* The YAML importer takes most of a second to load, which would delay the first chat in a kernel, so frontmatter with
+   only simple key-value pairs, as in most SKILL.md files, is parsed directly: *)
+importYAML[ yaml_String ] := Replace[ simpleYAML @ yaml, Except[ _? AssociationQ ] :> Quiet @ ImportString[ yaml, "YAML" ] ];
+
 importYAML // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*simpleYAML*)
+(* Parses YAML that only has top-level "key: value" lines and maps of these indented under a "key:" line, with string
+   values that are plain or simply quoted. Anything else (lists, block scalars, escapes, numbers, booleans, comments
+   after values, ...) gives $Failed, so it's left to the YAML importer. *)
+simpleYAML // beginDefinition;
+
+simpleYAML[ yaml_String ] := Catch[
+    Module[ { lines, entries },
+        lines   = Select[ StringSplit[ yaml, "\n" ], ! StringMatchQ[ #, (" "|"\t")... ~~ (("#" ~~ ___) | "") ] & ];
+        (* Each top-level line with the indented lines that follow it: *)
+        entries = Split[ lines, indentedQ @ #2 & ];
+        simpleYAMLMap[ simpleYAMLEntry[ First @ #, If[ Length @ # > 1, Rest @ #, None ] ] & /@ entries ]
+    ],
+    $simpleYAMLTag
+];
+
+simpleYAML // endDefinition;
+
+
+indentedQ // beginDefinition;
+indentedQ[ s_String ] := StringStartsQ[ s, " "|"\t" ];
+indentedQ // endDefinition;
+
+
+simpleYAMLEntry // beginDefinition;
+
+simpleYAMLEntry[ line_String, nested_ ] := Replace[
+    StringCases[ line, StartOfString ~~ key: (WordCharacter|"-"|"_").. ~~ ":" ~~ (" "|"\t")... ~~ value___ ~~ EndOfString :> { key, value } ],
+    {
+        { { key_, "" } } /; ListQ @ nested :> key -> simpleYAMLMap[ simpleYAMLEntry[ StringTrim @ #, None ] & /@ nested ],
+        { { key_, value_ } } /; nested === None :> key -> simpleYAMLScalar @ StringTrim @ value,
+        _ :> Throw[ $Failed, $simpleYAMLTag ]
+    }
+];
+
+simpleYAMLEntry // endDefinition;
+
+
+simpleYAMLMap // beginDefinition;
+simpleYAMLMap[ rules: { (_String -> _)... } ] /; DuplicateFreeQ[ Keys @ rules ] := Association @ rules;
+simpleYAMLMap[ _ ] := Throw[ $Failed, $simpleYAMLTag ];
+simpleYAMLMap // endDefinition;
+
+
+simpleYAMLScalar // beginDefinition;
+
+simpleYAMLScalar[ value_String ] := Replace[
+    value,
+    {
+        s_ /; StringMatchQ[ s, "\"" ~~ Except[ "\"" | "\\" ]... ~~ "\"" ] :> StringTake[ s, { 2, -2 } ],
+        s_ /; StringMatchQ[ s, "'" ~~ Except[ "'" ]... ~~ "'" ] :> StringTake[ s, { 2, -2 } ],
+        s_ /; plainYAMLStringQ @ s :> s,
+        _ :> Throw[ $Failed, $simpleYAMLTag ]
+    }
+];
+
+simpleYAMLScalar // endDefinition;
+
+
+(* Plain values that YAML would read as something other than the same string are left to the YAML importer: *)
+plainYAMLStringQ // beginDefinition;
+
+plainYAMLStringQ[ s_String ] := And[
+    StringLength @ s > 0,
+    (* Indicators, and numbers or strings that start like one (a sign, a dot or a digit): *)
+    ! StringStartsQ[ s, Alternatives @@ Characters[ "-+.?:,[]{}#&*!|>'\"%@`" ] | DigitCharacter ],
+    (* Mappings and comments: *)
+    ! StringContainsQ[ s, (":" ~~ (" "|"\t")) | ((" "|"\t") ~~ "#") ],
+    ! StringEndsQ[ s, ":" ],
+    ! StringMatchQ[ s, "true"|"false"|"yes"|"no"|"on"|"off"|"null"|"~", IgnoreCase -> True ]
+];
+
+plainYAMLStringQ // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
@@ -535,6 +616,8 @@ toSkillRules // beginDefinition;
 toSkillRules[ None, builtIn_ ] := { };
 toSkillRules[ Automatic|Inherited|ParentList, builtIn_ ] := Normal[ KeyDrop[ builtIn, $optInSkills ], Association ];
 toSkillRules[ All, builtIn_ ] := Normal[ builtIn, Association ];
+(* None also turns off the skills that a persona requests, which are merged with the chat's setting into one list: *)
+toSkillRules[ specs_List, builtIn_ ] /; MemberQ[ specs, None ] := { };
 toSkillRules[ specs_List, builtIn_ ] := Flatten[ toSkillRules[ #, builtIn ] & /@ specs ];
 toSkillRules[ skill: $$llmSkill, builtIn_ ] := skillRule[ skillName @ skill, skill ];
 toSkillRules[ name_String, builtIn_ ] := skillRule[ name, Lookup[ builtIn, name, Missing[ "NotFound" ] ] ];
@@ -556,6 +639,7 @@ skillRule // endDefinition;
 builtInSkillPattern // beginDefinition;
 builtInSkillPattern[ Automatic|Inherited|ParentList ] := Except[ Alternatives @@ $optInSkills, _String ];
 builtInSkillPattern[ All ] := _String;
+builtInSkillPattern[ specs_List ] /; MemberQ[ specs, None ] := Alternatives[ ];
 builtInSkillPattern[ specs_List ] := Flatten[ Alternatives @@ builtInSkillPattern /@ specs, Infinity, Alternatives ];
 builtInSkillPattern[ name_String ] := name;
 (* None, LLMSkill objects, and invalid specifications don't use built-in skills: *)
@@ -645,6 +729,109 @@ skillToolReference // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
+(*Notebook Skills*)
+(* Some skills are activated automatically when the user's notebook in a sidebar or workspace chat is of a certain kind,
+   so the AI follows them without having to recognize the notebook first. The notebook kind is the "ResourceType" tagging
+   rule of a resource definition notebook (see definitionNotebookType in FrontEnd.wl). *)
+$notebookTypeSkills = <|
+    "Function" -> <|
+        "Skill"       -> "resource-function-authoring",
+        "Description" -> "Wolfram Function Repository definition notebook"
+    |>
+|>;
+
+$notebookSkillTemplate = StringTemplate[ "\
+<system-hint>
+The user's notebook is a `Description`, so the `Name` skill is already active. Follow its instructions when you \
+work with this notebook, and only activate it again to read one of its other files.
+
+`Content`
+</system-hint>" ];
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*notebookSkillMessages*)
+(* Gives a turn message with the instructions of the skill for the notebook nbo, unless the skill is not enabled in the
+   chat or an earlier turn already added them (see skillActivatedQ). The message is kept with the turn messages, so later
+   turns see it in the history (see addTurnMessages in PromptCache.wl). The info is the notebook's information from
+   notebookInformation, or Automatic if it hasn't been read (a sidebar chat). *)
+notebookSkillMessages // beginDefinition;
+
+notebookSkillMessages[ settings_Association, messages_List, nbo_NotebookObject, info_ ] := Enclose[
+    Catch @ Module[ { skills, type, spec, skill },
+        skills = Cases[ Flatten @ { Lookup[ settings, "Skills", { } ] }, $$llmSkill ];
+        (* Chats without these skills don't read anything from the front end: *)
+        If[ ! IntersectingQ[ skillName /@ skills, Lookup[ Values @ $notebookTypeSkills, "Skill" ] ], Throw @ { } ];
+
+        type = Which[
+            AssociationQ @ info,
+                info[ "ResourceType" ],
+            (* Without the information (a sidebar chat), the chat is about the notebook that it belongs to, so its type
+               is only read in the first turn, which doesn't have the notebook context yet. A front end call in a chat
+               can wait tens of ms for the front end: *)
+            MemberQ[ messages, KeyValuePattern[ "NotebookContext" -> True ] ],
+                Throw @ { },
+            True,
+                definitionNotebookType @ nbo
+        ];
+        spec = Lookup[ $notebookTypeSkills, Replace[ type, Except[ _String ] -> None ], Throw @ { } ];
+        skill = SelectFirst[ skills, skillName @ # === spec[ "Skill" ] &, Throw @ { } ];
+        If[ skillActivatedQ[ messages, spec[ "Skill" ] ], Throw @ { } ];
+
+        {
+            <|
+                "Role"        -> "System",
+                "Content"     -> ConfirmBy[ notebookSkillContent[ settings, skill, spec ], StringQ, "Content" ],
+                "Temporary"   -> True,
+                "PromptCache" -> True
+            |>
+        }
+    ],
+    throwInternalFailure
+];
+
+notebookSkillMessages // endDefinition;
+
+
+notebookSkillContent // beginDefinition;
+
+notebookSkillContent[ settings_, skill_, spec_Association ] := Enclose[
+    Module[ { content },
+        content = ConfirmBy[
+            skillInstructions[
+                skill,
+                skillDirectory @ skill,
+                "use the " <> skillToolReference @ settings <> " tool with the skill's name and the file's relative path"
+            ],
+            StringQ,
+            "Instructions"
+        ];
+        TemplateApply[
+            $notebookSkillTemplate,
+            <| "Description" -> spec[ "Description" ], "Name" -> spec[ "Skill" ], "Content" -> content |>
+        ]
+    ],
+    throwInternalFailure
+];
+
+notebookSkillContent // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*skillActivatedQ*)
+(* Whether the conversation already has the skill's instructions, from an earlier turn message or because the model
+   activated the skill itself (the result of its tool call is part of an earlier response): *)
+skillActivatedQ // beginDefinition;
+
+skillActivatedQ[ messages_List, name_String ] :=
+    With[ { marker = "<skill_content name=\"" <> escapeXML @ name <> "\">" },
+        ! FreeQ[ DeleteCases[ messages, _? userInputMessageQ ], s_String /; StringContainsQ[ s, marker ] ]
+    ];
+
+skillActivatedQ // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Section::Closed:: *)
 (*Skill Tool*)
 
 (* ::**************************************************************************************************************:: *)
@@ -652,7 +839,22 @@ skillToolReference // endDefinition;
 (*makeSkillTool*)
 makeSkillTool // beginDefinition;
 
-makeSkillTool[ skills: { $$llmSkill.. } ] := Enclose[
+(* Building the tool takes about 5 ms, and the settings are resolved for every chat, so the last tool is kept: *)
+makeSkillTool[ skills: { $$llmSkill.. } ] :=
+    If[ First @ $skillTool === skills,
+        Last @ $skillTool,
+        Last[ $skillTool = { skills, makeSkillTool0 @ skills } ]
+    ];
+
+makeSkillTool // endDefinition;
+
+
+$skillTool = { None, None };
+
+
+makeSkillTool0 // beginDefinition;
+
+makeSkillTool0[ skills: { $$llmSkill.. } ] := Enclose[
     Module[ { lookup, names },
 
         lookup = ConfirmBy[ Association[ skillName @ # -> # & /@ skills ], AssociationQ, "Lookup" ];
@@ -691,7 +893,7 @@ makeSkillTool[ skills: { $$llmSkill.. } ] := Enclose[
     throwInternalFailure
 ];
 
-makeSkillTool // endDefinition;
+makeSkillTool0 // endDefinition;
 
 
 activateSkillFunction // beginDefinition;
@@ -826,14 +1028,18 @@ skillPathComponents // endDefinition;
 (* The body of SKILL.md without frontmatter, followed by the skill directory and a listing of bundled files. *)
 skillInstructions // beginDefinition;
 
-skillInstructions[ skill_, dir_ ] := Enclose[
+(* The last argument says how to read the skill's other files: *)
+skillInstructions[ skill_, dir_ ] :=
+    skillInstructions[ skill, dir, "use this tool again with the file's relative path" ];
+
+skillInstructions[ skill_, dir_, read_String ] := Enclose[
     Module[ { name, body },
         name = ConfirmBy[ skillName @ skill, StringQ, "Name" ];
         body = ConfirmBy[ Lookup[ skillData @ skill, "Body" ], StringQ, "Body" ];
         StringJoin[
             "<skill_content name=\"", escapeXML @ name, "\">\n",
             StringTrim @ body,
-            skillDirectoryInformation @ dir,
+            skillDirectoryInformation[ dir, read ],
             "\n</skill_content>"
         ]
     ],
@@ -847,20 +1053,20 @@ skillInstructions // endDefinition;
 (*skillDirectoryInformation*)
 skillDirectoryInformation // beginDefinition;
 
-skillDirectoryInformation[ _Missing ] := "";
+skillDirectoryInformation[ _Missing, _ ] := "";
 
-skillDirectoryInformation[ dir_String ] :=
-    skillDirectoryInformation[ dir, skillResourceFiles @ dir ];
+skillDirectoryInformation[ dir_String, read_String ] :=
+    skillDirectoryInformation[ dir, read, skillResourceFiles @ dir ];
 
-skillDirectoryInformation[ dir_String, { } ] := StringJoin[
+skillDirectoryInformation[ dir_String, _, { } ] := StringJoin[
     "\n\nSkill directory: ", dir,
     "\nRelative paths in this skill are relative to the skill directory."
 ];
 
-skillDirectoryInformation[ dir_String, files: { __String } ] := StringJoin[
+skillDirectoryInformation[ dir_String, read_String, files: { __String } ] := StringJoin[
     "\n\nSkill directory: ", dir,
     "\nRelative paths in this skill are relative to the skill directory. ",
-    "To read one of the files listed below, use this tool again with the file's relative path as the path parameter.",
+    "To read one of the files listed below, ", read, " as the path parameter.",
     "\n\n<skill_resources>\n",
     StringRiffle[ "<file>" <> escapeXML[ # ] <> "</file>" & /@ Take[ files, UpTo[ $maxSkillResources ] ], "\n" ],
     If[ Length @ files > $maxSkillResources,

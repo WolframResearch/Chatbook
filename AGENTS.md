@@ -108,6 +108,7 @@ PacletInfo.wl defines three kernel extensions loaded in order:
 - **Models.wl** — LLM model definitions and family classification
 - **Prompting.wl** — Base prompt component management and on-demand prompt system
 - **PromptCache.wl** — Prompt cache optimization (the `"PromptCacheOptimization"` setting): turn records that keep messages added to a chat turn (prompt generator results, base prompt hints, notebook context) the same in later requests
+- **Compaction.wl** — Context compaction (the `"ContextCompaction"` setting): summarizing a conversation that takes up too much of the context window, and sending the summary in place of what it covers
 - **Personas.wl** / **PersonaManager.wl** — LLM persona (system prompt) management
 - **Reasoning.wl** — Reasoning summaries and signatures from the Responses API (`"RequestMethod" -> "Responses"`): the `<think type='summary' id='...'>` string representation, stream conversion, and replacing summaries with signatures in outgoing messages
 - **Skills.wl** — Agent skills (`LLMSkill`): `SKILL.md` parsing, the `"Skills"` setting, the skills catalog prompt, and the `ActivateSkill` tool
@@ -149,8 +150,8 @@ UI colors are `LightDarkSwitched` pairs looked up by name with `color["Name"]` (
 - `Assets/Snippets/Streamable/` — Documentation snippets downloaded during build (not in repo)
 - `Assets/Tokenizers/` — Token counting resources
 - `Assets/AIAssistant/` — AI assistant configurations
-- `Assets/Skills/` — Built-in agent skills (`<name>/SKILL.md` plus supporting files), declared as the `"Skills"` asset in PacletInfo.wl
-- `Assets/CellDiff/` — CellDiff's notebook comparison (a copy of the FE repository's `docs/CellDiff`; keep it in sync), used to show the notebook tools' edits, declared as the `"CellDiff"` asset in PacletInfo.wl
+- `Assets/CellDiff/` — CellDiff's notebook comparison (a copy of the FE repository's `docs/CellDiff`; keep it in sync, see [notebook-tools.md](docs/notebook-tools.md#snapshots-the-front-end-and-celldiff) for the change that only our copy has), used to show the notebook tools' edits, declared as the `"CellDiff"` asset in PacletInfo.wl
+- `AgentTools/AgentSkills/` — Built-in agent skills (`<name>/SKILL.md` plus supporting files), outside of `Assets/`: `AgentTools/` is the directory of the `"AgentTools"` extension in PacletInfo.wl, which offers the skills it lists to other AI apps
 
 ## Code Conventions
 
@@ -190,7 +191,9 @@ Developer documentation lives in the `docs/` directory:
 - **[model-support-examples/](docs/model-support-examples/)** — Real-world case studies (e.g., GPT 5.4)
 - **[settings/](docs/settings/)** — Complete settings reference with per-group documentation
 - **[notebook-tools.md](docs/notebook-tools.md)** — The AI Assistant's notebook editing tools: the tools, snapshots and the gate, cell ids, evaluation, CellDiff, limits, tests
+- **[staged-notebook-edits.md](docs/staged-notebook-edits.md)** — How the notebook tools edit where the front end makes no snapshots (15.0, the stock 16.0.0): proposals that the user reviews and applies, and how to remove this later
 - **[cell-syntax.md](docs/cell-syntax.md)** — The syntax that shows cells to an LLM and reads them back: who calls it, guarantees and known gaps, cell tags and exact bodies, `cellsFromString`, what is refused, tests and the corpus measure
+- **[agent-skills.md](docs/agent-skills.md)** — Adding a built-in agent skill: where it lives, who gets it (opt-in, personas, notebook skills, AgentTools), writing it for the Notebook Assistant and for evaluator-only apps, its costs, and testing it with real chats
 - **[docs-todo.md](docs/docs-todo.md)** — Backlog of documentation still needed
 
 ## Special Considerations

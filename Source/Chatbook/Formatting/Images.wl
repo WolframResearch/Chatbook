@@ -23,8 +23,14 @@ image[ alt_, url_String ] := Enclose[
             Cell[
                 BoxData @ markdownImageBoxes[
                     alt,
-                    key,
-                    Replace[ $attachments[ key ], HoldComplete[ expr_ ] :> expr ]
+                    attachmentURI[ url, key ],
+                    (* Images over $maxImageSize are shown resized ($attachments keeps the original). Smaller ones
+                       are shown as they are, also while streaming, so their size doesn't change when the answer
+                       finishes: *)
+                    Replace[
+                        Replace[ $attachments[ key ], HoldComplete[ expr_ ] :> expr ],
+                        img: $$image /; Max @ ImageDimensions @ img > $maxImageSize :> resizeImage @ img
+                    ]
                 ],
                 Background -> None
             ],
@@ -44,6 +50,27 @@ image[ alt_, url_, _ ] :=
     importedImage[ alt, url ];
 
 image // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*attachmentURI*)
+attachmentURI // beginDefinition;
+
+(* The address that a link to a known key serializes as: the link's own scheme with the key, if that is an attachment
+   URI, or else the "attachment" scheme. The key is the one in $attachments, so a mangled address such as
+   attachment://CONTENT-ABC12 or content-abc12.png gives the real one: *)
+attachmentURI[ url_String, key_String ] :=
+    With[
+        {
+            uri = StringReplace[
+                url,
+                StartOfString ~~ scheme: LetterCharacter.. ~~ "://" ~~ ___ :> scheme <> "://" <> key
+            ]
+        },
+        If[ StringMatchQ[ uri, $$attachmentURI ], uri, "attachment://" <> key ]
+    ];
+
+attachmentURI // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
@@ -242,13 +269,15 @@ resizeImage0[ img: $$image ] :=
     resizeImage0[ img, ImageDimensions @ img ];
 
 resizeImage0[ img: $$image, dims: { _Integer, _Integer } ] /; $dynamicText && Max @ dims > $maxDynamicImageSize :=
-    showResized @ ImageResize[ img, { UpTo[ $maxDynamicImageSize ], UpTo[ $maxDynamicImageSize ] } ];
+    showResized[ ImageResize[ img, { UpTo[ $maxDynamicImageSize ], UpTo[ $maxDynamicImageSize ] } ], img ];
 
 resizeImage0[ img: $$image, dims: { _Integer, _Integer } ] /; Max @ dims > $maxImageSize :=
-    showResized @ ImageResize[ img, { UpTo @ $maxImageSize, UpTo @ $maxImageSize } ];
+    showResized[ ImageResize[ img, { UpTo @ $maxImageSize, UpTo @ $maxImageSize } ], img ];
 
+(* Images that go through resizeImage are shown without the original's metadata, such as Exif data, which can include
+   where a photo was taken: *)
 resizeImage0[ img: $$image, dims: { _Integer, _Integer } ] :=
-    Show[ img, Options[ img, ImageSize ] ];
+    Image[ img, MetaInformation -> <| |> ];
 
 resizeImage0[ other_ ] :=
     other;
@@ -259,18 +288,26 @@ resizeImage0 // endDefinition;
 (* ::Subsubsection::Closed:: *)
 (*showResized*)
 showResized // beginDefinition;
-showResized[ img: $$image ] := showResized[ img, targetImageSize @ img ];
-showResized[ img_, { w_Integer, h_Integer } ] := Show[ img, ImageSize -> { UpTo @ w, UpTo @ h } ];
-showResized[ img_ ] := img;
-showResized // endDefinition;
 
-(* ::**************************************************************************************************************:: *)
-(* ::Subsubsubsection::Closed:: *)
-(*targetImageSize*)
-targetImageSize // beginDefinition;
-targetImageSize[ img: $$image ] /; $dynamicText := Ceiling[ (ImageDimensions @ img / 2) / $dynamicImageScale ];
-targetImageSize[ img: $$image ] := Ceiling[ ImageDimensions @ img / 2 ];
-targetImageSize // endDefinition;
+(* A resized image is shown at the ImageSize that the original image sets (as ImageCollage[ ..., ImageSize -> 600 ]
+   does), or else at half the size of its $maxImageSize copy, also while streaming. The half size is set through the
+   resolution, since the front end only shrinks an image to fit a narrow window, such as the sidebar, if it has no
+   ImageSize: *)
+showResized[ img: $$image, original_ ] :=
+    With[ { size = Lookup[ Options[ original, ImageSize ], ImageSize, Automatic ] },
+        Image[
+            img,
+            If[ size === Automatic,
+                ImageResolution -> If[ TrueQ @ $dynamicText, 144 * $dynamicImageScale, 144 ],
+                ImageSize -> size
+            ],
+            MetaInformation -> <| |>
+        ]
+    ];
+
+showResized[ img_, _ ] := img;
+
+showResized // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
