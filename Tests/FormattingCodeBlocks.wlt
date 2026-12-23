@@ -414,6 +414,45 @@ VerificationTest[
     TestID   -> "CodeBlocks-Table-Only-Block"
 ]
 
+(* The other forms of the row of dashes, including the ones of tables that CellToString writes: *)
+VerificationTest[
+    Cases[ FormatMarkdown[ "```\n" <> # <> "\n```" ], Cell[ _, style: "TextTableForm"|"ChatCodeBlock", ___ ] :> style ] & /@ {
+        "| a |\n|---|\n| 1 |",
+        "|   |   |\n| - | - |\n| a | b |",
+        "a | b | c\n:-- | :-: | --:\n1 | 2 | 3",
+        "| a | b |\n|---|---|\n| 1 | 2 |\n\n| c | d |\n|---|---|\n| 3 | 4 |"
+    },
+    { { "TextTableForm" }, { "TextTableForm" }, { "TextTableForm" }, { "TextTableForm", "TextTableForm" } },
+    SameTest -> MatchQ,
+    TestID   -> "CodeBlocks-Table-Only-Block-Dashes"
+]
+
+(* Code can have two or more "|" in every line without being a table: *)
+VerificationTest[
+    {
+        cbSummary[ "```wl\n<|0 -> <|\"a\" -> 1|>,\n  1 -> <|\"a\" -> 2|>|>\n```", # ],
+        cbSummary[ "```wl\nf[x_Integer | x_Real | x_String] := x\ng[a | b | c] := 2\n```", # ],
+        cbCode[ "```bash\ncat a.txt | grep x | sort\nls -l | wc -l | head\n```", # ],
+        cbCode[ "```\n<|\"a\" -> 1|>\n<|\"b\" -> 2|>\n```", # ]
+    } & /@ { "Finished", "Streaming" },
+    {
+        {
+            { "Wolfram", "ChatCode" },
+            { "Wolfram", "ChatCode" },
+            "cat a.txt | grep x | sort\nls -l | wc -l | head",
+            "<|\"a\" -> 1|>\n<|\"b\" -> 2|>"
+        },
+        {
+            { "wl", "ChatCodeActive" },
+            { "wl", "ChatCodeActive" },
+            "cat a.txt | grep x | sort\nls -l | wc -l | head",
+            "<|\"a\" -> 1|>\n<|\"b\" -> 2|>"
+        }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "CodeBlocks-Pipes-In-Every-Line"
+]
+
 (* Code that contains "TOOLCALL:" is not matched by the code block rule (tool call results can contain code blocks, so
    the tool call rules have to see it). The tool call is formatted instead: *)
 VerificationTest[
