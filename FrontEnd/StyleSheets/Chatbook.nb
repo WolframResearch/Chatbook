@@ -55,7 +55,7 @@ Notebook[
   ],
   Cell[
    StyleData["ChatStyleSheetInformation"],
-   TaggingRules -> <|"StyleSheetVersion" -> "2.7.287.4007008313"|>
+   TaggingRules -> <|"StyleSheetVersion" -> "2.7.298.4007041887"|>
   ],
   Cell[
    StyleData["NotebookAssistant`Text"],
@@ -6993,7 +6993,16 @@ Notebook[
                       PaneBox[
                        DynamicBox[
                         ToBoxes[
-                         CurrentValue[EvaluationCell[], {TaggingRules, "ToolCall"}],
+                         Replace[
+                          #6,
+                          {
+                           KeyValuePattern[
+                            "ToolCall" -> Pattern[Typeset`string, Blank[]]
+                           ] :> Typeset`string,
+                           Blank[] :>
+                            CurrentValue[EvaluationCell[], {TaggingRules, "ToolCall"}]
+                          }
+                         ],
                          StandardForm
                         ],
                         Evaluator -> "System",
@@ -7647,7 +7656,16 @@ Notebook[
                       PaneBox[
                        DynamicBox[
                         ToBoxes[
-                         CurrentValue[EvaluationCell[], {TaggingRules, "ToolCall"}],
+                         Replace[
+                          #4,
+                          {
+                           KeyValuePattern[
+                            "ToolCall" -> Pattern[Typeset`string, Blank[]]
+                           ] :> Typeset`string,
+                           Blank[] :>
+                            CurrentValue[EvaluationCell[], {TaggingRules, "ToolCall"}]
+                          }
+                         ],
                          StandardForm
                         ],
                         Evaluator -> "System",
