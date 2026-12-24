@@ -602,8 +602,21 @@ toolCallInputBoxes // endDefinition;
 (*toolCallBoxes*)
 (* The boxes of a section, without the InterpretationBox that ToBoxes gives cells: *)
 toolCallBoxes // beginDefinition;
-toolCallBoxes[ expr_ ] := Replace[ ToBoxes @ expr, InterpretationBox[ boxes_, ___ ] :> boxes ];
+toolCallBoxes[ expr_ ] := Replace[ ToBoxes @ expr /. $synchronousBoxRule, InterpretationBox[ boxes_, ___ ] :> boxes ];
 toolCallBoxes // endDefinition;
+
+(* The templates update their content asynchronously (see toolCallContent in Styles.wl), but then the front end shows a
+   red box in place of an image that depends on a CurrentValue (e.g. for light and dark mode) or is read from a file,
+   such as the "+" of a summary box or an icon (IconizedObject). These images don't need the main kernel, so they're
+   made synchronous again. An icon's images are in the front end's "IconizedObject" template, so the whole icon is
+   wrapped. This doesn't find images in other templates (GH#2190) or in a Manipulate (GH#2189): *)
+$synchronousBoxRule = box: Alternatives[
+    DynamicBox[ FEPrivate`FrontEndResource[ __ ], ___ ],
+    InterpretationBox[ DynamicModuleBox[ _, TemplateBox[ _, "IconizedObject", ___ ], ___ ], __ ]
+] :> StyleBox[ box, DynamicBoxOptions -> { SynchronousUpdating -> True } ];
+
+(* Code that leaves the tool call (see getCodeBlockContent) gets its original boxes back: *)
+$removeSynchronousBoxRule = StyleBox[ box_, DynamicBoxOptions -> { SynchronousUpdating -> True } ] :> box;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsubsection::Closed:: *)
