@@ -431,6 +431,40 @@ VerificationTest[
     TestID   -> "Tables-Fenced-Two-Tables"
 ]
 
+(* More blank lines between two tables don't change anything, in and outside of a code block, also while streaming: *)
+VerificationTest[
+    DeleteDuplicates @ Flatten[
+        Table[
+            With[
+                {
+                    md = StringJoin[
+                        "| a | b |\n|---|---|\n| 1 | 2 |",
+                        StringRepeat[ "\n", n ],
+                        "| c | d |\n|---|---|\n| 3 | 4 |"
+                    ]
+                },
+                {
+                    formatTables @ md,
+                    formatTables[ md, "Streaming" ],
+                    formatTables[ "```\n" <> md <> "\n```" ],
+                    formatTables[ "```\n" <> md, "Streaming" ]
+                }
+            ],
+            { n, 4, 6 }
+        ],
+        1
+    ],
+    {
+        {
+            headedTable @ { { "a", "b" }, { "1", "2" } },
+            "\n",
+            headedTable @ { { "c", "d" }, { "3", "4" } }
+        }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "Tables-Two-Tables-Many-Blank-Lines-GH#2173"
+]
+
 (* An unterminated code block (e.g. while streaming) that contains a table is shown as a table: *)
 VerificationTest[
     {
