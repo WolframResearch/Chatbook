@@ -1617,9 +1617,9 @@ VerificationTest[
     TestID   -> "ToolCalls-Template-Pending"
 ]
 
-(* The templates update their content asynchronously, which shows a red box in place of an image from the front end's
-   resources, such as the "+" of a summary box or an icon. So these are in a StyleBox that makes them synchronous again,
-   and dynamic content that needs the main kernel isn't: *)
+(* The templates update their content asynchronously, which shows a red box in place of some of the front end's images,
+   such as the "+" of a summary box or an icon. So these are in a StyleBox that makes them synchronous again, and dynamic
+   content that needs the main kernel isn't: *)
 VerificationTest[
     Module[ { code, response, output, synchronous },
         code     = "SparseArray[<Iconize label='data'>{1, 0, 2}</Iconize>]";

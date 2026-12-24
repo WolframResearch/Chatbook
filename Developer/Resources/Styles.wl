@@ -1794,8 +1794,8 @@ toolCallRow[ hover_Symbol, items_List, colors_: $toolCallColors, key_: "Open" ] 
 (* The input and output (#3, #4) can have dynamic content that's evaluated in the main kernel (e.g. tooltips, or a
    result's own dynamics). It's updated asynchronously, so opening a tool call doesn't wait for a busy main kernel (e.g.
    while the response streams); the front end only runs it once the chat has finished. Code block buttons are drawn
-   without the kernel (see codeBlockButtonBoxes), so they appear right away. The front end's own images, such as the "+"
-   of a summary box, can't be updated asynchronously (see $synchronousBoxRule). See also toolCallHeader. *)
+   without the kernel (see codeBlockButtonBoxes), so they appear right away. Some of the front end's own images, such as
+   the "+" of a summary box, can't be updated asynchronously (see $synchronousBoxRule). See also toolCallHeader. *)
 toolCallContent[ boxes_ ] := StyleBox[ boxes, DynamicBoxOptions -> { SynchronousUpdating -> False }, StripOnInput -> False ];
 
 
