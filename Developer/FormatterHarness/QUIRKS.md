@@ -1051,8 +1051,8 @@ Each item was reproduced against main (375156fb). **[not encoded]** means no tes
 ### FailedToolCall cells serialize as the Failure expression instead of the tool call text [not encoded]
 
 - **Repro:** `Block[{$ChatHandlerData = <|"ChatNotebookSettings" -> <|"ToolMethod" -> "Simple"|>|>}, MarkdownRoundTrip["Before\n/zz\nfoo\n/exec\nRESULT\nx\nENDRESULT(abc998)\nAfter"]] (also failures from $toolEvaluationResults)`
-- **Observed:** "Before \nFailure[\"InvalidToolCall\", <|\"MessageTemplate\" -> ..., \n  \"MessageParameters\" -> {\"zz\"}|>]\nAfter". Serialization.wl only has a boxToString rule for "InlineToolCall" cells, so the FailedToolCall cell falls back to its boxes, although its TaggingRules have "ToolCall". (Re-verified.)
-- **Expected:** "Before\n/zz\nfoo\n/exec\nRESULT\nx\nENDRESULT(abc998)\nAfter" (the ToolCall tagging rule), as for InlineToolCall
+- **Observed:** "Before \nFailure[\"InvalidToolCall\", <|\"MessageTemplate\" -> ..., \n  \"MessageParameters\" -> {\"zz\"}|>]\nAfter". Serialization.wl only has a boxToString rule for "InlineToolCall" cells, so the FailedToolCall cell falls back to its boxes, and the cell doesn't have the tool call text. (Re-verified.)
+- **Expected:** "Before\n/zz\nfoo\n/exec\nRESULT\nx\nENDRESULT(abc998)\nAfter", as for InlineToolCall (the cell would have to keep the tool call text)
 
 ### All-CRLF tool calls show 'Using' with a progress indicator after finishing [not encoded]
 
@@ -1123,8 +1123,8 @@ Each item was reproduced against main (375156fb). **[not encoded]** means no tes
 ### TOOLCALL 'Parameters' text includes the tool name and the ENDARGUMENTS/ENDTOOLCALL lines [encoded]
 
 - **Repro:** `FormatChatOutput["TOOLCALL: web_fetcher\n{\"url\":\"https://example.com\"}\nENDARGUMENTS\nENDTOOLCALL\nRESULT\nok\nENDRESULT(id1)"] (ID not in $toolEvaluationResults, e.g. a restored chat)`
-- **Observed:** TaggingRules Parameters -> "web_fetcher\n{...}\nENDARGUMENTS\nENDTOOLCALL", and the Interpreted view's INPUT section shows all of it
-- **Expected:** Plausibly only the JSON arguments; encoded as current behavior because it's stored in TaggingRules
+- **Observed:** The template data has Parameters -> "web_fetcher\n{...}\nENDARGUMENTS\nENDTOOLCALL", and the Interpreted view's INPUT section shows all of it
+- **Expected:** Plausibly only the JSON arguments; encoded as current behavior because it's stored in the cell
 
 ### Unknown tools parsed from text show the raw snake_case name [encoded]
 

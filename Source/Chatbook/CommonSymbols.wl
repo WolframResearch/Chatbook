@@ -314,6 +314,7 @@ BeginPackage[ "Wolfram`Chatbook`Common`" ];
 `getToolByName;
 `getToolCallIcon;
 `needsSettingsBasePrompts;
+`toolCallCellData;
 `toolCallIconResource;
 `getToolDisplayName;
 `getToolFormattingFunction;

@@ -204,7 +204,7 @@ VerificationTest[
             FreeQ[ pending, "FormattingToolCancelled" | "FormattingToolCancelledTemplate" | "Cancelled" ]
         }
     ],
-    { { "InlineToolCall" }, { { "WolframLanguageEvaluator", "Wolfram Language Evaluator", _ } }, True },
+    { { "InlineToolCall" }, { { "WolframLanguageEvaluator", "Wolfram Language Evaluator", _, _ } }, True },
     SameTest -> MatchQ,
     TestID   -> "PendingToolCall-Progress"
 ]
@@ -620,12 +620,23 @@ VerificationTest[
             Count[ pending, TemplateBox[ _, "ChatToolCallPending", ___, BoxID -> active[ "BoxID" ], ___ ], Infinity ],
             tailCount @ cell,
             Count[ finished, TemplateBox[ _, "ChatToolCallPending", ___ ] | TagBox[ _, "ChatbookActiveToolProgress"|"ChatbookPendingToolCall", ___ ], Infinity ],
-            Cases[ toolCells, Cell[ BoxData @ TemplateBox[ { _, _, _, _, state_ }, "ChatToolCall", ___ ], ___ ] :> state ],
+            Cases[ toolCells, Cell[ BoxData @ TemplateBox[ { _, _, _, _, state_, _ }, "ChatToolCall", ___ ], ___ ] :> state ],
             Cases[ toolCells, Cell[ ___, TaggingRules -> KeyValuePattern[ "Open" -> open_ ], ___ ] :> open ],
+            Lookup[ Wolfram`Chatbook`Common`toolCallCellData @ First @ toolCells, { "ToolCall", "Parameters" } ],
             KeyExistsQ[ $container, "ActiveToolCall" ]
         }
     ], { } ] ],
-    { "", True, 1, 1, 0, { "Finished" }, { True }, False },
+    {
+        "",
+        True,
+        1,
+        1,
+        0,
+        { "Finished" },
+        { True },
+        { _String? (StringContainsQ[ "\nRESULT\n4\nENDRESULT(abc123)" ]), <| "code" -> "2+2" |> },
+        False
+    },
     SameTest -> MatchQ,
     TestID   -> "FrontEnd-Pending-Tool-Call"
 ]
@@ -928,7 +939,7 @@ VerificationTest[
     (* The tool call templates in a cell: *)
     toolCallStates[ expr_ ] := Join[
         Cases[ expr, TemplateBox[ _, "ChatToolCallPending", ___ ] :> "Pending", Infinity ],
-        Cases[ expr, TemplateBox[ { _, _, _, _, state_ }, "ChatToolCall", ___ ] :> state, Infinity ]
+        Cases[ expr, TemplateBox[ { _, _, _, _, state_, _ }, "ChatToolCall", ___ ] :> state, Infinity ]
     ];
 
     (* Runs toolEvaluation for $container, which streams in `cell` and ends with a tool call, with only the tool, the

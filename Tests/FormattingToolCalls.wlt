@@ -48,7 +48,7 @@ VerificationTest[
         "RESULT\nok\nENDRESULT(", id, ")"
     ];
 
-    (* The "Parameters" tagging rule of a web_fetcher tool call that's only parsed from its text: *)
+    (* The "Parameters" of a web_fetcher tool call that's only parsed from its text: *)
     $tcWebFetcherQuery = "web_fetcher\n{\"url\":\"https://example.com\"}\nENDARGUMENTS\nENDTOOLCALL";
 
     (* The TextData items of formatted output, with invisible string differences removed and cells replaced by their
@@ -62,11 +62,12 @@ VerificationTest[
     tcCells[ md_String, status_String ] :=
         Cases[ FormatMarkdown[ md, status ], Cell[ _, "InlineToolCall"|"FailedToolCall"|"DiscardedMaterial", ___ ], Infinity ];
 
-    (* The tagging rules of the first tool call cell (with sorted keys). CellToString reads "ToolCall" from these: *)
+    (* The tagging rules of the first tool call cell and the data in its template (with sorted keys). CellToString reads
+       "ToolCall" from these: *)
     tcTags[ md_String ] := tcTags[ md, "Finished" ];
     tcTags[ md_String, status_String ] := FirstCase[
         FormatMarkdown[ md, status ],
-        Cell[ _, "InlineToolCall"|"FailedToolCall", ___, TaggingRules -> tags_, ___ ] :> KeySort @ tags,
+        cell: Cell[ _, "InlineToolCall", ___ ] :> KeySort @ Wolfram`Chatbook`Common`toolCallCellData @ cell,
         Missing[ "NoToolCall" ],
         Infinity
     ];
@@ -87,7 +88,7 @@ VerificationTest[
 
     (* The templates show the label from the cell's tagging rules (its finished form, or its form in progress), except
        for a cancelled tool call: *)
-    tcLabel[ TemplateBox[ { icon_String, name_String, ___, state: "Finished"|"Cancelled" }, "ChatToolCall", ___ ], open_, label_ ] := <|
+    tcLabel[ TemplateBox[ { icon_String, name_String, _, _, state: "Finished"|"Cancelled", _ }, "ChatToolCall", ___ ], open_, label_ ] := <|
         "State"    -> open,
         "Label"    -> Which[
             state === "Cancelled"  , "FormattingToolCancelled",
@@ -99,7 +100,7 @@ VerificationTest[
         "Progress" -> False
     |>;
 
-    tcLabel[ TemplateBox[ { icon_String, name_String, _ }, "ChatToolCallPending", ___ ], _, label_ ] := <|
+    tcLabel[ TemplateBox[ { icon_String, name_String, _, _ }, "ChatToolCallPending", ___ ], _, label_ ] := <|
         "State"    -> "Pending",
         "Label"    -> If[ MatchQ[ label, { _, _ } ], tcLabelText @ First @ label, "FormattingToolUsing" ],
         "Name"     -> If[ MatchQ[ label, { _, _ } ], None, name ],
@@ -157,7 +158,7 @@ VerificationTest[
     tcOpenerState[ other_ ] := Head @ other;
 
     (* The input and output boxes of a finished tool call, which the "ChatToolCall" template shows in the "Interpreted"
-       tab. The "Raw" tab shows the "ToolCall" tagging rule. *)
+       tab. The "Raw" tab shows the tool call string in the last argument. *)
     tcTemplateArgs[ Cell[ BoxData[ boxes_ ], ___ ] ] := tcTemplateArgs @ boxes;
     tcTemplateArgs[ TemplateBox[ args_List, "ChatToolCall", ___ ] ] := args;
     tcTemplateArgs[ _ ] := Missing[ "NoTemplate" ];
@@ -165,7 +166,7 @@ VerificationTest[
     (* The contents of the INPUT and OUTPUT sections of the "Interpreted" tab: *)
     tcInterpretedView[ boxes_ ] := Replace[
         tcTemplateArgs @ boxes,
-        { _, _, input_, output_, _ } :> <| "Input" -> tcSection @ input, "Output" -> tcSection @ output |>
+        { _, _, input_, output_, _, _ } :> <| "Input" -> tcSection @ input, "Output" -> tcSection @ output |>
     ];
 
     (* Parameter grids give their rows, the output section gives the formatted result (with invisible string
@@ -303,9 +304,9 @@ VerificationTest[
 ]
 
 (* When the ID isn't in the tool evaluation results (e.g. in a new session), the tool call is parsed from its text.
-   The tagging rules keep the raw tool call text (used for serialization), the tool name as written, the display
+   The cell keeps the raw tool call text (used for serialization), the tool name as written, the display
    name of the matching tool, and the text between "TOOLCALL:" and "RESULT" as "Parameters" (this includes the tool
-   name and the ENDARGUMENTS/ENDTOOLCALL lines). Icons and the result are not stored: *)
+   name and the ENDARGUMENTS/ENDTOOLCALL lines). Icons are not stored: *)
 VerificationTest[
     tcTags[ "Before\n\n" <> tcWebFetcher[ "tc0002" ] <> "\n\nAfter" ],
     KeySort @ <|
@@ -317,6 +318,53 @@ VerificationTest[
     |>,
     SameTest -> MatchQ,
     TestID   -> "ToolCalls-Full-TaggingRules"
+]
+
+(* The tool call text and the parameters can be large, so they're only in the template, not in the tagging rules. They
+   aren't in the streaming display at all: *)
+VerificationTest[
+    With[
+        {
+            keys = Function[ { md, status },
+                Cases[ tcCells[ md, status ], Cell[ ___, TaggingRules -> tags_, ___ ] :> Sort @ Keys @ tags ]
+            ],
+            md = tcWebFetcher[ "tc0012" ]
+        },
+        {
+            keys[ md, "Finished" ],
+            Block[ { Wolfram`Chatbook`Common`$pendingToolCall = True }, keys[ StringDelete[ md, "RESULT" ~~ ___ ], "Finished" ] ],
+            keys[ md, "Streaming" ],
+            FreeQ[ tcCells[ md, "Streaming" ], s_String /; StringContainsQ[ s, "https://example.com" ] ]
+        }
+    ],
+    { { { "DisplayName", "Label", "Name" } }, { { "DisplayName", "Label", "Name" } }, { { "DisplayName", "Label", "Name" } }, True },
+    SameTest -> MatchQ,
+    TestID   -> "ToolCalls-Text-Not-In-TaggingRules-GH#2138"
+]
+
+(* Cells of earlier versions have the tool call text and the parameters in the tagging rules, and serialize the same way: *)
+VerificationTest[
+    With[
+        {
+            old = Cell[
+                BoxData @ TemplateBox[ { "WebFetcher", "Web Fetcher", "\"in\"", "\"out\"", "Finished" }, "ChatToolCall" ],
+                "InlineToolCall",
+                TaggingRules -> <| "Name" -> "web_fetcher", "ToolCall" -> "raw text", "Parameters" -> "query" |>
+            ]
+        },
+        { Wolfram`Chatbook`Common`toolCallCellData @ old, CellToString @ Cell[ TextData @ { "A\n", old }, "ChatOutput" ] }
+    ],
+    { <| "Name" -> "web_fetcher", "ToolCall" -> "raw text", "Parameters" -> "query" |>, "A\nraw text" },
+    SameTest -> MatchQ,
+    TestID   -> "ToolCalls-Text-Of-Earlier-Versions"
+]
+
+(* The front end reads "\r\n" in a template argument as two line breaks: *)
+VerificationTest[
+    tcTemplateArgs @ tcFormatCell @ <| "Name" -> "t", "ToolCall" -> "a\r\nb", "Parameters" -> <| "x" -> "c\r\nd" |>, "Result" -> "r" |> // Last,
+    <| "ToolCall" -> "a\nb", "Parameters" -> <| "x" -> "c\nd" |> |>,
+    SameTest -> SameQ,
+    TestID   -> "ToolCalls-Text-Line-Endings"
 ]
 
 (* A finished tool call is a closed opener with the tool's icon, labeled with the tool's default label (from the
@@ -335,19 +383,16 @@ VerificationTest[
 ]
 
 (* A finished tool call is a "ChatToolCall" template, whose arguments are the icon name, the display name, the input
-   and output boxes, and the state. The Raw tab shows the "ToolCall" tagging rule, so the raw text isn't in the boxes: *)
+   and output boxes, the state, and the raw text and parameters (the Raw tab shows the raw text): *)
 VerificationTest[
-    With[ { cell = First @ tcCells @ tcWebFetcher[ "tc0004" ] },
-        {
-            tcTemplateArgs @ cell,
-            Replace[ cell, Cell[ ___, TaggingRules -> KeyValuePattern[ "ToolCall" -> s_ ], ___ ] :> s ],
-            FreeQ[ First @ cell, tcWebFetcher[ "tc0004" ] ]
-        }
-    ],
+    tcTemplateArgs @ First @ tcCells @ tcWebFetcher[ "tc0004" ],
     {
-        { "WebFetcher", "Web Fetcher", Cell[ $tcWebFetcherQuery, "Program", ___ ], Cell[ TextData @ { "ok" }, "Text", ___ ], "Finished" },
-        tcWebFetcher[ "tc0004" ],
-        True
+        "WebFetcher",
+        "Web Fetcher",
+        Cell[ $tcWebFetcherQuery, "Program", ___ ],
+        Cell[ TextData @ { "ok" }, "Text", ___ ],
+        "Finished",
+        <| "ToolCall" -> tcWebFetcher[ "tc0004" ], "Parameters" -> $tcWebFetcherQuery |>
     },
     SameTest -> MatchQ,
     TestID   -> "ToolCalls-Full-Template-Arguments"
@@ -365,8 +410,7 @@ VerificationTest[
     TestID   -> "ToolCalls-Full-Interpreted-View"
 ]
 
-(* While streaming, the tool call is a static placeholder that looks like a closed opener (it has no content), with
-   the same tagging rules: *)
+(* While streaming, the tool call is a static placeholder that looks like a closed opener (it has no content): *)
 VerificationTest[
     {
         tcStyles[ "Before\n\n" <> tcWebFetcher[ "tc0006" ] <> "\n\nAfter", "Streaming" ],
@@ -386,9 +430,7 @@ VerificationTest[
         KeySort @ <|
             "Name"        -> "web_fetcher",
             "DisplayName" -> "Web Fetcher",
-            "Label"       -> tcDefaultLabels[ "WebFetcher" ],
-            "ToolCall"    -> tcWebFetcher[ "tc0008" ],
-            "Parameters"  -> $tcWebFetcherQuery
+            "Label"       -> tcDefaultLabels[ "WebFetcher" ]
         |>,
         Missing[ "NoTemplate" ]
     },
@@ -398,14 +440,8 @@ VerificationTest[
 
 (* Tool calls serialize as their raw text: *)
 VerificationTest[
-    {
-        tcRoundTrip[ "Before\n\n" <> tcWebFetcher[ "tc0010" ] <> "\n\nAfter" ],
-        tcRoundTrip[ "Before\n\n" <> tcWebFetcher[ "tc0011" ] <> "\n\nAfter", "Streaming" ]
-    },
-    {
-        "Before\n" <> tcWebFetcher[ "tc0010" ] <> "\nAfter",
-        "Before\n" <> tcWebFetcher[ "tc0011" ] <> "\nAfter"
-    },
+    tcRoundTrip[ "Before\n\n" <> tcWebFetcher[ "tc0010" ] <> "\n\nAfter" ],
+    "Before\n" <> tcWebFetcher[ "tc0010" ] <> "\nAfter",
     SameTest -> MatchQ,
     TestID   -> "ToolCalls-Full-RoundTrip"
 ]
@@ -565,29 +601,26 @@ VerificationTest[
         KeySort @ <|
             "Name"        -> "web_fetcher",
             "DisplayName" -> "Web Fetcher",
-            "Label"       -> tcDefaultLabels[ "WebFetcher" ],
-            "ToolCall"    -> "TOOLCALL: web_fetcher\n{\"url\":\"https://examp",
-            "Parameters"  -> ""
+            "Label"       -> tcDefaultLabels[ "WebFetcher" ]
         |>
     },
     SameTest -> MatchQ,
     TestID   -> "ToolCalls-Unterminated-Streaming"
 ]
 
-(* A result that is still streaming in (no ENDRESULT yet) still shows the label in progress, but "Parameters" is
-   known: *)
+(* A result that is still streaming in (no ENDRESULT yet) still shows the label in progress: *)
 VerificationTest[
     With[ { md = "TOOLCALL: web_fetcher\n{\"url\":\"https://example.com\"}\nENDARGUMENTS\nENDTOOLCALL\nRESULT\npartial result" },
-        { tcLabel[ First @ tcCells[ md, "Streaming" ] ][[ { "Label", "Progress" } ]], tcTags[ md <> "s", "Streaming" ][ "Parameters" ] }
+        tcLabel[ First @ tcCells[ md, "Streaming" ] ][[ { "Label", "Progress" } ]]
     ],
-    { <| "Label" -> "FormattingToolLabelActiveWebFetcher", "Progress" -> True |>, $tcWebFetcherQuery },
+    <| "Label" -> "FormattingToolLabelActiveWebFetcher", "Progress" -> True |>,
     SameTest -> MatchQ,
     TestID   -> "ToolCalls-Unterminated-Streaming-Result"
 ]
 
-(* Partial tool calls serialize as the text received so far: *)
+(* Partial tool calls in finished output (e.g. of a stopped chat) serialize as the text received so far: *)
 VerificationTest[
-    tcRoundTrip[ "Before\nTOOLCALL: web_fetcher\n{\"url\":\"ht", "Streaming" ],
+    tcRoundTrip[ "Before\nTOOLCALL: web_fetcher\n{\"url\":\"ht" ],
     "Before\nTOOLCALL: web_fetcher\n{\"url\":\"ht",
     SameTest -> MatchQ,
     TestID   -> "ToolCalls-Unterminated-RoundTrip"
@@ -758,9 +791,7 @@ VerificationTest[
         KeySort @ <|
             "Name"        -> "web_fetcher",
             "DisplayName" -> "Web Fetcher",
-            "Label"       -> tcDefaultLabels[ "WebFetcher" ],
-            "ToolCall"    -> "TOOLCALL: web_fetcher\n{\"url\":\"y\"}\nENDARGUMENTS\nENDTOOLCALL",
-            "Parameters"  -> ""
+            "Label"       -> tcDefaultLabels[ "WebFetcher" ]
         |>
     },
     SameTest -> MatchQ,
@@ -1032,9 +1063,7 @@ VerificationTest[
         KeySort @ <|
             "Name"        -> "WolframLanguageEvaluator",
             "DisplayName" -> "Wolfram Language Evaluator",
-            "Label"       -> tcDefaultLabels[ "WolframLanguageEvaluator", "FormattingToolLabelWritingWolframLanguageEvaluator" ],
-            "ToolCall"    -> "/wl",
-            "Parameters"  -> <| "code" -> "" |>
+            "Label"       -> tcDefaultLabels[ "WolframLanguageEvaluator", "FormattingToolLabelWritingWolframLanguageEvaluator" ]
         |>
     },
     SameTest -> MatchQ,
@@ -1079,7 +1108,7 @@ VerificationTest[
 ]
 
 (* An ENDRESULT makes any command a tool call, but with the "Simple" tool method a command without a registered tool
-   is a failed tool call. It's shown as a framed Failure in a "FailedToolCall" cell that stores the tool call text: *)
+   is a failed tool call. It's shown as a framed Failure in a "FailedToolCall" cell: *)
 VerificationTest[
     {
         Block[ { Wolfram`Chatbook`$ChatHandlerData = $tcSimpleMethod },
@@ -1103,7 +1132,7 @@ VerificationTest[
                     OrderlessPatternSequence[ BaseStyle -> "Output", FrameMargins -> 10, ImageMargins -> { { 0, 0 }, { 10, 10 } }, ___ ]
                 ],
                 "FailedToolCall",
-                OrderlessPatternSequence[ Background -> None, TaggingRules -> <| "ToolCall" -> "/zz\nfoo\n/exec\nRESULT\nx\nENDRESULT(tc0111)" |> ]
+                Background -> None
             ],
             "\nAfter"
         },
@@ -1111,7 +1140,7 @@ VerificationTest[
             Cell[
                 BoxData @ FrameBox[ InterpretationBox[ _, Failure[ "InvalidToolCall", _ ], ___ ], ___ ],
                 "FailedToolCall",
-                OrderlessPatternSequence[ Background -> None, TaggingRules -> <| "ToolCall" -> "/wl\n1\n/exec\nRESULT\n1\nENDRESULT(tc0112)" |> ]
+                Background -> None
             ]
         }
     },
@@ -1304,7 +1333,7 @@ VerificationTest[
         Cell[
             BoxData @ FrameBox[ InterpretationBox[ _, Failure[ "Oops", _ ], ___ ], ___ ],
             "FailedToolCall",
-            OrderlessPatternSequence[ Background -> None, TaggingRules -> <| "ToolCall" -> "TOOLCALL: echo_tool\n{\"x\":\"1\"}\nRESULT\nfail\nENDRESULT(tc0207)" |> ]
+            Background -> None
         ]
     },
     SameTest -> MatchQ,
@@ -1415,7 +1444,7 @@ VerificationTest[
         tcLabel[ ToBoxes @ FormatToolCall[ "x", <| "Name" -> "my_cool_tool", "DisplayName" -> Missing[ "NotFound" ], "Result" -> "done", "ToolCall" -> "x", "Parameters" -> "q" |> ] ][ "Name" ]
     },
     {
-        RawBoxes @ TemplateBox[ { "GenericTool", "My Cool Tool", _, _, "Finished" }, "ChatToolCall" ],
+        RawBoxes @ TemplateBox[ { "GenericTool", "My Cool Tool", _, _, "Finished", <| "ToolCall" -> "x", "Parameters" -> "q" |> }, "ChatToolCall" ],
         <|
             "State"    -> False,
             "Label"    -> "FormattingToolUsed",
@@ -1507,10 +1536,10 @@ VerificationTest[
 (* ::Subsection::Closed:: *)
 (*Views*)
 
-(* The "Raw" tab shows the "ToolCall" tagging rule, the "Interpreted" tab the parameters and result: *)
+(* The "Raw" tab shows the tool call text, the "Interpreted" tab the parameters and result: *)
 VerificationTest[
     With[ { cell = tcFormatCell @ <| "Name" -> "t", "ToolCall" -> "raw call text", "Parameters" -> "query string\nline 2", "Result" -> "res" |> },
-        { tcTemplateArgs[ cell ][[ { 1, 2, 5 } ]], tcInterpretedView @ cell, Replace[ cell, Cell[ ___, TaggingRules -> KeyValuePattern[ "ToolCall" -> s_ ], ___ ] :> { s } ] }
+        { tcTemplateArgs[ cell ][[ { 1, 2, 5 } ]], tcInterpretedView @ cell, tcTemplateArgs[ cell ][[ 6, "ToolCall" ]] }
     ],
     {
         { "GenericTool", "T", "Finished" },
@@ -1518,7 +1547,7 @@ VerificationTest[
             "Input"  -> Cell[ "query string\nline 2", "Program", OrderlessPatternSequence[ FontSize -> 0.75 * Inherited, Background -> None ] ],
             "Output" -> Cell[ TextData @ { "res" }, "Text", Background -> None ]
         |>,
-        { "raw call text" }
+        "raw call text"
     },
     SameTest -> MatchQ,
     TestID   -> "ToolCalls-FormatToolCall-Views"
@@ -1567,14 +1596,16 @@ VerificationTest[
             "Wolfram Language Evaluator",
             TagBox[ GridBox[ { { "\"code\"", Cell[ _, "ChatCodeBlock", ___ ] } }, ___ ], "Grid" ],
             Cell[ BoxData[ "\"Out[1]= 2\"" ], "Output" ],
-            "Finished"
+            "Finished",
+            KeyValuePattern[ "Parameters" -> <| "code" -> "1+1" |> ]
         },
         {
             "GenericTool",
             "Echo Tool",
             TagBox[ GridBox[ { { "\"x\"", StyleBox[ "\"hi **there**\"", "TCClickToCopy", ___ ] } }, ___ ], "Grid" ],
             Cell[ TextData @ { "hi ", StyleBox[ "there", FontWeight -> Bold ] }, "Text", ___ ],
-            "Finished"
+            "Finished",
+            KeyValuePattern[ "Parameters" -> <| "x" -> "hi **there**" |> ]
         }
     },
     SameTest -> MatchQ,
@@ -1584,14 +1615,14 @@ VerificationTest[
 (* A tool call without a result in finished output is "Cancelled": *)
 VerificationTest[
     tcTemplateArgs @ First @ tcCells[ "TOOLCALL: web_fetcher\n{\"url\":\"https://example.com\"}\nENDARGUMENTS\nENDTOOLCALL" ],
-    { "WebFetcher", "Web Fetcher", _, _, "Cancelled" },
+    { "WebFetcher", "Web Fetcher", _, _, "Cancelled", _ },
     SameTest -> MatchQ,
     TestID   -> "ToolCalls-Template-Cancelled"
 ]
 
 (* A tool call that's written while its tool is evaluated ($pendingToolCall, see writePendingToolCallInPlace) is a
-   "ChatToolCallPending" template with the icon, the display name and the input boxes (the same as the finished tool
-   call's), and its tagging rules: *)
+   "ChatToolCallPending" template with the icon, the display name, the input boxes (the same as the finished tool
+   call's), and the raw text and parameters: *)
 VerificationTest[
     Block[ { Wolfram`Chatbook`Common`$pendingToolCall = True },
         Module[ { pending, finished },
@@ -1606,10 +1637,10 @@ VerificationTest[
     ],
     {
         Cell[
-            BoxData @ TemplateBox[ { "WebFetcher", "Web Fetcher", Except[ "" ] }, "ChatToolCallPending" ],
+            BoxData @ TemplateBox[ { "WebFetcher", "Web Fetcher", Except[ "" ], KeyValuePattern[ "ToolCall" -> _String ] }, "ChatToolCallPending" ],
             "InlineToolCall",
             Background   -> None,
-            TaggingRules -> KeyValuePattern @ { "Name" -> "web_fetcher", "ToolCall" -> _String }
+            TaggingRules -> KeyValuePattern[ "Name" -> "web_fetcher" ]
         ],
         True
     },
@@ -1824,7 +1855,7 @@ VerificationTest[
             Cell[
                 BoxData[ "\"F\"" ],
                 "FailedToolCall",
-                OrderlessPatternSequence[ Background -> None, TaggingRules -> <| "ToolCall" -> "/zz\nfoo\n/exec\nRESULT\nx\nENDRESULT(tc0304)" |> ]
+                Background -> None
             ]
         },
         {
@@ -1901,7 +1932,7 @@ VerificationTest[
             {
                 RawBoxes @ Cell[
                     TextData @ {
-                        Cell[ BoxData[ TemplateBox[ _, "ChatToolCall" ] ], "InlineToolCall", ___, TaggingRules -> KeyValuePattern[ "ToolCall" -> tcWebFetcher[ "tc0403" ] ], ___ ],
+                        Cell[ BoxData @ TemplateBox[ { __, KeyValuePattern[ "ToolCall" -> tcWebFetcher[ "tc0403" ] ] }, "ChatToolCall" ], "InlineToolCall", ___ ],
                         "\nBad ",
                         StyleBox[ "one", FontSlant -> Italic ],
                         ".\n\nStill bad."
@@ -1963,7 +1994,7 @@ VerificationTest[
             tcStyles[ md[ "tc0428", "tc0429", "tc0430" ], "Streaming" ],
             Replace[
                 tcDiscardedContent @ FormatMarkdown @ md[ "tc0431", "tc0432", "tc0433" ],
-                Cell[ _, "InlineToolCall", ___, TaggingRules -> KeyValuePattern[ "ToolCall" -> s_ ], ___ ] :> s,
+                cell: Cell[ _, "InlineToolCall", ___ ] :> Wolfram`Chatbook`Common`toolCallCellData[ cell ][ "ToolCall" ],
                 Infinity
             ]
         }
@@ -2014,7 +2045,7 @@ VerificationTest[
                 ],
                 RawBoxes @ Cell[
                     TextData @ {
-                        Cell[ _, "InlineToolCall", ___, TaggingRules -> KeyValuePattern[ "ToolCall" -> "/wl\n1+1\n/exec\nRESULT\nerror\nENDRESULT(tc0435)" ], ___ ],
+                        Cell[ BoxData @ TemplateBox[ { __, KeyValuePattern[ "ToolCall" -> "/wl\n1+1\n/exec\nRESULT\nerror\nENDRESULT(tc0435)" ] }, _ ], "InlineToolCall", ___ ],
                         "\nWorse."
                     },
                     "Text",

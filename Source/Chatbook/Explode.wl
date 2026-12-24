@@ -251,8 +251,8 @@ $preprocessingRules := $preprocessingRules = Dispatch @ {
         ],
 
     (* Inline tool calls: *)
-    Cell[ _, "InlineToolCall", ___, TaggingRules -> tags: KeyValuePattern[ { } ], ___ ] :>
-        RuleCondition @ explodeToolCall @ tags,
+    cell: Cell[ _, "InlineToolCall", ___, TaggingRules -> KeyValuePattern[ { } ], ___ ] :>
+        RuleCondition @ explodeToolCall @ toolCallCellData @ cell,
 
     (* Nested text data cells: *)
     { a___, b: StyleBox[ _, $$newCellStyle, ___ ], c___ } :>
