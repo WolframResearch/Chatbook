@@ -817,9 +817,9 @@ VerificationTest[
         SelectionMove[ $TestNotebook, After, Notebook ];
         NotebookWrite[ $TestNotebook, Cell[ "Previous", "ChatOutput", TaggingRules -> rules ] ];
         previous = Last @ Cells @ $TestNotebook;
-        cell     = createStreamingOutput[ ];
-        withChat @ Block[ { Wolfram`Chatbook`Common`cellPrint = cell & },
-            Wolfram`Chatbook`SendChat`Private`prepareChatOutputPage[ previous, Cell[ "", "ChatOutput" ] ]
+        (* The active cell takes the place of the previous one, as when a chat input is evaluated again: *)
+        withChat @ Block[ { Wolfram`Chatbook`Common`cellPrint = (NotebookDelete @ previous; createStreamingOutput[ ]) & },
+            cell = Wolfram`Chatbook`SendChat`Private`prepareChatOutputPage[ previous, Cell[ "", "ChatOutput" ] ]
         ];
         withChat @ Wolfram`Chatbook`Common`writeReformattedCell[ $inPlaceSettings, None, cell ];
         restored = CurrentValue[ Last @ Cells @ $TestNotebook, TaggingRules ];
