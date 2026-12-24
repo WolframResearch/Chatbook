@@ -804,6 +804,32 @@ VerificationTest[
     TestID   -> "FrontEnd-Stopped-Paged-Output-Without-Settings-GH#2138"
 ]
 
+(* The previous page is restored with the tagging rules that its cell had, which are needed for the thumbs and "Copy
+   ChatObject" and for sending the response as the model wrote it: *)
+VerificationTest[
+    WithTestNotebook[ Module[ { rules, previous, cell, restored },
+        rules = <|
+            "CellToStringData" -> "*Previous*",
+            "ChatDataID"       -> "TestChatDataID",
+            "PromptCacheID"    -> "TestPromptCacheID",
+            "WorkDurations"    -> { 1.5 }
+        |>;
+        SelectionMove[ $TestNotebook, After, Notebook ];
+        NotebookWrite[ $TestNotebook, Cell[ "Previous", "ChatOutput", TaggingRules -> rules ] ];
+        previous = Last @ Cells @ $TestNotebook;
+        (* The active cell takes the place of the previous one, as when a chat input is evaluated again: *)
+        withChat @ Block[ { Wolfram`Chatbook`Common`cellPrint = (NotebookDelete @ previous; createStreamingOutput[ ]) & },
+            cell = Wolfram`Chatbook`SendChat`Private`prepareChatOutputPage[ previous, Cell[ "", "ChatOutput" ] ]
+        ];
+        withChat @ Wolfram`Chatbook`Common`writeReformattedCell[ $inPlaceSettings, None, cell ];
+        restored = CurrentValue[ Last @ Cells @ $TestNotebook, TaggingRules ];
+        { KeyDrop[ restored, "PageData" ] === rules, Sort @ Keys @ restored[ "PageData" ] }
+    ], { } ],
+    { True, { "CurrentPage", "PageCount", "PagedOutput", "Pages" } },
+    SameTest -> MatchQ,
+    TestID   -> "FrontEnd-Stopped-Paged-Output-Restores-TaggingRules-GH#2157"
+]
+
 (* The open state of a tool call in a paged output survives the end of the response: *)
 VerificationTest[
     WithTestNotebook[ Module[ { cell, toolCell },
