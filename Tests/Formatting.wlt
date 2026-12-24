@@ -690,16 +690,26 @@ VerificationTest[
                 PaneSelectorBox[ { False -> closed_, True -> open_ }, ___ ] :> {
                     Count[ closed, TagBox[ _, "ChatbookActiveToolProgress" ], Infinity ],
                     Count[ open, TagBox[ _, "ChatbookActiveToolProgress" ], Infinity ],
-                    ! FreeQ[ open, Slot[ 3 ] ],
-                    FreeQ[ open, Slot[ 4 ] ]
+                    ! FreeQ[ open, Slot[ 3 ] ]
                 },
                 Infinity
             ]
         }
     ],
-    { { { False, True } }, 2, { }, { { 1, 1, True, True } } },
+    { { { False, True } }, 2, { }, { { 1, 1, True } } },
     SameTest -> MatchQ,
     TestID   -> "ToolCall-Pending-Template-Opens"
+]
+
+(* The Raw tab shows the tool call string from the last argument of the template (see makeToolCallTemplate): *)
+VerificationTest[
+    Sort @ Cases[
+        $toolCallStyles,
+        Cell[ StyleData[ name_ ], args___ ] :> { name, Cases[ { args }, HoldPattern @ Replace[ Slot[ n_ ], _ ] :> n, Infinity ] }
+    ],
+    { { "ChatToolCall", { 6 } }, { "ChatToolCallPending", { 4 } } },
+    SameTest -> MatchQ,
+    TestID   -> "ToolCall-Raw-Tab-Argument-GH#2138"
 ]
 (* :!CodeAnalysis::EndBlock:: *)
 

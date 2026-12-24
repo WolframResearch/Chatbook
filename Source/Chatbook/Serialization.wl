@@ -1573,9 +1573,10 @@ toLLMArg[ arg_ ] := ToString[ arg, InputForm ];
 (*Tools*)
 (* The string has the tool's result, whose links (e.g. the images of cells that a tool read) need the rule for
    expression URIs: *)
-boxToString[
-    Cell[ _, "InlineToolCall", ___, TaggingRules -> KeyValuePattern[ "ToolCall" -> s_String ], ___ ]
-] := (needsExpressionURIRule @ s; s);
+boxToString[ cell: Cell[ _, "InlineToolCall", ___ ] ] :=
+    With[ { s = toolCallCellData[ cell ][ "ToolCall" ] },
+        (needsExpressionURIRule @ s; s) /; StringQ @ s
+    ];
 
 (* A folded run of tool calls and thoughts (see Formatting/WorkGroups.wl) gives the string of its content, which has the
    blocks and the whitespace between them as they are without the group: *)

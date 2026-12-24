@@ -485,7 +485,6 @@ VerificationTest[
             "ConstructMessages",
             "ChatPre",
             "ChatSubmit",
-            { "Write", "Data" },
             { "Write", "CellObject" },
             { "Write", "Task" }
         },

@@ -888,8 +888,8 @@ VerificationTest[
                     (* Finished, with the evaluation result: *)
                     Replace[
                         cells[ md <> "\nRESULT\nOut[1]= 2\nENDRESULT(lbl0001)", "Finished" ],
-                        { Cell[ BoxData @ TemplateBox[ { _, _, input_, _, "Finished" }, "ChatToolCall" ], ___, TaggingRules -> tags_, ___ ] } :>
-                            { tags[ "Label" ], tags[ "Parameters" ], FreeQ[ input, "label" ] }
+                        { Cell[ BoxData @ TemplateBox[ { _, _, input_, _, "Finished", data_ }, "ChatToolCall" ], ___, TaggingRules -> tags_, ___ ] } :>
+                            { tags[ "Label" ], data[ "Parameters" ], FreeQ[ input, "label" ] }
                     ]
                 }
             ]

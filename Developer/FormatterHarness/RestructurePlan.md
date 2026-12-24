@@ -161,7 +161,7 @@ has finished.
    entity decoding. It then runs the same single split as plain text.
 2. `makeResultCell1` sits between the cache and `makeResultCell0`. It calls `restoreRawText` on raw tokens
    (`codeBlockCell`, `inlineToolCallCell`, `thoughtsOpener`, `thinkingOpener`, `speechCell`): sentinel → `"\\" <> c`.
-   The substitution is a bijection, so this gives back the exact raw text, so code, `ToolCall` TaggingRules and think
+   The substitution is a bijection, so this gives back the exact raw text, so code, the `ToolCall` string and think
    text keep their backslashes. Every other token's output strings are unescaped right there (`$mdUnescapeRules`).
    This has to happen per token: discarded material and large openers are wrapped in `compressUntilViewed`, which a
    global `ReplaceAll` can't see into.
@@ -222,7 +222,7 @@ cells. A split point that isn't also a token boundary makes the static cells dif
 * Box shapes that Serialization.wl, Explode.wl and Actions.wl match: the InlineSection PaneBox/StyleBox, the bullet
   `TextData` prefix, `TextTableForm` with the HeadedColumns TagBox, the `MarkdownImage` TagBox, the `ImageNotFound`
   template, `ChatCodeBlockTemplate` (plus the Sidebar variant), the three-argument
-  `ThoughtsOpener`/`ThinkingOpener`/`EmptyThoughts` template, and the `InlineToolCall` TaggingRules. These are safe
+  `ThoughtsOpener`/`ThinkingOpener`/`EmptyThoughts` template, and the `InlineToolCall` template data and TaggingRules. These are safe
   because the builders are moved, not rewritten.
 * The harness internals in SendChat (`writeChunk0`, `dynamicTextDisplay`, `$dynamicSplit`, ...) are not touched.
 

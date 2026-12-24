@@ -51,7 +51,7 @@ VerificationTest[
 (* Runs sendChat with the front end and LLM calls stubbed out, and returns the order in which the "ChatPre" handler,
    the chat submit, and the output cell settings writes occur: *)
 VerificationTest[
-    sendChatEvents[ settings_Association, cloud_: False ] := Module[ { log, evalCell, outputCell, messages, task },
+    sendChatEvents[ settings_Association ] := Module[ { log, evalCell, outputCell, messages, task },
         log        = Internal`Bag[ ];
         evalCell   = CellObject[ "TestEvaluationCell" ];
         outputCell = CellObject[ "TestOutputCell" ];
@@ -62,7 +62,7 @@ VerificationTest[
                 CurrentValue                                                = Inherited &,
                 Wolfram`Chatbook`$AutomaticAssistance                       = False,
                 Wolfram`Chatbook`$WorkspaceChat                             = True,
-                Wolfram`Chatbook`Common`$cloudNotebooks                     = cloud,
+                Wolfram`Chatbook`Common`$cloudNotebooks                     = False,
                 Wolfram`Chatbook`Common`$useLLMServices                     = True,
                 Wolfram`Chatbook`Common`$lastTask                           = None,
                 Wolfram`Chatbook`Common`$lastCellObject                     = None,
@@ -84,7 +84,7 @@ VerificationTest[
                     If[ #2 === "ChatPre", Internal`StuffBag[ log, "ChatPre" ] ]
                 ],
                 Wolfram`Chatbook`SendChat`Private`chatSubmit = Function[
-                    Internal`StuffBag[ log, "ChatSubmit" ];
+                    Internal`StuffBag[ log, { "ChatSubmit", #4[ "Data" ] } ];
                     task
                 ],
                 Wolfram`Chatbook`Settings`Private`setCurrentChatSettings = Function[
@@ -111,68 +111,42 @@ VerificationTest[
     TestID   -> "SendChat-Definitions"
 ]
 
-(* For asynchronous requests, the output cell's "Data" setting is written after the request is submitted: *)
+(* The messages are in the settings of the request, and aren't written to the output cell: *)
 VerificationTest[
     sendChatEvents @ $baseSettings,
     <|
         "Result" -> "TestTask",
         "Events" -> {
             "ChatPre",
-            "ChatSubmit",
-            { CellObject[ "TestOutputCell" ], "Data"      , $expectedData },
+            { "ChatSubmit", $expectedData },
             { CellObject[ "TestOutputCell" ], "CellObject", CellObject[ "TestOutputCell" ] },
             { CellObject[ "TestOutputCell" ], "Task"      , "TestTask" }
         }
     |>,
     SameTest -> SameQ,
-    TestID   -> "SendChat-ChatOutputData-Async"
+    TestID   -> "SendChat-Messages-Not-Written-GH#2138"
 ]
 
-(* A synchronous submit can finish the response before returning, so the data needs to be written beforehand: *)
+(* StopChat writes the output cell with the settings of its last request. They're available before the request is submitted,
+   since a synchronous one is processed before it returns. A chat without an output cell doesn't replace them: *)
 VerificationTest[
-    sendChatEvents @ <| $baseSettings, "ForceSynchronous" -> True |>,
-    <|
-        "Result" -> "TestTask",
-        "Events" -> {
-            { CellObject[ "TestOutputCell" ], "Data", $expectedData },
-            "ChatPre",
-            "ChatSubmit",
-            { CellObject[ "TestOutputCell" ], "CellObject", CellObject[ "TestOutputCell" ] },
-            { CellObject[ "TestOutputCell" ], "Task"      , "TestTask" }
-        }
-    |>,
+    Module[ { container = <| "UUID" -> "test-container" |>, submitted },
+        Block[
+            {
+                Wolfram`Chatbook`Common`$chatOutputSettings = <| "previous" -> <| |> |>,
+                Wolfram`Chatbook`SendChat`Private`chatSubmit0 = (submitted = Wolfram`Chatbook`Common`$chatOutputSettings) &
+            },
+            {
+                Wolfram`Chatbook`SendChat`Private`chatSubmit[ container, { }, CellObject[ "TestOutputCell" ], <| "Data" -> $expectedData |> ];
+                submitted,
+                Wolfram`Chatbook`SendChat`Private`chatSubmit[ container, { }, None, <| "Data" -> <| |> |> ];
+                Wolfram`Chatbook`Common`$chatOutputSettings
+            }
+        ]
+    ],
+    ConstantArray[ <| "test-container" -> <| "Data" -> $expectedData |> |>, 2 ],
     SameTest -> SameQ,
-    TestID   -> "SendChat-ChatOutputData-ForceSynchronous"
-]
-
-(* A custom submit function might also be synchronous: *)
-VerificationTest[
-    sendChatEvents @ <| $baseSettings, "ProcessingFunctions" -> <| "ChatSubmit" -> (Null &) |> |>,
-    <|
-        "Result" -> "TestTask",
-        "Events" -> {
-            { CellObject[ "TestOutputCell" ], "Data", $expectedData },
-            "ChatPre",
-            "ChatSubmit",
-            { CellObject[ "TestOutputCell" ], "CellObject", CellObject[ "TestOutputCell" ] },
-            { CellObject[ "TestOutputCell" ], "Task"      , "TestTask" }
-        }
-    |>,
-    SameTest -> SameQ,
-    TestID   -> "SendChat-ChatOutputData-CustomChatSubmit"
-]
-
-(* Cloud notebooks do not store the "Data" setting: *)
-VerificationTest[
-    Lookup[ sendChatEvents[ $baseSettings, True ], "Events" ],
-    {
-        "ChatPre",
-        "ChatSubmit",
-        { CellObject[ "TestOutputCell" ], "CellObject", CellObject[ "TestOutputCell" ] },
-        { CellObject[ "TestOutputCell" ], "Task"      , "TestTask" }
-    },
-    SameTest -> SameQ,
-    TestID   -> "SendChat-ChatOutputData-Cloud"
+    TestID   -> "ChatSubmit-Output-Settings-GH#2138"
 ]
 
 (* When external LLM connectivity is disabled, the chat fails before building messages or sending a request: *)
@@ -319,43 +293,22 @@ VerificationTest[
 (* ::Subsection::Closed:: *)
 (*Multimodal Messages*)
 
-(* The settings keep the images for the requests that follow tool calls, but they're removed from what's written to the
-   output cell, and from its chat data: *)
+(* The settings keep the images for the requests that follow tool calls, but they're removed from the chat data of the
+   output cell: *)
 VerificationTest[
-    Module[ { written, image, data, chatData },
-        written = Internal`Bag[ ];
-        image   = <| "Type" -> "Image", "Data" -> ConstantImage[ Red, { 8, 8 } ] |>;
-        data    = <| "Messages" -> { <| "Role" -> "User", "Content" -> { "What color is this image?", image } |> } |>;
-        Block[
-            {
-                Wolfram`Chatbook`Common`$cloudNotebooks = False,
-                Wolfram`Chatbook`Settings`Private`setCurrentChatSettings = Function[
-                    Internal`StuffBag[ written, { ## } ]
-                ]
-            },
-            Wolfram`Chatbook`SendChat`Private`writeChatOutputData[ CellObject[ "TestOutputCell" ], data ];
-            chatData = Wolfram`Chatbook`SendChat`Private`makeCompactChatData[ "Red", Inherited, <| "Data" -> data |> ]
-        ];
-        {
-            Internal`BagPart[ written, All ],
-            chatData[ "Data", "Messages" ]
-        }
+    Module[ { image, data },
+        image = <| "Type" -> "Image", "Data" -> ConstantImage[ Red, { 8, 8 } ] |>;
+        data  = <| "Messages" -> { <| "Role" -> "User", "Content" -> { "What color is this image?", image } |> } |>;
+        Block[ { Wolfram`Chatbook`Common`$cloudNotebooks = False },
+            Wolfram`Chatbook`SendChat`Private`makeCompactChatData[ "Red", Inherited, <| "Data" -> data |> ]
+        ][ "Data", "Messages" ]
     ],
     {
-        {
-            {
-                CellObject[ "TestOutputCell" ],
-                "Data",
-                <| "Messages" -> { <| "Role" -> "User", "Content" -> "What color is this image?" |> } |>
-            }
-        },
-        {
-            <| "Role" -> "User", "Content" -> "What color is this image?" |>,
-            <| "Role" -> "Assistant", "Content" -> "Red" |>
-        }
+        <| "Role" -> "User", "Content" -> "What color is this image?" |>,
+        <| "Role" -> "Assistant", "Content" -> "Red" |>
     },
     SameTest -> SameQ,
-    TestID   -> "WriteChatOutputData-RemovesImages"
+    TestID   -> "ChatData-RemovesImages"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -393,8 +346,9 @@ VerificationTest[
 (* ::Subsection::Closed:: *)
 (*StopChat*)
 
-(* Runs StopChat on an output cell with the front end stubbed out, where `settings` are the output cell's chat
-   settings, `pageData` is its "PageData" tagging rule, and the response so far is "Partial response". Returns the
+(* Runs StopChat on an output cell with the front end stubbed out, where `settings` are the settings of its request (None
+   if they aren't available), `pageData` is its "PageData" tagging rule, and the response so far is "Partial response".
+   The cell itself only has the settings that an active cell has, and inherits the default settings. Returns the
    TaggingRules of the final cell that StopChat writes: *)
 VerificationTest[
     stopChatTaggingRules[ settings_, pageData_: Inherited ] := Module[ { written, result },
@@ -424,10 +378,14 @@ VerificationTest[
                     { ## },
                     { { _, { TaggingRules, "PageData" } } :> pageData, _ :> Inherited }
                 ] &,
+                Wolfram`Chatbook`Common`$chatOutputSettings = If[ AssociationQ @ settings,
+                    <| "test-container" -> <| settings, "AutoFormat" -> $stopChatAutoFormat |> |>,
+                    <| |>
+                ],
                 Wolfram`Chatbook`Common`currentChatSettings = <|
-                    settings,
+                    Wolfram`Chatbook`Common`$defaultChatSettings,
                     "AutoFormat" -> $stopChatAutoFormat,
-                    "Container"  -> <| "FullContent" -> $stopChatContent |>,
+                    "Container"  -> <| "FullContent" -> $stopChatContent, "UUID" -> "test-container" |>,
                     "Task"       -> None
                 |> &,
                 Wolfram`Chatbook`Common`applyProcessingFunction = Function[
@@ -488,10 +446,21 @@ VerificationTest[
     TestID   -> "StopChat-ChatOutputData-Messages"
 ]
 
-(* For asynchronous requests, a chat can be stopped after a response chunk arrives but before sendChat writes "Data" to
-   the output cell. There's no chat data for the final cell then: *)
+(* The final cell also has the records of the chat that are kept with its messages: *)
 VerificationTest[
-    stopChatTaggingRuleKeys @ Wolfram`Chatbook`Common`$defaultChatSettings,
+    stopChatTaggingRules @ <|
+        Wolfram`Chatbook`Common`$defaultChatSettings,
+        "Data" -> <| $stopChatData, "PromptCacheID" -> "test-id", "Compaction" -> <| "Summary" -> "S", "After" -> "abc" |> |>
+    |>,
+    { KeyValuePattern @ { "PromptCacheID" -> "test-id", "Compaction" -> <| "Summary" -> "S", "After" -> "abc" |> } },
+    SameTest -> MatchQ,
+    TestID   -> "StopChat-ChatOutputData-Records-GH#2138"
+]
+
+(* The settings aren't available if another chat's request has replaced them. There's no chat data for the final cell
+   then: *)
+VerificationTest[
+    stopChatTaggingRuleKeys @ None,
     { { "CellToStringData", "LLMEvaluator" } },
     SameTest -> SameQ,
     TestID   -> "StopChat-ChatOutputData-Not-Written-GH#1709"
@@ -499,7 +468,7 @@ VerificationTest[
 
 (* The same goes for a regenerated chat, which still gets its new page: *)
 VerificationTest[
-    stopChatTaggingRuleKeys[ Wolfram`Chatbook`Common`$defaultChatSettings, $stopChatPageData ],
+    stopChatTaggingRuleKeys[ None, $stopChatPageData ],
     { { "CellToStringData", "LLMEvaluator", "PageData" } },
     SameTest -> SameQ,
     TestID   -> "StopChat-ChatOutputData-Not-Written-Paged-GH#1709"
@@ -514,7 +483,7 @@ VerificationTest[
         },
         stopChatTaggingRules @ Wolfram`Chatbook`Common`$defaultChatSettings;
         {
-            FreeQ[ $stopChatWrittenCells, TemplateBox[ { __, "Cancelled" }, "ChatToolCall", ___ ] ],
+            FreeQ[ $stopChatWrittenCells, TemplateBox[ { __, "Cancelled", _ }, "ChatToolCall", ___ ] ],
             FreeQ[ $stopChatWrittenCells, TemplateBox[ _, "ChatToolCallPending", ___ ] ],
             FreeQ[ $stopChatWrittenCells, "ChatbookActiveToolProgress" ]
         }

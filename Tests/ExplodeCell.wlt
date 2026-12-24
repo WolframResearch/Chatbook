@@ -185,4 +185,27 @@ VerificationTest[
     TestID   -> "ExplodeCell-WhitespaceOnly-GH#1927"
 ]
 
+(* ::**************************************************************************************************************:: *)
+(* ::Section::Closed:: *)
+(*Tool Calls*)
+
+(* An evaluator call explodes to its code. The parameters are in the last argument of the template, and in the tagging
+   rules in cells of earlier versions: *)
+VerificationTest[
+    With[
+        {
+            data = <| "ToolCall" -> "/wl\n1+1\n/exec", "Parameters" -> <| "code" -> "1+1" |> |>,
+            name = <| "Name" -> "WolframLanguageEvaluator" |>,
+            args = { "WolframLanguageEvaluator", "Wolfram Language Evaluator", "\"in\"", "\"out\"", "Finished" }
+        },
+        ExplodeCell @ Cell[ TextData @ { Cell[ BoxData @ TemplateBox[ #1, "ChatToolCall" ], "InlineToolCall", TaggingRules -> #2 ] }, "ChatOutput" ] & @@@ {
+            { Append[ args, data ], name },
+            { args, <| name, data |> }
+        }
+    ],
+    { { Cell[ BoxData @ RowBox @ { "1", "+", "1" }, "Input" ] }, { Cell[ BoxData @ RowBox @ { "1", "+", "1" }, "Input" ] } },
+    SameTest -> MatchQ,
+    TestID   -> "ExplodeCell-ToolCall-Parameters-GH#2138"
+]
+
 (* :!CodeAnalysis::EndBlock:: *)

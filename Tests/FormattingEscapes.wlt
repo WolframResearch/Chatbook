@@ -1027,11 +1027,11 @@ VerificationTest[
     TestID   -> "Escapes-Raw-Text-Code-Block"
 ]
 
-(* The tool call text is kept in the tagging rules of the tool call cell: *)
+(* The tool call text is kept in the tool call cell: *)
 VerificationTest[
     Cases[
         FormatMarkdown[ "Cost \\$5\n" <> # ],
-        Cell[ _, "InlineToolCall", ___, TaggingRules -> KeyValuePattern[ "ToolCall" -> s_ ], ___ ] :> s,
+        cell: Cell[ _, "InlineToolCall", ___ ] :> Wolfram`Chatbook`Common`toolCallCellData[ cell ][ "ToolCall" ],
         Infinity
     ] & /@ {
         "/wl\nStringJoin[\"a\\\\b\", \"\\$x \\* \\[Alpha]\"]\n/exec\nRESULT\nOut[1]= 2\nENDRESULT(abc123)",

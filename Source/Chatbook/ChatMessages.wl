@@ -291,7 +291,7 @@ constructMessages[ settings_Association? AssociationQ, messages0: { __Associatio
         processed //= Select @ nonEmptyMessageQ;
 
         (* The requests that follow tool calls are rebuilt from these messages (settings[ "Data", "Messages" ]), so they
-           keep their images. Code that writes them to the front end removes the images with revertMultimodalContent. *)
+           keep their images. The chat data of the output cell doesn't have the images (see makeCompactChatData). *)
         Sow[ <| "Messages" -> processed |>, $chatDataTag ];
 
         $lastSettings = settings;

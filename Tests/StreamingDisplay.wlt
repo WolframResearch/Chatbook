@@ -448,4 +448,48 @@ VerificationTest[
     TestID   -> "ActiveCell-Dingbat-GH#2043"
 ]
 
+(* The active cell only has the settings that StopChat needs to find its chat, since the front end is slow with large tagging
+   rules, and its container isn't a copy. The three cells are for cloud notebooks, outputs that are written in place, and
+   other outputs: *)
+VerificationTest[
+    Function[ { cloud, format },
+        Block[
+            {
+                $WorkspaceChat                          = False,
+                $SidebarChat                            = True,
+                $AutomaticAssistance                    = False,
+                Wolfram`Chatbook`Common`$cloudNotebooks = cloud
+            },
+            Module[ { container, cell, task },
+                container = <| "DynamicContent" -> None, "FullContent" -> "", "UUID" -> "test" |>;
+                Cases[
+                    Wolfram`Chatbook`SendChat`Private`activeAIAssistantCell[
+                        container,
+                        <|
+                            Wolfram`Chatbook`Common`$defaultChatSettings,
+                            "AutoFormat" -> format,
+                            "Data"       -> <| "Messages" -> { <| "Role" -> "User", "Content" -> "Hello" |> } |>,
+                            "Container"  :> container,
+                            "CellObject" :> cell,
+                            "Task"       :> task
+                        |>,
+                        { }
+                    ],
+                    (TaggingRules -> rules_) :> (
+                        container[ "FullContent" ] = "Later text";
+                        { Map[ Keys, rules ], rules[ "ChatNotebookSettings" ][ "Container" ][ "FullContent" ] }
+                    ),
+                    { 1 }
+                ]
+            ]
+        ]
+    ] @@@ { { True, True }, { False, True }, { False, False } },
+    ConstantArray[
+        { { <| "ChatNotebookSettings" -> { "CellObject", "Container", "Task" } |>, "Later text" } },
+        3
+    ],
+    SameTest -> SameQ,
+    TestID   -> "ActiveCell-Settings-GH#2138"
+]
+
 (* :!CodeAnalysis::EndBlock:: *)

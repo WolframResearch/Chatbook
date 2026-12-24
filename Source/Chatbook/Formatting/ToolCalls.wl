@@ -20,7 +20,6 @@ inlineToolCall[ string_String, as_ ] :=
     With[ { formatter = $ChatHandlerData[ "ChatNotebookSettings", "ProcessingFunctions", "FormatToolCall" ] },
         makeInlineToolCallCell[
             formatter[ string, as ],
-            string,
             as
         ] /; MatchQ[ formatter, Except[ None | _Missing ] ]
     ];
@@ -28,7 +27,6 @@ inlineToolCall[ string_String, as_ ] :=
 inlineToolCall[ string_String, as_ ] :=
     makeInlineToolCallCell[
         FormatToolCall[ string, as, <| "Status" -> If[ TrueQ @ $dynamicText, "Streaming", "Finished" ] |> ],
-        string,
         as
     ];
 
@@ -39,21 +37,49 @@ inlineToolCall // endDefinition;
 (*makeInlineToolCallCell*)
 makeInlineToolCallCell // beginDefinition;
 
-makeInlineToolCallCell[ expr_, string_, as_Association ] := Cell[
-    BoxData @ ToBoxes @ expr,
-    "InlineToolCall",
-    Background   -> None,
-    TaggingRules -> KeyDrop[ as, { "Icon", "CallIcon", "Result", "FormattingFunction" } ]
+(* The tool call string and the parameters can be large (e.g. the text of a skill, or the cells to write), so they're not in
+   the tagging rules if the template has them, or while they stream, when nothing reads them. Boxes of a custom
+   "FormatToolCall" and of cloud notebooks have no other place for them: *)
+makeInlineToolCallCell[ expr_, as_Association ] := With[ { boxes = ToBoxes @ expr },
+    Cell[
+        BoxData @ boxes,
+        "InlineToolCall",
+        Background   -> None,
+        TaggingRules -> KeyDrop[
+            as,
+            {
+                "Icon", "CallIcon", "Result", "FormattingFunction",
+                If[ TrueQ @ $dynamicText || MatchQ[ boxes, TemplateBox[ _, $$toolCallTemplate, ___ ] ], Splice @ $toolCallDataKeys, Nothing ]
+            }
+        ]
+    ]
 ];
 
-makeInlineToolCallCell[ expr_, string_String, failed_Failure ] := Cell[
+makeInlineToolCallCell[ expr_, _Failure ] := Cell[
     BoxData @ ToBoxes @ expr,
     "FailedToolCall",
-    Background   -> None,
-    TaggingRules -> <| "ToolCall" -> string |>
+    Background -> None
 ];
 
 makeInlineToolCallCell // endDefinition;
+
+$toolCallDataKeys  = { "ToolCall", "Parameters" };
+$$toolCallTemplate = "ChatToolCall"|"ChatToolCallPending";
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*toolCallCellData*)
+
+(* The tagging rules of a tool call cell, with the tool call string and the parameters from its template. Cells of earlier
+   versions have these in the tagging rules: *)
+toolCallCellData // beginDefinition;
+
+toolCallCellData[ Cell[ boxes_, "InlineToolCall", ___, TaggingRules -> rules_, ___ ] ] :=
+    <| rules, FirstCase[ boxes, TemplateBox[ { ___, data_Association }, $$toolCallTemplate, ___ ] :> data, <| |> ] |>;
+
+toolCallCellData[ _Cell ] := <| |>;
+
+toolCallCellData // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
@@ -515,8 +541,8 @@ $streamingToolCallRawLines      = 20;
 (*makeToolCallTemplate*)
 
 (* A finished or pending tool call is a "ChatToolCall" or "ChatToolCallPending" template (see Styles.wl), which only has
-   the data. The cell's tagging rules give the rest: "Open" (the open state) and "ToolCall" (the Raw tab). The cloud
-   uses the openers below, and the streaming display uses fakeOpenerView. *)
+   the data. The cell's tagging rules give the rest: "Open" (the open state) and "Label". The cloud uses the openers below,
+   and the streaming display uses fakeOpenerView. *)
 toolCallTemplateQ // beginDefinition;
 toolCallTemplateQ[ ] := ! TrueQ @ $cloudNotebooks && ! TrueQ @ $CloudEvaluation;
 toolCallTemplateQ // endDefinition;
@@ -526,7 +552,10 @@ makeToolCallTemplate // beginDefinition;
 
 (* A pending tool call has the input, so it can be opened while the tool is evaluated: *)
 makeToolCallTemplate[ as: KeyValuePattern[ "Result" -> "" ], name_String ] /; TrueQ @ $pendingToolCall :=
-    RawBoxes @ TemplateBox[ { toolCallIconName @ as, name, toolCallInputBoxes @ as }, "ChatToolCallPending" ];
+    RawBoxes @ TemplateBox[
+        { toolCallIconName @ as, name, toolCallInputBoxes @ as, toolCallTemplateData @ as },
+        "ChatToolCallPending"
+    ];
 
 makeToolCallTemplate[ as_Association, name_String ] :=
     Module[ { input, output },
@@ -542,13 +571,24 @@ makeToolCallTemplate[ as_Association, name_String ] :=
                 name,
                 input,
                 output,
-                If[ MatchQ[ as, KeyValuePattern[ "Result" -> "" ] ] && toolCallCancelledQ @ as, "Cancelled", "Finished" ]
+                If[ MatchQ[ as, KeyValuePattern[ "Result" -> "" ] ] && toolCallCancelledQ @ as, "Cancelled", "Finished" ],
+                toolCallTemplateData @ as
             },
             "ChatToolCall"
         ]
     ];
 
 makeToolCallTemplate // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsubsection::Closed:: *)
+(*toolCallTemplateData*)
+(* What the Raw tab shows, and what toolCallCellData gives. The front end would read "\r\n" (e.g. in the code of an
+   evaluator call) as two line breaks: *)
+toolCallTemplateData // beginDefinition;
+toolCallTemplateData[ as_Association ] :=
+    KeyTake[ as, $toolCallDataKeys ] /. s_String :> RuleCondition @ StringReplace[ s, "\r\n" -> "\n" ];
+toolCallTemplateData // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsubsection::Closed:: *)

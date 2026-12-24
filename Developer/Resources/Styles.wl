@@ -1592,10 +1592,10 @@ Cell[
 
 
 (* Tool calls in chat output (see makeToolCallTemplate in Formatting/ToolCalls.wl). The cell only has the arguments:
-       "ChatToolCallPending": { iconName, displayName, inputBoxes }
-       "ChatToolCall":        { iconName, displayName, inputBoxes, outputBoxes, "Finished"|"Cancelled" }
-   The open state is { TaggingRules, "Open" } of the "InlineToolCall" cell, and the Raw tab shows its "ToolCall" tagging
-   rule. Everything the templates evaluate runs in the front end (Evaluator -> None) or its "System" kernel, so they work
+       "ChatToolCallPending": { iconName, displayName, inputBoxes, data }
+       "ChatToolCall":        { iconName, displayName, inputBoxes, outputBoxes, "Finished"|"Cancelled", data }
+   The open state is { TaggingRules, "Open" } of the "InlineToolCall" cell, and the Raw tab shows data[ "ToolCall" ].
+   Everything the templates evaluate runs in the front end (Evaluator -> None) or its "System" kernel, so they work
    while the main kernel is busy or has quit (only the tool call's own content may need it, see toolCallContent). The
    hover variables only exist while displayed. The parts below use the template's slots (#1, ...), and they're inserted
    into the display functions at the end. *)
@@ -1832,13 +1832,23 @@ toolCallSection[ boxes_ ] := FrameBox[
 ];
 
 
-(* The Raw tab shows the tool call string from the cell's tagging rules: *)
-$toolCallRawView = FrameBox[
+(* The Raw tab shows the tool call string from the template's `data` argument. Cells of earlier versions don't have the
+   argument, which leaves its slot in place, and have the string in their tagging rules: *)
+toolCallRawView[ data_ ] := FrameBox[
     toolCallSection @ Cell[
         BoxData @ PaneBox[
             PaneBox[
                 DynamicBox[
-                    ToBoxes[ CurrentValue[ EvaluationCell[ ], { TaggingRules, "ToolCall" } ], StandardForm ],
+                    ToBoxes[
+                        Replace[
+                            data,
+                            {
+                                KeyValuePattern[ "ToolCall" -> Typeset`string_ ] :> Typeset`string,
+                                _ :> CurrentValue[ EvaluationCell[ ], { TaggingRules, "ToolCall" } ]
+                            }
+                        ],
+                        StandardForm
+                    ],
                     Evaluator      -> "System",
                     TrackedSymbols :> { }
                 ],
@@ -1965,14 +1975,14 @@ $toolCallHideLabel = DynamicBox[
 
 
 (* The closed and open views of a tool call, with its `label` (and `progress` while closed). The open view has the Raw
-   and Interpreted tabs, where `output` is the output section: *)
+   and Interpreted tabs, where `output` is the output section and `data` is the template's last argument: *)
 toolCallClosedView[ label_, progress___ ] := GridBox[
     { { toolCallHeader @ { toolCallChevron[ Typeset`hover$$, Right ], $toolCallIconPane, label, progress } } },
     $toolCallGridOptions
 ];
 
 
-toolCallOpenView[ label_, output_ ] := GridBox[
+toolCallOpenView[ label_, output_, data_ ] := GridBox[
     {
         {
             toolCallHeader @ { toolCallChevron[ Typeset`hover$$, Down ], $toolCallIconPane, label },
@@ -1981,7 +1991,7 @@ toolCallOpenView[ label_, output_ ] := GridBox[
         {
             $toolCallDivider,
             TabViewBox[
-                { { 1, "\"Raw\"" -> $toolCallRawView }, { 2, "\"Interpreted\"" -> toolCallInterpretedView @ output } },
+                { { 1, "\"Raw\"" -> toolCallRawView @ data }, { 2, "\"Interpreted\"" -> toolCallInterpretedView @ output } },
                 2,
                 ImageSize  -> Automatic,
                 LabelStyle -> { FontSize -> 12 }
@@ -2013,7 +2023,7 @@ Cell[
     TemplateBoxOptions -> {
         DisplayFunction -> toolCallDisplayFunction[
             toolCallClosedView @ $toolCallFinishedLabel,
-            toolCallOpenView[ $toolCallFinishedLabel, $toolCallResultView ]
+            toolCallOpenView[ $toolCallFinishedLabel, $toolCallResultView, #6 ]
         ]
     }
 ]
@@ -2027,7 +2037,7 @@ With[ { label = toolCallLabel[ "FormattingToolUsingTemplate", 1 ] },
         TemplateBoxOptions -> {
             DisplayFunction -> toolCallDisplayFunction[
                 toolCallClosedView[ label, $toolCallProgress ],
-                toolCallOpenView[ label, $toolCallProgress ]
+                toolCallOpenView[ label, $toolCallProgress, #4 ]
             ]
         }
     ]

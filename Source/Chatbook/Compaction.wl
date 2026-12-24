@@ -306,10 +306,6 @@ compactToolMessages[ container_Symbol, settings0_Association, cell_, first_List,
             If[ StringQ @ summary,
                 record[ "Summary" ] = summary;
                 settings[ "Data" ] = <| settings[ "Data" ], "Compaction" -> record |>;
-                (* For StopChat, which writes the output cell with the settings of the cell: *)
-                If[ MatchQ[ cell, _CellObject ],
-                    setCurrentValue[ cell, { TaggingRules, "ChatNotebookSettings", "Data", "Compaction" }, record ]
-                ];
                 messages = constructToolResponseMessages[ settings, withRecord @ record ],
                 settings[ "Data" ] = <| settings[ "Data" ], "CompactionFailed" -> True |>
             ]
