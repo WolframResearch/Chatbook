@@ -345,6 +345,32 @@ VerificationTest[
     TestID   -> "PreviousPage-Persona-GH#2138"
 ]
 
+(* Other generated cells between a chat input and its answer (e.g. a message) don't hide the previous answer. The search
+   for it ends at the next cell that isn't generated: *)
+VerificationTest[
+    WithTestNotebook[
+        Module[ { cells, historyAndTarget },
+            cells = Cells @ $TestNotebook;
+            historyAndTarget[ n_ ] := Wolfram`Chatbook`SendChat`Private`chatHistoryCellsAndTarget @
+                Wolfram`Chatbook`SendChat`Private`selectChatCells[ <| |>, cells[[ n ]], $TestNotebook, None ];
+            Replace[ historyAndTarget /@ { 1, 5 }, cell_CellObject :> First @ FirstPosition[ cells, cell ], { 2, 3 } ]
+        ],
+        { {
+            Cell[ "Question 1", "ChatInput" ],
+            Cell[ "Message"   , "Message"   , GeneratedCell -> True, CellAutoOverwrite -> True ],
+            Cell[ "Print"     , "Print"     , GeneratedCell -> True, CellAutoOverwrite -> True ],
+            Cell[ "Answer 1"  , "ChatOutput", GeneratedCell -> True, CellAutoOverwrite -> True ],
+            Cell[ "Question 2", "ChatInput" ],
+            Cell[ "Message"   , "Message"   , GeneratedCell -> True, CellAutoOverwrite -> True ],
+            Cell[ "Question 3", "ChatInput" ],
+            Cell[ "Answer 3"  , "ChatOutput", GeneratedCell -> True, CellAutoOverwrite -> True ]
+        } }
+    ],
+    { { { 1 }, 4 }, { { 1, 2, 3, 4, 5 }, None } },
+    SameTest -> MatchQ,
+    TestID   -> "PreviousPage-Other-Generated-Cells-GH#2161"
+]
+
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
 (*StopChat*)
