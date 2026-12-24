@@ -460,7 +460,11 @@ rotateTabPage[ cell_CellObject, n_Integer ] := Enclose[
         encoded     = ConfirmMatch[ pageData[ "Pages", newPage ], _String, "EncodedContent" ];
         content     = ConfirmMatch[ BinaryDeserialize @ BaseDecode @ encoded, TextData[ $$textData ] | KeyValuePattern[ { "Response" -> _ } ], "Content" ];
 
-        writePageContent[ cell, newPage, If[ AssociationQ @ content, content["Response"], content ] ]
+        If[ ! AssociationQ @ content, content = <| "Response" -> content |> ];
+
+        (* "Copy ChatObject" and feedback use the chat data of the page that's shown, or none if the page has no ID: *)
+        setCurrentValue[ cell, { TaggingRules, "ChatDataID" }, Lookup[ content, "ChatDataID", Inherited ] ];
+        writePageContent[ cell, newPage, content[ "Response" ] ]
     ],
     throwInternalFailure[ rotateTabPage[ cell, n ], ## ] &
 ];

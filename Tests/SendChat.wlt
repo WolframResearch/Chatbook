@@ -337,7 +337,10 @@ VerificationTest[
             <| "ChatData" -> BaseEncode @ BinarySerialize @ <| "LLMEvaluator" -> "Birdnardo" |> |>
         }
     ],
-    { Repeated[ <| "Response" -> TextData @ { _Cell, "Answer" }, "LLMEvaluator" -> "Birdnardo" |>, { 2 } ] },
+    {
+        <| "Response" -> TextData @ { _Cell, "Answer" }, "LLMEvaluator" -> "Birdnardo", "ChatDataID" -> "id"      |>,
+        <| "Response" -> TextData @ { _Cell, "Answer" }, "LLMEvaluator" -> "Birdnardo", "ChatDataID" -> Inherited |>
+    },
     SameTest -> MatchQ,
     TestID   -> "PreviousPage-Persona-GH#2138"
 ]

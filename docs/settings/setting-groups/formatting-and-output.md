@@ -147,7 +147,7 @@ When `False`, `createNewChatOutput` bypasses paging and always creates a new cel
 
 ### Page Navigation
 
-When a cell has more than one page (`PageCount > 1`), the cell dingbat uses an `"AssistantIconTabbed"` template wrapper (instead of the standard persona icon), which provides tab-style navigation UI. Users can navigate between pages via `rotateTabPage` (`Actions.wl`), which reads `"PageData"` from `TaggingRules`, computes the target page with `Mod`, deserializes the page content from the stored base64, and writes it to the cell via `writePageContent`.
+When a cell has more than one page (`PageCount > 1`), the cell dingbat uses an `"AssistantIconTabbed"` template wrapper (instead of the standard persona icon), which provides tab-style navigation UI. Users can navigate between pages via `rotateTabPage` (`Actions.wl`), which reads `"PageData"` from `TaggingRules`, computes the target page with `Mod`, deserializes the page content from the stored base64, and writes it to the cell via `writePageContent`. Each page also has the ID of its chat data (`"ChatDataID"`), which `rotateTabPage` sets as the cell's, so "Copy ChatObject" and feedback use the answer that's shown.
 
 ### Reformatting and Empty Responses
 
