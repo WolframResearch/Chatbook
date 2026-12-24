@@ -560,7 +560,7 @@ Each item was reproduced against main (375156fb). **[not encoded]** means no tes
 - **Observed:** TextRefLink to paclet:ref/Gamma, Plot or Pi, serialized as "[Gamma](paclet:ref/Gamma)" (re-verified).
 - **Expected:** Probably intentional, but it can misfire for math such as $Re$, $Det$ or $Pi$ that happens to be a System name.
 
-## Tables (27)
+## Tables (26)
 
 ### Text right after a table with no blank line renders on the same line as the table [not encoded]
 
@@ -573,12 +573,6 @@ Each item was reproduced against main (375156fb). **[not encoded]** means no tes
 - **Repro:** `FormatChatOutput["| a | b |\n|---|---|\n| 1 | 2 |\n- item"] and "| a | b |\n|---|---|\n| 1 | 2 |\n## Next"`
 - **Observed:** {table, "- item"} / {table, "## Next"} as plain text next to the table. The table consumed the "\n" that the bullet and section rules need.
 - **Expected:** An InlineItem or InlineSection cell after the table
-
-### Indented tables (including tables under list items) are broken [not encoded]
-
-- **Repro:** `FormatChatOutput["  | a | b |\n  |---|---|\n  | 1 | 2 |"], "- Item\n  | a | b |\n  |---|---|\n  | 1 | 2 |", "| a | b |\n |---|---|\n | 1 | 2 |"`
-- **Observed:** A headless grid {{a,b,""},{"",---,---},{"",1,2}}: the leading spaces of the later lines become an empty first cell, so the delimiter row is not recognized
-- **Expected:** Trim each line before splitting, giving a headed table
 
 ### A header plus delimiter row with no body rows shows '---' as a data row (also seen while streaming) [not encoded]
 

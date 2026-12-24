@@ -23,11 +23,9 @@ makeTableCell // endDefinition;
 
 makeTableCell0 // beginDefinition;
 
-(* Spaces after the last "|" of a row would be an extra item. Spaces before a row are kept, since they are an empty first
-   item if the rows don't start with "|". A row that is only "|" (e.g. the start of a row that is streaming) has one empty
-   item: *)
+(* A row that is only "|" (e.g. the start of a row that is streaming) has one empty item: *)
 makeTableCell0[ string_String ] :=
-    With[ { rows = StringTrim[ StringSplit[ string, "\n" ], Whitespace ~~ EndOfString ] },
+    With[ { rows = trimTableRows @ StringSplit[ string, "\n" ] },
         makeTableCell0 @ Replace[ StringTrim /@ StringSplit[ rows, "|" ], { } -> { "" }, { 1 } ]
     ];
 
@@ -53,6 +51,20 @@ makeTableCell0[ items_List ] :=
     Cell[ BoxData @ ToBoxes @ textTableForm @ items, "TextTableForm" ];
 
 makeTableCell0 // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsubsection::Closed:: *)
+(*trimTableRows*)
+trimTableRows // beginDefinition;
+
+(* Spaces before the first "|" or after the last "|" of a row would be an extra item. If the rows don't start with "|",
+   spaces before a row are kept, since they are an empty first item: *)
+trimTableRows[ rows_List ] :=
+    With[ { trimmed = StringTrim @ rows },
+        If[ AllTrue[ trimmed, StringStartsQ[ "|" ] ], trimmed, StringTrim[ rows, Whitespace ~~ EndOfString ] ]
+    ];
+
+trimTableRows // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsubsection::Closed:: *)

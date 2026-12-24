@@ -681,6 +681,28 @@ VerificationTest[
     TestID   -> "Tables-Trailing-Spaces"
 ]
 
+(* Spaces or tabs before the rows don't add an empty first column, e.g. in a list item: *)
+VerificationTest[
+    Cases[ formatTables @ #, _Association ] & /@ {
+        "1. Item\n\n   | a | b |\n   |---|---|\n   |   | 2 |",
+        "- Item\n  | a | b |\n  |---|---|\n  |   | 2 |",
+        "\t| a | b |\n\t|---|---|\n\t|   | 2 |",
+        "| a | b |\n |---|---|\n |   | 2 |",
+        "1. Item\n\n   ```\n   | a | b |\n   |---|---|\n   |   | 2 |\n   ```"
+    },
+    ConstantArray[ { headedTable @ { { "a", "b" }, { "", "2" } } }, 5 ],
+    SameTest -> MatchQ,
+    TestID   -> "Tables-Indented-GH#2167"
+]
+
+(* If the rows don't start with "|", spaces before the first "|" of a row are an empty first item: *)
+VerificationTest[
+    formatTables[ "a | b | c\n---|---|---\n1 | 2 | 3\n   | 5 | 6" ],
+    { headedTable @ { { "a", "b", "c" }, { "1", "2", "3" }, { "", "5", "6" } } },
+    SameTest -> MatchQ,
+    TestID   -> "Tables-No-Outer-Pipes-Empty-First-Item"
+]
+
 (* All headings are kept when every row is shorter than the header: *)
 VerificationTest[
     formatTables /@ { "| a | b |\n|---|---|\n| 1 |", "| a | b | c |\n|---|---|---|\n| 1 |\n| 2 | 3 |" },
