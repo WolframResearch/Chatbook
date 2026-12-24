@@ -1850,7 +1850,7 @@ parseSandboxCode // beginDefinition;
 
 parseSandboxCode[ code_String ] := (
     (* CodeParser is not included in the MX build, so it needs to be loaded at runtime: *)
-    Needs[ "CodeParser`" -> None ];
+    needsPackage[ "CodeParser`" ];
     CodeParser`Abstract`Aggregate @ CodeParser`CodeConcreteParse[ code, "SourceConvention" -> "SourceCharacterIndex" ]
 );
 

@@ -1421,7 +1421,7 @@ suggestionServiceExecute[ service_, args___ ] := Enclose[
         If[ TrueQ @ llmKitSubscriptionMissingQ[ auth, result ],
             cleanup[ ];
             throwTop[
-                Needs[ "Wolfram`LLMFunctions`APIs`Common`" ];
+                needsPackage[ "Wolfram`LLMFunctions`APIs`Common`" ];
                 Wolfram`LLMFunctions`APIs`Common`ConnectToService[ service, "LLMKit" ]
             ]
         ];

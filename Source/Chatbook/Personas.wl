@@ -58,7 +58,7 @@ GetPersonas[] := Module[{
 	paclets
 },
 	(* TODO: avoid this to reduce load time: *)
-	Needs["PacletTools`" -> None];
+	needsPackage[ "PacletTools`" ];
 	(* Only look at most recent version of compatible paclets *)
 	paclets = First /@ SplitBy[PacletFind[All, <| "Extension" -> "LLMConfiguration" |>], #["Name"]&];
 
@@ -259,7 +259,7 @@ pacletExtensionDirectory // beginDefinition;
 
 pacletExtensionDirectory[ paclet_, extension_ ] :=
 	Module[ { dir },
-		Needs[ "PacletTools`" -> None ];
+		needsPackage[ "PacletTools`" ];
 		dir = PacletTools`PacletExtensionDirectory[ paclet, extension ];
 		If[ TrueQ @ Wolfram`ChatbookInternal`$BuildingMX,
 			dir,
