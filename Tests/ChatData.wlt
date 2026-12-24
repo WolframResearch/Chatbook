@@ -127,6 +127,82 @@ VerificationTest[
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
+(*Pages*)
+
+(* Writes an output cell with the given tagging rules, and evaluates its chat input again: the active cell takes the place
+   of the first one, and gets the tagging rules of a finished answer. Gives the output cell, which shows its second page: *)
+VerificationTest[
+    answerRules[ answer_String, pageData_ ] := Wolfram`Chatbook`SendChat`Private`makeReformattedCellTaggingRules[
+        <| "Data" -> <| "Messages" -> { <| "Role" -> "User", "Content" -> "Hello" |> } |> |>,
+        answer,
+        Inherited,
+        TextData @ { answer },
+        pageData
+    ];
+    writeAnswer[ answer_String, rules_ ] := (
+        SelectionMove[ $TestNotebook, After, Notebook ];
+        NotebookWrite[ $TestNotebook, Cell[ TextData @ { answer }, "ChatOutput", TaggingRules -> rules ] ];
+        Last @ Cells @ $TestNotebook
+    );
+    createPagedOutput[ firstRules_ ] := Module[ { first, output },
+        first  = writeAnswer[ "First answer", firstRules ];
+        output = Block[
+            { Wolfram`Chatbook`Common`cellPrint = (NotebookDelete @ first; writeAnswer[ "Second answer", <| |> ]) & },
+            Wolfram`Chatbook`SendChat`Private`prepareChatOutputPage[ first, Cell[ "", "ChatOutput" ] ]
+        ];
+        CurrentValue[ output, TaggingRules ] =
+            answerRules[ "Second answer", CurrentValue[ output, { TaggingRules, "PageData" } ] ];
+        output
+    ];
+    (* The text that's shown, and the answer in the data for "Copy ChatObject" and feedback: *)
+    shownAndCopied[ output_ ] := {
+        First @ Cases[ NotebookRead @ output, _String? (StringEndsQ[ " answer" ]), { 0, Infinity } ],
+        If[ Wolfram`Chatbook`Common`chatDataQ @ output,
+            Wolfram`Chatbook`Common`getChatData[ output ][[ "Data", "Messages", -1, "Content" ]],
+            None
+        ]
+    };
+    ,
+    Null,
+    SameTest -> MatchQ,
+    TestID   -> "Page-Definitions"
+]
+
+(* "Copy ChatObject" and feedback use the answer that's shown: *)
+VerificationTest[
+    WithTestNotebook[ Module[ { output },
+        output = createPagedOutput @ answerRules[ "First answer", Inherited ];
+        {
+            shownAndCopied @ output,
+            Wolfram`Chatbook`Actions`Private`TabLeft @ output; shownAndCopied @ output,
+            Wolfram`Chatbook`Actions`Private`TabRight @ output; shownAndCopied @ output
+        }
+    ], { } ],
+    {
+        { "Second answer", "Second answer" },
+        { "First answer" , "First answer"  },
+        { "Second answer", "Second answer" }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "FrontEnd-Data-Of-Shown-Page-GH#2156"
+]
+
+(* An answer without an ID (e.g. of an earlier version) has no data, instead of the data of the newest answer: *)
+VerificationTest[
+    WithTestNotebook[ Module[ { output },
+        output = createPagedOutput @ <| |>;
+        {
+            Wolfram`Chatbook`Actions`Private`TabLeft @ output; shownAndCopied @ output,
+            Wolfram`Chatbook`Actions`Private`TabRight @ output; shownAndCopied @ output
+        }
+    ], { } ],
+    { { "First answer", None }, { "Second answer", "Second answer" } },
+    SameTest -> MatchQ,
+    TestID   -> "FrontEnd-Page-Without-Data-GH#2156"
+]
+
+(* ::**************************************************************************************************************:: *)
+(* ::Section::Closed:: *)
 (*Feedback Buttons*)
 
 (* The feedback buttons' check has to be a displayed Dynamic. As the selector of a PaneSelector, its TrackedSymbols would be

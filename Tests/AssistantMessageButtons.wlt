@@ -201,7 +201,8 @@ VerificationTest[
     TestID   -> "ReformattedCellTaggingRules-ChatData"
 ]
 
-(* Pages only have what's shown when switching to them: the response and the icon of its persona: *)
+(* Pages only have what's needed when switching to them: the response, the icon of its persona, and the ID of its chat data,
+   which is the same as the cell's: *)
 VerificationTest[
     Module[ { rules },
         rules = Wolfram`Chatbook`SendChat`Private`makeReformattedCellTaggingRules[
@@ -214,16 +215,16 @@ VerificationTest[
             TextData[ "Hi there" ],
             <| "Pages" -> <| 1 -> "abc" |>, "PageCount" -> 1, "CurrentPage" -> 1 |>
         ];
-        { rules, BinaryDeserialize @ BaseDecode @ rules[ "PageData", "Pages", 2 ] }
+        { rules, BinaryDeserialize @ BaseDecode @ rules[ "PageData", "Pages", 2 ] } /. rules[ "ChatDataID" ] -> "id"
     ],
     {
         KeyValuePattern @ {
             "MessageTag"   -> "[WARNING]",
-            "ChatDataID"   -> _String,
+            "ChatDataID"   -> "id",
             "LLMEvaluator" -> "Birdnardo",
             "PageData"     -> KeyValuePattern @ { "PageCount" -> 2, "CurrentPage" -> 2 }
         },
-        <| "Response" -> TextData[ "Hi there" ], "LLMEvaluator" -> "Birdnardo" |>
+        <| "Response" -> TextData[ "Hi there" ], "LLMEvaluator" -> "Birdnardo", "ChatDataID" -> "id" |>
     },
     SameTest -> MatchQ,
     TestID   -> "ReformattedCellTaggingRules-Pages-GH#2138"

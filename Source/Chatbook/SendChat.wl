@@ -6319,17 +6319,17 @@ makeReformattedCellTaggingRules[
     content_,
     KeyValuePattern @ { "Pages" -> pages_Association, "PageCount" -> count_Integer, "CurrentPage" -> page_Integer }
 ] :=
-    With[ { p = count + 1 },
+    With[ { p = count + 1, id = storeChatData @ makeCompactChatData[ string, tag, settings ] },
     DeleteCases[ <|
             "CellToStringData" -> string,
             "MessageTag"       -> tag,
-            "ChatDataID"       -> storeChatData @ makeCompactChatData[ string, tag, settings ],
+            "ChatDataID"       -> id,
             "LLMEvaluator"     -> outputPersonaName @ settings,
             "PromptCacheID"    -> promptCacheID @ settings,
             "WorkDurations"    -> outputWorkDurations @ content,
             "Compaction"       -> compactionRecord @ settings,
             "PageData"         -> If[ $cloudNotebooks, Inherited, <|
-                "Pages"      -> Append[ pages, p -> makeMinimalPageData[ content, settings ] ],
+                "Pages"      -> Append[ pages, p -> makeMinimalPageData[ content, <| settings, "ChatDataID" -> id |> ] ],
                 "PageCount"  -> p,
                 "CurrentPage"-> p
             |> ]
@@ -6422,7 +6422,11 @@ makeMinimalPageData // beginDefinition;
 makeMinimalPageData[ content_, settings_Association ] /; $cloudNotebooks := Inherited;
 
 makeMinimalPageData[ content_, settings_Association ] := BaseEncode @ BinarySerialize[
-    <| "Response" -> content, "LLMEvaluator" -> outputPersonaName @ settings |>,
+    <|
+        "Response"     -> content,
+        "LLMEvaluator" -> outputPersonaName @ settings,
+        "ChatDataID"   -> Lookup[ settings, "ChatDataID", Inherited ] (* for rotateTabPage *)
+    |>,
     PerformanceGoal -> "Size"
 ];
 
