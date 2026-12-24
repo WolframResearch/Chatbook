@@ -1617,6 +1617,61 @@ VerificationTest[
     TestID   -> "ToolCalls-Template-Pending"
 ]
 
+(* The templates update their content asynchronously, which shows a red box in place of an image from the front end's
+   resources, such as the "+" of a summary box or an icon. So these are in a StyleBox that makes them synchronous again,
+   and dynamic content that needs the main kernel isn't: *)
+VerificationTest[
+    Module[ { code, response, output, synchronous },
+        code     = "SparseArray[<Iconize label='data'>{1, 0, 2}</Iconize>]";
+        response = GenerateLLMToolResponse[
+            LLMConfiguration @ <| "Tools" -> { tcWLTool } |>,
+            LLMToolRequest[ "wolfram_language_evaluator", { "code" -> code }, "code" ]
+        ];
+        $tcIconToolCall = Block[ { Wolfram`Chatbook`Common`$toolEvaluationResults = <| "tc0604" -> response |> },
+            First @ tcCells[ "TOOLCALL: wolfram_language_evaluator\n{\"code\":\"" <> code <> "\"}\nRESULT\nx\nENDRESULT(tc0604)" ]
+        ];
+        output[ result_ ] := tcTemplateArgs[
+            tcFormatCell @ <| "Name" -> "t", "ToolCall" -> "x", "Parameters" -> "q", "Result" -> result |>
+        ][[ 4 ]];
+
+        (* The heads of the synchronous boxes, and whether anything else has an image from the front end's resources: *)
+        synchronous[ boxes_ ] := With[ { style = DynamicBoxOptions -> { SynchronousUpdating -> True } },
+            {
+                Cases[ boxes, StyleBox[ box_, style ] :> Head @ box, { 0, Infinity } ],
+                ! FreeQ[ boxes /. StyleBox[ _, style ] :> "", FEPrivate`FrontEndResource | "IconizedObject" ]
+            }
+        ];
+
+        synchronous /@ {
+            tcTemplateArgs[ $tcIconToolCall ][[ 3 ]],
+            output @ SparseArray @ { 1, 0, 2 },
+            output @ IconizedObject[ { 1, 0, 2 }, "data" ],
+            output @ Dynamic @ $MachineName
+        }
+    ],
+    {
+        { { InterpretationBox }, False },
+        { { DynamicBox, DynamicBox }, False },
+        { { InterpretationBox }, False },
+        { { }, False }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "ToolCalls-Template-Synchronous-Images-GH#2147"
+]
+
+(* Inserted and copied code has the original boxes of an icon, which the notebook tools read as an <Iconize> tag: *)
+VerificationTest[
+    Wolfram`Chatbook`Formatting`Private`getCodeBlockContent @ FirstCase[
+        tcTemplateArgs[ $tcIconToolCall ][[ 3 ]],
+        Cell[ _, "ChatCodeBlock", ___ ],
+        Missing[ "NoCode" ],
+        Infinity
+    ],
+    Cell[ BoxData @ RowBox @ { "SparseArray", "[", InterpretationBox[ _DynamicModuleBox, { 1, 0, 2 }, ___ ], "]" }, "Input" ],
+    SameTest -> MatchQ,
+    TestID   -> "ToolCalls-Template-Synchronous-Images-Inserted-Code-GH#2147"
+]
+
 (* The cell only has the data, so it's much smaller than the opener it replaces (about 20,000 characters for this tool
    call, which the cloud still uses): *)
 VerificationTest[
