@@ -789,13 +789,12 @@ VerificationTest[
 ]
 
 (* When a chat input that was evaluated again is stopped before its response starts, the previous page is restored without
-   the settings (and messages) of the active cell: *)
+   the settings of the active cell: *)
 VerificationTest[
     WithTestNotebook[ Module[ { cell, page },
         cell = createStreamingOutput[ ];
         page = Wolfram`Chatbook`SendChat`Private`makeMinimalPageData[ TextData @ { "Previous" }, <| |> ];
         CurrentValue[ cell, { TaggingRules, "PageData" } ] = <| "Pages" -> <| 1 -> page |>, "PageCount" -> 1, "CurrentPage" -> 1 |>;
-        CurrentValue[ cell, { TaggingRules, "ChatNotebookSettings", "Data" } ] = <| "Messages" -> { } |>;
         withChat @ Wolfram`Chatbook`Common`writeReformattedCell[ $inPlaceSettings, None, cell ];
         { NotebookRead @ #, Keys @ CurrentValue[ #, TaggingRules ] } & @ Last @ Cells @ $TestNotebook
     ], { } ],

@@ -41,7 +41,7 @@ Counts for text content are memoized for the session in `$tokenCountCache`, keye
 
 ### Serialization
 
-Explicitly dropped from saved notebook settings via `toSmallSettings` (`SendChat.wl`, `KeyDrop[as, {"OpenAIKey", "Tokenizer"}]`) because tokenizer functions cannot be serialized. Serialized to a name-based reference (`<| "_Object" -> "Tokenizer", "Data" -> name |>`) in `Feedback.wl` for diagnostic reporting.
+Explicitly dropped from the settings in chat data and saved chats via `toSmallSettings` (`SendChat.wl`, `KeyDrop[as, {"OpenAIKey", "Tokenizer"}]`) because tokenizer functions cannot be serialized. Serialized to a name-based reference (`<| "_Object" -> "Tokenizer", "Data" -> name |>`) in `Feedback.wl` for diagnostic reporting.
 
 ### Integration Points
 
@@ -301,7 +301,7 @@ In the modern code path (`$useLLMServices` is `True`), this setting is completel
 ### Security Handling
 
 - `maskOpenAIKey` (`Common.wl`) replaces actual key values with `"**********"` in all diagnostic, debug, and error output.
-- Dropped from saved notebook settings via `toSmallSettings` (`SendChat.wl`).
+- Dropped from the settings in chat data and saved chats via `toSmallSettings` (`SendChat.wl`).
 - Dropped from handler function callback data via `$settingsDroppedKeys` (`Handlers.wl`).
 - Dropped from notebook settings diagnostic output (`Common.wl`).
 

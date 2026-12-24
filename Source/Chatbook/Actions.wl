@@ -828,6 +828,7 @@ StopChat[ cell0_CellObject ] := Enclose[
         container = ConfirmMatch[ Lookup[ settings, "Container", None ], _Association|_Symbol, "Container" ];
         If[ MatchQ[ container, _Symbol ], finish[ ] ];
         content = ConfirmMatch[ Lookup[ container, "FullContent" ], _String|$$progressIndicator, "Content" ];
+        settings = Lookup[ $chatOutputSettings, container[ "UUID" ], settings ];
         FinishDynamic[ ];
         (* As at the end of a response, work groups get their times, and what was opened while it streamed stays open: *)
         Block[ { createFETask = # & }, writeReformattedCell[ settings, container, cell ] ]

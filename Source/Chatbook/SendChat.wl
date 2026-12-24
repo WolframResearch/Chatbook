@@ -18,6 +18,11 @@ $resizeDingbats            = True;
 $defaultHandlerKeys        = { "Body", "BodyChunk", "BodyChunkProcessed", "StatusCode", "TaskStatus", "EventName" };
 $chatSubmitDroppedHandlers = { "ChatPost", "ChatPre", "Resolved" };
 
+(* The settings of the last request that has an output cell, including the messages of its chat ("Data"), by the UUID of
+   its container. StopChat writes the output cell with them. They aren't in the tagging rules of the cell, since the front
+   end is slow with large tagging rules: *)
+$chatOutputSettings = <| |>;
+
 (* Images that one tool result attaches in a multimodal chat. Its other image links are text only: *)
 $maxToolResponseImages = 5;
 
@@ -168,7 +173,7 @@ sendChatHeadless // endDefinition;
 sendChat // beginDefinition;
 
 sendChat[ evalCell_CellObject, nbo_NotebookObject, appContainer_, settings0_ ] /; $useLLMServices := catchTopAs[ ChatbookAction ] @ Enclose[
-    catchChatStopped @ Module[ { settings, cells0, cells, target, messages, data, deferData, persona, cellTags, cellExpr, cellObj, container, task },
+    catchChatStopped @ Module[ { settings, cells0, cells, target, messages, data, persona, cellTags, cellExpr, cellObj, container, task },
 
         resolveInlineReferences @ evalCell;
 
@@ -262,11 +267,6 @@ sendChat[ evalCell_CellObject, nbo_NotebookObject, appContainer_, settings0_ ] /
 
         AppendTo[ settings, "Data" -> data ];
 
-        (* A synchronous submit can process the entire response before returning, which may need the data from the
-           output cell (e.g. StopChat), so writing it is only deferred until after submitting for async requests: *)
-        deferData = asyncChatSubmitQ @ settings;
-        If[ ! deferData, writeChatOutputData[ cellObj, data ] ];
-
         $resultCellCache = <| |>;
         $staticCodeBlockCache = <| |>;
         $debugLog = Internal`Bag[ ];
@@ -305,8 +305,6 @@ sendChat[ evalCell_CellObject, nbo_NotebookObject, appContainer_, settings0_ ] /
 
         addHandlerArguments[ "Task" -> task ];
 
-        (* Nothing needs the data until the response arrives, so this keeps the front end write off the TTFT path: *)
-        If[ deferData, writeChatOutputData[ cellObj, data ] ];
         CurrentChatSettings[ cellObj, "CellObject" ] = cellObj;
         CurrentChatSettings[ cellObj, "Task"       ] = task;
 
@@ -390,13 +388,7 @@ sendChat[ evalCell_CellObject, nbo_NotebookObject, appContainer_, settings0_ ] :
         cellTags = CurrentValue[ evalCell, CellTags ];
         cell = activeAIAssistantCell[
             container,
-            Association[
-                settings,
-                "Data"       -> frontEndChatData @ data,
-                "Container"  :> container,
-                "CellObject" :> cellObject,
-                "Task"       :> task
-            ],
+            Association[ settings, "Container" :> container, "CellObject" :> cellObject, "Task" :> task ],
             cellTags
         ];
 
@@ -487,32 +479,6 @@ throwIfChatStopped[ ] := If[ chatStopRequestedQ[ ], Throw[ Null, $chatStoppedTag
    waitForLastTask doesn't handle, so the chat ends with no task: *)
 throwIfChatStopped[ task_ ] := If[ chatStopRequestedQ[ ], removeTask @ task; $lastTask = None; throwIfChatStopped[ ] ];
 throwIfChatStopped // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsubsection::Closed:: *)
-(*writeChatOutputData*)
-writeChatOutputData // beginDefinition;
-
-(* Cloud notebooks do not use the "Data" property so we skip storing it: *)
-writeChatOutputData[ cell_CellObject, data_Association ] /; $cloudNotebooks := Null;
-
-writeChatOutputData[ cell_CellObject, data_Association ] :=
-    LogChatTiming[ CurrentChatSettings[ cell, "Data" ] = frontEndChatData @ data, "WriteChatOutputData" ];
-
-writeChatOutputData // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsubsection::Closed:: *)
-(*frontEndChatData*)
-frontEndChatData // beginDefinition;
-
-(* The messages keep their images for the requests that follow tool calls, but the output cell doesn't need them: *)
-frontEndChatData[ data: KeyValuePattern[ "Messages" -> messages_List ] ] :=
-    <| data, "Messages" -> revertMultimodalContent @ messages |>;
-
-frontEndChatData[ data_Association ] := data;
-
-frontEndChatData // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
@@ -1264,13 +1230,15 @@ toImageURI0 // endDefinition;
 chatSubmit // beginDefinition;
 chatSubmit // Attributes = { HoldFirst };
 
-chatSubmit[ args__ ] := Quiet[
+chatSubmit[ container_, messages_, cell_, settings_ ] := Quiet[
     If[ ! MatchQ[ $debugLog, _Internal`Bag ], $debugLog = Internal`Bag[ ] ];
+    (* A chat without an output cell can run in a tool call of another chat: *)
+    If[ MatchQ[ cell, _CellObject ], $chatOutputSettings = <| container[ "UUID" ] -> settings |> ];
     $receivedToolCall      = False;
     $emulatedStopBuffer    = "";
     $emulatedStopTriggered = False;
     resetReasoningStream[ ];
-    rasterizeBlock @ chatSubmit0 @ args,
+    rasterizeBlock @ chatSubmit0[ container, messages, cell, settings ],
     {
         ServiceConnections`SavedConnections::wname,
         ServiceConnections`ServiceConnections::wname,
@@ -5480,7 +5448,7 @@ activeAIAssistantCell[
             If[ MatchQ[ cellTags, { } | Inherited ], Sequence @@ { }, CellTags -> cellTags ],
             CellTrayWidgets    -> <| "ChatFeedback" -> <| "Visible" -> False |> |>,
             PrivateCellOptions -> { "ContentsOpacity" -> 1 },
-            TaggingRules       -> <| "ChatNotebookSettings" -> toSmallSettings @ settings |>
+            TaggingRules       -> activeCellTaggingRules @ settings
         ]
     ];
 
@@ -5528,7 +5496,7 @@ activeAIAssistantCell[
             Selectable         -> ! assistant,
             ShowAutoSpellCheck -> False,
             ShowCursorTracker  -> False,
-            TaggingRules       -> <| "ChatNotebookSettings" -> toSmallSettings @ settings |>
+            TaggingRules       -> activeCellTaggingRules @ settings
         ]
     ];
 
@@ -5580,11 +5548,24 @@ activeAIAssistantCell[
             Selectable         -> ! assistant,
             ShowAutoSpellCheck -> False,
             ShowCursorTracker  -> False,
-            TaggingRules       -> <| "ChatNotebookSettings" -> toSmallSettings @ settings |>
+            TaggingRules       -> activeCellTaggingRules @ settings
         ]
     ];
 
 activeAIAssistantCell // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*activeCellTaggingRules*)
+
+(* What StopChat needs to find the chat of an active output cell. The other settings can be large (e.g. all messages and
+   the text of skills), so they stay in the kernel (see $chatOutputSettings): *)
+activeCellTaggingRules // beginDefinition;
+
+activeCellTaggingRules[ settings_Association ] :=
+    <| "ChatNotebookSettings" -> KeyTake[ settings, { "CellObject", "Container", "Task" } ] |>;
+
+activeCellTaggingRules // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
@@ -6427,8 +6408,7 @@ makeCompactChatData[
         Inherited
     ];
 
-(* For asynchronous requests, sendChat writes "Data" to the output cell after submitting the request, so a chat that is
-   stopped in between has no data yet, and the final cell is written without it (#1709): *)
+(* StopChat has no data if another chat has replaced the settings of the stopped one (see $chatOutputSettings): *)
 makeCompactChatData[ message_, tag_, as_Association ] /; ! KeyExistsQ[ as, "Data" ] :=
     Inherited;
 
@@ -6483,7 +6463,7 @@ $exprToNameRules := AssociationMap[ Reverse, $AvailableTools ];
 restoreLastPage // beginDefinition;
 
 (* The cell gets the tagging rules that it had before the chat (see prepareChatOutputPage). Those of the active cell, such
-   as its settings (including the messages, see writeChatOutputData), aren't kept: *)
+   as its settings (see activeCellTaggingRules), aren't kept: *)
 restoreLastPage[ settings_, pageData_Association, cellObject_CellObject ] := Enclose[
     Module[ { rules, b64, bytes, content, uuid, cell },
 

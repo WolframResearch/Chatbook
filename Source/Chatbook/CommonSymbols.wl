@@ -25,6 +25,7 @@ BeginPackage[ "Wolfram`Chatbook`Common`" ];
 `$chatEvaluationBlock;
 `$chatEvaluationID;
 `$chatInputIndicator;
+`$chatOutputSettings;
 `$chatStartTime;
 `$chatState;
 `$chatStopRequested;
