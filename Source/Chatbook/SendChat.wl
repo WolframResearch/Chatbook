@@ -6452,7 +6452,10 @@ makeMinimalPageData // endDefinition;
 (* ::Subsubsection::Closed:: *)
 (*toSmallSettings*)
 toSmallSettings // beginDefinition;
-toSmallSettings[ as_Association ] := toSmallSettings0 @ KeyDrop[ as, { "OpenAIKey", "Tokenizer" } ] /. $exprToNameRules;
+
+toSmallSettings[ as_Association ] :=
+    toSmallSettings0 @ KeyDrop[ as, { "OpenAIKey", "Tokenizer" } ] /. $exprToNameRules /. $skillToNameRule;
+
 toSmallSettings // endDefinition;
 
 toSmallSettings0 // beginDefinition;
@@ -6476,6 +6479,9 @@ toSmallSettings0 // endDefinition;
 
 
 $exprToNameRules := AssociationMap[ Reverse, $AvailableTools ];
+
+(* A skill has the full text of its SKILL.md file: *)
+$skillToNameRule = HoldPattern @ System`LLMSkill[ KeyValuePattern[ "Name" -> name_String ], ___ ] :> name;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)

@@ -598,6 +598,24 @@ VerificationTest[
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
+(*Saved Settings*)
+
+(* Skills are saved as their names, since their full text would be most of the saved settings: *)
+VerificationTest[
+    withMockTitles @ Module[ { uuid, skills, saved },
+        uuid   = CreateUUID[ ];
+        skills = { $DefaultSkills[ "resource-function-authoring" ] };
+        SaveChat[ titleTestMessages[ 1 ], <| titleTestSettings @ uuid, "Skills" -> skills |>, "AutoSaveOnly" -> True ];
+        saved = LoadChat[ $titleTestApp, uuid ];
+        { saved[ "Settings", "Skills" ], saved[ "Messages" ] === titleTestMessages[ 1 ] }
+    ],
+    { { "resource-function-authoring" }, True },
+    SameTest -> SameQ,
+    TestID   -> "SavedSettings-SkillNames"
+]
+
+(* ::**************************************************************************************************************:: *)
+(* ::Section::Closed:: *)
 (*Pop Out From History*)
 VerificationTest[
     withMockTitles @ UsingFrontEnd @ Module[ { windowUUID, poppedUUID, windowSettings, nbo },

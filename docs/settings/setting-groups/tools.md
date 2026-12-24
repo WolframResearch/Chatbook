@@ -110,7 +110,7 @@ Exposed indirectly via the "Tools" tab (`PreferencesContent.wl`), which renders 
 - **List of `LLMSkill` objects**
 - **Mixed list** — names, `LLMSkill` objects, and `ParentList` (which includes the default skills)
 
-After resolution, the value is always a flat list of `LLMSkill` objects (`{ ___LLMSkill }`).
+After resolution, the value is always a flat list of `LLMSkill` objects (`{ ___LLMSkill }`). In saved chats and the data kept for each chat output, `toSmallSettings` (`SendChat.wl`) replaces them with their names, since they contain the full text of the skills.
 
 ### Resolution
 
