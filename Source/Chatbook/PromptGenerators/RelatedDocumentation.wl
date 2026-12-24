@@ -169,14 +169,6 @@ RelatedDocumentation[\"string$\"] gives a list of documentation URIs that are se
 conversational-style question specified by \"string$\".
 RelatedDocumentation[All] gives the full list of available documentation URIs." ];
 
-RelatedDocumentation[ ___ ] /; $noSemanticSearch := Failure[
-    "SemanticSearchUnavailable",
-    <|
-        "MessageTemplate"   :> "SemanticSearch paclet is not available.",
-        "MessageParameters" -> { }
-    |>
-];
-
 RelatedDocumentation[ prompt_, opts: OptionsPattern[ ] ] :=
     catchMine @ RelatedDocumentation[ prompt, Automatic, opts ];
 

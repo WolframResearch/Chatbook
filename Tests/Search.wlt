@@ -76,8 +76,7 @@ VerificationTest[
     ];
 
     addTestChats // ClearAll;
-    addTestChats[ chats_List ] :=
-        Block[ { Wolfram`Chatbook`Common`$noSemanticSearch = False }, AddChatToSearchIndex /@ chats ];
+    addTestChats[ chats_List ] := AddChatToSearchIndex /@ chats;
 
     (* Query embeddings are injected into the embedding cache so that tests do not depend on the embedding model: *)
     $queries = Table[ "search cache test query " <> ToString @ i, { i, 30 } ];

@@ -1300,7 +1300,10 @@ VerificationTest[
     Module[ { appName, uuid, saved, loaded, restored },
         appName = "ChatbookReasoningTests";
         uuid    = CreateUUID[ ];
-        Block[ { Wolfram`Chatbook`Common`$noSemanticSearch = True },
+        (* The vectors don't matter here, so don't load the embedding model to compute them: *)
+        Block[ { Wolfram`Chatbook`Common`getEmbeddings },
+            Wolfram`Chatbook`Common`getEmbeddings[ strings_List, ___ ] :=
+                ConstantArray[ NumericArray[ ConstantArray[ 1.0, 384 ], "Real16" ], Length @ strings ];
             withReasoningData[
                 saved = SaveChat[
                     $messages,

@@ -624,8 +624,6 @@ reinstallFailedVectorDBs // endDefinition;
 (*Vector Database Utilities*)
 $vectorDBDirectory := vectorDBDirectory[ ];
 
-$noSemanticSearch := $noSemanticSearch = ! PacletObjectQ @ Quiet @ PacletInstall[ "SemanticSearch" ];
-
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
 (*getVectorDBDirectory*)
@@ -3226,17 +3224,8 @@ getSentenceBERTEmbeddingFunction[ ] := Enclose[
         needsPackage[ "SemanticSearch`" ];
         cacheSentenceBERTTokenizer[ ];
 
-        name = ConfirmBy[
-            SelectFirst[
-                {
-                    "SemanticSearch`SentenceBERTEmbedding",
-                    "SemanticSearch`SemanticSearch`Private`SentenceBERTEmbedding"
-                },
-                NameQ @ # && ToExpression[ #, InputForm, System`Private`HasAnyEvaluationsQ ] &
-            ],
-            StringQ,
-            "SymbolName"
-        ];
+        name = "SemanticSearch`SentenceBERTEmbedding";
+        ConfirmAssert[ NameQ @ name && ToExpression[ name, InputForm, System`Private`HasAnyEvaluationsQ ], "Defined" ];
 
         getSentenceBERTEmbeddingFunction[ ] = Symbol @ name
     ],

@@ -471,7 +471,7 @@ saveChat0[ messages0: $$chatMessages, settings0_, autoTitle_ ] := Enclose[
 
         ConfirmMatch[ cleanupStaleChats @ appName, { ___String }, "Cleanup" ];
 
-        ConfirmMatch[ AddChatToSearchIndex @ as, _Success | Missing[ "NoSemanticSearch" ], "AddToSearchIndex" ];
+        ConfirmMatch[ AddChatToSearchIndex @ as, _Success, "AddToSearchIndex" ];
 
         (* don't add the title cell in the sidebar during regular chat, only if loading a saved chat *)
         If[ ! MatchQ[ $appContainer, _CellObject ], setChatDisplayTitle[ $savingNotebook, $appContainer, metadata ] ];
@@ -535,8 +535,7 @@ setChatDisplayTitle // endDefinition;
 createMessageVectors // beginDefinition;
 
 createMessageVectors[ metadata_, messages: $$chatMessages, settings_ ] := Enclose[
-    Catch @ Module[ { partitioned, strings, rVectors, iVectors, title, titleVector },
-        If[ $noSemanticSearch, Throw @ { } ];
+    Module[ { partitioned, strings, rVectors, iVectors, title, titleVector },
         ConfirmAssert[ Length @ messages >= 2, "LengthCheck" ];
         partitioned = ConfirmBy[ Partition[ messages, UpTo[ 2 ] ], ListQ, "Pairs" ];
         strings = ConfirmMatch[ messagesToString /@ partitioned, { __String }, "Strings" ];
@@ -1027,7 +1026,7 @@ updateSavedChatTitle[ target_Association, title_String ] := Enclose[
 
         (* The first vector is the embedding of the title (see createMessageVectors): *)
         vectors = ConfirmMatch[ Lookup[ data, "Vectors", { } ], { ___NumericArray }, "Vectors" ];
-        If[ vectors =!= { } && ! TrueQ @ $noSemanticSearch,
+        If[ vectors =!= { },
             vectors = ReplacePart[
                 vectors,
                 1 -> ConfirmMatch[ toInt8Vector @ getEmbedding @ title, _NumericArray, "TitleVector" ]
@@ -1041,7 +1040,7 @@ updateSavedChatTitle[ target_Association, title_String ] := Enclose[
 
         ConfirmMatch[
             AddChatToSearchIndex @ newData,
-            _Success | Missing[ "NoSemanticSearch"|"NoVectors" ],
+            _Success | Missing[ "NoVectors" ],
             "AddToSearchIndex"
         ];
 
