@@ -193,7 +193,7 @@ VerificationTest[
     (* The tool call cell that FormatToolCall gives for a parsed tool call (as inlineToolCall makes it): *)
     tcFormatCell[ as_Association ] := tcFormatCell[ as, <| |> ];
     tcFormatCell[ as_Association, info_Association ] :=
-        Wolfram`Chatbook`Formatting`Private`makeInlineToolCallCell[ FormatToolCall[ "x", as, info ], "x", as ];
+        Wolfram`Chatbook`Formatting`Private`makeInlineToolCallCell[ FormatToolCall[ "x", as, info ], as ];
 
     (* Serializes formatted output back to markdown, ignoring spaces before line breaks: *)
     tcRoundTrip[ md_String ] := tcRoundTrip[ md, "Finished" ];

@@ -20,7 +20,6 @@ inlineToolCall[ string_String, as_ ] :=
     With[ { formatter = $ChatHandlerData[ "ChatNotebookSettings", "ProcessingFunctions", "FormatToolCall" ] },
         makeInlineToolCallCell[
             formatter[ string, as ],
-            string,
             as
         ] /; MatchQ[ formatter, Except[ None | _Missing ] ]
     ];
@@ -28,7 +27,6 @@ inlineToolCall[ string_String, as_ ] :=
 inlineToolCall[ string_String, as_ ] :=
     makeInlineToolCallCell[
         FormatToolCall[ string, as, <| "Status" -> If[ TrueQ @ $dynamicText, "Streaming", "Finished" ] |> ],
-        string,
         as
     ];
 
@@ -42,7 +40,7 @@ makeInlineToolCallCell // beginDefinition;
 (* The tool call string and the parameters can be large (e.g. the text of a skill, or the cells to write), so they're not in
    the tagging rules if the template has them, or while they stream, when nothing reads them. Boxes of a custom
    "FormatToolCall" and of cloud notebooks have no other place for them: *)
-makeInlineToolCallCell[ expr_, string_, as_Association ] := With[ { boxes = ToBoxes @ expr },
+makeInlineToolCallCell[ expr_, as_Association ] := With[ { boxes = ToBoxes @ expr },
     Cell[
         BoxData @ boxes,
         "InlineToolCall",
@@ -57,7 +55,7 @@ makeInlineToolCallCell[ expr_, string_, as_Association ] := With[ { boxes = ToBo
     ]
 ];
 
-makeInlineToolCallCell[ expr_, string_String, failed_Failure ] := Cell[
+makeInlineToolCallCell[ expr_, _Failure ] := Cell[
     BoxData @ ToBoxes @ expr,
     "FailedToolCall",
     Background -> None
