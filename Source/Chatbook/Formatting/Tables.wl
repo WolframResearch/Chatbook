@@ -15,7 +15,7 @@ makeTableCell // beginDefinition;
 
 makeTableCell[ table_String ] := Flatten @ {
     "\n",
-    Riffle[ makeTableCell0 /@ StringSplit[ StringTrim @ table, "\n\n" ], "\n" ]
+    Riffle[ makeTableCell0 /@ StringSplit[ StringTrim @ table, Repeated[ "\n", { 2, Infinity } ] ], "\n" ]
 };
 
 makeTableCell // endDefinition;
