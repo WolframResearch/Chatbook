@@ -5030,10 +5030,12 @@ keepValidGeneratedCells[ cellData: { KeyValuePattern[ "CellObject" -> _CellObjec
     ];
 
 (* When chat is triggered by a normal chat input evaluation, we only want to keep the next chat output if it exists.
-   There can be other generated cells before it, e.g. messages: *)
+   There can be other generated cells before it, e.g. messages, and more chat outputs after it: *)
 keepValidGeneratedCells[ cellData_ ] := Cases[
     TakeWhile[ cellData, MatchQ @ KeyValuePattern[ "CellAutoOverwrite" -> True ] ],
-    KeyValuePattern[ "Style" -> $$chatOutputStyle ]
+    KeyValuePattern[ "Style" -> $$chatOutputStyle ],
+    { 1 },
+    1
 ];
 
 keepValidGeneratedCells // endDefinition;

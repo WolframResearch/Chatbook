@@ -346,14 +346,15 @@ VerificationTest[
 ]
 
 (* Other generated cells between a chat input and its answer (e.g. a message) don't hide the previous answer. The search
-   for it ends at the next cell that isn't generated: *)
+   for it ends at the next cell that isn't generated. If there are several answers (the chat button of a message writes
+   one below it), only the first one is used: *)
 VerificationTest[
     WithTestNotebook[
         Module[ { cells, historyAndTarget },
             cells = Cells @ $TestNotebook;
             historyAndTarget[ n_ ] := Wolfram`Chatbook`SendChat`Private`chatHistoryCellsAndTarget @
                 Wolfram`Chatbook`SendChat`Private`selectChatCells[ <| |>, cells[[ n ]], $TestNotebook, None ];
-            Replace[ historyAndTarget /@ { 1, 5 }, cell_CellObject :> First @ FirstPosition[ cells, cell ], { 2, 3 } ]
+            Replace[ historyAndTarget /@ { 1, 5, 7 }, cell_CellObject :> First @ FirstPosition[ cells, cell ], { 2, 3 } ]
         ],
         { {
             Cell[ "Question 1", "ChatInput" ],
@@ -363,10 +364,12 @@ VerificationTest[
             Cell[ "Question 2", "ChatInput" ],
             Cell[ "Message"   , "Message"   , GeneratedCell -> True, CellAutoOverwrite -> True ],
             Cell[ "Question 3", "ChatInput" ],
-            Cell[ "Answer 3"  , "ChatOutput", GeneratedCell -> True, CellAutoOverwrite -> True ]
+            Cell[ "Answer 3"  , "ChatOutput", GeneratedCell -> True, CellAutoOverwrite -> True ],
+            Cell[ "Message"   , "Message"   , GeneratedCell -> True, CellAutoOverwrite -> True ],
+            Cell[ "Feedback"  , "AssistantOutput", GeneratedCell -> True, CellAutoOverwrite -> True ]
         } }
     ],
-    { { { 1 }, 4 }, { { 1, 2, 3, 4, 5 }, None } },
+    { { { 1 }, 4 }, { { 1, 2, 3, 4, 5 }, None }, { { 1, 2, 3, 4, 5, 6, 7 }, 8 } },
     SameTest -> MatchQ,
     TestID   -> "PreviousPage-Other-Generated-Cells-GH#2161"
 ]
