@@ -6,4 +6,3 @@ PacletInstall[ "OAuth"                      ];
 PacletInstall[ "ServiceConnection_OpenAI"   ];
 PacletInstall[ "ServiceConnectionUtilities" ];
 PacletInstall[ "Wolfram/LLMFunctions"       ];
-PacletInstall[ "SemanticSearch"             ];

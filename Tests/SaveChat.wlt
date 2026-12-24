@@ -166,13 +166,12 @@ VerificationTest[
         |>
     ];
 
-    (* The search index and title vectors only exist with semantic search: *)
     expectedTitleState[ title_String, messages_Integer ] := <|
         "Title"       -> title,
         "DataTitle"   -> title,
         "Messages"    -> messages,
-        "IndexTitle"  -> If[ TrueQ @ Wolfram`Chatbook`Common`$noSemanticSearch, _, title ],
-        "TitleVector" -> If[ TrueQ @ Wolfram`Chatbook`Common`$noSemanticSearch, None, True ]
+        "IndexTitle"  -> title,
+        "TitleVector" -> True
     |>;
     ,
     Null,

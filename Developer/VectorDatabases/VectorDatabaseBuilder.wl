@@ -813,17 +813,8 @@ getSentenceBERTEmbeddingFunction[ ] := Enclose[
 
         Wolfram`Chatbook`Common`needsPackage[ "SemanticSearch`" ];
 
-        name = ConfirmBy[
-            SelectFirst[
-                {
-                    "SemanticSearch`SentenceBERTEmbedding",
-                    "SemanticSearch`SemanticSearch`Private`SentenceBERTEmbedding"
-                },
-                NameQ @ # && ToExpression[ #, InputForm, System`Private`HasAnyEvaluationsQ ] &
-            ],
-            StringQ,
-            "SymbolName"
-        ];
+        name = "SemanticSearch`SentenceBERTEmbedding";
+        ConfirmAssert[ NameQ @ name && ToExpression[ name, InputForm, System`Private`HasAnyEvaluationsQ ], "Defined" ];
 
         getSentenceBERTEmbeddingFunction[ ] = Symbol @ name
     ],

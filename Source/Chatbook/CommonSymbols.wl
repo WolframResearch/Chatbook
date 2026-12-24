@@ -81,7 +81,6 @@ BeginPackage[ "Wolfram`Chatbook`Common`" ];
 `$messageButtonsPending;
 `$multimodalMessages;
 `$nextTaskEvaluation;
-`$noSemanticSearch;
 `$notebookAssistanceExtraInstructions;
 `$notebookAttachments;
 `$openToolCallBoxes;

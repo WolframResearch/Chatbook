@@ -27,14 +27,6 @@ RelatedWolframAlphaQueries[\"string$\"] gives a list of Wolfram|Alpha queries th
 conversational-style question specified by \"string$\".
 RelatedWolframAlphaQueries[All] gives the full list of available Wolfram|Alpha sample queries." ];
 
-RelatedWolframAlphaQueries[ ___ ] /; $noSemanticSearch := Failure[
-    "SemanticSearchUnavailable",
-    <|
-        "MessageTemplate"   :> "SemanticSearch paclet is not available.",
-        "MessageParameters" -> { }
-    |>
-];
-
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
 (*Default Arguments*)
