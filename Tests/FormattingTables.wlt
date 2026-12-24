@@ -669,14 +669,16 @@ VerificationTest[
     TestID   -> "Tables-Ragged-Trim-Empty-Column"
 ]
 
-(* Spaces after the last "|" of the header, the row of dashes or another row don't add an empty column: *)
+(* Spaces after the last "|" of the header, the row of dashes or another row don't add an empty column, whether the rows
+   start with "|" or not: *)
 VerificationTest[
     formatTables /@ {
         "| a | b | \n|---|---|\n| 1 | 2 |\n| 3 | 4 |",
         "| a | b |\n|---|---| \n| 1 | 2 |\n| 3 | 4 |",
-        "| a | b |\n|---|---|\n| 1 | 2 | \n| 3 | 4 |"
+        "| a | b |\n|---|---|\n| 1 | 2 | \n| 3 | 4 |",
+        "a | b | \n---|---| \n1 | 2 | \n3 | 4 |"
     },
-    ConstantArray[ { headedTable @ { { "a", "b" }, { "1", "2" }, { "3", "4" } } }, 3 ],
+    ConstantArray[ { headedTable @ { { "a", "b" }, { "1", "2" }, { "3", "4" } } }, 4 ],
     SameTest -> MatchQ,
     TestID   -> "Tables-Trailing-Spaces"
 ]
