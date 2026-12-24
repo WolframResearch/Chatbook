@@ -1418,7 +1418,7 @@ heldData[ text_String, what_String, shown_String ] := (
     requireInertText[ text, $$linearSyntax ];
     If[ sessionEvaluatorQ[ ],
         Quiet @ Check[ ToExpression[ text, InputForm, HoldComplete ], $Failed ],
-        Needs[ "CodeParser`" -> None ];
+        needsPackage[ "CodeParser`" ];
         Scan[
             Function[ name,
                 If[ StringContainsQ[ name, "`" ] || ! NameQ[ "System`" <> name ],

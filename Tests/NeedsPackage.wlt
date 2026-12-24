@@ -63,6 +63,81 @@ VerificationTest[
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
+(*Callers*)
+(* Loading these packages is slow enough to abort, and they don't work for the rest of the session if that leaves them
+   half loaded. Some are already loaded in this kernel, so this acts as if `package` isn't, and aborts when it's loaded.
+   The second value tells if it has finished loading anyway: *)
+abortLoading // Attributes = { HoldRest };
+abortLoading[ package_, eval_ ] := Module[ { loaded = False },
+    Block[
+        {
+            $Packages = DeleteCases[ $Packages, package ],
+            FindFile  = Null &,
+            Needs     = If[ #1 === (package -> None), Abort[ ]; loaded = True ] &
+        },
+        { CheckAbort[ eval, "Aborted" ], loaded }
+    ]
+];
+
+VerificationTest[
+    abortLoading[ "CodeParser`", Wolfram`Chatbook`Sandbox`Private`parseSandboxCode[ "2+2" ] ],
+    { "Aborted", True },
+    SameTest -> MatchQ,
+    TestID   -> "AbortLoading-Evaluator-GH#2168"
+]
+
+VerificationTest[
+    {
+        abortLoading[ "CodeParser`", Wolfram`Chatbook`Serialization`Private`joinedQ[ "a", "b", 1 ] ],
+        abortLoading[ "CodeParser`", Wolfram`Chatbook`Serialization`Private`heldData[ "{1}", "a", "{1}" ] ],
+        abortLoading[ "CodeParser`", Wolfram`Chatbook`Tools`NotebookTools`Private`assignedSymbols[ "x = 1" ] ]
+    },
+    { { "Aborted", True }, { "Aborted", True }, { "Aborted", True } },
+    SameTest -> MatchQ,
+    TestID   -> "AbortLoading-NotebookTools-GH#2168"
+]
+
+VerificationTest[
+    abortLoading[ #, Wolfram`Chatbook`CodeCheck`CodeCheckFix[ "f[x" ] ] & /@ { "CodeInspector`", "CodeParser`" },
+    { { "Aborted", True }, { "Aborted", True } },
+    SameTest -> MatchQ,
+    TestID   -> "AbortLoading-CodeCheckFix-GH#2168"
+]
+
+VerificationTest[
+    abortLoading[ "PacletTools`", Wolfram`Chatbook`Personas`GetPersonas[ ] ],
+    { "Aborted", True },
+    SameTest -> MatchQ,
+    TestID   -> "AbortLoading-GetPersonas-GH#2168"
+]
+
+VerificationTest[
+    Block[ { Wolfram`Chatbook`Common`initTools = Null & },
+        abortLoading[
+            "Wolfram`LLMFunctions`Utilities`Tokenization`",
+            Wolfram`Chatbook`ChatMessages`Private`findTokenizer0[ "gpt-4o" ]
+        ]
+    ],
+    { "Aborted", True },
+    SameTest -> MatchQ,
+    TestID   -> "AbortLoading-Tokenizer-GH#2168"
+]
+
+VerificationTest[
+    Internal`InheritedBlock[ { Wolfram`Chatbook`ResourceInstaller`Private`needsResourceType },
+        (* This is set when the package has been loaded: *)
+        Quiet[ Wolfram`Chatbook`ResourceInstaller`Private`needsResourceType[ "Prompt" ] =. ];
+        Block[ { PacletInstall = PacletObject },
+            abortLoading[ "PromptResource`", Wolfram`Chatbook`ResourceInstaller`Private`needsResourceType[ "Prompt" ] ]
+        ]
+    ],
+    { "Aborted", True },
+    SameTest -> MatchQ,
+    TestID   -> "AbortLoading-ResourceType-GH#2168"
+]
+
+(* ::**************************************************************************************************************:: *)
+(* ::Section::Closed:: *)
 (*Aborted Package Loading*)
 (* These tests abort loading the real packages. That needs a new kernel, since they are usually already loaded in this
    one, and that isn't possible in every test environment: *)
@@ -75,8 +150,8 @@ VerificationTest[
 ]
 
 (* Evaluates `eval` twice in the new kernel. The first time, it's aborted when the package creates a symbol in `context`.
-   For the contexts below, that's after the package is added to $Packages and its symbols are cleared, but before
-   anything is defined: *)
+   For the contexts below, that's after the package is added to $Packages and its symbols are cleared, but before the
+   functions that `eval` needs are defined: *)
 evaluateTwice // Attributes = { HoldRest };
 evaluateTwice[ context_, eval_ ] := ParallelEvaluate[
     {
@@ -124,6 +199,14 @@ If[ $newKernelAvailable,
         SameTest       -> MatchQ,
         TimeConstraint -> 120,
         TestID         -> "AbortedLoading-SemanticSearch-GH#1171"
+    ];
+
+    VerificationTest[
+        evaluateTwice[ "PacletTools`PacletExtensions`Private`", Wolfram`Chatbook`Personas`GetPersonas[ ] ],
+        { "Aborted", { __String } },
+        SameTest       -> MatchQ,
+        TimeConstraint -> 120,
+        TestID         -> "AbortedLoading-PacletTools-GH#2168"
     ];
 
     CloseKernels @ $kernels

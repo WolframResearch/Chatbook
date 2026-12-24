@@ -3018,7 +3018,7 @@ evaluationText // endDefinition;
 assignedSymbols // beginDefinition;
 
 assignedSymbols[ code_String ] := Module[ { left },
-    Needs[ "CodeParser`" -> None ];
+    needsPackage[ "CodeParser`" ];
     Select[
         Cases[
             (* left stands for the left side of an assignment while the symbols of it are found *)

@@ -692,7 +692,7 @@ needsResourceType[ rType: $$installableType ] := Enclose[
         pacletName = ConfirmBy[ rType <> "Resource", StringQ, "PacletName" ];
         paclet = ConfirmBy[ PacletInstall @ pacletName, PacletObjectQ, "PacletInstall" ];
         context = ConfirmBy[ First[ Flatten @ List @ paclet[ "Context" ], $Failed ], StringQ, "Context" ];
-        ConfirmMatch[ Needs[ context -> None ], Null, "NeedsContext" ];
+        ConfirmMatch[ needsPackage @ context, Null, "NeedsContext" ];
         ConfirmAssert[ MemberQ[ $Packages, context ], "Packages" ];
         needsResourceType[ rType ] = Null
     ],
