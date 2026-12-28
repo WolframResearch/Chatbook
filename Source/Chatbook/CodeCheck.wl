@@ -42,8 +42,8 @@ $EvaluatorPattern="Evaluator";
 Options[CodeCheckFix] = {"Target"->$AssistantPattern}
 
 CodeCheckFix[code_String, OptionsPattern[]]:= (
-	Needs[ "CodeInspector`" -> None ];
-	Needs[ "CodeParser`" -> None ];
+	Wolfram`Chatbook`Common`needsPackage[ "CodeInspector`" ];
+	Wolfram`Chatbook`Common`needsPackage[ "CodeParser`" ];
 	Block[ {niter=0, recursionLimit=$FixRecursionLimit, $target=OptionValue["Target"]}
 			,
 			With[	{

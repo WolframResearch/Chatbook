@@ -3950,7 +3950,7 @@ docSearchResultString[ ___ ] := $noDocSearchResultsString;
 
 documentationSearchAPI[ query_String ] /; $localDocSearch := documentationSearchAPI[ query ] =
     Module[ { result },
-        Needs[ "DocumentationSearch`" -> None ];
+        needsPackage[ "DocumentationSearch`" ];
         result = Association @ DocumentationSearch`SearchDocumentation[
             query,
             "MetaData" -> { "Title", "URI", "ShortenedSummary", "Score" },

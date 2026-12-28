@@ -291,7 +291,7 @@ joinedQ[ a_String, b_String ] /; ! StringEndsQ[ a, $$separateToken | "\\(" ] && 
     ];
 
 joinedQ[ a_String, b_String, length_Integer ] := (
-    Needs[ "CodeParser`" -> None ];
+    needsPackage[ "CodeParser`" ];
     ! FreeQ[
         CodeParser`CodeConcreteParse[ a <> b, "SourceConvention" -> "SourceCharacterIndex" ],
         (CodeParser`LeafNode | CodeParser`CompoundNode | CodeParser`ErrorNode)[

@@ -2435,7 +2435,7 @@ findTokenizer0[ "gpt-4o-text" ] :=
 findTokenizer0[ model_String ] := Enclose[
     Quiet @ Module[ { name, tokenizer },
         initTools[ ];
-        Quiet @ Needs[ "Wolfram`LLMFunctions`Utilities`Tokenization`" -> None ];
+        Quiet @ needsPackage[ "Wolfram`LLMFunctions`Utilities`Tokenization`" ];
         name      = ConfirmBy[ tokens`FindTokenizer @ model, StringQ, "Name" ];
         tokenizer = ConfirmMatch[ tokens`LLMTokenizer[ Method -> name ], Except[ _tokens`LLMTokenizer ], "Tokenizer" ];
         ConfirmMatch[ tokenizer[ "test" ], _List, "TokenizerTest" ];
