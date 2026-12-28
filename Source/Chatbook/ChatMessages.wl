@@ -1272,55 +1272,139 @@ cacheTokenCount // endDefinition;
 (*logUsage*)
 logUsage // beginDefinition;
 
-logUsage[ container_ ] :=
-    logUsage[ container, $ChatHandlerData ];
-
-(* The chat's handler data can be given explicitly, since $ChatHandlerData might belong to another chat by the time a
-   handler runs: *)
-logUsage[ KeyValuePattern[ "FullContent" -> response_ ], data_ ] :=
-    logUsage[ response, data ];
-
-logUsage[ $$progressIndicator, _ ] :=
+(* There was no response, e.g. because the request failed: *)
+logUsage[ settings_, messages_List, Except[ _String ], <| |> ] :=
     Null;
 
-logUsage[ response_String, data_ ] := logUsage[
-    data[ "ChatNotebookSettings" ],
-    data[ "Messages" ],
-    response
-];
-
-logUsage[ settings_, messages_List, response_String ] :=
-    logUsage[ settings, messages, response, $ChatHandlerData[ "Usage" ] ];
-
-logUsage[ settings_, messages_List, response_String, usage_Association ] := Enclose[
-    Module[ { prompt1, completion1, prompt2, completion2, prompt, completion, requests },
-
-        prompt1     = ConfirmMatch[ usage[ "Prompt"     ]           , $$size, "Prompt1"     ];
-        completion1 = ConfirmMatch[ usage[ "Completion" ]           , $$size, "Completion1" ];
-        prompt2     = ConfirmMatch[ tokenCount[ settings, messages ], $$size, "Prompt2"     ];
-        completion2 = ConfirmMatch[ tokenCount[ settings, response ], $$size, "Completion2" ];
-
-        prompt     = prompt1     + prompt2;
-        completion = completion1 + completion2;
-        requests   = Replace[ usage[ "Requests" ], Except[ $$size ] :> 0 ] + 1;
-
-        addHandlerArguments[ "Usage" -> <| "Prompt" -> prompt, "Completion" -> completion, "Requests" -> requests |> ]
-    ],
-    throwInternalFailure
-];
-
-logUsage[ settings_, messages_List, response_String, $$unspecified ] :=
-    addHandlerArguments[
-        "Usage" -> <|
-            "Prompt"     -> tokenCount[ settings, messages ],
-            "Completion" -> tokenCount[ settings, response ],
-            "Requests"   -> 1
-        |>
+(* `reported` is the usage that the service reported for the request (see reportedUsage): *)
+logUsage[ settings_, messages_List, response_, reported_Association ] :=
+    With[ { previous = Replace[ $ChatHandlerData[ "Usage" ], Except[ _Association ] :> <| |> ] },
+        addHandlerArguments[
+            "Usage" -> Merge[
+                { previous, requestUsage[ settings, messages, response, reported ] },
+                If[ MatchQ[ #, { __List } ], Join @@ #, Total @ # ] &
+            ]
+        ]
     ];
 
 logUsage // endDefinition;
 
 (* TODO: this could log usage by model since the model could technically change during a chat evaluation *)
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsubsection::Closed:: *)
+(*requestUsage*)
+
+(* The usage of one request. The token counts that the service didn't report are estimated: *)
+requestUsage // beginDefinition;
+
+requestUsage[ settings_, messages_, response_, reported_ ] :=
+    With[ { counts = reportedTokenCounts @ reported },
+        (* A reported count can be negative, since the numbers of some services don't add up. That must not end the chat: *)
+        <|
+            "Prompt"     -> Lookup[ counts, "Prompt", tokenCount[ settings, messages ] ],
+            "Completion" -> Lookup[ counts, "Completion", If[ StringQ @ response, tokenCount[ settings, response ], 0 ] ],
+            counts,
+            "Requests"   -> 1,
+            If[ reported === <| |>, Nothing, "RawUsageData" -> { reported } ]
+        |>
+    ];
+
+requestUsage // endDefinition;
+
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsubsection::Closed:: *)
+(*reportedTokenCounts*)
+
+(* The token counts in a service's usage data, without those that it doesn't have. OpenAI's responses endpoint and Anthropic
+   use "input_tokens", and chat completions (OpenAI, LLMKit and many other services) use "prompt_tokens". No token is
+   counted twice: "Prompt" doesn't include the tokens that were written to the prompt cache or read from it, and
+   "Completion" doesn't include reasoning. The services' own counts do, except for Anthropic's input tokens and xAI's
+   completion tokens: *)
+reportedTokenCounts // beginDefinition;
+
+reportedTokenCounts[ usage_Association ] :=
+    Module[ { input, output, cached, reasoning },
+        input     = Lookup[ usage, { "prompt_tokens_details", "input_tokens_details" } ];
+        input     = FirstCase[ input, _Association, <| |> ];
+        output    = Lookup[ usage, { "completion_tokens_details", "output_tokens_details" } ];
+        output    = FirstCase[ output, _Association, <| |> ];
+        cached    = Total @ Cases[ Lookup[ input, { "cache_write_tokens", "cached_tokens" } ], _Integer ];
+        reasoning = FirstCase[ Lookup[ output, { "reasoning_tokens", "thinking_tokens" } ], _Integer, 0 ];
+        DeleteMissing @ <|
+            "Prompt" -> FirstCase[
+                { usage[ "prompt_tokens" ] - cached, usage[ "input_tokens" ] - cached },
+                _Integer
+            ],
+            "Completion" -> FirstCase[
+                {
+                    (* xAI's "completion_tokens" doesn't include reasoning, but the total does: *)
+                    usage[ "total_tokens" ] - usage[ "prompt_tokens" ] - reasoning,
+                    usage[ "completion_tokens" ] - reasoning,
+                    usage[ "output_tokens" ] - reasoning
+                },
+                _Integer
+            ],
+            "CacheWrite" -> FirstCase[
+                { usage[ "cache_creation_input_tokens" ], input[ "cache_write_tokens" ] },
+                _Integer
+            ],
+            "CacheRead" -> FirstCase[
+                { usage[ "cache_read_input_tokens" ], input[ "cached_tokens" ] },
+                _Integer
+            ],
+            "Reasoning" -> FirstCase[
+                { output[ "reasoning_tokens" ], output[ "thinking_tokens" ] },
+                _Integer
+            ]
+        |>
+    ];
+
+reportedTokenCounts // endDefinition;
+
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsubsection::Closed:: *)
+(*reportedUsage*)
+
+(* Gives the usage data that the service reported for a request, or <| |>. LLMConnections only gives the prompt and
+   completion tokens in processed chunks, so this comes from the raw response: *)
+reportedUsage // beginDefinition;
+
+(* The events of a streamed response. The raw chunks are joined, since a server-sent event can be split across them.
+   Most events of a chat completion have "usage":null, so only the others are parsed: *)
+reportedUsage[ events_List ] :=
+    Module[ { text, lines },
+        text  = StringJoin @ Cases[ events, KeyValuePattern[ "BodyChunk" -> chunk_String ] :> chunk ];
+        lines = Select[ StringSplit[ text, "\n" ], StringContainsQ @ $$usageStart ];
+        Association[
+            eventUsage @ Quiet @ Developer`ReadRawJSONString @ StringDelete[ #, StartOfString ~~ "data:" ] & /@ lines
+        ]
+    ];
+
+(* The result of a synchronous request: *)
+reportedUsage[ KeyValuePattern[ "RawResponseWXF" -> wxf_ByteArray ] ] :=
+    With[ { response = BinaryDeserialize @ wxf },
+        eventUsage @ Lookup[ response, "Response", response ]
+    ];
+
+reportedUsage[ _ ] :=
+    <| |>;
+
+reportedUsage // endDefinition;
+
+$$usageStart = "\"usage\"" ~~ WhitespaceCharacter... ~~ ":" ~~ WhitespaceCharacter... ~~ "{";
+
+
+eventUsage // beginDefinition;
+eventUsage[ KeyValuePattern[ "usage" -> usage_Association ] ] := usage;
+(* The end of a response from the responses endpoint: *)
+eventUsage[ KeyValuePattern[ "response" -> KeyValuePattern[ "usage" -> usage_Association ] ] ] := usage;
+(* The start of a response from Anthropic, whose final output tokens are only in a later event: *)
+eventUsage[ KeyValuePattern[ "message" -> KeyValuePattern[ "usage" -> usage_Association ] ] ] := KeyDrop[ usage, "output_tokens" ];
+eventUsage[ _ ] := <| |>;
+eventUsage // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)

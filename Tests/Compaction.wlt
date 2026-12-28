@@ -67,6 +67,9 @@ compacted[ messages_, extra_: <| |> ] := withSettings[
 (* Why the simulated model's summaries end: *)
 $finishReason = "stop";
 
+(* The simulated service reports the output tokens of each request: *)
+$usageEvent = "data: {\"usage\":{\"output_tokens\":1}}\n\n";
+
 (* A simulated model. Requests for a summary get `summary`, and the first `steps` of the others get `parallel` tool calls.
    `chat` gives its result along with the messages of each request: *)
 simulatedModel // Attributes = { HoldFirst };
@@ -94,7 +97,7 @@ simulatedModel[ calls_Symbol, steps_Integer, summary_, parallel_: 1 ] :=
                         "ContentChunk" -> "Done."
                 ];
                 handlers[ "BodyChunkReceived" ][
-                    <| "BodyChunk" -> "", "BodyChunkProcessed" -> { <| "CallID" -> "msg", "Type" -> "Text", reply |> } |>
+                    <| "BodyChunk" -> $usageEvent, "BodyChunkProcessed" -> { <| "CallID" -> "msg", "Type" -> "Text", reply |> } |>
                 ];
                 handlers[ "TaskFinished" ][
                     <| "TaskStatus" -> "Finished", "EventName" -> "TaskFinished", "StatusCode" -> 200 |>
@@ -346,6 +349,21 @@ VerificationTest[
     { 3, 0 },
     SameTest -> MatchQ,
     TestID   -> "ToolLoop-Usage-GH#2131"
+]
+
+(* That includes the request for a summary, also when the summary is cut off: *)
+VerificationTest[
+    Block[ { $finishReason = # },
+        With[ { calls = chat[ <| |> ][ "Calls" ] },
+            {
+                AnyTrue[ calls, #[ "Summary" ] & ],
+                Lookup[ Wolfram`Chatbook`$ChatHandlerData[ "Usage" ], { "Requests", "Completion" } ] - Length @ calls
+            }
+        ]
+    ] & /@ { "stop", "max_tokens" },
+    { { True, { 0, 0 } }, { True, { 0, 0 } } },
+    SameTest -> MatchQ,
+    TestID   -> "ToolLoop-Usage-Summary"
 ]
 
 (* Text-based tool calls, whose results are part of the text. The system prompt has the tools, so its length can vary: *)

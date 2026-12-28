@@ -291,11 +291,12 @@ VerificationTest[
 
         (* First request, then a second request after a tool call: *)
         run[ ] := Block[ { $ChatHandlerData = <| |> },
-            Wolfram`Chatbook`Common`logUsage[ settings, messages, response ];
+            Wolfram`Chatbook`Common`logUsage[ settings, messages, response, <| |> ];
             Wolfram`Chatbook`Common`logUsage[
                 settings,
                 Append[ messages, <| "Role" -> "Assistant", "Content" -> response |> ],
-                "Done."
+                "Done.",
+                <| |>
             ];
             $ChatHandlerData[ "Usage" ]
         ];
@@ -312,18 +313,18 @@ VerificationTest[
 
 (* An auto-assist chat's handlers run after its own evaluation has ended, possibly in the middle of another chat's
    evaluation that has replaced $ChatHandlerData. The "TaskFinished" handler still logs the usage of its own chat, and
-   so do the handlers of the request that it submits for a tool call: *)
+   so do the handlers of the request that it submits for a tool call, which only count the text of their own response: *)
 VerificationTest[
     Module[ { settings, other, messages, container, handlers, followUp, checked = 0, expected, actual },
 
         settings  = tokenizerSettings[ "gpt-4o" ];
         other     = tokenizerSettings[ "chat-bison" ];
         messages  = Select[ $textMessages, AssociationQ ];
-        container = <| "FullContent" -> "Hello there", "DynamicContent" -> "" |>;
+        container = <| "FullContent" -> ProgressIndicator[ ], "DynamicContent" -> "" |>;
 
         expected = Block[ { $ChatHandlerData = <| |> },
-            Wolfram`Chatbook`Common`logUsage[ settings, messages, "Hello there" ];
-            Wolfram`Chatbook`Common`logUsage[ settings, messages, "Hello there" ];
+            Wolfram`Chatbook`Common`logUsage[ settings, messages, "Hello there", <| |> ];
+            Wolfram`Chatbook`Common`logUsage[ settings, messages, "Hello there", <| |> ];
             $ChatHandlerData[ "Usage" ]
         ];
 
@@ -344,7 +345,8 @@ VerificationTest[
                    the handler: *)
                 Wolfram`Chatbook`SendChat`Private`checkResponse = Function[
                     checked++;
-                    followUp = Wolfram`Chatbook`SendChat`Private`chatHandlers[ container, None, settings ]
+                    followUp = Wolfram`Chatbook`SendChat`Private`chatHandlers[ container, None, settings ];
+                    container[ "FullContent" ] = "Hello thereHello there";
                 ]
             },
             (* The chat's handlers are created after its settings and messages are added to the handler data: *)
@@ -355,6 +357,7 @@ VerificationTest[
                 |>;
                 Wolfram`Chatbook`SendChat`Private`chatHandlers[ container, None, settings ]
             ];
+            container[ "FullContent" ] = "Hello there";
             (* The other chat has resolved its settings, but hasn't added its messages yet: *)
             actual = Block[ { $ChatHandlerData = <| "ChatNotebookSettings" -> other |> },
                 handlers[ "TaskFinished" ][ <| "StatusCode" -> 200 |> ];
@@ -368,6 +371,310 @@ VerificationTest[
     { 2, True, KeyValuePattern @ { "Prompt" -> _Integer, "Completion" -> _Integer, "Requests" -> 2 } },
     SameTest -> MatchQ,
     TestID   -> "LogUsage-Late-Handler-GH#1033"
+]
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*Usage Reported by Services*)
+
+(* The body chunks of a streamed response. An event can be split across chunks: *)
+bodyChunks[ events__ ] := Map[
+    <| "BodyChunk" -> # |> &,
+    StringPartition[ StringJoin[ "data: " <> Developer`WriteRawJSONString[ #, "Compact" -> True ] <> "\n\n" & /@ { events } ], UpTo[ 50 ] ]
+];
+
+(* The "Usage" handler argument after requests with the given responses (body chunks, or the result of a synchronous request): *)
+usageAfter[ responses__ ] := Block[ { $ChatHandlerData = <| |> },
+    Wolfram`Chatbook`Common`logUsage[
+        tokenizerSettings[ "gpt-4o" ],
+        Select[ $textMessages, AssociationQ ],
+        "Hello there",
+        Wolfram`Chatbook`Common`reportedUsage @ #
+    ] & /@ { responses };
+    $ChatHandlerData[ "Usage" ]
+];
+
+$estimatedUsage := $estimatedUsage = usageAfter @ { };
+
+$completionsUsage = <|
+    "prompt_tokens"             -> 100,
+    "completion_tokens"         -> 20,
+    "prompt_tokens_details"     -> <| "cached_tokens" -> 60 |>,
+    "completion_tokens_details" -> <| "reasoning_tokens" -> 5 |>
+|>;
+
+$completionsResponse = bodyChunks[
+    <| "choices" -> { <| "delta" -> <| "content" -> "\"usage\":{" |> |> }, "usage" -> Null |>,
+    <| "choices" -> { }, "usage" -> $completionsUsage |>
+];
+
+$responsesUsage = <|
+    "input_tokens"          -> 100,
+    "input_tokens_details"  -> <| "cache_write_tokens" -> 30, "cached_tokens" -> 60 |>,
+    "output_tokens"         -> 20,
+    "output_tokens_details" -> <| "reasoning_tokens" -> 5 |>
+|>;
+
+(* A tool can have a parameter named "usage": *)
+$usageTool = <| "parameters" -> <| "properties" -> <| "usage" -> <| "type" -> "string" |> |> |> |>;
+
+(* Unlike for the other services, the input tokens don't include cached tokens. The output tokens at the start of a response
+   aren't final: *)
+$anthropicStart = <|
+    "type"    -> "message_start",
+    "message" -> <|
+        "usage" -> <|
+            "input_tokens"                -> 10,
+            "cache_creation_input_tokens" -> 30,
+            "cache_read_input_tokens"     -> 60,
+            "output_tokens"               -> 1,
+            "service_tier"                -> "standard"
+        |>
+    |>
+|>;
+
+$anthropicEnd = <|
+    "type"  -> "message_delta",
+    "usage" -> <| "input_tokens" -> 10, "output_tokens" -> 20, "output_tokens_details" -> <| "thinking_tokens" -> 5 |> |>
+|>;
+
+VerificationTest[
+    usageAfter @ $completionsResponse,
+    <|
+        "Prompt"       -> 40,
+        "Completion"   -> 15,
+        "CacheRead"    -> 60,
+        "Reasoning"    -> 5,
+        "Requests"     -> 1,
+        "RawUsageData" -> { $completionsUsage }
+    |>,
+    SameTest -> MatchQ,
+    TestID   -> "LogUsage-Reported-ChatCompletions"
+]
+
+VerificationTest[
+    usageAfter @ bodyChunks[
+        <| "type" -> "response.created"  , "response" -> <| "tools" -> { $usageTool }, "usage" -> Null            |> |>,
+        <| "type" -> "response.completed", "response" -> <| "tools" -> { $usageTool }, "usage" -> $responsesUsage |> |>
+    ],
+    <|
+        "Prompt"       -> 10,
+        "Completion"   -> 15,
+        "CacheWrite"   -> 30,
+        "CacheRead"    -> 60,
+        "Reasoning"    -> 5,
+        "Requests"     -> 1,
+        "RawUsageData" -> { $responsesUsage }
+    |>,
+    SameTest -> MatchQ,
+    TestID   -> "LogUsage-Reported-Responses"
+]
+
+VerificationTest[
+    usageAfter @ bodyChunks[ $anthropicStart, $anthropicEnd ],
+    KeyValuePattern @ {
+        "Prompt"       -> 10,
+        "Completion"   -> 15,
+        "CacheWrite"   -> 30,
+        "CacheRead"    -> 60,
+        "Reasoning"    -> 5,
+        "Requests"     -> 1,
+        "RawUsageData" -> { KeyValuePattern @ { "service_tier" -> "standard", "output_tokens" -> 20 } }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "LogUsage-Reported-Anthropic"
+]
+
+(* The results of synchronous requests have the raw response, which is in "Response" for chat completions: *)
+VerificationTest[
+    KeyTake[
+        usageAfter[
+            <| "RawResponseWXF" -> BinarySerialize @ <| "Response" -> <| "usage" -> $completionsUsage |>, "N" -> 1 |> |>,
+            <| "RawResponseWXF" -> BinarySerialize @ <| "usage" -> $responsesUsage |> |>
+        ],
+        { "Prompt", "Completion", "CacheWrite", "CacheRead", "Requests", "RawUsageData" }
+    ],
+    <|
+        "Prompt"       -> 50,
+        "Completion"   -> 30,
+        "CacheWrite"   -> 30,
+        "CacheRead"    -> 120,
+        "Requests"     -> 2,
+        "RawUsageData" -> { $completionsUsage, $responsesUsage }
+    |>,
+    SameTest -> MatchQ,
+    TestID   -> "LogUsage-Reported-Synchronous"
+]
+
+(* What a service doesn't report is estimated: all of a request without usage data, and the completion of a response from
+   Anthropic that was ended early (e.g. by an emulated stop token): *)
+VerificationTest[
+    {
+        Keys @ $estimatedUsage,
+        Lookup[ usageAfter[ $completionsResponse, { } ], { "Prompt", "Completion", "Requests" } ] -
+            Lookup[ $estimatedUsage, { "Prompt", "Completion", "Requests" } ],
+        usageAfter @ bodyChunks @ $anthropicStart
+    },
+    {
+        { "Prompt", "Completion", "Requests" },
+        { 40, 15, 1 },
+        KeyValuePattern @ { "Prompt" -> 10, "Completion" -> $estimatedUsage[ "Completion" ], "CacheRead" -> 60 }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "LogUsage-Reported-Partial"
+]
+
+(* A synchronous chat: *)
+VerificationTest[
+    Block[
+        {
+            Wolfram`Chatbook`Common`setProgressDisplay                = Null &,
+            Wolfram`Chatbook`SendChat`Private`synchronousChatRequest = <|
+                "Content"        -> "Hello",
+                "RawResponseWXF" -> BinarySerialize @ <| "usage" -> $responsesUsage |>
+            |> &
+        },
+        {
+            Wolfram`Chatbook`AgentEvaluate[
+                "Hello",
+                <|
+                    "LLMEvaluator"     -> "PlainChat",
+                    "Model"            -> <| "Service" -> "OpenAI", "Name" -> "gpt-4o" |>,
+                    "Authentication"   -> Automatic,
+                    "ForceSynchronous" -> True,
+                    "PromptGenerators" -> { },
+                    "ToolsEnabled"     -> False
+                |>
+            ],
+            Lookup[ $ChatHandlerData[ "Usage" ], { "Prompt", "Completion", "RawUsageData" } ]
+        }
+    ],
+    { "Hello", { 10, 15, { $responsesUsage } } },
+    SameTest -> MatchQ,
+    TestID   -> "LogUsage-Reported-Synchronous-Chat"
+]
+
+(* xAI's completion tokens don't include reasoning, so it must not be subtracted from them: *)
+VerificationTest[
+    Lookup[
+        usageAfter @ bodyChunks @ <|
+            "usage" -> <|
+                "prompt_tokens"             -> 32,
+                "completion_tokens"         -> 9,
+                "total_tokens"              -> 135,
+                "completion_tokens_details" -> <| "reasoning_tokens" -> 94 |>
+            |>
+        |>,
+        { "Prompt", "Completion", "Reasoning" }
+    ],
+    { 32, 9, 94 },
+    SameTest -> MatchQ,
+    TestID   -> "LogUsage-Reported-xAI"
+]
+
+(* The numbers of a service don't always add up (OpenRouter gave these for MiniMax M3). That must not end the chat: *)
+VerificationTest[
+    Lookup[
+        usageAfter @ bodyChunks @ <|
+            "usage" -> <|
+                "prompt_tokens"             -> 9098,
+                "completion_tokens"         -> 36,
+                "total_tokens"              -> 9134,
+                "completion_tokens_details" -> <| "reasoning_tokens" -> 37 |>
+            |>
+        |>,
+        { "Prompt", "Completion", "Reasoning" }
+    ],
+    { 9098, -1, 37 },
+    SameTest -> MatchQ,
+    TestID   -> "LogUsage-Reported-Inconsistent"
+]
+
+(* A tool call that a model writes as text ends the response early (see emulatedStopTokens), so its usage is estimated.
+   That doesn't count the result of the tool: *)
+VerificationTest[
+    Module[ { replies = { "/lookup_value\na\n/exec", "/lookup_value\nb\n/exec", "Done." }, submit },
+        submit[ _, _, opts___ ] := With[ { handlers = Lookup[ { opts }, HandlerFunctions ] },
+            handlers[ "BodyChunkReceived" ] @ <|
+                "BodyChunk"          -> "",
+                "BodyChunkProcessed" -> { <| "ContentChunk" -> First @ replies |> }
+            |>;
+            replies = Rest @ replies;
+            handlers[ "TaskFinished" ] @ <| "StatusCode" -> 200 |>;
+            None
+        ];
+        (* Tool evaluation writes the task to the output cell, which doesn't exist here: *)
+        Quiet[
+            Internal`InheritedBlock[ { Wolfram`Chatbook`Tools`Private`$toolBox },
+                Wolfram`Chatbook`AgentEvaluate[
+                    "Hello",
+                    <|
+                        "LLMEvaluator"        -> "PlainChat",
+                        "Model"               -> <| "Service" -> "OpenAI", "Name" -> "gpt-5.4" |>,
+                        "Authentication"      -> Automatic,
+                        "RequestMethod"       -> "ChatCompletions",
+                        "PromptGenerators"    -> { },
+                        "ToolsEnabled"        -> True,
+                        "ToolMethod"          -> "Simple",
+                        "Tools"               -> { LLMTool[ { "lookup_value", "" }, "name", StringRepeat[ "word ", 1000 ] & ] },
+                        "ProcessingFunctions" -> <| "ChatSubmit" -> submit |>
+                    |>
+                ]
+            ],
+            { FrontEndObject::notavail, General::stop }
+        ];
+        Lookup[ $ChatHandlerData[ "Usage" ], { "Requests", "Completion" } ]
+    ],
+    { 3, _? (LessThan[ 50 ]) },
+    SameTest -> MatchQ,
+    TestID   -> "LogUsage-Emulated-Stop"
+]
+
+(* The handlers of two chats that stream at the same time only log the usage of their own response: *)
+VerificationTest[
+    Block[
+        {
+            $ChatHandlerData = <| |>,
+            Wolfram`Chatbook`Common`$lastTask,
+            Wolfram`Chatbook`Common`$lastCellObject,
+            Wolfram`Chatbook`SendChat`Private`$debugLog          = Internal`Bag[ ],
+            Wolfram`Chatbook`Common`getHandlerFunctions          = <| |> &,
+            Wolfram`Chatbook`Common`dynamicSplitQ                = False &,
+            Wolfram`Chatbook`SendChat`Private`feTaskQ            = False &,
+            Wolfram`Chatbook`SendChat`Private`getToolFormatter   = None &,
+            Wolfram`Chatbook`SendChat`Private`makeStopTokens     = None &,
+            Wolfram`Chatbook`SendChat`Private`emulatedStopTokens = None &,
+            Wolfram`Chatbook`SendChat`Private`trimStopTokens     = Null &,
+            Wolfram`Chatbook`SendChat`Private`writeChunk         = Null &,
+            Wolfram`Chatbook`SendChat`Private`checkResponse      = Null &
+        },
+        Module[ { settings, container, first, second, usage },
+            settings  = tokenizerSettings[ "gpt-4o" ];
+            container = <| "FullContent" -> "Hello there", "DynamicContent" -> "" |>;
+            Wolfram`Chatbook`Common`addHandlerArguments @ <|
+                "ChatNotebookSettings" -> settings,
+                "Messages"             -> Select[ $textMessages, AssociationQ ]
+            |>;
+            { first, second } = Table[ Wolfram`Chatbook`SendChat`Private`chatHandlers[ container, None, settings ], 2 ];
+            MapThread[
+                (first[ "BodyChunkReceived" ][ #1 ]; second[ "BodyChunkReceived" ][ #2 ]) &,
+                PadRight[
+                    { $completionsResponse, bodyChunks[ $anthropicStart, $anthropicEnd ] },
+                    Automatic,
+                    <| "BodyChunk" -> "" |>
+                ]
+            ];
+            usage[ handlers_ ] := (
+                KeyDropFrom[ $ChatHandlerData, "Usage" ];
+                handlers[ "TaskFinished" ][ <| "StatusCode" -> 200 |> ];
+                Lookup[ $ChatHandlerData[ "Usage" ], { "Prompt", "CacheWrite", "Requests" }, None ]
+            );
+            { usage @ first, usage @ second }
+        ]
+    ],
+    { { 40, None, 1 }, { 10, 30, 1 } },
+    SameTest -> MatchQ,
+    TestID   -> "LogUsage-Reported-Concurrent-Chats"
 ]
 
 (* ::**************************************************************************************************************:: *)

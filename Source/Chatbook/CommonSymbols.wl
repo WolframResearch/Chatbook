@@ -447,6 +447,7 @@ BeginPackage[ "Wolfram`Chatbook`Common`" ];
 `removeToolPreferencePrompt;
 `replaceCellContext;
 `replaceIconizeTags;
+`reportedUsage;
 `requestChatText;
 `requestMethod;
 `requestToolCallLabel;

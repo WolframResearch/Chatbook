@@ -366,7 +366,6 @@ summarizeConversation[ settings_Association, messages_List ] :=
     Module[ { request, text, summary },
         request = Append[ messages, <| "Role" -> "User", "Content" -> $compactionPrompt |> ];
         text    = requestChatText[ settings, request, $compactionTimeConstraint ];
-        If[ StringQ @ text, logUsage[ settings, request, text ] ];
         summary = If[ StringQ @ text, StringTrim @ StringDelete[ text, "<think" ~~ Shortest[ ___ ] ~~ "</think>" ], "" ];
         If[ StringContainsQ[ summary, StartOfLine ~~ "## Objective" ], summary, None ]
     ] // LogChatTiming[ "CompactConversation" ];

@@ -97,6 +97,24 @@ Each handler function is invoked via `applyHandlerFunction` (`Handlers.wl`), whi
 
 This argument association is accumulated in the `$ChatHandlerData` global variable (publicly exported) via `addHandlerArguments`, which merges new data with existing handler state (supporting nested association merging). The handler receives `$ChatHandlerData` with `"DefaultProcessingFunction"` dropped, so it can also use data from earlier in the chat. For example, `"ChatPost"` gets the text of the response as `"Result"` (if there was one).
 
+### Token Usage
+
+After each request, `logUsage` (`ChatMessages.wl`) adds the request's token usage to `$ChatHandlerData[ "Usage" ]`, so handlers like `"ChatPost"` get the total of the chat's own requests: one for the answer, one more after each round of tool calls, one for a retry after a refusal, and one for each summary from context compaction. Requests that Chatbook sends for other purposes (e.g. chat titles or filtering documentation) aren't included.
+
+| Key | Description |
+| --- | ----------- |
+| `"Prompt"` | The input tokens that were neither written to nor read from the prompt cache |
+| `"Completion"` | The output tokens that were not used for reasoning |
+| `"CacheWrite"` | The input tokens that were written to the prompt cache |
+| `"CacheRead"` | The input tokens that were read from the prompt cache |
+| `"Reasoning"` | The output tokens that were used for reasoning |
+| `"Requests"` | The number of requests |
+| `"RawUsageData"` | A list of the usage data as the service returned it, one association per request (streamed responses from Anthropic have usage data at the start and the end, which is merged) |
+
+The counts come from the service's response (`reportedUsage`), which has been tested with OpenAI (both endpoints), Anthropic and LLMKit. Other services work the same way if their usage data has the same form. Otherwise, `"Prompt"` and `"Completion"` are estimated with the model's tokenizer, and the keys for which the service gives no data are left out. If only some requests have usage data, the totals combine reported and estimated counts, and `"RawUsageData"` has fewer elements than `"Requests"`. That's the case for responses that are ended early by an emulated stop token (tool calls that a GPT-5.4 model writes as text), since OpenAI and LLMKit only report usage at the end.
+
+No token is counted twice: the total number of input tokens is the sum of `"Prompt"`, `"CacheWrite"` and `"CacheRead"`, and the total number of output tokens is the sum of `"Completion"` and `"Reasoning"`. The services' own counts (e.g. `"input_tokens"` and `"output_tokens"`) are these totals, except for Anthropic's `"input_tokens"`, which is the same as `"Prompt"`, and xAI's `"completion_tokens"`, which is the same as `"Completion"`. The numbers of some services don't always add up (e.g. more reasoning tokens than output tokens), which can make `"Prompt"` or `"Completion"` negative. An estimated `"Prompt"` has all input tokens, since it isn't known which of them were cached.
+
 ### Streaming Integration
 
 In the streaming chat submission path (`chatHandlers` in `SendChat.wl`), the resolved handlers are passed to `` LLMServices`ChatSubmit `` via the `HandlerFunctions` parameter, but `"ChatPost"`, `"ChatPre"`, and `"Resolved"` keys are dropped (listed in `$chatSubmitDroppedHandlers`). The `chatHandlers` function also wraps custom `"BodyChunkReceived"` and `"TaskFinished"` handlers (if provided) inside Chatbook's own streaming logic, calling the user's handler before Chatbook's processing for each body chunk and after task completion.
