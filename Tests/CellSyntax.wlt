@@ -3361,6 +3361,59 @@ VerificationTest[
     TestID   -> "WriteText-ExistingCodeLinkLabels-RowBox-GH#2151"
 ]
 
+(* The front end also puts the style of a bold, italic or struck through label around the link. It stores a label with
+   more than one style as a link for each of them. *)
+VerificationTest[
+    Map[
+        csExactBody @ First @ csFrontEnd @ First @ csCells[ "<cell style='Text'>\n" <> # <> "\n</cell>" ] &,
+        {
+            "[**bold**](https://numpy.org)",
+            "See [*italic*](paclet:ref/Plot).",
+            "[~~struck~~](https://numpy.org)",
+            "[***both***](https://numpy.org)",
+            "[**bold** label](https://numpy.org)"
+        }
+    ],
+    {
+        "[**bold**](https://numpy.org)",
+        "See [*italic*](paclet:ref/Plot).",
+        "[~~struck~~](https://numpy.org)",
+        "[***both***](https://numpy.org)",
+        "[**bold**](https://numpy.org)[ label](https://numpy.org)"
+    },
+    SameTest -> MatchQ,
+    TestID   -> "WriteText-StyledLinkLabels-ReadBack-GH#2177"
+]
+
+(* Such a label can be edited, and keeps its style: *)
+VerificationTest[
+    csRoundTrip[
+        Cell[ TextData @ { "See ", StyleBox[ ButtonBox[ "Plot", BaseStyle -> "Link", ButtonData -> "paclet:ref/Plot" ], FontWeight -> "Bold" ], "." }, "Text" ],
+        StringReplace[ "Plot**" -> "the plot**" ]
+    ],
+    Cell[
+        TextData @ {
+            "See ",
+            ButtonBox[ StyleBox[ "the plot", FontWeight -> Bold ], BaseStyle -> "Link", ButtonData -> "paclet:ref/Plot" ],
+            "."
+        },
+        "Text"
+    ],
+    SameTest -> MatchQ,
+    TestID   -> "WriteText-StyledLinkLabels-Edit-GH#2177"
+]
+
+(* Emphasis can't hold these labels, so they would lose their style if they were edited as markdown: *)
+VerificationTest[
+    StringStartsQ[ csText @ { StyleBox[ ButtonBox[ #1, BaseStyle -> "Link", ButtonData -> "paclet:ref/Plot" ], #2 ] }, "<RawBoxes>" ] & @@@ {
+        { "bold ", FontWeight -> "Bold" },
+        { "a~b", FontVariations -> { "StrikeThrough" -> True } }
+    },
+    { True, True },
+    SameTest -> MatchQ,
+    TestID   -> "WriteText-StyledLinkLabels-RawBoxes-GH#2177"
+]
+
 (* A pipe is text unless the body holds a table: a header row and a row of dashes under it. Inline code in such text is
    not made a link by the chat formatter. *)
 VerificationTest[

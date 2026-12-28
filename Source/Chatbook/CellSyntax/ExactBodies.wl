@@ -559,10 +559,10 @@ $$starEmphasis = StyleBox[ _String, Except[ FontVariations -> _, $$emphasisOptio
 
 $$linkButton = ButtonBox[ _, OrderlessPatternSequence[ BaseStyle -> "Link" | "Hyperlink", ButtonData -> _, ___ ] ];
 
-(* The front end stores a link whose label is code with the style around the link *)
+(* The front end stores a link whose label is code or emphasized text with the style around the link *)
 $$linkBox = Alternatives[
     $$linkButton,
-    StyleBox[ $$linkButton, "InlineCode" ],
+    StyleBox[ $$linkButton, "InlineCode" | $$emphasisOption.. ],
     TemplateBox[ { _, __ }, "HyperlinkURL" | "HyperlinkDefault" | "HyperlinkTemplate" | $$refLinkTemplate, ___ ]
 ];
 
@@ -678,6 +678,13 @@ textPiece // endDefinition;
 (* ::Subsubsection::Closed:: *)
 (*linkMarkdown*)
 linkMarkdown // beginDefinition;
+
+(* A bold, italic or struck through label has its markers inside of the brackets, if they can hold it: *)
+linkMarkdown[ StyleBox[ ButtonBox[ label_, opts___ ], style: $$emphasisOption.. ] ] :=
+    If[ StringQ @ label && emphasisTextQ[ label, emphasisMarker @ { style } ],
+        linkMarkdown @ ButtonBox[ StyleBox[ label, style ], opts ],
+        None
+    ];
 
 (* The link of the default markdown, which trims the label. The spaces at the ends of the label are put back: *)
 linkMarkdown[ link: ButtonBox[ label_, ___ ] | TemplateBox[ { label_, ___ }, ___ ] | label_StyleBox ] :=
