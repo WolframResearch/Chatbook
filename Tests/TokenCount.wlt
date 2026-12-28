@@ -418,7 +418,8 @@ $responsesUsage = <|
 (* A tool can have a parameter named "usage": *)
 $usageTool = <| "parameters" -> <| "properties" -> <| "usage" -> <| "type" -> "string" |> |> |> |>;
 
-(* Anthropic's input tokens don't include cached tokens, and the output tokens at the start of a response aren't final: *)
+(* Unlike for the other services, the input tokens don't include cached tokens. The output tokens at the start of a response
+   aren't final: *)
 $anthropicStart = <|
     "type"    -> "message_start",
     "message" -> <|
@@ -440,7 +441,7 @@ $anthropicEnd = <|
 VerificationTest[
     usageAfter @ $completionsResponse,
     <|
-        "Prompt"       -> 100,
+        "Prompt"       -> 40,
         "Completion"   -> 20,
         "CacheRead"    -> 60,
         "Reasoning"    -> 5,
@@ -457,7 +458,7 @@ VerificationTest[
         <| "type" -> "response.completed", "response" -> <| "tools" -> { $usageTool }, "usage" -> $responsesUsage |> |>
     ],
     <|
-        "Prompt"       -> 100,
+        "Prompt"       -> 10,
         "Completion"   -> 20,
         "CacheWrite"   -> 30,
         "CacheRead"    -> 60,
@@ -472,7 +473,7 @@ VerificationTest[
 VerificationTest[
     usageAfter @ bodyChunks[ $anthropicStart, $anthropicEnd ],
     KeyValuePattern @ {
-        "Prompt"       -> 100,
+        "Prompt"       -> 10,
         "Completion"   -> 20,
         "CacheWrite"   -> 30,
         "CacheRead"    -> 60,
@@ -494,7 +495,7 @@ VerificationTest[
         { "Prompt", "Completion", "CacheWrite", "CacheRead", "Requests", "RawUsageData" }
     ],
     <|
-        "Prompt"       -> 200,
+        "Prompt"       -> 50,
         "Completion"   -> 40,
         "CacheWrite"   -> 30,
         "CacheRead"    -> 120,
@@ -516,8 +517,8 @@ VerificationTest[
     },
     {
         { "Prompt", "Completion", "Requests" },
-        { 100, 20, 1 },
-        KeyValuePattern @ { "Prompt" -> 100, "Completion" -> $estimatedUsage[ "Completion" ], "CacheRead" -> 60 }
+        { 40, 20, 1 },
+        KeyValuePattern @ { "Prompt" -> 10, "Completion" -> $estimatedUsage[ "Completion" ], "CacheRead" -> 60 }
     },
     SameTest -> MatchQ,
     TestID   -> "LogUsage-Reported-Partial"
@@ -548,7 +549,7 @@ VerificationTest[
             Lookup[ $ChatHandlerData[ "Usage" ], { "Prompt", "Completion", "RawUsageData" } ]
         }
     ],
-    { "Hello", { 100, 20, { $responsesUsage } } },
+    { "Hello", { 10, 20, { $responsesUsage } } },
     SameTest -> MatchQ,
     TestID   -> "LogUsage-Reported-Synchronous-Chat"
 ]
@@ -613,7 +614,7 @@ VerificationTest[
             { usage @ first, usage @ second }
         ]
     ],
-    { { 100, None, 1 }, { 100, 30, 1 } },
+    { { 40, None, 1 }, { 10, 30, 1 } },
     SameTest -> MatchQ,
     TestID   -> "LogUsage-Reported-Concurrent-Chats"
 ]

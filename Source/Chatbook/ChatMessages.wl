@@ -1322,55 +1322,47 @@ requestUsage // endDefinition;
 (*reportedTokenCounts*)
 
 (* The token counts in a service's usage data, without those that it doesn't have. OpenAI's responses endpoint and Anthropic
-   use "input_tokens", and chat completions (OpenAI, LLMKit and many other services) use "prompt_tokens". Only Anthropic's
-   count leaves out the tokens that were written to the prompt cache or read from it: *)
+   use "input_tokens", and chat completions (OpenAI, LLMKit and many other services) use "prompt_tokens". Except for
+   Anthropic, these include the tokens that were written to the prompt cache or read from it, which are in the details.
+   "Prompt" doesn't include them, so that they aren't counted twice: *)
 reportedTokenCounts // beginDefinition;
 
-reportedTokenCounts[ usage_Association ] := DeleteMissing @ <|
-    "Prompt" -> FirstCase[
-        {
-            usage[ "prompt_tokens" ],
-            usage[ "input_tokens" ] + Total @ Cases[
-                Lookup[ usage, { "cache_creation_input_tokens", "cache_read_input_tokens" } ],
+reportedTokenCounts[ usage_Association ] :=
+    Module[ { details, cached },
+        details = FirstCase[ { usage[ "prompt_tokens_details" ], usage[ "input_tokens_details" ] }, _Association, <| |> ];
+        cached  = Total @ Cases[ Lookup[ details, { "cache_write_tokens", "cached_tokens" } ], _Integer ];
+        DeleteMissing @ <|
+            "Prompt" -> FirstCase[
+                { usage[ "prompt_tokens" ] - cached, usage[ "input_tokens" ] - cached },
+                _Integer
+            ],
+            "Completion" -> FirstCase[
+                {
+                    (* xAI's "completion_tokens" doesn't include reasoning, but the total does: *)
+                    usage[ "total_tokens" ] - usage[ "prompt_tokens" ],
+                    usage[ "completion_tokens" ],
+                    usage[ "output_tokens" ]
+                },
+                _Integer
+            ],
+            "CacheWrite" -> FirstCase[
+                { usage[ "cache_creation_input_tokens" ], details[ "cache_write_tokens" ] },
+                _Integer
+            ],
+            "CacheRead" -> FirstCase[
+                { usage[ "cache_read_input_tokens" ], details[ "cached_tokens" ] },
+                _Integer
+            ],
+            "Reasoning" -> FirstCase[
+                {
+                    usage[ "output_tokens_details", "reasoning_tokens" ],
+                    usage[ "output_tokens_details", "thinking_tokens" ],
+                    usage[ "completion_tokens_details", "reasoning_tokens" ]
+                },
                 _Integer
             ]
-        },
-        _Integer
-    ],
-    "Completion" -> FirstCase[
-        {
-            (* xAI's "completion_tokens" doesn't include reasoning, but the total does: *)
-            usage[ "total_tokens" ] - usage[ "prompt_tokens" ],
-            usage[ "completion_tokens" ],
-            usage[ "output_tokens" ]
-        },
-        _Integer
-    ],
-    "CacheWrite" -> FirstCase[
-        {
-            usage[ "cache_creation_input_tokens" ],
-            usage[ "input_tokens_details", "cache_write_tokens" ],
-            usage[ "prompt_tokens_details", "cache_write_tokens" ]
-        },
-        _Integer
-    ],
-    "CacheRead" -> FirstCase[
-        {
-            usage[ "cache_read_input_tokens" ],
-            usage[ "input_tokens_details", "cached_tokens" ],
-            usage[ "prompt_tokens_details", "cached_tokens" ]
-        },
-        _Integer
-    ],
-    "Reasoning" -> FirstCase[
-        {
-            usage[ "output_tokens_details", "reasoning_tokens" ],
-            usage[ "output_tokens_details", "thinking_tokens" ],
-            usage[ "completion_tokens_details", "reasoning_tokens" ]
-        },
-        _Integer
-    ]
-|>;
+        |>
+    ];
 
 reportedTokenCounts // endDefinition;
 
