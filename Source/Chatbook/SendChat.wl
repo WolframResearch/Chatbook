@@ -6593,7 +6593,20 @@ throwFailureToChatOutput // endDefinition;
 (* ::Subsubsection::Closed:: *)
 (*writeErrorCell*)
 writeErrorCell // beginDefinition;
-writeErrorCell[ cell_CellObject, as_ ] := NotebookWrite[ cell, errorCell @ as ];
+
+writeErrorCell[ cell_CellObject, as_ ] :=
+    writeErrorCell[ cell, errorCell @ as, CurrentValue[ cell, { TaggingRules, "PageData" } ] ];
+
+(* The active cell of a chat input that was evaluated again has the only copy of the previous answers (see
+   prepareChatOutputPage), so it's restored as when the chat is stopped, with the error after it: *)
+writeErrorCell[ cell_CellObject, error_Cell, pageData: KeyValuePattern[ "PreviousTaggingRules" -> _ ] ] := (
+    cellPrintAfter[ cell, error ];
+    restoreLastPage[ $currentChatSettings, pageData, cell ]
+);
+
+writeErrorCell[ cell_CellObject, error_Cell, _ ] :=
+    NotebookWrite[ cell, error ];
+
 writeErrorCell // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
