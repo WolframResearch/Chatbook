@@ -104,16 +104,16 @@ After each request, `logUsage` (`ChatMessages.wl`) adds the request's token usag
 | Key | Description |
 | --- | ----------- |
 | `"Prompt"` | The input tokens that were neither written to nor read from the prompt cache |
-| `"Completion"` | All output tokens, including reasoning |
+| `"Completion"` | The output tokens that were not used for reasoning |
 | `"CacheWrite"` | The input tokens that were written to the prompt cache |
 | `"CacheRead"` | The input tokens that were read from the prompt cache |
-| `"Reasoning"` | The part of `"Completion"` that was used for reasoning |
+| `"Reasoning"` | The output tokens that were used for reasoning |
 | `"Requests"` | The number of requests |
 | `"RawUsageData"` | A list of the usage data as the service returned it, one association per request (streamed responses from Anthropic have usage data at the start and the end, which is merged) |
 
 The counts come from the service's response (`reportedUsage`), which has been tested with OpenAI (both endpoints), Anthropic and LLMKit. Other services work the same way if their usage data has the same form. Otherwise, `"Prompt"` and `"Completion"` are estimated with the model's tokenizer, and the keys for which the service gives no data are left out. If only some requests have usage data, the totals combine reported and estimated counts, and `"RawUsageData"` has fewer elements than `"Requests"`. That's the case for responses that are ended early by an emulated stop token (tool calls that a GPT-5.4 model writes as text), since OpenAI and LLMKit only report usage at the end.
 
-The total number of input tokens is the sum of `"Prompt"`, `"CacheWrite"` and `"CacheRead"`. OpenAI's own `"input_tokens"` and `"prompt_tokens"` are that total, and Anthropic's `"input_tokens"` is the same as `"Prompt"`. An estimated `"Prompt"` has all input tokens, since it isn't known which of them were cached.
+No token is counted twice: the total number of input tokens is the sum of `"Prompt"`, `"CacheWrite"` and `"CacheRead"`, and the total number of output tokens is the sum of `"Completion"` and `"Reasoning"`. The services' own counts (e.g. `"input_tokens"` and `"output_tokens"`) are these totals, except for Anthropic's `"input_tokens"`, which is the same as `"Prompt"`. An estimated `"Prompt"` has all input tokens, since it isn't known which of them were cached.
 
 ### Streaming Integration
 

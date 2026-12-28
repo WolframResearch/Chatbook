@@ -442,7 +442,7 @@ VerificationTest[
     usageAfter @ $completionsResponse,
     <|
         "Prompt"       -> 40,
-        "Completion"   -> 20,
+        "Completion"   -> 15,
         "CacheRead"    -> 60,
         "Reasoning"    -> 5,
         "Requests"     -> 1,
@@ -459,7 +459,7 @@ VerificationTest[
     ],
     <|
         "Prompt"       -> 10,
-        "Completion"   -> 20,
+        "Completion"   -> 15,
         "CacheWrite"   -> 30,
         "CacheRead"    -> 60,
         "Reasoning"    -> 5,
@@ -474,7 +474,7 @@ VerificationTest[
     usageAfter @ bodyChunks[ $anthropicStart, $anthropicEnd ],
     KeyValuePattern @ {
         "Prompt"       -> 10,
-        "Completion"   -> 20,
+        "Completion"   -> 15,
         "CacheWrite"   -> 30,
         "CacheRead"    -> 60,
         "Reasoning"    -> 5,
@@ -496,7 +496,7 @@ VerificationTest[
     ],
     <|
         "Prompt"       -> 50,
-        "Completion"   -> 40,
+        "Completion"   -> 30,
         "CacheWrite"   -> 30,
         "CacheRead"    -> 120,
         "Requests"     -> 2,
@@ -517,7 +517,7 @@ VerificationTest[
     },
     {
         { "Prompt", "Completion", "Requests" },
-        { 40, 20, 1 },
+        { 40, 15, 1 },
         KeyValuePattern @ { "Prompt" -> 10, "Completion" -> $estimatedUsage[ "Completion" ], "CacheRead" -> 60 }
     },
     SameTest -> MatchQ,
@@ -549,12 +549,12 @@ VerificationTest[
             Lookup[ $ChatHandlerData[ "Usage" ], { "Prompt", "Completion", "RawUsageData" } ]
         }
     ],
-    { "Hello", { 10, 20, { $responsesUsage } } },
+    { "Hello", { 10, 15, { $responsesUsage } } },
     SameTest -> MatchQ,
     TestID   -> "LogUsage-Reported-Synchronous-Chat"
 ]
 
-(* xAI leaves reasoning out of the completion tokens, but not out of the total: *)
+(* xAI's completion tokens don't include reasoning, so it must not be subtracted from them: *)
 VerificationTest[
     Lookup[
         usageAfter @ bodyChunks @ <|
@@ -567,7 +567,7 @@ VerificationTest[
         |>,
         { "Prompt", "Completion", "Reasoning" }
     ],
-    { 32, 103, 94 },
+    { 32, 9, 94 },
     SameTest -> MatchQ,
     TestID   -> "LogUsage-Reported-xAI"
 ]
