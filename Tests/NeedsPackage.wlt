@@ -136,6 +136,17 @@ VerificationTest[
     TestID   -> "AbortLoading-ResourceType-GH#2168"
 ]
 
+(* This also loads ResourceSystemClient`. If that's left half loaded, no ResourceFunction works: *)
+VerificationTest[
+    {
+        abortLoading[ "FunctionResource`", Wolfram`Chatbook`Formatting`Private`formatResourceFunctionFast[ "AddTwo" ] ],
+        abortLoading[ "FunctionResource`", Wolfram`Chatbook`Formatting`Private`formatResourceFunctionSlow[ "AddTwo" ] ]
+    },
+    { { "Aborted", True }, { "Aborted", True } },
+    SameTest -> MatchQ,
+    TestID   -> "AbortLoading-ResourceFunction-GH#2168"
+]
+
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
 (*Aborted Package Loading*)

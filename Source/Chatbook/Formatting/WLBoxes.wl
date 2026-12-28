@@ -194,7 +194,7 @@ formatPacletSymbol // endDefinition;
 
 (* TODO: This has a temporary fallback mechanism until PacletResource is updated. *)
 $pacletRepositoryPacletSymbolBoxes := $pacletRepositoryPacletSymbolBoxes = (
-    Needs[ "PacletResource`" -> None ];
+    needsPackage[ "PacletResource`" ];
     If[ ToExpression[ "PacletResource`PacletRepositoryPacletSymbolBoxes", InputForm, DownValues ] === { },
         With[ { s = Symbol[ "PacletResource`Private`fancyPacletSymbolBoxes" ] },
             s[ HoldComplete[ #1 ], #1, #2 ] &
@@ -316,7 +316,7 @@ $foldedCodePlaceholder := $foldedCodePlaceholder =
 formatResourceFunctionFast // beginDefinition;
 
 formatResourceFunctionFast[ name_String ] := (
-    Needs[ "FunctionResource`" -> None ];
+    needsPackage[ "FunctionResource`" ];
     FunctionResource`InertResourceFunctionBoxes[ "Published", StringTrim[ name, "\"" ] ]
 );
 
@@ -328,7 +328,7 @@ formatResourceFunctionFast // endDefinition;
 formatResourceFunctionSlow // beginDefinition;
 
 formatResourceFunctionSlow[ name_String ] := (
-    Needs[ "FunctionResource`" -> None ];
+    needsPackage[ "FunctionResource`" ];
     FunctionResource`MakeResourceFunctionBoxes @ StringTrim[ name, "\"" ]
 );
 
