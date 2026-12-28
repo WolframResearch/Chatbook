@@ -1289,7 +1289,12 @@ chatSubmit0[
 
         writeChunk[ <| "ExtractedBodyChunks" -> content |>, Dynamic @ container, cellObject ];
 
-        logUsage @ container;
+        logUsage[
+            settings,
+            messages,
+            If[ MatchQ[ content, { __String } ], StringJoin @ content, None ],
+            reportedUsage @ result
+        ];
         trimStopTokens[ container, stop ];
         checkResponse[ settings, Unevaluated @ container, cellObject, <| |> ];
 
@@ -1393,10 +1398,10 @@ asynchronousChatRequest // endDefinition;
 (* ::Subsubsection::Closed:: *)
 (*requestChatText*)
 
-(* Sends a request whose response isn't part of the chat's output, waits for it, and gives its text, or None if it fails
-   or is cut off. Everything but the messages is the same as in the chat's own requests, since the provider's prompt cache
-   only matches a request that also has the same tools. Tool calls and reasoning in the response are left out. The stop
-   tokens of the text-based tool methods would end a response that mentions a tool call: *)
+(* Sends a request whose response isn't part of the chat's output, waits for it, logs its usage, and gives its text, or
+   None if it fails or is cut off. Everything but the messages is the same as in the chat's own requests, since the
+   provider's prompt cache only matches a request that also has the same tools. Tool calls and reasoning in the response
+   are left out. The stop tokens of the text-based tool methods would end a response that mentions a tool call: *)
 requestChatText // beginDefinition;
 
 requestChatText[ settings_Association, messages_List, timeConstraint_ ] :=
@@ -1408,8 +1413,12 @@ requestChatText[ settings_Association, messages_List, timeConstraint_ ] :=
             timeConstraint
         ];
         throwIfChatStopped[ ];
-        text = extractBodyChunksInBackground @ DeleteCases[ chunks, HoldPattern[ _LLMToolRequest ], Infinity ];
-        If[ MatchQ[ text, { __String } ] && FreeQ[ chunks, $$cutOffResponse ], StringJoin @ text, None ]
+        text = Replace[
+            extractBodyChunksInBackground @ DeleteCases[ chunks, HoldPattern[ _LLMToolRequest ], Infinity ],
+            { strings: { __String } :> StringJoin @ strings, _ -> None }
+        ];
+        logUsage[ settings, messages, text, reportedUsage @ chunks ];
+        If[ FreeQ[ chunks, $$cutOffResponse ], text, None ]
     ];
 
 requestChatText // endDefinition;
@@ -1423,7 +1432,7 @@ requestChatChunks // beginDefinition;
 requestChatChunks[ settings_, messages_, _ ] /; settings[ "ForceSynchronous" ] :=
     Replace[
         synchronousChatRequest[ settings, messages ],
-        as_Association :> <| "ContentChunk" -> as[ "Content" ], "FinishReason" -> as[ "FinishReason" ] |>
+        as_Association :> <| KeyTake[ as, { "FinishReason", "RawResponseWXF" } ], "ContentChunk" -> as[ "Content" ] |>
     ];
 
 requestChatChunks[ settings_, messages_, timeConstraint_ ] :=
@@ -1674,9 +1683,11 @@ chatHandlers[ container_, cellObject_, settings_ ] :=
 chatHandlers[ container_, cellObject_, settings_, messages_ ] :=
     $lastHandlers = With[
         {
-            (* The output so far and where this response starts in the log, for handling a refused response: *)
+            (* The output so far, for logging usage and handling a refused response: *)
             snapshot      = KeyTake[ container, { "FullContent", "DynamicContent" } ],
-            logStart      = Internal`BagLength @ $debugLog,
+            (* The body chunks of this response, for the same. These aren't taken from $debugLog, since another chat can add
+               its own to that or reset it: *)
+            events        = Internal`Bag[ ],
             autoOpen      = TrueQ @ $autoOpen,
             alwaysOpen    = TrueQ @ $alwaysOpen,
             autoAssist    = $AutomaticAssistance,
@@ -1731,6 +1742,7 @@ chatHandlers[ container_, cellObject_, settings_, messages_ ] :=
                     },
                     (* If an emulated stop token was previously detected, discard any remaining buffered text: *)
                     If[ ! (stopEmulation && $emulatedStopTriggered),
+                        Internal`StuffBag[ events, # ];
                         With[
                             {
                                 as = applyEmulatedStopTokens[
@@ -1758,7 +1770,7 @@ chatHandlers[ container_, cellObject_, settings_, messages_ ] :=
                                     "EventName"             -> "TaskFinished",
                                     "EmulatedStopTriggered" -> True
                                 |>;
-                                logUsage[ container, usageData ];
+                                logResponseUsage[ container, snapshot, usageData, Internal`BagPart[ events, All ] ];
                                 checkResponse[ $settings, Unevaluated @ container, cellObject, as ]
                             ]
                         ]
@@ -1787,9 +1799,9 @@ chatHandlers[ container_, cellObject_, settings_, messages_ ] :=
                         taskFinishedHandler[ #1 ];
                         Internal`StuffBag[ $debugLog, $lastStatus = #1 ];
                         checkFinishReason[ #1 ];
-                        logUsage[ container, usageData ];
+                        logResponseUsage[ container, snapshot, usageData, Internal`BagPart[ events, All ] ];
                         trimStopTokens[ container, stop ];
-                        With[ { refusal = refusalDetails @ logStart },
+                        With[ { refusal = refusalDetails @ Internal`BagPart[ events, All ] },
                             If[ AssociationQ @ refusal,
                                 handleRefusal[ $settings, Unevaluated @ container, cellObject, messages, snapshot, refusal, #1 ],
                                 checkResponse[ $settings, Unevaluated @ container, cellObject, #1 ]
@@ -1802,6 +1814,29 @@ chatHandlers[ container_, cellObject_, settings_, messages_ ] :=
     ];
 
 chatHandlers // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*logResponseUsage*)
+
+(* Logs the usage of a response. `snapshot` is the output from before the request. It has the text of earlier responses and
+   tool results, so it isn't part of the text to count if the service didn't report the usage: *)
+logResponseUsage // beginDefinition;
+
+logResponseUsage[ container_, snapshot_, data_, events_ ] := logUsage[
+    data[ "ChatNotebookSettings" ],
+    data[ "Messages" ],
+    dropPreviousText[ container[ "FullContent" ], snapshot[ "FullContent" ] ],
+    reportedUsage @ events
+];
+
+logResponseUsage // endDefinition;
+
+
+dropPreviousText // beginDefinition;
+dropPreviousText[ text_String, previous_String ] := StringDrop[ text, UpTo @ StringLength @ previous ];
+dropPreviousText[ text_, _ ] := text;
+dropPreviousText // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
@@ -2254,20 +2289,17 @@ checkFinishReason // endDefinition;
 (*refusalDetails*)
 
 (* Gives the "stop_details" of a refused response (with "category" and "explanation" keys), <| |> if a refused response
-   has none, or None if the response wasn't refused. `start` is the position of the response in the debug log.
+   has none, or None if the response wasn't refused. `events` are the response's body chunks.
    LLMConnections only gives the finish reason in processed chunks, so the details come from the raw chunks. These are
    joined before parsing, since a raw chunk can have more than one event or only part of one. *)
 refusalDetails // beginDefinition;
 
-refusalDetails[ start_Integer ] :=
-    refusalDetails @ Internal`BagPart[ $debugLog, start + 1 ;; ];
-
-refusalDetails[ log_List ] :=
-    If[ MemberQ[ Flatten @ Lookup[ log, "BodyChunkProcessed", { } ], KeyValuePattern[ "FinishReason" -> "refusal" ] ],
+refusalDetails[ events_List ] :=
+    If[ MemberQ[ Flatten @ Lookup[ events, "BodyChunkProcessed", { } ], KeyValuePattern[ "FinishReason" -> "refusal" ] ],
         FirstCase[
             Quiet[
                 Developer`ReadRawJSONString /@ StringCases[
-                    StringJoin @ Cases[ log, KeyValuePattern[ "BodyChunk" -> s_String ] :> s ],
+                    StringJoin @ Cases[ events, KeyValuePattern[ "BodyChunk" -> s_String ] :> s ],
                     StartOfLine ~~ "data:" ~~ json: Except[ "\n" ].. :> json
                 ]
             ],
