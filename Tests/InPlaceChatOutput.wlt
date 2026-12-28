@@ -105,6 +105,9 @@ VerificationTest[
         "```wl\nx\n```\nText after code"
     };
 
+    (* The last cell isn't always the output, since the front end can print messages from its own kernel in the notebook: *)
+    lastOutput[ ] := Last @ Cells[ $TestNotebook, CellStyle -> { "ChatOutput", "NotebookAssistant`Sidebar`ChatOutput" } ];
+
     (* A chat output cell that streams in a test notebook, with $container as its container: *)
     createStreamingOutput[ ] := withChat @ Module[ { cell, expr },
         $container = <| "DynamicContent" -> None, "FullContent" -> ProgressIndicator[ ], "UUID" -> "test" |>;
@@ -115,7 +118,7 @@ VerificationTest[
         ];
         SelectionMove[ $TestNotebook, After, Notebook ];
         NotebookWrite[ $TestNotebook, expr ];
-        cell = Last @ Cells @ $TestNotebook
+        cell = lastOutput[ ]
     ];
 
     streamText[ cell_, text_String ] := withChat @ Scan[
@@ -408,7 +411,7 @@ VerificationTest[
         {
             afterStream,
             (* The same cell, now with the whole response formatted as usual and no tail: *)
-            cell === Last @ Cells @ $TestNotebook,
+            cell === lastOutput[ ],
             tailCount @ cell,
             normalizeTextData @ First @ First @ final === formatWhole @ text,
             final[[ 2 ]],
@@ -569,7 +572,7 @@ VerificationTest[
         render[ expr_ ] := (
             SelectionMove[ $TestNotebook, After, Notebook ];
             NotebookWrite[ $TestNotebook, expr ];
-            ImageCrop @ Rasterize @ Last @ Cells @ $TestNotebook
+            ImageCrop @ Rasterize @ lastOutput[ ]
         );
 
         {
@@ -765,7 +768,7 @@ VerificationTest[
         after = NotebookRead @ cell;
         pages = CurrentValue[ cell, { TaggingRules, "PageData" } ];
         {
-            cell === Last @ Cells @ $TestNotebook,
+            cell === lastOutput[ ],
             tailCount @ cell,
             staticContent @ cell === normalizeTextData @ First @ First @ after,
             KeyTake[ pages, { "PageCount", "CurrentPage" } ],
@@ -807,7 +810,7 @@ VerificationTest[
         page = Wolfram`Chatbook`SendChat`Private`makeMinimalPageData[ TextData @ { "Previous" }, <| |> ];
         CurrentValue[ cell, { TaggingRules, "PageData" } ] = <| "Pages" -> <| 1 -> page |>, "PageCount" -> 1, "CurrentPage" -> 1 |>;
         withChat @ Wolfram`Chatbook`Common`writeReformattedCell[ $inPlaceSettings, None, cell ];
-        { NotebookRead @ #, Keys @ CurrentValue[ #, TaggingRules ] } & @ Last @ Cells @ $TestNotebook
+        { NotebookRead @ #, Keys @ CurrentValue[ #, TaggingRules ] } & @ lastOutput[ ]
     ], { } ],
     { Cell[ "Previous" | TextData[ "Previous" | { "Previous" } ], "ChatOutput", ___ ], { "PageData" } },
     SameTest -> MatchQ,
@@ -826,13 +829,13 @@ VerificationTest[
         |>;
         SelectionMove[ $TestNotebook, After, Notebook ];
         NotebookWrite[ $TestNotebook, Cell[ "Previous", "ChatOutput", TaggingRules -> rules ] ];
-        previous = Last @ Cells @ $TestNotebook;
+        previous = lastOutput[ ];
         (* The active cell takes the place of the previous one, as when a chat input is evaluated again: *)
         withChat @ Block[ { Wolfram`Chatbook`Common`cellPrint = (NotebookDelete @ previous; createStreamingOutput[ ]) & },
             cell = Wolfram`Chatbook`SendChat`Private`prepareChatOutputPage[ previous, Cell[ "", "ChatOutput" ] ]
         ];
         withChat @ Wolfram`Chatbook`Common`writeReformattedCell[ $inPlaceSettings, None, cell ];
-        restored = CurrentValue[ Last @ Cells @ $TestNotebook, TaggingRules ];
+        restored = CurrentValue[ lastOutput[ ], TaggingRules ];
         { KeyDrop[ restored, "PageData" ] === rules, Sort @ Keys @ restored[ "PageData" ] }
     ], { } ],
     { True, { "CurrentPage", "PageCount", "PagedOutput", "Pages" } },
@@ -864,7 +867,7 @@ VerificationTest[
         streamText[ cell, "The answer is 4." ];
         withChat @ Wolfram`Chatbook`SendChat`Private`writeFinalCell[ $inPlaceSettings, $container, cell ];
         {
-            cell === Last @ Cells @ $TestNotebook,
+            cell === lastOutput[ ],
             CurrentValue[ #, { TaggingRules, "Open" } ] & /@ toolCallCells @ cell,
             CurrentValue[ cell, { TaggingRules, "PageData", "PageCount" } ]
         }
