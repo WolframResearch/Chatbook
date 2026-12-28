@@ -612,8 +612,8 @@ resolveSkills // endDefinition;
 (* ::Subsubsection::Closed:: *)
 (*requestedSkills*)
 (* The "Skills" setting as a list. In the cloud, and where notebook editing is a preview that is not on, it is without the
-   skills that need notebook editing. The setting is checked first, so that a chat that has notebook editing on doesn't
-   probe the front end (see snapshotPacketQ): *)
+   skills that need notebook editing. The setting is checked first, so that this doesn't probe the front end if notebook
+   editing is on (see snapshotPacketQ): *)
 requestedSkills // beginDefinition;
 
 requestedSkills[ settings_Association ] :=
