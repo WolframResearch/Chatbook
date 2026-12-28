@@ -605,15 +605,29 @@ toolCallBoxes // beginDefinition;
 toolCallBoxes[ expr_ ] := Replace[ ToBoxes @ expr /. $synchronousBoxRule, InterpretationBox[ boxes_, ___ ] :> boxes ];
 toolCallBoxes // endDefinition;
 
+(* Templates of the front end (in Core.nb) that have the images described below. These are the starts of their names: *)
+$synchronousTemplates = Alternatives[
+    "CenteredInterval",
+    "EntityClass",
+    "EntityPropertyClass",
+    "FiniteFieldElement",
+    "ImplicitEntity",         (* also an EntityProperty with qualifiers *)
+    "LightDarkSwitched",
+    "NotebookObject",
+    "NumericalApproximation", (* Root and AlgebraicNumber *)
+    "SystemColor",
+    "ThemeColor"
+];
+
 (* The templates update their content asynchronously (see toolCallContent in Styles.wl), but then the front end shows a
    red box in place of an image that depends on a CurrentValue (e.g. for light and dark mode) or is read from a file,
    such as the "+" of a summary box or an icon (IconizedObject). These images don't need the main kernel, so they're
-   made synchronous again. If the images are in one of the front end's own templates (in Core.nb), the whole template or
-   icon is wrapped. This doesn't find images in a Manipulate (GH#2189): *)
+   made synchronous again. If the images are in one of the front end's own templates, the whole template or icon is
+   wrapped. This doesn't find images that are only made when they're shown, as in a Manipulate (GH#2189): *)
 $synchronousBoxRule = box: Alternatives[
     DynamicBox[ FEPrivate`FrontEndResource[ __ ], ___ ],
     InterpretationBox[ DynamicModuleBox[ _, TemplateBox[ _, "IconizedObject", ___ ], ___ ], __ ],
-    TemplateBox[ _, _String? (StringStartsQ[ "EntityClass"|"LightDarkSwitched"|"NotebookObject"|"SystemColor"|"ThemeColor" ]), ___ ]
+    TemplateBox[ _, _String? (StringStartsQ @ $synchronousTemplates), ___ ]
 ] :> StyleBox[ box, DynamicBoxOptions -> { SynchronousUpdating -> True } ];
 
 (* Code that leaves the tool call (see getCodeBlockContent) gets its original boxes back: *)

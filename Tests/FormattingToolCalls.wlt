@@ -1707,6 +1707,7 @@ VerificationTest[
             RawBoxes @ TemplateBox[ { "\"Europe\"", "EntityClass[\"Country\", \"Europe\"]" }, "EntityClass" ],
             LightDarkSwitched[ Red, Blue ],
             RawBoxes @ TemplateBox[ { "\"Untitled-1\"", "x" }, "NotebookObjectUUIDsUnsaved" ],
+            Root[ #^5 - # - 1 &, 1 ],
             SystemColor[ "Text" ],
             ThemeColor[ "Accent1" ],
             Quantity[ 3, "Meters" ]
@@ -1716,6 +1717,7 @@ VerificationTest[
         { "EntityClass" },
         { "LightDarkSwitched" },
         { "NotebookObjectUUIDsUnsaved" },
+        { "NumericalApproximationInterp" },
         { "SystemColor" },
         { "ThemeColor" },
         { }
