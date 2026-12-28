@@ -26,6 +26,11 @@ $maxSkillFileLength    = 2^16;
 (* Built-in skills that are only used when requested by name (e.g. in a persona's "Skills" list) or with "Skills" -> All: *)
 $optInSkills = { "resource-function-authoring" };
 
+(* Built-in skills that edit the user's notebook. Requesting them by name has no effect in the cloud, which has no notebook
+   editing, or where it is a preview that the user hasn't turned on (15.0 and the stock 16.0.0, see
+   notebookEditingPreviewQ): *)
+$notebookEditingSkills = { "resource-function-authoring" };
+
 (* Directories that are never listed or read from skills (in addition to hidden files): *)
 $ignoredSkillFileNames = { "__pycache__", "node_modules" };
 
@@ -593,7 +598,7 @@ resolveSkills // beginDefinition;
 resolveSkills[ settings: KeyValuePattern[ "ToolsEnabled" -> True ] ] := Enclose[
     <|
         settings,
-        "Skills" -> ConfirmMatch[ getSkills @ Lookup[ settings, "Skills", Automatic ], { $$llmSkill... }, "Skills" ]
+        "Skills" -> ConfirmMatch[ getSkills @ requestedSkills @ settings, { $$llmSkill... }, "Skills" ]
     |>,
     throwInternalFailure
 ];
@@ -602,6 +607,33 @@ resolveSkills[ settings: KeyValuePattern[ "ToolsEnabled" -> True ] ] := Enclose[
 resolveSkills[ settings_Association ] := <| settings, "Skills" -> { } |>;
 
 resolveSkills // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*requestedSkills*)
+(* The "Skills" setting as a list, without the skills that need notebook editing in the cloud, or if it is a preview that
+   is not on: *)
+requestedSkills // beginDefinition;
+
+requestedSkills[ settings_Association ] :=
+    requestedSkills[ Flatten @ { Lookup[ settings, "Skills", Automatic ] }, settings[ "NotebookEditing" ] ];
+
+requestedSkills[ specs_List, editing_ ] :=
+    If[ And[
+            IntersectingQ[ specs, $notebookEditingSkills ],
+            Or[
+                TrueQ @ $CloudEvaluation,
+                And[
+                    Wolfram`Chatbook`Tools`NotebookTools`notebookEditingPreviewQ[ ],
+                    ! Wolfram`Chatbook`Tools`NotebookTools`notebookEditingQ @ editing
+                ]
+            ]
+        ],
+        DeleteCases[ specs, Alternatives @@ $notebookEditingSkills ],
+        specs
+    ];
+
+requestedSkills // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)

@@ -314,12 +314,13 @@ VerificationTest[
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
 (*Resolving Skills*)
+(* Notebook editing is on in these tests, since the resource-function-authoring skill can need it (Notebook Editing): *)
 VerificationTest[
     resolvedSkillNames // ClearAll;
     resolvedSkillNames[ spec_ ] := resolvedSkillNames[ spec, True ];
     resolvedSkillNames[ spec_, toolsEnabled_ ] :=
         Wolfram`Chatbook`Skills`Private`skillName /@ Wolfram`Chatbook`Common`resolveSkills[
-            <| "ToolsEnabled" -> toolsEnabled, "Skills" -> spec |>
+            <| "ToolsEnabled" -> toolsEnabled, "NotebookEditing" -> True, "Skills" -> spec |>
         ][ "Skills" ];
     resolvedSkillNames[ Automatic ],
     { },
@@ -950,8 +951,9 @@ VerificationTest[
 VerificationTest[
     $skillSettings = Wolfram`Chatbook`Common`resolveAutoSettings @ <|
         Wolfram`Chatbook`Common`$defaultChatSettings,
-        "LLMEvaluator" -> "PlainChat",
-        "Skills"       -> { "resource-function-authoring" }
+        "LLMEvaluator"    -> "PlainChat",
+        "NotebookEditing" -> True,
+        "Skills"          -> { "resource-function-authoring" }
     |>;
     {
         Wolfram`Chatbook`Skills`Private`skillName /@ $skillSettings[ "Skills" ],
@@ -1167,7 +1169,7 @@ VerificationTest[
 VerificationTest[
     Map[
         Wolfram`Chatbook`Skills`Private`skillName /@ Wolfram`Chatbook`Common`resolveAutoSettings[
-            <| Wolfram`Chatbook`Common`$defaultChatSettings, # |>
+            <| Wolfram`Chatbook`Common`$defaultChatSettings, "NotebookEditing" -> True, # |>
         ][ "Skills" ] &,
         {
             <| "LLMEvaluator" -> "NotebookAssistant" |>,
@@ -1209,6 +1211,64 @@ VerificationTest[
     { { "resource-function-authoring" }, { "resource-function-authoring", "sample-skill" } },
     SameTest -> SameQ,
     TestID   -> "PersonaSkills-Merge"
+]
+
+(* ::**************************************************************************************************************:: *)
+(* ::Section::Closed:: *)
+(*Notebook Editing*)
+(* Where notebook editing is a preview (a front end without snapshots, such as 15.0), a chat only has the
+   resource-function-authoring skill, its tool and its catalog entry if the user turned notebook editing on. In the cloud,
+   it never has them, and elsewhere the setting doesn't matter: *)
+VerificationTest[
+    Table[
+        Block[
+            {
+                Wolfram`Chatbook`Tools`NotebookTools`Private`$stagedEdits = where === "Preview",
+                $CloudEvaluation = where === "Cloud"
+            },
+            With[
+                {
+                    settings = Wolfram`Chatbook`Common`resolveAutoSettings @ <|
+                        Wolfram`Chatbook`Common`$defaultChatSettings,
+                        "LLMEvaluator"    -> "NotebookAssistant",
+                        "NotebookEditing" -> editing
+                    |>
+                },
+                {
+                    Wolfram`Chatbook`Skills`Private`skillName /@ settings[ "Skills" ],
+                    MemberQ[ Wolfram`Chatbook`Common`toolName /@ settings[ "Tools" ], "ActivateSkill" ],
+                    StringQ @ Wolfram`Chatbook`Common`getSkillsPrompt @ settings
+                }
+            ]
+        ],
+        { where, { "Desktop", "Preview", "Cloud" } },
+        { editing, { Automatic, True, False } }
+    ],
+    With[ { on = { { "resource-function-authoring" }, True, True }, off = { { }, False, False } },
+        { { on, on, on }, { off, on, off }, { off, off, off } }
+    ],
+    SameTest -> SameQ,
+    TestID   -> "NotebookEditing-PersonaSkill"
+]
+
+(* Only the name is left out: other skills stay, and so does a skill that is given as an LLMSkill object or with All. *)
+VerificationTest[
+    Block[ { Wolfram`Chatbook`Tools`NotebookTools`Private`$stagedEdits = True },
+        Map[
+            Wolfram`Chatbook`Skills`Private`skillName /@ Wolfram`Chatbook`Common`resolveSkills[
+                <| "ToolsEnabled" -> True, "Skills" -> # |>
+            ][ "Skills" ] &,
+            {
+                "resource-function-authoring",
+                { "resource-function-authoring", $sampleSkill, ParentList },
+                { $builtInSkill },
+                All
+            }
+        ]
+    ],
+    { { }, { "sample-skill" }, { "resource-function-authoring" }, Keys @ $DefaultSkills },
+    SameTest -> SameQ,
+    TestID   -> "NotebookEditing-OtherSkills"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -1337,10 +1397,13 @@ VerificationTest[
 (* The NotebookAssistant persona opts into the resource-function-authoring skill (see Persona Skills), and settings
    can turn skills off: *)
 VerificationTest[
-    MemberQ[ #[ "Data" ][ "CanonicalName" ] & /@ GenerateLLMConfiguration[ # ][ "Tools" ], "ActivateSkill" ] & /@ {
-        "NotebookAssistant",
-        <| "LLMEvaluator" -> "NotebookAssistant", "Skills" -> None |>
-    },
+    Map[
+        MemberQ[
+            #[ "Data" ][ "CanonicalName" ] & /@ GenerateLLMConfiguration[ "NotebookAssistant", # ][ "Tools" ],
+            "ActivateSkill"
+        ] &,
+        { <| "NotebookEditing" -> True |>, <| "NotebookEditing" -> True, "Skills" -> None |> }
+    ],
     { True, False },
     SameTest -> SameQ,
     TestID   -> "GenerateLLMConfiguration-PersonaSkills"
