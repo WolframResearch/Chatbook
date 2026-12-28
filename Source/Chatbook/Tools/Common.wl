@@ -773,7 +773,10 @@ makeToolConfiguration // beginDefinition;
 makeToolConfiguration[ settings_Association ] := Enclose[
     Module[ { tools },
         tools = ConfirmMatch[ DeleteDuplicates @ Flatten @ Values @ $selectedTools, { ___LLMTool }, "SelectedTools" ];
-        $toolConfiguration = LLMConfiguration @ <| "Tools" -> tools, "ToolPrompt" -> makeToolPrompt @ settings |>
+        $toolConfiguration = LLMConfiguration @ <|
+            "Tools"      -> sessionEvaluatorTool /@ tools,
+            "ToolPrompt" -> makeToolPrompt @ settings
+        |>
     ],
     throwInternalFailure[ makeToolConfiguration @ settings, ## ] &
 ];
