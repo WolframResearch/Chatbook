@@ -142,7 +142,7 @@ VerificationTest[
     writeAnswer[ answer_String, rules_ ] := (
         SelectionMove[ $TestNotebook, After, Notebook ];
         NotebookWrite[ $TestNotebook, Cell[ TextData @ { answer }, "ChatOutput", TaggingRules -> rules ] ];
-        Last @ Cells @ $TestNotebook
+        Last @ Cells[ $TestNotebook, CellStyle -> "ChatOutput" ]
     );
     createPagedOutput[ firstRules_ ] := Module[ { first, output },
         first  = writeAnswer[ "First answer", firstRules ];

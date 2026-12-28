@@ -46,8 +46,10 @@ jobs:
         unzip -o /tmp/ResourceSystem.zip -d Assets/Snippets/Streamable/ResourceSystem
         unzip -o /tmp/Descriptions.zip -d Assets/Snippets/Streamable/Descriptions
 
+    # The paclet is installed for the tests: the front end evaluates dynamic content in its own kernel, which would use the
+    # Chatbook that comes with Wolfram Engine otherwise.
     - name: Build
-      run: wolframscript -f Scripts/BuildPaclet.wls --check=true --snippets=false
+      run: wolframscript -f Scripts/BuildPaclet.wls --check=true --snippets=false --install=true
 
     - name: InstallTestDependencies
       run: |
