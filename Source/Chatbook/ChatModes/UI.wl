@@ -453,8 +453,14 @@ sidebarOpenAsAssistantWindowButton[ nbo_, sidebarCell_ ] := Button[
                 setCurrentValue[ newNB, { TaggingRules, "ConversationTitle" }, chatTitle ];
                 writeWorkspaceChatTitleDockedCell[ newNB, WindowTitle ]
             ];
-            SelectionMove[ newNB, After, Notebook ];
-            NotebookWrite[ newNB, cells ];
+            (* the window's toolbar can already have moved the cursor into the chat input field, and SelectionMove only gets
+               it out of there if the notebook is selectable: *)
+            WithCleanup[
+                setCurrentValue[ newNB, Selectable, True ],
+                SelectionMove[ newNB, After, Notebook ];
+                NotebookWrite[ newNB, cells ],
+                setCurrentValue[ newNB, Selectable, Inherited ]
+            ];
             (* reveal the written cells by moving the chat input field to the bottom of the window: *)
             attachWorkspaceChatInput @ newNB
             ,
