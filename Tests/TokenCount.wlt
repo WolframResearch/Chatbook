@@ -572,6 +572,64 @@ VerificationTest[
     TestID   -> "LogUsage-Reported-xAI"
 ]
 
+(* The numbers of a service don't always add up (OpenRouter gave these for MiniMax M3). That must not end the chat: *)
+VerificationTest[
+    Lookup[
+        usageAfter @ bodyChunks @ <|
+            "usage" -> <|
+                "prompt_tokens"             -> 9098,
+                "completion_tokens"         -> 36,
+                "total_tokens"              -> 9134,
+                "completion_tokens_details" -> <| "reasoning_tokens" -> 37 |>
+            |>
+        |>,
+        { "Prompt", "Completion", "Reasoning" }
+    ],
+    { 9098, -1, 37 },
+    SameTest -> MatchQ,
+    TestID   -> "LogUsage-Reported-Inconsistent"
+]
+
+(* A tool call that a model writes as text ends the response early (see emulatedStopTokens), so its usage is estimated.
+   That doesn't count the result of the tool: *)
+VerificationTest[
+    Module[ { replies = { "/lookup_value\na\n/exec", "/lookup_value\nb\n/exec", "Done." }, submit },
+        submit[ _, _, opts___ ] := With[ { handlers = Lookup[ { opts }, HandlerFunctions ] },
+            handlers[ "BodyChunkReceived" ] @ <|
+                "BodyChunk"          -> "",
+                "BodyChunkProcessed" -> { <| "ContentChunk" -> First @ replies |> }
+            |>;
+            replies = Rest @ replies;
+            handlers[ "TaskFinished" ] @ <| "StatusCode" -> 200 |>;
+            None
+        ];
+        (* Tool evaluation writes the task to the output cell, which doesn't exist here: *)
+        Quiet[
+            Internal`InheritedBlock[ { Wolfram`Chatbook`Tools`Private`$toolBox },
+                Wolfram`Chatbook`AgentEvaluate[
+                    "Hello",
+                    <|
+                        "LLMEvaluator"        -> "PlainChat",
+                        "Model"               -> <| "Service" -> "OpenAI", "Name" -> "gpt-5.4" |>,
+                        "Authentication"      -> Automatic,
+                        "RequestMethod"       -> "ChatCompletions",
+                        "PromptGenerators"    -> { },
+                        "ToolsEnabled"        -> True,
+                        "ToolMethod"          -> "Simple",
+                        "Tools"               -> { LLMTool[ { "lookup_value", "" }, "name", StringRepeat[ "word ", 1000 ] & ] },
+                        "ProcessingFunctions" -> <| "ChatSubmit" -> submit |>
+                    |>
+                ]
+            ],
+            { FrontEndObject::notavail, General::stop }
+        ];
+        Lookup[ $ChatHandlerData[ "Usage" ], { "Requests", "Completion" } ]
+    ],
+    { 3, _? (LessThan[ 50 ]) },
+    SameTest -> MatchQ,
+    TestID   -> "LogUsage-Emulated-Stop"
+]
+
 (* The handlers of two chats that stream at the same time only log the usage of their own response: *)
 VerificationTest[
     Block[

@@ -209,6 +209,18 @@ VerificationTest[
     TestID   -> "Refusal-Event-Split-Across-Chunks"
 ]
 
+(* Another chat can reset the debug log before the response is finished: *)
+VerificationTest[
+    simulateChat[
+        "claude-opus-5-5",
+        <| "claude-opus-5-5" -> { refusalChunk[ "cyber" ] }, "claude-opus-4-8" -> { textChunk[ "Answer" ] } |>,
+        <| "HandlerFunctions" -> <| "TaskFinished" -> Function[ Wolfram`Chatbook`SendChat`Private`$debugLog = Internal`Bag[ ] ] |> |>
+    ],
+    <| "Result" -> "Answer", "Models" -> { "claude-opus-5-5", "claude-opus-4-8" }, "SameMessages" -> True |>,
+    SameTest -> SameQ,
+    TestID   -> "Refusal-Debug-Log-Reset"
+]
+
 (* A refusal after a tool call only discards the refused round, and the rest of the request stays on the fallback: *)
 VerificationTest[
     Module[ { result },

@@ -1298,21 +1298,17 @@ logUsage // endDefinition;
 (* The usage of one request. The token counts that the service didn't report are estimated: *)
 requestUsage // beginDefinition;
 
-requestUsage[ settings_, messages_, response_, reported_ ] := Enclose[
-    Module[ { counts, prompt, completion },
-        counts     = reportedTokenCounts @ reported;
-        prompt     = Lookup[ counts, "Prompt", tokenCount[ settings, messages ] ];
-        completion = Lookup[ counts, "Completion", If[ StringQ @ response, tokenCount[ settings, response ], 0 ] ];
+requestUsage[ settings_, messages_, response_, reported_ ] :=
+    With[ { counts = reportedTokenCounts @ reported },
+        (* A reported count can be negative, since the numbers of some services don't add up. That must not end the chat: *)
         <|
-            "Prompt"     -> ConfirmMatch[ prompt, $$size, "Prompt" ],
-            "Completion" -> ConfirmMatch[ completion, $$size, "Completion" ],
-            KeyDrop[ counts, { "Prompt", "Completion" } ],
+            "Prompt"     -> Lookup[ counts, "Prompt", tokenCount[ settings, messages ] ],
+            "Completion" -> Lookup[ counts, "Completion", If[ StringQ @ response, tokenCount[ settings, response ], 0 ] ],
+            counts,
             "Requests"   -> 1,
             If[ reported === <| |>, Nothing, "RawUsageData" -> { reported } ]
         |>
-    ],
-    throwInternalFailure
-];
+    ];
 
 requestUsage // endDefinition;
 
@@ -1324,7 +1320,8 @@ requestUsage // endDefinition;
 (* The token counts in a service's usage data, without those that it doesn't have. OpenAI's responses endpoint and Anthropic
    use "input_tokens", and chat completions (OpenAI, LLMKit and many other services) use "prompt_tokens". No token is
    counted twice: "Prompt" doesn't include the tokens that were written to the prompt cache or read from it, and
-   "Completion" doesn't include reasoning. The services' own counts do, except for Anthropic's input tokens: *)
+   "Completion" doesn't include reasoning. The services' own counts do, except for Anthropic's input tokens and xAI's
+   completion tokens: *)
 reportedTokenCounts // beginDefinition;
 
 reportedTokenCounts[ usage_Association ] :=
