@@ -5413,7 +5413,7 @@ prepareChatOutputPage[ target_CellObject, cell_Cell ] := Enclose[
         If[ ! IntegerQ @ pageData[ "CurrentPage" ], pageData[ "CurrentPage" ] = 1 ];
         pageData[ "PagedOutput" ] = True;
 
-        (* Used by restoreLastPage if the chat is stopped before its response starts: *)
+        (* Used by restoreLastPage if the chat is stopped before its response starts, or fails (see writeErrorCell): *)
         pageData[ "PreviousTaggingRules" ] = KeyDrop[ rules, "PageData" ];
 
         newCellObject = cellPrint @ cell;
@@ -6511,7 +6511,7 @@ restoreLastPage // beginDefinition;
 
 (* The cell gets the tagging rules that it had before the chat (see prepareChatOutputPage). Those of the active cell, such
    as its settings (see activeCellTaggingRules), aren't kept: *)
-restoreLastPage[ settings_, pageData_Association, cellObject_CellObject ] := Enclose[
+restoreLastPage[ settings_, pageData_Association, cellObject: _CellObject|_NotebookLocationSpecifier ] := Enclose[
     Module[ { rules, b64, bytes, content, uuid, cell },
 
         rules    = Append[
@@ -6593,7 +6593,21 @@ throwFailureToChatOutput // endDefinition;
 (* ::Subsubsection::Closed:: *)
 (*writeErrorCell*)
 writeErrorCell // beginDefinition;
-writeErrorCell[ cell_CellObject, as_ ] := NotebookWrite[ cell, errorCell @ as ];
+
+writeErrorCell[ cell_CellObject, as_ ] :=
+    writeErrorCell[ cell, errorCell @ as, CurrentValue[ cell, { TaggingRules, "PageData" } ] ];
+
+(* The active cell of a chat input that was evaluated again has the only copy of the previous answers (see
+   prepareChatOutputPage), so the last one is restored before it. The error replaces the active cell as usual, since
+   writing it after that cell would move the selection, e.g. while the user is typing in another cell: *)
+writeErrorCell[ cell_CellObject, error_Cell, pageData: KeyValuePattern[ "PreviousTaggingRules" -> _ ] ] := (
+    restoreLastPage[ $currentChatSettings, pageData, NotebookLocationSpecifier[ cell, "Before" ] ];
+    NotebookWrite[ cell, error ]
+);
+
+writeErrorCell[ cell_CellObject, error_Cell, _ ] :=
+    NotebookWrite[ cell, error ];
+
 writeErrorCell // endDefinition;
 
 (* ::**************************************************************************************************************:: *)

@@ -121,6 +121,17 @@ VerificationTest[
         cell = lastOutput[ ]
     ];
 
+    (* The active cell of a chat input that's evaluated again. It takes the place of the previous answer, which had the
+       given tagging rules: *)
+    createRegeneratingOutput[ rules_Association ] := Module[ { previous },
+        SelectionMove[ $TestNotebook, After, Notebook ];
+        NotebookWrite[ $TestNotebook, Cell[ "Previous", "ChatOutput", TaggingRules -> rules ] ];
+        previous = lastOutput[ ];
+        withChat @ Block[ { Wolfram`Chatbook`Common`cellPrint = (NotebookDelete @ previous; createStreamingOutput[ ]) & },
+            Wolfram`Chatbook`SendChat`Private`prepareChatOutputPage[ previous, Cell[ "", "ChatOutput" ] ]
+        ]
+    ];
+
     streamText[ cell_, text_String ] := withChat @ Scan[
         Wolfram`Chatbook`SendChat`Private`writeChunk0[ Dynamic @ $container, cell, #, # ] &,
         StringPartition[ text, UpTo[ 5 ] ]
@@ -820,20 +831,14 @@ VerificationTest[
 (* The previous page is restored with the tagging rules that its cell had, which are needed for the thumbs and "Copy
    ChatObject" and for sending the response as the model wrote it: *)
 VerificationTest[
-    WithTestNotebook[ Module[ { rules, previous, cell, restored },
+    WithTestNotebook[ Module[ { rules, cell, restored },
         rules = <|
             "CellToStringData" -> "*Previous*",
             "ChatDataID"       -> "TestChatDataID",
             "PromptCacheID"    -> "TestPromptCacheID",
             "WorkDurations"    -> { 1.5 }
         |>;
-        SelectionMove[ $TestNotebook, After, Notebook ];
-        NotebookWrite[ $TestNotebook, Cell[ "Previous", "ChatOutput", TaggingRules -> rules ] ];
-        previous = lastOutput[ ];
-        (* The active cell takes the place of the previous one, as when a chat input is evaluated again: *)
-        withChat @ Block[ { Wolfram`Chatbook`Common`cellPrint = (NotebookDelete @ previous; createStreamingOutput[ ]) & },
-            cell = Wolfram`Chatbook`SendChat`Private`prepareChatOutputPage[ previous, Cell[ "", "ChatOutput" ] ]
-        ];
+        cell = createRegeneratingOutput @ rules;
         withChat @ Wolfram`Chatbook`Common`writeReformattedCell[ $inPlaceSettings, None, cell ];
         restored = CurrentValue[ lastOutput[ ], TaggingRules ];
         { KeyDrop[ restored, "PageData" ] === rules, Sort @ Keys @ restored[ "PageData" ] }
@@ -841,6 +846,74 @@ VerificationTest[
     { True, { "CurrentPage", "PageCount", "PagedOutput", "Pages" } },
     SameTest -> MatchQ,
     TestID   -> "FrontEnd-Stopped-Paged-Output-Restores-TaggingRules-GH#2157"
+]
+
+(* If the request fails, the previous page is restored in the same way, and the error is written after it: *)
+VerificationTest[
+    WithTestNotebook[ Module[ { rules, cell, cells },
+        rules = <| "CellToStringData" -> "*Previous*", "ChatDataID" -> "TestChatDataID" |>;
+        cell  = createRegeneratingOutput @ rules;
+        streamText[ cell, "Partial response." ];
+        withChat @ Wolfram`Chatbook`SendChat`Private`writeErrorCell[ cell, <| "Error" -> "ServerResponseEmpty" |> ];
+        cells = Cells[ $TestNotebook, CellStyle -> { "ChatOutput", "Text" } ];
+        {
+            NotebookRead @ cells,
+            KeyDrop[ CurrentValue[ First @ cells, TaggingRules ], "PageData" ] === rules,
+            KeyTake[ CurrentValue[ First @ cells, { TaggingRules, "PageData" } ], { "PageCount", "CurrentPage" } ]
+        }
+    ], { } ],
+    {
+        {
+            Cell[ "Previous" | TextData[ "Previous" | { "Previous" } ], "ChatOutput", ___ ],
+            Cell[ _BoxData, "Text", ___ ]
+        },
+        True,
+        <| "PageCount" -> 1, "CurrentPage" -> 1 |>
+    },
+    SameTest -> MatchQ,
+    TestID   -> "FrontEnd-Failed-Paged-Output-Restores-Previous-GH#2181"
+]
+
+(* Writing the error doesn't move the selection, so what the user types next goes to the same place: into the cell they
+   were typing in, or below the error if the selection is still where sendChat puts it (after the active cell): *)
+VerificationTest[
+    Table[
+        WithTestNotebook[ Module[ { cell },
+            cell = createRegeneratingOutput @ <| |>;
+            SelectionMove[ $TestNotebook, After, Notebook ];
+            NotebookWrite[ $TestNotebook, Cell[ "Typing", "Section" ] ];
+            If[ typing,
+                SelectionMove[ First @ Cells[ $TestNotebook, CellStyle -> "Section" ], After, CellContents ],
+                SelectionMove[ cell, After, Cell ]
+            ];
+            withChat @ Wolfram`Chatbook`SendChat`Private`writeErrorCell[ cell, <| "Error" -> "ServerResponseEmpty" |> ];
+            NotebookWrite[ $TestNotebook, If[ typing, " more", Cell[ "New", "Subsection" ] ] ];
+            Replace[
+                NotebookRead @ Cells[ $TestNotebook, CellStyle -> { "ChatOutput", "Text", "Section", "Subsection" } ],
+                { Cell[ text_String, "Section", ___ ] :> text, Cell[ _, style_String, ___ ] :> style },
+                { 1 }
+            ]
+        ], { } ],
+        { typing, { True, False } }
+    ],
+    {
+        { "ChatOutput", "Text", "Typing more" },
+        { "ChatOutput", "Text", "Subsection", "Typing" }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "FrontEnd-Failed-Paged-Output-Keeps-Selection-GH#2181"
+]
+
+(* If there's no previous page, the error takes the place of the active cell: *)
+VerificationTest[
+    WithTestNotebook[ Module[ { cell },
+        cell = createStreamingOutput[ ];
+        withChat @ Wolfram`Chatbook`SendChat`Private`writeErrorCell[ cell, <| "Error" -> "ServerResponseEmpty" |> ];
+        NotebookRead @ Cells[ $TestNotebook, CellStyle -> { "ChatOutput", "Text" } ]
+    ], { } ],
+    { Cell[ _BoxData, "Text", ___ ] },
+    SameTest -> MatchQ,
+    TestID   -> "FrontEnd-Failed-Output-Without-Pages"
 ]
 
 (* The open state of a tool call in a paged output survives the end of the response: *)
