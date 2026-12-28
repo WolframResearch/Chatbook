@@ -47,11 +47,12 @@ $defaultChatTools0[ "WebFetcher" ] = <|
 (*webFetch*)
 webFetch // beginDefinition;
 webFetch[ KeyValuePattern @ { "url" -> url_, "format" -> fmt_ } ] := webFetch[ url, fmt ];
-webFetch[ url_, "Plaintext" ] := fetchWebText @ url;
-webFetch[ url: _URL|_String, fmt_String ] := webFetch[ url, fmt, Import[ url, { "HTML", fmt } ] ];
+webFetch[ url_, "Plaintext" ] := webFetch[ url, "Plaintext", fetchWebText @ url ];
+webFetch[ url: _URL|_String, fmt_String ] := webFetch[ url, fmt, importWebPage[ url, fmt ] ];
+webFetch[ url_, fmt_, failed_Failure ] := <| "Result" -> failed, "String" -> makeFailureString @ failed |>;
 webFetch[ url_, "ImageLinks", { } ] := <| "Result" -> { }, "String" -> "No links found at " <> TextString @ url |>;
 webFetch[ url_, "ImageLinks", links: { __String } ] := <| "Result" -> links, "String" -> StringRiffle[ links, "\n" ] |>;
-webFetch[ url_, fmt_, result_String ] := shortenWebText @ niceWebText @ result;
+webFetch[ url_, "Plaintext", text: _String | { __String } ] := shortenWebText @ niceWebText @ text;
 webFetch // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
@@ -66,20 +67,36 @@ fetchWebText[ url_String ] :=
     fetchWebText[ url, $webSession ];
 
 fetchWebText[ url_String, session: $$webSessionObject ] := Enclose[
-    Module[ { body, strings },
+    Module[ { body },
         ConfirmMatch[ WebExecute[ session, { "OpenPage" -> url } ], _Success | { __Success } ];
         Pause[ 3 ]; (* Allow time for the page to load *)
         body = ConfirmMatch[ WebExecute[ session, "LocateElements" -> "Tag" -> "body" ], { __WebElementObject } ];
-        strings = ConfirmMatch[ WebExecute[ "ElementText" -> body ], { __String } ];
-        shortenWebText @ niceWebText @ strings
+        ConfirmMatch[ WebExecute[ "ElementText" -> body ], { __String } ]
     ],
-    shortenWebText @ niceWebText @ Import[ url, { "HTML", "Plaintext" } ] &
+    importWebPage[ url, "Plaintext" ] &
 ];
 
 fetchWebText[ url_String, _Missing | _? FailureQ ] :=
-    shortenWebText @ niceWebText @ Import[ url, { "HTML", "Plaintext" } ];
+    importWebPage[ url, "Plaintext" ];
 
 fetchWebText // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*importWebPage*)
+importWebPage // beginDefinition;
+
+(* Import fails if the page can't be reached or its response has no content. This doesn't use messageFailure, since that
+   would silence the messages of later failures in the same chat: *)
+importWebPage[ url_, element_String ] := Replace[
+    Quiet @ Import[ url, { "HTML", element } ],
+    _? FailureQ :> Failure[
+        "WebFetchFailed",
+        <| "MessageTemplate" -> "Could not retrieve content from `1`.", "MessageParameters" -> { TextString @ url } |>
+    ]
+];
+
+importWebPage // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
