@@ -631,7 +631,7 @@ Each item was reproduced against main (375156fb). **[not encoded]** means no tes
 ### A whitespace-only line between two tables merges them [not encoded]
 
 - **Repro:** `FormatChatOutput["| a | b |\n|---|---|\n| 1 | 2 |\n  \n| c | d |\n|---|---|\n| 3 | 4 |"]`
-- **Observed:** One headed table with rows {1,2},{"",""},{c,d},{---,---},{3,4}. makeTableCell only splits on an exact "\n\n".
+- **Observed:** One headed table with rows {1,2},{"",""},{c,d},{---,---},{3,4}. makeTableCell only splits at line breaks with nothing between them.
 - **Expected:** Two tables, as with an empty line
 
 ### A delimiter row in any position other than the second is shown as data [not encoded]
