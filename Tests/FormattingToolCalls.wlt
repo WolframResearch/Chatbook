@@ -1690,6 +1690,40 @@ VerificationTest[
     TestID   -> "ToolCalls-Template-Synchronous-Images-GH#2147"
 ]
 
+(* Some images are in the front end's own templates, so these are synchronous as a whole. An EntityClass and a
+   NotebookObject are given as boxes, since they need entity data and a front end: *)
+VerificationTest[
+    Module[ { templates },
+        (* The names of the synchronous templates in the output of a tool call: *)
+        templates[ result_ ] := Cases[
+            tcTemplateArgs[
+                tcFormatCell @ <| "Name" -> "t", "ToolCall" -> "x", "Parameters" -> "q", "Result" -> result |>
+            ][[ 4 ]],
+            StyleBox[ TemplateBox[ _, name_, ___ ], DynamicBoxOptions -> { SynchronousUpdating -> True } ] :> name,
+            { 0, Infinity }
+        ];
+
+        templates /@ {
+            RawBoxes @ TemplateBox[ { "\"Europe\"", "EntityClass[\"Country\", \"Europe\"]" }, "EntityClass" ],
+            LightDarkSwitched[ Red, Blue ],
+            RawBoxes @ TemplateBox[ { "\"Untitled-1\"", "x" }, "NotebookObjectUUIDsUnsaved" ],
+            SystemColor[ "Text" ],
+            ThemeColor[ "Accent1" ],
+            Quantity[ 3, "Meters" ]
+        }
+    ],
+    {
+        { "EntityClass" },
+        { "LightDarkSwitched" },
+        { "NotebookObjectUUIDsUnsaved" },
+        { "SystemColor" },
+        { "ThemeColor" },
+        { }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "ToolCalls-Template-Synchronous-Images-Templates-GH#2190"
+]
+
 (* Inserted and copied code has the original boxes of an icon, which the notebook tools read as an <Iconize> tag: *)
 VerificationTest[
     Wolfram`Chatbook`Formatting`Private`getCodeBlockContent @ FirstCase[
