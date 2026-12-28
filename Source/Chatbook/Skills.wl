@@ -611,8 +611,9 @@ resolveSkills // endDefinition;
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
 (*requestedSkills*)
-(* The "Skills" setting as a list, without the skills that need notebook editing in the cloud, or if it is a preview that
-   is not on: *)
+(* The "Skills" setting as a list. In the cloud, and where notebook editing is a preview that is not on, it is without the
+   skills that need notebook editing. The setting is checked first, so that a chat that has notebook editing on doesn't
+   probe the front end (see snapshotPacketQ): *)
 requestedSkills // beginDefinition;
 
 requestedSkills[ settings_Association ] :=
@@ -624,8 +625,8 @@ requestedSkills[ specs_List, editing_ ] :=
             Or[
                 TrueQ @ $CloudEvaluation,
                 And[
-                    Wolfram`Chatbook`Tools`NotebookTools`notebookEditingPreviewQ[ ],
-                    ! Wolfram`Chatbook`Tools`NotebookTools`notebookEditingQ @ editing
+                    ! Wolfram`Chatbook`Tools`NotebookTools`notebookEditingQ @ editing,
+                    Wolfram`Chatbook`Tools`NotebookTools`notebookEditingPreviewQ[ ]
                 ]
             ]
         ],
