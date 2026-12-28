@@ -874,6 +874,36 @@ VerificationTest[
     TestID   -> "FrontEnd-Failed-Paged-Output-Restores-Previous-GH#2181"
 ]
 
+(* Writing the error doesn't move the selection, so what the user types next goes to the same place: into the cell they
+   were typing in, or below the error if the selection is still where sendChat puts it (after the active cell): *)
+VerificationTest[
+    Table[
+        WithTestNotebook[ Module[ { cell },
+            cell = createRegeneratingOutput @ <| |>;
+            SelectionMove[ $TestNotebook, After, Notebook ];
+            NotebookWrite[ $TestNotebook, Cell[ "Typing", "Section" ] ];
+            If[ typing,
+                SelectionMove[ First @ Cells[ $TestNotebook, CellStyle -> "Section" ], After, CellContents ],
+                SelectionMove[ cell, After, Cell ]
+            ];
+            withChat @ Wolfram`Chatbook`SendChat`Private`writeErrorCell[ cell, <| "Error" -> "ServerResponseEmpty" |> ];
+            NotebookWrite[ $TestNotebook, If[ typing, " more", Cell[ "New", "Subsection" ] ] ];
+            Replace[
+                NotebookRead @ Cells[ $TestNotebook, CellStyle -> { "ChatOutput", "Text", "Section", "Subsection" } ],
+                { Cell[ text_String, "Section", ___ ] :> text, Cell[ _, style_String, ___ ] :> style },
+                { 1 }
+            ]
+        ], { } ],
+        { typing, { True, False } }
+    ],
+    {
+        { "ChatOutput", "Text", "Typing more" },
+        { "ChatOutput", "Text", "Subsection", "Typing" }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "FrontEnd-Failed-Paged-Output-Keeps-Selection-GH#2181"
+]
+
 (* If there's no previous page, the error takes the place of the active cell: *)
 VerificationTest[
     WithTestNotebook[ Module[ { cell },
