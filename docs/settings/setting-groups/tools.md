@@ -120,6 +120,8 @@ After resolution, the value is always a flat list of `LLMSkill` objects (`{ ___L
 2. Names are looked up in `$DefaultSkills`. Unknown names issue a `Chatbook::SkillNotFound` message and are skipped; other invalid values issue `Chatbook::InvalidSkillSpecification`.
 3. `LLMSkill` objects are used as given. When several skills have the same name, the last one wins.
 
+Before that, `requestedSkills` leaves out the names in `$notebookEditingSkills` in the cloud, and where notebook editing is a preview that the user hasn't turned on (see [`"NotebookEditing"`](#notebookediting)), without a message and without importing the skills.
+
 Chatbook only reads the association inside `LLMSkill[<|...|>]` (`"Name"`, `"Description"`, `"Location"`, and `"Body"`), so it doesn't depend on the `LLMSkill` implementation in LLMFunctions.
 
 ### Skill Tool
@@ -153,7 +155,7 @@ The parser is lenient: it strips a byte order mark, normalizes line endings, and
 
 Skills listed in `$optInSkills` are excluded from `Automatic` and `ParentList`, so they are only used when requested by name or with `All`:
 
-- **`resource-function-authoring`** — creating, filling in, checking, test-deploying and updating [Wolfram Function Repository](https://resources.wolframcloud.com/FunctionRepository) definition notebooks, and answering reviewers' comments. Built-in personas that have the `WolframLanguageEvaluator` tool request it by name, except AgentOne and AgentOneCoder (see [Persona Overrides](#persona-overrides-1)), and it is [activated automatically](#notebook-skills) for function definition notebooks.
+- **`resource-function-authoring`** — creating, filling in, checking, test-deploying and updating [Wolfram Function Repository](https://resources.wolframcloud.com/FunctionRepository) definition notebooks, and answering reviewers' comments. Built-in personas that have the `WolframLanguageEvaluator` tool request it by name, except AgentOne and AgentOneCoder (see [Persona Overrides](#persona-overrides-1)), and it is [activated automatically](#notebook-skills) for function definition notebooks. It edits the user's notebook, so it is in `$notebookEditingSkills`: in 15.0 and the stock 16.0.0, a chat only has it if the user turned on [`"NotebookEditing"`](#notebookediting), also if the chat's settings name it. In the cloud, which has no notebook editing, its name has no effect. `All` and an `LLMSkill` object still give it. Kernels without a front end aren't affected.
 
 Built-in skills are also offered to other AI apps through the `"AgentTools"` paclet extension in `PacletInfo.wl` (`"AgentSkills" -> {...}`), which is why they live in `AgentTools/AgentSkills`: `AgentTools` is the extension's default root. Validate the extension with ``Wolfram`AgentTools`ValidateAgentToolsPacletExtension[PacletObject["Wolfram/Chatbook"]]``. Validating and installing the skills needs AgentTools 2.2.37 or later: earlier versions, such as the 2.2.29 in Wolfram 16.0, list the extension but fail to read its skills. Skills exported this way can't rely on the Notebook Assistant's tools, so they need a section for apps that only have a Wolfram Language evaluator.
 
@@ -179,7 +181,7 @@ To add a notebook skill, add the notebook's `"ResourceType"` with the skill name
 ### Integration Points
 
 - **Dependencies**: Resolved after `"ToolsEnabled"` in `resolveAutoSettings0`.
-- **LLM passthrough**: Not passed to `LLMConfiguration` as `"Skills"`. The skill tool is included in `"Tools"` and the catalog in the system prompt, so `GenerateLLMConfiguration` includes both.
+- **LLM passthrough**: Not passed to `LLMConfiguration` as `"Skills"`. The skill tool is included in `"Tools"` and the catalog in the system prompt, so `GenerateLLMConfiguration` includes both. It doesn't read the user's settings, so where notebook editing is a preview, it needs `"NotebookEditing" -> True` in its options to include the `resource-function-authoring` skill.
 - **Persona inheritance**: Not listed in `$nonInheritedPersonaValues`, so it is inherited from persona configurations. A persona's list is merged with the chat's value like other persona settings: `ParentList` in the persona's list stands for the chat's value when that is set, and for the default skills otherwise. A chat value of `None` gives no skills, also with a persona's list (`toSkillRules`), so it turns off the skills that a persona requests. `makeCurrentRole` drops the persona's unresolved `"Skills"` value along with `"Tools"` when building the system prompt.
 
 ### Preferences UI
@@ -245,6 +247,7 @@ Whether the sidebar and the Notebook Assistant window get the [notebook tools](#
 
 ### Integration Points
 
+- **Skills**: where notebook editing is a preview, `requestedSkills` (`Skills.wl`) leaves out the skills that need it (`resource-function-authoring`) while it is off, in every chat, also in chat notebooks (which never have the notebook tools). In the cloud, it leaves them out whatever the setting is.
 - **Assistant warm-up**: `initializeCellSyntax` (`ChatModes/UI.wl`) only loads CodeParser for the cell syntax when it is on in the `$FrontEnd` settings.
 - Not listed in `$usableChatSettingsKeys`, `$popOutSettings`, or `$nonInheritedPersonaValues`.
 

@@ -9,6 +9,7 @@ How to add an agent skill to Chatbook, and what we learned writing the first one
 - **Who gets it:**
   - Add the name to `$optInSkills` (`Skills.wl`) unless every chat should have it. A skill in the catalog costs tokens in every request: for the authoring skill, its catalog entry and the skill tool add about 2,000 characters (500 tokens) to the system prompt. Importing the skill adds about 30 ms to the first chat of a session; later chats reuse it.
   - Request it by name in the personas that should have it (`"Skills" -> {"name", ParentList}`), and add a test like `PersonaSkills-EvaluatorPersonas`. The persona's skill stays when the user's tool selection leaves out a tool the skill uses (for the authoring skill, the evaluator), so say in the skill what to do without it.
+  - If it edits the user's notebook, add the name to `$notebookEditingSkills` (`Skills.wl`) too. Where notebook editing is a preview (15.0 and the stock 16.0.0), chats then only have it if the user turned notebook editing on. In the cloud, they never have it.
 - **Other AI apps:** list the skill in the `"AgentTools"` extension of `PacletInfo.wl` (`"AgentSkills" -> {...}`), and check the extension with ``Wolfram`AgentTools`ValidateAgentToolsPacletExtension`` (AgentTools 2.2.37 or later).
 - **A kind of resource definition notebook:** add its `"ResourceType"` to `$notebookTypeSkills` (`Skills.wl`). The skill's instructions are then added to chats about such a notebook without a tool call (see [Notebook Skills](settings/setting-groups/tools.md#notebook-skills)).
 

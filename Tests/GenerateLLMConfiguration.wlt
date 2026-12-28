@@ -59,10 +59,13 @@ VerificationTest[
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
 (*Tools*)
-(* The persona requests the resource-function-authoring skill, which adds the skill tool (see Skills.wlt), and
-   FileReader is only available from 15.1 on: *)
+(* The persona requests the resource-function-authoring skill, which adds the skill tool and can need notebook editing
+   (see Skills.wlt), and FileReader is only available from 15.1 on: *)
 VerificationTest[
-    Sort[ #[ "Data" ][ "CanonicalName" ] & /@ GenerateLLMConfiguration[ "NotebookAssistant" ][ "Tools" ] ],
+    Sort @ Map[
+        #[ "Data" ][ "CanonicalName" ] &,
+        GenerateLLMConfiguration[ "NotebookAssistant", <| "NotebookEditing" -> True |> ][ "Tools" ]
+    ],
     {
         "ActivateSkill",
         "CreateNotebook",
@@ -80,7 +83,10 @@ VerificationTest[
 VerificationTest[
     Map[
         #[ "Data" ][ "CanonicalName" ] &,
-        GenerateLLMConfiguration[ "NotebookAssistant", <| "Tools" -> { "WebSearcher" } |> ][ "Tools" ]
+        GenerateLLMConfiguration[
+            "NotebookAssistant",
+            <| "NotebookEditing" -> True, "Tools" -> { "WebSearcher" } |>
+        ][ "Tools" ]
     ],
     { "WebSearcher", "ActivateSkill" },
     SameTest -> MatchQ,
