@@ -1354,6 +1354,10 @@ requireNoTag // endDefinition;
 (*rawData*)
 rawData // beginDefinition;
 
+(* Recorded boxes are found by their exact text, and a line break before an expression is read as an expression of its
+   own, so white space around the boxes is taken off first (GH#2175). *)
+rawData[ text_String ] /; StringTrim @ text =!= text := rawData @ StringTrim @ text;
+
 (* The boxes that the text between <RawBoxes> tags stands for: what was recorded for it when it was read, marked as the
    user's own, or else what the model wrote, which has to pass the rule for its data (see checkedData) and be boxes
    (see requireBoxes). The value is held from checkedData on, so that a Sequence is one value.

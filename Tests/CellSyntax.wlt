@@ -3602,6 +3602,38 @@ VerificationTest[
     TestID   -> "Write-RawBoxesWithBoxData-GH#2126"
 ]
 
+(* Line breaks around the boxes in the tags are not a part of them: *)
+VerificationTest[
+    With[ { raw = "<RawBoxes>\nSuperscriptBox[\"x\", \"2\"]\n</RawBoxes>" },
+        csCells @ StringJoin[
+            "<cell style='Input'>\n", raw, "\n</cell>\n",
+            "<cell style='Input'>\ng[", raw, "]\n</cell>\n",
+            "<cell style='Text'>\nSome ", raw, " text.\n</cell>"
+        ]
+    ],
+    {
+        Cell[ BoxData @ SuperscriptBox[ "x", "2" ], "Input" ],
+        Cell[ BoxData @ RowBox @ { "g", "[", SuperscriptBox[ "x", "2" ], "]" }, "Input" ],
+        Cell[ TextData @ { "Some ", Cell @ BoxData @ SuperscriptBox[ "x", "2" ], " text." }, "Text" ]
+    },
+    SameTest -> MatchQ,
+    TestID   -> "Write-RawBoxesWithLineBreaks-GH#2175"
+]
+
+(* The user's own boxes are found with line breaks around them too. As new boxes, these would be refused: *)
+VerificationTest[
+    With[ { cell = Cell[ BoxData @ TagBox[ SuperscriptBox[ "x", "2" ], HoldForm ], "Input" ] },
+        csRoundTrip[ cell, StringReplace @ # ] === cell & /@ {
+            "<RawBoxes>" -> "<RawBoxes>\n",
+            "</RawBoxes>" -> "\n</RawBoxes>",
+            { "<RawBoxes>" -> "<RawBoxes>\n", "</RawBoxes>" -> "\n</RawBoxes>" }
+        }
+    ],
+    { True, True, True },
+    SameTest -> MatchQ,
+    TestID   -> "Write-RecordedRawBoxesWithLineBreaks-GH#2175"
+]
+
 (* A StyleBox or a link that holds other boxes than text corrupts the cell if it is an item of text itself, so it is in
    an inline cell. The front end gives the cell back as it is written (and the cell after it, which a corrupt cell
    takes with it). *)
