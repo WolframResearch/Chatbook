@@ -147,19 +147,13 @@ VerificationTest[
     TestID   -> "LabelledTool-Cache"
 ]
 
-(* The Notebook Assistant creates the labelled tools in its warm-up, for the same tool objects that its chats use. Its
-   evaluator runs code in the user's kernel: *)
+(* The Notebook Assistant creates the labelled tools in its warm-up, for the same tool objects that its chats use: *)
 VerificationTest[
-    Block[
-        {
-            Wolfram`Chatbook`Tools`Private`$labelledToolCache = <| |>,
-            Wolfram`Chatbook`Common`$toolOptions =
-                Wolfram`Chatbook`ChatModes`Common`$notebookAssistanceWorkspaceSettings[ "ToolOptions" ]
-        },
+    Block[ { Wolfram`Chatbook`Tools`Private`$labelledToolCache = <| |> },
         Wolfram`Chatbook`Common`initializeToolCallLabels[ ];
         {
             First @ Wolfram`Chatbook`Tools`Private`$labelledToolCache[ "wolfram_language_evaluator" ] ===
-                Wolfram`Chatbook`Common`sessionEvaluatorTool @ $evaluatorTool,
+                Wolfram`Chatbook`Common`$defaultChatTools[ "WolframLanguageEvaluator" ],
             schemaProperties @ Last @ Wolfram`Chatbook`Tools`Private`$labelledToolCache[ "wolfram_language_evaluator" ]
         }
     ],

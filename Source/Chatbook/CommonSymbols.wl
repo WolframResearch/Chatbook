@@ -479,7 +479,6 @@ BeginPackage[ "Wolfram`Chatbook`Common`" ];
 `serializeSpeechInput;
 `serviceIcon;
 `serviceName;
-`sessionEvaluatorTool;
 `setCV;
 `setCurrentValue;
 `setEditApproval;
