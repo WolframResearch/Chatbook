@@ -19,7 +19,7 @@ $wolframLanguageEvaluatorIcon = chatbookIcon[ "ToolIconWolframLanguageEvaluator"
 (* ::Subsection::Closed:: *)
 (*Description*)
 $wolframLanguageEvaluatorDescription = "\
-Evaluate Wolfram Language code for the user in a separate kernel. \
+Evaluate Wolfram Language code for the user. \
 The user does not automatically see the result. \
 Do not ask permission to evaluate code. \
 You must include the result in your response in order for them to see it. \
