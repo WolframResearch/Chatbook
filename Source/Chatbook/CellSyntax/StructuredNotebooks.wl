@@ -19,7 +19,8 @@ Needs[ "Wolfram`Chatbook`ErrorUtils`" ];
          </cell>
 
      structuredSections finds the sections, sectionString writes one and sectionItems reads one.
-   - Inline code is template input, as the Template Input button of the notebook's toolbar reads it (templateBoxes).
+   - Inline code is template input, as the Template Input button of the notebook's toolbar reads it (templateBoxes), or
+     the code as it is if it has a "!" before it (literalBoxes).
    - What the template and the toolbar give every cell (options, tags, the buttons of a header) is not shown.
 
    What differs between the types of resource definition notebooks is data in $structuredNotebooks. $structuredNotebook is
@@ -31,9 +32,6 @@ Needs[ "Wolfram`Chatbook`ErrorUtils`" ];
 (* ::Section::Closed:: *)
 (*Configuration*)
 $structuredNotebook = None;
-
-(* Whether a string in inline code is an argument in the cell that is written (set by tagCell) *)
-$argumentStrings = False;
 
 (* Of a section with more checkboxes than this, only the checked ones are shown, unless the whole text is asked for *)
 $maxCheckboxes = 60;
@@ -51,8 +49,6 @@ $templateFont = FontFamily -> "Source Sans Pro";
                                                    since it depends on the version of the template.
                           "NewItem"  a new item cell without its content. The section can't be empty if it has none.
      "Placeholders"     the texts of the template that stand where the author has not written anything yet
-     "ArgumentStrings"  the styles of cells in which "name" in inline code is an argument. In any other cell a string is
-                        what it says, as in the text about an example.
      "NewCells"         the options that a new cell of a style gets, as the toolbar gives them *)
 $structuredNotebooks = <|
     "Function" -> <|
@@ -92,7 +88,6 @@ $structuredNotebooks = <|
             "Additional information about limitations, issues, etc.",
             "Additional information for the reviewer."
         },
-        "ArgumentStrings" -> { "UsageInputs", "UsageDescription", "Notes", "TableNotes" },
         "NewCells" -> <|
             "UsageInputs"   :> { $templateFont },
             "AuthorComment" :> { CellTags -> { "AuthorComment", "CommentCell" }, CellFrameLabels -> { { None, $commentLabel }, { None, None } } }
@@ -131,6 +126,9 @@ $argumentStart = "[a-z\\x{0391}-\\x{03A9}\\x{03B1}-\\x{03C9}]";
 
 (* A name with a subscript in template input: x$1 *)
 $$indexedName = RegularExpression[ "\\p{L}\\w*\\$\\w+" ];
+
+(* A string, a long name (\[Rule]) or a name in inline code, as literalPieceQ looks for them *)
+$$codeName = RegularExpression[ "\"(?:\\\\.|[^\"\\\\])*\"|\\\\\\[\\w+\\]|[\\p{L}$_][\\w$]*" ];
 
 (* A styled name in a string, in linear syntax *)
 $$styledName = RegularExpression[ "\\x{F7C1}\\x{F7C9}\\x{F7C8}StyleBox\\[\\\\?\"([^\"\\\\]*)\\\\?\",\\s*\\\\?\"T[IR]\\\\?\"\\]\\x{F7C0}" ];
@@ -686,7 +684,7 @@ templatePiece // beginDefinition;
 templatePiece[ boxes_ ] := Module[ { tokens, code, text },
     tokens = Catch[ templateTokens @ boxes, $noTemplate ];
     code   = If[ tokens === None, "", Block[ { $cellOriginals = None }, exactCode @ tokens ] ];
-    text   = "``" <> code <> "``";
+    text   = If[ literalPieceQ[ boxes, tokens, code ], "!", "" ] <> "``" <> code <> "``";
     Which[
         ! inlineCodeQ @ code, None,
         KeyExistsQ[ $cellPieces, text ], text,
@@ -695,6 +693,15 @@ templatePiece[ boxes_ ] := Module[ { tokens, code, text },
 ];
 
 templatePiece // endDefinition;
+
+
+(* Whether an inline cell has code without formatting, which template input would give it: some name or string in the code
+   is more than a token then. A usage cell, which comes without a style here, does not count: the template's own usage has
+   no formatting. *)
+literalPieceQ // beginDefinition;
+literalPieceQ[ Cell[ BoxData[ tokens_, ___ ], _String, ___ ], tokens_, code_String ] := AnyTrue[ StringCases[ code, $$codeName ], templateToken @ # =!= # & ];
+literalPieceQ[ _, _, _String ] := False;
+literalPieceQ // endDefinition;
 
 
 (* Boxes without what template input makes of the names in them. An italic name that is not one for template input
@@ -728,34 +735,46 @@ templateCell[ code_String ] := original @ Cell[ BoxData @ templateBoxes @ code, 
 templateCell // endDefinition;
 
 
+(* Inline code with a "!" before it: the same cell with the code as it is *)
+literalCell // beginDefinition;
+literalCell[ code_String ] := original @ Cell[ BoxData @ literalBoxes @ code, "InlineFormula", $templateFont ];
+literalCell // endDefinition;
+
+
 templateBoxes // beginDefinition;
 
 (* The boxes of template input:
-   - A name that starts with a lowercase or a Greek letter is an argument. So is one in a string ("name"), in the cells
-     that $argumentStrings is True for.
+   - A name that starts with a lowercase or a Greek letter is an argument. So is one in a string ("name"), unless it has a
+     backslash, which $$styledName does not read.
    - x$1 is a name with a subscript, and $$ an ellipsis between arguments.
    - The name of a system symbol is a link to its page.
    This does not call DefinitionNotebookClient`StringTemplateInput, whose rules these are, since that searches the
    documentation for strings and unknown names. This takes seconds and gives wrong links ("Function" is linked to
    ref/netencoder/Function). *)
-templateBoxes[ code_String ] := With[
+templateBoxes[ code_String ] := literalBoxes @ code /. token_String :> templateToken @ token;
+templateBoxes // endDefinition;
+
+
+(* The boxes of the code as it is, without the spaces that were typed *)
+literalBoxes // beginDefinition;
+
+literalBoxes[ code_String ] := With[
     {
         text = StringReplace[ StringReplace[ code, $characterNames ], "\[OpenCurlyDoubleQuote]" | "\[CloseCurlyDoubleQuote]" -> "\"" ]
     },
     requireInertText[ text, $$linearSyntax ];
-    codeTokens[ { text }, { } ] /. token_String :> templateToken @ token
+    DeleteCases[ codeTokens[ { text }, { } ], _String? spaceQ, Infinity ]
 ];
 
-templateBoxes // endDefinition;
+literalBoxes // endDefinition;
 
 
 templateToken // beginDefinition;
-templateToken[ token_String ] /; StringMatchQ[ token, " ".. ] := Sequence @@ { };
 templateToken[ "$$" ] := StyleBox[ "\[Ellipsis]", "TR" ];
 templateToken[ token_String ] /; StringMatchQ[ token, RegularExpression[ $argumentStart <> ".*" ] | $$indexedName ] := argumentBoxes @ token;
 templateToken[ token_String ] /; linkedSymbolQ @ token := templateLink[ token, "paclet:ref/" <> token ];
 
-templateToken[ token_String ] /; $argumentStrings && StringMatchQ[ token, RegularExpression[ "\"" <> $argumentStart <> "[^\"]*\"" ] ] :=
+templateToken[ token_String ] /; StringMatchQ[ token, RegularExpression[ "\"" <> $argumentStart <> "[^\"\\\\]*\"" ] ] :=
     "\"" <> linearSyntax @ argumentBoxes @ StringTake[ token, { 2, -2 } ] <> "\"";
 
 templateToken[ token_String ] := token;

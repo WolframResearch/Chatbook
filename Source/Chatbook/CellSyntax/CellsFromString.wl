@@ -52,7 +52,6 @@ $dataContext = "Wolfram`Chatbook`CellSyntax`Data`";
      $cellName            what a message calls the cell that it is about (it has a value outside of a tag too)
    Set by tagCell, while the content of a cell is made:
      $existingCell        the cell that the tag names, whose own templates a body can hold (None for a new cell)
-     $argumentStrings     whether a string in inline code is an argument (see templateBoxes)
    Set by codeContent and codeBoxes, while the code of a cell is written:
      $spaced              True if the spaces around operators are CellToString's, which are taken out
      $lineBreak           the line break that the cell uses
@@ -259,6 +258,13 @@ $textPieceRules := $textPieceRules = Flatten @ {
     RegularExpression[ "`([^`\\n]+)`" ] :> markdownPiece[ "Code", "$0", "$1" ]
 };
 
+(* In a structured notebook, inline code with a "!" before it is the code as it is (literalCell). After a letter or a digit
+   the "!" is text. *)
+$literalCodeRules = {
+    RegularExpression[ "(?<!\\w)!``([^\\n]+?)``" ] :> markdownPiece[ "LiteralCode", "$0", "$1" ],
+    RegularExpression[ "(?<!\\w)!`([^`\\n]+)`" ] :> markdownPiece[ "LiteralCode", "$0", "$1" ]
+};
+
 (* What plain text is read as, from left to right: an escape, a long name, an HTML entity *)
 $textEscapes := $textEscapes = {
     "\\" ~~ char: ("\\" | "`" | "$" | "*" | "|" | "]" | "~" | "_" | "#") :> char,
@@ -453,7 +459,7 @@ Read the cell without a length limit and write that, or leave out the attribute 
             "ID"         -> id,
             "Cell"       -> If[ body === None && old =!= None,
                                 Missing[ "Unchanged" ],
-                                Block[ { $existingCell = old, $argumentStrings = structuredNotebookQ[ ] && IntersectingQ[ styles, $structuredNotebook[ "ArgumentStrings" ] ] },
+                                Block[ { $existingCell = old },
                                     Cell[
                                         cellContent[ Replace[ body, None -> "" ], old, styles ],
                                         Sequence @@ styles,
@@ -798,7 +804,11 @@ checkedItems // endDefinition;
 (* ::Subsection::Closed:: *)
 (*textItems*)
 textItems // beginDefinition;
-textItems[ text_String ] := Flatten @ Map[ textItem, joinStrings @ StringSplit[ text, $textPieceRules ] ];
+textItems[ text_String ] :=
+    With[ { rules = If[ structuredNotebookQ[ ], Join[ $literalCodeRules, $textPieceRules ], $textPieceRules ] },
+        Flatten @ Map[ textItem, joinStrings @ StringSplit[ text, rules ] ]
+    ];
+
 textItems // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
@@ -817,7 +827,7 @@ textItem[ uriPiece[ uri_String ] ] := inlineBox @ uriBoxes @ uri;
 textItem[ piece_iconizePiece ] := inlineBox @ iconizedBoxes @ piece;
 (* In a structured notebook, inline code and links that the cell itself does not have are made new: the boxes of other cells
    can be of an older form. *)
-textItem[ markdownPiece[ type: "Code" | "Link", markdown_String, parts___String ] ] /; structuredNotebookQ[ ] :=
+textItem[ markdownPiece[ type: "Code" | "LiteralCode" | "Link", markdown_String, parts___String ] ] /; structuredNotebookQ[ ] :=
     With[ { own = Lookup[ $originals, $cellID, <| |> ] },
         If[ KeyExistsQ[ own, markdown ], original @ own @ markdown, markdownBoxes[ type, parts ] ]
     ];
@@ -875,6 +885,7 @@ markdownBoxes // beginDefinition;
    tables, since it also turns inline code into links, and digits in a formula into text. *)
 markdownBoxes[ "Code", code_String ] /; structuredNotebookQ[ ] := templateCell @ code;
 markdownBoxes[ "Code", code_String ] := Cell[ BoxData @ code, "InlineCode" ];
+markdownBoxes[ "LiteralCode", code_String ] := literalCell @ code;
 
 (* Models write an argument as *list* too: *)
 markdownBoxes[ "Emphasis", "*" | "_", name_String ] /; structuredNotebookQ[ ] && StringMatchQ[ name, RegularExpression[ "[a-z]\\w*" ] ] :=

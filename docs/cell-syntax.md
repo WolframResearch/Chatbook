@@ -249,11 +249,13 @@ In text and in usage cells, inline code is read as the Template Input button of 
 | ``` ``x$1`` ``` | A subscript |
 | ``` ``{x$1, $$}`` ``` or `\[Ellipsis]` | An ellipsis between arguments |
 | ``` ``Range`` ```, ``` [Range](paclet:ref/Range) ``` | A link to the page of a system symbol |
-| ``` ``"prop"`` ``` | A string whose name is an argument, in the styles of `"ArgumentStrings"`. In any other style (the captions of examples) it is the string itself |
+| ``` ``"prop"`` ``` | A string whose name is an argument |
+| ``` !``list$i`` ``` | The code as it is, in the same inline cell but without arguments, subscripts and links |
 | `*str*` | An argument, if it is a single name that starts like one |
 
 - Each piece is an `InlineFormula` cell of its own (`templateCell`), also a link. The front end tests whether the mouse is over the cell that a link is in, so links that stand directly in the text of one cell are all highlighted together.
 - `templateBoxes` makes the boxes. It follows the rules of ``DefinitionNotebookClient`StringTemplateInput`` but does not call it: that function searches the documentation for strings and unknown names, which takes seconds and gives wrong links.
+- A `!` after a letter or a digit is text (`Wow!`), and so is any `!` in other notebooks (`$literalCodeRules`). In a Markdown table in a text cell, inline code is not template input, so a `!` is text there too; a `TableNotes` table reads both. Inline code that a notebook has without formatting is shown with a `!` if template input would give it any. In 178 published notebooks that is about 2 % of the inline code, most of it system symbols without a link.
 - `templatePiece` is the other direction. Boxes that template input can't say (a power, a grid) are read as anywhere else.
 - A `TableNotes` cell is a table without a header row.
 - Of an ordinary cell, the tag leaves out what the template and the toolbar give it (`$$templateOption`, `$$templateTag`). `"NewCells"` has the options that a new cell of a style gets.
@@ -281,9 +283,10 @@ What the other types need beyond an entry, as far as their templates show:
 - An uppercase argument in italics (`StyleBox["K", "TI"]`) is read as ``` ``K`` ``` and written as plain text if the cell is changed by more than an edit around it.
 - A selection inside a block marks the whole block, and the context's reminder of the selected text then has all of its lines.
 - A documentation link whose label is not the name of its page (`[CSV](paclet:ref/format/CSV)`) is read as ``` ``CSV`` ```. It is kept in its own cell, and lost if the model copies the text to another cell.
+- Inline code without formatting that comes directly after a letter or a digit, and a `!` of the text that comes directly before formatted code and not after a letter or a digit (`(!`), read back as something else if the cell is changed. No text cell of 178 published notebooks has either one. A `!` that is text can be written as `&#33;`.
 - Several entries on one line, separated by commas, are one entry.
 - One emphasized word (`*not*`) becomes an argument in every text cell, since it can't be told from one.
-- A string with a subscripted name (``` ``"prop$1"`` ```) can be written, but reads back as `<RawBoxes>`, which an edit of the cell is refused for. The usage can only be written again as a whole.
+- A string with a subscripted name (``` ``"prop$1"`` ```, also in a caption) can be written, but reads back as `<RawBoxes>`, which an edit of the cell is refused for. The usage can only be written again as a whole.
 - An edit of one entry of a `TableNotes` table makes the other entries new from their text: a line break in an entry, a span and the options of an entry are lost.
 - A line of a block that moves within it loses a link that its cell has but the line doesn't show.
 - An item that the user excluded from AI chats is left out of its block without a word, unless all of them are excluded.

@@ -447,7 +447,7 @@ VerificationTest[
         snBody[ "UsageInputs", "Groups[<|simplex|>]" ],
         snBody[ "UsageDescription", "gives the groups of ``simplex$1``." ],
         snBody[ "Notes", "It can be ``\"a prop, too\"`` or *simplex*." ],
-        snBody[ "Text", "Use ``\"red\"``:" ]
+        snBody[ "Text", "Use ``\"red\"`` and not !``\"simplex$1\"``, !`simplex$1` or !``Range[simplex, 1]``:" ]
     },
     {
         Cell[
@@ -477,10 +477,30 @@ VerificationTest[
             TextData @ { "It can be ", $snInline[ "\"\!\(\*StyleBox[\"a prop, too\", \"TI\"]\)\"" ], " or ", $snInline @ $snArgument, "." },
             "Notes"
         ],
-        Cell[ TextData @ { "Use ", $snInline[ "\"red\"" ], ":" }, "Text" ]
+        Cell[
+            TextData @ {
+                "Use ", $snInline[ "\"\!\(\*StyleBox[\"red\", \"TI\"]\)\"" ],
+                " and not ", $snInline[ "\"simplex$1\"" ],
+                ", ", $snInline[ "simplex$1" ],
+                " or ", $snInline @ RowBox @ { "Range", "[", RowBox @ { "simplex", ",", "1" }, "]" }, ":"
+            },
+            "Text"
+        ]
     },
     SameTest -> SameQ,
     TestID   -> "TemplateInput"
+]
+
+(* A "!" that is text can be written as an entity, and neither white space nor a string that could not be read back is formatted *)
+VerificationTest[
+    UsingFrontEnd @ snFunction[ snBody[ "Text", # ][[ 1, 1 ]] & /@ { "Not &#33;``n``.", "A `` ``.", "A ``\"a\\nb\"``." } ],
+    {
+        { "Not !", $snInline @ StyleBox[ "n", "TI" ], "." },
+        { "A ", $snInline[ " " ], "." },
+        { "A ", $snInline[ "\"a\\nb\"" ], "." }
+    },
+    SameTest -> SameQ,
+    TestID   -> "TemplateInput-AsItIs"
 ]
 
 (* The link of a symbol is a cell of its own, however it is written, and so is any other link to the documentation: the
@@ -513,6 +533,7 @@ VerificationTest[
             { "UsageInputs"     , "``Groups[{simplex$1, simplex$2, $$}]``" },
             { "UsageDescription", "gives ``n`` groups of ``{simplex$1, simplex$2}`` for ``Range``." },
             { "Notes"           , "It can be ``\"prop\"`` or [the guide](paclet:guide/Graphs)." },
+            { "Text"            , "Not !``simplex$1``, !``\"prop\"`` or !``Range``, but ``1 + 2``. Hello!``simplex``, !``Range````n``" },
             { "TableNotes"      , "\n| ``Method`` | ``Automatic`` | the method to use |\n| ``\"prop\"`` | 1 | a \\| b |\n" }
         }
     ],
@@ -520,6 +541,7 @@ VerificationTest[
         "``Groups[{simplex$1, simplex$2, $$}]``",
         "gives ``n`` groups of ``{simplex$1, simplex$2}`` for ``Range``.",
         "It can be ``\"prop\"`` or [the guide](paclet:guide/Graphs).",
+        "Not !``simplex$1``, !``\"prop\"`` or !``Range``, but ``1 + 2``. Hello!``simplex``, !``Range````n``",
         "| ``Method`` | ``Automatic`` | the method to use |\n| ``\"prop\"`` | 1 | a \\| b |"
     },
     SameTest -> SameQ,
@@ -555,11 +577,13 @@ VerificationTest[
 VerificationTest[
     UsingFrontEnd @ {
         snFunction @ snBody[ "Input", "\nRange[x]\n" ],
-        snBody[ "Notes", "A ``Range[x]``." ]
+        snBody[ "Notes", "A ``Range[x]``." ],
+        snBody[ "Notes", "Not !``x``." ]
     },
     {
         Cell[ BoxData @ RowBox @ { "Range", "[", "x", "]" }, "Input" ],
-        Cell[ TextData @ { "A ", Cell[ BoxData[ "Range[x]" ], "InlineCode" ], "." }, "Notes" ]
+        Cell[ TextData @ { "A ", Cell[ BoxData[ "Range[x]" ], "InlineCode" ], "." }, "Notes" ],
+        Cell[ TextData @ { "Not !", Cell[ BoxData[ "x" ], "InlineCode" ], "." }, "Notes" ]
     },
     SameTest -> SameQ,
     TestID   -> "TemplateInput-OnlyInText"
