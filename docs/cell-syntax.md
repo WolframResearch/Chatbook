@@ -228,7 +228,7 @@ The sections with free-form content (definition, usage, details, examples, tests
 | `Markdown` | An item with bold, italics and web links | An item cell |
 | `Checkboxes` | `[x] name` or `[ ] name` | The state of the `CheckboxBox` with this label or value |
 
-- `structuredSections` finds the sections by the tags of their headers. The items are the cells up to the next heading that have an item style, so a reviewer's comment in a section stays a cell of its own. A section that an older notebook has in another form is a block of that form: categories as items are `Strings`.
+- `structuredSections` finds the sections by the tags of their headers. The items are the cells up to the next heading that have an item style, so a reviewer's comment in a section stays a cell of its own. So does an item that the author marked as a comment or as excluded with the notebook's toolbar, which adds a second style (`mainStyle`): the repository leaves it out. A section that an older notebook has in another form is a block of that form: categories as items are `Strings`.
 - The attributes are `id` and `format`, and `placeholder='true'` if the block holds the text of the template. Nothing else of the cells is shown, and a write does not change it: styles, tags and options are those of the cells that are there or of `"NewItem"`.
 - A block is written with all of its lines, or with changes only: `+ line` adds one (after the line before it in the block, or at the end) and `- line` removes one. The whole list is refused if the model has not seen the block (`"Seen"`), or if the user has added an item since. `delete='true'` empties a section whose items can be deleted.
 - Of checkboxes, only the lines that change have to be written. The cell of the boxes is locked in the notebook, and the tools change it all the same, since only the state of a box can change.
@@ -282,6 +282,11 @@ What the other types need beyond an entry, as far as their templates show:
 - A selection inside a block marks the whole block, and the context's reminder of the selected text then has all of its lines.
 - A documentation link whose label is not the name of its page (`[CSV](paclet:ref/format/CSV)`) is read as ``` ``CSV`` ```. It is kept in its own cell, and lost if the model copies the text to another cell.
 - Several entries on one line, separated by commas, are one entry.
+- One emphasized word (`*not*`) becomes an argument in every text cell, since it can't be told from one.
+- A string with a subscripted name (``` ``"prop$1"`` ```) can be written, but reads back as `<RawBoxes>`, which an edit of the cell is refused for. The usage can only be written again as a whole.
+- An edit of one entry of a `TableNotes` table makes the other entries new from their text: a line break in an entry, a span and the options of an entry are lost.
+- A line of a block that moves within it loses a link that its cell has but the line doesn't show.
+- An item that the user excluded from AI chats is left out of its block without a word, unless all of them are excluded.
 - A new `Text` or `Item` cell that is written after a block becomes one of its items.
 - Where front ends make no snapshots, the review window shows a changed cell of checkboxes as two whole grids.
 

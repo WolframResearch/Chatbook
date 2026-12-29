@@ -426,9 +426,11 @@ tagCell // beginDefinition;
 
 (* The existing cell of an id is asked for once. A tag without a body leaves the content of its cell alone. *)
 tagCell[ attributes_Association, body_, id_ ] :=
-    Module[ { names, unknown, old, styles, options },
+    Module[ { names, shown, unknown, old, styles, options },
         names   = Join[ { "id", "style", "CellLabel", "CellTags", "options" }, $extraAttributes ];
-        unknown = DeleteCases[ Keys @ attributes, "truncated" | "format" | "placeholder" | Alternatives @@ names ];
+        (* attributes that only say how a cell was read: *)
+        shown   = If[ structuredNotebookQ[ ] && StringQ @ id, { "truncated", "format", "placeholder" }, { "truncated" } ];
+        unknown = DeleteCases[ Keys @ attributes, Alternatives @@ Join[ names, shown ] ];
         If[ unknown =!= { },
             refuse[
                 "`1` has the attribute `2`, which is not one of `3` and `4`.",

@@ -2090,4 +2090,78 @@ VerificationTest[
     TestID   -> "StructuredNotebook-Context-CellLimits"
 ]
 
+(* The markers of a selection in the text of a heading. Its help button is not shown. *)
+$structuredHeading = Cell[
+    TextData @ { "Definition", Cell @ BoxData @ TemplateBox[ { "Definition", "Give the definition of the function." }, "MoreInfoOpenerButtonTemplate" ] },
+    "Section",
+    CellTags -> { "Definition", "TemplateCellGroup" }
+];
+
+$structuredTags = { "ResourceType" -> "Function", "ResourceCreateNotebook" -> True };
+
+structuredEvaluate // Attributes = { HoldRest };
+structuredEvaluate[ cells_List, eval_ ] := cellSyntaxNotebook[ cells, CurrentValue[ $cellSyntaxNotebook, TaggingRules ] = $structuredTags; eval ];
+
+VerificationTest[
+    StringCases[
+        structuredEvaluate[
+            ReplacePart[ $structuredCells, 2 -> $structuredHeading ],
+            SelectionMove[ Cells[ $cellSyntaxNotebook ][[ 2 ]], Before, CellContents ];
+            cellSyntaxContext[ ]
+        ],
+        "<cell id='c2'" ~~ Shortest[ ___ ] ~~ "</cell>"
+    ],
+    { "<cell id='c2' style='Section'>\n<selection></selection>Definition\n</cell>" },
+    SameTest -> SameQ,
+    TestID   -> "StructuredNotebook-Context-SelectionInHeading"
+]
+
+(* The heading that ends the section Links is not among the cells that are shown, and the text cells after it are not links *)
+VerificationTest[
+    Block[ { Wolfram`Chatbook`ChatModes`Context`Private`$maxCellsBeforeSelection = 1 },
+        structuredEvaluate[
+            Join[ $structuredCells, { Cell[ "Another note.", "Text" ], Cell[ "The last note.", "Text" ] } ],
+            SelectionMove[ Last @ Cells @ $cellSyntaxNotebook, All, Cell ];
+            StringCases[ cellSyntaxContext[ ], { "<cell id='Links'" ~~ Shortest[ ___ ] ~~ "</cell>", "<cell id='c" ~~ DigitCharacter.. } ]
+        ]
+    ],
+    { "<cell id='Links' format='Links'>\n\n</cell>", "<cell id='c11", "<cell id='c12" },
+    SameTest -> SameQ,
+    TestID   -> "StructuredNotebook-Context-HeadingNotShown"
+]
+
+(* The limit on the length of a cell doesn't cut a block, which could then be written back without some of its lines *)
+VerificationTest[
+    structuredEvaluate[
+        Flatten @ Insert[ $structuredCells, Table[ Cell[ "keyword number " <> ToString @ i, "Item" ], { i, 50 } ], 7 ],
+        StringCount[ cellSyntaxChatContext[ 200 ], "keyword number" ]
+    ],
+    50,
+    SameTest -> SameQ,
+    TestID   -> "StructuredNotebook-Context-LongBlock"
+]
+
+(* With prompt cache optimization: the context that is sent has all blocks, and the prompt for searches after the user moved
+   the selection has no text of the help buttons *)
+VerificationTest[
+    Block[ { Wolfram`Chatbook`ChatModes`Context`Private`$maxCellsAfterSelection = 1 },
+        Module[ { first, second, contextPrompt, again },
+            { first, second, contextPrompt, again } = twoWorkspaceInputs[
+                Notebook[ ReplacePart[ $structuredCells, 2 -> $structuredHeading ], TaggingRules -> $structuredTags ],
+                <| "Tools" -> { "ReadCells", "EditInCell" } |>,
+                SelectionMove[ Cells[ # ][[ 3 ]], All, Cell ] &,
+                True
+            ];
+            {
+                StringContainsQ[ contentString @ first[[ 3 ]], "<cell id='" <> # <> "'" ] & /@ { "Keywords", "Links" },
+                StringContainsQ[ contextPrompt, "a = 1" ],
+                StringContainsQ[ contextPrompt, "Give the definition" ]
+            }
+        ]
+    ],
+    { { True, True }, True, False },
+    SameTest -> SameQ,
+    TestID   -> "StructuredNotebook-PromptCache"
+]
+
 (* :!CodeAnalysis::EndBlock:: *)

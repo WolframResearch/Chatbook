@@ -196,6 +196,22 @@ VerificationTest[
     TestID   -> "Sections-OlderNotebook"
 ]
 
+(* The toolbar marks a cell as a comment or as excluded with a second style. Such a cell is no item. *)
+VerificationTest[
+    snFunction @ Lookup[
+        snSections @ {
+            snHeader[ "Keywords", "Keywords" ],
+            Cell[ "torsion", "Item" ],
+            Cell[ "too broad?", "Item", "AuthorComment", CellTags -> { "AuthorComment", "CommentCell" } ],
+            Cell[ "homology", "Item", "Excluded" ]
+        },
+        "Cells"
+    ],
+    { { 2 } },
+    SameTest -> SameQ,
+    TestID   -> "Sections-MarkedCells"
+]
+
 (* Each section is one element, in the place of its header *)
 VerificationTest[
     snFunction @ Wolfram`Chatbook`Common`joinSections[ Range[ 17 ], snSections @ $snCells, { #1[ "ID" ], #2, #3 } & ],
@@ -293,6 +309,14 @@ VerificationTest[
     },
     SameTest -> SameQ,
     TestID   -> "WriteStrings-Forms"
+]
+
+(* The user deleted the text of the template, and the item is still there *)
+VerificationTest[
+    snFunction @ snCells[ <| snSection[ "Keywords" ], "Cells" -> { Cell[ "", "Item" ] }, "Seen" -> False |>, # ] & /@ { "+ torsion\n+ cycles", "- torsion\n- cycles" },
+    { { "torsion", "cycles" }, { "torsion", "cycles" } },
+    SameTest -> SameQ,
+    TestID   -> "WriteStrings-EmptiedItem"
 ]
 
 VerificationTest[
@@ -404,6 +428,14 @@ VerificationTest[
     TestID   -> "CellTags"
 ]
 
+(* A new cell has a style. The attributes of a block are not dropped from it without a word. *)
+VerificationTest[
+    MatchQ[ snFunction @ Wolfram`Chatbook`Common`cellsFromString[ "<cell format='Strings'>Results</cell>" ], _Failure ],
+    True,
+    SameTest -> SameQ,
+    TestID   -> "CellTags-FormatOfNewCell"
+]
+
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
 (*Template Input*)
@@ -506,6 +538,17 @@ VerificationTest[
     },
     SameTest -> MatchQ,
     TestID   -> "TableNotes"
+]
+
+(* A bar in inline code can be escaped as in Markdown, and a long run of dashes in an entry is text *)
+VerificationTest[
+    UsingFrontEnd @ snFunction @ Replace[
+        snBody[ "TableNotes", "\n| " <> StringRepeat[ "-", 60 ] <> " x | ``\"A\" \\| \"B\"`` |\n" ],
+        Cell[ BoxData @ GridBox @ rows_, "TableNotes" ] :> rows
+    ],
+    { { Cell[ _, "TableText" ], Cell[ TextData @ { Cell[ BoxData @ RowBox @ { "\"A\"", "|", "\"B\"" }, "InlineFormula", _ ] }, "TableText" ] } },
+    SameTest -> MatchQ,
+    TestID   -> "TableNotes-BarsAndDashes"
 ]
 
 (* Code cells and other notebooks have no template input *)

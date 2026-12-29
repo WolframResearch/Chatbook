@@ -105,6 +105,10 @@ If[ ! AssociationQ @ $shownDiffs, $shownDiffs = <| |> ];
 (* What the result of a tool call starts with (toolResult, reportUserChanges) *)
 $userChangesNote = "";
 
+(* Whether withCellTable takes the cells that a result shows for seen: not for a context that is only made for the prompts
+   of searches (contextFromSelectionData) *)
+$recordSeenCells = True;
+
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
 (*Tools*)
@@ -670,7 +674,7 @@ editArgument // endDefinition;
      notebookFrontEnd[ "Cells", nb ]                          its cells in order: { CellObject[ uuid, ... ], ... }
      notebookFrontEnd[ "Cells", nb, style ]                   those of them that have the style
      notebookFrontEnd[ "Type", nb ]                           the resource type of a definition notebook, or a Missing
-     notebookFrontEnd[ "StylesAndTags", nb, { cell, ... } ]   { the first style of each cell, the list of its tags }
+     notebookFrontEnd[ "StylesAndTags", nb, { cell, ... } ]   { the mainStyle of each cell, the list of its tags }
      notebookFrontEnd[ "Read", nb, { cell, ... } ]            their Cell expressions
      notebookFrontEnd[ "Locks", nb, { cell, ... } ]           { Editable, Deletable } of each cell, as the front end
                                                               resolves them
@@ -725,7 +729,7 @@ notebookFrontEnd[ "Read", _NotebookObject, cells: { __CellObject } ] := Quiet @ 
 notebookFrontEnd[ "Type", nb_NotebookObject ] := Quiet @ definitionNotebookType @ nb;
 
 notebookFrontEnd[ "StylesAndTags", _NotebookObject, cells: { __CellObject } ] := Quiet @ {
-    First[ Flatten @ { # }, None ] & /@ CurrentValue[ cells, "CellStyle" ],
+    mainStyle @ Flatten @ { # } & /@ CurrentValue[ cells, "CellStyle" ],
     Flatten @ { # } & /@ CurrentValue[ cells, CellTags ]
 };
 
@@ -1824,7 +1828,7 @@ withCellTable[ { table_NotebookObject, nb_NotebookObject }, eval_ ] := With[ { k
             $structuredNotebook = $cellTables[ key, "Structure" ]
         },
         WithCleanup[
-            With[ { result = eval }, seeCells @ wholeCells @ result; result ],
+            With[ { result = eval }, If[ $recordSeenCells, seeCells @ wholeCells @ result ]; result ],
             $cellTables = Append[ KeyDrop[ $cellTables, Key @ key ], key -> <| $cellTables @ key, "Originals" -> $cellOriginals |> ]
         ]
     ]
@@ -1999,7 +2003,7 @@ pendingDeletions // endDefinition;
 cellPosition // beginDefinition;
 
 cellPosition[ record_Association, cells_List, spec_String ] := With[
-    { id = Replace[ StringDelete[ cleanID @ spec, Except[ WordCharacter ] ], n_ /; StringMatchQ[ n, DigitCharacter.. ] :> "c" <> n ] },
+    { id = Replace[ StringDelete[ cleanID @ spec, { StartOfString ~~ "#", WhitespaceCharacter, "/" } ], n_ /; StringMatchQ[ n, DigitCharacter.. ] :> "c" <> n ] },
     First @ FirstPosition[
         ToLowerCase @ cells[[ All, "ID" ]],
         id,
@@ -2073,14 +2077,22 @@ cellEntries // beginDefinition;
 cellEntries[ _Association, { } ] := { };
 
 (* The item cells of a section are read, without the ones that the user excluded from chats. Its "Cell" only says what it
-   is, since it is no cell. *)
+   is, since it is no cell. If the user excluded all of its items, it is one of them, so that the section is excluded. *)
 cellEntries[ record_Association, cells: { __Association } ] /; AnyTrue[ cells, sectionQ ] := With[
     { read = Lookup[ #, "Cells", { # } ] & /@ cells },
     MapThread[
-        If[ sectionQ @ #1,
-            <| #1, "Cell" -> Cell[ "", #1[ "Section", "Format" ] ], "Cells" -> Select[ #2, ! chatExcludedQ @ #[ "Cell" ] & ] |>,
-            First @ #2
-        ] &,
+        Function[ { cell, items },
+            If[ sectionQ @ cell,
+                With[ { included = Select[ items, ! chatExcludedQ @ #[ "Cell" ] & ] },
+                    <|
+                        cell,
+                        "Cell"  -> If[ included === { } && items =!= { }, items[[ 1, "Cell" ]], Cell[ "", cell[ "Section", "Format" ] ] ],
+                        "Cells" -> included
+                    |>
+                ],
+                First @ items
+            ]
+        ],
         { cells, TakeList[ cellEntries[ record, Flatten @ read ], Length /@ read ] }
     ]
 ];
@@ -2194,7 +2206,7 @@ cellBody // endDefinition;
 
 
 (* Cells that an evaluation makes are not written as text. The checkboxes of a definition notebook have the style of an
-   output too, but no evaluation made them. *)
+   output too, but no evaluation made them. Their boxes are lost in text too, so only a section can change them. *)
 generatedCellQ // beginDefinition;
 generatedCellQ[ cell_Cell ] := MatchQ[ cell, Cell[ __, $$generatedCellStyle, ___ ] ] && ! checkboxCellQ @ cell;
 generatedCellQ // endDefinition;
@@ -2622,7 +2634,7 @@ editInCell[ args_Association ] := withSnapshot[ args[ "notebook" ], Function[ re
         id       = entry[ "ID" ];
         uuid     = entry[ "UUID" ];
         cellName = id <> " of " <> notebookLabel @ record;
-        If[ generatedCellQ @ entry[ "Cell" ], toolError[ $generatedCellText, cellName ] ];
+        If[ generatedCellQ @ entry[ "Cell" ] || checkboxCellQ @ entry[ "Cell" ], toolError[ $generatedCellText, cellName ] ];
         body     = Fold[ editedText[ cellName, ## ] &, entry[ "Body" ], editsArgument @ args[ "edits" ] ];
         If[ sectionQ @ entry, Return[ editSection[ record, id, cellName, body ], Module ] ];
         requireUnlocked[ record, { entry }, { } ];
@@ -2819,9 +2831,14 @@ applyPlan // endDefinition;
 
 
 (* What the sections that a plan changed hold now: the text of a block can be a few changes, whose result the model would
-   otherwise read again *)
+   otherwise read again. So it has seen them. *)
 sectionsText // beginDefinition;
-sectionsText[ plan_Association ] := StringRiffle[ KeyValueMap[ #1 <> " is now: " <> #2 &, plan[ "Sections" ] ], "\n" ];
+
+sectionsText[ plan_Association ] := (
+    seeCells @ Keys @ plan[ "Sections" ];
+    StringRiffle[ KeyValueMap[ #1 <> " is now: " <> #2 &, plan[ "Sections" ] ], "\n" ]
+);
+
 sectionsText // endDefinition;
 
 $nothingChangedText = "\
@@ -2953,7 +2970,7 @@ planTag[ record_Association, cells_List, plan_Association, tag_Association, entr
         extra = tag[ "Extra" ];
         body  = MatchQ[ tag[ "Cell" ], _Cell ];
         (* What an evaluation makes is not written as text: *)
-        If[ body && (generatedCellQ @ entry[ "Cell" ] || generatedStyleQ @ tag), toolError[ $generatedCellText, id ] ];
+        If[ body && (generatedCellQ @ entry[ "Cell" ] || checkboxCellQ @ entry[ "Cell" ] || generatedStyleQ @ tag), toolError[ $generatedCellText, id ] ];
         (* A body replaces all of a cell, so the model has to have seen all of it (seeCells): *)
         If[ body && ! MemberQ[ $cellTables[ $tableKey, "Seen" ], id ], toolError[ $notSeenText, id ] ];
         Which[
@@ -3794,7 +3811,10 @@ remapCellIDs // endDefinition;
 userChangesText // beginDefinition;
 
 userChangesText[ key_List, changes_List ] := Module[ { id, rejected, other },
-    id = Lookup[ Lookup[ Lookup[ $cellTables, Key @ key, <| |> ], "IDs", <| |> ], #, "a cell" ] &;
+    id = Replace[
+        Lookup[ Lookup[ Lookup[ $cellTables, Key @ key, <| |> ], "IDs", <| |> ], #, "a cell" ],
+        section_ /; ! StringMatchQ[ section, "a cell" | ("c" ~~ DigitCharacter..) ] :> "a line of " <> section
+    ] &;
     rejected = Function[ change,
         Replace[ change, {
             KeyValuePattern @ { "Kind" -> "Changed" } :> "the change of " <> id @ change[ "Of" ],

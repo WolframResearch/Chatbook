@@ -1378,6 +1378,7 @@ VerificationTest[
             nbtEditCell[ "c2", "e" -> "E" ],
             nbtEditCell[ "c2", "" -> "x" ],
             nbtEditCell[ "c9", "a" -> "b" ],
+            StringContainsQ[ nbtEditCell[ "-1", "a" -> "b" ], "has no cell \"-1\"" ],
             nbt[ "EditInCell", <| "cell" -> "c2", "edits" -> { } |> ],
             nbtEditCell[ "c4", "42" -> "43" ],
             nbtEditCell[ "c2", "a\n</cell>\n<cell style='Text'>\nb" -> "x" ],
@@ -1389,6 +1390,7 @@ VerificationTest[
         "The oldText \"e\" occurs 6 times in the content of c2 of abcdef11 (\"Hamiltonian Mechanics\"), not 1. It also matches inside longer names: make it longer to change only some of them, or give count 6 to change all. Nothing was written. The places (line:column and the text there): 1:3 The **simpl | 1:12  **simple** pendu | 1:17 mple** pendulum,  | 1:27 dulum, see [the d | 1:28 ulum, see [the do | 1:33  see [the docs](h",
         "Edit 1 has no oldText. To insert text, give the text next to it as oldText and both as newText.",
         nbtNoCell[ "abcdef11 (\"Hamiltonian Mechanics\")", "abcdef11" ],
+        True,
         "The parameter edits must be a list of edits {oldText, newText, count}, e.g. [{\"oldText\": \"a\", \"newText\": \"b\"}].",
         "c4 of abcdef11 (\"Hamiltonian Mechanics\") is a generated cell (an output, a message, a print): its content is not written as text. Write its Input cell with evaluate: true, which replaces its outputs. A tag without content moves a generated cell as it is (<cell id='c48' after='c47'/>) or deletes it (<cell id='c48' delete='true'/>). Nothing was written.",
         "The oldText \"a\n</cell>\n<cell style='Text'>\nb\" does not occur in the content of c2 of abcdef11 (\"Hamiltonian Mechanics\"). Copy it exactly from ReadCells. Nothing was written.",
@@ -2096,6 +2098,58 @@ VerificationTest[
     TestID   -> "NotebookTools-Structured-NamesAndUserItems"
 ]
 
+(* A result says what a section holds then, so the model has seen it *)
+VerificationTest[
+    nbtWithDefinition @ {
+        nbtWriteCells[ "<cell id='RelatedSymbols'>\n+ Range\n</cell>" ],
+        nbtWriteCells[ "<cell id='RelatedSymbols'>\nRange\nTable\n</cell>" ]
+    },
+    {
+        "Wrote to abcdef11: changed RelatedSymbols.\n\nRelatedSymbols is now: RotateLeft | StringSplit | Range",
+        "Wrote to abcdef11: changed RelatedSymbols.\n\nRelatedSymbols is now: Range | Table"
+    },
+    SameTest -> SameQ,
+    TestID   -> "NotebookTools-Structured-WrittenIsSeen"
+]
+
+(* A section whose items are all excluded from chats is a cell that is excluded *)
+VerificationTest[
+    nbtWithDefinition[
+        $nbtSources[ $nbtSource ] = $nbtDefinitionCells /. {
+            Cell[ "RotateWords", "Title", a___ ] :> Cell[ "RotateWords", "Title", "ChatExcluded", a ],
+            Cell[ "keyword 1", "Item", a___ ] :> Cell[ "keyword 1", "Item", "ChatExcluded", a ]
+        };
+        {
+            nbt[ "ReadCells", <| "cells" -> "Title, c2, Keywords" |> ],
+            nbtWriteCells[ "<cell id='Title'>\nRotateText\n</cell>" ],
+            nbtWriteCells[ "<cell id='Keywords'>\n+ words\n</cell>" ],
+            $nbtWrites
+        }
+    ],
+    {
+        "<cell id='c2' style='Section'>\nUsage\n</cell>\n\n[2 cells that the user excluded from AI chats are left out.]",
+        _? (StringContainsQ[ "Title of abcdef11 (\"Hamiltonian Mechanics\") is a cell that the user excluded from AI chats" ]),
+        _? (StringContainsQ[ "Keywords of abcdef11 (\"Hamiltonian Mechanics\") is a cell that the user excluded from AI chats" ]),
+        { }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "NotebookTools-Structured-Excluded"
+]
+
+(* The user can reject the change of one item of a section *)
+VerificationTest[
+    Block[
+        { Wolfram`Chatbook`Tools`NotebookTools`Private`$cellTables = <| { "chat", "nb" } -> <| "IDs" -> <| "u1" -> "Keywords", "u2" -> "c2" |> |> |> },
+        Wolfram`Chatbook`Tools`NotebookTools`Private`userChangesText[
+            { "chat", "nb" },
+            <| "Kind" -> "Inserted", "Resolution" -> "Rejected", "UUID" -> #, "Of" -> # |> & /@ { "u1", "u2" }
+        ]
+    ],
+    _? (StringStartsQ[ "The user rejected these changes that your calls made: the insertion of a line of Keywords (it is gone); the insertion of c2 (it is gone)." ]),
+    SameTest -> MatchQ,
+    TestID   -> "NotebookTools-Structured-RejectedItem"
+]
+
 (* A link that another cell has in a cell of its own is a plain link in the Links section *)
 VerificationTest[
     With[
@@ -2134,18 +2188,21 @@ VerificationTest[
     TestID   -> "NotebookTools-Structured-LinkOfAnotherCell"
 ]
 
-(* In a definition notebook of another type, which has no blocks, a cell of checkboxes is locked as any other cell *)
+(* In a definition notebook of another type, which has no blocks, text can't replace a cell of checkboxes, also if it is not
+   locked (as in the template of an example). One that is locked can't be deleted. *)
 VerificationTest[
     nbtWithDefinition[
         $nbtType = "Data";
+        $nbtSources[ $nbtSource ] = Append[ $nbtDefinitionCells, { "d13", DeleteCases[ nbtCheckboxes[ False, True ], Editable -> _ ] } ];
         {
             nbt[ "ReadCells", <| "cells" -> "all" |> ];
-            nbtEditCell[ "c7", "[ ]" -> "[x]" ],
+            nbtEditCell[ "c13", "[ ]" -> "[x]" ],
+            nbtWriteCells[ "<cell id='c13'>\n[x] Images\n</cell>" ],
             nbtWriteCells[ "<cell id='c7' delete='true'/>" ],
             $nbtWrites
         }
     ],
-    { _? (StringStartsQ[ "Locked in abcdef11" ]), _? (StringStartsQ[ "Locked in abcdef11" ]), { } },
+    { _? (StringContainsQ[ "is a generated cell" ]), _? (StringContainsQ[ "is a generated cell" ]), _? (StringStartsQ[ "Locked in abcdef11" ]), { } },
     SameTest -> MatchQ,
     TestID   -> "NotebookTools-Structured-OtherNotebook"
 ]

@@ -260,13 +260,20 @@ joinSections[ elements_List, sections_List, f_ ] := With[
 joinSections // endDefinition;
 
 
-(* The first style and the tags of a cell *)
+(* The style that says what a cell is (mainStyle) and the tags of the cell *)
 cellStyleAndTags // beginDefinition;
 
 cellStyleAndTags[ Cell[ _, args___ ] ] :=
-    { FirstCase[ { args }, _String, None ], Flatten @ { FirstCase[ { args }, (CellTags -> tags_) :> tags, { } ] } };
+    { mainStyle @ Cases[ { args }, _String ], Flatten @ { FirstCase[ { args }, (CellTags -> tags_) :> tags, { } ] } };
 
 cellStyleAndTags // endDefinition;
+
+
+(* The first of the styles of a cell. The toolbar marks a cell as a comment or as excluded with a second style, and the
+   repository leaves out such a cell, so it is no item of a section. *)
+mainStyle // beginDefinition;
+mainStyle[ styles_List ] := FirstCase[ styles, "Excluded" | "Comment" | "AuthorComment" | "ReviewerComment", First[ styles, None ] ];
+mainStyle // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
@@ -489,14 +496,15 @@ withContent // endDefinition;
 newLines // beginDefinition;
 
 (* The lines of a section after the lines of a block, as signedLine gives them, are applied to it. There is nothing to
-   remove from a section that is empty or a placeholder: a "-" is a bullet there, or removes the placeholder. *)
-newLines[ _, old_List, lines_List ] /; old === { } || placeholderQ @ StringRiffle[ old, "\n" ] :=
+   remove from a section that is empty (also if it has an item without a text) or a placeholder: a "-" is a bullet there,
+   or removes the placeholder. *)
+newLines[ _, old_List, lines_List ] /; MatchQ[ old, { ""... } ] || placeholderQ @ StringRiffle[ old, "\n" ] :=
     DeleteCases[ lines, { "-", _? placeholderQ } ][[ All, 2 ]];
 
 newLines[ section_, old_List, lines: { { "", _ }... } ] := (
     If[ ! TrueQ @ section[ "Seen" ],
-        refuse[ "`1` has not been shown in this chat, so its lines are not replaced. Read it with ReadCells first, or \
-write only changes: lines that start with \"+ \" (new) and \"- \" (removed)." ]
+        refuse[ "`1` has not been shown in this chat, or not with all the lines that it has now, so its lines are not \
+replaced. Read it with ReadCells first, or write only changes: lines that start with \"+ \" (new) and \"- \" (removed)." ]
     ];
     lines[[ All, 2 ]]
 );
@@ -631,8 +639,8 @@ checkboxValue // endDefinition;
    help button) belongs to the template. Any other cell is as it is. *)
 withoutHeaderParts // beginDefinition;
 
-withoutHeaderParts[ cell: Cell[ content_, ___ ] ] /; structuredNotebookQ[ ] && MemberQ[ Last @ cellStyleAndTags @ cell, $$headerTag ] :=
-    Cell[ plainText @ Replace[ content, TextData[ items_List ] :> DeleteCases[ items, _Cell ] ], First @ cellStyleAndTags @ cell ];
+withoutHeaderParts[ cell: Cell[ content_, args___ ] ] /; structuredNotebookQ[ ] && MemberQ[ Last @ cellStyleAndTags @ cell, $$headerTag ] :=
+    Cell[ Replace[ content, TextData[ items_List ] :> TextData @ DeleteCases[ items, _Cell ] ], Sequence @@ Cases[ { args }, _String ] ];
 
 withoutHeaderParts[ cell_Cell ] := cell;
 
@@ -865,7 +873,7 @@ tableNotesBoxes // endDefinition;
 
 
 tableDashesQ // beginDefinition;
-tableDashesQ[ line_String ] := StringMatchQ[ line, RegularExpression[ "\\|?(?:\\s*:?-+:?\\s*\\|?)+" ] ];
+tableDashesQ[ line_String ] := StringMatchQ[ line, RegularExpression[ "\\|?(?:\\s*+:?-++:?\\s*+\\|?)+" ] ];
 tableDashesQ // endDefinition;
 
 
@@ -880,7 +888,7 @@ tableNotesRow[ line_String ] := MapIndexed[
         StringSplit[
             (* white space at the ends, so that an entry without a text there is one: *)
             " " <> StringDelete[ line, RegularExpression[ "\\A\\||(?<!\\\\)\\|\\z" ] ] <> " ",
-            { code: $$tableCode :> code, "|" -> $tableBar }
+            { code: $$tableInlineCode :> StringReplace[ code, "\\|" -> "|" ], code: $$tableCode :> code, "|" -> $tableBar }
         ],
         { $tableBar }
     ]
@@ -888,8 +896,9 @@ tableNotesRow[ line_String ] := MapIndexed[
 
 tableNotesRow // endDefinition;
 
-(* Where a bar does not end an entry *)
-$$tableCode = RegularExpression[ "\\\\\\||``.+?``|`[^`]+`|\\$\\$.+?\\$\\$|<RawBoxes>.*?</RawBoxes>" ];
+(* Where a bar does not end an entry. Markdown wants it escaped in inline code too, where the backslash is not code. *)
+$$tableInlineCode = RegularExpression[ "``.+?``|`[^`]+`" ];
+$$tableCode       = RegularExpression[ "\\\\\\||\\$\\$.+?\\$\\$|<RawBoxes>.*?</RawBoxes>" ];
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)

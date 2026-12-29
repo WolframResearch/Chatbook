@@ -322,7 +322,7 @@ addCellsNotShown // beginDefinition;
 addCellsNotShown[ nbo_NotebookObject, context_String ] :=
     Module[ { shown, ids, runs },
         shown = StringCases[ context, StartOfLine ~~ "<cell id='" ~~ id: Except[ "'" ].. ~~ "'" :> id ];
-        ids   = $cellIDFunction /@ Cells @ nbo;
+        ids   = DeleteDuplicates[ $cellIDFunction /@ Cells @ nbo ]; (* the cells of a section have the same id *)
         (* runs of cells that follow each other in the notebook: *)
         runs  = Cases[ Split[ { #, MemberQ[ shown, # ] } & /@ ids, Last @ #1 === Last @ #2 & ], { { _, False }, ___ } ][[ All, All, 1 ]];
         If[ runs === { },
@@ -441,15 +441,21 @@ getContextFromSelection0 // endDefinition;
 
 
 (* The cells before, in and after the selection, with one cell for each section of a structured notebook that is a block.
-   It is selected if one of the cells of the section is. *)
+   It is selected if one of the cells of the section is. The heading that ends a section can be one of the cells that are
+   not shown, so its items are the cells that have its name as their id, if the tools have named them (sectionCells). *)
 foldSections // beginDefinition;
 
-foldSections[ cells: { _List, _List, _List } ] /; AssociationQ @ $structuredNotebook :=
-    Module[ { all, folded },
+foldSections[ cells: { _List, _List, _List } ] /; AssociationQ @ $structuredNotebook && cells =!= { { }, { }, { } } :=
+    Module[ { all, ids, folded },
         all    = Catenate @ MapThread[ Thread[ { #1, #2 } ] &, { cells, Range @ 3 } ];
+        ids    = $cellIDFunction /@ all[[ All, 1 ]];
         folded = joinSections[
             all,
-            structuredSections @@ Transpose[ cellStyleAndTags /@ all[[ All, 1 ]] ],
+            Function[ section,
+                With[ { named = Select[ Cases[ Flatten @ { section[ "Header" ], section[ "Cells" ] }, _Integer ], ids[[ # ]] === section[ "ID" ] & ] },
+                    If[ named === { }, section, <| section, "Cells" -> DeleteCases[ named, section[ "Header" ] ] |> ]
+                ]
+            ] /@ structuredSections @@ Transpose[ cellStyleAndTags /@ all[[ All, 1 ]] ],
             Function[ { section, header, items },
                 With[ { places = Last /@ DeleteCases[ Prepend[ items, header ], None ] },
                     { Cell @ Verbatim @ sectionString[ section, First /@ items, False ], If[ MemberQ[ places, 2 ], 2, First @ places ] }
@@ -1152,9 +1158,6 @@ insertSelectionMarkers[ cell: Cell[ content_, a___ ], { before0_Integer, after0_
 insertSelectionMarkers[ cell_, "CellBracket"|None ] :=
     fullSelection @ cell;
 
-insertSelectionMarkers[ section: Cell[ _Verbatim ], _ ] :=
-    fullSelection @ section;
-
 insertSelectionMarkers // endDefinition;
 
 
@@ -1455,8 +1458,8 @@ notebookContextMessages // endDefinition;
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
 (*contextFromSelectionData*)
-(* Like getContextFromSelection, but for selection data that has already been determined. A context that is not sent is
-   the markdown that chats without the notebook tools get: *)
+(* Like getContextFromSelection, but for selection data that has already been determined. The cells of a context that is
+   not sent don't count as seen by the model: *)
 contextFromSelectionData // beginDefinition;
 
 contextFromSelectionData[ nbo_, info_, selectionData_, settings_ ] :=
@@ -1480,14 +1483,13 @@ contextFromSelectionData[
         Module[ { settings },
             settings = ConfirmBy[ downScaledSettings @ settings0, AssociationQ, "Settings" ];
             ConfirmBy[
-                If[ sent,
+                Block[ { $recordSeenCells = sent },
                     withContextCellSyntax[
                         nbo,
-                        withNotebookContextBudget @ getContextFromSelection0[ addSectionCells[ nbo, selectionData ], settings ]
-                    ],
-                    Block[
-                        { $includeCellXML = False },
-                        withNotebookContextBudget @ getContextFromSelection0[ selectionData, settings ]
+                        withNotebookContextBudget @ getContextFromSelection0[
+                            If[ sent, addSectionCells[ nbo, selectionData ], selectionData ],
+                            settings
+                        ]
                     ]
                 ],
                 StringQ,

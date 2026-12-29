@@ -889,6 +889,8 @@ cellToString[ other_ ] :=
 cellToString // endDefinition;
 
 (* Recursive serialization of the cell content *)
+cellToString0[ Cell[ Verbatim[ Verbatim ][ section_String ] ] ] := section; (* a block is not cut (foldSections) *)
+
 cellToString0[ cell0_ ] :=
     With[
         { cell = fixCloudCell @ cell0 },
