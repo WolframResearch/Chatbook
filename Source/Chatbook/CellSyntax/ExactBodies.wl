@@ -112,6 +112,10 @@ exactBody[ cell: Cell[ BoxData[ boxes_, ___ ], ___, $$plainStringStyle, ___ ] ] 
         If[ StringContainsQ[ code, $$cellTagStart, IgnoreCase -> True ], rawBoxes @ boxes, code ]
     ];
 
+(* The table of a function's notes, in a structured notebook: *)
+exactBody[ Cell[ BoxData[ GridBox[ rows_? MatrixQ, ___ ], ___ ], "TableNotes", ___ ] ] /; structuredNotebookQ[ ] :=
+    tableNotesText @ rows;
+
 (* Boxes in a cell of text (a DisplayFormula, a table) are written as the inline cell that they would be in text: *)
 exactBody[ Cell[ BoxData[ boxes_, ___ ], args___ ] ] :=
     exactText @ { Cell[ BoxData @ boxes, Sequence @@ Cases[ { args }, "TextTableForm" ] ] };
@@ -622,6 +626,10 @@ textPiece[ text_String ] := StringJoin @ Replace[
 
 textPiece[ Verbatim[ Verbatim ][ marker_String ] ] := marker;
 
+(* Template input, in a structured notebook: *)
+textPiece[ box: $$templateBox ] /; structuredNotebookQ[ ] :=
+    With[ { template = templatePiece @ box }, template /; StringQ @ template ];
+
 (* Bold, italic and struck through: *)
 textPiece[ box: StyleBox[ text_String, style: $$emphasisOption.. ] ] :=
     With[ { marker = emphasisMarker @ { style } },
@@ -630,7 +638,7 @@ textPiece[ box: StyleBox[ text_String, style: $$emphasisOption.. ] ] :=
     ];
 
 (* Links: *)
-textPiece[ box: (link: $$linkBox) | Cell[ BoxData[ link: $$linkBox, ___ ], ___ ] ] :=
+textPiece[ box: (link: $$linkBox) | Cell[ (BoxData|TextData)[ link: $$linkBox, ___ ], ___ ] ] :=
     With[ { markdown = linkMarkdown @ link },
         recordedMarkdown[ markdown, box ] /;
             StringQ @ markdown && StringMatchQ[ markdown, $$markdownLink ] && ! unwritableCodeQ @ markdown

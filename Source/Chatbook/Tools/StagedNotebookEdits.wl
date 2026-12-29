@@ -561,7 +561,7 @@ editNote[ edits_Association, how_String, left_List ] := StringJoin[
     If[ left === { },
         "",
         With[ { ids = Lookup[ Lookup[ $cellTables, Key @ { edits[ "Chat" ], edits[ "Notebook" ] }, <| |> ], "IDs", <| |> ] },
-            " Your earlier edits of " <> StringRiffle[ Lookup[ ids, left, "a cell" ], ", " ] <>
+            " Your earlier edits of " <> StringRiffle[ DeleteDuplicates @ Lookup[ ids, left, "a cell" ], ", " ] <>
                 " were left out, because the user changed, moved or deleted these cells. Read them again before you edit them."
         ]
     ]

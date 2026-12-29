@@ -94,6 +94,8 @@ VerificationTest[
     ];
     nbtFE[ "Excluded", _ ] := $nbtExcluded;
     nbtFE[ "Open", nb_ ] := nb =!= $nbtClosedSource;
+    nbtFE[ "Type", _ ] := $nbtType;
+    nbtFE[ "StylesAndTags", nb_, cells_List ] := Transpose[ Wolfram`Chatbook`Common`cellStyleAndTags /@ nbtFE[ "Read", nb, cells ] ];
     nbtList[ nb_ ] := Lookup[ $nbtNotebooks, nb, Lookup[ $nbtSources, nb, { } ] ];
     nbtFE[ "Cells", nb_ ] := CellObject[ #, "instance" ] & /@ nbtList[ nb ][[ All, 1 ]];
     nbtFE[ "Cells", nb_, style_ ] := CellObject[ First @ #, "instance" ] & /@ Select[ nbtList @ nb, MatchQ[ Last @ #, Cell[ __, style, ___ ] ] & ];
@@ -156,6 +158,7 @@ VerificationTest[
             $nbtShown      = { },
             $nbtFinished   = { },
             $nbtDiffResult = 1,
+            $nbtType       = Missing[ "NotAvailable" ],
             $nbtExcluded   = False,
             $nbtWriteFails = False,
             (* { Editable, Deletable } of every notebook *)
@@ -372,7 +375,7 @@ VerificationTest[
                     ],
                     {
                         "notebookEditingPreviewQ", "notebookEditingQ", "notebookToolCallLabels", "notebookToolsSupportedQ",
-                        "selectionReadQ", "setEditApproval", "showChatEdits", "showToolCallEdits", "withNotebookCellSyntax"
+                        "sectionCells", "selectionReadQ", "setEditApproval", "showChatEdits", "showToolCallEdits", "withNotebookCellSyntax"
                     }
                 ]
             },
@@ -1375,6 +1378,7 @@ VerificationTest[
             nbtEditCell[ "c2", "e" -> "E" ],
             nbtEditCell[ "c2", "" -> "x" ],
             nbtEditCell[ "c9", "a" -> "b" ],
+            StringContainsQ[ nbtEditCell[ "-1", "a" -> "b" ], "has no cell \"-1\"" ],
             nbt[ "EditInCell", <| "cell" -> "c2", "edits" -> { } |> ],
             nbtEditCell[ "c4", "42" -> "43" ],
             nbtEditCell[ "c2", "a\n</cell>\n<cell style='Text'>\nb" -> "x" ],
@@ -1386,6 +1390,7 @@ VerificationTest[
         "The oldText \"e\" occurs 6 times in the content of c2 of abcdef11 (\"Hamiltonian Mechanics\"), not 1. It also matches inside longer names: make it longer to change only some of them, or give count 6 to change all. Nothing was written. The places (line:column and the text there): 1:3 The **simpl | 1:12  **simple** pendu | 1:17 mple** pendulum,  | 1:27 dulum, see [the d | 1:28 ulum, see [the do | 1:33  see [the docs](h",
         "Edit 1 has no oldText. To insert text, give the text next to it as oldText and both as newText.",
         nbtNoCell[ "abcdef11 (\"Hamiltonian Mechanics\")", "abcdef11" ],
+        True,
         "The parameter edits must be a list of edits {oldText, newText, count}, e.g. [{\"oldText\": \"a\", \"newText\": \"b\"}].",
         "c4 of abcdef11 (\"Hamiltonian Mechanics\") is a generated cell (an output, a message, a print): its content is not written as text. Write its Input cell with evaluate: true, which replaces its outputs. A tag without content moves a generated cell as it is (<cell id='c48' after='c47'/>) or deletes it (<cell id='c48' delete='true'/>). Nothing was written.",
         "The oldText \"a\n</cell>\n<cell style='Text'>\nb\" does not occur in the content of c2 of abcdef11 (\"Hamiltonian Mechanics\"). Copy it exactly from ReadCells. Nothing was written.",
@@ -1920,6 +1925,307 @@ VerificationTest[
     },
     SameTest -> MatchQ,
     TestID   -> "NotebookTools-WriteCells-Iconize-GH#2105"
+]
+
+(* ::**************************************************************************************************************:: *)
+(* ::Section::Closed:: *)
+(*Structured Notebooks*)
+
+(* A small definition notebook of a resource function. Its sections with simple values are blocks (see
+   StructuredNotebooks.wlt for their syntax). *)
+VerificationTest[
+    ClearAll[ nbtHeader, nbtCheckbox, nbtCheckboxes, nbtWithDefinition, nbtContent ];
+    nbtHeader[ name_String, style_String ] := Cell[ name, style, CellTags -> { name, "TemplateCellGroup" }, Editable -> False, Deletable -> False ];
+    nbtCheckbox[ name_String, checked_ ] := TemplateBox[ { CheckboxBox[ If[ checked, name, False ], { False, name } ], "\" \"", name }, "RowDefault" ];
+    nbtCheckboxes[ images_, text_ ] := Cell[
+        BoxData @ GridBox @ { { nbtCheckbox[ "Images", images ] }, { nbtCheckbox[ "Text", text ] } },
+        "Output",
+        CellTags -> { "Categories", "CheckboxCell" },
+        Editable -> False
+    ];
+
+    $nbtDefinitionCells = {
+        { "d1" , Cell[ "RotateWords", "Title", CellTags -> { "TemplateCell", "Title" }, Deletable -> False ] },
+        { "d2" , nbtHeader[ "Usage", "Section" ] },
+        { "d3" , Cell[ BoxData @ RowBox @ { "RotateWords", "[", StyleBox[ "string", "TI" ], "]" }, "UsageInputs" ] },
+        { "d4" , nbtHeader[ "Keywords", "Subsection" ] },
+        { "d5" , Cell[ "keyword 1", "Item", CellTags -> "DefaultContent" ] },
+        { "d6" , nbtHeader[ "Categories", "Subsection" ] },
+        { "d7" , nbtCheckboxes[ False, True ] },
+        { "d8" , nbtHeader[ "Related Symbols", "Subsection" ] },
+        { "d9" , Cell[ BoxData[ "RotateLeft" ], "RelatedSymbol" ] },
+        { "d10", Cell[ BoxData[ "StringSplit" ], "RelatedSymbol" ] },
+        { "d11", nbtHeader[ "Author Notes", "Section" ] },
+        { "d12", Cell[ "A note.", "Text" ] }
+    };
+
+    nbtWithDefinition // Attributes = { HoldFirst };
+    nbtWithDefinition[ eval_ ] := nbtWithFE[
+        $nbtSources[ $nbtSource ] = $nbtDefinitionCells;
+        $nbtType = "Function";
+        eval
+    ];
+
+    (* The contents of the cells of the snapshot *)
+    nbtContent[ ] := nbtCells[ ][[ All, 1 ]];,
+    Null,
+    SameTest -> MatchQ,
+    TestID   -> "NotebookTools-Structured-Definitions"
+]
+
+(* A section takes the place of its header, and counts as one cell *)
+VerificationTest[
+    nbtWithDefinition @ { nbt[ "GetOutline" ], nbt[ "ReadCells", <| "cells" -> "c2-c3, Keywords, categories" |> ] },
+    {
+        "abcdef11 (\"Hamiltonian Mechanics\"), 8 cells (id, style, start of content):
+Title (String) RotateWords
+c2 (Section) Usage
+c3 (UsageInputs) ``RotateWords[string]``
+Keywords (Strings) (placeholder) keyword 1
+Categories (Checkboxes) checked: Text
+RelatedSymbols (Strings) RotateLeft | StringSplit
+c11 (Section) Author Notes
+c12 (Text) A note.",
+        "<cell id='c2' style='Section'>
+Usage
+</cell>
+
+<cell id='c3' style='UsageInputs'>
+``RotateWords[string]``
+</cell>
+
+<cell id='Keywords' format='Strings' placeholder='true'>
+keyword 1
+</cell>
+
+<cell id='Categories' format='Checkboxes'>
+[ ] Images
+[x] Text
+</cell>"
+    },
+    SameTest -> SameQ,
+    TestID   -> "NotebookTools-Structured-Read"
+]
+
+(* A match is in a line of the block *)
+VerificationTest[
+    nbtWithDefinition @ nbt[ "SearchNotebook", <| "query" -> "Split" |> ],
+    _String? (StringContainsQ[ "RelatedSymbols (Strings) 2:7: StringSplit" ]),
+    SameTest -> MatchQ,
+    TestID   -> "NotebookTools-Structured-Search"
+]
+
+(* Only the cells of the lines that change are written, and the result says what a section holds then. The checkboxes of
+   a locked cell can be changed. *)
+VerificationTest[
+    nbtWithDefinition @ {
+        nbt[ "ReadCells", <| "cells" -> "all" |> ];
+        nbtWriteCells @ "<cell id='Keywords'>
+rotation
+word order
+</cell>
+<cell id='Categories'>
+[x] Images
+</cell>
+<cell id='RelatedSymbols'>
+- RotateLeft
++ StringRiffle
+</cell>
+<cell id='Title'>
+RotateText
+</cell>
+<cell after='Keywords' style='Text'>A new cell.</cell>",
+        nbtContent[ ],
+        nbtCells[ ][[ 9 ]],
+        nbtWriteCells[ "<cell id='RelatedSymbols' delete='true'/>" ],
+        nbtContent[ ]
+    },
+    {
+        _String? (StringMatchQ[
+            "Wrote to abcdef11: changed Keywords, Categories, RelatedSymbols, Title; new " ~~ __ ~~ " (Text) after Keywords.
+
+Keywords is now: rotation | word order
+Categories is now: checked: Images | Text
+RelatedSymbols is now: StringRiffle | StringSplit
+Title is now: RotateText"
+        ]),
+        {
+            "RotateText", "Usage", _BoxData, "Keywords", "rotation", "word order", "A new cell.", "Categories", _BoxData, "Related Symbols",
+            BoxData[ "StringRiffle" ], BoxData[ "StringSplit" ], "Author Notes", "A note."
+        },
+        nbtCheckboxes[ True, True ],
+        "Wrote to abcdef11: changed RelatedSymbols.\n\nRelatedSymbols is now: (none)",
+        {
+            "RotateText", "Usage", _BoxData, "Keywords", "rotation", "word order", "A new cell.", "Categories", _BoxData, "Related Symbols",
+            "Author Notes", "A note."
+        }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "NotebookTools-Structured-Write"
+]
+
+VerificationTest[
+    nbtWithDefinition @ {
+        nbt[ "ReadCells", <| "cells" -> "all" |> ];
+        nbtEditCell[ "RelatedSymbols", "RotateLeft" -> "RotateRight" ],
+        nbtEditCell[ "Categories", "[x] Text" -> "[ ] Text" ],
+        nbtContent[ ][[ { 7, 9, 10 } ]]
+    },
+    {
+        "Edited RelatedSymbols of abcdef11 (\"Hamiltonian Mechanics\"). RelatedSymbols is now: RotateRight | StringSplit",
+        "Edited Categories of abcdef11 (\"Hamiltonian Mechanics\"). Categories is now: checked: (none)",
+        { First @ nbtCheckboxes[ False, False ], BoxData[ "RotateRight" ], BoxData[ "StringSplit" ] }
+    },
+    SameTest -> SameQ,
+    TestID   -> "NotebookTools-Structured-EditInCell"
+]
+
+(* The name of a section as its header has it. An item that the user added since the model read the section is not lost. *)
+VerificationTest[
+    nbtWithDefinition @ {
+        nbt[ "ReadCells", <| "cells" -> "all" |> ];
+        nbtWriteCells[ "<cell id='Related Symbols'>\nStringSplit\n</cell>" ],
+        With[ { nb = NotebookObject[ "snapshot-1" ] }, $nbtNotebooks[ nb ] = Insert[ $nbtNotebooks @ nb, { "d99", Cell[ BoxData[ "Range" ], "RelatedSymbol" ] }, 10 ] ];
+        nbtWriteCells[ "<cell id='RelatedSymbols'>\nRotateLeft\n</cell>" ],
+        nbtWriteCells[ "<cell id='RelatedSymbols'>\n+ RotateLeft\n</cell>" ]
+    },
+    {
+        "Wrote to abcdef11: changed RelatedSymbols.\n\nRelatedSymbols is now: StringSplit",
+        _? (StringContainsQ[ "RelatedSymbols has not been shown in this chat" ]),
+        "Wrote to abcdef11: changed RelatedSymbols.\n\nRelatedSymbols is now: StringSplit | Range | RotateLeft"
+    },
+    SameTest -> MatchQ,
+    TestID   -> "NotebookTools-Structured-NamesAndUserItems"
+]
+
+(* A result says what a section holds then, so the model has seen it *)
+VerificationTest[
+    nbtWithDefinition @ {
+        nbtWriteCells[ "<cell id='RelatedSymbols'>\n+ Range\n</cell>" ],
+        nbtWriteCells[ "<cell id='RelatedSymbols'>\nRange\nTable\n</cell>" ]
+    },
+    {
+        "Wrote to abcdef11: changed RelatedSymbols.\n\nRelatedSymbols is now: RotateLeft | StringSplit | Range",
+        "Wrote to abcdef11: changed RelatedSymbols.\n\nRelatedSymbols is now: Range | Table"
+    },
+    SameTest -> SameQ,
+    TestID   -> "NotebookTools-Structured-WrittenIsSeen"
+]
+
+(* A section whose items are all excluded from chats is a cell that is excluded *)
+VerificationTest[
+    nbtWithDefinition[
+        $nbtSources[ $nbtSource ] = $nbtDefinitionCells /. {
+            Cell[ "RotateWords", "Title", a___ ] :> Cell[ "RotateWords", "Title", "ChatExcluded", a ],
+            Cell[ "keyword 1", "Item", a___ ] :> Cell[ "keyword 1", "Item", "ChatExcluded", a ]
+        };
+        {
+            nbt[ "ReadCells", <| "cells" -> "Title, c2, Keywords" |> ],
+            nbtWriteCells[ "<cell id='Title'>\nRotateText\n</cell>" ],
+            nbtWriteCells[ "<cell id='Keywords'>\n+ words\n</cell>" ],
+            $nbtWrites
+        }
+    ],
+    {
+        "<cell id='c2' style='Section'>\nUsage\n</cell>\n\n[2 cells that the user excluded from AI chats are left out.]",
+        _? (StringContainsQ[ "Title of abcdef11 (\"Hamiltonian Mechanics\") is a cell that the user excluded from AI chats" ]),
+        _? (StringContainsQ[ "Keywords of abcdef11 (\"Hamiltonian Mechanics\") is a cell that the user excluded from AI chats" ]),
+        { }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "NotebookTools-Structured-Excluded"
+]
+
+(* The user can reject the change of one item of a section *)
+VerificationTest[
+    Block[
+        { Wolfram`Chatbook`Tools`NotebookTools`Private`$cellTables = <| { "chat", "nb" } -> <| "IDs" -> <| "u1" -> "Keywords", "u2" -> "c2" |> |> |> },
+        Wolfram`Chatbook`Tools`NotebookTools`Private`userChangesText[
+            { "chat", "nb" },
+            <| "Kind" -> "Inserted", "Resolution" -> "Rejected", "UUID" -> #, "Of" -> # |> & /@ { "u1", "u2" }
+        ]
+    ],
+    _? (StringStartsQ[ "The user rejected these changes that your calls made: the insertion of a line of Keywords (it is gone); the insertion of c2 (it is gone)." ]),
+    SameTest -> MatchQ,
+    TestID   -> "NotebookTools-Structured-RejectedItem"
+]
+
+(* A link that another cell has in a cell of its own is a plain link in the Links section *)
+VerificationTest[
+    With[
+        {
+            note = Cell[
+                TextData @ {
+                    "See also ",
+                    Cell[
+                        BoxData @ ButtonBox[
+                            "Knots",
+                            BaseStyle  -> "Hyperlink",
+                            ButtonData -> { URL[ "https://example.com/knots" ], None },
+                            ButtonNote -> "https://example.com/knots"
+                        ],
+                        "InlineFormula"
+                    ]
+                },
+                "Text"
+            ]
+        },
+        nbtWithDefinition[
+            $nbtSources[ $nbtSource ] = Join[ Most @ $nbtDefinitionCells, { { "d12", note }, { "d13", nbtHeader[ "Links", "Subsection" ] } } ];
+            {
+                nbt[ "ReadCells", <| "cells" -> "c12, Links" |> ],
+                nbtWriteCells[ "<cell id='Links'>\n[Knots](https://example.com/knots)\n</cell>" ],
+                Last @ nbtContent[ ]
+            }
+        ]
+    ],
+    {
+        _? (StringContainsQ[ "See also [Knots](https://example.com/knots)" ]),
+        "Wrote to abcdef11: changed Links.\n\nLinks is now: [Knots](https://example.com/knots)",
+        TextData @ { ButtonBox[ "Knots", ___ ] } | TextData @ ButtonBox[ "Knots", ___ ]
+    },
+    SameTest -> MatchQ,
+    TestID   -> "NotebookTools-Structured-LinkOfAnotherCell"
+]
+
+(* In a definition notebook of another type, which has no blocks, text can't replace a cell of checkboxes, also if it is not
+   locked (as in the template of an example). One that is locked can't be deleted. *)
+VerificationTest[
+    nbtWithDefinition[
+        $nbtType = "Data";
+        $nbtSources[ $nbtSource ] = Append[ $nbtDefinitionCells, { "d13", DeleteCases[ nbtCheckboxes[ False, True ], Editable -> _ ] } ];
+        {
+            nbt[ "ReadCells", <| "cells" -> "all" |> ];
+            nbtEditCell[ "c13", "[ ]" -> "[x]" ],
+            nbtWriteCells[ "<cell id='c13'>\n[x] Images\n</cell>" ],
+            nbtWriteCells[ "<cell id='c7' delete='true'/>" ],
+            $nbtWrites
+        }
+    ],
+    { _? (StringContainsQ[ "is a generated cell" ]), _? (StringContainsQ[ "is a generated cell" ]), _? (StringStartsQ[ "Locked in abcdef11" ]), { } },
+    SameTest -> MatchQ,
+    TestID   -> "NotebookTools-Structured-OtherNotebook"
+]
+
+(* The whole list of a section replaces lines, so the model has to have seen them. A section stays in its place. *)
+VerificationTest[
+    nbtWithDefinition @ {
+        nbtWriteCells[ "<cell id='RelatedSymbols'>\nRange\n</cell>" ],
+        nbtWriteCells[ "<cell id='RelatedSymbols' after='c3'/>" ],
+        nbtWriteCells[ "<cell id='Title' delete='true'/>" ],
+        nbt[ "ReadCells", <| "cells" -> "c2" |> ];
+        nbtWriteCells[ "<cell id='c2'>\nHow to use it\n</cell>" ],
+        $nbtWrites
+    },
+    {
+        _? (StringContainsQ[ "RelatedSymbols has not been shown in this chat" ]),
+        _? (StringContainsQ[ "RelatedSymbols is a section of the notebook, which stays in its place" ]),
+        _? (StringContainsQ[ "Title is a section of the notebook that can't be left out" ]),
+        _? (StringStartsQ[ "Locked in abcdef11" ]),
+        { }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "NotebookTools-Structured-Refused"
 ]
 
 (* ::**************************************************************************************************************:: *)

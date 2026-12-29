@@ -21,7 +21,7 @@ A [link](https://www.wolfram.com) in **bold** text with $$\lim_{x \to 2} f(x) = 
 | `evaluateToBoxes` | same | `cellsFromString` (`<MakeBoxes>` and `<ToBoxes>`) | The evaluator tool |
 | `evaluateToCells` | same | The notebook tools (`evaluate`) | The evaluator tool |
 
-- The files of `CellSyntax/` are loaded by `Serialization.wl` and share its private context. `Iconize.wl` has the [`<Iconize>` tag](#iconized-expressions), which chat replies and the evaluator tool have too.
+- The files of `CellSyntax/` are loaded by `Serialization.wl` and share its private context. `StructuredNotebooks.wl` has the syntax of [structured notebooks](#structured-notebooks). `Iconize.wl` has the [`<Iconize>` tag](#iconized-expressions), which chat replies and the evaluator tool have too.
 - `"PreserveBoxes"` is `True`, `False` or `Automatic` (exact for all but generated cells: `Output`, `Print`, `Echo`, `EchoTiming`, `EchoBefore`, `EchoAfter`, `Message`, `MSG` and chat outputs, which keep the lossy Markdown and its length limit). Without `"IncludeXML"` it gives exact bodies inside the decoration of the default Markdown, for reading only. The defaults of the two options are `$includeCellXML` and `$preserveCellBoxes`, which a caller sets for the code that it calls.
 - What changes for chats without the notebook tools is listed in [notebook-tools.md](notebook-tools.md#what-changes-for-chats-without-the-tools).
 
@@ -61,6 +61,7 @@ Known gaps:
 | `CellTags` | The tags, joined with `,`. |
 | `options` | Every other option as `name -> value` in InputForm, joined with `, `. Left out: `ExpressionUUID`, `CellChangeTimes`, `CellID`, `GeneratedCell`, `CellAutoOverwrite`, `CellObject`, and any option longer than 200 characters. |
 | `truncated` | `true` if the body was shortened to fit a length limit. An exact body is only shortened if the caller gives `"MaxCellStringLength"`. |
+| `format`, `placeholder` | Only in a [structured notebook](#structured-notebooks): the form of a section that is one block, whose `id` is its name, and `true` for a text of the template that is still there. |
 
 - The attributes are in this order, and one without a value is left out. Values are in single quotes, with `&amp;`, `&apos;`, `&lt;` and `&#10;` (a line break) for those characters.
 - InputForm is on one line and in printable ASCII, here and in `<RawBoxes>`. A symbol outside of ``System` `` is written with its context.
@@ -197,6 +198,101 @@ Different boxes read as the same Markdown (`[link](url)` may be a `ButtonBox` or
 - The writer looks a piece up in the records of its cell first, then in those of the other cells, where a text that stands for different boxes is not used. A piece without a record is new: a link is a `ButtonBox`, a formula a `TeXAssistantTemplate` formula, inline code an `InlineCode` cell (in the label of a link it is styled text, since clicking a cell in a button doesn't press the button).
 - `<RawBoxes>` without a record are the model's, but a `TemplateBox` in them that the existing cell holds is not (`ownTemplates`): a table with a link template in one entry can have another entry changed. The template is found by its text as the cell was read, so one that is written in another way is refused like any template of the model's. A string stands for it while the rest is read and checked, and the template of the cell is written in its place, unchecked. A new cell, `options` and the results of a sandboxed evaluator have no such templates.
 
+## Structured Notebooks
+
+A resource definition notebook is made from a template and has the same sections every time. Most of them are one simple value: a text, a list of texts, checkboxes. In such a notebook the notebook tools and the notebook context show a section of this kind as one block with a name, instead of a header, an item cell for each entry, and the boxes of a grid of checkboxes:
+
+```
+<cell id='Keywords' format='Strings'>
+torsion
+Smith normal form
+</cell>
+
+<cell id='Categories' format='Checkboxes'>
+[ ] Geographic Data & Computation
+[x] Geometry
+</cell>
+```
+
+The sections with free-form content (definition, usage, details, examples, tests, notes) are ordinary cells, in which inline code is [template input](#template-input).
+
+`CellSyntax/StructuredNotebooks.wl` has all of this. What differs between the types of resource definition notebooks is data in `$structuredNotebooks`, by the `"ResourceType"` of the notebook (`definitionNotebookType`). `withCellTable` in the notebook tools sets `$structuredNotebook` to the entry of the notebook that is read or written, and to `None` for any other notebook, where nothing of this section applies. Only `"Function"` has an entry.
+
+### Blocks
+
+| `format` | A line is | Read from and written as |
+|---|---|---|
+| `String` | Part of the one text | The content of the cell as a string. A section without a header (`Title`, `Description`) is one line. |
+| `Strings` | An item, without the backticks or the link that models write around a name | An item cell with a string, or with `BoxData` of the name (`RelatedSymbols`) |
+| `Links` | `[label](https://...)` | An item cell with a `Hyperlink` button |
+| `Markdown` | An item with bold, italics and web links | An item cell |
+| `Checkboxes` | `[x] name` or `[ ] name` | The state of the `CheckboxBox` with this label or value |
+
+- `structuredSections` finds the sections by the tags of their headers. The items are the cells up to the next heading that have an item style, so a reviewer's comment in a section stays a cell of its own. So does an item that the author marked as a comment or as excluded with the notebook's toolbar, which adds a second style (`mainStyle`): the repository leaves it out. A section that an older notebook has in another form is a block of that form: categories as items are `Strings`.
+- The attributes are `id` and `format`, and `placeholder='true'` if the block holds the text of the template. Nothing else of the cells is shown, and a write does not change it: styles, tags and options are those of the cells that are there or of `"NewItem"`.
+- A block is written with all of its lines, or with changes only: `+ line` adds one (after the line before it in the block, or at the end) and `- line` removes one. The whole list is refused if the model has not seen the block (`"Seen"`), or if the user has added an item since. `delete='true'` empties a section whose items can be deleted.
+- Of checkboxes, only the lines that change have to be written. The cell of the boxes is locked in the notebook, and the tools change it all the same, since only the state of a box can change.
+- A line that stays keeps its cell as it is. The others go into the cells that are there as far as there are any, then into copies of `"NewItem"` (`alignedItems`).
+- `sectionSummary` is a section in one line, for GetOutline and for the result of a write.
+
+### Placeholders
+
+A new definition notebook is full of example text. `"Placeholders"` lists these texts, and a cell or block that holds one says `placeholder='true'`. The tag `"DefaultContent"` of the cells can't be used for this, since a cell keeps it when the author writes over the text.
+
+### Template Input
+
+In text and in usage cells, inline code is read as the Template Input button of the notebook's toolbar reads it:
+
+| Written | Made |
+|---|---|
+| ``` ``str`` ```, a name that starts with a lowercase or Greek letter | An argument: `StyleBox["str", "TI"]` |
+| ``` ``x$1`` ``` | A subscript |
+| ``` ``{x$1, $$}`` ``` or `\[Ellipsis]` | An ellipsis between arguments |
+| ``` ``Range`` ```, ``` [Range](paclet:ref/Range) ``` | A link to the page of a system symbol |
+| ``` ``"prop"`` ``` | A string whose name is an argument |
+| ``` !``list$i`` ``` | The code as it is, in the same inline cell but without arguments, subscripts and links |
+| `*str*` | An argument, if it is a single name that starts like one |
+
+- Each piece is an `InlineFormula` cell of its own (`templateCell`), also a link. The front end tests whether the mouse is over the cell that a link is in, so links that stand directly in the text of one cell are all highlighted together.
+- `templateBoxes` makes the boxes. It follows the rules of ``DefinitionNotebookClient`StringTemplateInput`` but does not call it: that function searches the documentation for strings and unknown names, which takes seconds and gives wrong links.
+- A `!` after a letter or a digit is text (`Wow!`), and so is any `!` in other notebooks (`$literalCodeRules`). In a Markdown table in a text cell, inline code is not template input, so a `!` is text there too; a `TableNotes` table reads both. Inline code that a notebook has without formatting is shown with a `!` if template input would give it any. In 178 published notebooks that is about 2 % of the inline code, most of it system symbols without a link.
+- `templatePiece` is the other direction. Boxes that template input can't say (a power, a grid) are read as anywhere else.
+- A `TableNotes` cell is a table without a header row.
+- Of an ordinary cell, the tag leaves out what the template and the toolbar give it (`$$templateOption`, `$$templateTag`). `"NewCells"` has the options that a new cell of a style gets.
+
+### Adding Another Type of Notebook
+
+1. Add an entry to `$structuredNotebooks`. The comment above it says what an entry is made of, and the tags of the header cells of the template (`TemplateCellGroup`) are its sections. If the items of a section have a style that `$$sectionItemStyle` lacks, add it there. A test like `Sections-Template` in `Tests/StructuredNotebooks.wlt` compares the entry with the template.
+2. Read the blocks of real notebooks of the type and write them back unchanged: no cell may differ.
+3. Add a skill for it ([agent-skills.md](agent-skills.md)).
+
+What the other types need beyond an entry, as far as their templates show:
+
+| Type | Needed |
+|---|---|
+| Data | Several sections of checkboxes, which work as they are |
+| Example | Categories that the author can add to: a line for a name that has no box (the input field for them is a box without a label now) |
+| Demonstration | Nested categories: the depth of a box in a line, as an indentation. The label of a box with subcategories is in a `DynamicModuleBox`, which `plainText` does not look into. |
+| Paclet | Sections for one choice, for checkboxes with details, and a list of files that is only read. The paclet's directory is chosen in a dialog before the notebook can be filled in. |
+| Documentation pages | A format for one cell and not for a section (`See Also`, whose cell holds the links), and the stylesheet to recognize the type by. A link needs the name of the paclet and has another form than the toolbar's (`templateLink`), so the form of inline code becomes a part of the entry. |
+| Prompt | Backticks in the text of a prompt are template slots, not inline code. |
+
+### Known Gaps
+
+- About 950 of the 7,940 names in ``System` `` have no documentation page, and get a link that leads nowhere.
+- An uppercase argument in italics (`StyleBox["K", "TI"]`) is read as ``` ``K`` ``` and written as plain text if the cell is changed by more than an edit around it.
+- A selection inside a block marks the whole block, and the context's reminder of the selected text then has all of its lines.
+- A documentation link whose label is not the name of its page (`[CSV](paclet:ref/format/CSV)`) is read as ``` ``CSV`` ```. It is kept in its own cell, and lost if the model copies the text to another cell.
+- Inline code without formatting that comes directly after a letter or a digit, and a `!` of the text that comes directly before formatted code and not after a letter or a digit (`(!`), read back as something else if the cell is changed. No text cell of 178 published notebooks has either one. A `!` that is text can be written as `&#33;`.
+- Several entries on one line, separated by commas, are one entry.
+- One emphasized word (`*not*`) becomes an argument in every text cell, since it can't be told from one.
+- A string with a subscripted name (``` ``"prop$1"`` ```, also in a caption) can be written, but reads back as `<RawBoxes>`, which an edit of the cell is refused for. The usage can only be written again as a whole.
+- An edit of one entry of a `TableNotes` table makes the other entries new from their text: a line break in an entry, a span and the options of an entry are lost.
+- A line of a block that moves within it loses a link that its cell has but the line doesn't show.
+- An item that the user excluded from AI chats is left out of its block without a word, unless all of them are excluded.
+- A new `Text` or `Item` cell that is written after a block becomes one of its items.
+- Where front ends make no snapshots, the review window shows a changed cell of checkboxes as two whole grids.
+
 ## In Chat Replies
 
 Only `<Iconize>` is read in chat replies, in Wolfram Language code blocks, and in the code of the evaluator tool. The `"CodeFolding"` prompt tells the model to fold code that is not important with it. The other tags are the text that they are, and the `"CellSyntax"` prompt tells the model not to write them there.
@@ -213,6 +309,7 @@ Only `<Iconize>` is read in chat replies, in Wolfram Language code blocks, and i
 |---|---|
 | `Tests/CellToString.wlt` | The default Markdown, which the options leave unchanged |
 | `Tests/CellSyntax.wlt` | The tag, exact bodies, the writer, the two tables of refusals, round trips |
+| `Tests/StructuredNotebooks.wlt` | Structured notebooks: sections, blocks, template input |
 | `Tests/NotebookTools.wlt`, `Tests/Context.wlt`, `Tests/NotebookReader.wlt` | The callers |
 
 The corpus measures are `Developer/CellSyntaxCorpus.wls` (the sample notebooks are not in the repository; the documentation pages are listed in the script):

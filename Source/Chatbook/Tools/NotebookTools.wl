@@ -84,8 +84,9 @@ $writeAttributes = { "after", "before", "delete" };
      $snapshotCount  the number of the last handle s1, s2, ... (a snapshot of an open notebook has its id instead)
      $cellTables     { chat, notebook } -> <| "IDs" -> <| ExpressionUUID -> "c1", ... |>, "Next" -> the next number,
                      "Originals" -> what reading recorded for each id ($cellOriginals), "Seen" -> the ids of the cells
-                     whose whole body the model was given (seeCells) |>; the one used last is the last one, and at
-                     most $maxCellTables are kept
+                     whose whole body the model was given (seeCells), "Structure" -> what $structuredNotebooks has
+                     for the notebook, or None |>; the one used last is the last one, and at most $maxCellTables are
+                     kept. The cells of a section that is one block (namedCells) have the name of the block as their id.
      $shownDiffs     { chat, notebook } -> what the chat's turn has shown in an open notebook so far (showInPlace):
                      <| "Options" -> the notebook's own stylesheet and dynamic expression, "Order" -> the
                      ExpressionUUIDs of its cells after the last show, "Cells" -> ExpressionUUID -> <| "Kind" ->
@@ -103,6 +104,10 @@ If[ ! AssociationQ @ $shownDiffs, $shownDiffs = <| |> ];
 
 (* What the result of a tool call starts with (toolResult, reportUserChanges) *)
 $userChangesNote = "";
+
+(* Whether withCellTable takes the cells that a result shows for seen: not for a context that is only made for the prompts
+   of searches (contextFromSelectionData) *)
+$recordSeenCells = True;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
@@ -668,6 +673,8 @@ editArgument // endDefinition;
                                                               first and keeps the window.
      notebookFrontEnd[ "Cells", nb ]                          its cells in order: { CellObject[ uuid, ... ], ... }
      notebookFrontEnd[ "Cells", nb, style ]                   those of them that have the style
+     notebookFrontEnd[ "Type", nb ]                           the resource type of a definition notebook, or a Missing
+     notebookFrontEnd[ "StylesAndTags", nb, { cell, ... } ]   { the mainStyle of each cell, the list of its tags }
      notebookFrontEnd[ "Read", nb, { cell, ... } ]            their Cell expressions
      notebookFrontEnd[ "Locks", nb, { cell, ... } ]           { Editable, Deletable } of each cell, as the front end
                                                               resolves them
@@ -719,6 +726,12 @@ notebookFrontEnd[ "Open", nb_NotebookObject ] := MemberQ[ Notebooks[ ], nb ];
 notebookFrontEnd[ "Cells", nb_NotebookObject ] := Quiet @ Cells @ nb;
 notebookFrontEnd[ "Cells", nb_NotebookObject, style_ ] := Quiet @ Cells[ nb, CellStyle -> style ];
 notebookFrontEnd[ "Read", _NotebookObject, cells: { __CellObject } ] := Quiet @ NotebookRead @ cells;
+notebookFrontEnd[ "Type", nb_NotebookObject ] := Quiet @ definitionNotebookType @ nb;
+
+notebookFrontEnd[ "StylesAndTags", _NotebookObject, cells: { __CellObject } ] := Quiet @ {
+    mainStyle @ Flatten @ { # } & /@ CurrentValue[ cells, "CellStyle" ],
+    Flatten @ { # } & /@ CurrentValue[ cells, CellTags ]
+};
 
 notebookFrontEnd[ "Locks", _NotebookObject, cells: { __CellObject } ] :=
     Quiet @ Transpose @ { AbsoluteCurrentValue[ cells, Editable ], AbsoluteCurrentValue[ cells, Deletable ] };
@@ -1807,9 +1820,15 @@ withCellTable // Attributes = { HoldRest };
 
 withCellTable[ { table_NotebookObject, nb_NotebookObject }, eval_ ] := With[ { key = { currentChat[ ], table } },
     If[ ! KeyExistsQ[ $cellTables, key ], newCellTable[ key, nb ] ];
-    Block[ { $tableKey = key, $cellIDFunction = cellID[ key, # ] &, $cellOriginals = $cellTables[ key, "Originals" ] },
+    Block[
+        {
+            $tableKey           = key,
+            $cellIDFunction     = cellID[ key, # ] &,
+            $cellOriginals      = $cellTables[ key, "Originals" ],
+            $structuredNotebook = $cellTables[ key, "Structure" ]
+        },
         WithCleanup[
-            With[ { result = eval }, seeCells @ wholeCells @ result; result ],
+            With[ { result = eval }, If[ $recordSeenCells, seeCells @ wholeCells @ result ]; result ],
             $cellTables = Append[ KeyDrop[ $cellTables, Key @ key ], key -> <| $cellTables @ key, "Originals" -> $cellOriginals |> ]
         ]
     ]
@@ -1819,15 +1838,14 @@ withCellTable // endDefinition;
 
 
 (* The ids of the cells whose whole body a result gives the model: those of its cell tags that do not say truncated
-   (an outline line and a search line are no tags). Known gap: the notebook context that is only made for the prompts
-   of searches (notebookContextMessages) counts too, though it is not sent. *)
+   (an outline line and a search line are no tags). *)
 wholeCells // beginDefinition;
 wholeCells[ text_String ] := StringCases[ text, $$wholeCellTag :> "$1" ];
 wholeCells[ { text_String, ___ } ] := wholeCells @ text;
 wholeCells[ _ ] := { };
 wholeCells // endDefinition;
 
-$$wholeCellTag = RegularExpression[ "(?m)^<cell id='(c\\d+)'(?:(?! truncated='true'>$)[^\\n])*>$" ];
+$$wholeCellTag = RegularExpression[ "(?m)^<cell id='(\\w+)'(?:(?! truncated='true'>$)[^\\n])*>$" ];
 
 
 (* Records ids of the table in use as seen: WriteCells replaces the content of a cell only if the model has seen all
@@ -1838,7 +1856,8 @@ seeCells[ ids: { __String } ] := $cellTables[[ Key @ $tableKey, "Seen" ]] = Unio
 seeCells // endDefinition;
 
 
-(* The oldest tables are dropped for a new one *)
+(* The oldest tables are dropped for a new one. The type is asked of the notebook that the table belongs to, since a copy
+   does not have the tagging rules that tell it. *)
 newCellTable // beginDefinition;
 
 newCellTable[ key_List, nb_NotebookObject ] := With[
@@ -1849,7 +1868,8 @@ newCellTable[ key_List, nb_NotebookObject ] := With[
             "IDs"       -> AssociationThread[ uuids -> Map[ "c" <> ToString @ # &, Range @ Length @ uuids ] ],
             "Next"      -> Length @ uuids + 1,
             "Originals" -> <| |>,
-            "Seen"      -> { }
+            "Seen"      -> { },
+            "Structure" -> structuredNotebook @ notebookFrontEnd[ "Type", Last @ key ]
         |>
     ]
 ];
@@ -1905,6 +1925,65 @@ notebookCells[ record_Association, style___ ] := Module[ { objects, hidden },
 notebookCells // endDefinition;
 
 
+(* The cells of a notebook as the model names them. In a structured notebook, each section that is one block (see
+   $structuredNotebooks) is one of them, in the place of its header:
+     <| "ID" -> its name, "UUID", "Object" -> those of its first cell, "Section" -> what structuredSections gives,
+        "Cells" -> its item cells as notebookCells gives them |> *)
+namedCells // beginDefinition;
+namedCells[ record_Association ] := namedCells[ record, notebookCells @ record ];
+
+namedCells[ record_Association, cells: { __ } ] /; AssociationQ @ $structuredNotebook := joinSections[
+    cells,
+    Replace[
+        notebookFrontEnd[ "StylesAndTags", record[ "Notebook" ], cells[[ All, "Object" ]] ],
+        { { styles_List, tags_List } :> structuredSections[ styles, tags ], _ -> { } }
+    ],
+    Function[ { section, header, items },
+        With[ { id = section[ "ID" ], all = DeleteCases[ Prepend[ items, header ], None ] },
+            (* The model has not seen all of a section to which the user added a cell (planSection names the model's own): *)
+            If[ ! MatchQ[ Lookup[ $cellTables[ $tableKey, "IDs" ], all[[ All, "UUID" ]] ], { id.. } ],
+                $cellTables[[ Key @ $tableKey, "Seen" ]] = DeleteCases[ $cellTables[ $tableKey, "Seen" ], id ]
+            ];
+            nameCells[ id, all[[ All, "UUID" ]] ];
+            <| "ID" -> id, KeyTake[ First @ all, { "UUID", "Object" } ], "Section" -> section, "Cells" -> items |>
+        ]
+    ]
+];
+
+namedCells[ _, cells_List ] := cells;
+
+namedCells // endDefinition;
+
+
+sectionQ // beginDefinition;
+sectionQ[ entry_Association ] := KeyExistsQ[ entry, "Section" ];
+sectionQ // endDefinition;
+
+
+(* The cells of an open notebook that belong to its sections, for the notebook context *)
+sectionCells // beginDefinition;
+
+sectionCells[ nbo_NotebookObject ] := DeleteDuplicates @ Flatten @ Map[
+    { #[ "Object" ], #[[ "Cells", All, "Object" ]] } &,
+    Select[ namedCells @ <| "Notebook" -> nbo, "Table" -> nbo |>, sectionQ ]
+];
+
+sectionCells // endDefinition;
+
+
+(* Gives the cells of a section the name of its block as their id in the table in use, so that whatever tells the model
+   about one of them (cells that are not shown, changes of the user) names the block. A cell that is not in the section
+   any more gets another id when it is listed again. *)
+nameCells // beginDefinition;
+
+nameCells[ name_String, uuids: { __String } ] := $cellTables[[ Key @ $tableKey, "IDs" ]] = <|
+    DeleteCases[ $cellTables[ $tableKey, "IDs" ], name ],
+    Thread[ uuids -> name ]
+|>;
+
+nameCells // endDefinition;
+
+
 (* The cells that only show a deletion in the open notebook of a record (or in its snapshot) that the chat's turn
    showed: ExpressionUUID -> that of the model's cell that was deleted. They are not the model's cells any more.
    Known gap: those of an earlier turn that the user has not resolved read as empty cells. *)
@@ -1918,15 +1997,15 @@ pendingDeletions[ record_Association ] := Replace[
 pendingDeletions // endDefinition;
 
 
-(* The position of the cell that the model names: "c3", "#c3", "C3" or "3". A cell that an earlier call of the chat
-   deleted has its own message, also when the deletion is shown to the user (pendingDeletions): a model that deletes a
-   cell to write it again elsewhere otherwise takes the cell for moved. *)
+(* The position of the cell that the model names: "c3", "#c3", "C3" or "3", or a section: "RelatedSymbols", "Related
+   Symbols". A cell that an earlier call of the chat deleted has its own message, also when the deletion is shown to the
+   user (pendingDeletions): a model that deletes a cell to write it again elsewhere otherwise takes the cell for moved. *)
 cellPosition // beginDefinition;
 
 cellPosition[ record_Association, cells_List, spec_String ] := With[
-    { id = Replace[ StringDelete[ cleanID @ spec, StartOfString ~~ "#" ], n_ /; StringMatchQ[ n, DigitCharacter.. ] :> "c" <> n ] },
+    { id = Replace[ StringDelete[ cleanID @ spec, { StartOfString ~~ "#", WhitespaceCharacter, "/" } ], n_ /; StringMatchQ[ n, DigitCharacter.. ] :> "c" <> n ] },
     First @ FirstPosition[
-        cells[[ All, "ID" ]],
+        ToLowerCase @ cells[[ All, "ID" ]],
         id,
         If[ MemberQ[ record[ "Deleted" ], id ] || MemberQ[ Lookup[ $cellTables[ $tableKey, "IDs" ], Values @ pendingDeletions @ record ], id ],
             toolError[ $deletedCellText, id, notebookName @ record ],
@@ -1997,6 +2076,27 @@ cellEntries // beginDefinition;
 
 cellEntries[ _Association, { } ] := { };
 
+(* The item cells of a section are read, without the ones that the user excluded from chats. Its "Cell" only says what it
+   is, since it is no cell. If the user excluded all of its items, it is one of them, so that the section is excluded. *)
+cellEntries[ record_Association, cells: { __Association } ] /; AnyTrue[ cells, sectionQ ] := With[
+    { read = Lookup[ #, "Cells", { # } ] & /@ cells },
+    MapThread[
+        Function[ { cell, items },
+            If[ sectionQ @ cell,
+                With[ { included = Select[ items, ! chatExcludedQ @ #[ "Cell" ] & ] },
+                    <|
+                        cell,
+                        "Cell"  -> If[ included === { } && items =!= { }, items[[ 1, "Cell" ]], Cell[ "", cell[ "Section", "Format" ] ] ],
+                        "Cells" -> included
+                    |>
+                ],
+                First @ items
+            ]
+        ],
+        { cells, TakeList[ cellEntries[ record, Flatten @ read ], Length /@ read ] }
+    ]
+];
+
 cellEntries[ record_Association, cells: { __Association } ] := With[
     { read = notebookFrontEnd[ "Read", record[ "Notebook" ], cells[[ All, "Object" ]] ] },
     If[ ! MatchQ[ read, { __Cell } ] || Length @ read =!= Length @ cells,
@@ -2031,6 +2131,13 @@ readEntries // endDefinition;
 
 
 textEntry // beginDefinition;
+
+(* A section also has a "Summary" for an outline *)
+textEntry[ entry_Association? sectionQ, limit_ ] := With[
+    { cells = entry[[ "Cells", All, "Cell" ]] },
+    { text = sectionString[ entry[ "Section" ], cells, limit === Infinity ] },
+    <| entry, "Text" -> text, "Body" -> cellBody @ text, "Summary" -> sectionSummary[ entry[ "Section" ], cells ] |>
+];
 
 textEntry[ entry_Association, limit_ ] := With[ { text = cellText[ entry[ "Cell" ], limit ] },
     <| entry, "Text" -> text, "Body" -> cellBody @ text |>
@@ -2098,10 +2205,16 @@ cellBody[ text_String ] := First[
 cellBody // endDefinition;
 
 
-(* Cells that an evaluation makes are not written as text *)
+(* Cells that an evaluation makes are not written as text. The checkboxes of a definition notebook have the style of an
+   output too, but no evaluation made them. Their boxes are lost in text too, so only a section can change them. *)
 generatedCellQ // beginDefinition;
-generatedCellQ[ cell_Cell ] := MatchQ[ cell, Cell[ __, $$generatedCellStyle, ___ ] ];
+generatedCellQ[ cell_Cell ] := MatchQ[ cell, Cell[ __, $$generatedCellStyle, ___ ] ] && ! checkboxCellQ @ cell;
 generatedCellQ // endDefinition;
+
+
+checkboxCellQ // beginDefinition;
+checkboxCellQ[ cell_Cell ] := IntersectingQ[ Last @ cellStyleAndTags @ cell, { "CheckboxCell", "CategoriesCell" } ];
+checkboxCellQ // endDefinition;
 
 $generatedCellText = "\
 `1` is a generated cell (an output, a message, a print): its content is not written as text. Write its Input cell \
@@ -2255,7 +2368,7 @@ openNotebook // endDefinition;
 openedNotebook // beginDefinition;
 
 openedNotebook[ record_Association ] := Module[ { cells, entries, page },
-    cells   = notebookCells @ record;
+    cells   = namedCells @ record;
     entries = readEntries[ record, cells, $cellLength, $readBudget ];
     page    = Take[ cells, UpTo @ $outlineLimit ];
     StringJoin[
@@ -2295,7 +2408,7 @@ getOutline // beginDefinition;
 
 getOutline[ args_Association ] := withNotebook[ args[ "notebook" ], Function[ record,
     Module[ { cells, offset, limit, page },
-        cells  = notebookCells @ record;
+        cells  = namedCells @ record;
         offset = countArgument[ args[ "offset" ], "offset", 1 ];
         limit  = Min[ countArgument[ args[ "limit" ], "limit", $outlineLimit ], $maxOutlineLimit ];
         Which[
@@ -2323,7 +2436,7 @@ outlinePage // beginDefinition;
 outlinePage[ entries_List, offset_Integer, count_Integer, total_Integer ] := With[ { last = offset + count - 1 },
     StringRiffle[
         Flatten @ {
-            StringJoin[ #[ "ID" ], " (", StringRiffle[ cellStyles @ #[ "Cell" ], ", " ], ") ", preview @ #[ "Body" ] ] & /@ entries,
+            StringJoin[ #[ "ID" ], " (", StringRiffle[ cellStyles @ #[ "Cell" ], ", " ], ") ", preview @ Lookup[ #, "Summary", #[ "Body" ] ] ] & /@ entries,
             excludedNote[ count - Length @ entries ],
             If[ last < total,
                 StringTemplate[ "[Cells `1`-`2` of `3`. GetOutline with offset `4` gives the next ones.]" ][ offset, last, total, last + 1 ],
@@ -2367,7 +2480,7 @@ readCells[ args_Association ] /; selectionReadQ @ args[ "cells" ] := Replace[
 ];
 
 readCells[ args_Association ] := withNotebook[ args[ "notebook" ], Function[ record,
-    With[ { cells = cellsArgument[ record, notebookCells @ record, args[ "cells" ] ] },
+    With[ { cells = cellsArgument[ record, namedCells @ record, args[ "cells" ] ] },
         If[ cells === { },
             notebookLabel @ record <> " has no cells.",
             With[ { entries = readEntries[ record, cells, If[ booleanArgument[ args[ "full" ], "full" ], Infinity, $cellLength ], $readBudget ] },
@@ -2399,7 +2512,7 @@ searchNotebook[ args_Association ] := withNotebook[ args[ "notebook" ], Function
         pattern  = If[ booleanArgument[ args[ "regex" ], "regex" ], regexPattern @ query, query ];
         styles   = Replace[ args[ "styles" ], s: Except[ _Missing ] :> ToLowerCase @ listArgument[ s, "," | ";" ] ];
         limit    = Min[ countArgument[ args[ "limit" ], "limit", $searchLimit ], $maxSearchLimit ];
-        cells    = cellsArgument[ record, notebookCells @ record, args[ "cells" ] ];
+        cells    = cellsArgument[ record, namedCells @ record, args[ "cells" ] ];
         entries  = readEntries[ record, cells, Infinity ];
         (* with styles, this also counts excluded cells of other styles *)
         excluded = Length @ cells - Length @ entries;
@@ -2517,13 +2630,14 @@ editInCell // beginDefinition;
 editInCell[ args_Association ] := withSnapshot[ args[ "notebook" ], Function[ record,
     Module[ { evaluate, entry, id, uuid, cellName, body, cell },
         evaluate = booleanArgument[ args[ "evaluate" ], "evaluate" ];
-        entry    = namedEntry[ record, notebookCells @ record, stringArgument[ args[ "cell" ], "cell" ] ];
+        entry    = namedEntry[ record, namedCells @ record, stringArgument[ args[ "cell" ], "cell" ] ];
         id       = entry[ "ID" ];
         uuid     = entry[ "UUID" ];
         cellName = id <> " of " <> notebookLabel @ record;
-        If[ generatedCellQ @ entry[ "Cell" ], toolError[ $generatedCellText, cellName ] ];
-        requireUnlocked[ record, { entry }, { } ];
+        If[ generatedCellQ @ entry[ "Cell" ] || checkboxCellQ @ entry[ "Cell" ], toolError[ $generatedCellText, cellName ] ];
         body     = Fold[ editedText[ cellName, ## ] &, entry[ "Body" ], editsArgument @ args[ "edits" ] ];
+        If[ sectionQ @ entry, Return[ editSection[ record, id, cellName, body ], Module ] ];
+        requireUnlocked[ record, { entry }, { } ];
         (* The body is read as WriteCells reads it, so code can have a </cell> in a string or a comment. Edits that
            make more than one cell tag of it are the model's: *)
         cell     = Replace[
@@ -2549,6 +2663,20 @@ in code, a cell tag can only be inside of a string or a comment. Nothing was wri
 ] ];
 
 editInCell // endDefinition;
+
+
+(* The edited text of a section is written as WriteCells writes the block *)
+editSection // beginDefinition;
+
+editSection[ record_Association, id_String, cellName_String, body_String ] := Module[ { plan },
+    seeCells @ { id };
+    plan = writePlan[ record, notebookCells @ record, "<cell id='" <> id <> "'>\n" <> body <> "\n</cell>" ];
+    If[ plan[ "Writes" ] === { }, toolError[ $unchangedCellText, cellName ] ];
+    applyPlan[ record, plan ];
+    "Edited " <> cellName <> ". " <> sectionsText @ plan
+];
+
+editSection // endDefinition;
 
 $unchangedCellText = "\
 The edits leave `1` as it was. The label of a link like ![label](expression://content-id) is only a preview, and an \
@@ -2661,12 +2789,7 @@ writeCells[ args_Association ] := withSnapshot[ args[ "notebook" ], Function[ re
     Module[ { evaluate, plan, parts, evaluated },
         evaluate  = booleanArgument[ args[ "evaluate" ], "evaluate" ];
         plan      = writePlan[ record, notebookCells @ record, Replace[ args[ "cells" ], Except[ _String ] :> missingArgument[ "cells" ] ] ];
-        requireUnlocked[ record, plan[ "Touched" ], Join[ plan[ "Moved" ], plan[ "Deleted" ] ] ];
-        If[ plan[ "New" ] =!= <| |>, requireNotebookUnlocked @ record ];
-        applyWrites[ record, plan[ "Writes" ], plan[ "Edited" ] ];
-        If[ plan[ "Deleted" ] =!= { },
-            $snapshots[[ record[ "Name" ], "Deleted" ]] = Join[ $snapshots[ record[ "Name" ], "Deleted" ], plan[ "Deleted" ] ]
-        ];
+        applyPlan[ record, plan ];
         (* what was done, with the new cells by their places: "changed c5; new c7 (Text) after c5; deleted c4" *)
         parts     = Cases[
             Flatten @ { "changed" -> plan[ "Changed" ], "new" -> { # } & /@ newCellPlaces @ plan, "moved" -> plan[ "Moved" ], "deleted" -> plan[ "Deleted" ] },
@@ -2681,6 +2804,7 @@ writeCells[ args_Association ] := withSnapshot[ args[ "notebook" ], Function[ re
                     MatchQ[ evaluated, { __ } ], Nothing,
                     True, $nothingChangedText
                 ],
+                If[ plan[ "Sections" ] === <| |>, Nothing, sectionsText @ plan ],
                 If[ evaluate, evaluationText @ evaluated, Nothing ]
             },
             "\n\n"
@@ -2689,6 +2813,33 @@ writeCells[ args_Association ] := withSnapshot[ args[ "notebook" ], Function[ re
 ] ];
 
 writeCells // endDefinition;
+
+
+(* Applies a plan of writePlan, unless a cell or the notebook is locked for it *)
+applyPlan // beginDefinition;
+
+applyPlan[ record_Association, plan_Association ] := (
+    requireUnlocked[ record, plan[ "Touched" ], Join[ plan[ "Moved" ], plan[ "Deleted" ] ] ];
+    If[ plan[ "New" ] =!= <| |> || plan[ "Sections" ] =!= <| |>, requireNotebookUnlocked @ record ];
+    applyWrites[ record, plan[ "Writes" ], plan[ "Edited" ] ];
+    If[ plan[ "Deleted" ] =!= { },
+        $snapshots[[ record[ "Name" ], "Deleted" ]] = Join[ $snapshots[ record[ "Name" ], "Deleted" ], plan[ "Deleted" ] ]
+    ];
+);
+
+applyPlan // endDefinition;
+
+
+(* What the sections that a plan changed hold now: the text of a block can be a few changes, whose result the model would
+   otherwise read again. So it has seen them. *)
+sectionsText // beginDefinition;
+
+sectionsText[ plan_Association ] := (
+    seeCells @ Keys @ plan[ "Sections" ];
+    StringRiffle[ KeyValueMap[ #1 <> " is now: " <> #2 &, plan[ "Sections" ] ], "\n" ]
+);
+
+sectionsText // endDefinition;
 
 $nothingChangedText = "\
 Nothing was changed: the cells read as before. Attributes that a tag leaves out keep their values: to remove one, \
@@ -2727,6 +2878,7 @@ newCellPlaces // endDefinition;
                 (requireUnlocked)
      "Changed", "Moved", "Deleted"  their ids, for the result
      "New"      ExpressionUUID -> "id (styles)" of the new cells, for the result
+     "Sections" name -> what it holds then (sectionSummary), for the sections that the text changes (planSection)
      "Order"    the ExpressionUUIDs of the notebook's cells as the writes so far leave them
      "Place"    the number of cells that the next new cell comes after (the end of the notebook at first)
      "Anchor"   the ExpressionUUID of the cell of the notebook that the place is after (planAfter), or None
@@ -2737,19 +2889,35 @@ newCellPlaces // endDefinition;
    written. *)
 writePlan // beginDefinition;
 
-writePlan[ record_Association, cells_List, text_String ] := Module[ { old = <| |>, tags },
-    tags = convertCells[ text, Function[ id, (old[ id ] = namedEntry[ record, cells, id ])[ "Cell" ] ] ];
+writePlan[ record_Association, all_List, text_String ] := Module[ { cells, old = <| |>, tags },
+    cells = namedCells[ record, all ];
+    tags  = convertCells[ text, Function[ id, existingCell[ old[ id ] = namedEntry[ record, cells, id ] ] ] ];
     Fold[
         planTag[ record, cells, #1, #2, Lookup[ old, #2[ "ID" ], None ] ] &,
         <|
             "Writes" -> { }, "Edited" -> { }, "Written" -> { }, "Touched" -> { }, "Changed" -> { }, "New" -> <| |>, "Moved" -> { },
-            "Deleted" -> { }, "Order" -> cells[[ All, "UUID" ]], "Place" -> Length @ cells, "Anchor" -> None, "Placed" -> <| |>
+            "Sections" -> <| |>, "Deleted" -> { }, "Order" -> all[[ All, "UUID" ]], "Place" -> Length @ all, "Anchor" -> None,
+            "Placed" -> <| |>
         |>,
         tags
     ]
 ];
 
 writePlan // endDefinition;
+
+
+(* What cellsFromString takes as the existing cell of an entry: its cell, or the section with its item cells *)
+existingCell // beginDefinition;
+
+existingCell[ entry_Association? sectionQ ] := <|
+    entry[ "Section" ],
+    "Cells" -> entry[[ "Cells", All, "Cell" ]],
+    "Seen"  -> MemberQ[ $cellTables[ $tableKey, "Seen" ], entry[ "ID" ] ]
+|>;
+
+existingCell[ entry_Association ] := entry[ "Cell" ];
+
+existingCell // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
@@ -2772,6 +2940,26 @@ planTag[ record_Association, cells_List, plan_Association, tag_Association, None
         ]
     ];
 
+(* A section that is one block. Its header is not touched, so to delete it is to leave it empty. *)
+planTag[ record_Association, cells_List, plan_Association, tag_Association, entry_Association? sectionQ ] := With[
+    {
+        id    = entry[ "ID" ],
+        items = If[ deleteQ @ tag, { }, tag[ "Cell" ] ]
+    },
+    Which[
+        IntersectingQ[ Keys @ tag[ "Extra" ], { "after", "before" } ],
+            toolError[ "`1` is a section of the notebook, which stays in its place: leave out after and before. Nothing was written.", id ],
+        deleteQ @ tag && ! KeyExistsQ[ entry[ "Section" ], "NewItem" ],
+            toolError[ "`1` is a section of the notebook that can't be left out: write what it should hold. Nothing was written.", id ],
+        KeyExistsQ[ plan[ "Sections" ], id ],
+            toolError[ $writtenTwiceText, id ],
+        ! ListQ @ items || items[[ All, 2 ]] === entry[[ "Cells", All, "Cell" ]],
+            planAfter[ record, cells, plan, entry, True ],
+        True,
+            planAfter[ record, cells, planSection[ plan, entry, items ], entry, True ]
+    ]
+];
+
 (* A cell of the notebook. A tag without a body gives the styles and options of the cell, which keeps its content.
    A cell that reads as it did is left as it is, so that it stays the user's own cell (it is read without a record of
    it, since it is not the cell of the notebook). *)
@@ -2782,7 +2970,7 @@ planTag[ record_Association, cells_List, plan_Association, tag_Association, entr
         extra = tag[ "Extra" ];
         body  = MatchQ[ tag[ "Cell" ], _Cell ];
         (* What an evaluation makes is not written as text: *)
-        If[ body && (generatedCellQ @ entry[ "Cell" ] || generatedStyleQ @ tag), toolError[ $generatedCellText, id ] ];
+        If[ body && (generatedCellQ @ entry[ "Cell" ] || checkboxCellQ @ entry[ "Cell" ] || generatedStyleQ @ tag), toolError[ $generatedCellText, id ] ];
         (* A body replaces all of a cell, so the model has to have seen all of it (seeCells): *)
         If[ body && ! MemberQ[ $cellTables[ $tableKey, "Seen" ], id ], toolError[ $notSeenText, id ] ];
         Which[
@@ -2793,7 +2981,7 @@ planTag[ record_Association, cells_List, plan_Association, tag_Association, entr
                     id
                 ],
 
-            MatchQ[ ToLowerCase @ Lookup[ extra, "delete", "false" ], "true" | "yes" | "1" ],
+            deleteQ @ tag,
                 <| planRemove[ plan, uuid ], "Deleted" -> Append[ plan[ "Deleted" ], id ], "Touched" -> Append[ plan[ "Touched" ], entry ] |>,
 
             True,
@@ -2860,6 +3048,11 @@ replaced: read it with ReadCells first (full: true shows a long cell whole), or 
 Nothing was written.";
 
 
+deleteQ // beginDefinition;
+deleteQ[ tag_Association ] := MatchQ[ ToLowerCase @ Lookup[ tag[ "Extra" ], "delete", "false" ], "true" | "yes" | "1" ];
+deleteQ // endDefinition;
+
+
 (* Whether a tag gives its cell the style of a generated cell *)
 generatedStyleQ // beginDefinition;
 generatedStyleQ[ tag_Association ] := AnyTrue[ tag[ "Attributes", "Styles" ], MatchQ[ $$generatedCellStyle ] ];
@@ -2868,6 +3061,51 @@ generatedStyleQ // endDefinition;
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
 (*Plan steps*)
+
+(* The item cells of a section as sectionItems gives them: { { i | None, Cell[ ... ] }, ... }, where i is the position of the
+   item that a cell is or replaces. The items that none of them is are deleted, and a new one goes after the one before
+   it, or after the header. The cell of checkboxes is locked, but checking one is what they are for, and nothing else of
+   the cell changes. *)
+planSection // beginDefinition;
+
+planSection[ plan_Association, entry_Association, items_List ] := Module[ { old, kept, removed, new, at },
+    old     = entry[ "Cells" ];
+    kept    = DeleteCases[ items[[ All, 1 ]], None ];
+    removed = old[[ Complement[ Range @ Length @ old, kept ] ]];
+    at      = Function[ { p, uuid }, <| p, "Place" -> First @ FirstPosition[ p[ "Order" ], uuid ], "Anchor" -> uuid |> ];
+    new     = Fold[
+        Function[ { p, item },
+            Replace[
+                item,
+                {
+                    { None, cell_ } :> planInsert[ p, { withUUID[ cell, CreateUUID[ ] ] } ],
+                    { i_, cell_ } /; cell === old[[ i, "Cell" ]] :> at[ p, old[[ i, "UUID" ]] ],
+                    { i_, cell_ } :> With[ { uuid = old[[ i, "UUID" ]] },
+                        <|
+                            at[ p, uuid ],
+                            "Writes"  -> Append[ p[ "Writes" ], { "Replace", uuid, withUUID[ cell, uuid ] } ],
+                            "Edited"  -> Append[ p[ "Edited" ], uuid ],
+                            "Touched" -> If[ entry[ "Section", "Format" ] === "Checkboxes", p[ "Touched" ], Append[ p[ "Touched" ], old[[ i ]] ] ]
+                        |>
+                    ]
+                }
+            ]
+        ],
+        at[ Fold[ planRemove, plan, removed[[ All, "UUID" ]] ], entry[ "UUID" ] ],
+        items
+    ];
+    (* the new item cells have the id of the section too: a cell after them is after the section *)
+    nameCells[ entry[ "ID" ], Join[ { entry[ "UUID" ] }, old[[ All, "UUID" ]], Complement[ new[ "Order" ], plan[ "Order" ] ] ] ];
+    <|
+        new,
+        "Touched"  -> Join[ new[ "Touched" ], removed ],
+        "Changed"  -> Append[ plan[ "Changed" ], entry[ "ID" ] ],
+        "Sections" -> <| plan[ "Sections" ], entry[ "ID" ] -> sectionSummary[ entry[ "Section" ], items[[ All, 2 ]] ] |>
+    |>
+];
+
+planSection // endDefinition;
+
 
 (* A new cell at the place of the plan. It gets its ExpressionUUID here, so that its id is known at once. *)
 planNew // beginDefinition;
@@ -2955,15 +3193,16 @@ planPlace // endDefinition;
    - its outputs (the generated cells right after it), so that a cell is not put between a cell and its outputs
      (outputs is False for a generated cell that is placed, which belongs right after the cell), and
    - the cells that this call has already placed after it, so that cells that name the same place keep the order of
-     the text. *)
+     the text.
+   After a section is after the last of its cells. *)
 planAfter // beginDefinition;
 
 planAfter[ record_Association, cells_List, plan_Association, cell_Association, outputs: True | False ] := With[
     {
-        uuid     = cell[ "UUID" ],
-        position = First @ FirstPosition[ plan[ "Order" ], cell[ "UUID" ] ],
-        skipped  = If[ outputs, outputEntries[ record, cell, cells ][[ All, "UUID" ]], { } ]
+        uuid    = Last @ Cases[ { cell[ "UUID" ], Sequence @@ Lookup[ Lookup[ cell, "Cells", { } ], "UUID" ] }, Alternatives @@ plan[ "Order" ] ],
+        skipped = If[ outputs && ! sectionQ @ cell, outputEntries[ record, cell, cells ][[ All, "UUID" ]], { } ]
     },
+    { position = First @ FirstPosition[ plan[ "Order" ], uuid ] },
     <|
         plan,
         "Place"  -> position + LengthWhile[ Drop[ plan[ "Order" ], position ], MemberQ[ skipped, # ] || plan[ "Placed", # ] === uuid & ],
@@ -3572,7 +3811,10 @@ remapCellIDs // endDefinition;
 userChangesText // beginDefinition;
 
 userChangesText[ key_List, changes_List ] := Module[ { id, rejected, other },
-    id = Lookup[ Lookup[ Lookup[ $cellTables, Key @ key, <| |> ], "IDs", <| |> ], #, "a cell" ] &;
+    id = Replace[
+        Lookup[ Lookup[ Lookup[ $cellTables, Key @ key, <| |> ], "IDs", <| |> ], #, "a cell" ],
+        section_ /; ! StringMatchQ[ section, "a cell" | ("c" ~~ DigitCharacter..) ] :> "a line of " <> section
+    ] &;
     rejected = Function[ change,
         Replace[ change, {
             KeyValuePattern @ { "Kind" -> "Changed" } :> "the change of " <> id @ change[ "Of" ],
@@ -3590,13 +3832,13 @@ userChangesText[ key_List, changes_List ] := Module[ { id, rejected, other },
                 Nothing,
                 StringJoin[
                     "The user rejected these changes that your calls made: ",
-                    StringRiffle[ rejected, "; " ],
+                    StringRiffle[ DeleteDuplicates @ rejected, "; " ],
                     ". Those cells are as they were before. Don't make these changes again unless the user asks for them."
                 ]
             ],
             If[ other === { },
                 Nothing,
-                "The user changed cells that showed your changes: " <> StringRiffle[ other, ", " ] <>
+                "The user changed cells that showed your changes: " <> StringRiffle[ DeleteDuplicates @ other, ", " ] <>
                     ". Read them again before you change them."
             ]
         },

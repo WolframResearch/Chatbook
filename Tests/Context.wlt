@@ -2013,4 +2013,155 @@ VerificationTest[
     TestID   -> "CellSyntax-PromptCacheCellIDs"
 ]
 
+(* After the notice, the context that is only made for the prompts of searches doesn't count as shown to the model: the
+   tools would let it replace a cell that it hasn't seen. *)
+VerificationTest[
+    Block[
+        {
+            Wolfram`Chatbook`Tools`NotebookTools`Private`$cellTables = <| |>,
+            Wolfram`Chatbook`Common`$attachments                     = <| |>,
+            Wolfram`Chatbook`Common`$notebookAttachments             = <| |>
+        },
+        Module[ { first, second, contextPrompt, again },
+            { first, second, contextPrompt, again } = twoWorkspaceInputs[
+                $codenameCells,
+                <| "Tools" -> { "ReadCells", "EditInCell" }, "ConversationUUID" -> None |>,
+                (SelectionMove[ First @ Cells @ #, Before, Cell ]; NotebookWrite[ #, Cell[ "A new first cell", "Text" ] ]) &,
+                True
+            ];
+            {
+                Lookup[ Values @ Wolfram`Chatbook`Tools`NotebookTools`Private`$cellTables, "Seen" ],
+                StringContainsQ[ contextPrompt, "A new first cell" ]
+            }
+        ]
+    ],
+    { { { "c1", "c2" } }, True },
+    SameTest -> MatchQ,
+    TestID   -> "CellSyntax-PromptCacheSearchContextNotSeen"
+]
+
+(* ::**************************************************************************************************************:: *)
+(* ::Section::Closed:: *)
+(*Structured Notebooks*)
+
+(* The context of a small definition notebook of a resource function (see "Structured Notebooks" in docs/cell-syntax.md).
+   Its sections with simple values are one block each, which is selected if one of its cells is. *)
+$structuredCells = {
+    Cell[ "RotateWords", "Title", CellTags -> { "TemplateCell", "Title" } ],
+    Cell[ "Definition", "Section", CellTags -> { "Definition", "TemplateCellGroup" } ],
+    Cell[ "a = 1", "Input" ],
+    Cell[ "b = 2", "Input" ],
+    Cell[ "Keywords", "Subsection", CellTags -> { "Keywords", "TemplateCellGroup" } ],
+    Cell[ "words", "Item" ],
+    Cell[ "strings", "Item" ],
+    Cell[ "Links", "Subsection", CellTags -> { "Links", "TemplateCellGroup" } ],
+    Cell[ "Author Notes", "Section", CellTags -> { "Author Notes", "TemplateCellGroup" } ],
+    Cell[ "A note.", "Text" ]
+};
+
+structuredContext[ i_Integer ] := cellSyntaxNotebook[
+    $structuredCells,
+    CurrentValue[ $cellSyntaxNotebook, TaggingRules ] = { "ResourceType" -> "Function", "ResourceCreateNotebook" -> True };
+    SelectionMove[ Cells[ $cellSyntaxNotebook ][[ i ]], All, Cell ];
+    cellSyntaxContext[ ]
+];
+
+VerificationTest[
+    With[ { context = structuredContext[ 7 ] }, { cellSyntaxContent @ context, StringCases[ context, "Reminder: " ~~ ___ ~~ EndOfString ] } ],
+    {
+        "<cell id='Title' format='String'>\nRotateWords\n</cell>\n\n<cell id='c2' style='Section'>\nDefinition\n</cell>\n\n<cell id='c3' style='Input'>\na = 1\n</cell>\n\n<cell id='c4' style='Input'>\nb = 2\n</cell>\n\n<selection>\n\n<cell id='Keywords' format='Strings'>\nwords\nstrings\n</cell>\n\n</selection>\n\n<cell id='Links' format='Links'>\n\n</cell>\n\n<cell id='c9' style='Section'>\nAuthor Notes\n</cell>\n\n<cell id='c10' style='Text'>\nA note.\n</cell>",
+        { _String }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "StructuredNotebook-Context"
+]
+
+(* All of a section is shown, however far it is from the selection. The limits count the other cells. *)
+VerificationTest[
+    Block[
+        {
+            Wolfram`Chatbook`ChatModes`Context`Private`$maxCellsBeforeSelection = 1,
+            Wolfram`Chatbook`ChatModes`Context`Private`$maxCellsAfterSelection  = 1
+        },
+        StringCases[ cellSyntaxContent @ structuredContext @ #, "<cell id='" ~~ id: WordCharacter.. :> id ] & /@ { 4, 7, 10 }
+    ],
+    { { "Title", "c3", "c4", "Keywords", "Links", "c9" }, { "Title", "c4", "Keywords", "Links", "c9" }, { "Title", "Keywords", "Links", "c9", "c10" } },
+    SameTest -> SameQ,
+    TestID   -> "StructuredNotebook-Context-CellLimits"
+]
+
+(* The markers of a selection in the text of a heading. Its help button is not shown. *)
+$structuredHeading = Cell[
+    TextData @ { "Definition", Cell @ BoxData @ TemplateBox[ { "Definition", "Give the definition of the function." }, "MoreInfoOpenerButtonTemplate" ] },
+    "Section",
+    CellTags -> { "Definition", "TemplateCellGroup" }
+];
+
+$structuredTags = { "ResourceType" -> "Function", "ResourceCreateNotebook" -> True };
+
+structuredEvaluate // Attributes = { HoldRest };
+structuredEvaluate[ cells_List, eval_ ] := cellSyntaxNotebook[ cells, CurrentValue[ $cellSyntaxNotebook, TaggingRules ] = $structuredTags; eval ];
+
+VerificationTest[
+    StringCases[
+        structuredEvaluate[
+            ReplacePart[ $structuredCells, 2 -> $structuredHeading ],
+            SelectionMove[ Cells[ $cellSyntaxNotebook ][[ 2 ]], Before, CellContents ];
+            cellSyntaxContext[ ]
+        ],
+        "<cell id='c2'" ~~ Shortest[ ___ ] ~~ "</cell>"
+    ],
+    { "<cell id='c2' style='Section'>\n<selection></selection>Definition\n</cell>" },
+    SameTest -> SameQ,
+    TestID   -> "StructuredNotebook-Context-SelectionInHeading"
+]
+
+(* The heading that ends the section Links is not among the cells that are shown, and the text cells after it are not links *)
+VerificationTest[
+    Block[ { Wolfram`Chatbook`ChatModes`Context`Private`$maxCellsBeforeSelection = 1 },
+        structuredEvaluate[
+            Join[ $structuredCells, { Cell[ "Another note.", "Text" ], Cell[ "The last note.", "Text" ] } ],
+            SelectionMove[ Last @ Cells @ $cellSyntaxNotebook, All, Cell ];
+            StringCases[ cellSyntaxContext[ ], { "<cell id='Links'" ~~ Shortest[ ___ ] ~~ "</cell>", "<cell id='c" ~~ DigitCharacter.. } ]
+        ]
+    ],
+    { "<cell id='Links' format='Links'>\n\n</cell>", "<cell id='c11", "<cell id='c12" },
+    SameTest -> SameQ,
+    TestID   -> "StructuredNotebook-Context-HeadingNotShown"
+]
+
+(* The limit on the length of a cell doesn't cut a block, which could then be written back without some of its lines *)
+VerificationTest[
+    structuredEvaluate[
+        Flatten @ Insert[ $structuredCells, Table[ Cell[ "keyword number " <> ToString @ i, "Item" ], { i, 50 } ], 7 ],
+        StringCount[ cellSyntaxChatContext[ 200 ], "keyword number" ]
+    ],
+    50,
+    SameTest -> SameQ,
+    TestID   -> "StructuredNotebook-Context-LongBlock"
+]
+
+(* With prompt cache optimization: the context that is sent has all blocks, and the prompt for searches after the user moved
+   the selection has no text of the help buttons *)
+VerificationTest[
+    Block[ { Wolfram`Chatbook`ChatModes`Context`Private`$maxCellsAfterSelection = 1 },
+        Module[ { first, second, contextPrompt, again },
+            { first, second, contextPrompt, again } = twoWorkspaceInputs[
+                Notebook[ ReplacePart[ $structuredCells, 2 -> $structuredHeading ], TaggingRules -> $structuredTags ],
+                <| "Tools" -> { "ReadCells", "EditInCell" } |>,
+                SelectionMove[ Cells[ # ][[ 3 ]], All, Cell ] &,
+                True
+            ];
+            {
+                StringContainsQ[ contentString @ first[[ 3 ]], "<cell id='" <> # <> "'" ] & /@ { "Keywords", "Links" },
+                StringContainsQ[ contextPrompt, "a = 1" ],
+                StringContainsQ[ contextPrompt, "Give the definition" ]
+            }
+        ]
+    ],
+    { { True, True }, True, False },
+    SameTest -> SameQ,
+    TestID   -> "StructuredNotebook-PromptCache"
+]
+
 (* :!CodeAnalysis::EndBlock:: *)

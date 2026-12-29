@@ -43,6 +43,7 @@ Notebook editing is off until the user checks "Allow the AI Assistant to edit no
 - A click on a button during a turn waits for the end of the turn without a sign.
 - Apply can be clicked if every edit is left out. A notice then says that nothing was applied.
 - A cell that only moves counts as changed in the bar. The review says "Moved".
+- The review shows a changed cell of checkboxes in a definition notebook as two whole grids, the one before and the one after the change.
 
 ## Cost
 
