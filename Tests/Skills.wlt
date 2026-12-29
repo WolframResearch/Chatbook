@@ -695,6 +695,17 @@ VerificationTest[
     TestID   -> "SkillTool-BuiltInSkill-References"
 ]
 
+(* The submission in the skill's reference looks for edits that the user has not accepted by the tags of the notebook tools: *)
+VerificationTest[
+    StringContainsQ[
+        activate[ "resource-function-authoring", "references/check-and-deploy.md" ],
+        "CellTags -> \"" <> # <> "\""
+    ] & /@ { Wolfram`Chatbook`Tools`NotebookTools`Private`$diffTag, Wolfram`Chatbook`Tools`NotebookTools`Private`$editsBarTag },
+    { True, True },
+    SameTest -> SameQ,
+    TestID   -> "SkillTool-BuiltInSkill-WaitingEdits"
+]
+
 (* Skills that were not loaded from a directory only have instructions: *)
 VerificationTest[
     $memorySkill = Wolfram`Chatbook`Skills`Private`constructSkill @ <|
@@ -1071,7 +1082,7 @@ VerificationTest[
                 Wolfram`Chatbook`SendChat`Private`appendToolResult[ container, settings, result, "a1b2c3" ];
                 result
             ],
-            { path, { "", "references/notebook-structure.md" } }
+            { path, { "", "references/evaluator-only.md" } }
         ];
         {
             StringLength @ results,
@@ -1092,7 +1103,7 @@ VerificationTest[
             ] & /@ results
         }
     ],
-    { { Repeated[ _? (GreaterThan[ 2^14 ]), { 2 } ] }, 2^13, { True, True } },
+    { { Repeated[ _? (GreaterThan[ 2^13 ]), { 2 } ] }, 2^13, { True, True } },
     SameTest -> MatchQ,
     TestID   -> "SkillTool-CompleteResults-GH#2129"
 ]

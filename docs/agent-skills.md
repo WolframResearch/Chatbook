@@ -20,9 +20,9 @@ How to add an agent skill to Chatbook, and what we learned writing the first one
 - In the Notebook Assistant, the model has the notebook tools (ReadCells, WriteCells, ...) and an evaluator that runs in the user's own kernel and front end.
 - An app that gets the skill through AgentTools (for example Claude Code with the Wolfram MCP server) usually has only an evaluator in a separate kernel, and notebook tools that work on Markdown, if any.
 
-Write SKILL.md for both. Say how to tell them apart, and put the evaluator-only procedure in its own reference file.
+Write SKILL.md for the first. Its opening lines send the second to a reference file with the evaluator-only procedure.
 
-**Keep SKILL.md to what most tasks need,** and point to reference files for the rest, with a table saying when to read each. The model reads a reference with the skill tool's `path` parameter, and each file it reads is sent again with every later request of the turn. In the trial, a request to fill in a notebook read two references (55,000 characters) on top of SKILL.md (25,000), and chats with the skill sent 2 to 5 times as many input tokens as chats without it (most of them cached).
+**Keep SKILL.md to what most tasks need,** and point to reference files for the rest, with a table saying when to read each. The model reads a reference with the skill tool's `path` parameter, and each file it reads is sent again with every later request of the turn. When `resource-function-authoring` was cut from 143,000 to 40,000 characters and its notebooks got a simpler syntax (see [cell-syntax.md](cell-syntax.md#structured-notebooks)), the same seven tasks took 42 to 81 % fewer input tokens and less time with gpt-6.2-sol, and blind judges found the results equally good. Compare the results as well as the tokens: one shortened sentence had made the model skip the repository's check, which only the comparison showed.
 
 **Work out every recipe in a kernel before you write it down.**
 
@@ -31,17 +31,13 @@ Write SKILL.md for both. Say how to tell them apart, and put the evaluator-only 
 - Keep a list of what wasn't verified, and check those points in the trial.
 - Don't put in what came from private sources (internal repositories, server code); the skill ships in a public paclet.
 
-**Say what the model must never do,** and guard it in every kernel you test in. The authoring skill never submits to the repository: the trial kernels had the submit functions and the submission requests replaced. Deployments for testing are private and are deleted afterwards.
+**Say what the model must not do on its own,** and guard it in every kernel you test in. The authoring skill submits to the repository only if the user explicitly asks for it and no edits are waiting to be accepted: the trial kernels had the submit functions and the submission requests replaced. Deployments for testing are private and are deleted afterwards.
 
-**Know what the notebook tools can't do,** and give an evaluator recipe only for that:
+**Let the notebook tools do the editing.** Evaluator writes are not shown to the user as changes to accept or reject, and boxes cost many tokens and come out wrong. The first version of the authoring skill had recipes for boxes, checkboxes and locked cells: most of its text was about them. If a kind of notebook needs content that the cell syntax can't say well, teach the syntax ([Structured Notebooks](cell-syntax.md#structured-notebooks)) and not the model:
 
-- Evaluator writes are not shown to the user as changes to accept or reject. So the skill should use a notebook tool where there is one, and the model should say what it set with the evaluator.
-- The tools refuse to change cells that aren't editable (in definition notebooks: the checkboxes). Cells that are only not deletable (the Title and the Description) are changed in place ([notebook-tools.md](notebook-tools.md)). With the evaluator, read the locked cell, unlock it with `SetOptions`, and write the changed copy over it, which is locked again. `NotebookWrite[cellObject, ...]` without the unlocking does nothing, or leaves the old cell next to the new one if the cell is only not deletable.
-- The `options` of a cell tag are evaluated if the evaluator is the user's session, so a cell with a computed option doesn't need a call of the evaluator either (the label of the authoring skill's replies to reviewers).
-- Cell syntax that is right for chat cells can be wrong for other styles:
-  - ``` ``x`` ``` gives an `InlineCode` cell. Arguments in documentation are `StyleBox["x", "TI"]`, written as `<RawBoxes>StyleBox["x", "TI"]</RawBoxes>`.
-  - A Markdown table gives chat boxes.
-  - A new cell of a style that holds boxes needs a body of one `<RawBoxes>` piece. Add such styles to `$boxContentStyles` (`CellsFromString.wl`), as `UsageInputs` was. `TableNotes` has its own rule in `textContent`, since its cells can also hold a Markdown table.
+- Sections that are one simple value are blocks of plain lines, and inline code is template input. An entry in `$structuredNotebooks` is all that this takes for a notebook of a similar form.
+- Everything that such a notebook adds on its own (options, tags, labels) is neither shown nor asked for.
+- The syntax is in SKILL.md and not in the descriptions of the tools, which every chat pays for.
 
 **Tool output is formatted like a chat answer.** `ResourceFunction["Name"]` in a code block of a file that the model reads is drawn as a resource function box, which looks the resource up the first time each name appears in a session (0.4 s for a name that doesn't exist, about 1.8 s for the first one). Prefer names that exist, or few distinct names.
 
