@@ -20,7 +20,7 @@ How to add an agent skill to Chatbook, and what we learned writing the first one
 - In the Notebook Assistant, the model has the notebook tools (ReadCells, WriteCells, ...) and an evaluator that runs in the user's own kernel and front end.
 - An app that gets the skill through AgentTools (for example Claude Code with the Wolfram MCP server) usually has only an evaluator in a separate kernel, and notebook tools that work on Markdown, if any.
 
-Write SKILL.md for both. Say how to tell them apart, and put the evaluator-only procedure in its own reference file.
+Write SKILL.md for the first. Its opening lines send the second to a reference file with the evaluator-only procedure.
 
 **Keep SKILL.md to what most tasks need,** and point to reference files for the rest, with a table saying when to read each. The model reads a reference with the skill tool's `path` parameter, and each file it reads is sent again with every later request of the turn. When `resource-function-authoring` was cut from 143,000 to 40,000 characters and its notebooks got a simpler syntax (see [cell-syntax.md](cell-syntax.md#structured-notebooks)), the same seven tasks took 42 to 81 % fewer input tokens and less time with gpt-6.2-sol, and blind judges found the results equally good. Compare the results as well as the tokens: one shortened sentence had made the model skip the repository's check, which only the comparison showed.
 

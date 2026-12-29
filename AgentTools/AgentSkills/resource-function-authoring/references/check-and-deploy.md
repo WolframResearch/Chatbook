@@ -20,7 +20,7 @@ Hints whose message doesn't tell what to do:
 | Tag | What to do |
 |---|---|
 | `DefinitionMissing` | The Definition must define a symbol with exactly the name in the Title |
-| `OrphanedCells` | A cell is outside of the sections, such as between the description and the Definition header: move or delete it. A comment or a reply stays where it is, also with this hint. |
+| `OrphanedCells` | A cell is outside of the sections, such as between the description and the Definition header: move or delete it. Leave a comment or a reply there to the user: it blocks the submission until they move it below the Definition header or delete it. |
 | `NotAValidSymbolName`, `NotADocumentedSymbol` | Related symbols are documented System symbols. The template's placeholder gives this too. |
 | `SymbolMessage` | The definition issues messages with `Message`: use `ResourceFunction["ResourceFunctionMessage"]`, then evaluate the example again |
 | `MaybeNeedsSubscripts` | Write `x$1` for x1 in inline code |

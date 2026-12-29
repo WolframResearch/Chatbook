@@ -47,8 +47,7 @@ delimiter = Cell[BoxData[InterpretationBox[Cell["\t", "ExampleDelimiter"], $Line
 
 (* only for a notebook that GenerateDefinitionNotebook just made: a cell that the user filled in can have the tag too *)
 removeLeftovers[nb_Notebook] := DeleteCases[nb,
-    Cell[__, CellTags -> tags_ /; MemberQ[Flatten[{tags}], "DefaultContent"] && FreeQ[tags, "ScrapeDefault" | "TemplateCell"], ___] |
-    Cell[BoxData[""], "UsageInputs", ___],
+    Cell[__, CellTags -> tags_ /; MemberQ[Flatten[{tags}], "DefaultContent"] && FreeQ[tags, "ScrapeDefault" | "TemplateCell"], ___],
     Infinity] //. Cell[CellGroupData[{}, ___], ___] :> Sequence[];
 
 (* the checker reports problems of a cell only if it has a CellID *)
@@ -201,7 +200,7 @@ UsingFrontEnd[DefinitionNotebookClient`CheckDefinitionNotebook[File[file],
     "Format" -> {"List", {"CellID", "Level", "Tag", "Message", "Parameters"}}]]
 ```
 
-This takes 10 to 15 seconds and leaves the file as it is. Find the cell of a hint with `FirstCase[Get[file], c : Cell[__, CellID -> id, ___] :> c, None, Infinity]` (`nb` doesn't have the ids that `save` gives new cells). What the hints mean: `references/check-and-deploy.md`.
+This takes 10 to 15 seconds and leaves the file as it is. If `save` didn't write the file, check a copy (`save[copy, Get[file]]`): without CellIDs, problems of single cells are missed. Find the cell of a hint with `FirstCase[Get[file], c : Cell[__, CellID -> id, ___] :> c, None, Infinity]` (`nb` doesn't have the ids that `save` gives new cells). What the hints mean: `references/check-and-deploy.md`.
 
 ## Deploy and test
 

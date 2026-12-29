@@ -43,4 +43,4 @@ ResourceFunction["CubeNonNegative"][2]
 2. **Keep the Title.** Another name is another function.
 3. **Change the definition, the documentation, the examples and the tests together**, and evaluate the examples again.
 4. **Say what changed and why in Submission Notes.** Release notes for users go into Author Notes, if the user wants them.
-5. **Check, test and hand over.** The checker finds problems of single cells only after an edit or a save, so a check right after opening the file misses them. The user presses "Submit to Repository", and a dialog asks for the version: Major (can break existing code), Minor (new functionality), Bugfix. Tell them which one fits.
+5. **Check, test and hand over.** The user presses "Submit to Repository", and a dialog asks for the version: Major (can break existing code), Minor (new functionality), Bugfix. Tell them which one fits.
