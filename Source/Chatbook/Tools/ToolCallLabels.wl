@@ -89,15 +89,10 @@ labelledTool // endDefinition;
 $labelledToolCache = <| |>;
 
 (* Creating the labelled tools takes about 2.5 ms for each tool (about 25 ms for all of them), so the Notebook Assistant
-   does it in its warm-up (initializeWorkspaceChat) instead of its first chat, whose tools are these same objects (its
-   evaluator runs in the session, see sessionEvaluatorTool). Chat notebooks create the ones they use in their first
-   request: *)
+   does it in its warm-up (initializeWorkspaceChat) instead of its first chat, whose tools are these same objects. Chat
+   notebooks create the ones they use in their first request: *)
 initializeToolCallLabels // beginDefinition;
-
-initializeToolCallLabels[ ] := Block[ { $excludedBasePrompts = { } },
-    labelledTool /@ Values @ <| $defaultChatTools, "WolframLanguageEvaluator" -> $sessionEvaluatorTool |>;
-];
-
+initializeToolCallLabels[ ] := Block[ { $excludedBasePrompts = { } }, labelledTool /@ Values @ $defaultChatTools; ];
 initializeToolCallLabels // endDefinition;
 
 

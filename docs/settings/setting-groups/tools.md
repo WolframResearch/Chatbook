@@ -471,7 +471,7 @@ Options are stored in `{TaggingRules, "ChatNotebookSettings", "ToolOptions", too
 
 ### Chat Mode Overrides
 
-NotebookAssistance mode (`ShowNotebookAssistance.wl`) sets `"WolframLanguageEvaluator" -> <|"AppendURIPrompt" -> True, "Method" -> "Session"|>`. With this method (or `None`), the evaluator runs code in the user's kernel, so the model gets a version of the tool whose description says so (`sessionEvaluatorTool` in `Tools/DefaultToolDefinitions/WolframLanguageEvaluator.wl`). The selected tools stay the same, so `"ToolMethod"` resolves as usual.
+NotebookAssistance mode (`ShowNotebookAssistance.wl`) sets `"WolframLanguageEvaluator" -> <|"AppendURIPrompt" -> True, "Method" -> "Session"|>`.
 
 ### Integration Points
 
