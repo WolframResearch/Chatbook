@@ -10,6 +10,7 @@ BeginPackage[ "Wolfram`Chatbook`Common`" ];
 `$alwaysOpen;
 `$attachments;
 `$autoAssistHandler;
+`$autoCorrectWLCode;
 `$autoOpen;
 `$availableServices;
 `$backgroundHandlers;

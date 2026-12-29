@@ -38,6 +38,10 @@ $inLinkLabel             = False;
 (* When True, \[FreeformPrompt] inputs are formatted without a Wolfram|Alpha call, as they are while streaming: *)
 $useFastNLInputFormatting = False;
 
+(* CodeCheckFix is for code that an AI wrote, so this is False while tool results are formatted. Their code is shown as it
+   is, and the check took about half of the time of formatting a documentation page: *)
+$autoCorrectWLCode = True;
+
 sectionStyle[ 1 ] := "Title";
 sectionStyle[ 2 ] := "Section";
 sectionStyle[ 3 ] := "Subsection";
