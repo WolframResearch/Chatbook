@@ -2013,4 +2013,81 @@ VerificationTest[
     TestID   -> "CellSyntax-PromptCacheCellIDs"
 ]
 
+(* After the notice, the context that is only made for the prompts of searches doesn't count as shown to the model: the
+   tools would let it replace a cell that it hasn't seen. *)
+VerificationTest[
+    Block[
+        {
+            Wolfram`Chatbook`Tools`NotebookTools`Private`$cellTables = <| |>,
+            Wolfram`Chatbook`Common`$attachments                     = <| |>,
+            Wolfram`Chatbook`Common`$notebookAttachments             = <| |>
+        },
+        Module[ { first, second, contextPrompt, again },
+            { first, second, contextPrompt, again } = twoWorkspaceInputs[
+                $codenameCells,
+                <| "Tools" -> { "ReadCells", "EditInCell" }, "ConversationUUID" -> None |>,
+                (SelectionMove[ First @ Cells @ #, Before, Cell ]; NotebookWrite[ #, Cell[ "A new first cell", "Text" ] ]) &,
+                True
+            ];
+            {
+                Lookup[ Values @ Wolfram`Chatbook`Tools`NotebookTools`Private`$cellTables, "Seen" ],
+                StringContainsQ[ contextPrompt, "A new first cell" ]
+            }
+        ]
+    ],
+    { { { "c1", "c2" } }, True },
+    SameTest -> MatchQ,
+    TestID   -> "CellSyntax-PromptCacheSearchContextNotSeen"
+]
+
+(* ::**************************************************************************************************************:: *)
+(* ::Section::Closed:: *)
+(*Structured Notebooks*)
+
+(* The context of a small definition notebook of a resource function (see "Structured Notebooks" in docs/cell-syntax.md).
+   Its sections with simple values are one block each, which is selected if one of its cells is. *)
+$structuredCells = {
+    Cell[ "RotateWords", "Title", CellTags -> { "TemplateCell", "Title" } ],
+    Cell[ "Definition", "Section", CellTags -> { "Definition", "TemplateCellGroup" } ],
+    Cell[ "a = 1", "Input" ],
+    Cell[ "b = 2", "Input" ],
+    Cell[ "Keywords", "Subsection", CellTags -> { "Keywords", "TemplateCellGroup" } ],
+    Cell[ "words", "Item" ],
+    Cell[ "strings", "Item" ],
+    Cell[ "Links", "Subsection", CellTags -> { "Links", "TemplateCellGroup" } ],
+    Cell[ "Author Notes", "Section", CellTags -> { "Author Notes", "TemplateCellGroup" } ],
+    Cell[ "A note.", "Text" ]
+};
+
+structuredContext[ i_Integer ] := cellSyntaxNotebook[
+    $structuredCells,
+    CurrentValue[ $cellSyntaxNotebook, TaggingRules ] = { "ResourceType" -> "Function", "ResourceCreateNotebook" -> True };
+    SelectionMove[ Cells[ $cellSyntaxNotebook ][[ i ]], All, Cell ];
+    cellSyntaxContext[ ]
+];
+
+VerificationTest[
+    With[ { context = structuredContext[ 7 ] }, { cellSyntaxContent @ context, StringCases[ context, "Reminder: " ~~ ___ ~~ EndOfString ] } ],
+    {
+        "<cell id='Title' format='String'>\nRotateWords\n</cell>\n\n<cell id='c2' style='Section'>\nDefinition\n</cell>\n\n<cell id='c3' style='Input'>\na = 1\n</cell>\n\n<cell id='c4' style='Input'>\nb = 2\n</cell>\n\n<selection>\n\n<cell id='Keywords' format='Strings'>\nwords\nstrings\n</cell>\n\n</selection>\n\n<cell id='Links' format='Links'>\n\n</cell>\n\n<cell id='c9' style='Section'>\nAuthor Notes\n</cell>\n\n<cell id='c10' style='Text'>\nA note.\n</cell>",
+        { _String }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "StructuredNotebook-Context"
+]
+
+(* All of a section is shown, however far it is from the selection. The limits count the other cells. *)
+VerificationTest[
+    Block[
+        {
+            Wolfram`Chatbook`ChatModes`Context`Private`$maxCellsBeforeSelection = 1,
+            Wolfram`Chatbook`ChatModes`Context`Private`$maxCellsAfterSelection  = 1
+        },
+        StringCases[ cellSyntaxContent @ structuredContext @ #, "<cell id='" ~~ id: WordCharacter.. :> id ] & /@ { 4, 7, 10 }
+    ],
+    { { "Title", "c3", "c4", "Keywords", "Links", "c9" }, { "Title", "c4", "Keywords", "Links", "c9" }, { "Title", "Keywords", "Links", "c9", "c10" } },
+    SameTest -> SameQ,
+    TestID   -> "StructuredNotebook-Context-CellLimits"
+]
+
 (* :!CodeAnalysis::EndBlock:: *)

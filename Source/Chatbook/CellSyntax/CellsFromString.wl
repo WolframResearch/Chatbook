@@ -52,6 +52,7 @@ $dataContext = "Wolfram`Chatbook`CellSyntax`Data`";
      $cellName            what a message calls the cell that it is about (it has a value outside of a tag too)
    Set by tagCell, while the content of a cell is made:
      $existingCell        the cell that the tag names, whose own templates a body can hold (None for a new cell)
+     $argumentStrings     whether a string in inline code is an argument (see templateBoxes)
    Set by codeContent and codeBoxes, while the code of a cell is written:
      $spaced              True if the spaces around operators are CellToString's, which are taken out
      $lineBreak           the line break that the cell uses
@@ -281,7 +282,9 @@ cellsFromString // Options = { "Cells" -> <| |>, "Originals" -> <| |>, "ExtraAtt
 (* Gives a record for each cell tag of the text, in their order, or a Failure with a message for the model:
      <| "ID" -> id | None, "Cell" -> Cell[ ... ] | Missing[ "Unchanged" ],
         "Attributes" -> <| "Styles" -> { ... }, "Options" -> { ... } |>, "Extra" -> <| name -> value, ... |>, "Tag" -> n |>
-   - "Cells" gives the existing cell of an id: an association, or a function that gives the Cell or a Missing.
+   - "Cells" gives the existing cell of an id: an association, or a function that gives the Cell or a Missing. For the
+     block of a structured notebook it gives the section (an association, see sectionItems), and the "Cell" of its
+     record is then the list that sectionItems gives.
    - "Originals" is what CellToString recorded in $cellOriginals.
    - "ExtraAttributes" are the names of attributes of the caller's own, which a cell tag can then have. They are not
      read here: "Extra" has the ones that the tag gives, with their values.
@@ -425,7 +428,7 @@ tagCell // beginDefinition;
 tagCell[ attributes_Association, body_, id_ ] :=
     Module[ { names, unknown, old, styles, options },
         names   = Join[ { "id", "style", "CellLabel", "CellTags", "options" }, $extraAttributes ];
-        unknown = DeleteCases[ Keys @ attributes, "truncated" | Alternatives @@ names ];
+        unknown = DeleteCases[ Keys @ attributes, "truncated" | "format" | "placeholder" | Alternatives @@ names ];
         If[ unknown =!= { },
             refuse[
                 "`1` has the attribute `2`, which is not one of `3` and `4`.",
@@ -435,6 +438,7 @@ tagCell[ attributes_Association, body_, id_ ] :=
             ]
         ];
         old = If[ StringQ @ id, $cells @ id, None ];
+        If[ AssociationQ @ old, Return[ tagSection[ attributes, body, old ], Module ] ];
         If[ StringQ @ id && ! MatchQ[ old, _Cell ],
             refuse[ "`1` does not exist. Use the id of a cell that was read, or leave the id out to write a new cell." ]
         ];
@@ -447,8 +451,12 @@ Read the cell without a length limit and write that, or leave out the attribute 
             "ID"         -> id,
             "Cell"       -> If[ body === None && old =!= None,
                                 Missing[ "Unchanged" ],
-                                Block[ { $existingCell = old },
-                                    Cell[ cellContent[ Replace[ body, None -> "" ], old, styles ], Sequence @@ styles, Sequence @@ options ]
+                                Block[ { $existingCell = old, $argumentStrings = structuredNotebookQ[ ] && IntersectingQ[ styles, $structuredNotebook[ "ArgumentStrings" ] ] },
+                                    Cell[
+                                        cellContent[ Replace[ body, None -> "" ], old, styles ],
+                                        Sequence @@ styles,
+                                        Sequence @@ If[ old === None, newCellOptions[ styles, options ], options ]
+                                    ]
                                 ]
                             ],
             "Attributes" -> <| "Styles" -> styles, "Options" -> options |>,
@@ -458,6 +466,20 @@ Read the cell without a length limit and write that, or leave out the attribute 
     ];
 
 tagCell // endDefinition;
+
+
+(* The record of the tag of a section (see sectionItems). Its "Cell" is the list of its item cells. *)
+tagSection // beginDefinition;
+
+tagSection[ attributes_Association, body_, section_Association ] := <|
+    "ID"         -> $cellID,
+    "Cell"       -> If[ body === None, Missing[ "Unchanged" ], sectionItems[ section, body ] ],
+    "Attributes" -> <| "Styles" -> { }, "Options" -> { } |>,
+    "Extra"      -> KeyTake[ attributes, $extraAttributes ],
+    "Tag"        -> $tagCount
+|>;
+
+tagSection // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
@@ -728,7 +750,15 @@ textContent // beginDefinition;
    CellToString writes that way (a formula in a DisplayFormula cell, or the template of a function's usage in a
    UsageInputs cell of a resource definition notebook). So is a grid in a TableNotes cell, but not a Markdown table: that
    is an inline cell, and without its style it would be read as raw boxes. Other content has the form that the cell had:
-   a string, TextData of one item, or TextData of a list. *)
+   a string, TextData of one item, or TextData of a list.
+   In a structured notebook, the usage is template input also without backticks around it, and rows of a table are the
+   grid of a TableNotes cell. *)
+textContent[ body_String, old_, { ___, "UsageInputs", ___ } ] /; structuredNotebookQ[ ] && StringFreeQ[ body, "`" | $$cellSyntaxTag ] :=
+    BoxData @ templateBoxes @ body;
+
+textContent[ body_String, old_, { ___, "TableNotes", ___ } ] /; structuredNotebookQ[ ] && StringStartsQ[ body, "|" ] :=
+    BoxData @ tableNotesBoxes[ body, old ];
+
 textContent[ body_String, old_, styles_List ] :=
     With[ { items = checkedItems @ textItems @ StringDelete[ StringDelete[ body, $$selectionMarker ], StartOfString ~~ bodyMarker @ styles ] },
         Which[
@@ -783,6 +813,13 @@ textItem[ text_String ] := (
 textItem[ rawPiece[ text_String ] ] := inlineBox @ rawData @ text;
 textItem[ uriPiece[ uri_String ] ] := inlineBox @ uriBoxes @ uri;
 textItem[ piece_iconizePiece ] := inlineBox @ iconizedBoxes @ piece;
+(* In a structured notebook, inline code and links that the cell itself does not have are made new: the boxes of other cells
+   can be of an older form. *)
+textItem[ markdownPiece[ type: "Code" | "Link", markdown_String, parts___String ] ] /; structuredNotebookQ[ ] :=
+    With[ { own = Lookup[ $originals, $cellID, <| |> ] },
+        If[ KeyExistsQ[ own, markdown ], original @ own @ markdown, markdownBoxes[ type, parts ] ]
+    ];
+
 textItem[ markdownPiece[ type_String, markdown_String, parts___String ] ] := originalOr[ markdown, markdownBoxes[ type, parts ] ];
 
 textItem[ evalPiece[ arguments__String ] ] :=
@@ -834,7 +871,12 @@ markdownBoxes // beginDefinition;
 
 (* What new markdown becomes. Nothing here changes the text that a piece holds: the chat formatter is only used for
    tables, since it also turns inline code into links, and digits in a formula into text. *)
+markdownBoxes[ "Code", code_String ] /; structuredNotebookQ[ ] := templateCell @ code;
 markdownBoxes[ "Code", code_String ] := Cell[ BoxData @ code, "InlineCode" ];
+
+(* Models write an argument as *list* too: *)
+markdownBoxes[ "Emphasis", "*" | "_", name_String ] /; structuredNotebookQ[ ] && StringMatchQ[ name, RegularExpression[ "[a-z]\\w*" ] ] :=
+    templateCell @ name;
 
 (* Emphasis and the label of a link can hold other pieces. The style goes to each run of text, as the front end has
    it. Two markers of asterisks or underscores are bold, one is italic and three are both. *)
@@ -851,6 +893,8 @@ markdownBoxes[ "Link", link_String ] :=
     Replace[
         StringCases[ link, StartOfString ~~ "[" ~~ label__ ~~ "](" ~~ url__ ~~ ")" ~~ EndOfString :> { label, url } ],
         {
+            { { label_, url_ } } /; StringStartsQ[ url, "paclet:" ] && structuredNotebookQ[ ] :>
+                templateLinkCell[ label, url ],
             { { label_, url_ } } /; StringStartsQ[ url, "paclet:" ] :>
                 ButtonBox[ linkLabel @ label, BaseStyle -> "Link", ButtonData -> url ],
             { { label_, url_ } } :>
@@ -940,6 +984,8 @@ linkLabel // beginDefinition;
 
 (* Clicking a cell in a button doesn't press the button, so inline code in a label is styled text. The front end stores
    code of more than one token as a RowBox, so code that the notebook already has can be one: *)
+linkLabel[ label_String ] /; structuredNotebookQ[ ] := Block[ { $structuredNotebook = None }, linkLabel @ label ];
+
 linkLabel[ label_String ] := Replace[
     joinStrings[
         textItems @ label /. Cell[ BoxData[ code_? codeTokensQ ] | code_String, "InlineCode", ___ ] :>

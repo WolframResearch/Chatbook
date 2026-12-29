@@ -27,7 +27,7 @@ VerificationTest[
 (* ::Section::Closed:: *)
 (*Definitions*)
 VerificationTest[
-    ClearAll[ snt, sntWrite, sntFix, sntWithNotebook, sntChat, sntEndTurn, sntButtons, sntClick, sntContents, sntBars, sntBarText, sntReview, sntUser ];
+    ClearAll[ snt, sntCheckbox, sntWrite, sntFix, sntWithNotebook, sntChat, sntEndTurn, sntButtons, sntClick, sntContents, sntBars, sntBarText, sntReview, sntUser ];
 
     $sntTools = AssociationMap[ Wolfram`Chatbook`$DefaultTools, { "GetOutline", "ReadCells", "OpenNotebook", "EditInCell", "WriteCells", "CloseNotebook" } ];
 
@@ -260,6 +260,47 @@ VerificationTest[
     { { "A", "b", "Locked" }, { True, True, False } },
     SameTest -> MatchQ,
     TestID   -> "StagedNotebookEdits-Apply-NotDeletable-Moves"
+]
+
+(* The sections of a definition notebook that are blocks (CellSyntax/StructuredNotebooks.wl), in the copy and at Apply. The
+   checkboxes of a locked cell change in its place, and it is locked as before. *)
+VerificationTest[
+    sntCheckbox[ state_ ] := BoxData @ GridBox @ { { TemplateBox[ { CheckboxBox[ state, { False, "Images" } ], "\" \"", "Images" }, "RowDefault" ] } };
+    sntWithNotebook[
+        {
+            Cell[ "Keywords", "Subsection", CellTags -> { "Keywords", "TemplateCellGroup" }, Editable -> False, Deletable -> False ],
+            Cell[ "keyword 1", "Item", CellTags -> "DefaultContent" ],
+            Cell[ "Categories", "Subsection", CellTags -> { "Categories", "TemplateCellGroup" }, Editable -> False, Deletable -> False ],
+            Cell[ sntCheckbox @ False, "Output", CellTags -> { "Categories", "CheckboxCell" }, Editable -> False ]
+        },
+        SetOptions[ $snt, TaggingRules -> { "ResourceType" -> "Function", "ResourceCreateNotebook" -> True } ];
+        snt[ "ReadCells" ];
+        sntWrite[ "<cell id='Keywords'>\nrotation\nword order\n</cell>\n<cell id='Categories'>\n[x] Images\n</cell>" ];
+        sntEndTurn[ ];
+        sntWrite[ "<cell id='Keywords'>\n- rotation\n+ words\n</cell>" ];
+        sntEndTurn[ ];
+        {
+            sntContents[ ][[ { 2, 4 } ]],
+            sntClick[ "Apply" ]; sntContents[ ],
+            AbsoluteCurrentValue[ Last @ Cells @ $snt, Editable ],
+            Last @ StringSplit[ snt[ "ReadCells" ], "\n\n", 2 ]
+        }
+    ],
+    {
+        { "keyword 1", sntCheckbox @ False },
+        { "Keywords", "words", "word order", "Categories", sntCheckbox[ "Images" ] },
+        False,
+        "<cell id='Keywords' format='Strings'>
+words
+word order
+</cell>
+
+<cell id='Categories' format='Checkboxes'>
+[x] Images
+</cell>"
+    },
+    SameTest -> SameQ,
+    TestID   -> "StagedNotebookEdits-Apply-Structured"
 ]
 
 (* Apply compares with the notebook as it is at the click. A cell that the user added stays. The user's version wins: an

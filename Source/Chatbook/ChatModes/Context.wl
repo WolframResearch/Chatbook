@@ -280,7 +280,7 @@ getContextFromSelection[
             ConfirmBy[
                 withContextCellSyntax[
                     nbo,
-                    withNotebookContextBudget @ getContextFromSelection0[ selectionData, settings ]
+                    withNotebookContextBudget @ getContextFromSelection0[ addSectionCells[ nbo, selectionData ], settings ]
                 ],
                 StringQ,
                 "Context"
@@ -341,6 +341,33 @@ addCellsNotShown[ _, other_ ] := other;
 addCellsNotShown // endDefinition;
 
 
+(* In a structured notebook, the sections that are one block (see docs/cell-syntax.md) are always shown, and all of each,
+   however far they are from the selection: they are short, and a block must not leave out an item that is there. The
+   limits on the number of cells count the other cells. *)
+addSectionCells // beginDefinition;
+
+addSectionCells[ nbo_NotebookObject, data_Association ] /; AssociationQ @ $structuredNotebook :=
+    Module[ { shown, sections, first, rest, more },
+        shown    = Join @@ Lookup[ data, { "Before", "Selected", "After" } ];
+        sections = sectionCells @ nbo;
+        { first, rest } = TakeDrop[ #, LengthWhile[ #, ! MemberQ[ shown, # ] & ] ] & @ Cells @ nbo;
+        rest = Reverse @ TakeWhile[ Reverse @ rest, ! MemberQ[ shown, # ] & ];
+        (* of cells that are not shown, the ones to show too, in place of the shown cells of sections: *)
+        more[ cells_, instead_ ] := With[ { others = DeleteCases[ cells, Alternatives @@ sections ] },
+            includedCellObjects @ DeleteCases[ cells, Alternatives @@ Drop[ others, UpTo @ Length @ Intersection[ instead, sections ] ] ]
+        ];
+        <|
+            "Before"   -> Join[ Reverse @ more[ Reverse @ first, data[ "Before" ] ], data[ "Before" ] ],
+            "Selected" -> data[ "Selected" ],
+            "After"    -> Join[ data[ "After" ], more[ rest, data[ "After" ] ] ]
+        |>
+    ];
+
+addSectionCells[ _, data_ ] := data;
+
+addSectionCells // endDefinition;
+
+
 getContextFromSelection0 // beginDefinition;
 
 (* With one selected cell, the context is built with the selection information of that cell. getSelectionInfo gives
@@ -373,7 +400,7 @@ getContextFromSelection0[ selectionData_Association, settings0_ ] := Enclose[
         selected = ConfirmMatch[ cells[[ len1 + 1 ;; len1 + len2 ]], { ___Cell }, "SelectedCells" ];
         after    = ConfirmMatch[ cells[[ len1 + len2 + 1 ;; All ]] , { ___Cell }, "AfterCells"    ];
 
-        { before, selected, after } = DeleteCases[ #, _? chatExcludedQ ] & /@ { before, selected, after };
+        { before, selected, after } = foldSections[ DeleteCases[ #, _? chatExcludedQ ] & /@ { before, selected, after } ];
 
         marked = ConfirmMatch[ insertSelectionIndicator @ { before, selected, after }, { ___Cell }, "Marked" ];
         messages = ConfirmMatch[
@@ -411,6 +438,30 @@ getContextFromSelection0[ selectionData_Association, settings0_ ] := Enclose[
 ];
 
 getContextFromSelection0 // endDefinition;
+
+
+(* The cells before, in and after the selection, with one cell for each section of a structured notebook that is a block.
+   It is selected if one of the cells of the section is. *)
+foldSections // beginDefinition;
+
+foldSections[ cells: { _List, _List, _List } ] /; AssociationQ @ $structuredNotebook :=
+    Module[ { all, folded },
+        all    = Catenate @ MapThread[ Thread[ { #1, #2 } ] &, { cells, Range @ 3 } ];
+        folded = joinSections[
+            all,
+            structuredSections @@ Transpose[ cellStyleAndTags /@ all[[ All, 1 ]] ],
+            Function[ { section, header, items },
+                With[ { places = Last /@ DeleteCases[ Prepend[ items, header ], None ] },
+                    { Cell @ Verbatim @ sectionString[ section, First /@ items, False ], If[ MemberQ[ places, 2 ], 2, First @ places ] }
+                ]
+            ]
+        ];
+        Cases[ folded, { cell_, # } :> cell ] & /@ Range @ 3
+    ];
+
+foldSections[ cells_ ] := cells;
+
+foldSections // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
@@ -1101,6 +1152,9 @@ insertSelectionMarkers[ cell: Cell[ content_, a___ ], { before0_Integer, after0_
 insertSelectionMarkers[ cell_, "CellBracket"|None ] :=
     fullSelection @ cell;
 
+insertSelectionMarkers[ section: Cell[ _Verbatim ], _ ] :=
+    fullSelection @ section;
+
 insertSelectionMarkers // endDefinition;
 
 
@@ -1381,12 +1435,13 @@ notebookContextMessages[ settings_Association, messages_List, data_Association ]
         If[ selectionReaderTool[ ] === None, Throw @ fullNotebookContextMessages[ settings, data ] ];
 
         (* Update the prompts for searches with a smaller context around the current selection. It is not sent, so the
-           base prompt components it needs are not kept: *)
+           base prompt components it needs are not kept, and the notebook tools must not take its cells for seen: *)
         withoutCollectingBasePrompts @ contextFromSelectionData[
             data[ "Notebook" ],
             data[ "Info" ],
             selectionNeighborhood @ data,
-            <| settings, "Multimodal" -> False |>
+            <| settings, "Multimodal" -> False |>,
+            False
         ];
 
         state = ConfirmBy[ notebookContextState @ data, AssociationQ, "State" ];
@@ -1400,10 +1455,20 @@ notebookContextMessages // endDefinition;
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
 (*contextFromSelectionData*)
-(* Like getContextFromSelection, but for selection data that has already been determined: *)
+(* Like getContextFromSelection, but for selection data that has already been determined. A context that is not sent is
+   the markdown that chats without the notebook tools get: *)
 contextFromSelectionData // beginDefinition;
 
-contextFromSelectionData[ nbo_NotebookObject, info_, selectionData_Association, settings0_Association ] := Enclose[
+contextFromSelectionData[ nbo_, info_, selectionData_, settings_ ] :=
+    contextFromSelectionData[ nbo, info, selectionData, settings, True ];
+
+contextFromSelectionData[
+    nbo_NotebookObject,
+    info_,
+    selectionData_Association,
+    settings0_Association,
+    sent: True|False
+] := Enclose[
     Block[
         {
             (* The context is sent again unchanged in later requests, where relative times would be out of date: *)
@@ -1415,9 +1480,15 @@ contextFromSelectionData[ nbo_NotebookObject, info_, selectionData_Association, 
         Module[ { settings },
             settings = ConfirmBy[ downScaledSettings @ settings0, AssociationQ, "Settings" ];
             ConfirmBy[
-                withContextCellSyntax[
-                    nbo,
-                    withNotebookContextBudget @ getContextFromSelection0[ selectionData, settings ]
+                If[ sent,
+                    withContextCellSyntax[
+                        nbo,
+                        withNotebookContextBudget @ getContextFromSelection0[ addSectionCells[ nbo, selectionData ], settings ]
+                    ],
+                    Block[
+                        { $includeCellXML = False },
+                        withNotebookContextBudget @ getContextFromSelection0[ selectionData, settings ]
+                    ]
                 ],
                 StringQ,
                 "Context"

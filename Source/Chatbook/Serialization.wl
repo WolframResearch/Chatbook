@@ -976,14 +976,15 @@ xmlCellQ // endDefinition;
 cellToXMLString // beginDefinition;
 
 (* The tag and its body are described in docs/cell-syntax.md: *)
-cellToXMLString[ cell_Cell ] := Enclose[
+cellToXMLString[ cell0_Cell ] := Enclose[
     Block[ { $cellTruncated = False, $cellOriginalsKey },
-        Module[ { id, body },
-            id = If[ $cellIDFunction === None, "c" <> ToString[ ++$cellIDCounter ], $cellIDFunction @ cell ];
+        Module[ { id, cell, body },
+            id = If[ $cellIDFunction === None, "c" <> ToString[ ++$cellIDCounter ], $cellIDFunction @ cell0 ];
             $cellOriginalsKey = If[ StringQ @ id, id, None ];
             If[ StringQ @ id && AssociationQ @ $cellOriginals, KeyDropFrom[ $cellOriginals, id ] ];
+            cell = withoutHeaderParts @ cell0;
             body = ConfirmBy[ cellTagBody @ cell, StringQ, "Body" ];
-            "<cell" <> cellTagAttributes[ cell, id, $cellTruncated ] <> ">\n" <> body <> "\n</cell>"
+            "<cell" <> cellTagAttributes[ cell, id, body, $cellTruncated ] <> ">\n" <> body <> "\n</cell>"
         ]
     ],
     throwInternalFailure
@@ -996,12 +997,13 @@ cellToXMLString // endDefinition;
 (*cellTagAttributes*)
 cellTagAttributes // beginDefinition;
 
-cellTagAttributes[ cell_Cell, id_, truncated_ ] :=
+cellTagAttributes[ cell_Cell, id_, body_String, truncated_ ] :=
     Module[ { attributes },
         attributes = <|
             "id" -> id,
             cellAttributes @ cell,
-            "truncated" -> If[ TrueQ @ truncated, "true", "" ]
+            "placeholder" -> If[ placeholderQ @ body, "true", "" ],
+            "truncated"   -> If[ TrueQ @ truncated, "true", "" ]
         |>;
         (* An attribute without a value is left out: *)
         StringJoin @ KeyValueMap[
@@ -1022,7 +1024,7 @@ cellAttributes // beginDefinition;
 (* What the tag of a cell says about its styles and options ("" for nothing). cellsFromString uses it to tell what
    an attribute of a tag stands for: *)
 cellAttributes[ Cell[ _, args___ ] ] :=
-    With[ { options = withoutDiffOptions @ Cases[ { args }, _Rule | _RuleDelayed ] },
+    With[ { options = withoutTemplateOptions @ withoutDiffOptions @ Cases[ { args }, _Rule | _RuleDelayed ] },
         <|
             "style"     -> StringRiffle[ Cases[ { args }, _String ], ", " ],
             "CellLabel" -> FirstCase[ options, (CellLabel -> label_String) :> label, "" ],
@@ -4093,8 +4095,10 @@ Wolfram`Chatbook`Serialization`CellToString = CellToString;
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
 (*Load Files*)
-(* The cell syntax beyond the cell tag (docs/cell-syntax.md): the exact bodies of cells, cellsFromString, which reads
-   the syntax, and the <Iconize> tag. The files share this context, and use its patterns while they load: *)
+(* The cell syntax beyond the cell tag (docs/cell-syntax.md): the sections and the inline code of structured notebooks, the
+   exact bodies of cells, cellsFromString, which reads the syntax, and the <Iconize> tag. The files share this context, and
+   use its patterns while they load: *)
+Get[ "Wolfram`Chatbook`CellSyntax`StructuredNotebooks`" ];
 Get[ "Wolfram`Chatbook`CellSyntax`ExactBodies`"     ];
 Get[ "Wolfram`Chatbook`CellSyntax`CellsFromString`" ];
 Get[ "Wolfram`Chatbook`CellSyntax`Iconize`"         ];
