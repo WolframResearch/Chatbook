@@ -4,8 +4,8 @@ A digest of the official guidelines (https://resources.wolframcloud.com/Function
 
 ## What to submit
 
-- Something new: not a System symbol or a published function again. If something close exists, tell the user and work out what theirs adds.
-- Something that stands alone. It may call published resource functions, but no unpublished ones and no code from the user's files.
+- Something new: not a System symbol or a published function again, unless it is an update of that function. If something close exists, tell the user and work out what theirs adds.
+- Something that works for everyone. It may use published resource functions, and packages that come with the system or are on the public paclet server, but nothing that only the user has.
 
 ## Title and Description
 
@@ -15,10 +15,11 @@ A digest of the official guidelines (https://resources.wolframcloud.com/Function
 ## Definition
 
 - `:=` definitions, `ClearAll[Name]` first, readable code without undocumented side effects.
-- Everything the function needs is in the section: no GitHub, cloud objects, `Get`, `Needs` or `Import` of local files. Embed a file's bytes instead: `ImportByteArray[ByteArray["iVBOR..."], "PNG"]`.
+- Everything else that the function needs is in the section: no code from GitHub or cloud objects, and no local files. Embed a file's bytes instead: `ImportByteArray[ByteArray["iVBOR..."], "PNG"]`.
+- A package is loaded inside the function, with `Needs["ANOVA`" -> None]`, and its symbols have full names (``ANOVA`ANOVA[data]``). A `Needs` outside of the function doesn't reach its users. For a paclet of the public server, use `PacletSymbol["Publisher/Paclet", "symbol"]`, which also gets the paclet if the user doesn't have it.
 - Options: `Options[Name]` with System symbols or strings as names, read with `OptionsPattern[]` and `OptionValue`. The function's symbols are moved to a private context, so a new symbol as an option name would not work for users.
 - Users get one symbol: no new heads around inputs or results (`MyData[...]`). Use lists, associations and other System forms.
-- Helpers are defined at top level. In a `Module` of the main definition they are made again at every call.
+- Helpers are ordinary global functions, without a context or a `Module` of their own: creating the resource function copies all definitions into a unique context.
 - Parallel code has `DistributedContexts -> Automatic`: the helpers are not in the current context any more.
 - No fixed `CompilationTarget -> "C"`, which works only on the machine that compiled it. Use `"WVM"`, or choose the target when the function first runs.
 - Messages: `ResourceFunction["ResourceFunctionMessage"][Name::tag, args]` instead of `Message`.
@@ -27,6 +28,7 @@ A digest of the official guidelines (https://resources.wolframcloud.com/Function
 ## Usage
 
 - One pair for each way of calling the function, with its name in every input. No `opts` argument and no option values.
+- No two pairs that effectively do the same, such as one for an association and one for a list of rules: a note in the details says that the other form works too.
 - Each pair reads as one sentence with a period at the end, and mentions every argument.
 - Several arguments of one kind have subscripts and an ellipsis: ``{x$1, x$2, \[Ellipsis]}``.
 
@@ -40,7 +42,8 @@ A digest of the official guidelines (https://resources.wolframcloud.com/Function
 
 - Basic Examples starts with the simplest use. Every usage form and every option has an example. The subsections keep the order of the template, and unused ones are deleted.
 - Every example has a caption that ends with a colon, usually one short sentence.
-- Every input was evaluated with the final definition and has at most one output. An example with random results calls `SeedRandom[n]` in the same input. Avoid outputs that depend on the time, the network or the computer.
+- An example is no more complicated than its idea needs.
+- Every input was evaluated with the final definition and has at most one output. Avoid outputs that depend on the time, the network or the computer.
 - Possible Issues shows the limitation with its messages.
 - Small outputs: under 1 MB for a cell, fewer than 200 cells in the section.
 

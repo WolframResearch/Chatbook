@@ -695,6 +695,17 @@ VerificationTest[
     TestID   -> "SkillTool-BuiltInSkill-References"
 ]
 
+(* The submission in the skill's reference looks for edits that the user has not accepted by the tags of the notebook tools: *)
+VerificationTest[
+    StringContainsQ[
+        activate[ "resource-function-authoring", "references/check-and-deploy.md" ],
+        "CellTags -> \"" <> # <> "\""
+    ] & /@ { Wolfram`Chatbook`Tools`NotebookTools`Private`$diffTag, Wolfram`Chatbook`Tools`NotebookTools`Private`$editsBarTag },
+    { True, True },
+    SameTest -> SameQ,
+    TestID   -> "SkillTool-BuiltInSkill-WaitingEdits"
+]
+
 (* Skills that were not loaded from a directory only have instructions: *)
 VerificationTest[
     $memorySkill = Wolfram`Chatbook`Skills`Private`constructSkill @ <|

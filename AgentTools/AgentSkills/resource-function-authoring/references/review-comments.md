@@ -16,7 +16,7 @@ A notebook that comes back from review has `ReviewerComment` cells, usually righ
    The frame, the author's name and the time are added for you.
 5. **Sum up the round in Submission Notes** if there were several changes.
 6. **Check and test** (`references/check-and-deploy.md`).
-7. **Hand over:** ask the user to read the replies, which are posted under their name, to save, and to press **Submit Update** themselves. Never call ``DefinitionNotebookClient`SubmitRepositoryUpdate``.
+7. **Hand over:** ask the user to read the replies, which are posted under their name, to save, and to press **Submit Update** or ask you to submit.
 
 ## Keep intact
 

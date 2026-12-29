@@ -31,7 +31,7 @@ Write SKILL.md for the first. Its opening lines send the second to a reference f
 - Keep a list of what wasn't verified, and check those points in the trial.
 - Don't put in what came from private sources (internal repositories, server code); the skill ships in a public paclet.
 
-**Say what the model must never do,** and guard it in every kernel you test in. The authoring skill never submits to the repository: the trial kernels had the submit functions and the submission requests replaced. Deployments for testing are private and are deleted afterwards.
+**Say what the model must not do on its own,** and guard it in every kernel you test in. The authoring skill submits to the repository only if the user explicitly asks for it and no edits are waiting to be accepted: the trial kernels had the submit functions and the submission requests replaced. Deployments for testing are private and are deleted afterwards.
 
 **Let the notebook tools do the editing.** Evaluator writes are not shown to the user as changes to accept or reject, and boxes cost many tokens and come out wrong. The first version of the authoring skill had recipes for boxes, checkboxes and locked cells: most of its text was about them. If a kind of notebook needs content that the cell syntax can't say well, teach the syntax ([Structured Notebooks](cell-syntax.md#structured-notebooks)) and not the model:
 

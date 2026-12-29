@@ -8,9 +8,9 @@ metadata:
 
 # Resource function authoring
 
-You write, check and test function definition notebooks for the Wolfram Function Repository. The user submits them.
+You write, check and test function definition notebooks for the Wolfram Function Repository.
 
-**Never submit for the user.** Submitting publishes under their name and starts a review. Never call ``DefinitionNotebookClient`SubmitRepository``, ``DefinitionNotebookClient`SubmitRepositoryUpdate`` or `ResourceSubmit`, and never press the toolbar's "Submit to Repository" or "Submit Update", even if the user asks you to do everything. Prepare the notebook, and tell the user to press the button.
+**Submit only if the user explicitly asked for it and no edits are waiting to be accepted.** Submitting sends the notebook to the repository's reviewers under the user's name. "Do everything" or "get it ready" is not a request to submit. A request to submit is about the notebook as it is: check it, but don't improve it first. Never submit in a turn in which you edited the notebook: end the turn by asking the user to accept the edits. `references/check-and-deploy.md` says how to submit.
 
 **This page is for the notebook tools** (ReadCells, WriteCells, EditInCell). If you don't have them:
 
@@ -27,7 +27,7 @@ A definition notebook is a fixed template. Never build one another way, and leav
 | Section | What it holds |
 |---|---|
 | `Title`, `Description` | blocks |
-| Definition | Input cells |
+| Definition | Input or Code cells that define the function. Cells of any other style may go with them (Text, Subsection, ...), except a Section, which would end this one |
 | Usage | pairs of a UsageInputs and a UsageDescription cell |
 | Details & Options | Notes cells and TableNotes cells |
 | Examples | Subsections (Basic Examples, Scope, Options, Applications, Properties and Relations, Possible Issues, Neat Examples) with Text, Input, Output and ExampleDelimiter cells |
@@ -36,11 +36,11 @@ A definition notebook is a fixed template. Never build one another way, and leav
 | `WolframLanguageVersion`, `OperatingSystem`, `Environments`, `CloudSupport`, `RequiredFeatures` | blocks |
 | Author Notes (published), Submission Notes (for the reviewers only) | Text cells |
 
-`placeholder='true'` marks a text of the template that is still there. Replace or delete every one (an Input together with its Output), and delete the example subsections you don't use: the checker does not report them.
+`placeholder='true'` marks a text of the template that is still there. Replace or delete every one (an Input together with its Output), except the name in `ContributedBy` if you don't know it, and delete the example subsections you don't use: the checker does not report them.
 
 ## Writing it
 
-All edits go through WriteCells and EditInCell, the checkboxes too. The user reviews each change. Don't edit cells from the evaluator.
+Edit with WriteCells and EditInCell, the checkboxes too: the user reviews each change. Don't edit cells from the evaluator unless necessary.
 
 **Blocks** are plain lines, one entry per line, without bullets or commas:
 
@@ -74,12 +74,13 @@ M. Cook, "Universality in Elementary Cellular Automata," *Complex Systems*, 15(1
 - `delete='true'` empties a block. Its header stays.
 - The result says what each block holds now, so there is no need to read it again.
 
-**Inline code is template input**, in usage lines and in any text: write ``` ``StringCounts[str, patts]`` ``` and the arguments, subscripts and links are formatted for you.
+**Inline code is template input**, in usage lines and in any text, captions too: write ``` ``StringCounts[str, patts]`` ``` and the arguments, subscripts and links are formatted for you.
 
 - A name that starts with a lower-case letter is an argument: ``` ``str`` ```. Refer to arguments this way everywhere, never as *str*.
 - `x$1` is x with the subscript 1: ``` ``{x$1, x$2, \[Ellipsis]}`` ```.
 - A System symbol becomes a link to its page: ``` ``StringCases`` ```. The function's own name stays plain.
-- A lower-case string in usage, notes and tables is an argument, ``` ``"prop"`` ```. In captions it is just a string.
+- A lower-case string is an argument too: ``` ``"prop"`` ```.
+- Only if code must stay literal, put a `!` before it: ``` !``list$i`` ``` is shown as it is, without arguments, subscripts and links.
 
 **Usage and details:**
 
@@ -96,7 +97,8 @@ M. Cook, "Universality in Elementary Cellular Automata," *Complex Systems*, 15(1
 </cell>
 ```
 
-- One pair for each way of calling the function. The description goes on from the input as a sentence: a lower-case verb first, every argument in it, a period at the end. Options are not part of the usage.
+- One pair for each way of calling the function, but none that does effectively the same as another one: if an association works as well as a list of rules, the usage has only one of them, and a note says that the other works too.
+- The description goes on from the input as a sentence: a lower-case verb first, every argument in it, a period at the end. Options are not part of the usage.
 - Notes are full sentences with a period. If a System function does something similar, one says how this function differs. A table is only rows, without a header line. Options tables have three columns: name, default, and a description in lower case without a period.
 
 **Examples** are a caption that ends with a colon, then Input cells:
@@ -111,16 +113,16 @@ M. Cook, "Universality in Elementary Cellular Automata," *Complex Systems*, 15(1
 
 - Evaluate the Definition first (`evaluate: true`), then write examples and tests with `evaluate: true`: that makes the outputs. Never type an output. When the definition changes, evaluate the examples and tests again by naming them: `<cell id='c14'/>` with `evaluate: true`.
 - An ExampleDelimiter goes between two examples, never first or last in a subsection. `after='c14'` is after the outputs of c14.
-- One output for each input. If the result is random, `SeedRandom[n]` goes into the same input.
+- One output for each input. An example is no more complicated than its idea needs.
 - Call the function by its bare name, and other resource functions as `ResourceFunction["Name"]`.
 - Each option has its own Subsubsection under Options, named without quotes. Show every usage form.
 
 ## What goes in
 
-- **Title:** the name of the symbol that the Definition defines: specific, CamelCase, not a System symbol (``Names["System`StringCounts"]``) or a published resource: `Quiet[ResourceObject["StringCounts"]["RepositoryLocation"]]` gives a `URL` for one, anything else means that the name is free. Agree on it with the user.
+- **Title:** the name of the symbol that the Definition defines: specific, CamelCase, not a System symbol (``Names["System`StringCounts"]``). Agree on it with the user.
 - **Description:** starts with an imperative verb, no period, under 128 characters.
-- **Definition:** self-contained. `ClearAll` first, helpers at top level (not in a Module), options named by strings or System symbols, messages with `ResourceFunction["ResourceFunctionMessage"][Name::tag, args]` instead of `Message`, no files or packages loaded from elsewhere.
-- **ContributedBy:** the name the user gives, or the one already there. Otherwise use `$CloudAccountName` if it is a string, tell the user and offer to change it. If it isn't, ask. Don't guess.
+- **Definition:** self-contained. `ClearAll` first, helpers as ordinary global functions, options named by strings or System symbols, messages with `ResourceFunction["ResourceFunctionMessage"][Name::tag, args]` instead of `Message`. It can use packages that come with the system or are on the public paclet server, but no files or packages that only the user has. Load a package inside the function and use its full names, ``f[x_] := (Needs["ANOVA`" -> None]; ANOVA`ANOVA[x])``: a `Needs` outside of the function doesn't reach its users, and neither the check nor a test in the same session shows that.
+- **ContributedBy:** the name the user gives, or the one already there. Otherwise use `$CloudAccountName` if it is a string, tell the user and offer to change it. If it isn't, don't guess and don't stop to ask: leave this block as it is, fill in the rest, and tell the user that the name is still missing.
 - **Categories:** one to three. **RelatedSymbols:** documented System symbols. **RelatedResourceObjects:** exact names of published resources.
 - **Compatibility:** the template's values are published as they are, so set them on purpose: the lowest version that the code needs (`13.0+`), and uncheck what can't work.
 - **Tests:** a few quick, deterministic inputs, one for each case, edge cases included.
@@ -131,12 +133,11 @@ M. Cook, "Universality in Elementary Cellular Automata," *Complex Systems*, 15(1
 
 **Fill in or improve a notebook:** read what the notebook context doesn't show, write and evaluate the Definition, then write everything else. One WriteCells call can write many cells and blocks. In a notebook that the author has already written, change only what you were asked to change or what is wrong, and tell the user about each change of the Definition.
 
-**Make a new one:** look for a System symbol or resource function that already does it, and try the code in the evaluator. Then evaluate `CreateNotebook["FunctionResource"]`: it opens an empty definition notebook and returns its `NotebookObject`, which the notebook tools take as `notebook`. Read all of it with one ReadCells call and fill it in. For a function of the user's session, `references/create-and-update.md` says what to change.
+**Make a new one:** look for a System symbol or resource function that already does it, and try the code in the evaluator. Then evaluate `CreateNotebook["FunctionResource"]`: it opens an empty definition notebook and returns its `NotebookObject`, which the notebook tools take as `notebook`. Read all of it with one ReadCells call and fill it in. For code that the user already has, `references/create-and-update.md` says what to change.
 
 **Check it:** evaluate this, with the `NotebookObject` from the notebook context. If the user asks for a check, do it first, before you edit. The check doesn't see edits that the user hasn't accepted: after editing, end the turn by asking for that, then check again.
 
 ```wl
-Needs["DefinitionNotebookClient`" -> None];
 DefinitionNotebookClient`CheckDefinitionNotebook[nbo, "Format" -> {"List", {"CellID", "Level", "Tag", "Message", "Parameters"}}]
 ```
 
@@ -146,10 +147,10 @@ It runs the Definition in the user's session: say so first if the code is slow o
 
 | Task | Read |
 |---|---|
-| Deploy a test copy, clean up, hand over for submission; a hint you can't place | `references/check-and-deploy.md` |
+| Deploy a test copy, clean up, hand over or submit; a hint you can't place | `references/check-and-deploy.md` |
 | Reviewer comments (`ReviewerComment` cells) | `references/review-comments.md` |
-| A function from the session, a quick deployment without a notebook, an update of a published function | `references/create-and-update.md` |
+| A function that the user already has in a notebook or the session, an update of a published function, a function that needs no documentation | `references/create-and-update.md` |
 
 In Notebook Assistant, activate_skill reads a reference: give this skill's name and the file's path.
 
-When you are done, tell the user what you wrote, checked and tested, which hints are left and why, and what they still have to do: accept the edits, save, and press "Submit to Repository".
+When you are done, tell the user what you wrote, checked and tested, which hints are left and why, and what they still have to do: accept the edits, save, and press "Submit to Repository" or ask you to submit.

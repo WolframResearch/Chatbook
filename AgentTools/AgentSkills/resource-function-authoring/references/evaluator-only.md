@@ -16,16 +16,13 @@ For apps that have a Wolfram Language evaluator in a separate kernel, but not th
 - **Ask the user for the file's path, and ask them to save and close the notebook.** Otherwise their next save overwrites your work. When you are done, tell them to open it again, or offer `SystemOpen[file]`.
 - Don't use Markdown notebook tools (such as ReadNotebook and WriteNotebook of the MCP server) for anything but a quick look: they lose styles, tags and boxes. Don't edit the `.nb` file as text either.
 - Don't overwrite a file, or write into the user's folders, without asking.
-- **Never submit:** don't call ``DefinitionNotebookClient`SubmitRepository``, ``DefinitionNotebookClient`SubmitRepositoryUpdate`` or `ResourceSubmit`. The user opens the notebook and presses "Submit to Repository" (or "Submit Update").
+- **Don't submit from here,** also if the user asks for it: the submission can open dialogs, which nobody sees in a hidden front end. The user opens the notebook and presses "Submit to Repository" (or "Submit Update").
 
 ## Helpers
 
 Define these once in your session:
 
 ```wl
-Needs["DefinitionNotebookClient`" -> None];
-Needs["FunctionResource`" -> None];
-
 (* template input as the toolbar makes it: lower-case names are arguments, x$1 has a subscript, System symbols are links *)
 template[s_String] := UsingFrontEnd[DefinitionNotebookClient`StringTemplateInput[s]];
 usageInput[s_String] := Cell[BoxData[template[s]], "UsageInputs", FontFamily -> "Source Sans Pro"];
@@ -107,6 +104,8 @@ save[file, nb]
 - `"Function"` takes cells, not a `Function[...]`.
 - The operating systems and environments can't be set here: change their [checkboxes](#change-a-notebook) in `nb`.
 
+For an update of a published function, start from a copy of its notebook: `CopyFile[ResourceFunction["StringCounts", "DefinitionNotebookObject"], file]`.
+
 ## Read a notebook
 
 ```wl
@@ -127,7 +126,7 @@ A section is the group of its header cell, which is found by a tag. A cell outsi
 | Section | A tag of its header | Cells |
 |---|---|---|
 | Title, Description | `"Title"`, `"Description"` (their own) | a plain string |
-| Definition | `"Definition"` | `code[...]` |
+| Definition | `"Definition"` | `code[...]`, and cells of other styles if you like, except a `"Section"` |
 | Usage | `"Usage"` | pairs: `usageInput[...]`, `textCell[..., "UsageDescription"]` |
 | Details & Options | `"Notes"` | `textCell[..., "Notes"]`, `table[...]` |
 | Examples | `"Examples"` | subsections (style `"Subsection"`, not locked) with `example[...]` and `delimiter` |
