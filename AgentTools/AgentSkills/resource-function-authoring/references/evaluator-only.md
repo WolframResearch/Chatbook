@@ -1,218 +1,219 @@
 # Working with only a Wolfram Language evaluator
 
-For apps that reach Wolfram through a Wolfram Language evaluator in a separate kernel (for example Claude Code with the Wolfram MCP server), without Notebook Assistant's notebook tools. Here you work on the `.nb` file: read it into the kernel as a `Notebook` expression, change it, save it, and use a hidden front end for the steps that need one.
+For apps that have a Wolfram Language evaluator in a separate kernel, but not the notebook tools of Notebook Assistant. You work on the `.nb` file: read it as a `Notebook` expression, change its cells, save it, and use a hidden front end to check and deploy.
 
-Contents
+1. [Before you start](#before-you-start)
+2. [Helpers](#helpers)
+3. [Create a notebook](#create-a-notebook)
+4. [Read a notebook](#read-a-notebook)
+5. [The sections and their cells](#the-sections-and-their-cells)
+6. [Change a notebook](#change-a-notebook)
+7. [Check](#check)
+8. [Deploy and test](#deploy-and-test)
 
-1. [What not to use](#what-not-to-use)
-2. [The user's open copy](#the-users-open-copy)
-3. [Set up](#set-up)
-4. [Two ways to touch a notebook](#two-ways-to-touch-a-notebook)
-5. [Create](#create)
-6. [Read](#read)
-7. [Edit](#edit)
-8. [Check](#check)
-9. [Deploy and test](#deploy-and-test)
-10. [The whole sequence](#the-whole-sequence)
+## Before you start
 
----
+- **Ask the user for the file's path, and ask them to save and close the notebook.** Otherwise their next save overwrites your work. When you are done, tell them to open it again, or offer `SystemOpen[file]`.
+- Don't use Markdown notebook tools (such as ReadNotebook and WriteNotebook of the MCP server) for anything but a quick look: they lose styles, tags and boxes. Don't edit the `.nb` file as text either.
+- Don't overwrite a file, or write into the user's folders, without asking.
+- **Never submit:** don't call ``DefinitionNotebookClient`SubmitRepository``, ``DefinitionNotebookClient`SubmitRepositoryUpdate`` or `ResourceSubmit`. The user opens the notebook and presses "Submit to Repository" (or "Submit Update").
 
-## What not to use
+## Helpers
 
-- **Markdown notebook readers** (such as the MCP server's ReadNotebook) are fine for a quick look at the text, but they drop cell styles, tags, options and boxes, which are what the toolbar, the checker and the scrape depend on. Read the expression for anything you will change.
-- **Markdown notebook writers** (such as WriteNotebook) can't make a definition notebook: the result has no template, toolbar or TaggingRules. Start from the template (`references/create-and-update.md`).
-- **Text edits of the `.nb` file.** The cell expressions are easy to break as text, and the file ends with cache and outline data that would no longer match. Change the file through `Get` and `Export`.
-
-## The user's open copy
-
-You change the file on disk; a copy the user has open in their Wolfram app doesn't see the change, and their next save overwrites your work. Before you change a file, ask the user to save and close it. When you are done, tell them to open it again (or offer `SystemOpen[file]`, which opens it in their Wolfram app).
-
-## Set up
+Define these once in your session:
 
 ```wl
 Needs["DefinitionNotebookClient`" -> None];
 Needs["FunctionResource`" -> None];
+
+(* template input as the toolbar makes it: lower-case names are arguments, x$1 has a subscript, System symbols are links *)
+template[s_String] := UsingFrontEnd[DefinitionNotebookClient`StringTemplateInput[s]];
+usageInput[s_String] := Cell[BoxData[template[s]], "UsageInputs", FontFamily -> "Source Sans Pro"];
+
+(* a text whose inline code, in double backticks, is template input *)
+inline[s_String] := Cell[BoxData[template[s]], "InlineFormula", FontFamily -> "Source Sans Pro"];
+text[s_String] := TextData[Flatten[{StringSplit[s, "``" ~~ code : Shortest[__] ~~ "``" :> inline[code]]}]];
+textCell[s_String, style_String] := Cell[text[s], style];
+
+(* rows of texts, for the tables of Details & Options *)
+table[rows_List] := Cell[BoxData[GridBox[Map[Cell[text[#], "TableText"] &, rows, {2}]]], "TableNotes"];
+
+(* code with the boxes that the front end makes, and an example with its evaluated output *)
+code[s_String] := Cell[BoxData[UsingFrontEnd[MathLink`CallFrontEnd[FrontEnd`ReparseBoxStructurePacket[s]]]], "Input"];
+example[caption_String, input_String] := Sequence[
+   textCell[caption, "Text"],
+   Cell[CellGroupData[{code[input], Cell[BoxData[ToBoxes[ToExpression[input]]], "Output"]}, Open]]];
+delimiter = Cell[BoxData[InterpretationBox[Cell["\t", "ExampleDelimiter"], $Line = 0; Null]], "ExampleDelimiter"];
+
+(* only for a notebook that GenerateDefinitionNotebook just made: a cell that the user filled in can have the tag too *)
+removeLeftovers[nb_Notebook] := DeleteCases[nb,
+    Cell[__, CellTags -> tags_ /; MemberQ[Flatten[{tags}], "DefaultContent"] && FreeQ[tags, "ScrapeDefault" | "TemplateCell"], ___] |
+    Cell[BoxData[""], "UsageInputs", ___],
+    Infinity] //. Cell[CellGroupData[{}, ___], ___] :> Sequence[];
+
+(* the checker reports problems of a cell only if it has a CellID *)
+addCellIDs[Notebook[cells_List, opts___]] := Notebook[addCellID /@ cells, opts];
+addCellID[Cell[CellGroupData[cells_List, rest___], opts___]] := Cell[CellGroupData[addCellID /@ cells, rest], opts];
+addCellID[cell : Cell[___, CellID -> _, ___]] := cell;
+addCellID[Cell[args___]] := Cell[args, CellID -> RandomInteger[{1, 2^30}]];
+
+save[file_String, nb_Notebook] := Export[file, addCellIDs[nb], "NB"];
 ```
 
-Use full names such as ``DefinitionNotebookClient`CheckDefinitionNotebook``, and absolute file paths.
+`UsingFrontEnd` starts a hidden front end, which needs a Wolfram desktop installation. Without one, you can still change text cells, but the user has to check and deploy from the toolbar.
 
-The steps that need a front end run inside `UsingFrontEnd`, which starts a hidden front end in your kernel. That needs a Wolfram desktop installation; with a kernel that can't start a front end, you can still build and edit the notebook, but the user has to run Check and Deploy from the toolbar.
+## Create a notebook
 
-Never submit for the user: don't call ``DefinitionNotebookClient`SubmitRepository``, ``DefinitionNotebookClient`SubmitRepositoryUpdate`` or `ResourceSubmit`. Prepare and check the notebook, then tell the user to open it and press "Submit to Repository" (or "Submit Update" in a notebook that came back from review) themselves.
-
-## Two ways to touch a notebook
-
-- **The `Notebook` expression** (use this for all content changes): `nb = Get[file]` reads it, `Replace`, `Insert` and `DeleteCases` change it, and `Export[file, addCellIDs[nb], "NB"]` saves it. No front end is needed, except to turn code strings into boxes.
-- **A hidden front end** (only to check and deploy): open the file hidden, do the work and close it, all in one `UsingFrontEnd` call:
-
-  ```wl
-  UsingFrontEnd[
-    nbo = NotebookOpen[file, Visible -> False];
-    (* check, deploy *)
-    NotebookClose[nbo]]
-  ```
-
-  The toolbar's selection tools (Template Input, Insert Delimiter, Insert comment, ...) need an interactive front end and hang under `UsingFrontEnd`. Don't call them; write the cells they would write.
-
-`addCellIDs` and `removeLeftovers` are defined in `references/create-and-update.md`. Define them in your session; you need `addCellIDs` every time you save.
-
----
-
-## Create
-
-Build the notebook with `GenerateDefinitionNotebook` exactly as in `references/create-and-update.md` (the `code` and `usageInput` helpers there call `UsingFrontEnd` themselves), clean it up and save it:
+``DefinitionNotebookClient`GenerateDefinitionNotebook["Function", info]`` fills the template in. Define the function first, so that `example` can compute the outputs. Always give `"Name"` and `"Description"`.
 
 ```wl
-nb = DefinitionNotebookClient`GenerateDefinitionNotebook["Function", info];
-nb = addCellIDs @ removeLeftovers @ nb;
-Export[file, nb, "NB"]
+definition = "StringCounts[str_String, patts_List] := AssociationMap[StringCount[str, #] &, patts]";
+ToExpression[definition];
+
+info = <|
+  "Name" -> "StringCounts",
+  "Description" -> "Count the matches of several string patterns at once",
+  "Function" -> {code[definition]},
+  "Usage" -> {
+    usageInput["StringCounts[str, patts]"],
+    textCell["gives an association that counts the matches of each pattern in ``patts`` in ``str``.", "UsageDescription"]},
+  "Notes" -> {
+    textCell["Each element of ``patts`` can be any pattern that ``StringCases`` accepts.", "Notes"],
+    textCell["The following options can be given:", "Notes"],
+    table[{{"``IgnoreCase``", "``False``", "whether to ignore letter case"}}]},
+  "Examples" -> {Cell[CellGroupData[{
+     Cell["Basic Examples", "Subsection"],
+     example["Count two letters in a string:", "StringCounts[\"hello world\", {\"l\", \"o\"}]"],
+     Cell[CellGroupData[{delimiter,
+       example["Use patterns that are not strings:", "StringCounts[\"a1b22\", {DigitCharacter, LetterCharacter}]"]}, Open]]
+   }, Open]]},
+  "ContributedBy" -> "Jane Doe",
+  "Keywords" -> {"string patterns", "counting"},
+  "Categories" -> {"Strings & Text"},
+  "RelatedSymbols" -> (Cell[BoxData[#], "RelatedSymbol", FontFamily -> "Source Sans Pro"] & /@ {"StringCount", "Counts"}),
+  "SeeAlso" -> {"StringPermutations"},                                    (* related resource objects *)
+  "SourceMetadata" -> <|"Citation" -> {"M. Cook, \"Universality in Elementary Cellular Automata\", 2004."}|>,
+  "ExternalLinks" -> {Hyperlink["Regular expression (Wikipedia)", "https://en.wikipedia.org/wiki/Regular_expression"]},
+  "VerificationTests" -> {Cell[CellGroupData[{
+     code["StringCounts[\"aaa\", {\"a\"}]"], Cell[BoxData[ToBoxes[<|"a" -> 3|>]], "Output"]}, Open]]},
+  "Compatibility" -> <|"WolframLanguageVersionRequired" -> "13.0+"|>
+  (* also "AuthorNotes" and "SubmissionNotes": a string or a list of cells *)
+|>;
+
+nb = removeLeftovers[DefinitionNotebookClient`GenerateDefinitionNotebook["Function", info]];
+save[file, nb]
 ```
 
-Tell the user where the file is. Ask before writing into their folders, and don't overwrite an existing file without asking.
+- Leave out what you have nothing for: `removeLeftovers` deletes the placeholders.
+- `"Function"` takes cells, not a `Function[...]`.
+- The operating systems and environments can't be set here: change their [checkboxes](#change-a-notebook) in `nb`.
 
-## Read
-
-A `.nb` file is a `Notebook` expression:
+## Read a notebook
 
 ```wl
 nb = Get[file];
-Lookup[Options[nb, TaggingRules][[1, 2]], "ResourceType"]   (* "Function" for a function definition notebook *)
+Lookup[Options[nb, TaggingRules][[1, 2]], "ResourceType"]   (* "Function" *)
+
+cells[Cell[CellGroupData[c_List, ___], ___]] := cells /@ c;
+cells[c_Cell] := c;
+{#[[2]], Flatten[Cases[#, (CellTags -> t_) :> t]], FirstCase[#, (CellID -> i_) :> i], StringTake[ToString[First[#], InputForm], UpTo[60]]} & /@ Flatten[cells /@ First[nb]]
 ```
 
-An outline of the top-level cells (style, tags, `CellID`, start of the content):
+``DefinitionNotebookClient`ScrapeSection["Function", nb, "Keywords"]`` gives what a section holds without its placeholders.
+
+## The sections and their cells
+
+A section is the group of its header cell, which is found by a tag. A cell outside of the sections is an Error. The headers, the Title, the Description and the checkbox cells are locked: change only the text of the Title and the Description and the states of the boxes.
+
+| Section | A tag of its header | Cells |
+|---|---|---|
+| Title, Description | `"Title"`, `"Description"` (their own) | a plain string |
+| Definition | `"Definition"` | `code[...]` |
+| Usage | `"Usage"` | pairs: `usageInput[...]`, `textCell[..., "UsageDescription"]` |
+| Details & Options | `"Notes"` | `textCell[..., "Notes"]`, `table[...]` |
+| Examples | `"Examples"` | subsections (style `"Subsection"`, not locked) with `example[...]` and `delimiter` |
+| Contributed By | `"ContributorInformation"` | `Cell["Jane Doe", "Text"]` |
+| Keywords | `"Keywords"` | `Cell["counting", "Item"]` for each |
+| Categories | `"Categories"` | checkboxes |
+| Related Symbols | `"Related Symbols"` | `Cell["StringCount", "Item"]` for each |
+| Related Resource Objects | `"Related Resource Objects"` | `Cell["StringPermutations", "Item"]` for each |
+| Source/Reference Citation | `"Source/Reference Citation"` | a `"Text"` cell for each |
+| Links | `"Links"` | an `"Item"` cell for each, with `TextData[ButtonBox[label, BaseStyle -> "Hyperlink", ButtonData -> {URL[url], None}, ButtonNote -> url]]` |
+| Tests | `"VerificationTests"` | an Input and an Output cell for each |
+| Compatibility | `"Compatibility"` | a `"Text"` cell with the version (its own tag: `"CompatibilityWolframLanguageVersionRequired"`), and checkboxes |
+| Author Notes, Submission Notes | `"Author Notes"`, `"Submission Notes"` | `"Text"` cells |
+
+A placeholder is recognized by its exact text and style. Most are ignored without a hint, so look for them yourself.
+
+## Change a notebook
 
 ```wl
-topCells[nb_Notebook] := Flatten[topCells0 /@ First[nb]];
-topCells0[Cell[CellGroupData[cells_List, ___], ___]] := topCells0 /@ cells;
-topCells0[cell_Cell] := cell;
-outline[nb_Notebook] := {#[[2]], Flatten[Cases[#, (CellTags -> t_) :> t, {1}]],
-    FirstCase[#, (CellID -> i_) :> i, None, {1}], Short[First[#], 1]} & /@ topCells[nb];
+(* a section header, by one of its tags *)
+header[tag_String] := Cell[__, CellTags -> t_ /; MemberQ[Flatten[{t}], tag], ___];
 
-outline[nb]
-```
-
-- Section headers are found by their CellTags (table in [Edit](#edit)); the cells after a header, up to the next header, are its content. The cell forms are in `references/notebook-structure.md`.
-- The content of one section, without template placeholders:
-
-  ```wl
-  DefinitionNotebookClient`ScrapeSection["Function", nb, "Keywords"]
-  ```
-
-  This works on the expression, with no front end, for content sections such as `"Keywords"`; read the Title and Description cells directly.
-- For a long notebook, look at one cell at a time: `FirstCase[nb, c : Cell[__, CellID -> 744260130, ___] :> c, None, Infinity]`.
-
----
-
-## Edit
-
-Change the expression with patterns, then save it:
-
-```wl
-(* a section header, by one of its CellTags *)
-sectionHeader[tag_String] := Cell[__, CellTags -> t_ /; MemberQ[Flatten[{t}], tag], ___];
-
-(* insert new cells right after a cell *)
+(* new cells right after a cell *)
 insertAfter[nb_Notebook, cell_, new_List] := With[{pos = FirstPosition[nb, cell]},
    ReplacePart[nb, pos -> Sequence @@ Prepend[new, Extract[nb, pos]]]];
 
-(* replace the content of a cell found by style and tag, keeping its options *)
+(* new content for a cell with a style and a tag, which keeps its options *)
 setTagged[nb_Notebook, style_String, tag_String, content_] := Replace[nb,
    Cell[_, style, opts___] /; MemberQ[Flatten[Cases[{opts}, (CellTags -> t_) :> t]], tag] :> Cell[content, style, opts],
    Infinity];
-```
 
-Examples:
+(* check or uncheck a box: it is checked if its first argument is its value *)
+setBox[nb_Notebook, value_, on : True | False] :=
+   nb /. CheckboxBox[_, {False, value}, rest___] :> CheckboxBox[If[on, value, False], {False, value}, rest];
+```
 
 ```wl
 nb = setTagged[nb, "Title", "Title", "StringCounts"];
 nb = setTagged[nb, "Text", "Description", "Count the matches of several string patterns at once"];
 nb = setTagged[nb, "Text", "CompatibilityWolframLanguageVersionRequired", "12.0+"];
-
-(* a first item in an empty section: after its header *)
-nb = insertAfter[nb, sectionHeader["Related Resource Objects"], {Cell["StringFrequencies", "Item"]}];
-
-(* more items: after an existing item *)
-nb = insertAfter[nb, Cell["counting", "Item", ___], {Cell["pattern matching", "Item"], Cell["text analysis", "Item"]}];
-
-(* check a category; the rules for the other checkboxes are in references/notebook-structure.md *)
-nb = nb /. CheckboxBox[False, {False, "Programming Utilities"}] :> CheckboxBox["Programming Utilities", {False, "Programming Utilities"}];
-
-(* a cell found by its CellID, for example from a hint *)
-nb = Replace[nb, Cell[_, "Notes", opts___, CellID -> 563348084, rest___] :>
-    Cell["New text of the note.", "Notes", opts, CellID -> 563348084, rest], Infinity];
-
-(* delete a cell by content; never delete section headers *)
-nb = DeleteCases[nb, Cell["text analysis", "Item", ___], Infinity];
-
-Export[file, addCellIDs[nb], "NB"]
+nb = insertAfter[nb, header["Related Resource Objects"], {Cell["StringPermutations", "Item"]}];
+nb = insertAfter[nb, Cell["counting", "Item", ___], {Cell["text analysis", "Item"]}];
+nb = setBox[nb, "Programming Utilities", True];
+nb = setBox[nb, "WebAPI", False];
+nb = DeleteCases[nb, Cell["keyword 1", "Item", ___], Infinity];
+save[file, nb]
 ```
 
-- `insertAfter` works whether or not the section is grouped in the file: the front end groups the cells by style when it opens the file.
-- Make code cells with the `code` helper, usage lines with `usageInput`, and examples with `example` (`references/create-and-update.md`), so their boxes are the ones the front end would make.
-- Keep the notebook's options (`TaggingRules`, `StyleDefinitions`, ...) as they are: change only cells. A returned review notebook depends on its TaggingRules (`references/review-comments.md`).
-- Don't delete, restyle or rename the locked template cells (section headers, Title, Description, checkbox cells). Of these, change only the Title and Description text and the checkbox states, as above.
+- The values of the boxes: the names of the categories; `"Windows"`, `"MacOSX"`, `"Unix"`; `"Session"`, `"WebEvaluation"`, `"BatchJob"`, `"Script"`, `"WebAPI"`, `"Subkernel"`, `"Scheduled"`; `True` for Cloud Support; `"Notebooks"`, `"Parallel Kernels"`, `"Cloud Access"`. `Cases[nb, CheckboxBox[state_, {False, value_}, ___] :> value -> (state === value), Infinity]` lists them.
+- The groups don't matter: the front end makes them again when it opens the file.
+- Keep the notebook's options as they are. Its TaggingRules make it a definition notebook, and hold the submission's ID of one that came back from review.
+- Never pass a cell that is locked to `DeleteCases`.
 
-The section headers' CellTags (each header has one of these among its tags):
+A reply to a reviewer comment (`references/review-comments.md`) goes right after it:
 
-| Section | Tag |
-|---|---|
-| Definition | `"Definition"` |
-| Usage | `"Usage"` |
-| Details & Options | `"Notes"` |
-| Examples | `"Examples"` |
-| Contributed By | `"ContributorInformation"` |
-| Keywords | `"Keywords"` |
-| Categories | `"Categories"` |
-| Related Symbols | `"Related Symbols"` |
-| Related Resource Objects | `"Related Resource Objects"` |
-| Source/Reference Citation | `"Source/Reference Citation"` |
-| Links | `"Links"` |
-| Tests | `"VerificationTests"` |
-| Compatibility | `"Compatibility"` |
-| Author Notes | `"Author Notes"` |
-| Submission Notes | `"Submission Notes"` |
+```wl
+reply[s_String] := Cell[s, "AuthorComment", CellTags -> {"AuthorComment", "CommentCell"},
+  CellFrameLabels -> {{None, Cell[BoxData[TemplateBox[{
+        StyleBox[ToString[Replace[$WolframID, Except[_String] -> "Author"], InputForm], ShowStringCharacters -> False, StripOnInput -> False],
+        AbsoluteTime[TimeZone -> 0]}, "CommentCellLabelTemplate"]], Background -> None]}, {None, None}}];
 
-Comment replies in the expression: see `references/review-comments.md`.
-
----
+comments = Cases[nb, Cell[_, "ReviewerComment", ___], Infinity];
+nb = insertAfter[nb, First[comments], {reply["Added an example of symbolic input under Scope."]}];
+```
 
 ## Check
 
 ```wl
-hints = UsingFrontEnd[DefinitionNotebookClient`CheckDefinitionNotebook[File[file],
+UsingFrontEnd[DefinitionNotebookClient`CheckDefinitionNotebook[File[file],
     "Format" -> {"List", {"CellID", "Level", "Tag", "Message", "Parameters"}}]]
 ```
 
-- This opens a hidden copy; the file is not changed. It takes 10 to 15 seconds.
-- Save with `addCellIDs` first: cell-level hints are only reported for cells with a `CellID`.
-- Find the cell of a hint in the expression with `FirstCase[nb, c : Cell[__, CellID -> id, ___] :> c, None, Infinity]`.
-- Reading the results and fixing the hints: `references/check-and-deploy.md`.
+This takes 10 to 15 seconds and leaves the file as it is. Find the cell of a hint with `FirstCase[Get[file], c : Cell[__, CellID -> id, ___] :> c, None, Infinity]` (`nb` doesn't have the ids that `save` gives new cells). What the hints mean: `references/check-and-deploy.md`.
 
 ## Deploy and test
 
-`DeployResource` needs an open notebook, so deploy from the hidden front end, in one call:
+`DeployResource` needs an open notebook, so do it in one call:
 
 ```wl
 UsingFrontEnd[
   nbo = NotebookOpen[file, Visible -> False];
   result = DefinitionNotebookClient`DeployResource[nbo, "CloudPrivate"];
   NotebookClose[nbo]];
-
-ResourceSystemClient`ResourceUnregister["StringCounts", {"KernelSession", "Local"}];   (* forget older versions of the name *)
-ResourceFunction["StringCounts"]["hello world", {"l", "o"}]
-TestReport[ReleaseHold[ResourceObject["StringCounts"]["VerificationTests"]]]
 ```
 
-The deployment also opens the documentation page in a browser on the kernel's computer. Calling the deployed function and cleaning up need no front end. If the user has already used the name in their own session, tell them to evaluate the `ResourceUnregister` line there too; otherwise they still get the old version. The other types, what to check first, testing and cleanup are in `references/check-and-deploy.md`.
+It opens the documentation page in a browser on the kernel's computer. What to look at first, the test and the cleanup are in `references/check-and-deploy.md`, and need no front end. If the user has used the name in their own session, they need to evaluate the `ResourceUnregister` line there too.
 
----
-
-## The whole sequence
-
-1. Ask the user for the notebook's path (or agree on a new file name), and to save and close the notebook if it is open.
-2. `nb = Get[file]`, or create it with `GenerateDefinitionNotebook`.
-3. Read it: `outline`, `ScrapeSection`, single cells.
-4. Change it with patterns; `Export[file, addCellIDs[nb], "NB"]`.
-5. Check the file; fix and check again.
-6. Deploy privately, test, clean up.
-7. Tell the user the notebook is ready: they open it, look it over, and press "Submit to Repository" (or "Submit Update" in a notebook that came back from review) themselves.
+Don't call the toolbar's selection tools (Template Input, Insert Delimiter, ...) under `UsingFrontEnd`: they wait for an interactive front end.

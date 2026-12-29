@@ -1071,7 +1071,7 @@ VerificationTest[
                 Wolfram`Chatbook`SendChat`Private`appendToolResult[ container, settings, result, "a1b2c3" ];
                 result
             ],
-            { path, { "", "references/notebook-structure.md" } }
+            { path, { "", "references/evaluator-only.md" } }
         ];
         {
             StringLength @ results,
@@ -1092,7 +1092,7 @@ VerificationTest[
             ] & /@ results
         }
     ],
-    { { Repeated[ _? (GreaterThan[ 2^14 ]), { 2 } ] }, 2^13, { True, True } },
+    { { Repeated[ _? (GreaterThan[ 2^13 ]), { 2 } ] }, 2^13, { True, True } },
     SameTest -> MatchQ,
     TestID   -> "SkillTool-CompleteResults-GH#2129"
 ]
