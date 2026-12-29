@@ -571,6 +571,26 @@ VerificationTest[
     TestID   -> "DocumentationLookup-Formatter-FreeformPrompt"
 ]
 
+(* Code in tool results isn't written by an AI, so it's shown as it is, without CodeCheckFix. The same code in a chat
+   response is still corrected, even with the static code block cache from the tool call's formatting: *)
+VerificationTest[
+    $badCode = "```wl\nf[{{3}}}\n```";
+    Block[
+        {
+            Wolfram`Chatbook`Common`$useStaticCodeBlockCache = True,
+            Wolfram`Chatbook`Common`$staticCodeBlockCache    = <| |>
+        },
+        FreeQ[ #, RowBox @ { "f", "[", _, "]" } ] & /@ {
+            Wolfram`Chatbook`Tools`Private`documentationSearchFormatter[ "# Example\npaclet:ref/Example#1\n\n" <> $badCode, "Result" ],
+            Wolfram`Chatbook`Common`toolAutoFormatter[ $badCode, "Result" ],
+            FormatChatOutput @ $badCode
+        }
+    ],
+    { True, True, False },
+    SameTest -> MatchQ,
+    TestID   -> "ToolResult-Formatter-No-CodeCheckFix"
+]
+
 (* Image links to expressions from another kernel session are removed, also one that is left from a MarkdownImageBox
    whose start was cut from a long line (as in the PlanarGraphQ page). Image links of this session are kept: *)
 VerificationTest[

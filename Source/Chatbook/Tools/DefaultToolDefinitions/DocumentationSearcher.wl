@@ -170,7 +170,7 @@ formatItem[ link_Hyperlink ] := link;
 formatItem[ text_String ] := Style[
     ReplaceAll[
         ReplaceAll[
-            Block[ { $useFastNLInputFormatting = True }, FormatChatOutput @ text ],
+            Block[ { $autoCorrectWLCode = False, $useFastNLInputFormatting = True }, FormatChatOutput @ text ],
             Cell[
                 BoxData @ TemplateBox[ { cell: Cell[ __, "ChatCode", ___ ], ___ }, "ChatCodeBlockTemplate" | "NotebookAssistant`Sidebar`ChatCodeBlockTemplate", ___ ],
                 "ChatCodeBlock",

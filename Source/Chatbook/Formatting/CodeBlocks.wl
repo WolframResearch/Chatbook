@@ -41,7 +41,8 @@ cachedCodeBlockCell[ language_String, code_String ] :=
                 $SidebarChat,
                 $WorkspaceChat,
                 $cloudNotebooks,
-                TrueQ @ $useFastNLInputFormatting
+                TrueQ @ $useFastNLInputFormatting,
+                TrueQ @ $autoCorrectWLCode
             }
         },
         Lookup[

@@ -24,7 +24,7 @@ wlStringToBoxes[ string_String ] /; $dynamicText :=
 wlStringToBoxes[ string_String ] :=
     string // RightComposition[
         preprocessSandboxString,
-        autoCorrectWLCodeBlock,
+        If[ TrueQ @ $autoCorrectWLCode, autoCorrectWLCodeBlock, Identity ],
         stringToBoxes,
         inlineExpressionURIs,
         formatSpecialBoxes

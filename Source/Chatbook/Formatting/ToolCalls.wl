@@ -897,7 +897,7 @@ toolAutoFormatter[ KeyValuePattern[ "Result" -> result_ ], "Result" ] :=
     toolAutoFormatter[ result, "Result" ];
 
 toolAutoFormatter[ result_String, "Result" ] := RawBoxes @ Cell[
-    TextData @ reformatTextData @ result,
+    TextData @ Block[ { $autoCorrectWLCode = False }, reformatTextData @ result ],
     "Text",
     Background -> None
 ];
