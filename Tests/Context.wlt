@@ -201,6 +201,55 @@ VerificationTest[
     TestID   -> "SelectContextCells-SidebarContextNotReusedAcrossChats"
 ]
 
+(* The notebook's selection at the time of sending is only restored within one front end request. Otherwise, a key that the
+   user presses in the sidebar in the meantime would replace the selected text: *)
+VerificationTest[
+    UsingFrontEnd @ Module[ { nb, cells, sidebarCell, objects, cursor, saved, typing, context, separate = 0 },
+        WithCleanup[
+            nb = CreateDocument @ {
+                Cell[ "first", "Text" ],
+                Cell[ "selected", "Text" ],
+                Cell[ "third", "Text" ],
+                Cell[ "sidebar", "Text" ]
+            };
+            cells = Cells @ nb;
+            sidebarCell = Last @ cells;
+            objects = Function[ With[ { nbo = nb }, MathLink`CallFrontEndHeld @ FrontEnd`Value @ FEPrivate`GetCurrentSelections @ nbo ] ];
+            cursor = Function[ { MathLink`CallFrontEnd @ FrontEnd`UndocumentedGetSelectionPacket @ nb, SelectedCells @ nb } ];
+            SelectionMove[ cells[[ 2 ]], All, CellContents ];
+            saved = objects[ ][ "ActiveSelection" ];
+            SelectionMove[ sidebarCell, After, CellContents ];
+            typing = cursor[ ];
+            CurrentValue[ sidebarCell, { TaggingRules, "CurrentSelections" } ] = <|
+                "ActiveSelection"  -> objects[ ][ "ActiveSelection" ],
+                "RemnantSelection" -> saved
+            |>;
+            Internal`InheritedBlock[
+                { Wolfram`Chatbook`ChatModes`Common`sidebarCellObject, FE`Evaluate },
+                Wolfram`Chatbook`ChatModes`Common`sidebarCellObject[ _NotebookObject ] := sidebarCell;
+                PrependTo[
+                    DownValues @ FE`Evaluate,
+                    HoldPattern[ FE`Evaluate[ _FEPrivate`SetCurrentSelections ] /; (separate++; False) ] :> Null
+                ];
+                Block[
+                    { Wolfram`Chatbook`$SidebarChat = True },
+                    context = Wolfram`Chatbook`ChatModes`Context`Private`selectSidebarContextCells @ nb
+                ]
+            ];
+            {
+                context === <| "Before" -> cells[[ 1 ;; 1 ]], "Selected" -> cells[[ 2 ;; 2 ]], "After" -> cells[[ 3 ;; 4 ]] |>,
+                cursor[ ] === typing,
+                separate,
+                CurrentValue[ sidebarCell, { TaggingRules, "CurrentSelections" } ]
+            },
+            NotebookClose @ nb
+        ]
+    ],
+    { True, True, 0, Inherited },
+    SameTest -> MatchQ,
+    TestID   -> "SelectContextCells-SidebarSelection-GH#2227"
+]
+
 VerificationTest[
     Block[
         {
