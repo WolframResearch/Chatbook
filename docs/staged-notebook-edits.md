@@ -11,7 +11,7 @@ Everything else (the tools, their parameters, the cell syntax, the context, the 
 
 ## What the User Sees
 
-Notebook editing is off until the user checks "Allow the AI Assistant to edit notebooks" on the Notebooks tab of the preferences, which is labeled "Preview" here (the [`"NotebookEditing"`](settings/setting-groups/tools.md#notebookediting) setting). Until then, chats have NotebookReader, as before the tools, and they don't have the `resource-function-authoring` skill, which edits notebooks (`$notebookEditingSkills` in `Skills.wl`). With it on:
+Notebook editing is off until the user checks "Let the AI Assistant propose notebook edits" on the Notebooks tab of the preferences, which is labeled "Preview" here (the [`"NotebookEditing"`](settings/setting-groups/tools.md#notebookediting) setting). Until then, chats have NotebookReader, as before the tools, and they don't have the `resource-function-authoring` skill, which edits notebooks (`$notebookEditingSkills` in `Skills.wl`). With it on:
 
 1. While the chat runs, the notebook doesn't change.
 2. When the turn ends, a bar at the top right of the notebook says how many cells would be changed, added and deleted, with the buttons **Review**, **Discard** and **Apply**.

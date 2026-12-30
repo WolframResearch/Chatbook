@@ -15,7 +15,7 @@ You write, check and test function definition notebooks for the Wolfram Function
 **This page is for the notebook tools** (ReadCells, WriteCells, EditInCell). If you don't have them:
 
 - With only a Wolfram Language evaluator (another app), read `references/evaluator-only.md` first. The cell syntax below is not available there; the rules are the same.
-- In Notebook Assistant with notebook editing turned off, tell the user to turn on "Allow the AI Assistant to edit notebooks" in the preferences (Notebooks tab of AI Settings), and give them the content until then. Don't write into the notebook or its file from the evaluator.
+- In Notebook Assistant with notebook editing turned off, tell the user to turn on "Let the AI Assistant propose notebook edits" in the preferences (Notebooks tab of AI Settings), and give them the content until then. Don't write into the notebook or its file from the evaluator.
 - A chat notebook never has them, whatever that setting is. Tell the user to ask in the Notebook Assistant window or the sidebar, and give them the content until then.
 
 Without the evaluator (the user turned it off), write everything, and tell the user to evaluate it and to press Check in the notebook's toolbar, or to turn the evaluator on.
