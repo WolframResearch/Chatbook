@@ -30,7 +30,7 @@ $serviceCache           = None;
 $buildingServiceTable   = False;
 
 $llmServicesAvailable := $llmServicesAvailable = (
-    PacletInstall[ "Wolfram/LLMFunctions" ];
+    Quiet @ PacletInstall[ "Wolfram/LLMFunctions" ];
     PacletNewerQ[ PacletObject[ "Wolfram/LLMFunctions" ], "1.2.2" ]
 );
 
@@ -445,7 +445,7 @@ getAvailableServices0[ ] :=
     With[ { services = $serviceCache }, services /; AssociationQ @ services ];
 
 getAvailableServices0[ ] := (
-    PacletInstall[ "Wolfram/LLMFunctions" ];
+    Quiet @ PacletInstall[ "Wolfram/LLMFunctions" ];
     Needs[ "LLMServices`" -> None ];
     getAvailableServices0 @ llm`LLMServiceInformation @ llm`ChatSubmit
 );
@@ -520,7 +520,7 @@ getServiceIcon[ service_String ] /; $buildingServiceTable || AssociationQ @ $ser
 
 (* Otherwise, avoid building the full service table (which evaluates icons for every service) just for one icon: *)
 getServiceIcon[ service_String ] := (
-    PacletInstall[ "Wolfram/LLMFunctions" ];
+    Quiet @ PacletInstall[ "Wolfram/LLMFunctions" ];
     Needs[ "LLMServices`" -> None ];
     getServiceIcon[ service, llm`LLMServiceInformation @ llm`ChatSubmit ]
 );

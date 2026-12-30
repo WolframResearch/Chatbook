@@ -261,6 +261,23 @@ VerificationTest[
     TestID   -> "GetServiceIcon-InvalidInfo-FullTable-2"
 ]
 
+(* No messages are shown if an LLMFunctions update can't be downloaded: *)
+VerificationTest[
+    withoutServiceCache @ Block[
+        {
+            PacletInstall                     = (Message[ PacletInstall::offline, #1 ]; $Failed) &,
+            LLMServices`LLMServiceInformation = $customServices &
+        },
+        {
+            Wolfram`Chatbook`Common`getServiceIcon[ "Plain" ],
+            Wolfram`Chatbook`Services`Private`getAvailableServices[ True ][ "Plain", "Icon" ]
+        }
+    ],
+    { "P", "P" },
+    SameTest -> MatchQ,
+    TestID   -> "PacletInstallMessages-GH#1662"
+]
+
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
 (*chooseFirstAvailableModel*)
