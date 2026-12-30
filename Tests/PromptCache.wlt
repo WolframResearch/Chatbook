@@ -1058,6 +1058,66 @@ VerificationTest[
     TestID   -> "History-OriginalResponse-Pages-GH#2129"
 ]
 
+(* The front end sets GeneratedCell -> False when the user edits a response. A cell without the option is unedited: *)
+VerificationTest[
+    historyContents[
+        <| |>,
+        {
+            Cell[ "Hi", "ChatInput" ],
+            Join[ responseCell[ "The original response." ], # ],
+            Cell[ "Thanks", "ChatInput" ]
+        }
+    ][[ 2 ]] & /@ { Cell[ ], Cell[ GeneratedCell -> True ], Cell[ GeneratedCell -> False ] },
+    { "The original response.", "The original response.", "The formatted response." },
+    SameTest -> SameQ,
+    TestID   -> "History-EditedResponse-GH#2229"
+]
+
+(* An edited response also has links instead of images. The Anthropic API rejects images in the assistant's messages: *)
+VerificationTest[
+    historyContents[
+        <| "Model" -> <| "Service" -> "Anthropic", "Name" -> "claude-sonnet-4-5" |>, "Multimodal" -> True |>,
+        {
+            Cell[ "Hi", "ChatInput" ],
+            Cell[ "My plot: " <> MakeExpressionURI[ "image", Graphics @ Disk[ ] ], "ChatOutput", GeneratedCell -> False ],
+            Cell[ "Thanks", "ChatInput" ]
+        }
+    ][[ 2 ]],
+    _String? (StringStartsQ[ "My plot: ![image](attachment://" ]),
+    SameTest -> MatchQ,
+    TestID   -> "History-EditedResponse-Images-GH#2229"
+]
+
+(* The message for a response in a notebook, after something is done with its cell: *)
+notebookResponse[ action_ ] := UsingFrontEnd @ Module[ { nbo },
+    nbo = CreateDocument[
+        {
+            Cell[ "Hi", "ChatInput" ],
+            Append[ responseCell[ "The original response." ], GeneratedCell -> True ],
+            Cell[ "Thanks", "ChatInput" ]
+        },
+        StyleDefinitions -> "Chatbook.nb",
+        Visible          -> False
+    ];
+    WithCleanup[
+        action[ nbo, Cells[ nbo ][[ 2 ]] ];
+        historyContents[ <| |>, Cells @ nbo ][[ 2 ]],
+        NotebookClose @ nbo
+    ]
+];
+
+(* What the user does to a response is seen by the model, but not what Chatbook does to it: *)
+VerificationTest[
+    notebookResponse /@ {
+        Null &,
+        ChatbookAction[ "ToggleFormatting", #2 ] &,
+        (SelectionMove[ #2, After, CellContents ]; FrontEndTokenExecute[ #1, "DeletePrevious" ]) &
+    },
+    { "The original response.", "The original response.", "The formatted response" },
+    SameTest -> SameQ,
+    TestID   -> "History-EditedResponse-Notebook-GH#2229"
+]
+
 (* A chat that is restored from the history continues with the same text: *)
 VerificationTest[
     historyContents[

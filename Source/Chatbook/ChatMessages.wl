@@ -1749,8 +1749,15 @@ makeMessageContent // endDefinition;
 (* With prompt cache optimization, a response is sent in later turns as the model wrote it, along with its tool calls and
    their results. The output cell has this text in its tagging rules (see makeReformattedCellTaggingRules), since its
    formatted content doesn't convert back to the same text. Like the text that is sent for earlier tool calls during a
-   turn, it has links instead of images. Changes that the user makes to the formatted content are not sent. *)
+   turn, it has links instead of images. *)
 originalResponse // beginDefinition;
+
+(* The model should see what the user changed in a response, so it's converted from its content (also with links instead
+   of images). Chat outputs are written with GeneratedCell -> True, and the front end sets it to False when the user edits
+   the text or code in them, but not for what Chatbook changes (e.g. opened tool calls). A cell without the option counts
+   as unedited: *)
+originalResponse[ cell: Cell[ __, GeneratedCell -> False, ___ ], "Assistant", _? promptCacheOptimizationQ ] :=
+    cellToString @ cell;
 
 originalResponse[
     cell: Cell[ __, TaggingRules -> rules: KeyValuePattern[ "CellToStringData" -> text_String ], ___ ],
