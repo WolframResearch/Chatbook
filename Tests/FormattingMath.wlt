@@ -588,6 +588,40 @@ VerificationTest[
     TestID   -> "Math-Preprocess-Superscripts"
 ]
 
+(* The TeX parser extends the bar of \tfrac and \dfrac over the whole formula, so they are changed to \frac: *)
+VerificationTest[
+    Cases[ FormatMarkdown @ #, FractionBox[ a_, b_ ] :> { a, b }, Infinity ] & /@ {
+        "$E=\\tfrac12 mv^2$",
+        "$$x = v_0t + \\tfrac{1}{2}at^2$$",
+        "\\(1+\\dfrac{3}{4}-y\\)",
+        "$$e^{-\\tfrac12 x}\\dfrac{3}{\\dfrac{4}{5}+1}$$"
+    },
+    {
+        { { "1", "2" } },
+        { { "1", "2" } },
+        { { "3", "4" } },
+        { { "1", "2" }, { "4", "5" }, { "3", RowBox @ { FractionBox[ "4", "5" ], "+", "1" } } }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "Math-Preprocess-Fractions-GH#2223"
+]
+
+(* The TeX parser drops \hbar, but it has a character for \hslash: *)
+VerificationTest[
+    mathItems[ "$$\\hbar$$", "Streaming" ],
+    { MathTeXStreaming[ FormBox[ "\[HBar]", TraditionalForm ] ] },
+    SameTest -> MatchQ,
+    TestID   -> "Math-Preprocess-HBar"
+]
+
+(* In \text{...}, it's put in $...$ like other symbols (see "Math-Preprocess-Text-Retry" below): *)
+VerificationTest[
+    mathItems[ "$$\\text{if \\hbar = 1}$$" ],
+    { MathTeX[ "\\text{if $\\hslash$ = 1}", "Boxes" ] },
+    SameTest -> MatchQ,
+    TestID   -> "Math-Preprocess-HBar-Text"
+]
+
 (* If the TeX can't be parsed, math symbols inside \text{...} are put in $...$ and it's parsed again. The template
    keeps the TeX from the second attempt: *)
 VerificationTest[
