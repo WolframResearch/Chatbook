@@ -11,7 +11,7 @@ Notebook[
   Cell["Chatbook Core.nb Extensions", "Title"],
   Cell[
    StyleData["ChatStyleSheetInformation"],
-   TaggingRules -> <|"StyleSheetVersion" -> "2.7.298.4007041887"|>
+   TaggingRules -> <|"StyleSheetVersion" -> "3.0.0.4007640721"|>
   ],
   Cell[
    StyleData["NotebookAssistant`Text"],
@@ -6529,148 +6529,166 @@ Notebook[
           GridBox[
            {
             {
-             DynamicModuleBox[
-              {Typeset`hover$$ = False},
-              TagBox[
-               TagBox[
-                ButtonBox[
-                 StyleBox[
-                  GridBox[
-                   {
+             TagBox[
+              ButtonBox[
+               StyleBox[
+                GridBox[
+                 {
+                  {
+                   PaneSelectorBox[
                     {
-                     GraphicsBox[
-                      {
-                       DynamicBox[
-                        FEPrivate`If[
-                         Typeset`hover$$,
-                         FEPrivate`If[
-                          CurrentValue["MouseButtonTest"],
-                          LightDarkSwitched[
-                           RGBColor[0.38, 0.651, 0.788],
-                           RGBColor[0.545, 0.784, 0.91]
-                          ],
-                          LightDarkSwitched[
-                           RGBColor[0.537, 0.784, 0.91],
-                           RGBColor[0.702, 0.878, 0.98]
-                          ]
-                         ],
-                         LightDarkSwitched[
-                          RGBColor[0.702, 0.784, 0.831],
-                          RGBColor[0.404, 0.478, 0.525]
-                         ]
-                        ],
-                        Evaluator -> None
-                       ],
-                       CapForm["Round"],
-                       JoinForm["Round"],
-                       Thickness[0.6],
-                       LineBox[{{0, -1}, {1, 0}, {0, 1}}]
-                      },
-                      AspectRatio -> Full,
-                      ImageSize -> {8, 8},
-                      ImagePadding -> {{3, 2}, {1, 1}},
-                      BaselinePosition -> Center -> Center
-                     ],
-                     PaneBox[
-                      DynamicBox[
-                       FEPrivate`FrontEndResource["ChatbookExpressions", FEPrivate`StringJoin["ToolIconCall", #1]][
-                        CurrentValue[FontColor]
-                       ],
-                       Evaluator -> None
-                      ],
-                      Alignment -> {Left, Center},
-                      BaselinePosition -> Scaled[0.27],
-                      ContentPadding -> False,
-                      FrameMargins -> {{0, 0}, {0, 0}},
-                      ImageMargins -> {{0, 2}, {2, 2}},
-                      ImageSize -> {20, 20},
-                      ImageSizeAction -> "ShrinkToFit"
-                     ],
-                     DynamicBox[
-                      ToBoxes[
-                       Function[{Typeset`name, Typeset`template, Typeset`index, Typeset`label}, Style[With[{Typeset`text = If[IntegerQ[Typeset`index] && MatchQ[Typeset`label, {Blank[], Blank[]}], Replace[Part[Typeset`label, Typeset`index], Alternatives[FEPrivate`FrontEndResource[Pattern[Typeset`resource, BlankNullSequence[]]], Dynamic[FEPrivate`FrontEndResource[Pattern[Typeset`resource, BlankNullSequence[]]], BlankNullSequence[]]] :> FrontEndResource[Typeset`resource]], None]}, Which[StringQ[Typeset`text], Style[Typeset`text, FontWeight -> "Plain"], StringQ[Typeset`template], Row[MapIndexed[Function[{Typeset`s, Typeset`i}, If[EvenQ[First[Typeset`i]], Typeset`name, Typeset`s]], StringSplit[Typeset`template, "`", All]]], True, Typeset`name]], ShowStringCharacters -> False]][
-                        Style[#2, FontWeight -> "Plain"],
-                        FrontEndResource[
-                         "ChatbookStrings",
-                         If[ #5 === "Cancelled",
-                          "FormattingToolCancelledTemplate",
-                          "FormattingToolUsedTemplate"
-                         ]
-                        ],
-                        If[ #5 === "Cancelled", None, 2 ],
-                        CurrentValue[EvaluationCell[], {TaggingRules, "Label"}]
-                       ],
-                       StandardForm
-                      ],
-                      Evaluator -> "System",
-                      TrackedSymbols :> { }
-                     ]
-                    }
-                   },
-                   GridBoxAlignment -> {"Columns" -> {{Left}}, "Rows" -> {{Baseline}}},
-                   AutoDelete -> False,
-                   GridBoxItemSize -> {"Columns" -> {{Automatic}}, "Rows" -> {{Automatic}}},
-                   GridBoxSpacings -> {"Columns" -> {Automatic, 0.5, 0.2, {0.05}}},
-                   BaselinePosition -> {1, 1}
-                  ],
-                  FontColor ->
-                   Dynamic[
-                    FEPrivate`If[
-                     Typeset`hover$$,
-                     FEPrivate`If[
-                      CurrentValue["MouseButtonTest"],
-                      LightDarkSwitched[
-                       RGBColor[0.38, 0.651, 0.788],
-                       RGBColor[0.545, 0.784, 0.91]
-                      ],
-                      LightDarkSwitched[
-                       RGBColor[0.537, 0.784, 0.91],
-                       RGBColor[0.702, 0.878, 0.98]
-                      ]
-                     ],
                      LightDarkSwitched[
                       RGBColor[0.404, 0.545, 0.624],
                       RGBColor[0.545, 0.639, 0.706]
-                     ]
-                    ],
-                    Evaluator -> None
+                     ] ->
+                      GraphicsBox[
+                       {
+                        LightDarkSwitched[
+                         RGBColor[0.702, 0.784, 0.831],
+                         RGBColor[0.404, 0.478, 0.525]
+                        ],
+                        CapForm["Round"],
+                        JoinForm["Round"],
+                        Thickness[0.6],
+                        LineBox[{{0, -1}, {1, 0}, {0, 1}}]
+                       },
+                       AspectRatio -> Full,
+                       ImageSize -> {8, 8},
+                       ImagePadding -> {{3, 2}, {1, 1}},
+                       BaselinePosition -> Center -> Center
+                      ],
+                     LightDarkSwitched[
+                      RGBColor[0.537, 0.784, 0.91],
+                      RGBColor[0.702, 0.878, 0.98]
+                     ] ->
+                      GraphicsBox[
+                       {
+                        LightDarkSwitched[
+                         RGBColor[0.537, 0.784, 0.91],
+                         RGBColor[0.702, 0.878, 0.98]
+                        ],
+                        CapForm["Round"],
+                        JoinForm["Round"],
+                        Thickness[0.6],
+                        LineBox[{{0, -1}, {1, 0}, {0, 1}}]
+                       },
+                       AspectRatio -> Full,
+                       ImageSize -> {8, 8},
+                       ImagePadding -> {{3, 2}, {1, 1}},
+                       BaselinePosition -> Center -> Center
+                      ],
+                     LightDarkSwitched[
+                      RGBColor[0.38, 0.651, 0.788],
+                      RGBColor[0.545, 0.784, 0.91]
+                     ] ->
+                      GraphicsBox[
+                       {
+                        LightDarkSwitched[
+                         RGBColor[0.38, 0.651, 0.788],
+                         RGBColor[0.545, 0.784, 0.91]
+                        ],
+                        CapForm["Round"],
+                        JoinForm["Round"],
+                        Thickness[0.6],
+                        LineBox[{{0, -1}, {1, 0}, {0, 1}}]
+                       },
+                       AspectRatio -> Full,
+                       ImageSize -> {8, 8},
+                       ImagePadding -> {{3, 2}, {1, 1}},
+                       BaselinePosition -> Center -> Center
+                      ]
+                    },
+                    Dynamic[CurrentValue[FontColor], Evaluator -> None],
+                    BaselinePosition -> Baseline,
+                    ImageSize -> Automatic
                    ],
-                  FontFamily -> "Source Sans Pro",
-                  FontSize -> 13,
-                  ShowStringCharacters -> False
-                 ],
-                 ButtonFunction :>
-                  (FEPrivate`Set[
-                   CurrentValue[EvaluationCell[], {TaggingRules, "Open"}],
-                   FEPrivate`If[
-                    FEPrivate`SameQ[
-                     CurrentValue[EvaluationCell[], {TaggingRules, "Open"}],
-                     True
+                   PaneBox[
+                    DynamicBox[
+                     FEPrivate`FrontEndResource["ChatbookExpressions", FEPrivate`StringJoin["ToolIconCall", #1]][
+                      CurrentValue[FontColor]
+                     ],
+                     Evaluator -> None
                     ],
-                    False,
-                    True
+                    Alignment -> {Left, Center},
+                    BaselinePosition -> Scaled[0.27],
+                    ContentPadding -> False,
+                    FrameMargins -> {{0, 0}, {0, 0}},
+                    ImageMargins -> {{0, 2}, {2, 2}},
+                    ImageSize -> {20, 20},
+                    ImageSizeAction -> "ShrinkToFit"
+                   ],
+                   DynamicBox[
+                    ToBoxes[
+                     Function[{Typeset`name, Typeset`template, Typeset`index, Typeset`label}, Style[With[{Typeset`text = If[IntegerQ[Typeset`index] && MatchQ[Typeset`label, {Blank[], Blank[]}], Replace[Part[Typeset`label, Typeset`index], Alternatives[FEPrivate`FrontEndResource[Pattern[Typeset`resource, BlankNullSequence[]]], Dynamic[FEPrivate`FrontEndResource[Pattern[Typeset`resource, BlankNullSequence[]]], BlankNullSequence[]]] :> FrontEndResource[Typeset`resource]], None]}, Which[StringQ[Typeset`text], Style[Typeset`text, FontWeight -> "Plain"], StringQ[Typeset`template], Row[MapIndexed[Function[{Typeset`s, Typeset`i}, If[EvenQ[First[Typeset`i]], Typeset`name, Typeset`s]], StringSplit[Typeset`template, "`", All]]], True, Typeset`name]], ShowStringCharacters -> False]][
+                      Style[#2, FontWeight -> "Plain"],
+                      FrontEndResource[
+                       "ChatbookStrings",
+                       If[ #5 === "Cancelled",
+                        "FormattingToolCancelledTemplate",
+                        "FormattingToolUsedTemplate"
+                       ]
+                      ],
+                      If[ #5 === "Cancelled", None, 2 ],
+                      CurrentValue[EvaluationCell[], {TaggingRules, "Label"}]
+                     ],
+                     StandardForm
+                    ],
+                    Evaluator -> "System",
+                    TrackedSymbols :> { }
                    ]
-                  ];),
-                 Alignment -> Left,
-                 Appearance -> None,
-                 BaselinePosition -> Baseline,
-                 Evaluator -> None,
-                 Method -> "Preemptive"
+                  }
+                 },
+                 GridBoxAlignment -> {"Columns" -> {{Left}}, "Rows" -> {{Baseline}}},
+                 AutoDelete -> False,
+                 GridBoxItemSize -> {"Columns" -> {{Automatic}}, "Rows" -> {{Automatic}}},
+                 GridBoxSpacings -> {"Columns" -> {Automatic, 0.5, 0.2, {0.05}}},
+                 BaselinePosition -> {1, 1}
                 ],
-                MouseAppearanceTag["LinkHand"]
+                FontColor ->
+                 Dynamic[
+                  FEPrivate`If[
+                   CurrentValue["MouseOver"],
+                   FEPrivate`If[
+                    CurrentValue["MouseButtonTest"],
+                    LightDarkSwitched[
+                     RGBColor[0.38, 0.651, 0.788],
+                     RGBColor[0.545, 0.784, 0.91]
+                    ],
+                    LightDarkSwitched[
+                     RGBColor[0.537, 0.784, 0.91],
+                     RGBColor[0.702, 0.878, 0.98]
+                    ]
+                   ],
+                   LightDarkSwitched[
+                    RGBColor[0.404, 0.545, 0.624],
+                    RGBColor[0.545, 0.639, 0.706]
+                   ]
+                  ],
+                  Evaluator -> None
+                 ],
+                FontFamily -> "Source Sans Pro",
+                FontSize -> 13,
+                ShowStringCharacters -> False
                ],
-               EventHandlerTag[
-                {
-                 "MouseEntered" :> FEPrivate`Set[Typeset`hover$$, True],
-                 "MouseExited" :> FEPrivate`Set[Typeset`hover$$, False],
-                 Method -> "Preemptive",
-                 PassEventsDown -> True,
-                 PassEventsUp -> True
-                }
-               ]
+               ButtonFunction :>
+                (FEPrivate`Set[
+                 CurrentValue[EvaluationCell[], {TaggingRules, "Open"}],
+                 FEPrivate`If[
+                  FEPrivate`SameQ[
+                   CurrentValue[EvaluationCell[], {TaggingRules, "Open"}],
+                   True
+                  ],
+                  False,
+                  True
+                 ]
+                ];),
+               Alignment -> Left,
+               Appearance -> None,
+               BaselinePosition -> Baseline,
+               Evaluator -> None,
+               Method -> "Preemptive"
               ],
-              DynamicModuleValues :> { },
-              UnsavedVariables :> {Typeset`hover$$}
+              MouseAppearanceTag["LinkHand"]
              ]
             }
            },
@@ -6684,148 +6702,166 @@ Notebook[
           GridBox[
            {
             {
-             DynamicModuleBox[
-              {Typeset`hover$$ = False},
-              TagBox[
-               TagBox[
-                ButtonBox[
-                 StyleBox[
-                  GridBox[
-                   {
+             TagBox[
+              ButtonBox[
+               StyleBox[
+                GridBox[
+                 {
+                  {
+                   PaneSelectorBox[
                     {
-                     GraphicsBox[
-                      {
-                       DynamicBox[
-                        FEPrivate`If[
-                         Typeset`hover$$,
-                         FEPrivate`If[
-                          CurrentValue["MouseButtonTest"],
-                          LightDarkSwitched[
-                           RGBColor[0.38, 0.651, 0.788],
-                           RGBColor[0.545, 0.784, 0.91]
-                          ],
-                          LightDarkSwitched[
-                           RGBColor[0.537, 0.784, 0.91],
-                           RGBColor[0.702, 0.878, 0.98]
-                          ]
-                         ],
-                         LightDarkSwitched[
-                          RGBColor[0.702, 0.784, 0.831],
-                          RGBColor[0.404, 0.478, 0.525]
-                         ]
-                        ],
-                        Evaluator -> None
-                       ],
-                       CapForm["Round"],
-                       JoinForm["Round"],
-                       Thickness[0.3],
-                       LineBox[{{-1, 0}, {0, -1}, {1, 0}}]
-                      },
-                      AspectRatio -> Full,
-                      ImageSize -> {8, 8},
-                      ImagePadding -> {{1, 1}, {2, 3}},
-                      BaselinePosition -> Center -> Center
-                     ],
-                     PaneBox[
-                      DynamicBox[
-                       FEPrivate`FrontEndResource["ChatbookExpressions", FEPrivate`StringJoin["ToolIconCall", #1]][
-                        CurrentValue[FontColor]
-                       ],
-                       Evaluator -> None
-                      ],
-                      Alignment -> {Left, Center},
-                      BaselinePosition -> Scaled[0.27],
-                      ContentPadding -> False,
-                      FrameMargins -> {{0, 0}, {0, 0}},
-                      ImageMargins -> {{0, 2}, {2, 2}},
-                      ImageSize -> {20, 20},
-                      ImageSizeAction -> "ShrinkToFit"
-                     ],
-                     DynamicBox[
-                      ToBoxes[
-                       Function[{Typeset`name, Typeset`template, Typeset`index, Typeset`label}, Style[With[{Typeset`text = If[IntegerQ[Typeset`index] && MatchQ[Typeset`label, {Blank[], Blank[]}], Replace[Part[Typeset`label, Typeset`index], Alternatives[FEPrivate`FrontEndResource[Pattern[Typeset`resource, BlankNullSequence[]]], Dynamic[FEPrivate`FrontEndResource[Pattern[Typeset`resource, BlankNullSequence[]]], BlankNullSequence[]]] :> FrontEndResource[Typeset`resource]], None]}, Which[StringQ[Typeset`text], Style[Typeset`text, FontWeight -> "Plain"], StringQ[Typeset`template], Row[MapIndexed[Function[{Typeset`s, Typeset`i}, If[EvenQ[First[Typeset`i]], Typeset`name, Typeset`s]], StringSplit[Typeset`template, "`", All]]], True, Typeset`name]], ShowStringCharacters -> False]][
-                        Style[#2, FontWeight -> "Plain"],
-                        FrontEndResource[
-                         "ChatbookStrings",
-                         If[ #5 === "Cancelled",
-                          "FormattingToolCancelledTemplate",
-                          "FormattingToolUsedTemplate"
-                         ]
-                        ],
-                        If[ #5 === "Cancelled", None, 2 ],
-                        CurrentValue[EvaluationCell[], {TaggingRules, "Label"}]
-                       ],
-                       StandardForm
-                      ],
-                      Evaluator -> "System",
-                      TrackedSymbols :> { }
-                     ]
-                    }
-                   },
-                   GridBoxAlignment -> {"Columns" -> {{Left}}, "Rows" -> {{Baseline}}},
-                   AutoDelete -> False,
-                   GridBoxItemSize -> {"Columns" -> {{Automatic}}, "Rows" -> {{Automatic}}},
-                   GridBoxSpacings -> {"Columns" -> {Automatic, 0.5, 0.2, {0.05}}},
-                   BaselinePosition -> {1, 1}
-                  ],
-                  FontColor ->
-                   Dynamic[
-                    FEPrivate`If[
-                     Typeset`hover$$,
-                     FEPrivate`If[
-                      CurrentValue["MouseButtonTest"],
-                      LightDarkSwitched[
-                       RGBColor[0.38, 0.651, 0.788],
-                       RGBColor[0.545, 0.784, 0.91]
-                      ],
-                      LightDarkSwitched[
-                       RGBColor[0.537, 0.784, 0.91],
-                       RGBColor[0.702, 0.878, 0.98]
-                      ]
-                     ],
                      LightDarkSwitched[
                       RGBColor[0.404, 0.545, 0.624],
                       RGBColor[0.545, 0.639, 0.706]
-                     ]
-                    ],
-                    Evaluator -> None
+                     ] ->
+                      GraphicsBox[
+                       {
+                        LightDarkSwitched[
+                         RGBColor[0.702, 0.784, 0.831],
+                         RGBColor[0.404, 0.478, 0.525]
+                        ],
+                        CapForm["Round"],
+                        JoinForm["Round"],
+                        Thickness[0.3],
+                        LineBox[{{-1, 0}, {0, -1}, {1, 0}}]
+                       },
+                       AspectRatio -> Full,
+                       ImageSize -> {8, 8},
+                       ImagePadding -> {{1, 1}, {2, 3}},
+                       BaselinePosition -> Center -> Center
+                      ],
+                     LightDarkSwitched[
+                      RGBColor[0.537, 0.784, 0.91],
+                      RGBColor[0.702, 0.878, 0.98]
+                     ] ->
+                      GraphicsBox[
+                       {
+                        LightDarkSwitched[
+                         RGBColor[0.537, 0.784, 0.91],
+                         RGBColor[0.702, 0.878, 0.98]
+                        ],
+                        CapForm["Round"],
+                        JoinForm["Round"],
+                        Thickness[0.3],
+                        LineBox[{{-1, 0}, {0, -1}, {1, 0}}]
+                       },
+                       AspectRatio -> Full,
+                       ImageSize -> {8, 8},
+                       ImagePadding -> {{1, 1}, {2, 3}},
+                       BaselinePosition -> Center -> Center
+                      ],
+                     LightDarkSwitched[
+                      RGBColor[0.38, 0.651, 0.788],
+                      RGBColor[0.545, 0.784, 0.91]
+                     ] ->
+                      GraphicsBox[
+                       {
+                        LightDarkSwitched[
+                         RGBColor[0.38, 0.651, 0.788],
+                         RGBColor[0.545, 0.784, 0.91]
+                        ],
+                        CapForm["Round"],
+                        JoinForm["Round"],
+                        Thickness[0.3],
+                        LineBox[{{-1, 0}, {0, -1}, {1, 0}}]
+                       },
+                       AspectRatio -> Full,
+                       ImageSize -> {8, 8},
+                       ImagePadding -> {{1, 1}, {2, 3}},
+                       BaselinePosition -> Center -> Center
+                      ]
+                    },
+                    Dynamic[CurrentValue[FontColor], Evaluator -> None],
+                    BaselinePosition -> Baseline,
+                    ImageSize -> Automatic
                    ],
-                  FontFamily -> "Source Sans Pro",
-                  FontSize -> 13,
-                  ShowStringCharacters -> False
-                 ],
-                 ButtonFunction :>
-                  (FEPrivate`Set[
-                   CurrentValue[EvaluationCell[], {TaggingRules, "Open"}],
-                   FEPrivate`If[
-                    FEPrivate`SameQ[
-                     CurrentValue[EvaluationCell[], {TaggingRules, "Open"}],
-                     True
+                   PaneBox[
+                    DynamicBox[
+                     FEPrivate`FrontEndResource["ChatbookExpressions", FEPrivate`StringJoin["ToolIconCall", #1]][
+                      CurrentValue[FontColor]
+                     ],
+                     Evaluator -> None
                     ],
-                    False,
-                    True
+                    Alignment -> {Left, Center},
+                    BaselinePosition -> Scaled[0.27],
+                    ContentPadding -> False,
+                    FrameMargins -> {{0, 0}, {0, 0}},
+                    ImageMargins -> {{0, 2}, {2, 2}},
+                    ImageSize -> {20, 20},
+                    ImageSizeAction -> "ShrinkToFit"
+                   ],
+                   DynamicBox[
+                    ToBoxes[
+                     Function[{Typeset`name, Typeset`template, Typeset`index, Typeset`label}, Style[With[{Typeset`text = If[IntegerQ[Typeset`index] && MatchQ[Typeset`label, {Blank[], Blank[]}], Replace[Part[Typeset`label, Typeset`index], Alternatives[FEPrivate`FrontEndResource[Pattern[Typeset`resource, BlankNullSequence[]]], Dynamic[FEPrivate`FrontEndResource[Pattern[Typeset`resource, BlankNullSequence[]]], BlankNullSequence[]]] :> FrontEndResource[Typeset`resource]], None]}, Which[StringQ[Typeset`text], Style[Typeset`text, FontWeight -> "Plain"], StringQ[Typeset`template], Row[MapIndexed[Function[{Typeset`s, Typeset`i}, If[EvenQ[First[Typeset`i]], Typeset`name, Typeset`s]], StringSplit[Typeset`template, "`", All]]], True, Typeset`name]], ShowStringCharacters -> False]][
+                      Style[#2, FontWeight -> "Plain"],
+                      FrontEndResource[
+                       "ChatbookStrings",
+                       If[ #5 === "Cancelled",
+                        "FormattingToolCancelledTemplate",
+                        "FormattingToolUsedTemplate"
+                       ]
+                      ],
+                      If[ #5 === "Cancelled", None, 2 ],
+                      CurrentValue[EvaluationCell[], {TaggingRules, "Label"}]
+                     ],
+                     StandardForm
+                    ],
+                    Evaluator -> "System",
+                    TrackedSymbols :> { }
                    ]
-                  ];),
-                 Alignment -> Left,
-                 Appearance -> None,
-                 BaselinePosition -> Baseline,
-                 Evaluator -> None,
-                 Method -> "Preemptive"
+                  }
+                 },
+                 GridBoxAlignment -> {"Columns" -> {{Left}}, "Rows" -> {{Baseline}}},
+                 AutoDelete -> False,
+                 GridBoxItemSize -> {"Columns" -> {{Automatic}}, "Rows" -> {{Automatic}}},
+                 GridBoxSpacings -> {"Columns" -> {Automatic, 0.5, 0.2, {0.05}}},
+                 BaselinePosition -> {1, 1}
                 ],
-                MouseAppearanceTag["LinkHand"]
+                FontColor ->
+                 Dynamic[
+                  FEPrivate`If[
+                   CurrentValue["MouseOver"],
+                   FEPrivate`If[
+                    CurrentValue["MouseButtonTest"],
+                    LightDarkSwitched[
+                     RGBColor[0.38, 0.651, 0.788],
+                     RGBColor[0.545, 0.784, 0.91]
+                    ],
+                    LightDarkSwitched[
+                     RGBColor[0.537, 0.784, 0.91],
+                     RGBColor[0.702, 0.878, 0.98]
+                    ]
+                   ],
+                   LightDarkSwitched[
+                    RGBColor[0.404, 0.545, 0.624],
+                    RGBColor[0.545, 0.639, 0.706]
+                   ]
+                  ],
+                  Evaluator -> None
+                 ],
+                FontFamily -> "Source Sans Pro",
+                FontSize -> 13,
+                ShowStringCharacters -> False
                ],
-               EventHandlerTag[
-                {
-                 "MouseEntered" :> FEPrivate`Set[Typeset`hover$$, True],
-                 "MouseExited" :> FEPrivate`Set[Typeset`hover$$, False],
-                 Method -> "Preemptive",
-                 PassEventsDown -> True,
-                 PassEventsUp -> True
-                }
-               ]
+               ButtonFunction :>
+                (FEPrivate`Set[
+                 CurrentValue[EvaluationCell[], {TaggingRules, "Open"}],
+                 FEPrivate`If[
+                  FEPrivate`SameQ[
+                   CurrentValue[EvaluationCell[], {TaggingRules, "Open"}],
+                   True
+                  ],
+                  False,
+                  True
+                 ]
+                ];),
+               Alignment -> Left,
+               Appearance -> None,
+               BaselinePosition -> Baseline,
+               Evaluator -> None,
+               Method -> "Preemptive"
               ],
-              DynamicModuleValues :> { },
-              UnsavedVariables :> {Typeset`hover$$}
+              MouseAppearanceTag["LinkHand"]
              ],
              "\[SpanFromLeft]"
             },
@@ -7029,124 +7065,142 @@ Notebook[
              ]
             },
             {
-             DynamicModuleBox[
-              {Typeset`hover$$ = False},
-              TagBox[
-               TagBox[
-                ButtonBox[
-                 StyleBox[
-                  GridBox[
-                   {
+             TagBox[
+              ButtonBox[
+               StyleBox[
+                GridBox[
+                 {
+                  {
+                   PaneSelectorBox[
                     {
-                     GraphicsBox[
-                      {
-                       DynamicBox[
-                        FEPrivate`If[
-                         Typeset`hover$$,
-                         FEPrivate`If[
-                          CurrentValue["MouseButtonTest"],
-                          LightDarkSwitched[
-                           RGBColor[0.38, 0.651, 0.788],
-                           RGBColor[0.545, 0.784, 0.91]
-                          ],
-                          LightDarkSwitched[
-                           RGBColor[0.537, 0.784, 0.91],
-                           RGBColor[0.702, 0.878, 0.98]
-                          ]
-                         ],
-                         LightDarkSwitched[
-                          RGBColor[0.702, 0.784, 0.831],
-                          RGBColor[0.404, 0.478, 0.525]
-                         ]
-                        ],
-                        Evaluator -> None
-                       ],
-                       CapForm["Round"],
-                       JoinForm["Round"],
-                       Thickness[0.3],
-                       LineBox[{{-1, 0}, {0, 1}, {1, 0}}]
-                      },
-                      AspectRatio -> Full,
-                      ImageSize -> {8, 8},
-                      ImagePadding -> {{1, 1}, {2, 3}},
-                      BaselinePosition -> Center -> Center
-                     ],
-                     DynamicBox[
-                      ToBoxes[
-                       FEPrivate`FrontEndResource[
-                        "ChatbookStrings",
-                        "FormattingHide"
-                       ],
-                       StandardForm
-                      ],
-                      Evaluator -> None
-                     ]
-                    }
-                   },
-                   GridBoxAlignment -> {"Columns" -> {{Left}}, "Rows" -> {{Baseline}}},
-                   AutoDelete -> False,
-                   GridBoxItemSize -> {"Columns" -> {{Automatic}}, "Rows" -> {{Automatic}}},
-                   GridBoxSpacings -> {"Columns" -> {Automatic, 0.5, 0.2, {0.05}}},
-                   BaselinePosition -> {1, 1}
-                  ],
-                  FontColor ->
-                   Dynamic[
-                    FEPrivate`If[
-                     Typeset`hover$$,
-                     FEPrivate`If[
-                      CurrentValue["MouseButtonTest"],
-                      LightDarkSwitched[
-                       RGBColor[0.38, 0.651, 0.788],
-                       RGBColor[0.545, 0.784, 0.91]
-                      ],
-                      LightDarkSwitched[
-                       RGBColor[0.537, 0.784, 0.91],
-                       RGBColor[0.702, 0.878, 0.98]
-                      ]
-                     ],
                      LightDarkSwitched[
                       RGBColor[0.404, 0.545, 0.624],
                       RGBColor[0.545, 0.639, 0.706]
-                     ]
+                     ] ->
+                      GraphicsBox[
+                       {
+                        LightDarkSwitched[
+                         RGBColor[0.702, 0.784, 0.831],
+                         RGBColor[0.404, 0.478, 0.525]
+                        ],
+                        CapForm["Round"],
+                        JoinForm["Round"],
+                        Thickness[0.3],
+                        LineBox[{{-1, 0}, {0, 1}, {1, 0}}]
+                       },
+                       AspectRatio -> Full,
+                       ImageSize -> {8, 8},
+                       ImagePadding -> {{1, 1}, {2, 3}},
+                       BaselinePosition -> Center -> Center
+                      ],
+                     LightDarkSwitched[
+                      RGBColor[0.537, 0.784, 0.91],
+                      RGBColor[0.702, 0.878, 0.98]
+                     ] ->
+                      GraphicsBox[
+                       {
+                        LightDarkSwitched[
+                         RGBColor[0.537, 0.784, 0.91],
+                         RGBColor[0.702, 0.878, 0.98]
+                        ],
+                        CapForm["Round"],
+                        JoinForm["Round"],
+                        Thickness[0.3],
+                        LineBox[{{-1, 0}, {0, 1}, {1, 0}}]
+                       },
+                       AspectRatio -> Full,
+                       ImageSize -> {8, 8},
+                       ImagePadding -> {{1, 1}, {2, 3}},
+                       BaselinePosition -> Center -> Center
+                      ],
+                     LightDarkSwitched[
+                      RGBColor[0.38, 0.651, 0.788],
+                      RGBColor[0.545, 0.784, 0.91]
+                     ] ->
+                      GraphicsBox[
+                       {
+                        LightDarkSwitched[
+                         RGBColor[0.38, 0.651, 0.788],
+                         RGBColor[0.545, 0.784, 0.91]
+                        ],
+                        CapForm["Round"],
+                        JoinForm["Round"],
+                        Thickness[0.3],
+                        LineBox[{{-1, 0}, {0, 1}, {1, 0}}]
+                       },
+                       AspectRatio -> Full,
+                       ImageSize -> {8, 8},
+                       ImagePadding -> {{1, 1}, {2, 3}},
+                       BaselinePosition -> Center -> Center
+                      ]
+                    },
+                    Dynamic[CurrentValue[FontColor], Evaluator -> None],
+                    BaselinePosition -> Baseline,
+                    ImageSize -> Automatic
+                   ],
+                   DynamicBox[
+                    ToBoxes[
+                     FEPrivate`FrontEndResource[
+                      "ChatbookStrings",
+                      "FormattingHide"
+                     ],
+                     StandardForm
                     ],
                     Evaluator -> None
-                   ],
-                  FontFamily -> "Source Sans Pro",
-                  FontSize -> 13,
-                  ShowStringCharacters -> False
-                 ],
-                 ButtonFunction :>
-                  (FEPrivate`Set[
-                   CurrentValue[EvaluationCell[], {TaggingRules, "Open"}],
-                   FEPrivate`If[
-                    FEPrivate`SameQ[
-                     CurrentValue[EvaluationCell[], {TaggingRules, "Open"}],
-                     True
-                    ],
-                    False,
-                    True
                    ]
-                  ];),
-                 Alignment -> Left,
-                 Appearance -> None,
-                 BaselinePosition -> Baseline,
-                 Evaluator -> None,
-                 Method -> "Preemptive"
+                  }
+                 },
+                 GridBoxAlignment -> {"Columns" -> {{Left}}, "Rows" -> {{Baseline}}},
+                 AutoDelete -> False,
+                 GridBoxItemSize -> {"Columns" -> {{Automatic}}, "Rows" -> {{Automatic}}},
+                 GridBoxSpacings -> {"Columns" -> {Automatic, 0.5, 0.2, {0.05}}},
+                 BaselinePosition -> {1, 1}
                 ],
-                MouseAppearanceTag["LinkHand"]
+                FontColor ->
+                 Dynamic[
+                  FEPrivate`If[
+                   CurrentValue["MouseOver"],
+                   FEPrivate`If[
+                    CurrentValue["MouseButtonTest"],
+                    LightDarkSwitched[
+                     RGBColor[0.38, 0.651, 0.788],
+                     RGBColor[0.545, 0.784, 0.91]
+                    ],
+                    LightDarkSwitched[
+                     RGBColor[0.537, 0.784, 0.91],
+                     RGBColor[0.702, 0.878, 0.98]
+                    ]
+                   ],
+                   LightDarkSwitched[
+                    RGBColor[0.404, 0.545, 0.624],
+                    RGBColor[0.545, 0.639, 0.706]
+                   ]
+                  ],
+                  Evaluator -> None
+                 ],
+                FontFamily -> "Source Sans Pro",
+                FontSize -> 13,
+                ShowStringCharacters -> False
                ],
-               EventHandlerTag[
-                {
-                 "MouseEntered" :> FEPrivate`Set[Typeset`hover$$, True],
-                 "MouseExited" :> FEPrivate`Set[Typeset`hover$$, False],
-                 Method -> "Preemptive",
-                 PassEventsDown -> True,
-                 PassEventsUp -> True
-                }
-               ]
+               ButtonFunction :>
+                (FEPrivate`Set[
+                 CurrentValue[EvaluationCell[], {TaggingRules, "Open"}],
+                 FEPrivate`If[
+                  FEPrivate`SameQ[
+                   CurrentValue[EvaluationCell[], {TaggingRules, "Open"}],
+                   True
+                  ],
+                  False,
+                  True
+                 ]
+                ];),
+               Alignment -> Left,
+               Appearance -> None,
+               BaselinePosition -> Baseline,
+               Evaluator -> None,
+               Method -> "Preemptive"
               ],
-              DynamicModuleValues :> { },
-              UnsavedVariables :> {Typeset`hover$$}
+              MouseAppearanceTag["LinkHand"]
              ],
              "\[SpanFromLeft]"
             }
@@ -7188,155 +7242,173 @@ Notebook[
           GridBox[
            {
             {
-             DynamicModuleBox[
-              {Typeset`hover$$ = False},
-              TagBox[
-               TagBox[
-                ButtonBox[
-                 StyleBox[
-                  GridBox[
-                   {
+             TagBox[
+              ButtonBox[
+               StyleBox[
+                GridBox[
+                 {
+                  {
+                   PaneSelectorBox[
                     {
-                     GraphicsBox[
-                      {
-                       DynamicBox[
-                        FEPrivate`If[
-                         Typeset`hover$$,
-                         FEPrivate`If[
-                          CurrentValue["MouseButtonTest"],
-                          LightDarkSwitched[
-                           RGBColor[0.38, 0.651, 0.788],
-                           RGBColor[0.545, 0.784, 0.91]
-                          ],
-                          LightDarkSwitched[
-                           RGBColor[0.537, 0.784, 0.91],
-                           RGBColor[0.702, 0.878, 0.98]
-                          ]
-                         ],
-                         LightDarkSwitched[
-                          RGBColor[0.702, 0.784, 0.831],
-                          RGBColor[0.404, 0.478, 0.525]
-                         ]
-                        ],
-                        Evaluator -> None
-                       ],
-                       CapForm["Round"],
-                       JoinForm["Round"],
-                       Thickness[0.6],
-                       LineBox[{{0, -1}, {1, 0}, {0, 1}}]
-                      },
-                      AspectRatio -> Full,
-                      ImageSize -> {8, 8},
-                      ImagePadding -> {{3, 2}, {1, 1}},
-                      BaselinePosition -> Center -> Center
-                     ],
-                     PaneBox[
-                      DynamicBox[
-                       FEPrivate`FrontEndResource["ChatbookExpressions", FEPrivate`StringJoin["ToolIconCall", #1]][
-                        CurrentValue[FontColor]
-                       ],
-                       Evaluator -> None
-                      ],
-                      Alignment -> {Left, Center},
-                      BaselinePosition -> Scaled[0.27],
-                      ContentPadding -> False,
-                      FrameMargins -> {{0, 0}, {0, 0}},
-                      ImageMargins -> {{0, 2}, {2, 2}},
-                      ImageSize -> {20, 20},
-                      ImageSizeAction -> "ShrinkToFit"
-                     ],
-                     DynamicBox[
-                      ToBoxes[
-                       Function[{Typeset`name, Typeset`template, Typeset`index, Typeset`label}, Style[With[{Typeset`text = If[IntegerQ[Typeset`index] && MatchQ[Typeset`label, {Blank[], Blank[]}], Replace[Part[Typeset`label, Typeset`index], Alternatives[FEPrivate`FrontEndResource[Pattern[Typeset`resource, BlankNullSequence[]]], Dynamic[FEPrivate`FrontEndResource[Pattern[Typeset`resource, BlankNullSequence[]]], BlankNullSequence[]]] :> FrontEndResource[Typeset`resource]], None]}, Which[StringQ[Typeset`text], Style[Typeset`text, FontWeight -> "Plain"], StringQ[Typeset`template], Row[MapIndexed[Function[{Typeset`s, Typeset`i}, If[EvenQ[First[Typeset`i]], Typeset`name, Typeset`s]], StringSplit[Typeset`template, "`", All]]], True, Typeset`name]], ShowStringCharacters -> False]][
-                        Style[#2, FontWeight -> "Plain"],
-                        FrontEndResource[
-                         "ChatbookStrings",
-                         "FormattingToolUsingTemplate"
-                        ],
-                        1,
-                        CurrentValue[EvaluationCell[], {TaggingRules, "Label"}]
-                       ],
-                       StandardForm
-                      ],
-                      Evaluator -> "System",
-                      TrackedSymbols :> { }
-                     ],
-                     TagBox[
-                      DynamicBox[
-                       FEPrivate`FrontEndResource[
-                        "ChatbookExpressions",
-                        "PercolateProgressAnimation"
-                       ],
-                       Evaluator -> None
-                      ],
-                      "ChatbookActiveToolProgress"
-                     ]
-                    }
-                   },
-                   GridBoxAlignment -> {"Columns" -> {{Left}}, "Rows" -> {{Baseline}}},
-                   AutoDelete -> False,
-                   GridBoxItemSize -> {"Columns" -> {{Automatic}}, "Rows" -> {{Automatic}}},
-                   GridBoxSpacings -> {"Columns" -> {Automatic, 0.5, 0.2, {0.05}}},
-                   BaselinePosition -> {1, 1}
-                  ],
-                  FontColor ->
-                   Dynamic[
-                    FEPrivate`If[
-                     Typeset`hover$$,
-                     FEPrivate`If[
-                      CurrentValue["MouseButtonTest"],
-                      LightDarkSwitched[
-                       RGBColor[0.38, 0.651, 0.788],
-                       RGBColor[0.545, 0.784, 0.91]
-                      ],
-                      LightDarkSwitched[
-                       RGBColor[0.537, 0.784, 0.91],
-                       RGBColor[0.702, 0.878, 0.98]
-                      ]
-                     ],
                      LightDarkSwitched[
                       RGBColor[0.404, 0.545, 0.624],
                       RGBColor[0.545, 0.639, 0.706]
-                     ]
-                    ],
-                    Evaluator -> None
+                     ] ->
+                      GraphicsBox[
+                       {
+                        LightDarkSwitched[
+                         RGBColor[0.702, 0.784, 0.831],
+                         RGBColor[0.404, 0.478, 0.525]
+                        ],
+                        CapForm["Round"],
+                        JoinForm["Round"],
+                        Thickness[0.6],
+                        LineBox[{{0, -1}, {1, 0}, {0, 1}}]
+                       },
+                       AspectRatio -> Full,
+                       ImageSize -> {8, 8},
+                       ImagePadding -> {{3, 2}, {1, 1}},
+                       BaselinePosition -> Center -> Center
+                      ],
+                     LightDarkSwitched[
+                      RGBColor[0.537, 0.784, 0.91],
+                      RGBColor[0.702, 0.878, 0.98]
+                     ] ->
+                      GraphicsBox[
+                       {
+                        LightDarkSwitched[
+                         RGBColor[0.537, 0.784, 0.91],
+                         RGBColor[0.702, 0.878, 0.98]
+                        ],
+                        CapForm["Round"],
+                        JoinForm["Round"],
+                        Thickness[0.6],
+                        LineBox[{{0, -1}, {1, 0}, {0, 1}}]
+                       },
+                       AspectRatio -> Full,
+                       ImageSize -> {8, 8},
+                       ImagePadding -> {{3, 2}, {1, 1}},
+                       BaselinePosition -> Center -> Center
+                      ],
+                     LightDarkSwitched[
+                      RGBColor[0.38, 0.651, 0.788],
+                      RGBColor[0.545, 0.784, 0.91]
+                     ] ->
+                      GraphicsBox[
+                       {
+                        LightDarkSwitched[
+                         RGBColor[0.38, 0.651, 0.788],
+                         RGBColor[0.545, 0.784, 0.91]
+                        ],
+                        CapForm["Round"],
+                        JoinForm["Round"],
+                        Thickness[0.6],
+                        LineBox[{{0, -1}, {1, 0}, {0, 1}}]
+                       },
+                       AspectRatio -> Full,
+                       ImageSize -> {8, 8},
+                       ImagePadding -> {{3, 2}, {1, 1}},
+                       BaselinePosition -> Center -> Center
+                      ]
+                    },
+                    Dynamic[CurrentValue[FontColor], Evaluator -> None],
+                    BaselinePosition -> Baseline,
+                    ImageSize -> Automatic
                    ],
-                  FontFamily -> "Source Sans Pro",
-                  FontSize -> 13,
-                  ShowStringCharacters -> False
-                 ],
-                 ButtonFunction :>
-                  (FEPrivate`Set[
-                   CurrentValue[EvaluationCell[], {TaggingRules, "Open"}],
-                   FEPrivate`If[
-                    FEPrivate`SameQ[
-                     CurrentValue[EvaluationCell[], {TaggingRules, "Open"}],
-                     True
+                   PaneBox[
+                    DynamicBox[
+                     FEPrivate`FrontEndResource["ChatbookExpressions", FEPrivate`StringJoin["ToolIconCall", #1]][
+                      CurrentValue[FontColor]
+                     ],
+                     Evaluator -> None
                     ],
-                    False,
-                    True
+                    Alignment -> {Left, Center},
+                    BaselinePosition -> Scaled[0.27],
+                    ContentPadding -> False,
+                    FrameMargins -> {{0, 0}, {0, 0}},
+                    ImageMargins -> {{0, 2}, {2, 2}},
+                    ImageSize -> {20, 20},
+                    ImageSizeAction -> "ShrinkToFit"
+                   ],
+                   DynamicBox[
+                    ToBoxes[
+                     Function[{Typeset`name, Typeset`template, Typeset`index, Typeset`label}, Style[With[{Typeset`text = If[IntegerQ[Typeset`index] && MatchQ[Typeset`label, {Blank[], Blank[]}], Replace[Part[Typeset`label, Typeset`index], Alternatives[FEPrivate`FrontEndResource[Pattern[Typeset`resource, BlankNullSequence[]]], Dynamic[FEPrivate`FrontEndResource[Pattern[Typeset`resource, BlankNullSequence[]]], BlankNullSequence[]]] :> FrontEndResource[Typeset`resource]], None]}, Which[StringQ[Typeset`text], Style[Typeset`text, FontWeight -> "Plain"], StringQ[Typeset`template], Row[MapIndexed[Function[{Typeset`s, Typeset`i}, If[EvenQ[First[Typeset`i]], Typeset`name, Typeset`s]], StringSplit[Typeset`template, "`", All]]], True, Typeset`name]], ShowStringCharacters -> False]][
+                      Style[#2, FontWeight -> "Plain"],
+                      FrontEndResource[
+                       "ChatbookStrings",
+                       "FormattingToolUsingTemplate"
+                      ],
+                      1,
+                      CurrentValue[EvaluationCell[], {TaggingRules, "Label"}]
+                     ],
+                     StandardForm
+                    ],
+                    Evaluator -> "System",
+                    TrackedSymbols :> { }
+                   ],
+                   TagBox[
+                    DynamicBox[
+                     FEPrivate`FrontEndResource[
+                      "ChatbookExpressions",
+                      "PercolateProgressAnimation"
+                     ],
+                     Evaluator -> None
+                    ],
+                    "ChatbookActiveToolProgress"
                    ]
-                  ];),
-                 Alignment -> Left,
-                 Appearance -> None,
-                 BaselinePosition -> Baseline,
-                 Evaluator -> None,
-                 Method -> "Preemptive"
+                  }
+                 },
+                 GridBoxAlignment -> {"Columns" -> {{Left}}, "Rows" -> {{Baseline}}},
+                 AutoDelete -> False,
+                 GridBoxItemSize -> {"Columns" -> {{Automatic}}, "Rows" -> {{Automatic}}},
+                 GridBoxSpacings -> {"Columns" -> {Automatic, 0.5, 0.2, {0.05}}},
+                 BaselinePosition -> {1, 1}
                 ],
-                MouseAppearanceTag["LinkHand"]
+                FontColor ->
+                 Dynamic[
+                  FEPrivate`If[
+                   CurrentValue["MouseOver"],
+                   FEPrivate`If[
+                    CurrentValue["MouseButtonTest"],
+                    LightDarkSwitched[
+                     RGBColor[0.38, 0.651, 0.788],
+                     RGBColor[0.545, 0.784, 0.91]
+                    ],
+                    LightDarkSwitched[
+                     RGBColor[0.537, 0.784, 0.91],
+                     RGBColor[0.702, 0.878, 0.98]
+                    ]
+                   ],
+                   LightDarkSwitched[
+                    RGBColor[0.404, 0.545, 0.624],
+                    RGBColor[0.545, 0.639, 0.706]
+                   ]
+                  ],
+                  Evaluator -> None
+                 ],
+                FontFamily -> "Source Sans Pro",
+                FontSize -> 13,
+                ShowStringCharacters -> False
                ],
-               EventHandlerTag[
-                {
-                 "MouseEntered" :> FEPrivate`Set[Typeset`hover$$, True],
-                 "MouseExited" :> FEPrivate`Set[Typeset`hover$$, False],
-                 Method -> "Preemptive",
-                 PassEventsDown -> True,
-                 PassEventsUp -> True
-                }
-               ]
+               ButtonFunction :>
+                (FEPrivate`Set[
+                 CurrentValue[EvaluationCell[], {TaggingRules, "Open"}],
+                 FEPrivate`If[
+                  FEPrivate`SameQ[
+                   CurrentValue[EvaluationCell[], {TaggingRules, "Open"}],
+                   True
+                  ],
+                  False,
+                  True
+                 ]
+                ];),
+               Alignment -> Left,
+               Appearance -> None,
+               BaselinePosition -> Baseline,
+               Evaluator -> None,
+               Method -> "Preemptive"
               ],
-              DynamicModuleValues :> { },
-              UnsavedVariables :> {Typeset`hover$$}
+              MouseAppearanceTag["LinkHand"]
              ]
             }
            },
@@ -7350,145 +7422,163 @@ Notebook[
           GridBox[
            {
             {
-             DynamicModuleBox[
-              {Typeset`hover$$ = False},
-              TagBox[
-               TagBox[
-                ButtonBox[
-                 StyleBox[
-                  GridBox[
-                   {
+             TagBox[
+              ButtonBox[
+               StyleBox[
+                GridBox[
+                 {
+                  {
+                   PaneSelectorBox[
                     {
-                     GraphicsBox[
-                      {
-                       DynamicBox[
-                        FEPrivate`If[
-                         Typeset`hover$$,
-                         FEPrivate`If[
-                          CurrentValue["MouseButtonTest"],
-                          LightDarkSwitched[
-                           RGBColor[0.38, 0.651, 0.788],
-                           RGBColor[0.545, 0.784, 0.91]
-                          ],
-                          LightDarkSwitched[
-                           RGBColor[0.537, 0.784, 0.91],
-                           RGBColor[0.702, 0.878, 0.98]
-                          ]
-                         ],
-                         LightDarkSwitched[
-                          RGBColor[0.702, 0.784, 0.831],
-                          RGBColor[0.404, 0.478, 0.525]
-                         ]
-                        ],
-                        Evaluator -> None
-                       ],
-                       CapForm["Round"],
-                       JoinForm["Round"],
-                       Thickness[0.3],
-                       LineBox[{{-1, 0}, {0, -1}, {1, 0}}]
-                      },
-                      AspectRatio -> Full,
-                      ImageSize -> {8, 8},
-                      ImagePadding -> {{1, 1}, {2, 3}},
-                      BaselinePosition -> Center -> Center
-                     ],
-                     PaneBox[
-                      DynamicBox[
-                       FEPrivate`FrontEndResource["ChatbookExpressions", FEPrivate`StringJoin["ToolIconCall", #1]][
-                        CurrentValue[FontColor]
-                       ],
-                       Evaluator -> None
-                      ],
-                      Alignment -> {Left, Center},
-                      BaselinePosition -> Scaled[0.27],
-                      ContentPadding -> False,
-                      FrameMargins -> {{0, 0}, {0, 0}},
-                      ImageMargins -> {{0, 2}, {2, 2}},
-                      ImageSize -> {20, 20},
-                      ImageSizeAction -> "ShrinkToFit"
-                     ],
-                     DynamicBox[
-                      ToBoxes[
-                       Function[{Typeset`name, Typeset`template, Typeset`index, Typeset`label}, Style[With[{Typeset`text = If[IntegerQ[Typeset`index] && MatchQ[Typeset`label, {Blank[], Blank[]}], Replace[Part[Typeset`label, Typeset`index], Alternatives[FEPrivate`FrontEndResource[Pattern[Typeset`resource, BlankNullSequence[]]], Dynamic[FEPrivate`FrontEndResource[Pattern[Typeset`resource, BlankNullSequence[]]], BlankNullSequence[]]] :> FrontEndResource[Typeset`resource]], None]}, Which[StringQ[Typeset`text], Style[Typeset`text, FontWeight -> "Plain"], StringQ[Typeset`template], Row[MapIndexed[Function[{Typeset`s, Typeset`i}, If[EvenQ[First[Typeset`i]], Typeset`name, Typeset`s]], StringSplit[Typeset`template, "`", All]]], True, Typeset`name]], ShowStringCharacters -> False]][
-                        Style[#2, FontWeight -> "Plain"],
-                        FrontEndResource[
-                         "ChatbookStrings",
-                         "FormattingToolUsingTemplate"
-                        ],
-                        1,
-                        CurrentValue[EvaluationCell[], {TaggingRules, "Label"}]
-                       ],
-                       StandardForm
-                      ],
-                      Evaluator -> "System",
-                      TrackedSymbols :> { }
-                     ]
-                    }
-                   },
-                   GridBoxAlignment -> {"Columns" -> {{Left}}, "Rows" -> {{Baseline}}},
-                   AutoDelete -> False,
-                   GridBoxItemSize -> {"Columns" -> {{Automatic}}, "Rows" -> {{Automatic}}},
-                   GridBoxSpacings -> {"Columns" -> {Automatic, 0.5, 0.2, {0.05}}},
-                   BaselinePosition -> {1, 1}
-                  ],
-                  FontColor ->
-                   Dynamic[
-                    FEPrivate`If[
-                     Typeset`hover$$,
-                     FEPrivate`If[
-                      CurrentValue["MouseButtonTest"],
-                      LightDarkSwitched[
-                       RGBColor[0.38, 0.651, 0.788],
-                       RGBColor[0.545, 0.784, 0.91]
-                      ],
-                      LightDarkSwitched[
-                       RGBColor[0.537, 0.784, 0.91],
-                       RGBColor[0.702, 0.878, 0.98]
-                      ]
-                     ],
                      LightDarkSwitched[
                       RGBColor[0.404, 0.545, 0.624],
                       RGBColor[0.545, 0.639, 0.706]
-                     ]
-                    ],
-                    Evaluator -> None
+                     ] ->
+                      GraphicsBox[
+                       {
+                        LightDarkSwitched[
+                         RGBColor[0.702, 0.784, 0.831],
+                         RGBColor[0.404, 0.478, 0.525]
+                        ],
+                        CapForm["Round"],
+                        JoinForm["Round"],
+                        Thickness[0.3],
+                        LineBox[{{-1, 0}, {0, -1}, {1, 0}}]
+                       },
+                       AspectRatio -> Full,
+                       ImageSize -> {8, 8},
+                       ImagePadding -> {{1, 1}, {2, 3}},
+                       BaselinePosition -> Center -> Center
+                      ],
+                     LightDarkSwitched[
+                      RGBColor[0.537, 0.784, 0.91],
+                      RGBColor[0.702, 0.878, 0.98]
+                     ] ->
+                      GraphicsBox[
+                       {
+                        LightDarkSwitched[
+                         RGBColor[0.537, 0.784, 0.91],
+                         RGBColor[0.702, 0.878, 0.98]
+                        ],
+                        CapForm["Round"],
+                        JoinForm["Round"],
+                        Thickness[0.3],
+                        LineBox[{{-1, 0}, {0, -1}, {1, 0}}]
+                       },
+                       AspectRatio -> Full,
+                       ImageSize -> {8, 8},
+                       ImagePadding -> {{1, 1}, {2, 3}},
+                       BaselinePosition -> Center -> Center
+                      ],
+                     LightDarkSwitched[
+                      RGBColor[0.38, 0.651, 0.788],
+                      RGBColor[0.545, 0.784, 0.91]
+                     ] ->
+                      GraphicsBox[
+                       {
+                        LightDarkSwitched[
+                         RGBColor[0.38, 0.651, 0.788],
+                         RGBColor[0.545, 0.784, 0.91]
+                        ],
+                        CapForm["Round"],
+                        JoinForm["Round"],
+                        Thickness[0.3],
+                        LineBox[{{-1, 0}, {0, -1}, {1, 0}}]
+                       },
+                       AspectRatio -> Full,
+                       ImageSize -> {8, 8},
+                       ImagePadding -> {{1, 1}, {2, 3}},
+                       BaselinePosition -> Center -> Center
+                      ]
+                    },
+                    Dynamic[CurrentValue[FontColor], Evaluator -> None],
+                    BaselinePosition -> Baseline,
+                    ImageSize -> Automatic
                    ],
-                  FontFamily -> "Source Sans Pro",
-                  FontSize -> 13,
-                  ShowStringCharacters -> False
-                 ],
-                 ButtonFunction :>
-                  (FEPrivate`Set[
-                   CurrentValue[EvaluationCell[], {TaggingRules, "Open"}],
-                   FEPrivate`If[
-                    FEPrivate`SameQ[
-                     CurrentValue[EvaluationCell[], {TaggingRules, "Open"}],
-                     True
+                   PaneBox[
+                    DynamicBox[
+                     FEPrivate`FrontEndResource["ChatbookExpressions", FEPrivate`StringJoin["ToolIconCall", #1]][
+                      CurrentValue[FontColor]
+                     ],
+                     Evaluator -> None
                     ],
-                    False,
-                    True
+                    Alignment -> {Left, Center},
+                    BaselinePosition -> Scaled[0.27],
+                    ContentPadding -> False,
+                    FrameMargins -> {{0, 0}, {0, 0}},
+                    ImageMargins -> {{0, 2}, {2, 2}},
+                    ImageSize -> {20, 20},
+                    ImageSizeAction -> "ShrinkToFit"
+                   ],
+                   DynamicBox[
+                    ToBoxes[
+                     Function[{Typeset`name, Typeset`template, Typeset`index, Typeset`label}, Style[With[{Typeset`text = If[IntegerQ[Typeset`index] && MatchQ[Typeset`label, {Blank[], Blank[]}], Replace[Part[Typeset`label, Typeset`index], Alternatives[FEPrivate`FrontEndResource[Pattern[Typeset`resource, BlankNullSequence[]]], Dynamic[FEPrivate`FrontEndResource[Pattern[Typeset`resource, BlankNullSequence[]]], BlankNullSequence[]]] :> FrontEndResource[Typeset`resource]], None]}, Which[StringQ[Typeset`text], Style[Typeset`text, FontWeight -> "Plain"], StringQ[Typeset`template], Row[MapIndexed[Function[{Typeset`s, Typeset`i}, If[EvenQ[First[Typeset`i]], Typeset`name, Typeset`s]], StringSplit[Typeset`template, "`", All]]], True, Typeset`name]], ShowStringCharacters -> False]][
+                      Style[#2, FontWeight -> "Plain"],
+                      FrontEndResource[
+                       "ChatbookStrings",
+                       "FormattingToolUsingTemplate"
+                      ],
+                      1,
+                      CurrentValue[EvaluationCell[], {TaggingRules, "Label"}]
+                     ],
+                     StandardForm
+                    ],
+                    Evaluator -> "System",
+                    TrackedSymbols :> { }
                    ]
-                  ];),
-                 Alignment -> Left,
-                 Appearance -> None,
-                 BaselinePosition -> Baseline,
-                 Evaluator -> None,
-                 Method -> "Preemptive"
+                  }
+                 },
+                 GridBoxAlignment -> {"Columns" -> {{Left}}, "Rows" -> {{Baseline}}},
+                 AutoDelete -> False,
+                 GridBoxItemSize -> {"Columns" -> {{Automatic}}, "Rows" -> {{Automatic}}},
+                 GridBoxSpacings -> {"Columns" -> {Automatic, 0.5, 0.2, {0.05}}},
+                 BaselinePosition -> {1, 1}
                 ],
-                MouseAppearanceTag["LinkHand"]
+                FontColor ->
+                 Dynamic[
+                  FEPrivate`If[
+                   CurrentValue["MouseOver"],
+                   FEPrivate`If[
+                    CurrentValue["MouseButtonTest"],
+                    LightDarkSwitched[
+                     RGBColor[0.38, 0.651, 0.788],
+                     RGBColor[0.545, 0.784, 0.91]
+                    ],
+                    LightDarkSwitched[
+                     RGBColor[0.537, 0.784, 0.91],
+                     RGBColor[0.702, 0.878, 0.98]
+                    ]
+                   ],
+                   LightDarkSwitched[
+                    RGBColor[0.404, 0.545, 0.624],
+                    RGBColor[0.545, 0.639, 0.706]
+                   ]
+                  ],
+                  Evaluator -> None
+                 ],
+                FontFamily -> "Source Sans Pro",
+                FontSize -> 13,
+                ShowStringCharacters -> False
                ],
-               EventHandlerTag[
-                {
-                 "MouseEntered" :> FEPrivate`Set[Typeset`hover$$, True],
-                 "MouseExited" :> FEPrivate`Set[Typeset`hover$$, False],
-                 Method -> "Preemptive",
-                 PassEventsDown -> True,
-                 PassEventsUp -> True
-                }
-               ]
+               ButtonFunction :>
+                (FEPrivate`Set[
+                 CurrentValue[EvaluationCell[], {TaggingRules, "Open"}],
+                 FEPrivate`If[
+                  FEPrivate`SameQ[
+                   CurrentValue[EvaluationCell[], {TaggingRules, "Open"}],
+                   True
+                  ],
+                  False,
+                  True
+                 ]
+                ];),
+               Alignment -> Left,
+               Appearance -> None,
+               BaselinePosition -> Baseline,
+               Evaluator -> None,
+               Method -> "Preemptive"
               ],
-              DynamicModuleValues :> { },
-              UnsavedVariables :> {Typeset`hover$$}
+              MouseAppearanceTag["LinkHand"]
              ],
              "\[SpanFromLeft]"
             },
@@ -7669,124 +7759,142 @@ Notebook[
              ]
             },
             {
-             DynamicModuleBox[
-              {Typeset`hover$$ = False},
-              TagBox[
-               TagBox[
-                ButtonBox[
-                 StyleBox[
-                  GridBox[
-                   {
+             TagBox[
+              ButtonBox[
+               StyleBox[
+                GridBox[
+                 {
+                  {
+                   PaneSelectorBox[
                     {
-                     GraphicsBox[
-                      {
-                       DynamicBox[
-                        FEPrivate`If[
-                         Typeset`hover$$,
-                         FEPrivate`If[
-                          CurrentValue["MouseButtonTest"],
-                          LightDarkSwitched[
-                           RGBColor[0.38, 0.651, 0.788],
-                           RGBColor[0.545, 0.784, 0.91]
-                          ],
-                          LightDarkSwitched[
-                           RGBColor[0.537, 0.784, 0.91],
-                           RGBColor[0.702, 0.878, 0.98]
-                          ]
-                         ],
-                         LightDarkSwitched[
-                          RGBColor[0.702, 0.784, 0.831],
-                          RGBColor[0.404, 0.478, 0.525]
-                         ]
-                        ],
-                        Evaluator -> None
-                       ],
-                       CapForm["Round"],
-                       JoinForm["Round"],
-                       Thickness[0.3],
-                       LineBox[{{-1, 0}, {0, 1}, {1, 0}}]
-                      },
-                      AspectRatio -> Full,
-                      ImageSize -> {8, 8},
-                      ImagePadding -> {{1, 1}, {2, 3}},
-                      BaselinePosition -> Center -> Center
-                     ],
-                     DynamicBox[
-                      ToBoxes[
-                       FEPrivate`FrontEndResource[
-                        "ChatbookStrings",
-                        "FormattingHide"
-                       ],
-                       StandardForm
-                      ],
-                      Evaluator -> None
-                     ]
-                    }
-                   },
-                   GridBoxAlignment -> {"Columns" -> {{Left}}, "Rows" -> {{Baseline}}},
-                   AutoDelete -> False,
-                   GridBoxItemSize -> {"Columns" -> {{Automatic}}, "Rows" -> {{Automatic}}},
-                   GridBoxSpacings -> {"Columns" -> {Automatic, 0.5, 0.2, {0.05}}},
-                   BaselinePosition -> {1, 1}
-                  ],
-                  FontColor ->
-                   Dynamic[
-                    FEPrivate`If[
-                     Typeset`hover$$,
-                     FEPrivate`If[
-                      CurrentValue["MouseButtonTest"],
-                      LightDarkSwitched[
-                       RGBColor[0.38, 0.651, 0.788],
-                       RGBColor[0.545, 0.784, 0.91]
-                      ],
-                      LightDarkSwitched[
-                       RGBColor[0.537, 0.784, 0.91],
-                       RGBColor[0.702, 0.878, 0.98]
-                      ]
-                     ],
                      LightDarkSwitched[
                       RGBColor[0.404, 0.545, 0.624],
                       RGBColor[0.545, 0.639, 0.706]
-                     ]
+                     ] ->
+                      GraphicsBox[
+                       {
+                        LightDarkSwitched[
+                         RGBColor[0.702, 0.784, 0.831],
+                         RGBColor[0.404, 0.478, 0.525]
+                        ],
+                        CapForm["Round"],
+                        JoinForm["Round"],
+                        Thickness[0.3],
+                        LineBox[{{-1, 0}, {0, 1}, {1, 0}}]
+                       },
+                       AspectRatio -> Full,
+                       ImageSize -> {8, 8},
+                       ImagePadding -> {{1, 1}, {2, 3}},
+                       BaselinePosition -> Center -> Center
+                      ],
+                     LightDarkSwitched[
+                      RGBColor[0.537, 0.784, 0.91],
+                      RGBColor[0.702, 0.878, 0.98]
+                     ] ->
+                      GraphicsBox[
+                       {
+                        LightDarkSwitched[
+                         RGBColor[0.537, 0.784, 0.91],
+                         RGBColor[0.702, 0.878, 0.98]
+                        ],
+                        CapForm["Round"],
+                        JoinForm["Round"],
+                        Thickness[0.3],
+                        LineBox[{{-1, 0}, {0, 1}, {1, 0}}]
+                       },
+                       AspectRatio -> Full,
+                       ImageSize -> {8, 8},
+                       ImagePadding -> {{1, 1}, {2, 3}},
+                       BaselinePosition -> Center -> Center
+                      ],
+                     LightDarkSwitched[
+                      RGBColor[0.38, 0.651, 0.788],
+                      RGBColor[0.545, 0.784, 0.91]
+                     ] ->
+                      GraphicsBox[
+                       {
+                        LightDarkSwitched[
+                         RGBColor[0.38, 0.651, 0.788],
+                         RGBColor[0.545, 0.784, 0.91]
+                        ],
+                        CapForm["Round"],
+                        JoinForm["Round"],
+                        Thickness[0.3],
+                        LineBox[{{-1, 0}, {0, 1}, {1, 0}}]
+                       },
+                       AspectRatio -> Full,
+                       ImageSize -> {8, 8},
+                       ImagePadding -> {{1, 1}, {2, 3}},
+                       BaselinePosition -> Center -> Center
+                      ]
+                    },
+                    Dynamic[CurrentValue[FontColor], Evaluator -> None],
+                    BaselinePosition -> Baseline,
+                    ImageSize -> Automatic
+                   ],
+                   DynamicBox[
+                    ToBoxes[
+                     FEPrivate`FrontEndResource[
+                      "ChatbookStrings",
+                      "FormattingHide"
+                     ],
+                     StandardForm
                     ],
                     Evaluator -> None
-                   ],
-                  FontFamily -> "Source Sans Pro",
-                  FontSize -> 13,
-                  ShowStringCharacters -> False
-                 ],
-                 ButtonFunction :>
-                  (FEPrivate`Set[
-                   CurrentValue[EvaluationCell[], {TaggingRules, "Open"}],
-                   FEPrivate`If[
-                    FEPrivate`SameQ[
-                     CurrentValue[EvaluationCell[], {TaggingRules, "Open"}],
-                     True
-                    ],
-                    False,
-                    True
                    ]
-                  ];),
-                 Alignment -> Left,
-                 Appearance -> None,
-                 BaselinePosition -> Baseline,
-                 Evaluator -> None,
-                 Method -> "Preemptive"
+                  }
+                 },
+                 GridBoxAlignment -> {"Columns" -> {{Left}}, "Rows" -> {{Baseline}}},
+                 AutoDelete -> False,
+                 GridBoxItemSize -> {"Columns" -> {{Automatic}}, "Rows" -> {{Automatic}}},
+                 GridBoxSpacings -> {"Columns" -> {Automatic, 0.5, 0.2, {0.05}}},
+                 BaselinePosition -> {1, 1}
                 ],
-                MouseAppearanceTag["LinkHand"]
+                FontColor ->
+                 Dynamic[
+                  FEPrivate`If[
+                   CurrentValue["MouseOver"],
+                   FEPrivate`If[
+                    CurrentValue["MouseButtonTest"],
+                    LightDarkSwitched[
+                     RGBColor[0.38, 0.651, 0.788],
+                     RGBColor[0.545, 0.784, 0.91]
+                    ],
+                    LightDarkSwitched[
+                     RGBColor[0.537, 0.784, 0.91],
+                     RGBColor[0.702, 0.878, 0.98]
+                    ]
+                   ],
+                   LightDarkSwitched[
+                    RGBColor[0.404, 0.545, 0.624],
+                    RGBColor[0.545, 0.639, 0.706]
+                   ]
+                  ],
+                  Evaluator -> None
+                 ],
+                FontFamily -> "Source Sans Pro",
+                FontSize -> 13,
+                ShowStringCharacters -> False
                ],
-               EventHandlerTag[
-                {
-                 "MouseEntered" :> FEPrivate`Set[Typeset`hover$$, True],
-                 "MouseExited" :> FEPrivate`Set[Typeset`hover$$, False],
-                 Method -> "Preemptive",
-                 PassEventsDown -> True,
-                 PassEventsUp -> True
-                }
-               ]
+               ButtonFunction :>
+                (FEPrivate`Set[
+                 CurrentValue[EvaluationCell[], {TaggingRules, "Open"}],
+                 FEPrivate`If[
+                  FEPrivate`SameQ[
+                   CurrentValue[EvaluationCell[], {TaggingRules, "Open"}],
+                   True
+                  ],
+                  False,
+                  True
+                 ]
+                ];),
+               Alignment -> Left,
+               Appearance -> None,
+               BaselinePosition -> Baseline,
+               Evaluator -> None,
+               Method -> "Preemptive"
               ],
-              DynamicModuleValues :> { },
-              UnsavedVariables :> {Typeset`hover$$}
+              MouseAppearanceTag["LinkHand"]
              ],
              "\[SpanFromLeft]"
             }
@@ -7828,116 +7936,125 @@ Notebook[
           GridBox[
            {
             {
-             DynamicModuleBox[
-              {Typeset`hover$$ = False},
-              TagBox[
-               TagBox[
-                ButtonBox[
-                 StyleBox[
-                  GridBox[
-                   {
+             TagBox[
+              ButtonBox[
+               StyleBox[
+                GridBox[
+                 {
+                  {
+                   PaneSelectorBox[
                     {
-                     GraphicsBox[
-                      {
-                       DynamicBox[
-                        FEPrivate`If[
-                         Typeset`hover$$,
-                         FEPrivate`If[
-                          CurrentValue["MouseButtonTest"],
-                          LightDarkSwitched[GrayLevel[0.537], GrayLevel[0.667]],
-                          LightDarkSwitched[GrayLevel[0.749], GrayLevel[0.8]]
-                         ],
-                         LightDarkSwitched[GrayLevel[0.6728], GrayLevel[0.5859]]
-                        ],
-                        Evaluator -> None
-                       ],
-                       CapForm["Round"],
-                       JoinForm["Round"],
-                       Thickness[0.6],
-                       LineBox[{{0, -1}, {1, 0}, {0, 1}}]
-                      },
-                      AspectRatio -> Full,
-                      ImageSize -> {8, 8},
-                      ImagePadding -> {{3, 2}, {1, 1}},
-                      BaselinePosition -> Center -> Center
-                     ],
-                     PaneBox[
-                      DynamicBox[
-                       FEPrivate`FrontEndResource["ChatbookExpressions", "ThoughtsIcon"][
-                        CurrentValue[FontColor]
-                       ],
-                       Evaluator -> None
+                     LightDarkSwitched[GrayLevel[0.5342], GrayLevel[0.651]] ->
+                      GraphicsBox[
+                       {
+                        LightDarkSwitched[GrayLevel[0.6728], GrayLevel[0.5859]],
+                        CapForm["Round"],
+                        JoinForm["Round"],
+                        Thickness[0.6],
+                        LineBox[{{0, -1}, {1, 0}, {0, 1}}]
+                       },
+                       AspectRatio -> Full,
+                       ImageSize -> {8, 8},
+                       ImagePadding -> {{3, 2}, {1, 1}},
+                       BaselinePosition -> Center -> Center
                       ],
-                      Alignment -> {Left, Center},
-                      BaselinePosition -> Scaled[0.27],
-                      ContentPadding -> False,
-                      FrameMargins -> {{0, 0}, {0, 0}},
-                      ImageMargins -> {{0, 2}, {2, 2}},
-                      ImageSize -> {20, 20},
-                      ImageSizeAction -> "ShrinkToFit"
-                     ],
-                     StyleBox[
-                      #4,
-                      FontWeight -> "Plain",
-                      LineBreakWithin -> False
-                     ]
-                    }
-                   },
-                   GridBoxAlignment -> {"Columns" -> {{Left}}, "Rows" -> {{Baseline}}},
-                   AutoDelete -> False,
-                   GridBoxItemSize -> {"Columns" -> {{Automatic}}, "Rows" -> {{Automatic}}},
-                   GridBoxSpacings -> {"Columns" -> {Automatic, 0.5, 0.2, {0.05}}},
-                   BaselinePosition -> {1, 1}
-                  ],
-                  FontColor ->
-                   Dynamic[
-                    FEPrivate`If[
-                     Typeset`hover$$,
-                     FEPrivate`If[
-                      CurrentValue["MouseButtonTest"],
-                      LightDarkSwitched[GrayLevel[0.537], GrayLevel[0.667]],
-                      LightDarkSwitched[GrayLevel[0.749], GrayLevel[0.8]]
-                     ],
-                     LightDarkSwitched[GrayLevel[0.5342], GrayLevel[0.651]]
-                    ],
-                    Evaluator -> None
+                     LightDarkSwitched[GrayLevel[0.749], GrayLevel[0.8]] ->
+                      GraphicsBox[
+                       {
+                        LightDarkSwitched[GrayLevel[0.749], GrayLevel[0.8]],
+                        CapForm["Round"],
+                        JoinForm["Round"],
+                        Thickness[0.6],
+                        LineBox[{{0, -1}, {1, 0}, {0, 1}}]
+                       },
+                       AspectRatio -> Full,
+                       ImageSize -> {8, 8},
+                       ImagePadding -> {{3, 2}, {1, 1}},
+                       BaselinePosition -> Center -> Center
+                      ],
+                     LightDarkSwitched[GrayLevel[0.537], GrayLevel[0.667]] ->
+                      GraphicsBox[
+                       {
+                        LightDarkSwitched[GrayLevel[0.537], GrayLevel[0.667]],
+                        CapForm["Round"],
+                        JoinForm["Round"],
+                        Thickness[0.6],
+                        LineBox[{{0, -1}, {1, 0}, {0, 1}}]
+                       },
+                       AspectRatio -> Full,
+                       ImageSize -> {8, 8},
+                       ImagePadding -> {{3, 2}, {1, 1}},
+                       BaselinePosition -> Center -> Center
+                      ]
+                    },
+                    Dynamic[CurrentValue[FontColor], Evaluator -> None],
+                    BaselinePosition -> Baseline,
+                    ImageSize -> Automatic
                    ],
-                  FontFamily -> "Source Sans Pro",
-                  FontSize -> 13,
-                  ShowStringCharacters -> False
-                 ],
-                 ButtonFunction :>
-                  (FEPrivate`Set[
-                   CurrentValue[EvaluationCell[], {TaggingRules, "Open"}],
-                   FEPrivate`If[
-                    FEPrivate`SameQ[
-                     CurrentValue[EvaluationCell[], {TaggingRules, "Open"}],
-                     True
+                   PaneBox[
+                    DynamicBox[
+                     FEPrivate`FrontEndResource["ChatbookExpressions", "ThoughtsIcon"][
+                      CurrentValue[FontColor]
+                     ],
+                     Evaluator -> None
                     ],
-                    False,
-                    True
+                    Alignment -> {Left, Center},
+                    BaselinePosition -> Scaled[0.27],
+                    ContentPadding -> False,
+                    FrameMargins -> {{0, 0}, {0, 0}},
+                    ImageMargins -> {{0, 2}, {2, 2}},
+                    ImageSize -> {20, 20},
+                    ImageSizeAction -> "ShrinkToFit"
+                   ],
+                   StyleBox[
+                    #4,
+                    FontWeight -> "Plain",
+                    LineBreakWithin -> False
                    ]
-                  ];),
-                 Alignment -> Left,
-                 Appearance -> None,
-                 BaselinePosition -> Baseline,
-                 Evaluator -> None,
-                 Method -> "Preemptive"
+                  }
+                 },
+                 GridBoxAlignment -> {"Columns" -> {{Left}}, "Rows" -> {{Baseline}}},
+                 AutoDelete -> False,
+                 GridBoxItemSize -> {"Columns" -> {{Automatic}}, "Rows" -> {{Automatic}}},
+                 GridBoxSpacings -> {"Columns" -> {Automatic, 0.5, 0.2, {0.05}}},
+                 BaselinePosition -> {1, 1}
                 ],
-                MouseAppearanceTag["LinkHand"]
+                FontColor ->
+                 Dynamic[
+                  FEPrivate`If[
+                   CurrentValue["MouseOver"],
+                   FEPrivate`If[
+                    CurrentValue["MouseButtonTest"],
+                    LightDarkSwitched[GrayLevel[0.537], GrayLevel[0.667]],
+                    LightDarkSwitched[GrayLevel[0.749], GrayLevel[0.8]]
+                   ],
+                   LightDarkSwitched[GrayLevel[0.5342], GrayLevel[0.651]]
+                  ],
+                  Evaluator -> None
+                 ],
+                FontFamily -> "Source Sans Pro",
+                FontSize -> 13,
+                ShowStringCharacters -> False
                ],
-               EventHandlerTag[
-                {
-                 "MouseEntered" :> FEPrivate`Set[Typeset`hover$$, True],
-                 "MouseExited" :> FEPrivate`Set[Typeset`hover$$, False],
-                 Method -> "Preemptive",
-                 PassEventsDown -> True,
-                 PassEventsUp -> True
-                }
-               ]
+               ButtonFunction :>
+                (FEPrivate`Set[
+                 CurrentValue[EvaluationCell[], {TaggingRules, "Open"}],
+                 FEPrivate`If[
+                  FEPrivate`SameQ[
+                   CurrentValue[EvaluationCell[], {TaggingRules, "Open"}],
+                   True
+                  ],
+                  False,
+                  True
+                 ]
+                ];),
+               Alignment -> Left,
+               Appearance -> None,
+               BaselinePosition -> Baseline,
+               Evaluator -> None,
+               Method -> "Preemptive"
               ],
-              DynamicModuleValues :> { },
-              UnsavedVariables :> {Typeset`hover$$}
+              MouseAppearanceTag["LinkHand"]
              ]
             }
            },
@@ -7951,112 +8068,121 @@ Notebook[
           GridBox[
            {
             {
-             DynamicModuleBox[
-              {Typeset`hover$$ = False},
-              TagBox[
-               TagBox[
-                ButtonBox[
-                 StyleBox[
-                  GridBox[
-                   {
+             TagBox[
+              ButtonBox[
+               StyleBox[
+                GridBox[
+                 {
+                  {
+                   PaneSelectorBox[
                     {
-                     GraphicsBox[
-                      {
-                       DynamicBox[
-                        FEPrivate`If[
-                         Typeset`hover$$,
-                         FEPrivate`If[
-                          CurrentValue["MouseButtonTest"],
-                          LightDarkSwitched[GrayLevel[0.537], GrayLevel[0.667]],
-                          LightDarkSwitched[GrayLevel[0.749], GrayLevel[0.8]]
-                         ],
-                         LightDarkSwitched[GrayLevel[0.6728], GrayLevel[0.5859]]
-                        ],
-                        Evaluator -> None
-                       ],
-                       CapForm["Round"],
-                       JoinForm["Round"],
-                       Thickness[0.3],
-                       LineBox[{{-1, 0}, {0, -1}, {1, 0}}]
-                      },
-                      AspectRatio -> Full,
-                      ImageSize -> {8, 8},
-                      ImagePadding -> {{1, 1}, {2, 3}},
-                      BaselinePosition -> Center -> Center
-                     ],
-                     PaneBox[
-                      DynamicBox[
-                       FEPrivate`FrontEndResource["ChatbookExpressions", "ThoughtsIcon"][
-                        CurrentValue[FontColor]
-                       ],
-                       Evaluator -> None
+                     LightDarkSwitched[GrayLevel[0.5342], GrayLevel[0.651]] ->
+                      GraphicsBox[
+                       {
+                        LightDarkSwitched[GrayLevel[0.6728], GrayLevel[0.5859]],
+                        CapForm["Round"],
+                        JoinForm["Round"],
+                        Thickness[0.3],
+                        LineBox[{{-1, 0}, {0, -1}, {1, 0}}]
+                       },
+                       AspectRatio -> Full,
+                       ImageSize -> {8, 8},
+                       ImagePadding -> {{1, 1}, {2, 3}},
+                       BaselinePosition -> Center -> Center
                       ],
-                      Alignment -> {Left, Center},
-                      BaselinePosition -> Scaled[0.27],
-                      ContentPadding -> False,
-                      FrameMargins -> {{0, 0}, {0, 0}},
-                      ImageMargins -> {{0, 2}, {2, 2}},
-                      ImageSize -> {20, 20},
-                      ImageSizeAction -> "ShrinkToFit"
-                     ],
-                     StyleBox[#2, FontWeight -> "Plain"]
-                    }
-                   },
-                   GridBoxAlignment -> {"Columns" -> {{Left}}, "Rows" -> {{Baseline}}},
-                   AutoDelete -> False,
-                   GridBoxItemSize -> {"Columns" -> {{Automatic}}, "Rows" -> {{Automatic}}},
-                   GridBoxSpacings -> {"Columns" -> {Automatic, 0.5, 0.2, {0.05}}},
-                   BaselinePosition -> {1, 1}
-                  ],
-                  FontColor ->
-                   Dynamic[
-                    FEPrivate`If[
-                     Typeset`hover$$,
-                     FEPrivate`If[
-                      CurrentValue["MouseButtonTest"],
-                      LightDarkSwitched[GrayLevel[0.537], GrayLevel[0.667]],
-                      LightDarkSwitched[GrayLevel[0.749], GrayLevel[0.8]]
-                     ],
-                     LightDarkSwitched[GrayLevel[0.5342], GrayLevel[0.651]]
-                    ],
-                    Evaluator -> None
+                     LightDarkSwitched[GrayLevel[0.749], GrayLevel[0.8]] ->
+                      GraphicsBox[
+                       {
+                        LightDarkSwitched[GrayLevel[0.749], GrayLevel[0.8]],
+                        CapForm["Round"],
+                        JoinForm["Round"],
+                        Thickness[0.3],
+                        LineBox[{{-1, 0}, {0, -1}, {1, 0}}]
+                       },
+                       AspectRatio -> Full,
+                       ImageSize -> {8, 8},
+                       ImagePadding -> {{1, 1}, {2, 3}},
+                       BaselinePosition -> Center -> Center
+                      ],
+                     LightDarkSwitched[GrayLevel[0.537], GrayLevel[0.667]] ->
+                      GraphicsBox[
+                       {
+                        LightDarkSwitched[GrayLevel[0.537], GrayLevel[0.667]],
+                        CapForm["Round"],
+                        JoinForm["Round"],
+                        Thickness[0.3],
+                        LineBox[{{-1, 0}, {0, -1}, {1, 0}}]
+                       },
+                       AspectRatio -> Full,
+                       ImageSize -> {8, 8},
+                       ImagePadding -> {{1, 1}, {2, 3}},
+                       BaselinePosition -> Center -> Center
+                      ]
+                    },
+                    Dynamic[CurrentValue[FontColor], Evaluator -> None],
+                    BaselinePosition -> Baseline,
+                    ImageSize -> Automatic
                    ],
-                  FontFamily -> "Source Sans Pro",
-                  FontSize -> 13,
-                  ShowStringCharacters -> False
-                 ],
-                 ButtonFunction :>
-                  (FEPrivate`Set[
-                   CurrentValue[EvaluationCell[], {TaggingRules, "Open"}],
-                   FEPrivate`If[
-                    FEPrivate`SameQ[
-                     CurrentValue[EvaluationCell[], {TaggingRules, "Open"}],
-                     True
+                   PaneBox[
+                    DynamicBox[
+                     FEPrivate`FrontEndResource["ChatbookExpressions", "ThoughtsIcon"][
+                      CurrentValue[FontColor]
+                     ],
+                     Evaluator -> None
                     ],
-                    False,
-                    True
-                   ]
-                  ];),
-                 Alignment -> Left,
-                 Appearance -> None,
-                 BaselinePosition -> Baseline,
-                 Evaluator -> None,
-                 Method -> "Preemptive"
+                    Alignment -> {Left, Center},
+                    BaselinePosition -> Scaled[0.27],
+                    ContentPadding -> False,
+                    FrameMargins -> {{0, 0}, {0, 0}},
+                    ImageMargins -> {{0, 2}, {2, 2}},
+                    ImageSize -> {20, 20},
+                    ImageSizeAction -> "ShrinkToFit"
+                   ],
+                   StyleBox[#2, FontWeight -> "Plain"]
+                  }
+                 },
+                 GridBoxAlignment -> {"Columns" -> {{Left}}, "Rows" -> {{Baseline}}},
+                 AutoDelete -> False,
+                 GridBoxItemSize -> {"Columns" -> {{Automatic}}, "Rows" -> {{Automatic}}},
+                 GridBoxSpacings -> {"Columns" -> {Automatic, 0.5, 0.2, {0.05}}},
+                 BaselinePosition -> {1, 1}
                 ],
-                MouseAppearanceTag["LinkHand"]
+                FontColor ->
+                 Dynamic[
+                  FEPrivate`If[
+                   CurrentValue["MouseOver"],
+                   FEPrivate`If[
+                    CurrentValue["MouseButtonTest"],
+                    LightDarkSwitched[GrayLevel[0.537], GrayLevel[0.667]],
+                    LightDarkSwitched[GrayLevel[0.749], GrayLevel[0.8]]
+                   ],
+                   LightDarkSwitched[GrayLevel[0.5342], GrayLevel[0.651]]
+                  ],
+                  Evaluator -> None
+                 ],
+                FontFamily -> "Source Sans Pro",
+                FontSize -> 13,
+                ShowStringCharacters -> False
                ],
-               EventHandlerTag[
-                {
-                 "MouseEntered" :> FEPrivate`Set[Typeset`hover$$, True],
-                 "MouseExited" :> FEPrivate`Set[Typeset`hover$$, False],
-                 Method -> "Preemptive",
-                 PassEventsDown -> True,
-                 PassEventsUp -> True
-                }
-               ]
+               ButtonFunction :>
+                (FEPrivate`Set[
+                 CurrentValue[EvaluationCell[], {TaggingRules, "Open"}],
+                 FEPrivate`If[
+                  FEPrivate`SameQ[
+                   CurrentValue[EvaluationCell[], {TaggingRules, "Open"}],
+                   True
+                  ],
+                  False,
+                  True
+                 ]
+                ];),
+               Alignment -> Left,
+               Appearance -> None,
+               BaselinePosition -> Baseline,
+               Evaluator -> None,
+               Method -> "Preemptive"
               ],
-              DynamicModuleValues :> { },
-              UnsavedVariables :> {Typeset`hover$$}
+              MouseAppearanceTag["LinkHand"]
              ],
              "\[SpanFromLeft]"
             },
@@ -8112,106 +8238,115 @@ Notebook[
              ]
             },
             {
-             DynamicModuleBox[
-              {Typeset`hover$$ = False},
-              TagBox[
-               TagBox[
-                ButtonBox[
-                 StyleBox[
-                  GridBox[
-                   {
+             TagBox[
+              ButtonBox[
+               StyleBox[
+                GridBox[
+                 {
+                  {
+                   PaneSelectorBox[
                     {
-                     GraphicsBox[
-                      {
-                       DynamicBox[
-                        FEPrivate`If[
-                         Typeset`hover$$,
-                         FEPrivate`If[
-                          CurrentValue["MouseButtonTest"],
-                          LightDarkSwitched[GrayLevel[0.537], GrayLevel[0.667]],
-                          LightDarkSwitched[GrayLevel[0.749], GrayLevel[0.8]]
-                         ],
-                         LightDarkSwitched[GrayLevel[0.6728], GrayLevel[0.5859]]
-                        ],
-                        Evaluator -> None
-                       ],
-                       CapForm["Round"],
-                       JoinForm["Round"],
-                       Thickness[0.3],
-                       LineBox[{{-1, 0}, {0, 1}, {1, 0}}]
-                      },
-                      AspectRatio -> Full,
-                      ImageSize -> {8, 8},
-                      ImagePadding -> {{1, 1}, {2, 3}},
-                      BaselinePosition -> Center -> Center
-                     ],
-                     DynamicBox[
-                      ToBoxes[
-                       FEPrivate`FrontEndResource[
-                        "ChatbookStrings",
-                        "FormattingHide"
-                       ],
-                       StandardForm
+                     LightDarkSwitched[GrayLevel[0.5342], GrayLevel[0.651]] ->
+                      GraphicsBox[
+                       {
+                        LightDarkSwitched[GrayLevel[0.6728], GrayLevel[0.5859]],
+                        CapForm["Round"],
+                        JoinForm["Round"],
+                        Thickness[0.3],
+                        LineBox[{{-1, 0}, {0, 1}, {1, 0}}]
+                       },
+                       AspectRatio -> Full,
+                       ImageSize -> {8, 8},
+                       ImagePadding -> {{1, 1}, {2, 3}},
+                       BaselinePosition -> Center -> Center
                       ],
-                      Evaluator -> None
-                     ]
-                    }
-                   },
-                   GridBoxAlignment -> {"Columns" -> {{Left}}, "Rows" -> {{Baseline}}},
-                   AutoDelete -> False,
-                   GridBoxItemSize -> {"Columns" -> {{Automatic}}, "Rows" -> {{Automatic}}},
-                   GridBoxSpacings -> {"Columns" -> {Automatic, 0.5, 0.2, {0.05}}},
-                   BaselinePosition -> {1, 1}
-                  ],
-                  FontColor ->
-                   Dynamic[
-                    FEPrivate`If[
-                     Typeset`hover$$,
-                     FEPrivate`If[
-                      CurrentValue["MouseButtonTest"],
-                      LightDarkSwitched[GrayLevel[0.537], GrayLevel[0.667]],
-                      LightDarkSwitched[GrayLevel[0.749], GrayLevel[0.8]]
+                     LightDarkSwitched[GrayLevel[0.749], GrayLevel[0.8]] ->
+                      GraphicsBox[
+                       {
+                        LightDarkSwitched[GrayLevel[0.749], GrayLevel[0.8]],
+                        CapForm["Round"],
+                        JoinForm["Round"],
+                        Thickness[0.3],
+                        LineBox[{{-1, 0}, {0, 1}, {1, 0}}]
+                       },
+                       AspectRatio -> Full,
+                       ImageSize -> {8, 8},
+                       ImagePadding -> {{1, 1}, {2, 3}},
+                       BaselinePosition -> Center -> Center
+                      ],
+                     LightDarkSwitched[GrayLevel[0.537], GrayLevel[0.667]] ->
+                      GraphicsBox[
+                       {
+                        LightDarkSwitched[GrayLevel[0.537], GrayLevel[0.667]],
+                        CapForm["Round"],
+                        JoinForm["Round"],
+                        Thickness[0.3],
+                        LineBox[{{-1, 0}, {0, 1}, {1, 0}}]
+                       },
+                       AspectRatio -> Full,
+                       ImageSize -> {8, 8},
+                       ImagePadding -> {{1, 1}, {2, 3}},
+                       BaselinePosition -> Center -> Center
+                      ]
+                    },
+                    Dynamic[CurrentValue[FontColor], Evaluator -> None],
+                    BaselinePosition -> Baseline,
+                    ImageSize -> Automatic
+                   ],
+                   DynamicBox[
+                    ToBoxes[
+                     FEPrivate`FrontEndResource[
+                      "ChatbookStrings",
+                      "FormattingHide"
                      ],
-                     LightDarkSwitched[GrayLevel[0.5342], GrayLevel[0.651]]
+                     StandardForm
                     ],
                     Evaluator -> None
-                   ],
-                  FontFamily -> "Source Sans Pro",
-                  FontSize -> 13,
-                  ShowStringCharacters -> False
-                 ],
-                 ButtonFunction :>
-                  (FEPrivate`Set[
-                   CurrentValue[EvaluationCell[], {TaggingRules, "Open"}],
-                   FEPrivate`If[
-                    FEPrivate`SameQ[
-                     CurrentValue[EvaluationCell[], {TaggingRules, "Open"}],
-                     True
-                    ],
-                    False,
-                    True
                    ]
-                  ];),
-                 Alignment -> Left,
-                 Appearance -> None,
-                 BaselinePosition -> Baseline,
-                 Evaluator -> None,
-                 Method -> "Preemptive"
+                  }
+                 },
+                 GridBoxAlignment -> {"Columns" -> {{Left}}, "Rows" -> {{Baseline}}},
+                 AutoDelete -> False,
+                 GridBoxItemSize -> {"Columns" -> {{Automatic}}, "Rows" -> {{Automatic}}},
+                 GridBoxSpacings -> {"Columns" -> {Automatic, 0.5, 0.2, {0.05}}},
+                 BaselinePosition -> {1, 1}
                 ],
-                MouseAppearanceTag["LinkHand"]
+                FontColor ->
+                 Dynamic[
+                  FEPrivate`If[
+                   CurrentValue["MouseOver"],
+                   FEPrivate`If[
+                    CurrentValue["MouseButtonTest"],
+                    LightDarkSwitched[GrayLevel[0.537], GrayLevel[0.667]],
+                    LightDarkSwitched[GrayLevel[0.749], GrayLevel[0.8]]
+                   ],
+                   LightDarkSwitched[GrayLevel[0.5342], GrayLevel[0.651]]
+                  ],
+                  Evaluator -> None
+                 ],
+                FontFamily -> "Source Sans Pro",
+                FontSize -> 13,
+                ShowStringCharacters -> False
                ],
-               EventHandlerTag[
-                {
-                 "MouseEntered" :> FEPrivate`Set[Typeset`hover$$, True],
-                 "MouseExited" :> FEPrivate`Set[Typeset`hover$$, False],
-                 Method -> "Preemptive",
-                 PassEventsDown -> True,
-                 PassEventsUp -> True
-                }
-               ]
+               ButtonFunction :>
+                (FEPrivate`Set[
+                 CurrentValue[EvaluationCell[], {TaggingRules, "Open"}],
+                 FEPrivate`If[
+                  FEPrivate`SameQ[
+                   CurrentValue[EvaluationCell[], {TaggingRules, "Open"}],
+                   True
+                  ],
+                  False,
+                  True
+                 ]
+                ];),
+               Alignment -> Left,
+               Appearance -> None,
+               BaselinePosition -> Baseline,
+               Evaluator -> None,
+               Method -> "Preemptive"
               ],
-              DynamicModuleValues :> { },
-              UnsavedVariables :> {Typeset`hover$$}
+              MouseAppearanceTag["LinkHand"]
              ],
              "\[SpanFromLeft]"
             }
@@ -8409,112 +8544,121 @@ Notebook[
           GridBox[
            {
             {
-             DynamicModuleBox[
-              {Typeset`hover$$ = False},
-              TagBox[
-               TagBox[
-                ButtonBox[
-                 StyleBox[
-                  GridBox[
-                   {
+             TagBox[
+              ButtonBox[
+               StyleBox[
+                GridBox[
+                 {
+                  {
+                   PaneSelectorBox[
                     {
-                     GraphicsBox[
-                      {
-                       DynamicBox[
-                        FEPrivate`If[
-                         Typeset`hover$$,
-                         FEPrivate`If[
-                          CurrentValue["MouseButtonTest"],
-                          LightDarkSwitched[GrayLevel[0.537], GrayLevel[0.667]],
-                          LightDarkSwitched[GrayLevel[0.749], GrayLevel[0.8]]
-                         ],
-                         LightDarkSwitched[GrayLevel[0.6728], GrayLevel[0.5859]]
-                        ],
-                        Evaluator -> None
-                       ],
-                       CapForm["Round"],
-                       JoinForm["Round"],
-                       Thickness[0.6],
-                       LineBox[{{0, -1}, {1, 0}, {0, 1}}]
-                      },
-                      AspectRatio -> Full,
-                      ImageSize -> {8, 8},
-                      ImagePadding -> {{3, 2}, {1, 1}},
-                      BaselinePosition -> Center -> Center
-                     ],
-                     PaneBox[
-                      DynamicBox[
-                       FEPrivate`FrontEndResource["ChatbookExpressions", "ThoughtsIcon"][
-                        CurrentValue[FontColor]
-                       ],
-                       Evaluator -> None
+                     LightDarkSwitched[GrayLevel[0.5342], GrayLevel[0.651]] ->
+                      GraphicsBox[
+                       {
+                        LightDarkSwitched[GrayLevel[0.6728], GrayLevel[0.5859]],
+                        CapForm["Round"],
+                        JoinForm["Round"],
+                        Thickness[0.6],
+                        LineBox[{{0, -1}, {1, 0}, {0, 1}}]
+                       },
+                       AspectRatio -> Full,
+                       ImageSize -> {8, 8},
+                       ImagePadding -> {{3, 2}, {1, 1}},
+                       BaselinePosition -> Center -> Center
                       ],
-                      Alignment -> {Left, Center},
-                      BaselinePosition -> Scaled[0.27],
-                      ContentPadding -> False,
-                      FrameMargins -> {{0, 0}, {0, 0}},
-                      ImageMargins -> {{0, 2}, {2, 2}},
-                      ImageSize -> {20, 20},
-                      ImageSizeAction -> "ShrinkToFit"
-                     ],
-                     StyleBox[#2, FontWeight -> "Plain"]
-                    }
-                   },
-                   GridBoxAlignment -> {"Columns" -> {{Left}}, "Rows" -> {{Baseline}}},
-                   AutoDelete -> False,
-                   GridBoxItemSize -> {"Columns" -> {{Automatic}}, "Rows" -> {{Automatic}}},
-                   GridBoxSpacings -> {"Columns" -> {Automatic, 0.5, 0.2, {0.05}}},
-                   BaselinePosition -> {1, 1}
-                  ],
-                  FontColor ->
-                   Dynamic[
-                    FEPrivate`If[
-                     Typeset`hover$$,
-                     FEPrivate`If[
-                      CurrentValue["MouseButtonTest"],
-                      LightDarkSwitched[GrayLevel[0.537], GrayLevel[0.667]],
-                      LightDarkSwitched[GrayLevel[0.749], GrayLevel[0.8]]
-                     ],
-                     LightDarkSwitched[GrayLevel[0.5342], GrayLevel[0.651]]
-                    ],
-                    Evaluator -> None
+                     LightDarkSwitched[GrayLevel[0.749], GrayLevel[0.8]] ->
+                      GraphicsBox[
+                       {
+                        LightDarkSwitched[GrayLevel[0.749], GrayLevel[0.8]],
+                        CapForm["Round"],
+                        JoinForm["Round"],
+                        Thickness[0.6],
+                        LineBox[{{0, -1}, {1, 0}, {0, 1}}]
+                       },
+                       AspectRatio -> Full,
+                       ImageSize -> {8, 8},
+                       ImagePadding -> {{3, 2}, {1, 1}},
+                       BaselinePosition -> Center -> Center
+                      ],
+                     LightDarkSwitched[GrayLevel[0.537], GrayLevel[0.667]] ->
+                      GraphicsBox[
+                       {
+                        LightDarkSwitched[GrayLevel[0.537], GrayLevel[0.667]],
+                        CapForm["Round"],
+                        JoinForm["Round"],
+                        Thickness[0.6],
+                        LineBox[{{0, -1}, {1, 0}, {0, 1}}]
+                       },
+                       AspectRatio -> Full,
+                       ImageSize -> {8, 8},
+                       ImagePadding -> {{3, 2}, {1, 1}},
+                       BaselinePosition -> Center -> Center
+                      ]
+                    },
+                    Dynamic[CurrentValue[FontColor], Evaluator -> None],
+                    BaselinePosition -> Baseline,
+                    ImageSize -> Automatic
                    ],
-                  FontFamily -> "Source Sans Pro",
-                  FontSize -> 13,
-                  ShowStringCharacters -> False
-                 ],
-                 ButtonFunction :>
-                  (FEPrivate`Set[
-                   CurrentValue[EvaluationCell[], {TaggingRules, "Open"}],
-                   FEPrivate`If[
-                    FEPrivate`SameQ[
-                     CurrentValue[EvaluationCell[], {TaggingRules, "Open"}],
-                     True
+                   PaneBox[
+                    DynamicBox[
+                     FEPrivate`FrontEndResource["ChatbookExpressions", "ThoughtsIcon"][
+                      CurrentValue[FontColor]
+                     ],
+                     Evaluator -> None
                     ],
-                    False,
-                    True
-                   ]
-                  ];),
-                 Alignment -> Left,
-                 Appearance -> None,
-                 BaselinePosition -> Baseline,
-                 Evaluator -> None,
-                 Method -> "Preemptive"
+                    Alignment -> {Left, Center},
+                    BaselinePosition -> Scaled[0.27],
+                    ContentPadding -> False,
+                    FrameMargins -> {{0, 0}, {0, 0}},
+                    ImageMargins -> {{0, 2}, {2, 2}},
+                    ImageSize -> {20, 20},
+                    ImageSizeAction -> "ShrinkToFit"
+                   ],
+                   StyleBox[#2, FontWeight -> "Plain"]
+                  }
+                 },
+                 GridBoxAlignment -> {"Columns" -> {{Left}}, "Rows" -> {{Baseline}}},
+                 AutoDelete -> False,
+                 GridBoxItemSize -> {"Columns" -> {{Automatic}}, "Rows" -> {{Automatic}}},
+                 GridBoxSpacings -> {"Columns" -> {Automatic, 0.5, 0.2, {0.05}}},
+                 BaselinePosition -> {1, 1}
                 ],
-                MouseAppearanceTag["LinkHand"]
+                FontColor ->
+                 Dynamic[
+                  FEPrivate`If[
+                   CurrentValue["MouseOver"],
+                   FEPrivate`If[
+                    CurrentValue["MouseButtonTest"],
+                    LightDarkSwitched[GrayLevel[0.537], GrayLevel[0.667]],
+                    LightDarkSwitched[GrayLevel[0.749], GrayLevel[0.8]]
+                   ],
+                   LightDarkSwitched[GrayLevel[0.5342], GrayLevel[0.651]]
+                  ],
+                  Evaluator -> None
+                 ],
+                FontFamily -> "Source Sans Pro",
+                FontSize -> 13,
+                ShowStringCharacters -> False
                ],
-               EventHandlerTag[
-                {
-                 "MouseEntered" :> FEPrivate`Set[Typeset`hover$$, True],
-                 "MouseExited" :> FEPrivate`Set[Typeset`hover$$, False],
-                 Method -> "Preemptive",
-                 PassEventsDown -> True,
-                 PassEventsUp -> True
-                }
-               ]
+               ButtonFunction :>
+                (FEPrivate`Set[
+                 CurrentValue[EvaluationCell[], {TaggingRules, "Open"}],
+                 FEPrivate`If[
+                  FEPrivate`SameQ[
+                   CurrentValue[EvaluationCell[], {TaggingRules, "Open"}],
+                   True
+                  ],
+                  False,
+                  True
+                 ]
+                ];),
+               Alignment -> Left,
+               Appearance -> None,
+               BaselinePosition -> Baseline,
+               Evaluator -> None,
+               Method -> "Preemptive"
               ],
-              DynamicModuleValues :> { },
-              UnsavedVariables :> {Typeset`hover$$}
+              MouseAppearanceTag["LinkHand"]
              ]
             }
            },
@@ -8528,112 +8672,121 @@ Notebook[
           GridBox[
            {
             {
-             DynamicModuleBox[
-              {Typeset`hover$$ = False},
-              TagBox[
-               TagBox[
-                ButtonBox[
-                 StyleBox[
-                  GridBox[
-                   {
+             TagBox[
+              ButtonBox[
+               StyleBox[
+                GridBox[
+                 {
+                  {
+                   PaneSelectorBox[
                     {
-                     GraphicsBox[
-                      {
-                       DynamicBox[
-                        FEPrivate`If[
-                         Typeset`hover$$,
-                         FEPrivate`If[
-                          CurrentValue["MouseButtonTest"],
-                          LightDarkSwitched[GrayLevel[0.537], GrayLevel[0.667]],
-                          LightDarkSwitched[GrayLevel[0.749], GrayLevel[0.8]]
-                         ],
-                         LightDarkSwitched[GrayLevel[0.6728], GrayLevel[0.5859]]
-                        ],
-                        Evaluator -> None
-                       ],
-                       CapForm["Round"],
-                       JoinForm["Round"],
-                       Thickness[0.3],
-                       LineBox[{{-1, 0}, {0, -1}, {1, 0}}]
-                      },
-                      AspectRatio -> Full,
-                      ImageSize -> {8, 8},
-                      ImagePadding -> {{1, 1}, {2, 3}},
-                      BaselinePosition -> Center -> Center
-                     ],
-                     PaneBox[
-                      DynamicBox[
-                       FEPrivate`FrontEndResource["ChatbookExpressions", "ThoughtsIcon"][
-                        CurrentValue[FontColor]
-                       ],
-                       Evaluator -> None
+                     LightDarkSwitched[GrayLevel[0.5342], GrayLevel[0.651]] ->
+                      GraphicsBox[
+                       {
+                        LightDarkSwitched[GrayLevel[0.6728], GrayLevel[0.5859]],
+                        CapForm["Round"],
+                        JoinForm["Round"],
+                        Thickness[0.3],
+                        LineBox[{{-1, 0}, {0, -1}, {1, 0}}]
+                       },
+                       AspectRatio -> Full,
+                       ImageSize -> {8, 8},
+                       ImagePadding -> {{1, 1}, {2, 3}},
+                       BaselinePosition -> Center -> Center
                       ],
-                      Alignment -> {Left, Center},
-                      BaselinePosition -> Scaled[0.27],
-                      ContentPadding -> False,
-                      FrameMargins -> {{0, 0}, {0, 0}},
-                      ImageMargins -> {{0, 2}, {2, 2}},
-                      ImageSize -> {20, 20},
-                      ImageSizeAction -> "ShrinkToFit"
-                     ],
-                     StyleBox[#2, FontWeight -> "Plain"]
-                    }
-                   },
-                   GridBoxAlignment -> {"Columns" -> {{Left}}, "Rows" -> {{Baseline}}},
-                   AutoDelete -> False,
-                   GridBoxItemSize -> {"Columns" -> {{Automatic}}, "Rows" -> {{Automatic}}},
-                   GridBoxSpacings -> {"Columns" -> {Automatic, 0.5, 0.2, {0.05}}},
-                   BaselinePosition -> {1, 1}
-                  ],
-                  FontColor ->
-                   Dynamic[
-                    FEPrivate`If[
-                     Typeset`hover$$,
-                     FEPrivate`If[
-                      CurrentValue["MouseButtonTest"],
-                      LightDarkSwitched[GrayLevel[0.537], GrayLevel[0.667]],
-                      LightDarkSwitched[GrayLevel[0.749], GrayLevel[0.8]]
-                     ],
-                     LightDarkSwitched[GrayLevel[0.5342], GrayLevel[0.651]]
-                    ],
-                    Evaluator -> None
+                     LightDarkSwitched[GrayLevel[0.749], GrayLevel[0.8]] ->
+                      GraphicsBox[
+                       {
+                        LightDarkSwitched[GrayLevel[0.749], GrayLevel[0.8]],
+                        CapForm["Round"],
+                        JoinForm["Round"],
+                        Thickness[0.3],
+                        LineBox[{{-1, 0}, {0, -1}, {1, 0}}]
+                       },
+                       AspectRatio -> Full,
+                       ImageSize -> {8, 8},
+                       ImagePadding -> {{1, 1}, {2, 3}},
+                       BaselinePosition -> Center -> Center
+                      ],
+                     LightDarkSwitched[GrayLevel[0.537], GrayLevel[0.667]] ->
+                      GraphicsBox[
+                       {
+                        LightDarkSwitched[GrayLevel[0.537], GrayLevel[0.667]],
+                        CapForm["Round"],
+                        JoinForm["Round"],
+                        Thickness[0.3],
+                        LineBox[{{-1, 0}, {0, -1}, {1, 0}}]
+                       },
+                       AspectRatio -> Full,
+                       ImageSize -> {8, 8},
+                       ImagePadding -> {{1, 1}, {2, 3}},
+                       BaselinePosition -> Center -> Center
+                      ]
+                    },
+                    Dynamic[CurrentValue[FontColor], Evaluator -> None],
+                    BaselinePosition -> Baseline,
+                    ImageSize -> Automatic
                    ],
-                  FontFamily -> "Source Sans Pro",
-                  FontSize -> 13,
-                  ShowStringCharacters -> False
-                 ],
-                 ButtonFunction :>
-                  (FEPrivate`Set[
-                   CurrentValue[EvaluationCell[], {TaggingRules, "Open"}],
-                   FEPrivate`If[
-                    FEPrivate`SameQ[
-                     CurrentValue[EvaluationCell[], {TaggingRules, "Open"}],
-                     True
+                   PaneBox[
+                    DynamicBox[
+                     FEPrivate`FrontEndResource["ChatbookExpressions", "ThoughtsIcon"][
+                      CurrentValue[FontColor]
+                     ],
+                     Evaluator -> None
                     ],
-                    False,
-                    True
-                   ]
-                  ];),
-                 Alignment -> Left,
-                 Appearance -> None,
-                 BaselinePosition -> Baseline,
-                 Evaluator -> None,
-                 Method -> "Preemptive"
+                    Alignment -> {Left, Center},
+                    BaselinePosition -> Scaled[0.27],
+                    ContentPadding -> False,
+                    FrameMargins -> {{0, 0}, {0, 0}},
+                    ImageMargins -> {{0, 2}, {2, 2}},
+                    ImageSize -> {20, 20},
+                    ImageSizeAction -> "ShrinkToFit"
+                   ],
+                   StyleBox[#2, FontWeight -> "Plain"]
+                  }
+                 },
+                 GridBoxAlignment -> {"Columns" -> {{Left}}, "Rows" -> {{Baseline}}},
+                 AutoDelete -> False,
+                 GridBoxItemSize -> {"Columns" -> {{Automatic}}, "Rows" -> {{Automatic}}},
+                 GridBoxSpacings -> {"Columns" -> {Automatic, 0.5, 0.2, {0.05}}},
+                 BaselinePosition -> {1, 1}
                 ],
-                MouseAppearanceTag["LinkHand"]
+                FontColor ->
+                 Dynamic[
+                  FEPrivate`If[
+                   CurrentValue["MouseOver"],
+                   FEPrivate`If[
+                    CurrentValue["MouseButtonTest"],
+                    LightDarkSwitched[GrayLevel[0.537], GrayLevel[0.667]],
+                    LightDarkSwitched[GrayLevel[0.749], GrayLevel[0.8]]
+                   ],
+                   LightDarkSwitched[GrayLevel[0.5342], GrayLevel[0.651]]
+                  ],
+                  Evaluator -> None
+                 ],
+                FontFamily -> "Source Sans Pro",
+                FontSize -> 13,
+                ShowStringCharacters -> False
                ],
-               EventHandlerTag[
-                {
-                 "MouseEntered" :> FEPrivate`Set[Typeset`hover$$, True],
-                 "MouseExited" :> FEPrivate`Set[Typeset`hover$$, False],
-                 Method -> "Preemptive",
-                 PassEventsDown -> True,
-                 PassEventsUp -> True
-                }
-               ]
+               ButtonFunction :>
+                (FEPrivate`Set[
+                 CurrentValue[EvaluationCell[], {TaggingRules, "Open"}],
+                 FEPrivate`If[
+                  FEPrivate`SameQ[
+                   CurrentValue[EvaluationCell[], {TaggingRules, "Open"}],
+                   True
+                  ],
+                  False,
+                  True
+                 ]
+                ];),
+               Alignment -> Left,
+               Appearance -> None,
+               BaselinePosition -> Baseline,
+               Evaluator -> None,
+               Method -> "Preemptive"
               ],
-              DynamicModuleValues :> { },
-              UnsavedVariables :> {Typeset`hover$$}
+              MouseAppearanceTag["LinkHand"]
              ],
              "\[SpanFromLeft]"
             },
@@ -8689,106 +8842,115 @@ Notebook[
              ]
             },
             {
-             DynamicModuleBox[
-              {Typeset`hover$$ = False},
-              TagBox[
-               TagBox[
-                ButtonBox[
-                 StyleBox[
-                  GridBox[
-                   {
+             TagBox[
+              ButtonBox[
+               StyleBox[
+                GridBox[
+                 {
+                  {
+                   PaneSelectorBox[
                     {
-                     GraphicsBox[
-                      {
-                       DynamicBox[
-                        FEPrivate`If[
-                         Typeset`hover$$,
-                         FEPrivate`If[
-                          CurrentValue["MouseButtonTest"],
-                          LightDarkSwitched[GrayLevel[0.537], GrayLevel[0.667]],
-                          LightDarkSwitched[GrayLevel[0.749], GrayLevel[0.8]]
-                         ],
-                         LightDarkSwitched[GrayLevel[0.6728], GrayLevel[0.5859]]
-                        ],
-                        Evaluator -> None
-                       ],
-                       CapForm["Round"],
-                       JoinForm["Round"],
-                       Thickness[0.3],
-                       LineBox[{{-1, 0}, {0, 1}, {1, 0}}]
-                      },
-                      AspectRatio -> Full,
-                      ImageSize -> {8, 8},
-                      ImagePadding -> {{1, 1}, {2, 3}},
-                      BaselinePosition -> Center -> Center
-                     ],
-                     DynamicBox[
-                      ToBoxes[
-                       FEPrivate`FrontEndResource[
-                        "ChatbookStrings",
-                        "FormattingHide"
-                       ],
-                       StandardForm
+                     LightDarkSwitched[GrayLevel[0.5342], GrayLevel[0.651]] ->
+                      GraphicsBox[
+                       {
+                        LightDarkSwitched[GrayLevel[0.6728], GrayLevel[0.5859]],
+                        CapForm["Round"],
+                        JoinForm["Round"],
+                        Thickness[0.3],
+                        LineBox[{{-1, 0}, {0, 1}, {1, 0}}]
+                       },
+                       AspectRatio -> Full,
+                       ImageSize -> {8, 8},
+                       ImagePadding -> {{1, 1}, {2, 3}},
+                       BaselinePosition -> Center -> Center
                       ],
-                      Evaluator -> None
-                     ]
-                    }
-                   },
-                   GridBoxAlignment -> {"Columns" -> {{Left}}, "Rows" -> {{Baseline}}},
-                   AutoDelete -> False,
-                   GridBoxItemSize -> {"Columns" -> {{Automatic}}, "Rows" -> {{Automatic}}},
-                   GridBoxSpacings -> {"Columns" -> {Automatic, 0.5, 0.2, {0.05}}},
-                   BaselinePosition -> {1, 1}
-                  ],
-                  FontColor ->
-                   Dynamic[
-                    FEPrivate`If[
-                     Typeset`hover$$,
-                     FEPrivate`If[
-                      CurrentValue["MouseButtonTest"],
-                      LightDarkSwitched[GrayLevel[0.537], GrayLevel[0.667]],
-                      LightDarkSwitched[GrayLevel[0.749], GrayLevel[0.8]]
+                     LightDarkSwitched[GrayLevel[0.749], GrayLevel[0.8]] ->
+                      GraphicsBox[
+                       {
+                        LightDarkSwitched[GrayLevel[0.749], GrayLevel[0.8]],
+                        CapForm["Round"],
+                        JoinForm["Round"],
+                        Thickness[0.3],
+                        LineBox[{{-1, 0}, {0, 1}, {1, 0}}]
+                       },
+                       AspectRatio -> Full,
+                       ImageSize -> {8, 8},
+                       ImagePadding -> {{1, 1}, {2, 3}},
+                       BaselinePosition -> Center -> Center
+                      ],
+                     LightDarkSwitched[GrayLevel[0.537], GrayLevel[0.667]] ->
+                      GraphicsBox[
+                       {
+                        LightDarkSwitched[GrayLevel[0.537], GrayLevel[0.667]],
+                        CapForm["Round"],
+                        JoinForm["Round"],
+                        Thickness[0.3],
+                        LineBox[{{-1, 0}, {0, 1}, {1, 0}}]
+                       },
+                       AspectRatio -> Full,
+                       ImageSize -> {8, 8},
+                       ImagePadding -> {{1, 1}, {2, 3}},
+                       BaselinePosition -> Center -> Center
+                      ]
+                    },
+                    Dynamic[CurrentValue[FontColor], Evaluator -> None],
+                    BaselinePosition -> Baseline,
+                    ImageSize -> Automatic
+                   ],
+                   DynamicBox[
+                    ToBoxes[
+                     FEPrivate`FrontEndResource[
+                      "ChatbookStrings",
+                      "FormattingHide"
                      ],
-                     LightDarkSwitched[GrayLevel[0.5342], GrayLevel[0.651]]
+                     StandardForm
                     ],
                     Evaluator -> None
-                   ],
-                  FontFamily -> "Source Sans Pro",
-                  FontSize -> 13,
-                  ShowStringCharacters -> False
-                 ],
-                 ButtonFunction :>
-                  (FEPrivate`Set[
-                   CurrentValue[EvaluationCell[], {TaggingRules, "Open"}],
-                   FEPrivate`If[
-                    FEPrivate`SameQ[
-                     CurrentValue[EvaluationCell[], {TaggingRules, "Open"}],
-                     True
-                    ],
-                    False,
-                    True
                    ]
-                  ];),
-                 Alignment -> Left,
-                 Appearance -> None,
-                 BaselinePosition -> Baseline,
-                 Evaluator -> None,
-                 Method -> "Preemptive"
+                  }
+                 },
+                 GridBoxAlignment -> {"Columns" -> {{Left}}, "Rows" -> {{Baseline}}},
+                 AutoDelete -> False,
+                 GridBoxItemSize -> {"Columns" -> {{Automatic}}, "Rows" -> {{Automatic}}},
+                 GridBoxSpacings -> {"Columns" -> {Automatic, 0.5, 0.2, {0.05}}},
+                 BaselinePosition -> {1, 1}
                 ],
-                MouseAppearanceTag["LinkHand"]
+                FontColor ->
+                 Dynamic[
+                  FEPrivate`If[
+                   CurrentValue["MouseOver"],
+                   FEPrivate`If[
+                    CurrentValue["MouseButtonTest"],
+                    LightDarkSwitched[GrayLevel[0.537], GrayLevel[0.667]],
+                    LightDarkSwitched[GrayLevel[0.749], GrayLevel[0.8]]
+                   ],
+                   LightDarkSwitched[GrayLevel[0.5342], GrayLevel[0.651]]
+                  ],
+                  Evaluator -> None
+                 ],
+                FontFamily -> "Source Sans Pro",
+                FontSize -> 13,
+                ShowStringCharacters -> False
                ],
-               EventHandlerTag[
-                {
-                 "MouseEntered" :> FEPrivate`Set[Typeset`hover$$, True],
-                 "MouseExited" :> FEPrivate`Set[Typeset`hover$$, False],
-                 Method -> "Preemptive",
-                 PassEventsDown -> True,
-                 PassEventsUp -> True
-                }
-               ]
+               ButtonFunction :>
+                (FEPrivate`Set[
+                 CurrentValue[EvaluationCell[], {TaggingRules, "Open"}],
+                 FEPrivate`If[
+                  FEPrivate`SameQ[
+                   CurrentValue[EvaluationCell[], {TaggingRules, "Open"}],
+                   True
+                  ],
+                  False,
+                  True
+                 ]
+                ];),
+               Alignment -> Left,
+               Appearance -> None,
+               BaselinePosition -> Baseline,
+               Evaluator -> None,
+               Method -> "Preemptive"
               ],
-              DynamicModuleValues :> { },
-              UnsavedVariables :> {Typeset`hover$$}
+              MouseAppearanceTag["LinkHand"]
              ],
              "\[SpanFromLeft]"
             }
@@ -8830,169 +8992,203 @@ Notebook[
        GridBox[
         {
          {
-          DynamicModuleBox[
-           {Typeset`hover$$ = False},
-           TagBox[
-            TagBox[
-             ButtonBox[
-              StyleBox[
-               GridBox[
-                {
+          TagBox[
+           ButtonBox[
+            StyleBox[
+             GridBox[
+              {
+               {
+                PaneSelectorBox[
                  {
-                  PaneSelectorBox[
-                   {
-                    True ->
-                     GraphicsBox[
-                      {
-                       DynamicBox[
-                        FEPrivate`If[
-                         Typeset`hover$$,
-                         FEPrivate`If[
-                          CurrentValue["MouseButtonTest"],
-                          LightDarkSwitched[GrayLevel[0.537], GrayLevel[0.667]],
-                          LightDarkSwitched[GrayLevel[0.749], GrayLevel[0.8]]
-                         ],
-                         LightDarkSwitched[GrayLevel[0.6728], GrayLevel[0.5859]]
-                        ],
-                        Evaluator -> None
-                       ],
-                       CapForm["Round"],
-                       JoinForm["Round"],
-                       Thickness[0.3],
-                       LineBox[{{-1, 0}, {0, -1}, {1, 0}}]
-                      },
-                      AspectRatio -> Full,
-                      ImageSize -> {8, 8},
-                      ImagePadding -> {{1, 1}, {2, 3}},
-                      BaselinePosition -> Center -> Center
-                     ],
-                    False ->
-                     GraphicsBox[
-                      {
-                       DynamicBox[
-                        FEPrivate`If[
-                         Typeset`hover$$,
-                         FEPrivate`If[
-                          CurrentValue["MouseButtonTest"],
-                          LightDarkSwitched[GrayLevel[0.537], GrayLevel[0.667]],
-                          LightDarkSwitched[GrayLevel[0.749], GrayLevel[0.8]]
-                         ],
-                         LightDarkSwitched[GrayLevel[0.6728], GrayLevel[0.5859]]
-                        ],
-                        Evaluator -> None
-                       ],
-                       CapForm["Round"],
-                       JoinForm["Round"],
-                       Thickness[0.6],
-                       LineBox[{{0, -1}, {1, 0}, {0, 1}}]
-                      },
-                      AspectRatio -> Full,
-                      ImageSize -> {8, 8},
-                      ImagePadding -> {{3, 2}, {1, 1}},
-                      BaselinePosition -> Center -> Center
-                     ]
-                   },
-                   Dynamic[
-                    TrueQ[
-                     CurrentValue[
-                      EvaluationCell[],
-                      {TaggingRules, "WorkGroupOpen"}
-                     ]
-                    ],
-                    Evaluator -> None
-                   ],
-                   BaselinePosition -> Baseline,
-                   ImageSize -> Automatic
-                  ],
-                  DynamicBox[
-                   ToBoxes[
-                    Style[
-                     If[ NumberQ[#1],
-                      StringReplace[
-                       Replace[
-                        FrontEndResource["ChatbookStrings", "FormattingWorkedFor"],
-                        Except[Blank[String]] :> "Worked for `1`"
-                       ],
-                       "`1`" ->
-                        Function[Typeset`seconds, With[{Typeset`t = Max[0, Round[Typeset`seconds]]}, With[{Typeset`spec = Which[Typeset`t < 60, {"FormattingDurationSeconds", {Typeset`t}, "`1`s"}, Typeset`t < 3600, {"FormattingDurationMinutes", {Quotient[Typeset`t, 60], Mod[Typeset`t, 60]}, "`1`m `2`s"}, True, {"FormattingDurationHours", {Quotient[Typeset`t, 3600], Quotient[Mod[Typeset`t, 3600], 60]}, "`1`h `2`m"}]}, StringReplace[Replace[FrontEndResource["ChatbookStrings", Part[Typeset`spec, 1]], Except[Blank[String]] :> Part[Typeset`spec, 3]], StringExpression["`", Pattern[Typeset`i, Repeated[DigitCharacter]], "`"] :> ToString[Part[Typeset`spec, 2, ToExpression[Typeset`i]]]]]]][
-                         #1
-                        ]
+                  True ->
+                   PaneSelectorBox[
+                    {
+                     LightDarkSwitched[GrayLevel[0.5342], GrayLevel[0.651]] ->
+                      GraphicsBox[
+                       {
+                        LightDarkSwitched[GrayLevel[0.6728], GrayLevel[0.5859]],
+                        CapForm["Round"],
+                        JoinForm["Round"],
+                        Thickness[0.3],
+                        LineBox[{{-1, 0}, {0, -1}, {1, 0}}]
+                       },
+                       AspectRatio -> Full,
+                       ImageSize -> {8, 8},
+                       ImagePadding -> {{1, 1}, {2, 3}},
+                       BaselinePosition -> Center -> Center
                       ],
-                      Replace[
-                       FrontEndResource["ChatbookStrings", "FormattingWorked"],
-                       Except[Blank[String]] :> "Worked"
+                     LightDarkSwitched[GrayLevel[0.749], GrayLevel[0.8]] ->
+                      GraphicsBox[
+                       {
+                        LightDarkSwitched[GrayLevel[0.749], GrayLevel[0.8]],
+                        CapForm["Round"],
+                        JoinForm["Round"],
+                        Thickness[0.3],
+                        LineBox[{{-1, 0}, {0, -1}, {1, 0}}]
+                       },
+                       AspectRatio -> Full,
+                       ImageSize -> {8, 8},
+                       ImagePadding -> {{1, 1}, {2, 3}},
+                       BaselinePosition -> Center -> Center
+                      ],
+                     LightDarkSwitched[GrayLevel[0.537], GrayLevel[0.667]] ->
+                      GraphicsBox[
+                       {
+                        LightDarkSwitched[GrayLevel[0.537], GrayLevel[0.667]],
+                        CapForm["Round"],
+                        JoinForm["Round"],
+                        Thickness[0.3],
+                        LineBox[{{-1, 0}, {0, -1}, {1, 0}}]
+                       },
+                       AspectRatio -> Full,
+                       ImageSize -> {8, 8},
+                       ImagePadding -> {{1, 1}, {2, 3}},
+                       BaselinePosition -> Center -> Center
                       ]
-                     ],
-                     FontWeight -> "Plain"
-                    ],
-                    StandardForm
+                    },
+                    Dynamic[CurrentValue[FontColor], Evaluator -> None],
+                    BaselinePosition -> Baseline,
+                    ImageSize -> Automatic
                    ],
-                   Evaluator -> "System",
-                   TrackedSymbols :> { }
-                  ]
-                 }
-                },
-                GridBoxAlignment -> {"Columns" -> {{Left}}, "Rows" -> {{Baseline}}},
-                AutoDelete -> False,
-                GridBoxItemSize -> {"Columns" -> {{Automatic}}, "Rows" -> {{Automatic}}},
-                GridBoxSpacings -> {"Columns" -> {Automatic, 0.5, 0.2, {0.05}}},
-                BaselinePosition -> {1, 1}
-               ],
-               FontColor ->
-                Dynamic[
-                 FEPrivate`If[
-                  Typeset`hover$$,
-                  FEPrivate`If[
-                   CurrentValue["MouseButtonTest"],
-                   LightDarkSwitched[GrayLevel[0.537], GrayLevel[0.667]],
-                   LightDarkSwitched[GrayLevel[0.749], GrayLevel[0.8]]
+                  False ->
+                   PaneSelectorBox[
+                    {
+                     LightDarkSwitched[GrayLevel[0.5342], GrayLevel[0.651]] ->
+                      GraphicsBox[
+                       {
+                        LightDarkSwitched[GrayLevel[0.6728], GrayLevel[0.5859]],
+                        CapForm["Round"],
+                        JoinForm["Round"],
+                        Thickness[0.6],
+                        LineBox[{{0, -1}, {1, 0}, {0, 1}}]
+                       },
+                       AspectRatio -> Full,
+                       ImageSize -> {8, 8},
+                       ImagePadding -> {{3, 2}, {1, 1}},
+                       BaselinePosition -> Center -> Center
+                      ],
+                     LightDarkSwitched[GrayLevel[0.749], GrayLevel[0.8]] ->
+                      GraphicsBox[
+                       {
+                        LightDarkSwitched[GrayLevel[0.749], GrayLevel[0.8]],
+                        CapForm["Round"],
+                        JoinForm["Round"],
+                        Thickness[0.6],
+                        LineBox[{{0, -1}, {1, 0}, {0, 1}}]
+                       },
+                       AspectRatio -> Full,
+                       ImageSize -> {8, 8},
+                       ImagePadding -> {{3, 2}, {1, 1}},
+                       BaselinePosition -> Center -> Center
+                      ],
+                     LightDarkSwitched[GrayLevel[0.537], GrayLevel[0.667]] ->
+                      GraphicsBox[
+                       {
+                        LightDarkSwitched[GrayLevel[0.537], GrayLevel[0.667]],
+                        CapForm["Round"],
+                        JoinForm["Round"],
+                        Thickness[0.6],
+                        LineBox[{{0, -1}, {1, 0}, {0, 1}}]
+                       },
+                       AspectRatio -> Full,
+                       ImageSize -> {8, 8},
+                       ImagePadding -> {{3, 2}, {1, 1}},
+                       BaselinePosition -> Center -> Center
+                      ]
+                    },
+                    Dynamic[CurrentValue[FontColor], Evaluator -> None],
+                    BaselinePosition -> Baseline,
+                    ImageSize -> Automatic
+                   ]
+                 },
+                 Dynamic[
+                  TrueQ[
+                   CurrentValue[
+                    EvaluationCell[],
+                    {TaggingRules, "WorkGroupOpen"}
+                   ]
                   ],
-                  LightDarkSwitched[GrayLevel[0.5342], GrayLevel[0.651]]
+                  Evaluator -> None
                  ],
-                 Evaluator -> None
+                 BaselinePosition -> Baseline,
+                 ImageSize -> Automatic
                 ],
-               FontFamily -> "Source Sans Pro",
-               FontSize -> 13,
-               ShowStringCharacters -> False
+                DynamicBox[
+                 ToBoxes[
+                  Style[
+                   If[ NumberQ[#1],
+                    StringReplace[
+                     Replace[
+                      FrontEndResource["ChatbookStrings", "FormattingWorkedFor"],
+                      Except[Blank[String]] :> "Worked for `1`"
+                     ],
+                     "`1`" ->
+                      Function[Typeset`seconds, With[{Typeset`t = Max[0, Round[Typeset`seconds]]}, With[{Typeset`spec = Which[Typeset`t < 60, {"FormattingDurationSeconds", {Typeset`t}, "`1`s"}, Typeset`t < 3600, {"FormattingDurationMinutes", {Quotient[Typeset`t, 60], Mod[Typeset`t, 60]}, "`1`m `2`s"}, True, {"FormattingDurationHours", {Quotient[Typeset`t, 3600], Quotient[Mod[Typeset`t, 3600], 60]}, "`1`h `2`m"}]}, StringReplace[Replace[FrontEndResource["ChatbookStrings", Part[Typeset`spec, 1]], Except[Blank[String]] :> Part[Typeset`spec, 3]], StringExpression["`", Pattern[Typeset`i, Repeated[DigitCharacter]], "`"] :> ToString[Part[Typeset`spec, 2, ToExpression[Typeset`i]]]]]]][
+                       #1
+                      ]
+                    ],
+                    Replace[
+                     FrontEndResource["ChatbookStrings", "FormattingWorked"],
+                     Except[Blank[String]] :> "Worked"
+                    ]
+                   ],
+                   FontWeight -> "Plain"
+                  ],
+                  StandardForm
+                 ],
+                 Evaluator -> "System",
+                 TrackedSymbols :> { }
+                ]
+               }
+              },
+              GridBoxAlignment -> {"Columns" -> {{Left}}, "Rows" -> {{Baseline}}},
+              AutoDelete -> False,
+              GridBoxItemSize -> {"Columns" -> {{Automatic}}, "Rows" -> {{Automatic}}},
+              GridBoxSpacings -> {"Columns" -> {Automatic, 0.5, 0.2, {0.05}}},
+              BaselinePosition -> {1, 1}
+             ],
+             FontColor ->
+              Dynamic[
+               FEPrivate`If[
+                CurrentValue["MouseOver"],
+                FEPrivate`If[
+                 CurrentValue["MouseButtonTest"],
+                 LightDarkSwitched[GrayLevel[0.537], GrayLevel[0.667]],
+                 LightDarkSwitched[GrayLevel[0.749], GrayLevel[0.8]]
+                ],
+                LightDarkSwitched[GrayLevel[0.5342], GrayLevel[0.651]]
+               ],
+               Evaluator -> None
               ],
-              ButtonFunction :>
-               (FEPrivate`Set[
+             FontFamily -> "Source Sans Pro",
+             FontSize -> 13,
+             ShowStringCharacters -> False
+            ],
+            ButtonFunction :>
+             (FEPrivate`Set[
+              CurrentValue[
+               EvaluationCell[],
+               {TaggingRules, "WorkGroupOpen"}
+              ],
+              FEPrivate`If[
+               FEPrivate`SameQ[
                 CurrentValue[
                  EvaluationCell[],
                  {TaggingRules, "WorkGroupOpen"}
                 ],
-                FEPrivate`If[
-                 FEPrivate`SameQ[
-                  CurrentValue[
-                   EvaluationCell[],
-                   {TaggingRules, "WorkGroupOpen"}
-                  ],
-                  True
-                 ],
-                 False,
-                 True
-                ]
-               ];),
-              Alignment -> Left,
-              Appearance -> None,
-              BaselinePosition -> Baseline,
-              Evaluator -> None,
-              Method -> "Preemptive"
-             ],
-             MouseAppearanceTag["LinkHand"]
-            ],
-            EventHandlerTag[
-             {
-              "MouseEntered" :> FEPrivate`Set[Typeset`hover$$, True],
-              "MouseExited" :> FEPrivate`Set[Typeset`hover$$, False],
-              Method -> "Preemptive",
-              PassEventsDown -> True,
-              PassEventsUp -> True
-             }
-            ]
+                True
+               ],
+               False,
+               True
+              ]
+             ];),
+            Alignment -> Left,
+            Appearance -> None,
+            BaselinePosition -> Baseline,
+            Evaluator -> None,
+            Method -> "Preemptive"
            ],
-           DynamicModuleValues :> { },
-           UnsavedVariables :> {Typeset`hover$$}
+           MouseAppearanceTag["LinkHand"]
           ]
          }
         },
@@ -9017,189 +9213,223 @@ Notebook[
        GridBox[
         {
          {
-          DynamicModuleBox[
-           {Typeset`hover$$ = False},
-           TagBox[
-            TagBox[
-             ButtonBox[
-              StyleBox[
-               GridBox[
-                {
+          TagBox[
+           ButtonBox[
+            StyleBox[
+             GridBox[
+              {
+               {
+                PaneSelectorBox[
                  {
-                  PaneSelectorBox[
-                   {
-                    True ->
-                     GraphicsBox[
-                      {
-                       DynamicBox[
-                        FEPrivate`If[
-                         Typeset`hover$$,
-                         FEPrivate`If[
-                          CurrentValue["MouseButtonTest"],
-                          LightDarkSwitched[GrayLevel[0.537], GrayLevel[0.667]],
-                          LightDarkSwitched[GrayLevel[0.749], GrayLevel[0.8]]
-                         ],
-                         LightDarkSwitched[GrayLevel[0.6728], GrayLevel[0.5859]]
-                        ],
-                        Evaluator -> None
-                       ],
-                       CapForm["Round"],
-                       JoinForm["Round"],
-                       Thickness[0.3],
-                       LineBox[{{-1, 0}, {0, -1}, {1, 0}}]
-                      },
-                      AspectRatio -> Full,
-                      ImageSize -> {8, 8},
-                      ImagePadding -> {{1, 1}, {2, 3}},
-                      BaselinePosition -> Center -> Center
-                     ],
-                    False ->
-                     GraphicsBox[
-                      {
-                       DynamicBox[
-                        FEPrivate`If[
-                         Typeset`hover$$,
-                         FEPrivate`If[
-                          CurrentValue["MouseButtonTest"],
-                          LightDarkSwitched[GrayLevel[0.537], GrayLevel[0.667]],
-                          LightDarkSwitched[GrayLevel[0.749], GrayLevel[0.8]]
-                         ],
-                         LightDarkSwitched[GrayLevel[0.6728], GrayLevel[0.5859]]
-                        ],
-                        Evaluator -> None
-                       ],
-                       CapForm["Round"],
-                       JoinForm["Round"],
-                       Thickness[0.6],
-                       LineBox[{{0, -1}, {1, 0}, {0, 1}}]
-                      },
-                      AspectRatio -> Full,
-                      ImageSize -> {8, 8},
-                      ImagePadding -> {{3, 2}, {1, 1}},
-                      BaselinePosition -> Center -> Center
-                     ]
-                   },
-                   Dynamic[
-                    TrueQ[
-                     CurrentValue[
-                      EvaluationCell[],
-                      {TaggingRules, "WorkGroupOpen"}
-                     ]
-                    ],
-                    Evaluator -> None
-                   ],
-                   BaselinePosition -> Baseline,
-                   ImageSize -> Automatic
-                  ],
-                  StyleBox[
-                   RowBox[
+                  True ->
+                   PaneSelectorBox[
                     {
-                     DynamicBox[
-                      ToBoxes[
-                       Replace[
-                        FrontEndResource["ChatbookStrings", "FormattingWorking"],
-                        Except[Blank[String]] :> "Working"
-                       ],
-                       StandardForm
+                     LightDarkSwitched[GrayLevel[0.5342], GrayLevel[0.651]] ->
+                      GraphicsBox[
+                       {
+                        LightDarkSwitched[GrayLevel[0.6728], GrayLevel[0.5859]],
+                        CapForm["Round"],
+                        JoinForm["Round"],
+                        Thickness[0.3],
+                        LineBox[{{-1, 0}, {0, -1}, {1, 0}}]
+                       },
+                       AspectRatio -> Full,
+                       ImageSize -> {8, 8},
+                       ImagePadding -> {{1, 1}, {2, 3}},
+                       BaselinePosition -> Center -> Center
                       ],
-                      Evaluator -> "System",
-                      TrackedSymbols :> { }
-                     ],
-                     "\[MediumSpace]\[FilledVerySmallSquare]\[MediumSpace]",
-                     DynamicBox[
-                      ToBoxes[
-                       Function[Typeset`seconds, With[{Typeset`t = Max[0, Round[Typeset`seconds]]}, With[{Typeset`spec = Which[Typeset`t < 60, {"FormattingDurationSeconds", {Typeset`t}, "`1`s"}, Typeset`t < 3600, {"FormattingDurationMinutes", {Quotient[Typeset`t, 60], Mod[Typeset`t, 60]}, "`1`m `2`s"}, True, {"FormattingDurationHours", {Quotient[Typeset`t, 3600], Quotient[Mod[Typeset`t, 3600], 60]}, "`1`h `2`m"}]}, StringReplace[Replace[FrontEndResource["ChatbookStrings", Part[Typeset`spec, 1]], Except[Blank[String]] :> Part[Typeset`spec, 3]], StringExpression["`", Pattern[Typeset`i, Repeated[DigitCharacter]], "`"] :> ToString[Part[Typeset`spec, 2, ToExpression[Typeset`i]]]]]]][
-                        AbsoluteTime[] - #1
-                       ],
-                       StandardForm
+                     LightDarkSwitched[GrayLevel[0.749], GrayLevel[0.8]] ->
+                      GraphicsBox[
+                       {
+                        LightDarkSwitched[GrayLevel[0.749], GrayLevel[0.8]],
+                        CapForm["Round"],
+                        JoinForm["Round"],
+                        Thickness[0.3],
+                        LineBox[{{-1, 0}, {0, -1}, {1, 0}}]
+                       },
+                       AspectRatio -> Full,
+                       ImageSize -> {8, 8},
+                       ImagePadding -> {{1, 1}, {2, 3}},
+                       BaselinePosition -> Center -> Center
                       ],
-                      Evaluator -> "System",
-                      TrackedSymbols :> { },
-                      UpdateInterval -> 1
-                     ],
-                     "\[MediumSpace]\[FilledVerySmallSquare]\[MediumSpace]",
-                     #2
-                    }
+                     LightDarkSwitched[GrayLevel[0.537], GrayLevel[0.667]] ->
+                      GraphicsBox[
+                       {
+                        LightDarkSwitched[GrayLevel[0.537], GrayLevel[0.667]],
+                        CapForm["Round"],
+                        JoinForm["Round"],
+                        Thickness[0.3],
+                        LineBox[{{-1, 0}, {0, -1}, {1, 0}}]
+                       },
+                       AspectRatio -> Full,
+                       ImageSize -> {8, 8},
+                       ImagePadding -> {{1, 1}, {2, 3}},
+                       BaselinePosition -> Center -> Center
+                      ]
+                    },
+                    Dynamic[CurrentValue[FontColor], Evaluator -> None],
+                    BaselinePosition -> Baseline,
+                    ImageSize -> Automatic
                    ],
-                   FontWeight -> "Plain",
-                   LineBreakWithin -> False
+                  False ->
+                   PaneSelectorBox[
+                    {
+                     LightDarkSwitched[GrayLevel[0.5342], GrayLevel[0.651]] ->
+                      GraphicsBox[
+                       {
+                        LightDarkSwitched[GrayLevel[0.6728], GrayLevel[0.5859]],
+                        CapForm["Round"],
+                        JoinForm["Round"],
+                        Thickness[0.6],
+                        LineBox[{{0, -1}, {1, 0}, {0, 1}}]
+                       },
+                       AspectRatio -> Full,
+                       ImageSize -> {8, 8},
+                       ImagePadding -> {{3, 2}, {1, 1}},
+                       BaselinePosition -> Center -> Center
+                      ],
+                     LightDarkSwitched[GrayLevel[0.749], GrayLevel[0.8]] ->
+                      GraphicsBox[
+                       {
+                        LightDarkSwitched[GrayLevel[0.749], GrayLevel[0.8]],
+                        CapForm["Round"],
+                        JoinForm["Round"],
+                        Thickness[0.6],
+                        LineBox[{{0, -1}, {1, 0}, {0, 1}}]
+                       },
+                       AspectRatio -> Full,
+                       ImageSize -> {8, 8},
+                       ImagePadding -> {{3, 2}, {1, 1}},
+                       BaselinePosition -> Center -> Center
+                      ],
+                     LightDarkSwitched[GrayLevel[0.537], GrayLevel[0.667]] ->
+                      GraphicsBox[
+                       {
+                        LightDarkSwitched[GrayLevel[0.537], GrayLevel[0.667]],
+                        CapForm["Round"],
+                        JoinForm["Round"],
+                        Thickness[0.6],
+                        LineBox[{{0, -1}, {1, 0}, {0, 1}}]
+                       },
+                       AspectRatio -> Full,
+                       ImageSize -> {8, 8},
+                       ImagePadding -> {{3, 2}, {1, 1}},
+                       BaselinePosition -> Center -> Center
+                      ]
+                    },
+                    Dynamic[CurrentValue[FontColor], Evaluator -> None],
+                    BaselinePosition -> Baseline,
+                    ImageSize -> Automatic
+                   ]
+                 },
+                 Dynamic[
+                  TrueQ[
+                   CurrentValue[
+                    EvaluationCell[],
+                    {TaggingRules, "WorkGroupOpen"}
+                   ]
                   ],
-                  AdjustmentBox[
-                   TagBox[
-                    DynamicBox[
-                     FEPrivate`FrontEndResource[
-                      "ChatbookExpressions",
-                      "PercolateProgressAnimation"
-                     ],
-                     Evaluator -> None
-                    ],
-                    "ChatbookActiveToolProgress"
-                   ],
-                   BoxMargins -> {{0.7, 0}, {0, 0}}
-                  ]
-                 }
-                },
-                GridBoxAlignment -> {"Columns" -> {{Left}}, "Rows" -> {{Baseline}}},
-                AutoDelete -> False,
-                GridBoxItemSize -> {"Columns" -> {{Automatic}}, "Rows" -> {{Automatic}}},
-                GridBoxSpacings -> {"Columns" -> {Automatic, 0.5, 0.2, {0.05}}},
-                BaselinePosition -> {1, 1}
-               ],
-               FontColor ->
-                Dynamic[
-                 FEPrivate`If[
-                  Typeset`hover$$,
-                  FEPrivate`If[
-                   CurrentValue["MouseButtonTest"],
-                   LightDarkSwitched[GrayLevel[0.537], GrayLevel[0.667]],
-                   LightDarkSwitched[GrayLevel[0.749], GrayLevel[0.8]]
-                  ],
-                  LightDarkSwitched[GrayLevel[0.5342], GrayLevel[0.651]]
+                  Evaluator -> None
                  ],
-                 Evaluator -> None
+                 BaselinePosition -> Baseline,
+                 ImageSize -> Automatic
                 ],
-               FontFamily -> "Source Sans Pro",
-               FontSize -> 13,
-               ShowStringCharacters -> False
+                StyleBox[
+                 RowBox[
+                  {
+                   DynamicBox[
+                    ToBoxes[
+                     Replace[
+                      FrontEndResource["ChatbookStrings", "FormattingWorking"],
+                      Except[Blank[String]] :> "Working"
+                     ],
+                     StandardForm
+                    ],
+                    Evaluator -> "System",
+                    TrackedSymbols :> { }
+                   ],
+                   "\[MediumSpace]\[FilledVerySmallSquare]\[MediumSpace]",
+                   DynamicBox[
+                    ToBoxes[
+                     Function[Typeset`seconds, With[{Typeset`t = Max[0, Round[Typeset`seconds]]}, With[{Typeset`spec = Which[Typeset`t < 60, {"FormattingDurationSeconds", {Typeset`t}, "`1`s"}, Typeset`t < 3600, {"FormattingDurationMinutes", {Quotient[Typeset`t, 60], Mod[Typeset`t, 60]}, "`1`m `2`s"}, True, {"FormattingDurationHours", {Quotient[Typeset`t, 3600], Quotient[Mod[Typeset`t, 3600], 60]}, "`1`h `2`m"}]}, StringReplace[Replace[FrontEndResource["ChatbookStrings", Part[Typeset`spec, 1]], Except[Blank[String]] :> Part[Typeset`spec, 3]], StringExpression["`", Pattern[Typeset`i, Repeated[DigitCharacter]], "`"] :> ToString[Part[Typeset`spec, 2, ToExpression[Typeset`i]]]]]]][
+                      AbsoluteTime[] - #1
+                     ],
+                     StandardForm
+                    ],
+                    Evaluator -> "System",
+                    TrackedSymbols :> { },
+                    UpdateInterval -> 1
+                   ],
+                   "\[MediumSpace]\[FilledVerySmallSquare]\[MediumSpace]",
+                   #2
+                  }
+                 ],
+                 FontWeight -> "Plain",
+                 LineBreakWithin -> False
+                ],
+                AdjustmentBox[
+                 TagBox[
+                  DynamicBox[
+                   FEPrivate`FrontEndResource[
+                    "ChatbookExpressions",
+                    "PercolateProgressAnimation"
+                   ],
+                   Evaluator -> None
+                  ],
+                  "ChatbookActiveToolProgress"
+                 ],
+                 BoxMargins -> {{0.7, 0}, {0, 0}}
+                ]
+               }
+              },
+              GridBoxAlignment -> {"Columns" -> {{Left}}, "Rows" -> {{Baseline}}},
+              AutoDelete -> False,
+              GridBoxItemSize -> {"Columns" -> {{Automatic}}, "Rows" -> {{Automatic}}},
+              GridBoxSpacings -> {"Columns" -> {Automatic, 0.5, 0.2, {0.05}}},
+              BaselinePosition -> {1, 1}
+             ],
+             FontColor ->
+              Dynamic[
+               FEPrivate`If[
+                CurrentValue["MouseOver"],
+                FEPrivate`If[
+                 CurrentValue["MouseButtonTest"],
+                 LightDarkSwitched[GrayLevel[0.537], GrayLevel[0.667]],
+                 LightDarkSwitched[GrayLevel[0.749], GrayLevel[0.8]]
+                ],
+                LightDarkSwitched[GrayLevel[0.5342], GrayLevel[0.651]]
+               ],
+               Evaluator -> None
               ],
-              ButtonFunction :>
-               (FEPrivate`Set[
+             FontFamily -> "Source Sans Pro",
+             FontSize -> 13,
+             ShowStringCharacters -> False
+            ],
+            ButtonFunction :>
+             (FEPrivate`Set[
+              CurrentValue[
+               EvaluationCell[],
+               {TaggingRules, "WorkGroupOpen"}
+              ],
+              FEPrivate`If[
+               FEPrivate`SameQ[
                 CurrentValue[
                  EvaluationCell[],
                  {TaggingRules, "WorkGroupOpen"}
                 ],
-                FEPrivate`If[
-                 FEPrivate`SameQ[
-                  CurrentValue[
-                   EvaluationCell[],
-                   {TaggingRules, "WorkGroupOpen"}
-                  ],
-                  True
-                 ],
-                 False,
-                 True
-                ]
-               ];),
-              Alignment -> Left,
-              Appearance -> None,
-              BaselinePosition -> Baseline,
-              Evaluator -> None,
-              Method -> "Preemptive"
-             ],
-             MouseAppearanceTag["LinkHand"]
-            ],
-            EventHandlerTag[
-             {
-              "MouseEntered" :> FEPrivate`Set[Typeset`hover$$, True],
-              "MouseExited" :> FEPrivate`Set[Typeset`hover$$, False],
-              Method -> "Preemptive",
-              PassEventsDown -> True,
-              PassEventsUp -> True
-             }
-            ]
+                True
+               ],
+               False,
+               True
+              ]
+             ];),
+            Alignment -> Left,
+            Appearance -> None,
+            BaselinePosition -> Baseline,
+            Evaluator -> None,
+            Method -> "Preemptive"
            ],
-           DynamicModuleValues :> { },
-           UnsavedVariables :> {Typeset`hover$$}
+           MouseAppearanceTag["LinkHand"]
           ]
          }
         },
@@ -9224,112 +9454,121 @@ Notebook[
        GridBox[
         {
          {
-          DynamicModuleBox[
-           {Typeset`hover$$ = False},
-           TagBox[
-            TagBox[
-             ButtonBox[
-              StyleBox[
-               GridBox[
-                {
+          TagBox[
+           ButtonBox[
+            StyleBox[
+             GridBox[
+              {
+               {
+                PaneSelectorBox[
                  {
-                  GraphicsBox[
-                   {
-                    DynamicBox[
-                     FEPrivate`If[
-                      Typeset`hover$$,
-                      FEPrivate`If[
-                       CurrentValue["MouseButtonTest"],
-                       LightDarkSwitched[GrayLevel[0.537], GrayLevel[0.667]],
-                       LightDarkSwitched[GrayLevel[0.749], GrayLevel[0.8]]
-                      ],
-                      LightDarkSwitched[GrayLevel[0.6728], GrayLevel[0.5859]]
-                     ],
-                     Evaluator -> None
-                    ],
-                    CapForm["Round"],
-                    JoinForm["Round"],
-                    Thickness[0.3],
-                    LineBox[{{-1, 0}, {0, 1}, {1, 0}}]
-                   },
-                   AspectRatio -> Full,
-                   ImageSize -> {8, 8},
-                   ImagePadding -> {{1, 1}, {2, 3}},
-                   BaselinePosition -> Center -> Center
-                  ],
-                  DynamicBox[
-                   ToBoxes[
-                    FEPrivate`FrontEndResource[
-                     "ChatbookStrings",
-                     "FormattingHide"
-                    ],
-                    StandardForm
+                  LightDarkSwitched[GrayLevel[0.5342], GrayLevel[0.651]] ->
+                   GraphicsBox[
+                    {
+                     LightDarkSwitched[GrayLevel[0.6728], GrayLevel[0.5859]],
+                     CapForm["Round"],
+                     JoinForm["Round"],
+                     Thickness[0.3],
+                     LineBox[{{-1, 0}, {0, 1}, {1, 0}}]
+                    },
+                    AspectRatio -> Full,
+                    ImageSize -> {8, 8},
+                    ImagePadding -> {{1, 1}, {2, 3}},
+                    BaselinePosition -> Center -> Center
                    ],
-                   Evaluator -> None
-                  ]
-                 }
-                },
-                GridBoxAlignment -> {"Columns" -> {{Left}}, "Rows" -> {{Baseline}}},
-                AutoDelete -> False,
-                GridBoxItemSize -> {"Columns" -> {{Automatic}}, "Rows" -> {{Automatic}}},
-                GridBoxSpacings -> {"Columns" -> {Automatic, 0.5, 0.2, {0.05}}},
-                BaselinePosition -> {1, 1}
-               ],
-               FontColor ->
-                Dynamic[
-                 FEPrivate`If[
-                  Typeset`hover$$,
-                  FEPrivate`If[
-                   CurrentValue["MouseButtonTest"],
-                   LightDarkSwitched[GrayLevel[0.537], GrayLevel[0.667]],
-                   LightDarkSwitched[GrayLevel[0.749], GrayLevel[0.8]]
+                  LightDarkSwitched[GrayLevel[0.749], GrayLevel[0.8]] ->
+                   GraphicsBox[
+                    {
+                     LightDarkSwitched[GrayLevel[0.749], GrayLevel[0.8]],
+                     CapForm["Round"],
+                     JoinForm["Round"],
+                     Thickness[0.3],
+                     LineBox[{{-1, 0}, {0, 1}, {1, 0}}]
+                    },
+                    AspectRatio -> Full,
+                    ImageSize -> {8, 8},
+                    ImagePadding -> {{1, 1}, {2, 3}},
+                    BaselinePosition -> Center -> Center
+                   ],
+                  LightDarkSwitched[GrayLevel[0.537], GrayLevel[0.667]] ->
+                   GraphicsBox[
+                    {
+                     LightDarkSwitched[GrayLevel[0.537], GrayLevel[0.667]],
+                     CapForm["Round"],
+                     JoinForm["Round"],
+                     Thickness[0.3],
+                     LineBox[{{-1, 0}, {0, 1}, {1, 0}}]
+                    },
+                    AspectRatio -> Full,
+                    ImageSize -> {8, 8},
+                    ImagePadding -> {{1, 1}, {2, 3}},
+                    BaselinePosition -> Center -> Center
+                   ]
+                 },
+                 Dynamic[CurrentValue[FontColor], Evaluator -> None],
+                 BaselinePosition -> Baseline,
+                 ImageSize -> Automatic
+                ],
+                DynamicBox[
+                 ToBoxes[
+                  FEPrivate`FrontEndResource[
+                   "ChatbookStrings",
+                   "FormattingHide"
                   ],
-                  LightDarkSwitched[GrayLevel[0.5342], GrayLevel[0.651]]
+                  StandardForm
                  ],
                  Evaluator -> None
+                ]
+               }
+              },
+              GridBoxAlignment -> {"Columns" -> {{Left}}, "Rows" -> {{Baseline}}},
+              AutoDelete -> False,
+              GridBoxItemSize -> {"Columns" -> {{Automatic}}, "Rows" -> {{Automatic}}},
+              GridBoxSpacings -> {"Columns" -> {Automatic, 0.5, 0.2, {0.05}}},
+              BaselinePosition -> {1, 1}
+             ],
+             FontColor ->
+              Dynamic[
+               FEPrivate`If[
+                CurrentValue["MouseOver"],
+                FEPrivate`If[
+                 CurrentValue["MouseButtonTest"],
+                 LightDarkSwitched[GrayLevel[0.537], GrayLevel[0.667]],
+                 LightDarkSwitched[GrayLevel[0.749], GrayLevel[0.8]]
                 ],
-               FontFamily -> "Source Sans Pro",
-               FontSize -> 13,
-               ShowStringCharacters -> False
+                LightDarkSwitched[GrayLevel[0.5342], GrayLevel[0.651]]
+               ],
+               Evaluator -> None
               ],
-              ButtonFunction :>
-               (FEPrivate`Set[
+             FontFamily -> "Source Sans Pro",
+             FontSize -> 13,
+             ShowStringCharacters -> False
+            ],
+            ButtonFunction :>
+             (FEPrivate`Set[
+              CurrentValue[
+               EvaluationCell[],
+               {TaggingRules, "WorkGroupOpen"}
+              ],
+              FEPrivate`If[
+               FEPrivate`SameQ[
                 CurrentValue[
                  EvaluationCell[],
                  {TaggingRules, "WorkGroupOpen"}
                 ],
-                FEPrivate`If[
-                 FEPrivate`SameQ[
-                  CurrentValue[
-                   EvaluationCell[],
-                   {TaggingRules, "WorkGroupOpen"}
-                  ],
-                  True
-                 ],
-                 False,
-                 True
-                ]
-               ];),
-              Alignment -> Left,
-              Appearance -> None,
-              BaselinePosition -> Baseline,
-              Evaluator -> None,
-              Method -> "Preemptive"
-             ],
-             MouseAppearanceTag["LinkHand"]
-            ],
-            EventHandlerTag[
-             {
-              "MouseEntered" :> FEPrivate`Set[Typeset`hover$$, True],
-              "MouseExited" :> FEPrivate`Set[Typeset`hover$$, False],
-              Method -> "Preemptive",
-              PassEventsDown -> True,
-              PassEventsUp -> True
-             }
-            ]
+                True
+               ],
+               False,
+               True
+              ]
+             ];),
+            Alignment -> Left,
+            Appearance -> None,
+            BaselinePosition -> Baseline,
+            Evaluator -> None,
+            Method -> "Preemptive"
            ],
-           DynamicModuleValues :> { },
-           UnsavedVariables :> {Typeset`hover$$}
+           MouseAppearanceTag["LinkHand"]
           ]
          }
         },
@@ -11179,9 +11418,7 @@ Notebook[
    StyleData[
     "NotebookAssistant`Sidebar`StyleSheetInformation"
    ],
-   TaggingRules -> <|
-    "WorkspaceChatStyleSheetVersion" -> "2.7.298.4007041887"
-   |>
+   TaggingRules -> <|"WorkspaceChatStyleSheetVersion" -> "3.0.0.4007640721"|>
   ],
   Cell[
    StyleData["NotebookAssistant`Sidebar`ToolbarButtonLabel"],

@@ -653,9 +653,8 @@ VerificationTest[
 
 (* The tool call templates work while the main kernel is busy (e.g. while the response streams) or has quit: everything
    they evaluate themselves runs in the front end or its "System" kernel. Only the input and output (#3, #4) may have
-   dynamic content that needs the main kernel (e.g. code block buttons): it's outside of the templates' DynamicModules,
-   whose variables the front end would first send to the main kernel, and it's updated asynchronously. Otherwise opening a
-   tool call waits for the main kernel. *)
+   dynamic content that needs the main kernel. It's updated asynchronously, otherwise opening a tool call waits for the
+   main kernel. *)
 (* :!CodeAnalysis::BeginBlock:: *)
 (* :!CodeAnalysis::Disable::UnscopedObjectError:: *)
 VerificationTest[
@@ -668,10 +667,9 @@ VerificationTest[
         Length @ $toolCallStyles,
         Union @ Cases[ $toolCallStyles, ( DynamicBox | Dynamic )[ _, opts___ ] :> Lookup[ { opts }, Evaluator, Automatic ], Infinity ],
         Union @ Cases[ $toolCallStyles, ButtonBox[ ___, Evaluator -> e_, ___ ] :> e, Infinity ],
-        Union @ Cases[ $toolCallStyles, d_DynamicModuleBox :> FreeQ[ d, Slot[ 3 | 4 ] ], Infinity ],
         Count[ $toolCallStyles, StyleBox[ Slot[ 3 | 4 ], ___, DynamicBoxOptions -> { SynchronousUpdating -> False }, ___ ], Infinity ]
     },
-    { 2, { "System", None }, { None }, { True }, 3 },
+    { 2, { "System", None }, { None }, 3 },
     SameTest -> MatchQ,
     TestID   -> "ToolCall-Templates-No-Main-Kernel"
 ]
@@ -682,7 +680,7 @@ VerificationTest[
 VerificationTest[
     With[ { pending = FirstCase[ $toolCallStyles, Cell[ StyleData[ "ChatToolCallPending" ], ___ ] ] },
         {
-            Cases[ pending, PaneSelectorBox[ { r__Rule }, ___ ] :> { r }[[ All, 1 ]], Infinity ],
+            Cases[ pending, PaneSelectorBox[ { r: (True|False -> _).. }, ___ ] :> { r }[[ All, 1 ]], Infinity ],
             Count[ pending, TagBox[ _, "ChatbookActiveToolProgress" ], Infinity ],
             Cases[ pending, PaneSelectorBox[ panes_List, _, default: Except[ _Rule ], ___ ] :> default, Infinity ],
             Cases[
@@ -713,32 +711,56 @@ VerificationTest[
 ]
 (* :!CodeAnalysis::EndBlock:: *)
 
-(* A FEPrivate` expression among the primitives of a graphic isn't evaluated, even if the whole graphic is in a DynamicBox:
-   it's drawn as an invalid directive (the chevrons were black, and the front end reported 'FEPrivate`If[...] is not a
-   Graphics primitive or directive' on mouse-over). Dynamic colors are DynamicBoxes of their own in the primitives: *)
+(* A FEPrivate` expression among the primitives of a graphic isn't evaluated: it's drawn as an invalid directive (the
+   chevrons were black, and the front end reported 'FEPrivate`If[...] is not a Graphics primitive or directive'). So a row
+   has a chevron with a fixed color for each of its own colors, which is selected by the row's FontColor: *)
 VerificationTest[
     {
-        Length @ Cases[ $toolCallStyles, _GraphicsBox, Infinity ],
-        Union @ Cases[
+        Union @ Cases[ $toolCallStyles, GraphicsBox[ { c_, ___ }, ___ ] :> Head @ Unevaluated @ c, Infinity ],
+        Cases[
             $toolCallStyles,
-            GraphicsBox[ g_, ___ ] :> FreeQ[
-                HoldComplete @ g /. _DynamicBox -> Null,
-                s_Symbol /; Context @ Unevaluated @ s === "FEPrivate`"
-            ],
+            StyleBox[
+                GridBox[ { { PaneSelectorBox[ chevrons_, Dynamic[ CurrentValue[ FontColor ], ___ ], ___ ], ___ } }, ___ ],
+                FontColor -> Dynamic[ FEPrivate`If[ _, FEPrivate`If[ _, pressed_, hover_ ], default_ ], ___ ],
+                ___
+            ] :> Keys @ chevrons === { default, hover, pressed },
             Infinity
-        ],
-        Union @ Cases[ $toolCallStyles, GraphicsBox[ { c_, ___ }, ___ ] :> Head @ Unevaluated @ c, Infinity ]
+        ]
     },
-    { _Integer? Positive, { True }, { DynamicBox } },
+    { { LightDarkSwitched }, { True, True, True, True, True, True } },
     SameTest -> MatchQ,
     TestID   -> "ToolCall-Chevron-Dynamic-Color"
 ]
 
-(* The thoughts templates are built from the tool call parts, so the same rules apply: buttons return Null, everything
-   the templates evaluate runs in the front end, the thoughts (#1) are outside of their DynamicModules, and graphics have
-   dynamic colors of their own. Only finished thoughts can be opened, and the progress indicator of streaming thoughts
-   (which dynamicProgressIndicatorQ relies on) isn't in a hidden default pane. "ThinkingOpener" boxes saved by earlier
-   versions have no preview (#4), so they're drawn with their label (#2) and can be opened: *)
+(* The rows have no DynamicModule. When the front end deleted a cell with a "System" Dynamic in one, e.g. for New Chat in
+   the assistant window, it asked the main kernel for the module's variables, which opened the Messages window: *)
+VerificationTest[
+    With[
+        {
+            templates = Cases[
+                Import[ FileNameJoin @ { ParentDirectory @ DirectoryName @ $TestFileName, "FrontEnd", "StyleSheets", "Chatbook.nb" }, "NB" ],
+                Cell[
+                    StyleData @ Alternatives[
+                        "ChatToolCall", "ChatToolCallPending",
+                        "ChatWorkGroupHeader", "ChatWorkGroupActiveHeader", "ChatWorkGroupHide",
+                        "ThoughtsOpener", "ThinkingOpener"
+                    ],
+                    ___
+                ],
+                Infinity
+            ]
+        },
+        { Length @ templates, FreeQ[ templates, DynamicModuleBox ] }
+    ],
+    { 7, True },
+    SameTest -> MatchQ,
+    TestID   -> "Row-Templates-No-DynamicModule-GH#1924"
+]
+
+(* The thoughts templates are built from the tool call parts, so the same rules apply: buttons return Null, and everything
+   the templates evaluate runs in the front end. Only finished thoughts can be opened, and the progress indicator of
+   streaming thoughts (which dynamicProgressIndicatorQ relies on) isn't in a hidden default pane. "ThinkingOpener" boxes
+   saved by earlier versions have no preview (#4), so they're drawn with their label (#2) and can be opened: *)
 (* :!CodeAnalysis::BeginBlock:: *)
 (* :!CodeAnalysis::Disable::UnscopedObjectError:: *)
 VerificationTest[
@@ -757,15 +779,6 @@ VerificationTest[
         ],
         Union @ Cases[ $thoughtsStyles, ( DynamicBox | Dynamic )[ _, opts___ ] :> Lookup[ { opts }, Evaluator, Automatic ], Infinity ],
         Union @ Cases[ $thoughtsStyles, ButtonBox[ ___, Evaluator -> e_, ___ ] :> e, Infinity ],
-        Union @ Cases[ $thoughtsStyles, d_DynamicModuleBox :> FreeQ[ d, Slot[ 1 ] ], Infinity ],
-        Union @ Cases[
-            $thoughtsStyles,
-            GraphicsBox[ g_, ___ ] :> FreeQ[
-                HoldComplete @ g /. _DynamicBox -> Null,
-                s_Symbol /; Context @ Unevaluated @ s === "FEPrivate`"
-            ],
-            Infinity
-        ],
         ! FreeQ[ #, _ButtonBox ] & /@ $thoughtsStyles,
         Count[ #, TagBox[ _, "ChatbookActiveToolProgress" ], Infinity ] & /@ $thoughtsStyles,
         Cases[ $thoughtsStyles, PaneSelectorBox[ panes_List, _, default: Except[ _Rule ], ___ ] :> default, Infinity ],
@@ -777,8 +790,6 @@ VerificationTest[
         { True },
         { None },
         { None },
-        { True },
-        { True },
         <| "EmptyThoughts" -> False, "StreamingThoughts" -> False, "ThinkingOpener" -> True, "ThoughtsOpener" -> True |>,
         <| "EmptyThoughts" -> 0, "StreamingThoughts" -> 1, "ThinkingOpener" -> 0, "ThoughtsOpener" -> 0 |>,
         { },
@@ -808,7 +819,7 @@ VerificationTest[
 (* The brain takes the row's font color in both themes. The chevron has its own resting color and shares the
    label's hover and pressed colors. Check the generated templates, including the live and finished group headers. *)
 VerificationTest[
-    Module[ { groups, interactive, static, states, normal, caret, hover, pressed },
+    Module[ { groups, interactive, static, states, chevrons, normal, caret, hover, pressed },
         groups = Cases[
             Import[ FileNameJoin @ { ParentDirectory @ DirectoryName @ $TestFileName, "FrontEnd", "StyleSheets", "Chatbook.nb" }, "NB" ],
             Cell[ StyleData[ "ChatWorkGroupHeader" | "ChatWorkGroupActiveHeader" ], ___ ],
@@ -816,9 +827,14 @@ VerificationTest[
         ];
         interactive = Join[ groups, Lookup[ $thoughtsStyles, { "ThoughtsOpener", "ThinkingOpener" } ] ];
         static = Lookup[ $thoughtsStyles, { "EmptyThoughts", "StreamingThoughts" } ];
-        states[ style_, head_ ] := DeleteDuplicates @ Cases[
+        states[ style_ ] := DeleteDuplicates @ Cases[
             style,
-            HoldPattern[ head[ FEPrivate`If[ _, FEPrivate`If[ CurrentValue[ "MouseButtonTest" ], p_, h_ ], d_ ], ___ ] ] :> { d, h, p },
+            Dynamic[ FEPrivate`If[ _, FEPrivate`If[ CurrentValue[ "MouseButtonTest" ], p_, h_ ], d_ ], ___ ] :> { d, h, p },
+            Infinity
+        ];
+        chevrons[ style_ ] := DeleteDuplicates @ Cases[
+            style,
+            PaneSelectorBox[ panes_, Dynamic[ CurrentValue[ FontColor ], ___ ], ___ ] :> Map[ First @* First, Association @ panes ],
             Infinity
         ];
         normal  = LightDarkSwitched[ GrayLevel[ 0.5342 ], GrayLevel[ 0.651 ] ];
@@ -827,12 +843,12 @@ VerificationTest[
         pressed = LightDarkSwitched[ GrayLevel[ 0.537 ], GrayLevel[ 0.667 ] ];
         And[
             Length @ groups === 2,
-            AllTrue[ interactive, states[ #, Dynamic ] === { { normal, hover, pressed } } & ],
-            AllTrue[ interactive, states[ #, DynamicBox ] === { { caret, hover, pressed } } & ],
+            AllTrue[ interactive, states[ # ] === { { normal, hover, pressed } } & ],
+            AllTrue[ interactive, chevrons[ # ] === { <| normal -> caret, hover -> hover, pressed -> pressed |> } & ],
             AllTrue[ static, Cases[ #, StyleBox[ _GridBox, ___, FontColor -> c_, ___ ] :> c, Infinity ] === { normal } & ],
             Count[
                 $thoughtsStyles,
-                { _GraphicsBox, PaneBox[ DynamicBox[ FEPrivate`FrontEndResource[ "ChatbookExpressions", "ThoughtsIcon" ][ CurrentValue[ FontColor ] ], ___ ], ___ ], ___ },
+                { _PaneSelectorBox | _GraphicsBox, PaneBox[ DynamicBox[ FEPrivate`FrontEndResource[ "ChatbookExpressions", "ThoughtsIcon" ][ CurrentValue[ FontColor ] ], ___ ], ___ ], ___ },
                 Infinity
             ] === 6
         ]
