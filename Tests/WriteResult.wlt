@@ -531,6 +531,76 @@ VerificationTest[
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
+(*API Errors*)
+
+(* The text of the error cell for the chunks of a response, whose failures are given in the form in which LLMConnections
+   reports them: *)
+VerificationTest[
+    apiErrorText[ chunks: { { __Failure }.. } ] := StringJoin @ Cases[
+        { Wolfram`Chatbook`SendChat`Private`errorText @ Wolfram`Chatbook`Common`extractBodyChunksInBackground[
+            <| "BodyChunkProcessed" -> # |> & /@ chunks
+        ] },
+        _String,
+        Infinity
+    ],
+    Null,
+    SameTest -> MatchQ,
+    TestID   -> "APIErrors-Definitions"
+]
+
+(* OpenAI's errors have line breaks, which are processed as separate JSON values when the first chunk arrives: *)
+VerificationTest[
+    apiErrorText @ {
+        ConstantArray[
+            Failure[
+                "APIError",
+                <|
+                    "Failure" -> Failure[
+                        "BodyChunkProcessingFailure",
+                        <|
+                            "MessageTemplate"   -> "Unexpected result from processing: `1`",
+                            "MessageParameters" :> { $Failed },
+                            "HandlerData"       -> <| "BodyChunk" -> "{\n    \"error\": {\n        \"message\": \"Bad key\"\n    }\n}\n" |>
+                        |>
+                    ]
+                |>
+            ],
+            4
+        ],
+        {
+            Failure[
+                "APIError",
+                <|
+                    "MessageTemplate"   -> "The service returned the following error message: `1`.",
+                    "MessageParameters" -> { "Bad key" },
+                    "StatusCode"        -> 401,
+                    "Body"              -> <| "error" -> <| "message" -> "Bad key" |> |>
+                |>
+            ]
+        }
+    },
+    "The service returned the following error message: Bad key.",
+    SameTest -> MatchQ,
+    TestID   -> "APIErrors-OpenAI-GH#2230"
+]
+
+(* The first form is an error response from Anthropic (or an error event), and the second one is an error event of the
+   Responses API: *)
+VerificationTest[
+    apiErrorText @ { { Failure[ "APIError", # ] } } & /@ {
+        <| "type" -> "authentication_error", "Message" -> "invalid x-api-key" |>,
+        <| "Message" -> "Your input exceeds the context window.", "code" -> "context_length_exceeded" |>
+    },
+    {
+        _String? (StringEndsQ[ "invalid x-api-key" ]),
+        _String? (StringEndsQ[ "Your input exceeds the context window." ])
+    },
+    SameTest -> MatchQ,
+    TestID   -> "APIErrors-Without-Status-Code-GH#2230"
+]
+
+(* ::**************************************************************************************************************:: *)
+(* ::Section::Closed:: *)
 (*Automatic Assistance*)
 
 (* An auto-assist chat (AIAutoAssist or WidgetSend) writes its final output cell from its "TaskFinished" handler, which
