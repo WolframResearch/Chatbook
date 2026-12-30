@@ -410,11 +410,11 @@ Each item was reproduced against main (375156fb). **[not encoded]** means no tes
 
 ## Math (21)
 
-### Dollar amounts with an operator between them become math [not encoded]
+### A dollar amount before math becomes math if there's an operator between them [not encoded]
 
-- **Repro:** `FormatChatOutput["$5-$10"]; FormatChatOutput["costs $5 - $10 total"]; FormatChatOutput["x = $5 and y = $6"]; FormatChatOutput["$5 + $x$"]; FormatChatOutput["The total is $5 + tax and $$x^2$$"]`
-- **Observed:** {math["5-"], "10"}; {"costs ", math["5 -"], "10 total"}; {"x = ", math["5 and y ="], "6"}; {math["5 +"], "x$"}; {"The total is ", math["5 + tax and"], math["x^2"], "$"} (re-verified). probablyMathQ accepts any span that contains + - = ^.
-- **Expected:** Text with literal dollar amounts. For example, the pandoc rule: the opening $ is followed by a non-space, and the closing $ follows a non-space and is not followed by a digit.
+- **Repro:** `FormatChatOutput["$5 + $x$"]; FormatChatOutput["The total is $5 + tax and $$x^2$$"]`
+- **Observed:** {math["5 +"], "x$"}; {"The total is ", math["5 + tax and"], math["x^2"], "$"} (re-verified). probablyMathQ accepts any span that contains + - = ^. (Two amounts, as in "$5-$10", are left as they are, since a closing $ isn't followed by a digit.)
+- **Expected:** Text with literal dollar amounts. For example, the pandoc rule: the opening $ is followed by a non-space, and the closing $ also follows a non-space.
 
 ### Top-level links around math are broken [not encoded]
 
