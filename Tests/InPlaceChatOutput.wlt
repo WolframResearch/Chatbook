@@ -108,8 +108,9 @@ VerificationTest[
     (* The last cell isn't always the output, since the front end can print messages from its own kernel in the notebook: *)
     lastOutput[ ] := Last @ Cells[ $TestNotebook, CellStyle -> { "ChatOutput", "NotebookAssistant`Sidebar`ChatOutput" } ];
 
-    (* A chat output cell that streams in a test notebook, with $container as its container: *)
-    createStreamingOutput[ ] := withChat @ Module[ { cell, expr },
+    (* A chat output cell that streams in a test notebook, with $container as its container. `write` writes the cell at
+       the end of the notebook and gives its CellObject: *)
+    createStreamingOutput[ write_: ((NotebookWrite[ $TestNotebook, # ]; lastOutput[ ]) &) ] := withChat @ Module[ { cell, expr },
         $container = <| "DynamicContent" -> None, "FullContent" -> ProgressIndicator[ ], "UUID" -> "test" |>;
         expr = Wolfram`Chatbook`SendChat`Private`activeAIAssistantCell[
             $container,
@@ -117,8 +118,7 @@ VerificationTest[
             { }
         ];
         SelectionMove[ $TestNotebook, After, Notebook ];
-        NotebookWrite[ $TestNotebook, expr ];
-        cell = lastOutput[ ]
+        cell = write @ expr
     ];
 
     (* The active cell of a chat input that's evaluated again. It takes the place of the previous answer, which had the
@@ -1294,6 +1294,60 @@ VerificationTest[
     },
     SameTest -> MatchQ,
     TestID   -> "FrontEnd-Assistant-Outputs-In-Place"
+]
+
+(* Drawing the message box again doesn't move the cursor out of the sidebar's input field. In this mock sidebar, a cell that
+   contains the input field and the output, it would select the text after the field: *)
+VerificationTest[
+    Block[ { $testSurface = "Sidebar", Wolfram`Chatbook`Common`$messageButtonsPending = True }, WithTestNotebook[ Module[ { cells, cell },
+        cell = createStreamingOutput @ Function[
+            NotebookWrite[ $TestNotebook, Cell[ TextData @ { Cell[ "Typed" ], # }, "Text" ] ];
+            Last[ cells = Cells @ Last @ Cells @ $TestNotebook ]
+        ];
+        SelectionMove[ First @ cells, After, CellContents ];
+        streamText[ cell, "Some text." ];
+        NotebookWrite[ $TestNotebook, " during" ];
+        finishWith[ cell, $inPlaceSettings, " The end." ];
+        NotebookWrite[ $TestNotebook, " and after the answer" ];
+        First @ NotebookRead @ First @ cells
+    ], { } ] ],
+    "Typed during and after the answer",
+    SameTest -> MatchQ,
+    TestID   -> "FrontEnd-Sidebar-Redraw-Keeps-Cursor-GH#2224"
+]
+
+(* Whatever a front end packet does to the selection, it's the same afterwards, and the packet's result is returned. The
+   front end gives the same selection object again until it's released, so a new one shows that keepSelection did that: *)
+VerificationTest[
+    WithTestNotebook[
+        Module[ { cells, object, selection, select },
+            cells = Cells @ $TestNotebook;
+            object[ ] := With[ { nb = $TestNotebook }, MathLink`CallFrontEndHeld @ FrontEnd`Value @ FEPrivate`GetCurrentSelections @ nb ];
+            selection[ ] := { MathLink`CallFrontEnd @ FrontEnd`UndocumentedGetSelectionPacket @ $TestNotebook, SelectedCells @ $TestNotebook };
+            select[ "Cursor"  ] := SelectionMove[ First @ cells, After, CellContents ];
+            select[ "Text"    ] := SelectionMove[ First @ cells, All, CellContents ];
+            select[ "Cell"    ] := SelectionMove[ First @ cells, All, Cell ];
+            select[ "Between" ] := SelectionMove[ First @ cells, After, Cell ];
+            Table[
+                select @ type;
+                With[ { before = selection[ ], old = object[ ], nb = $TestNotebook },
+                    {
+                        Wolfram`Chatbook`Common`keepSelection[
+                            Last @ cells,
+                            { FrontEnd`SelectionMove[ nb, All, Notebook ], FrontEnd`Value[ 1 + 1 ] }
+                        ],
+                        selection[ ] === before,
+                        object[ ] === old
+                    }
+                ],
+                { type, { "Cursor", "Text", "Cell", "Between" } }
+            ]
+        ],
+        { { Cell[ "One", "Text" ], Cell[ "Two", "Text" ] } }
+    ],
+    { { { Null, 2 }, True, False }.. },
+    SameTest -> MatchQ,
+    TestID   -> "FrontEnd-KeepSelection-GH#2224"
 ]
 
 (* If such an output is rewritten after all (e.g. when the chat is stopped), the groups and tool calls that were opened

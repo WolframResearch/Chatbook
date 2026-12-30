@@ -350,6 +350,7 @@ BeginPackage[ "Wolfram`Chatbook`Common`" ];
 `insertWLTemplate;
 `joinSections;
 `joinWorkGroupItems;
+`keepSelection;
 `keepToolCallLabels;
 `labelledTool;
 `labelledToolQ;

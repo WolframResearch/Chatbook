@@ -556,6 +556,33 @@ cellPrintAfter[ a_ ][ b___ ] := throwInternalFailure @ cellPrintAfter[ a ][ b ];
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
+(*keepSelection*)
+
+(* Sends a front end packet that changes a cell of the sidebar, without moving the selection, and gives its result. The
+   sidebar is part of the user's notebook, which has only one selection, so such a packet can take the cursor from the
+   notebook or from the sidebar's input field. The selection is put back in the same request, since keys that are pressed
+   between two requests would go to the wrong place.
+   The first selection object, the one of the cursor, is released. Otherwise, the front end can give it again later in the
+   input field, when the text that it belongs to is gone, and setting it moves the cursor. The other one, the notebook's
+   selection while the cursor is in the sidebar, isn't released, since it can be the one that the sidebar has saved for
+   the chat's context (see selectSidebarContextCells): *)
+keepSelection // beginDefinition;
+keepSelection // Attributes = { HoldRest };
+
+keepSelection[ obj: _CellObject | _BoxObject, packet_ ] := Part[
+    MathLink`CallFrontEndHeld @ {
+        FrontEnd`SetValue @ FEPrivate`Set[ FE`chatbookSelection, FEPrivate`GetCurrentSelections @ ParentNotebook @ obj ],
+        packet,
+        FrontEnd`SetValue @ FEPrivate`SetCurrentSelections @ FE`chatbookSelection,
+        FrontEnd`SetValue @ FEPrivate`ReleaseSelectionObjects @ FEPrivate`Take[ FE`chatbookSelection, 1 ]
+    },
+    2
+];
+
+keepSelection // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
 (*cellOpenQ*)
 cellOpenQ // beginDefinition;
 cellOpenQ[ cell_CellObject ] /; $cloudNotebooks := Lookup[ Options[ cell, CellOpen ], CellOpen, True ];
