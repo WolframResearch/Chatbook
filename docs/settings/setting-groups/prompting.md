@@ -200,7 +200,7 @@ Controls whether requests are built so that LLM providers can reuse cached promp
 
 ### Accepted Values
 
-- **`Automatic`** (default) — resolves via `$modelAutoSettings` (`Settings.wl`): `True` by default, `False` for the MistralAI service (its API rejects requests that end with a system message) and for models that need user role tool responses (DeepSeek reasoner and Flash, Qwen, Nemotron, Mistral), since turn messages are system messages after the user's message
+- **`Automatic`** (default) — resolves via `$modelAutoSettings` (`Settings.wl`): `True` by default, `False` for the MistralAI service (its API rejects requests that end with a system message), for the Ollama service (the prompt templates of several models don't support it, e.g. Llama 3.2 then starts each response with "assistant") and for models that need user role tool responses (DeepSeek reasoner and Flash, Qwen, Nemotron, Mistral), since turn messages are system messages after the user's message
 - **`True`** — use the prompt-cache-friendly behavior described below
 - **`False`** — legacy behavior
 
@@ -238,7 +238,7 @@ The symbols ``ServiceFramework`$AllowAnyParameter`` and ``ServiceFramework`$Addi
 
 - **Dependencies**: None in `$autoSettingKeyDependencies`.
 - **Dependent settings**: An `Automatic` [`"MaxToolResponses"`](tools.md#maxtoolresponses) resolves to `25` when this is `True` and to `5` otherwise. An `Automatic` [`"ContextCompaction"`](#contextcompaction) has the same value as this setting, and an `Automatic` [`"MaxCellStringLength"`](chat-behavior.md#maxcellstringlength) is `Infinity` when this is `True`.
-- **Model-specific overrides**: Global default `True` in `$modelAutoSettings[Automatic, Automatic]`; `False` for the MistralAI service and the models listed above.
+- **Model-specific overrides**: Global default `True` in `$modelAutoSettings[Automatic, Automatic]`; `False` for the MistralAI and Ollama services and the models listed above.
 - **LLM passthrough**: Not in `$llmConfigPassedKeys`.
 
 ## `"ContextCompaction"`

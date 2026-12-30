@@ -279,7 +279,9 @@ $modelAutoSettings[ "MistralAI", Automatic ] = <|
 $modelAutoSettings[ "Ollama" ] = <| |>;
 
 $modelAutoSettings[ "Ollama", Automatic ] = <|
-    "PresencePenalty" -> Missing[ "NotSupported" ]
+    "PresencePenalty"         -> Missing[ "NotSupported" ],
+    (* The prompt templates of several models (e.g. Llama) need the user's message to be the last one: *)
+    "PromptCacheOptimization" -> False
 |>;
 
 (* ::**************************************************************************************************************:: *)
