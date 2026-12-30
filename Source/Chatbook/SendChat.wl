@@ -2827,7 +2827,7 @@ writeDynamicChunkAsStatic[ static_String, dynamicBox_BoxObject ] := Enclose[
 
         write = staticChunkCell @ reformatted;
 
-        NotebookWrite[
+        chatNotebookWrite[
             NotebookLocationSpecifier[ boxObject, "Before" ],
             RowBox @ { write, "\n" },
             None,
@@ -2961,7 +2961,7 @@ writeAtOutputBox[ cell_CellObject, id_String, position_, boxes_ ] := evaluateFro
     With[ { box = findOutputBox[ cell, id ] },
         If[ MatchQ[ box, _BoxObject ],
             If[ boxes =!= TextData @ { } || position === "Cell",
-                NotebookWrite[
+                chatNotebookWrite[
                     Switch[ position,
                             "Before", NotebookLocationSpecifier[ ParentCell @ box, "Before" ],
                             "Cell"  , ParentCell @ box,
@@ -3329,7 +3329,7 @@ writeFinishedToolCallInPlace[ container_Symbol, settings_, append_String ] := Ca
     items = Block[ { $openToolCallBoxes = TrueQ @ $openToolCallBoxes || pendingToolCallOpenQ @ box },
         formatStaticChunk[ settings, active[ "String" ] <> append, False ]
     ];
-    NotebookWrite[ ParentCell @ box, TextData @ items, None, AutoScroll -> False ];
+    chatNotebookWrite[ ParentCell @ box, TextData @ items, None, AutoScroll -> False ];
     container[ "InPlaceItems" ] = Flatten @ Replace[ container[ "InPlaceItems" ], active[ "BoxID" ] -> items, { 1 } ]
 ], $noPendingToolCall ] // LogChatTiming[ "WriteFinishedToolCall" ];
 
@@ -5291,6 +5291,15 @@ openChatCellOnce // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
+(*chatNotebookWrite*)
+
+(* NotebookWrite for the cells of the current chat, which can be in the sidebar: *)
+chatNotebookWrite // beginDefinition;
+chatNotebookWrite[ args__ ] := If[ TrueQ @ $SidebarChat, sidebarNotebookWrite, NotebookWrite ][ args ];
+chatNotebookWrite // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
 (*WriteChatOutputCell*)
 (* $SidebarChat may be False by the time this function is called so we can't use it in a separate Conditioned definition *)
 WriteChatOutputCell[
@@ -5301,7 +5310,7 @@ WriteChatOutputCell[
     Module[ { output, input, sidebarQ },
         sidebarQ = cellTaggedQ[ cell, "SidebarTopCell" ];
         input = PreviousCell[ cell, CellStyle -> If[ sidebarQ, "NotebookAssistant`Sidebar`ChatInput", "ChatInput" ] ]; (* kind of a hack, but we know there should be a corresponding ChatInput cell *)
-        NotebookWrite[ cell, new, None, AutoScroll -> False ];
+        If[ sidebarQ, sidebarNotebookWrite, NotebookWrite ][ cell, new, None, AutoScroll -> False ];
         output = NextCell[ input, CellTags -> uuid ]; (* we set the uuid previously *)
         (* The cell expression was specifically constructed that the UUID appears first in the CellTags *)
         setCurrentValue[ output, CellTags , Replace[ new, Cell[ ___, CellTags -> { uuid, rest___ }, ___ ] :> { rest } ] ]; (* an empty list clears the CellTags option *)
@@ -6129,7 +6138,7 @@ writeReformattedCell[ settings_, string0_String, cell_CellObject ] := Enclose[
 ];
 
 writeReformattedCell[ settings_, other_, cell_CellObject ] :=
-    NotebookWrite[
+    chatNotebookWrite[
         cell,
         Cell[
             TextData @ {
@@ -6547,7 +6556,7 @@ restoreLastPage[ settings_, pageData_Association, cellObject: _CellObject|_Noteb
         ];
 
         WithCleanup[
-            NotebookWrite[
+            chatNotebookWrite[
                 cellObject,
                 $reformattedCell = cell,
                 None,
@@ -6616,11 +6625,11 @@ writeErrorCell[ cell_CellObject, as_ ] :=
    writing it after that cell would move the selection, e.g. while the user is typing in another cell: *)
 writeErrorCell[ cell_CellObject, error_Cell, pageData: KeyValuePattern[ "PreviousTaggingRules" -> _ ] ] := (
     restoreLastPage[ $currentChatSettings, pageData, NotebookLocationSpecifier[ cell, "Before" ] ];
-    NotebookWrite[ cell, error ]
+    chatNotebookWrite[ cell, error ]
 );
 
 writeErrorCell[ cell_CellObject, error_Cell, _ ] :=
-    NotebookWrite[ cell, error ];
+    chatNotebookWrite[ cell, error ];
 
 writeErrorCell // endDefinition;
 

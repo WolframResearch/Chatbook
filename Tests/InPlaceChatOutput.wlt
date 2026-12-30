@@ -1350,6 +1350,30 @@ VerificationTest[
     TestID   -> "FrontEnd-KeepSelection-GH#2224"
 ]
 
+(* Any NotebookWrite to the sidebar moves the user's selection there. The test notebook has no sidebar, so this counts the
+   calls of NotebookWrite during an answer and for an error, which should all be sidebarNotebookWrite there: *)
+VerificationTest[
+    Function[
+        surface,
+        Block[ { $testSurface = surface }, WithTestNotebook[ Module[ { cell, count = 0 },
+            cell = createStreamingOutput[ ];
+            Internal`InheritedBlock[ { NotebookWrite },
+                Unprotect @ NotebookWrite;
+                PrependTo[ DownValues @ NotebookWrite, HoldPattern[ _NotebookWrite /; (count++; False) ] :> Null ];
+                streamText[ cell, $toolCallText ];
+                $container[ "FullContent" ] = $toolCallText;
+                runToolEvaluation[ cell, $inPlaceSettings, $toolResponse, "TestTask" ];
+                finishWith[ cell, $inPlaceSettings, "The answer is 4." ];
+                withChat @ Wolfram`Chatbook`SendChat`Private`writeErrorCell[ cell, <| "Error" -> "ServerResponseEmpty" |> ]
+            ];
+            count
+        ], { } ] ]
+    ] /@ { "Window", "Sidebar" },
+    { _? Positive, 0 },
+    SameTest -> MatchQ,
+    TestID   -> "FrontEnd-Sidebar-Writes-Keep-Selection-GH#2226"
+]
+
 (* If such an output is rewritten after all (e.g. when the chat is stopped), the groups and tool calls that were opened
    while the response streamed stay open: *)
 VerificationTest[

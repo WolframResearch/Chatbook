@@ -535,7 +535,7 @@ cloudCellPrint // endDefinition;
 cellPrintAfter[ target_ ][ cell_ ] := cellPrintAfter[ target, cell ];
 
 cellPrintAfter[ target_CellObject, cell: Cell[ __, ExpressionUUID -> uuid_, ___ ] ] /; cellTaggedQ[ target, "SidebarTopCell" ] := Enclose[
-    NotebookWrite[ System`NotebookLocationSpecifier[ target, "After" ],  cell ];
+    sidebarNotebookWrite[ System`NotebookLocationSpecifier[ target, "After" ], cell ];
     (* this should return the CellObject of the newly written inline cell in the scrolling content cell *)
     ConfirmMatch[ NextCell @ target, _CellObject, "SidebarCellPrintAfterCellObject" ]
     ,
@@ -580,6 +580,20 @@ keepSelection[ obj: _CellObject | _BoxObject, packet_ ] := Part[
 ];
 
 keepSelection // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*sidebarNotebookWrite*)
+
+(* NotebookWrite for the sidebar, which moves the selection there, even when it's called with None: *)
+sidebarNotebookWrite // beginDefinition;
+
+sidebarNotebookWrite[ target_, args__ ] := keepSelection[
+    Replace[ target, NotebookLocationSpecifier[ obj_, _ ] :> obj ],
+    FrontEnd`NotebookWrite[ target, args ]
+];
+
+sidebarNotebookWrite // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)

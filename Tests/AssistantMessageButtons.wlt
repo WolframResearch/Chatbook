@@ -460,7 +460,10 @@ VerificationTest[
         Wolfram`Chatbook`Common`attachAssistantMessageButtons @ First @ Cells @ scrollingCell;
         before = count[ ];
         WithCleanup[
-            Block[ { NotebookWrite = If[ #1 === scrollingCell, after = count[ ] ] & }, action[ nbo, sidebarCell ] ];
+            Block[
+                { Wolfram`Chatbook`Common`sidebarNotebookWrite = If[ #1 === scrollingCell, after = count[ ] ] & },
+                action[ nbo, sidebarCell ]
+            ];
             { before, after },
             NotebookClose @ nbo
         ]
