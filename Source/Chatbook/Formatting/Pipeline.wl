@@ -14,9 +14,26 @@ Needs[ "Wolfram`Chatbook`CodeCheck`" ];
 reformatTextData // beginDefinition;
 
 (* The rules only look for "\n", so "\r\n" and a lone "\r" (both line endings in CommonMark) become "\n" first: *)
-reformatTextData[ string_String ] := reformatTextData0 @ autoCorrect @ StringReplace[ string, "\r\n" | "\r" -> "\n" ];
+reformatTextData[ string_String ] :=
+    reformatTextData0 @ outsideToolResults[ autoCorrect, StringReplace[ string, "\r\n" | "\r" -> "\n" ] ];
 
 reformatTextData // endDefinition;
+
+
+(* Applies a function to the text, except for the results of tool calls, which stay as the tools gave them. For example,
+   a web page that has "&lt;b&gt;" is about HTML, and doesn't have a tag there: *)
+outsideToolResults // beginDefinition;
+
+outsideToolResults[ f_, string_String ] /; StringFreeQ[ string, "\nENDRESULT" ] := f @ string;
+
+outsideToolResults[ f_, string_String ] :=
+    StringJoin @ Replace[
+        StringSplit[ string, result: ("\nRESULT\n" ~~ Shortest[ ___ ] ~~ "\nENDRESULT") :> { result } ],
+        { { result_ } :> result, text_String :> f @ text },
+        { 1 }
+    ];
+
+outsideToolResults // endDefinition;
 
 
 reformatTextData0 // beginDefinition;
@@ -41,7 +58,10 @@ reformatTextData0[ string_String ] :=
                         discardBadToolCalls @ joinStrings @ DeleteCases[
                             Quiet[
                                 StringSplit[
-                                    importHTMLEntities @ If[ $markdownEscapes, StringReplace[ string, $mdEscapeRules ], string ],
+                                    outsideToolResults[
+                                        importHTMLEntities,
+                                        If[ $markdownEscapes, StringReplace[ string, $mdEscapeRules ], string ]
+                                    ],
                                     $textDataFormatRules,
                                     IgnoreCase -> True
                                 ],

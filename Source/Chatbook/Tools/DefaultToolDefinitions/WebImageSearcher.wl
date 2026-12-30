@@ -16,7 +16,7 @@ $defaultChatTools0[ "WebImageSearcher" ] = <|
     "CallIcon"           -> toolCallIconResource[ "WebImageSearcher" ],
     "Description"        -> "Search the web for images.",
     "Function"           -> webImageSearch,
-    "FormattingFunction" -> toolAutoFormatter,
+    "FormattingFunction" -> toolPlainTextFormatter,
     "Origin"             -> "BuiltIn",
     "LabelFunction"      -> Automatic,
     "Parameters"         -> {

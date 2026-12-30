@@ -215,6 +215,20 @@ VerificationTest[
         LLMToolRequest[ "wolfram_language_evaluator", { "code" -> "1+1" }, "code" ]
     ];
 
+    (* The response of a built-in tool with the given output: *)
+    tcBuiltInResponse[ name_String, parameters_List, output_ ] := With[
+        {
+            tool = LLMTool @ <|
+                Replace[ Wolfram`Chatbook`$DefaultTools[ name ], HoldPattern @ LLMTool[ as_, ___ ] :> as ],
+                "Function" -> (output &)
+            |>
+        },
+        GenerateLLMToolResponse[
+            LLMConfiguration @ <| "Tools" -> { tool } |>,
+            LLMToolRequest[ tool[ "Name" ], parameters, name ]
+        ]
+    ];
+
     (* A custom tool that gives its input as the result, with the default ("Inherited") formatting function: *)
     tcEchoTool = Replace[
         LLMTool[ "echo_tool", { "x" -> "String" }, #x & ],
@@ -1361,6 +1375,63 @@ VerificationTest[
     TestID   -> "ToolCalls-Evaluation-Results-Failed-Response-GH#1898"
 ]
 
+(* The text of web pages and files isn't markdown, so it's shown as it is. That's the same whether the tool call has an
+   evaluation result, or is only known as text (e.g. in a chat from an earlier session): *)
+VerificationTest[
+    With[ { text = "# of sites: *10*\n$12 per month - $10 with yearly billing" },
+        Block[
+            {
+                Wolfram`Chatbook`Common`$toolEvaluationResults = <|
+                    "tc0214" -> tcBuiltInResponse[ "WebFetcher", { "url" -> "https://example.com", "format" -> "Plaintext" }, text ]
+                |>
+            },
+            tcWithClickToCopy[
+                tcInterpretedView[ First @ tcCells[ "TOOLCALL: " <> #1 <> "\nRESULT\n" <> text <> "\nENDRESULT(" <> #2 <> ")" ] ][ "Output" ] & @@@ {
+                    { "web_fetcher\n{\"url\":\"https://example.com\"}", "tc0214" },
+                    { "web_fetcher\n{\"url\":\"https://example.com\"}", "tc0215" },
+                    { "web_searcher\n{\"query\":\"prices\"}"           , "tc0216" },
+                    { "file_reader\n{\"Path\":\"prices.txt\"}"         , "tc0217" }
+                }
+            ]
+        ]
+    ],
+    {
+        Repeated[
+            Cell[ TextData @ { "# of sites: *10*\n$12 per month - $10 with yearly billing" }, "Text", Background -> None ],
+            { 4 }
+        ]
+    },
+    SameTest -> MatchQ,
+    TestID   -> "ToolCalls-Web-Results-Plain-Text"
+]
+
+(* The results of a web search are shown as a table, and a page that can't be read as a Failure: *)
+VerificationTest[
+    Block[
+        {
+            Wolfram`Chatbook`Common`$toolEvaluationResults = <|
+                "tc0218" -> tcBuiltInResponse[
+                    "WebSearcher",
+                    { "query" -> "prices" },
+                    <| "Result" -> Dataset @ { <| "Snippet" -> "*10*" |> }, "String" -> "*10*" |>
+                ],
+                "tc0219" -> tcBuiltInResponse[
+                    "WebFetcher",
+                    { "url" -> "https://example.com", "format" -> "Plaintext" },
+                    <| "Result" -> Failure[ "WebFetchFailed", <| "MessageTemplate" -> "Not found" |> ], "String" -> "Not found" |>
+                ]
+            |>
+        },
+        tcWithClickToCopy @ {
+            tcInterpretedView[ First @ tcCells[ "TOOLCALL: web_searcher\n{\"query\":\"prices\"}\nRESULT\n*10*\nENDRESULT(tc0218)" ] ][ "Output" ],
+            tcInterpretedView[ First @ tcCells[ "TOOLCALL: web_fetcher\n{\"url\":\"x\"}\nRESULT\nNot found\nENDRESULT(tc0219)" ] ][ "Output" ]
+        }
+    ],
+    { boxes_TagBox /; ! FreeQ[ boxes, "Snippet" ], RowBox @ { TagBox[ "Failure", "SummaryHead" ], ___ } },
+    SameTest -> MatchQ,
+    TestID   -> "ToolCalls-Web-Results-Table-And-Failure"
+]
+
 (* The model gets the Failure's message as the tool's result: *)
 VerificationTest[
     Wolfram`Chatbook`SendChat`Private`toolResponseString /@ { $tcBadParameterResponse, $tcUnknownToolResponse },
@@ -2347,6 +2418,29 @@ VerificationTest[
     { True, True },
     SameTest -> MatchQ,
     TestID   -> "ToolCalls-EndMarker-DynamicContent-GH#314"
+]
+
+(* A result stays as the tool gave it. HTML entities, markdown escapes and the special tokens of a model are only changed in
+   the text around it (a web page that has "&lt;b&gt;" shows how to write a tag): *)
+VerificationTest[
+    With[
+        { text = "&lt;b&gt; &amp;amp; \\*\n&#69;NDRESULT\nEND<|image_sentinel|>RESULT\n&#10;ENDRESULTS" },
+        { md = "&lt;1\n\n" <> tcAppendResult[ "Textual", text ][ "FullContent" ] <> "Done<|image_sentinel|> &lt;2." },
+        {
+            tcStyles @ md,
+            tcStyles[ md, "Streaming" ],
+            StringContainsQ[ tcTags[ md ][ "ToolCall" ], "\nRESULT\n" <> StringReplace[ text, "ENDRESULTS" -> "END\\RESULTS" ] <> "\nENDRESULT(abc123xyz)" ],
+            tcInterpretedView[ First @ tcCells @ md ][ "Output" ][[ 1, 1 ]]
+        }
+    ],
+    {
+        { "<1\n", "InlineToolCall", "\nDone <2." },
+        { "<1\n", "InlineToolCall", "\nDone <2." },
+        True,
+        { "&lt;b&gt; &amp;amp; \\*\n&#69;NDRESULT\nEND<|image_sentinel|>RESULT\n&#10;END\\RESULTS" }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "ToolCalls-Result-Text-Unchanged"
 ]
 
 (* :!CodeAnalysis::EndBlock:: *)

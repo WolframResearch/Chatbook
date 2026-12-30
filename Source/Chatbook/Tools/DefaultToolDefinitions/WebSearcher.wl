@@ -16,7 +16,7 @@ $defaultChatTools0[ "WebSearcher" ] = <|
     "CallIcon"           -> toolCallIconResource[ "WebSearcher" ],
     "Description"        -> "Search the web.",
     "Function"           -> webSearch,
-    "FormattingFunction" -> toolAutoFormatter,
+    "FormattingFunction" -> toolPlainTextFormatter,
     "Origin"             -> "BuiltIn",
     "LabelFunction"      -> Automatic,
     "Parameters"         -> {
