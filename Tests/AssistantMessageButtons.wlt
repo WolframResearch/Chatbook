@@ -427,4 +427,76 @@ VerificationTest[
     TestID   -> "AttachAssistantMessageButtons-ChatInProgress"
 ]
 
+(* ::**************************************************************************************************************:: *)
+(* ::Section::Closed:: *)
+(*replaceSidebarScrollingCell*)
+
+(* The 15.0 front end crashes if the sidebar cell that contains the messages is replaced while buttons are attached to an
+   answer. A headless front end has no sidebar, so an ordinary cell with the same inline cells stands in for it: *)
+VerificationTest[
+    (* Attaches buttons to an answer in a sidebar and evaluates action[ nbo, sidebarCell ]. Gives the number of attached
+       buttons before that, and when the cell with the answer would be replaced. It isn't really replaced, since a crash
+       would affect the tests that follow: *)
+    countSidebarButtons[ action_ ] := UsingFrontEnd @ Module[ { nbo, sidebarCell, scrollingCell, count, before, after },
+        nbo = CreateDocument[
+            Cell[
+                BoxData @ RowBox @ {
+                    Cell[ "", "Text", CellTags -> "SidebarDockedCell" ],
+                    Cell[
+                        BoxData @ Cell[ "Answer", "NotebookAssistant`Sidebar`ChatOutput", CellTags -> "SidebarTopCell" ],
+                        "Text",
+                        CellTags -> "SidebarScrollingContentCell"
+                    ],
+                    Cell[ "", "Text", CellTags -> "SidebarChatInputCell" ]
+                },
+                "NotebookAssistant`Sidebar`NotebookAssistantSidebarCell"
+            ],
+            Visible -> False
+        ];
+        sidebarCell   = First @ Cells @ nbo;
+        scrollingCell = First @ Cells[ sidebarCell, CellTags -> "SidebarScrollingContentCell" ];
+        count[ ]     := Length @ Cells[ nbo, AttachedCell -> True, CellStyle -> "ChatOutputTrayButtons" ];
+        CurrentChatSettings[ sidebarCell, "SidebarChat" ] = True;
+        Wolfram`Chatbook`Common`attachAssistantMessageButtons @ First @ Cells @ scrollingCell;
+        before = count[ ];
+        WithCleanup[
+            Block[ { NotebookWrite = If[ #1 === scrollingCell, after = count[ ] ] & }, action[ nbo, sidebarCell ] ];
+            { before, after },
+            NotebookClose @ nbo
+        ]
+    ],
+    Null,
+    SameTest -> MatchQ,
+    TestID   -> "ReplaceSidebarScrollingCell-Definitions"
+]
+
+(* The same function empties the sidebar when its chat is moved to a window: *)
+VerificationTest[
+    countSidebarButtons @ Function[ { nbo, sidebarCell },
+        ReleaseHold @ Extract[ Wolfram`Chatbook`ChatModes`UI`Private`sidebarNewChatButton[ nbo, sidebarCell ], 2, Hold ]
+    ],
+    { 1, 0 },
+    SameTest -> MatchQ,
+    TestID   -> "ReplaceSidebarScrollingCell-NewChat-GH#2225"
+]
+
+VerificationTest[
+    Block[
+        {
+            LoadChat = <|
+                "ConversationUUID"  -> "ChatbookTestConversation",
+                "ConversationTitle" -> "Test",
+                "Messages"          -> { <| "Role" -> "User", "Content" -> "Hello" |> }
+            |> &,
+            Wolfram`Chatbook`Common`writeSidebarChatTitleCell = Null &
+        },
+        countSidebarButtons @ Function[ { nbo, sidebarCell },
+            Wolfram`Chatbook`ChatModes`UI`Private`loadConversation[ nbo, sidebarCell, "ChatbookTestConversation" ]
+        ]
+    ],
+    { 1, 0 },
+    SameTest -> MatchQ,
+    TestID   -> "ReplaceSidebarScrollingCell-History-GH#2225"
+]
+
 (* :!CodeAnalysis::EndBlock:: *)
