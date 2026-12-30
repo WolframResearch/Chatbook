@@ -694,12 +694,14 @@ installLLMFunctions // beginDefinition;
 installLLMFunctions[ ] := Enclose[
     Module[ { before, paclet, reload },
         before = Quiet @ PacletObject[ "Wolfram/LLMFunctions" ];
-        paclet = ConfirmBy[ PacletInstall[ "Wolfram/LLMFunctions" ], PacletObjectQ, "PacletInstall" ];
+        (* This fails if there's an update that can't be downloaded, but the installed version still works in that case: *)
+        Quiet @ PacletInstall[ "Wolfram/LLMFunctions" ];
+        paclet = ConfirmBy[ PacletObject[ "Wolfram/LLMFunctions" ], PacletObjectQ, "PacletObject" ];
         reload = PacletObjectQ @ before && PacletNewerQ[ paclet, before ];
 
         If[ TrueQ @ reload, reloadLLMFunctions[ ] ];
         Needs[ "Wolfram`LLMFunctions`" -> None ];
-        installLLMFunctions[ ] = paclet
+        paclet
     ],
     throwInternalFailure[ installLLMFunctions[ ], ## ] &
 ];

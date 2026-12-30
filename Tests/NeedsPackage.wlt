@@ -63,6 +63,34 @@ VerificationTest[
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
+(*Installing LLMFunctions*)
+(* The installed version is used if an update can't be downloaded: *)
+VerificationTest[
+    Block[ { PacletInstall = (Message[ PacletInstall::offline, #1 ]; $Failed) & },
+        Wolfram`Chatbook`Tools`Private`installLLMFunctions[ ]
+    ],
+    PacletObject[ "Wolfram/LLMFunctions" ],
+    SameTest -> SameQ,
+    TestID   -> "InstallLLMFunctions-InstallFailed-GH#1662"
+]
+
+(* It's still an error if there's no installed version: *)
+VerificationTest[
+    Block[
+        {
+            PacletInstall = $Failed &,
+            PacletObject  = Failure[ "PacletNotFound", <| |> ] &,
+            Wolfram`Chatbook`Common`throwInternalFailure = Function[ Null, "Failed", HoldAll ]
+        },
+        Wolfram`Chatbook`Tools`Private`installLLMFunctions[ ]
+    ],
+    "Failed",
+    SameTest -> MatchQ,
+    TestID   -> "InstallLLMFunctions-NotInstalled-GH#1662"
+]
+
+(* ::**************************************************************************************************************:: *)
+(* ::Section::Closed:: *)
 (*Callers*)
 (* Loading these packages is slow enough to abort, and they don't work for the rest of the session if that leaves them
    half loaded. Some are already loaded in this kernel, so this acts as if `package` isn't, and aborts when it's loaded.
