@@ -120,6 +120,23 @@ VerificationTest[
     TestID   -> "ExplodeCell-InlineCode-Emphasis"
 ]
 
+(* A documentation link in bold text becomes a plain link in a bold style box: *)
+VerificationTest[
+    ExplodeCell @ FormatChatOutput[ "**See `Plot` here**", <| "Status" -> "Finished" |> ],
+    {
+        Cell[
+            TextData @ {
+                StyleBox[ "See ", FontWeight -> Bold ],
+                StyleBox[ ButtonBox[ "Plot", BaseStyle -> "Link", ButtonData -> "paclet:ref/Plot" ], FontWeight -> Bold ],
+                StyleBox[ " here", FontWeight -> Bold ]
+            },
+            "Text"
+        ]
+    },
+    SameTest -> MatchQ,
+    TestID   -> "ExplodeCell-Link-In-Bold-Text-GH#764"
+]
+
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
 (*Line Breaks Next to Inline Formatting*)

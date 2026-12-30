@@ -1336,6 +1336,29 @@ makeSection // endDefinition;
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsubsection::Closed:: *)
 (*Styles*)
+
+$$emphasisStyle = Alternatives[
+    FontWeight     -> Bold | "Bold",
+    FontSlant      -> Italic | "Italic",
+    FontVariations -> { "StrikeThrough" -> True }
+];
+
+(* Text pieces next to each other with the same emphasis get one pair of markers, e.g. "**Let $$x=1$$**" (see styleBox in
+   Formatting/Inline.wl). If they have several styles, the last one is around the most pieces. The end of the pieces isn't
+   found with a pattern, because that's slow for a text with many pieces: *)
+boxToString[ TextData[ {
+    a___,
+    pieces: Repeated[ (Cell|StyleBox)[ Longest[ __ ], style: $$emphasisStyle, ___ ], { 2 } ],
+    b___
+} ] ] :=
+    With[ { more = LengthWhile[ { b }, MemberQ @ style ] },
+        boxToString @ TextData @ {
+            a,
+            StyleBox[ TextData @ DeleteCases[ { pieces, b }[[ ;; more + 2 ]], style, { 2 } ], style ],
+            Sequence @@ Drop[ { b }, more ]
+        }
+    ];
+
 boxToString[ (h: Cell|StyleBox)[ a__, (FontWeight -> Bold|"Bold")|Bold, b___ ] ] /; ! TrueQ @ $bold :=
     With[ { str = Block[ { $bold = True }, boxToString @ h[ a, b ] ] },
         If[ StringMatchQ[ str, WhitespaceCharacter... ],

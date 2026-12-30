@@ -348,6 +348,7 @@ BeginPackage[ "Wolfram`Chatbook`Common`" ];
 `insertTrailingFunctionInputBox;
 `insertWLTemplate;
 `joinSections;
+`joinStrings;
 `joinWorkGroupItems;
 `keepSelection;
 `keepToolCallLabels;

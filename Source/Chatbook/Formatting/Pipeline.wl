@@ -23,7 +23,8 @@ reformatTextData0 // beginDefinition;
 
 (* Markdown escapes (e.g. \* or \$) are replaced with placeholders before HTML entities are decoded and the text is
    split, so the escaped characters are not seen as markdown, and an entity such as &#92; never acts as an escape. The
-   placeholders are removed again for each part in makeResultCell1. Only the top level gets work groups (see
+   placeholders are removed again for each part in makeResultCell1. Emphasized text and links that the rules keep whole
+   become part of the text around them again (joinStrings). Only the top level gets work groups (see
    Formatting/WorkGroups.wl). Consecutive blocks are one line break apart (see spaceWorkBlocks): *)
 reformatTextData0[ string_String ] :=
     With[ { trim = $trimTextDataEnds, groups = workGroupMode[ ] },
@@ -37,7 +38,7 @@ reformatTextData0[ string_String ] :=
             joinTextDataParts[
                 spaceWorkBlocks @ Flatten[
                     makeResultCell /@ groupWorkTokens[
-                        discardBadToolCalls @ DeleteCases[
+                        discardBadToolCalls @ joinStrings @ DeleteCases[
                             Quiet[
                                 StringSplit[
                                     importHTMLEntities @ If[ $markdownEscapes, StringReplace[ string, $mdEscapeRules ], string ],
@@ -378,7 +379,8 @@ formatTextString // beginDefinition;
 formatTextString[ code_String? almostCertainlyWLCodeQ ] :=
     { makeInlineWL @ code };
 
-formatTextString[ str_String ] := dropEmptyEnds @ Replace[ StringSplit[
+(* A style with several pieces in it is a list: *)
+formatTextString[ str_String ] := dropEmptyEnds @ Flatten @ Replace[ StringSplit[
     StringReplace[
         StringDelete[
             str,

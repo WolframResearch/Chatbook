@@ -3,7 +3,8 @@
 > This is the plan that the formatter restructure PRs implement, written before them (main at 375156fb). Quirk
 > numbers refer to positions in `QUIRKS.md` (the n-th `###` entry). Benchmark numbers come from prototypes on one
 > machine; each PR reports its own measurements. The user approved D1, D2 (B1–B5), D3 (a), D5 and D6; D4 was not
-> taken up.
+> taken up. Later, `$textDataFormatRules` got a rule that keeps emphasized text whole, which fixes 38 and the emphasis
+> part of 75 (§5.2 C) with less change than D4 (b).
 
 Three designs were written independently (a two-phase block/inline parser, a conservative restructure of the
 rule-based approach, and a streaming-first incremental design), then scored and merged into this one. It covers
