@@ -343,6 +343,17 @@ VerificationTest[
     TestID   -> "Math-Dollar-Amounts-With-Operators"
 ]
 
+(* TeX commands are math, also with a digit after the closing dollar sign: *)
+VerificationTest[
+    mathItems /@ { "about $\\sim$10 km", "a $\\geq$5-fold increase in $x$" },
+    {
+        { "about ", MathTeX[ "\\sim", "Boxes" ], "10 km" },
+        { "a ", MathTeX[ "\\geq", "Boxes" ], "5-fold increase in ", MathTeX[ "x", "Boxes" ] }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "Math-Dollar-TeX-Command-Before-Digit"
+]
+
 (* Escaped dollars are never math delimiters: *)
 VerificationTest[
     mathItems /@ { "Price: \\$5 - \\$10", "x = \\$5 and y = \\$6", "\\$5 and $x^2$" },
