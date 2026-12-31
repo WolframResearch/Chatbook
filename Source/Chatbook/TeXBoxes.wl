@@ -15,6 +15,10 @@ Needs[ "Wolfram`Chatbook`Common`" ];
 (*$preprocessTeXRules*)
 (* Applied before TeX formatting: *)
 $preprocessTeXRules = {
+    (* The TeX parser extends the bar of these fractions over the whole formula: *)
+    "\\tfrac"|"\\dfrac" -> "\\frac",
+    (* The TeX parser drops this symbol: *)
+    "\\hbar" -> "\\hslash",
     (* Remove commas from large numbers: *)
     n: (Repeated[ DigitCharacter, { 3 } ] ~~ ("," ~~ Repeated[ DigitCharacter, { 3 } ])..) :> StringDelete[ n, "," ],
     (* Add missing brackets to superscripts: *)
@@ -112,6 +116,7 @@ $$texMathSymbol = Alternatives[
     "\\gnsim",
     "\\gvertneqq",
     "\\hbar",
+    "\\hslash",
     "\\iff",
     "\\imath",
     "\\implies",
