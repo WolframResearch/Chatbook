@@ -1624,7 +1624,9 @@ getServiceData // endDefinition;
 getServiceData0 // beginDefinition;
 
 getServiceData0[ ] := With[
-    { rawData = Quiet[ ServiceExecute[ "LLMKit", "RawAccess", ProgressReporting -> False ], ServiceExecute::extllm ] },
+    {
+        rawData = withHiddenMessages @ ServiceExecute[ "LLMKit", "RawAccess", ProgressReporting -> False ]
+    },
     If[ AssociationQ @ rawData && Lookup[ rawData, "data", False, AssociationQ ],
         rawData[ "data" ]
         ,

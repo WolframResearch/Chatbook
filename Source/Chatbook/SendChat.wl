@@ -1345,12 +1345,15 @@ synchronousChatRequest // beginDefinition;
 
 synchronousChatRequest[ settings_, messages_ ] := Quiet[
     If[ settings[ "Authentication" ] === "LLMKit", llmKitCheck[ ] ];
-    withCacheControl[
-        settings,
-        (chatFunction @ settings)[
-            standardizeMessageKeys @ messages,
-            makeLLMConfiguration @ requestReasoningSummaries @ addCacheControl @ settings,
-            Authentication -> settings[ "Authentication" ]
+    sendLLMRequest[
+        settings[ "Authentication" ],
+        withCacheControl[
+            settings,
+            (chatFunction @ settings)[
+                standardizeMessageKeys @ messages,
+                makeLLMConfiguration @ requestReasoningSummaries @ addCacheControl @ settings,
+                Authentication -> settings[ "Authentication" ]
+            ]
         ]
     ],
     { LLMServices`Chat::unsupported, LLMServices`Response::llmunsupported }
@@ -1371,21 +1374,24 @@ asynchronousChatRequest[ settings_, messages_, handlers_, info_ ] := Quiet[
     Needs[ "LLMServices`" -> None ];
     If[ settings[ "Authentication" ] === "LLMKit", llmKitCheck[ ] ];
     With[ { submit = chatSubmitFunction @ settings },
-        withCacheControl[
-            settings,
-            applyProcessingFunction[
+        sendLLMRequest[
+            settings[ "Authentication" ],
+            withCacheControl[
                 settings,
-                "ChatSubmit",
-                HoldComplete[
-                    standardizeMessageKeys @ messages,
-                    makeLLMConfiguration @ requestReasoningSummaries @ addCacheControl @ settings,
-                    Authentication       -> settings[ "Authentication" ],
-                    HandlerFunctions     -> handlers,
-                    HandlerFunctionsKeys -> chatHandlerFunctionsKeys @ settings,
-                    "TestConnection"     -> False
-                ],
-                <| info, "Messages" -> messages, "DefaultSubmitFunction" -> submit |>,
-                submit
+                applyProcessingFunction[
+                    settings,
+                    "ChatSubmit",
+                    HoldComplete[
+                        standardizeMessageKeys @ messages,
+                        makeLLMConfiguration @ requestReasoningSummaries @ addCacheControl @ settings,
+                        Authentication       -> settings[ "Authentication" ],
+                        HandlerFunctions     -> handlers,
+                        HandlerFunctionsKeys -> chatHandlerFunctionsKeys @ settings,
+                        "TestConnection"     -> False
+                    ],
+                    <| info, "Messages" -> messages, "DefaultSubmitFunction" -> submit |>,
+                    submit
+                ]
             ]
         ]
     ],

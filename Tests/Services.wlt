@@ -503,4 +503,167 @@ VerificationTest[
     TestID -> "LLMKitInfoRequest-InternetDisabled"
 ]
 
+(* ::**************************************************************************************************************:: *)
+(* ::Section::Closed:: *)
+(*Unavailable Assistant*)
+
+(* Evaluates as a signed-in user while the cloud is down, when a request can't be signed: it issues messages and is
+   returned unevaluated. `updates` counts the requests for the LLM Kit info: *)
+withCloudOutage // Attributes = { HoldFirst };
+
+withCloudOutage[ eval_ ] := withLLMKitInfoTest[
+    Wolfram`LLMFunctions`Common`UpdateLLMKitInfo[ ] := (updates++; unsignedRequest[ ]);
+    Block[
+        {
+            Wolfram`LLMFunctions`Common`CloudCredentialsQ = True &,
+            Wolfram`LLMFunctions`Common`LLMKitDialog      = Function[ dialogs++; $Failed ],
+            Wolfram`Chatbook`Common`trRaw                 = $Failed &,
+            dialogs = 0
+        },
+        eval
+    ]
+];
+
+(* The messages depend on how the cloud fails: *)
+unsignedRequest[ ] := (
+    Message[ CloudConnect::unav ];
+    Message[ CloudConnect::fbdn ];
+    Message[ CloudObject::cloudnf ];
+    Message[ URLRead::invhttp, "Couldn't connect to server" ];
+    unsigned[ "Request" ]
+);
+
+(* Looking up the LLM Kit info doesn't show any messages: *)
+VerificationTest[
+    withCloudOutage @ { Wolfram`Chatbook`Services`Private`getLLMKitInfo0[ ], updates },
+    { None, 1 },
+    TestID -> "CloudOutage-LLMKitInfo-482626"
+]
+
+(* The same goes for the sidebar and the preferences: *)
+VerificationTest[
+    Block[ { ServiceExecute = unsignedRequest[ ] & }, Wolfram`Chatbook`Common`getServiceData[ ] ],
+    $Failed,
+    TestID -> "CloudOutage-ServiceData-482626"
+]
+
+(* A chat gives one failure about the assistant, instead of messages or the dialog that asks the user to subscribe: *)
+VerificationTest[
+    withCloudOutage @ {
+        Wolfram`Chatbook`Common`catchAlways @ Wolfram`Chatbook`Common`llmKitCheck[ ],
+        dialogs
+    },
+    {
+        Failure[
+            "AssistantUnavailable",
+            KeyValuePattern[ "MessageTemplate" -> "Wolfram AI Assistant is temporarily unavailable. Please try again later." ]
+        ],
+        0
+    },
+    SameTest -> MatchQ,
+    TestID   -> "CloudOutage-LLMKitCheck-482626"
+]
+
+(* If the LLM Kit info is already known, the check passes: *)
+VerificationTest[
+    withCloudOutage[
+        Wolfram`LLMFunctions`Common`$LLMKitInfo = <| "userHasSubscription" -> True |>;
+        { Wolfram`Chatbook`Common`llmKitCheck[ ], dialogs }
+    ],
+    { _Success, 0 },
+    SameTest -> MatchQ,
+    TestID   -> "CloudOutage-LLMKitCheck-KnownInfo-482626"
+]
+
+(* If the server answers without any info (e.g. the session expired), waiting doesn't help, so the user gets the dialog: *)
+VerificationTest[
+    withCloudOutage[
+        Wolfram`LLMFunctions`Common`UpdateLLMKitInfo[ ] := Null;
+        Wolfram`Chatbook`Common`catchAlways @ Wolfram`Chatbook`Common`llmKitCheck[ ];
+        dialogs
+    ],
+    1,
+    TestID -> "CloudOutage-LLMKitCheck-NoInfo-482626"
+]
+
+(* If the info is known, but the check fails when it updates that, the user doesn't see the failure of the check: *)
+VerificationTest[
+    withCloudOutage[
+        Wolfram`LLMFunctions`Common`$LLMKitInfo = <| "userHasSubscription" -> False |>;
+        Block[ { Wolfram`LLMFunctions`Common`LLMKitCheck = Failure[ "ConfirmationFailed", <| |> ] & },
+            Wolfram`Chatbook`Common`catchAlways @ Wolfram`Chatbook`Common`llmKitCheck[ ]
+        ]
+    ],
+    Failure[ "AssistantUnavailable", _ ],
+    SameTest -> MatchQ,
+    TestID   -> "CloudOutage-LLMKitCheck-FailedCheck-482626"
+]
+
+(* A request that can't be sent gives the same failure, in every form that it can have: *)
+VerificationTest[
+    Block[ { Wolfram`Chatbook`Common`trRaw = $Failed & },
+        {
+            Wolfram`Chatbook`Common`sendLLMRequest[ "LLMKit", unsignedRequest[ ] ],
+            Wolfram`Chatbook`Common`sendLLMRequest[ "LLMKit", unsignedRequest[ ]; $Failed ],
+            Wolfram`Chatbook`Common`sendLLMRequest[
+                "LLMKit",
+                Failure[ "Test", <| "MessageTemplate" :> LLMServices`ChatSubmit::llmwrganswer, "MessageParameters" :> { } |> ]
+            ]
+        }
+    ],
+    { Repeated[ Failure[ "AssistantUnavailable", _ ], { 3 } ] },
+    SameTest -> MatchQ,
+    TestID   -> "CloudOutage-SendLLMRequest-482626"
+]
+
+(* The result of a request that was sent is used, also if it's a failure or comes from a custom "ChatSubmit" function: *)
+VerificationTest[
+    Function[ result, Wolfram`Chatbook`Common`sendLLMRequest[ "LLMKit", unsignedRequest[ ]; result ] ] /@
+        { TaskObject[ "Sent" ], <| "Content" -> "Hi" |>, Failure[ "APIError", <| |> ], Null, "TestTask" },
+    { TaskObject[ "Sent" ], <| "Content" -> "Hi" |>, Failure[ "APIError", <| |> ], Null, "TestTask" },
+    TestID -> "CloudOutage-SendLLMRequest-Sent-482626"
+]
+
+(* The messages of other services are still shown: *)
+VerificationTest[
+    Wolfram`Chatbook`Common`sendLLMRequest[ "OpenAI", Message[ ServiceExecute::apierr, "Test" ]; $Failed ],
+    $Failed,
+    { ServiceExecute::apierr },
+    TestID -> "CloudOutage-OtherServices-482626"
+]
+
+(* So are Chatbook's own internal failures, since they can be reported: *)
+VerificationTest[
+    Wolfram`Chatbook`Common`withHiddenMessages @ Wolfram`Chatbook`Common`catchAlways @
+        Wolfram`Chatbook`Common`throwInternalFailure @ test[ ],
+    _Failure,
+    { General::ChatbookInternal },
+    SameTest -> MatchQ,
+    TestID   -> "CloudOutage-InternalFailure-482626"
+]
+
+(* The hidden messages are kept for debugging, but only the last ones: *)
+VerificationTest[
+    Block[ { Wolfram`Chatbook`Services`Private`$hiddenMessages = { } },
+        Wolfram`Chatbook`Common`withHiddenMessages @ Do[
+            unsignedRequest[ ];
+            With[ { i = i }, Message[ URLRead::invhttp, i ] ],
+            { i, 30 }
+        ];
+        { Length @ #, Last @ # } & @ Wolfram`Chatbook`Services`Private`$hiddenMessages
+    ],
+    { 20, HoldForm @ Message[ URLRead::invhttp, 30 ] },
+    TestID -> "CloudOutage-HiddenMessages-482626"
+]
+
+(* The message is defined for every language: *)
+VerificationTest[
+    Select[
+        FileNames[ "ChatbookStrings.tr", FileNameJoin @ { ParentDirectory @ DirectoryName @ $TestFileName, "FrontEnd", "TextResources" }, 2 ],
+        StringFreeQ[ ReadString @ #, "\"ChatAssistantUnavailable\" ->" ] &
+    ],
+    { },
+    TestID -> "CloudOutage-TextResources-482626"
+]
+
 (* :!CodeAnalysis::EndBlock:: *)

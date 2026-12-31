@@ -564,9 +564,8 @@ VerificationTest[
         Wolfram`Chatbook`Common`getServiceData[ ]
     ],
     $Failed,
-    { ServiceExecute::other },
     SameTest -> MatchQ,
-    TestID   -> "GetServiceData-OtherMessagesRemainVisible"
+    TestID   -> "GetServiceData-OtherMessagesHidden"
 ]
 
 (* Reading the front end option while building the content would make it rebuild whenever any $FrontEnd option changes: *)

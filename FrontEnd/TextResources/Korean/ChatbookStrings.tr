@@ -302,6 +302,7 @@
 "ChatbarFieldHint" -> "\:BB34\:C5C7\:C744 \:B3C4\:C640\:B4DC\:B9B4\:AE4C\:C694?",
 "ChatbarWolframDisabledInternet" -> "\:C778\:D130\:B137 \:C5F0\:ACB0\:C774 \:D5C8\:C6A9\:B418\:C9C0 \:C54A\:C74C \[RightGuillemet]",
 "ChatbarNoInternet" -> "\:C778\:D130\:B137 \:C5F0\:ACB0 \:C5C6\:C74C",
+"ChatAssistantUnavailable" -> "Wolfram AI Assistant is temporarily unavailable. Please try again later.",
 "ChatbarSignIn" -> "AI Assistant \:C0AC\:C6A9\:C744 \:C704\:D574 \:B85C\:ADF8\:C778",
 
 "ChatbarOptionsTitle" -> "AI Access:",
