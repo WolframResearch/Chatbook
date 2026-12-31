@@ -320,8 +320,8 @@ applyLabelFunction[ function_, tool_, info: KeyValuePattern[ "Parameters" -> _As
     Replace[
         Quiet @ function @ <| "Name" -> toolName @ tool, info |>,
         {
-            label_String? labelStringQ :> { label, label },
-            labels: { _String? labelStringQ, _String? labelStringQ } :> labels,
+            label_String? labelStringQ :> escapeLinearSyntax @ { label, label },
+            labels: { _String? labelStringQ, _String? labelStringQ } :> escapeLinearSyntax @ labels,
             _ :> Missing[ "NotAvailable" ]
         }
     ];
@@ -460,7 +460,7 @@ cleanToolCallLabel // beginDefinition;
 
 cleanToolCallLabel[ label_String ] :=
     Module[ { line },
-        line = StringTrim @ First[ StringSplit[ label, "\n" ], "" ];
+        line = StringTrim @ First[ StringSplit[ escapeLinearSyntax @ label, "\n" ], "" ];
         line = StringTrim[
             StringReplace[ StringDelete[ line, "`" | "**" ], WhitespaceCharacter.. -> " " ],
             ("." | WhitespaceCharacter)..

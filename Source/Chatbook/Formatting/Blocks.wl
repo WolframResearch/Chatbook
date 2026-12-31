@@ -138,7 +138,7 @@ inlineSection // endDefinition;
 (*formatTextToBoxes*)
 formatTextToBoxes // beginDefinition;
 formatTextToBoxes[ text_String ] := formatTextToBoxes[ text, styleBox @ text ];
-formatTextToBoxes[ text_String, formatted_String ] := ToBoxes @ formatted;
+formatTextToBoxes[ text_String, formatted_String ] := ToBoxes @ unescapeMarkdownStrings @ formatted; (* before ToBoxes, which escapes backslashes *)
 formatTextToBoxes[ text_String, data: $$textData ] := Cell[ TextData @ Flatten @ { data }, Background -> None ];
 formatTextToBoxes // endDefinition;
 

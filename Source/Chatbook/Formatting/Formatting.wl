@@ -205,7 +205,7 @@ formatToolCall0 // beginDefinition;
 formatToolCall0[ string_String, as_Association ] := makeToolCallBoxLabel @ as;
 
 formatToolCall0[ string_String, failed_Failure ] := Framed[
-    failed,
+    escapeLinearSyntax @ failed,
     Background   -> color @ "Gray100_28",
     BaseStyle    -> "Output",
     FrameMargins -> 10,

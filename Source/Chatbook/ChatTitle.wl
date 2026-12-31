@@ -208,7 +208,7 @@ postProcessChatTitle[ maxLength_Integer? Positive, title0_String, KeyValuePatter
 
         title = ConfirmBy[
             StringReplace[
-                StringTrim @ title0,
+                StringTrim @ escapeLinearSyntax @ title0,
                 StartOfString ~~ (("\"" ~~ t___ ~~ "\"") | ("'" ~~ t___ ~~ "'")) ~~ EndOfString :> t
             ],
             StringQ,

@@ -23,9 +23,13 @@ wlStringToBoxes[ string_String ] /; $dynamicText :=
 
 wlStringToBoxes[ string_String ] :=
     string // RightComposition[
+        (* Embedded boxes stay part of the code. This is needed for the boxes too, since the front end turns escapes of
+           characters (e.g. \:f7c1) into the characters: *)
+        escapeLinearSyntax,
         preprocessSandboxString,
         If[ TrueQ @ $autoCorrectWLCode, autoCorrectWLCodeBlock, Identity ],
         stringToBoxes,
+        escapeLinearSyntax,
         inlineExpressionURIs,
         formatSpecialBoxes
     ];
@@ -71,13 +75,14 @@ formatSpecialBoxes[ string_String ] :=
     StringReplace[
         string,
         {
-            "\[FreeformPrompt][\"" ~~ q: Except[ "]" ].. ~~ ("]"|EndOfString) :>
+            "\[FreeformPrompt][\"" ~~ q: Except[ "]"|"\\" ].. ~~ ("]"|EndOfString) :>
                 ToString[ RawBoxes @ formatNLInputFast @ q, StandardForm ],
-            "ResourceFunction[\"" ~~ name: Except[ "\"" ].. ~~ ("\"]"|EndOfString) :>
+            "ResourceFunction[\"" ~~ name: $$resourceName ~~ ("\"]"|EndOfString) :>
                 ToString[ RawBoxes @ formatResourceFunctionFast @ name, StandardForm ],
-            ps: ("PacletSymbol[" ~~ Except[ "]" ].. ~~ ("]"|EndOfString)) :>
-                ToString[ RawBoxes @ formatPacletSymbol @ ps, StandardForm ],
-            "Placeholder[\"" ~~ p: (("\\\""|Except[ "\"" ])..) ~~ ("\"]"|EndOfString) :>
+            "PacletSymbol[" ~~ $$ws ~~ "\"" ~~ paclet: Except[ "\""|"\\" ].. ~~ "\"" ~~ $$ws ~~ "," ~~ $$ws ~~
+                "\"" ~~ symbol: Except[ "\""|"\\" ].. ~~ "\"" ~~ $$ws ~~ ("]"|EndOfString) :>
+                    ToString[ RawBoxes @ formatPacletSymbol[ paclet, symbol ], StandardForm ],
+            "Placeholder[\"" ~~ p: (("\\\""|Except[ "\""|"\\" ])..) ~~ ("\"]"|EndOfString) :>
                 ToString[ RawBoxes @ formatPlaceholderFast @ p, StandardForm ]
         }
     ];
@@ -96,34 +101,34 @@ formatSpecialBoxes[ boxes_ ] :=
                                 formatNLInputSlow @ q
                             ]
         ,
-        RowBox @ { "\[FreeformPrompt]", "[", q_String } /; StringMatchQ[ q, "\""~~Except[ "\""]..~~("\""|"") ] :>
+        RowBox @ { "\[FreeformPrompt]", "[", q_String } /; StringMatchQ[ q, "\""~~Except[ "\""|"\\" ]..~~("\""|"") ] :>
             RuleCondition @ formatNLInputFast @ q
         ,
-        RowBox @ { "ResourceFunction", "[", name_String? quotedStringQ, "]" } :>
+        RowBox @ { "ResourceFunction", "[", name_String, "]" } /; StringMatchQ[ name, "\"" ~~ $$resourceName ~~ "\"" ] :>
             RuleCondition @ If[ TrueQ @ $dynamicText,
                                 formatResourceFunctionFast @ name,
                                 formatResourceFunctionSlow @ name
                             ]
         ,
-        box: RowBox @ { "PacletSymbol", "[", ___, "]" } :>
+        box: RowBox @ { "PacletSymbol", "[", ___, "]" } /; literalBoxesQ @ box :>
             RuleCondition @ formatPacletSymbol @ box
         ,
-        box: RowBox @ { "DateObject", "[", ___, "]" } :>
+        box: RowBox @ { "DateObject", "[", ___, "]" } /; literalBoxesQ @ box :>
             RuleCondition @ formatDateObjectBoxes @ box
         ,
-        box: RowBox @ { $$colorConstructor, "[", ___, "]" } :>
+        box: RowBox @ { $$colorConstructor, "[", ___, "]" } /; literalBoxesQ @ box :>
             With[ { swatch = Quiet @ ToExpression[ box, StandardForm, MakeBoxes ] },
                 swatch /; MatchQ[ swatch, _TemplateBox ]
             ]
         ,
-        RowBox @ { "Placeholder", "[", label: Except[ RowBox @ { ___, ",", ___ } ], "]" } :>
+        RowBox @ { "Placeholder", "[", label: Except[ RowBox @ { ___, ",", ___ } ], "]" } /; ! linearSyntaxQ @ label :>
             RuleCondition @ formatPlaceholderBoxes @ label
         ,
         (* The arguments are formatted first, so that the folded code is what a notebook would evaluate: *)
         RowBox @ { head: "Wolfram`Chatbook`Common`foldedCode" | "IconizedObject", "[", args__, "]" } :>
             RuleCondition @ formatFoldedCode @ RowBox @ { head, "[", Sequence @@ formatSpecialBoxes @ { args }, "]" }
         ,
-        box: RowBox @ { h: "Entity"|"EntityClass"|"EntityProperty", "[", a_, "]" } :>
+        box: RowBox @ { h: "Entity"|"EntityClass"|"EntityProperty", "[", a_, "]" } /; literalBoxesQ @ box :>
             With[ { b = formatEntityBoxes @ RowBox @ { h, "[", formatSpecialBoxes @ a, "]" } },
                   b /; b =!= box
             ]
@@ -145,32 +150,50 @@ $$colorConstructor = Alternatives[
     "XYZColor"
 ];
 
+(* The names of published resource functions. Anything else (e.g. a URL) stays code: *)
+$$resourceName = (LetterCharacter|DigitCharacter|"$")..;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*literalBoxesQ*)
+
+(* Dates, entities, colors and paclet symbols are only typeset when their arguments are written out: numbers, strings
+   without escapes, lists, rules and other such expressions, but no other symbols: *)
+literalBoxesQ // beginDefinition;
+literalBoxesQ[ RowBox[ boxes_List ] ] := AllTrue[ boxes, literalBoxesQ ];
+literalBoxesQ[ box_String ] := quotedStringQ @ box || StringMatchQ[ box, $$literalToken ];
+literalBoxesQ[ _ ] := False;
+literalBoxesQ // endDefinition;
+
+$$literalToken = Alternatives[
+    (DigitCharacter|"."|"`"|"*^"|"*^-")..,
+    WhitespaceCharacter..,
+    "\[IndentingNewLine]"|"["|"]"|"{"|"}"|","|"->"|"\[Rule]"|"+"|"-"|Verbatim[ "*" ]|"/"|"\"\"",
+    "All"|"Automatic"|"CalendarType"|"DateObject"|"Entity"|"EntityClass"|"EntityProperty"|"PacletSymbol"|"TimeZone",
+    $$colorConstructor
+];
+
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
 (*quotedStringQ*)
 quotedStringQ // beginDefinition;
-quotedStringQ[ q_String ] := StringMatchQ[ q, "\""~~Except[ "\""]..~~"\"" ];
+quotedStringQ[ q_String ] := StringMatchQ[ q, "\""~~Except[ "\""|"\\" ]..~~"\"" ];
 quotedStringQ[ ___ ] := False;
 quotedStringQ // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
+(*linearSyntaxQ*)
+
+(* Whether code has embedded boxes (see escapeLinearSyntax), which the front end shows where strings don't have quotes: *)
+linearSyntaxQ // beginDefinition;
+linearSyntaxQ[ boxes_ ] := ! FreeQ[ boxes, _String? (StringContainsQ[ "\\!"|"\\*" ]) ];
+linearSyntaxQ // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
 (*formatPacletSymbol*)
 formatPacletSymbol // beginDefinition;
-
-formatPacletSymbol[ ps_String ] /; StringEndsQ[ ps, "]" ] :=
-    With[ { held = Quiet @ ToExpression[ ps, InputForm, HoldComplete ] },
-        If[ MatchQ[ held, HoldComplete @ PacletSymbol[ _String, _String ] ],
-            formatPacletSymbol @ held,
-            ps
-        ]
-    ];
-
-formatPacletSymbol[ ps_String ] :=
-    If[ StringContainsQ[ ps, "," ],
-        formatPacletSymbol[ ps <> "]" ],
-        ps
-    ];
 
 formatPacletSymbol[ box_RowBox ] :=
     With[ { held = Quiet @ ToExpression[ box, StandardForm, HoldComplete ] },
@@ -281,12 +304,12 @@ formatPlaceholderFast // endDefinition;
 formatFoldedCode // beginDefinition;
 
 (* Code with embedded boxes (linear syntax) is left as it is (foldedCodeString does this for tags): *)
-formatFoldedCode[ box: RowBox @ { "IconizedObject", __ } ] /; ! FreeQ[ box, _String? (StringContainsQ[ "\\!" ]) ] := box;
+formatFoldedCode[ box: RowBox @ { "IconizedObject", __ } ] /; linearSyntaxQ @ box := box;
 
 formatFoldedCode[ box_RowBox ] := Replace[
     Quiet @ ToExpression[ box, StandardForm, HoldComplete ],
     {
-        HoldComplete[ folded_foldedCode ] :> foldedCodeBoxes @ folded,
+        HoldComplete[ folded: foldedCode[ Automatic|_String, ___ ] ] :> foldedCodeBoxes @ folded,
         (* Saved chats can have code that was folded with IconizedObject instead of a tag, where a string as the last
            argument is the label: *)
         HoldComplete @ IconizedObject[ code__, label_String: Automatic ] :> foldedCodeBoxes @ foldedCode[ label, code ],
@@ -302,8 +325,18 @@ formatFoldedCode // endDefinition;
 (*foldedCodeBoxes*)
 foldedCodeBoxes // beginDefinition;
 foldedCodeBoxes // Attributes = { HoldAllComplete };
-foldedCodeBoxes[ foldedCode[ label_, code_ ] ] := MakeBoxes @ IconizedObject[ code, label ];
-foldedCodeBoxes[ foldedCode[ label_, code___ ] ] := MakeBoxes @ IconizedObject[ Sequence @ code, label ];
+
+(* The icon shows the head of the code, which has to be a symbol for that. IconizedObject also doesn't hold code that has
+   one of the three heads here. Such code has the icon of a Sequence, like several arguments: *)
+foldedCodeBoxes[ foldedCode[ label_, code: Except[ (Evaluate|Release|String|_[ ___ ])[ ___ ] ] ] ] :=
+    MakeBoxes @ IconizedObject[ code, label ];
+
+foldedCodeBoxes[ foldedCode[ label_, code___ ] ] := Replace[
+    MakeBoxes @ IconizedObject[ Sequence @ code, label ],
+    Verbatim[ Sequence ][ arg_ ] :> arg,
+    { 1 }
+];
+
 foldedCodeBoxes // endDefinition;
 
 (* An iconized object with nothing in it, as a string of boxes that can be used in code that's still streaming: *)

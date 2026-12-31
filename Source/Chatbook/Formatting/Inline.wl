@@ -55,7 +55,7 @@ hyperlink[ label_String, uri_String? expressionURIQ ] :=
         StyleBox[ label, "Hyperlink" ],
         With[ { b = BaseEncode @ BinarySerialize[ GetExpressionURI @ uri, PerformanceGoal -> "Size" ] },
             Cell[
-                BoxData @ TemplateBox[ { ToBoxes @ label, b }, "TextExpressionLink" ],
+                BoxData @ TemplateBox[ { ToBoxes @ unescapeMarkdownStrings @ label, b }, "TextExpressionLink" ],
                 Background -> None
             ]
         ]

@@ -857,7 +857,11 @@ postProcessWLSuggestions // endDefinition;
 simpleStringToBoxes // beginDefinition;
 
 simpleStringToBoxes[ string_String ] := Enclose[
-    ConfirmBy[ usingFrontEnd @ FrontEndExecute @ FrontEnd`ReparseBoxStructurePacket @ string, boxDataQ, "Boxes" ],
+    escapeLinearSyntax @ ConfirmBy[
+        usingFrontEnd @ FrontEndExecute @ FrontEnd`ReparseBoxStructurePacket @ escapeLinearSyntax @ string,
+        boxDataQ,
+        "Boxes"
+    ],
     throwInternalFailure
 ];
 

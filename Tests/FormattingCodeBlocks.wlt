@@ -118,7 +118,7 @@ VerificationTest[
         With[
             {
                 code = ToString[
-                    FirstCase[ FormatMarkdown[ md, "Streaming" ], Cell[ BoxData[ b_ ], "ChatCodeActive" ] :> b, None, Infinity ],
+                    FirstCase[ FormatMarkdown[ md, "Streaming" ], Cell[ BoxData[ b_ ], "ChatCodeActive", ___ ] :> b, None, Infinity ],
                     InputForm
                 ]
             },
@@ -177,10 +177,11 @@ VerificationTest[
 
 (* While streaming, the code is shown as a plain string in a "ChatCodeActive" cell (no front end parsing). The streaming
    display swaps in the "...Active" template, which doesn't show the language argument (it's currently the tag as
-   written), so streaming tests don't assert it: *)
+   written), so streaming tests don't assert it. The cell has to show the quotes of strings itself, since the output cell
+   of a chat in progress doesn't: *)
 VerificationTest[
     FormatMarkdown[ "```wl\n1+1\n```", "Streaming" ],
-    { cbBlock[ Cell[ BoxData[ "1+1" ], "ChatCodeActive" ], _ ] },
+    { cbBlock[ Cell[ BoxData[ "1+1" ], "ChatCodeActive", ShowStringCharacters -> True ], _ ] },
     SameTest -> MatchQ,
     TestID   -> "CodeBlocks-WL-Streaming"
 ]
@@ -370,7 +371,7 @@ VerificationTest[
 VerificationTest[
     NormalizeTextData @ FormatMarkdown[ #, "Streaming" ] & /@ { "Here:\n\n```wl\n1+1", "Here:\n\n```python\nprint(1)" },
     {
-        { "Here:\n", cbBlock[ Cell[ BoxData[ "1+1" ], "ChatCodeActive" ], _ ] },
+        { "Here:\n", cbBlock[ Cell[ BoxData[ "1+1" ], "ChatCodeActive", ___ ], _ ] },
         { "Here:\n", cbBlock[ Cell[ "print(1)", "ChatPreformatted", ___ ], _ ] }
     },
     SameTest -> MatchQ,
@@ -961,7 +962,7 @@ VerificationTest[
         FormatMarkdown[ "```\nIn[1]:= 1+1\nOut[1]= 2\n```" ]
     },
     {
-        { cbBlock[ Cell[ BoxData[ "In[1]:= 1+1\nOut[1]= 2" ], "ChatCodeActive" ], _ ] },
+        { cbBlock[ Cell[ BoxData[ "In[1]:= 1+1\nOut[1]= 2" ], "ChatCodeActive", ___ ], _ ] },
         { cbBlock[ cbPreformatted[ "In[1]:= 1+1\nOut[1]= 2", "Plaintext" ], "Plaintext" ] },
         { cbBlock[ cbPreformatted[ "In[1]:= 1+1\nOut[1]= 2", "" ], "" ] }
     },
@@ -1010,7 +1011,7 @@ VerificationTest[
 
 VerificationTest[
     FormatMarkdown[ $cbScript, "Streaming" ],
-    { cbBlock[ cbScript[ "#!/usr/bin/env wolframscript", Cell[ BoxData[ "x = 1" ], "ChatCodeActive" ] ], _ ] },
+    { cbBlock[ cbScript[ "#!/usr/bin/env wolframscript", Cell[ BoxData[ "x = 1" ], "ChatCodeActive", ___ ] ], _ ] },
     SameTest -> MatchQ,
     TestID   -> "CodeBlocks-Shebang-Streaming-GH#896"
 ]
@@ -1098,7 +1099,7 @@ VerificationTest[
         { cbSidebarBlock[ cbWL @ RowBox @ { "1", "+", "1" }, "Wolfram" ] },
         { cbSidebarBlock[ cbExternal[ "x", "Python" ], "Python" ] },
         { cbSidebarBlock[ cbPreformatted[ "x", "foo" ], "foo" ] },
-        { cbSidebarBlock[ Cell[ BoxData[ "x" ], "ChatCodeActive" ], _ ] },
+        { cbSidebarBlock[ Cell[ BoxData[ "x" ], "ChatCodeActive", ___ ], _ ] },
         { cbSidebarBlock[ Cell[ "x", "ChatPreformatted", ___ ], _ ] }
     },
     SameTest -> MatchQ,
@@ -1147,7 +1148,7 @@ VerificationTest[
 (* Code is not corrected while streaming: *)
 VerificationTest[
     FormatMarkdown[ "```wl\nf[{{3}}}\n```", "Streaming" ],
-    { cbBlock[ Cell[ BoxData[ "f[{{3}}}" ], "ChatCodeActive" ], _ ] },
+    { cbBlock[ Cell[ BoxData[ "f[{{3}}}" ], "ChatCodeActive", ___ ], _ ] },
     SameTest -> MatchQ,
     TestID   -> "CodeBlocks-AutoCorrect-Not-Streaming"
 ]
@@ -1452,6 +1453,23 @@ VerificationTest[
     TestID   -> "CodeBlocks-ResourceFunction-Streaming-Partial"
 ]
 
+(* Only the name of a resource function is shown this way. A URL stays code: *)
+VerificationTest[
+    cbOffline @ With[
+        { code = "ResourceFunction[\"https://example.com/f\"][1]" },
+        {
+            StringToBoxes[ code, "WL" ],
+            FormatMarkdown[ "```wl\n" <> code <> "\n```", "Streaming" ]
+        }
+    ],
+    {
+        RowBox @ { RowBox @ { "ResourceFunction", "[", "\"https://example.com/f\"", "]" }, "[", "1", "]" },
+        { cbBlock[ Cell[ BoxData[ "ResourceFunction[\"https://example.com/f\"][1]" ], "ChatCodeActive", ___ ], _ ] }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "CodeBlocks-ResourceFunction-URL"
+]
+
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
 (*PacletSymbol*)
@@ -1536,7 +1554,7 @@ VerificationTest[
         RowBox @ { "DateObject", "[", "x", "]" },
         RowBox @ { "DateObject", "[", RowBox @ { "{", RowBox @ { "a", ",", "b" }, "}" }, "]" },
         RowBox @ { "DateObject", "[", RowBox @ { RowBox @ { "{", RowBox @ { "2024", ",", "1", ",", "15" }, "}" }, ",", "\"Foo\"" }, "]" },
-        { cbBlock[ Cell[ BoxData[ "DateObject[{2024, 1, 15}, \"Day\"]" ], "ChatCodeActive" ], _ ] }
+        { cbBlock[ Cell[ BoxData[ "DateObject[{2024, 1, 15}, \"Day\"]" ], "ChatCodeActive", ___ ], _ ] }
     },
     SameTest -> MatchQ,
     TestID   -> "CodeBlocks-DateObject-Unchanged"
@@ -1578,6 +1596,97 @@ VerificationTest[
     },
     SameTest -> MatchQ,
     TestID   -> "CodeBlocks-Entity-Local-Store"
+]
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*Literal Arguments*)
+
+(* Dates and colors are typeset if their arguments are written out: *)
+VerificationTest[
+    cbOffline[ StringToBoxes[ #, "WL" ] & /@ {
+        "RGBColor[1, 0.5, 0]",
+        "RGBColor[1/3, 2/3, 1]",
+        "Hue[-0.2`]",
+        "GrayLevel[5*^-1]",
+        "DateObject[{2024, 1, 15, 10, 30, 0.}, \"Instant\", \"Gregorian\", -5.]",
+        "DateObject[{2024, 1, 15, 10, 30, 0.}, TimeZone -> \"America/Chicago\"]"
+    } ],
+    {
+        TemplateBox[ _, "RGBColorSwatchTemplate", ___ ],
+        TemplateBox[ _, "RGBColorSwatchTemplate", ___ ],
+        TemplateBox[ _, "HueColorSwatchTemplate", ___ ],
+        TemplateBox[ _, "GrayLevelColorSwatchTemplate", ___ ],
+        TemplateBox[ _, "DateObject", ___ ],
+        TemplateBox[ _, "DateObject", ___ ]
+    },
+    SameTest -> MatchQ,
+    TestID   -> "CodeBlocks-Literal-Arguments"
+]
+
+(* With any other argument, the code is shown as it was written: *)
+VerificationTest[
+    cbOffline @ Map[
+        SameQ[ StringToBoxes[ #, "WL" ], StringToBoxes @ # ] &,
+        {
+            "RGBColor[1, 0, Mod[1, 2]]",
+            "GrayLevel[First[{0.5}]]",
+            "DateObject[{2024, 1, Mod[45, 31]}]",
+            "DateObject[{2024, 1, 15}, TimeZone -> Mod[1, 2]]",
+            "Entity[\"Color\", StringJoin[\"r\", \"ed\"]]",
+            "EntityProperty[\"Country\", \"Population\", {\"Date\" -> Mod[2024, 5000]}]",
+            "EntityClass[\"Country\", StringJoin[\"Euro\", \"pe\"]]"
+        }
+    ],
+    { True .. },
+    SameTest -> MatchQ,
+    TestID   -> "CodeBlocks-Other-Arguments"
+]
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*Embedded Boxes*)
+
+(* Embedded boxes (linear syntax) are shown as part of the code, however their characters are written: *)
+VerificationTest[
+    StringToBoxes[ "f[" <> #1 <> "\"x " <> #2 <> "\"]", "WL" ] & @@@ {
+        { "", "\!\(\*SuperscriptBox[2, 3]\)" },
+        { "", "\\!\\(\\*SuperscriptBox[2, 3]\\)" },
+        { "", "\\:f7c1\\:f7c9\\:f7c8SuperscriptBox[2, 3]\\:f7c0" },
+        { "RGBColor[1, 0, \!\(\*SuperscriptBox[2, 3]\)], ", "" }
+    },
+    {
+        Repeated[ RowBox @ { "f", "[", "\"x \\!\\(\\*SuperscriptBox[2, 3]\\)\"", "]" }, { 3 } ],
+        _? (StringFreeQ[ StringJoin @ Cases[ #, _String, Infinity ], "\!"|"\("|"\)"|"\*"|"Swatch" ] &)
+    },
+    SameTest -> MatchQ,
+    TestID   -> "CodeBlocks-Embedded-Boxes"
+]
+
+(* It's still the same code: *)
+VerificationTest[
+    ToExpression[
+        StringToBoxes[ #, "WL" ] & /@ { "1 + \!\(\*SuperscriptBox[\(2\), \(3\)]\)", "\"x \!\(\*SuperscriptBox[\(2\), \(3\)]\)\"" },
+        StandardForm
+    ],
+    { 9, "x \!\(\*SuperscriptBox[\(2\), \(3\)]\)" },
+    SameTest -> MatchQ,
+    TestID   -> "CodeBlocks-Embedded-Boxes-Evaluate"
+]
+
+(* The outputs of a transcript don't show the quotes of strings, which would make the front end show the boxes: *)
+VerificationTest[
+    Cases[
+        FormatMarkdown[ "```wl\nIn[1]:= f[x]\n\nOut[1]= \"" <> # <> "\"\n```" ],
+        Cell[ BoxData[ boxes_ ], "Output", opts___ ] :> { boxes, opts },
+        Infinity
+    ] & /@ { "abc", "\\!\\(\\*SuperscriptBox[2, 3]\\)" },
+    {
+        { { "\"abc\"" } },
+        { { "\"\\!\\(\\*SuperscriptBox[2, 3]\\)\"", ShowStringCharacters -> True } }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "CodeBlocks-Embedded-Boxes-Output"
 ]
 
 (* ::**************************************************************************************************************:: *)

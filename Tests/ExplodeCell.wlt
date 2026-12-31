@@ -63,6 +63,14 @@ VerificationTest[
     TestID   -> "ExplodeCell-Text"
 ]
 
+(* The text of a heading is a string in boxes. Something else that starts and ends with a quote is text: *)
+VerificationTest[
+    ExplodeCell @ FormatChatOutput[ #, <| "Status" -> "Finished" |> ] & /@ { "# A \\\\ b", "\"a\" <> ToString[\"b\"]" },
+    { { Cell[ _? (Not @* FreeQ[ "A \\ b" ]), "Title" ] }, { Cell[ TextData @ { "\"a\" <> ToString[\"b\"]" }, "Text" ] } },
+    SameTest -> MatchQ,
+    TestID   -> "ExplodeCell-Quoted-Text"
+]
+
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
 (*List Items*)

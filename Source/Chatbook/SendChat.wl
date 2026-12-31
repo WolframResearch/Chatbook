@@ -6646,7 +6646,7 @@ errorCell[ as_ ] /; ! FreeQ[ as, $$usageLimitCode ] :=
 
 errorCell[ as_ ] := Enclose[
     Module[ { text },
-        text = ConfirmMatch[ errorText @ as, _String|$$textDataList, "ErrorText" ];
+        text = ConfirmMatch[ escapeLinearSyntax @ errorText @ as, _String|$$textDataList, "ErrorText" ];
         Cell[
             BoxData @ toErrorBoxes[ text, errorAction @ as ],
             "Text",

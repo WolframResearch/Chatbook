@@ -458,6 +458,7 @@ VerificationTest[
             "  Plot the data.\nand more",
             "`Plot` **the** data",
             "Search the documentation...",
+            "Plot \!\(\*SuperscriptBox[x, 2]\)", (* embedded boxes are text *)
             StringRepeat[ "word ", 30 ]
         }
     ],
@@ -466,6 +467,7 @@ VerificationTest[
         { "Plot the data", "Plot the data" },
         { "Plot the data", "Plot the data" },
         { "Search the documentation", "Search the documentation" },
+        { "Plot \\!\\(\\*SuperscriptBox[x, 2]\\)", "Plot \\!\\(\\*SuperscriptBox[x, 2]\\)" },
         { label_String, label_String } /; StringLength @ label === 80 && StringEndsQ[ label, "\[Ellipsis]" ]
     },
     SameTest -> MatchQ,

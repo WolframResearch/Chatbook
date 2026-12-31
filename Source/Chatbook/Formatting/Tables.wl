@@ -132,7 +132,7 @@ formatRaw[ "" ] := "";
 formatRaw[ item_String ] := formatRaw[ item, styleBox @ item ];
 formatRaw[ item_, StyleBox[ box_ ] ] := formatRaw[ item, box ];
 formatRaw[ item_, box: _ButtonBox|_Cell|_StyleBox ] := RawBoxes @ box;
-formatRaw[ item_, string_String ] := string;
+formatRaw[ item_, string_String ] := unescapeMarkdownStrings @ string; (* before ToBoxes, which escapes backslashes *)
 formatRaw[ item_, text: $$textDataList ] := RawBoxes @ Cell @ TextData @ text;
 formatRaw // endDefinition;
 

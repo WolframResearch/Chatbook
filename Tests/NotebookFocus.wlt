@@ -507,6 +507,18 @@ VerificationTest[
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
+(*Notebook Titles*)
+
+(* Embedded boxes in the window title of a notebook are text: *)
+VerificationTest[
+    Wolfram`Chatbook`Common`formatNotebookTitle /@ { "Squares.nb", "\!\(\*SuperscriptBox[x, 2]\).nb", None },
+    { "Squares.nb", "\\!\\(\\*SuperscriptBox[x, 2]\\).nb", Style[ _String, ___ ] },
+    SameTest -> MatchQ,
+    TestID   -> "FormatNotebookTitle"
+]
+
+(* ::**************************************************************************************************************:: *)
+(* ::Section::Closed:: *)
 (*Sources Overlay*)
 
 (* The notebook list and its checkboxes read Chatbook symbols that change on every catchTop call, so they must only

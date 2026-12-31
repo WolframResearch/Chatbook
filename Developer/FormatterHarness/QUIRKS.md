@@ -694,7 +694,7 @@ Each item was reproduced against main (375156fb). **[not encoded]** means no tes
 - **Observed:** PaneBox[PaneBox[StyleBox[...], ImageMargins -> {{0,0},{5,5}}], ImageMargins -> {{0,0},{5,5}}]. Headless tables have one, so headed tables get twice the vertical margin.
 - **Expected:** Probably unintentional. Pinned in Tables-Structure-Headed because it affects spacing.
 
-## Codeblocks (23)
+## Codeblocks (22)
 
 ### Text after the language tag on the opening fence line swallows the code and shows the closing fence as content [not encoded]
 
@@ -773,12 +773,6 @@ Each item was reproduced against main (375156fb). **[not encoded]** means no tes
 - **Repro:** FormatMarkdown["```wl\n\[FreeformPrompt][\"population of france\"]\n```", "Streaming"]; FormatMarkdown["```wl\n\[FreeformPrompt][\"q\", \"Expression\"]\n```", "Streaming"]; FormatMarkdown["```wl\n\[FreeformPrompt][\"population of fr"]
 - **Observed:** The string rule "\[FreeformPrompt][\"" ~~ q: Except["]"].. captures q including the closing quote (shows 'population of france"') and any extra argument (shows 'q", "Expression"'). In finished mode, an unterminated query goes through the box rule and shows a leading quote ('"population of fr').
 - **Expected:** Only the query text, without quotes or other arguments. Tests only check that the query text and an OverlayBox are present.
-
-### A partial PacletSymbol shows an extra closing bracket while streaming [not encoded]
-
-- **Repro:** FormatMarkdown["```wl\nPacletSymbol[\"Chatbook\", \"Fo", "Streaming"] (also with "Wolfram/Chatbook")
-- **Observed:** The block shows PacletSymbol["Chatbook", "Fo]. formatPacletSymbol appends "]" to try parsing, and when that fails it returns the modified string instead of the original.
-- **Expected:** The partial text as written: PacletSymbol["Chatbook", "Fo.
 
 ### A partial closing fence or language tag is shown, while streaming and in truncated responses [not encoded]
 
