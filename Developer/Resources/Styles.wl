@@ -4,6 +4,7 @@ Begin[ "Wolfram`ChatbookStylesheetBuilder`Private`" ];
 
 
 color = Wolfram`Chatbook`Common`color;
+dynamicTemplateBox = Wolfram`Chatbook`Common`dynamicTemplateBox;
 System`CellFrameRoundingRadius; (* in case stylesheets build prior to 15.0 *)
 
 
@@ -1592,7 +1593,8 @@ Cell[
    Everything the templates evaluate runs in the front end (Evaluator -> None) or its "System" kernel, so they work
    while the main kernel is busy or has quit (only the tool call's own content may need it, see toolCallContent). They
    have no DynamicModules: when the front end deletes a cell with a "System" Dynamic in a DynamicModule (New Chat), it
-   asks the main kernel for the module's variables, which reports messages (#1924). The parts below use the template's
+   asks the main kernel for the module's variables, which reports messages (#1924). Finished tool calls have no
+   DynamicBoxes either, which would make copying them slow (see dynamicTemplateBox). The parts below use the template's
    slots (#1, ...), and they're inserted into the display functions at the end. *)
 
 (* :!CodeAnalysis::BeginBlock:: *)
@@ -1621,17 +1623,25 @@ $toolCallOpenQ = Dynamic[ TrueQ @ CurrentValue[ EvaluationCell[ ], { TaggingRule
 
 
 (* The chevron follows the row's mouse state by its FontColor, with "Default2" in place of the "Default" color. It's one
-   graphic for each color, since a graphic doesn't evaluate a CurrentValue or FEPrivate`If among its primitives: *)
-toolCallChevron[ direction_, colors_: $toolCallColors ] := PaneSelectorBox[
-    {
-        colors[ "Default" ] -> toolCallChevronGraphics[ direction, colors[ "Default2" ] ],
-        colors[ "Hover"   ] -> toolCallChevronGraphics[ direction, colors[ "Hover"    ] ],
-        colors[ "Pressed" ] -> toolCallChevronGraphics[ direction, colors[ "Pressed"  ] ]
-    },
-    Dynamic[ CurrentValue[ FontColor ], Evaluator -> None ],
-    BaselinePosition -> Baseline,
-    ImageSize        -> Automatic
-];
+   graphic for each color, since a graphic doesn't evaluate a CurrentValue or FEPrivate`If among its primitives. The
+   selector of a PaneSelectorBox misses the change when the pointer leaves the row after a click: *)
+toolCallChevron[ direction_, colors_: $toolCallColors ] :=
+    With[
+        {
+            d       = colors[ "Default" ],
+            h       = colors[ "Hover"   ],
+            default = toolCallChevronGraphics[ direction, colors[ "Default2" ] ],
+            hover   = toolCallChevronGraphics[ direction, colors[ "Hover"    ] ],
+            pressed = toolCallChevronGraphics[ direction, colors[ "Pressed"  ] ]
+        },
+        dynamicTemplateBox[
+            FEPrivate`If[ FEPrivate`SameQ[ CurrentValue[ FontColor ], d ],
+                default,
+                FEPrivate`If[ FEPrivate`SameQ[ CurrentValue[ FontColor ], h ], hover, pressed ]
+            ],
+            Evaluator -> None
+        ]
+    ];
 
 
 toolCallChevronGraphics[ direction_, chevronColor_ ] :=
@@ -1664,7 +1674,7 @@ toolCallChevronGraphics[ direction_, chevronColor_ ] :=
 (* The icon is the "ChatbookExpressions" resource `name`, a function of a color. It takes the row's FontColor, so it
    follows the mouse state: *)
 toolCallIconPane[ name_ ] := PaneBox[
-    DynamicBox[
+    dynamicTemplateBox[
         FEPrivate`FrontEndResource[ "ChatbookExpressions", name ][ CurrentValue[ FontColor ] ],
         Evaluator -> None
     ],
@@ -1723,7 +1733,7 @@ $toolCallLabelFunction = Function[
    `index` are held, so they can depend on the template arguments (e.g. the state #5): *)
 toolCallLabel // Attributes = { HoldAll };
 toolCallLabel[ resource_, index_ ] := With[ { f = $toolCallLabelFunction },
-    DynamicBox[
+    dynamicTemplateBox[
         ToBoxes[
             f[
                 Style[ #2, FontWeight -> "Plain" ],
@@ -1832,7 +1842,7 @@ toolCallRawView[ data_ ] := FrameBox[
     toolCallSection @ Cell[
         BoxData @ PaneBox[
             PaneBox[
-                DynamicBox[
+                dynamicTemplateBox[
                     ToBoxes[
                         Replace[
                             data,
@@ -1949,7 +1959,7 @@ $toolCallGridOptions = Sequence[
 ];
 
 
-$toolCallHideLabel = DynamicBox[
+$toolCallHideLabel = dynamicTemplateBox[
     ToBoxes[ FEPrivate`FrontEndResource[ "ChatbookStrings", "FormattingHide" ], StandardForm ],
     Evaluator -> None
 ];
@@ -2071,7 +2081,16 @@ $thoughtsContent = FrameBox[
 ];
 
 
-thoughtsRowLabel[ label_ ] := StyleBox[ label, FontWeight -> "Plain" ];
+(* The label is usually a DynamicBox with a text resource (from `tr` or `trTemplate`), which is evaluated here instead (see
+   dynamicTemplateBox): *)
+thoughtsRowLabel[ label_ ] := StyleBox[
+    dynamicTemplateBox[
+        Replace[ label /. FEPrivate`FrontEndResource -> FrontEndResource, DynamicBox[ Typeset`boxes_, ___ ] :> Typeset`boxes ],
+        Evaluator      -> "System",
+        TrackedSymbols :> { }
+    ],
+    FontWeight -> "Plain"
+];
 
 (* Keep previews on one line in the sidebar. *)
 thoughtsPreviewLabel[ label_ ] := StyleBox[ label, FontWeight -> "Plain", LineBreakWithin -> False ];
@@ -2224,7 +2243,7 @@ $workDurationFunction = Function[
 
 (* "Worked for 7m 23s", or "Worked" when the time (#1) isn't known: *)
 $workGroupFinishedLabel = With[ { f = $workDurationFunction },
-    DynamicBox[
+    dynamicTemplateBox[
         ToBoxes[
             Style[
                 If[ NumberQ[ #1 ],
@@ -2251,12 +2270,13 @@ $workGroupSeparator = "\[MediumSpace]\[FilledVerySmallSquare]\[MediumSpace]";
 $workGroupActiveLabel = With[ { f = $workDurationFunction },
     StyleBox[
         RowBox @ {
-            DynamicBox[
+            dynamicTemplateBox[
                 ToBoxes[ Replace[ FrontEndResource[ "ChatbookStrings", "FormattingWorking" ], Except[ _String ] :> "Working" ], StandardForm ],
                 Evaluator      -> "System",
                 TrackedSymbols :> { }
             ],
             $workGroupSeparator,
+            (* Not a dynamicTemplateBox: UpdateInterval has no effect in the value of an option. *)
             DynamicBox[
                 ToBoxes[ f[ AbsoluteTime[ ] - #1 ], StandardForm ],
                 Evaluator      -> "System",

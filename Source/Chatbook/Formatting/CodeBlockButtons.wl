@@ -23,8 +23,7 @@ codeBlockButtonBoxes // beginDefinition;
 (* :!CodeAnalysis::BeginBlock:: *)
 (* :!CodeAnalysis::Disable::UnscopedObjectError:: *)
 codeBlockButtonBoxes[ type: "Chatbook"|"Workspace" ] := ReplaceAll[
-    (* A tooltip's TagBox has a function for its annotation, whose slots would also be filled in a display function: *)
-    ReplaceAll[
+    ReplaceRepeated[
         ToBoxes @ PaneSelector[
             {
                 True  -> buttonRow @ codeBlockButtonRow[ type, "Text" ],
@@ -33,7 +32,13 @@ codeBlockButtonBoxes[ type: "Chatbook"|"Workspace" ] := ReplaceAll[
             feDynamic @ feLanguageQ[ "Text" ],
             ImageSize -> Automatic
         ],
-        TagBox[ boxes_, _Function ] :> boxes
+        {
+            (* A tooltip's TagBox has a function for its annotation, whose slots would also be filled in a display function: *)
+            TagBox[ boxes_, _Function ] :> boxes,
+            (* The icons and labels are text resources: *)
+            DynamicBox[ boxes: _FEPrivate`FrontEndResource | HoldPattern @ ToBoxes[ _FEPrivate`FrontEndResource, _ ], ___ ] :>
+                dynamicTemplateBox[ boxes, Evaluator -> None ]
+        }
     ],
     $codeBlockLanguage -> #2
 ];
@@ -711,7 +716,29 @@ button // endDefinition;
 (* ::Subsubsection::Closed:: *)
 (*buttonMouseover*)
 buttonMouseover[ a_, b_ ] := Mouseover[ a, b, BaselinePosition -> Baseline ];
-buttonMouseover[ a_, b_, c_ ] := If[ $cloudNotebooks, buttonMouseover[ a, b ], NotebookTools`Mousedown[ a, b, c, BaselinePosition -> Baseline ] ]
+buttonMouseover[ a_, b_, c_ ] /; $cloudNotebooks := buttonMouseover[ a, b ];
+
+(* Like NotebookTools`Mousedown, but without a DynamicModule (see dynamicTemplateBox). On Windows, "MouseButtonTest"
+   alone isn't evaluated again when the mouse button is released, so a clicked button would keep its pressed look until the
+   pointer leaves it. With "MousePosition", it ends when the pointer moves: *)
+buttonMouseover[ a_, b_, c_ ] := PaneSelector[
+    { "Default" -> a, "Hover" -> b, "Pressed" -> c },
+    Dynamic[
+        FEPrivate`If[
+            CurrentValue[ "MouseOver" ],
+            FEPrivate`If[
+                FEPrivate`And[ CurrentValue[ "MouseButtonTest" ], FEPrivate`UnsameQ[ CurrentValue[ "MousePosition" ], None ] ],
+                "Pressed",
+                "Hover"
+            ],
+            "Default"
+        ],
+        Evaluator -> None
+    ],
+    BaselinePosition -> Baseline,
+    FrameMargins     -> 0,
+    ImageSize        -> Automatic
+];
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)

@@ -720,10 +720,19 @@ VerificationTest[
         Cases[
             $toolCallStyles,
             StyleBox[
-                GridBox[ { { PaneSelectorBox[ chevrons_, Dynamic[ CurrentValue[ FontColor ], ___ ], ___ ], ___ } }, ___ ],
-                FontColor -> Dynamic[ FEPrivate`If[ _, FEPrivate`If[ _, pressed_, hover_ ], default_ ], ___ ],
+                GridBox[
+                    { {
+                        StyleBox[ _, TemplateBoxOptions -> { DisplayFunction -> Dynamic[
+                            _[ _, { FEPrivate`If[ _[ _, d_ ], _GraphicsBox, FEPrivate`If[ _[ _, h_ ], _GraphicsBox, _GraphicsBox ] ] } ],
+                            ___
+                        ] } ],
+                        ___
+                    } },
+                    ___
+                ],
+                FontColor -> Dynamic[ FEPrivate`If[ _, FEPrivate`If[ _, _, hover_ ], default_ ], ___ ],
                 ___
-            ] :> Keys @ chevrons === { default, hover, pressed },
+            ] :> { d, h } === { default, hover },
             Infinity
         ]
     },
@@ -757,10 +766,56 @@ VerificationTest[
     TestID   -> "Row-Templates-No-DynamicModule-GH#1924"
 ]
 
+(* The templates of finished tool calls, thoughts and work groups have no DynamicBoxes either. The front end lays out the
+   cell again for each of them when an answer is copied, which could take minutes (see dynamicTemplateBox): *)
+VerificationTest[
+    With[
+        {
+            templates = Cases[
+                Import[ FileNameJoin @ { ParentDirectory @ DirectoryName @ $TestFileName, "FrontEnd", "StyleSheets", "Chatbook.nb" }, "NB" ],
+                Cell[
+                    StyleData @ Alternatives[
+                        "ChatToolCall", "ChatWorkGroupHeader", "ChatWorkGroupHide", "ThoughtsOpener", "ThinkingOpener", "EmptyThoughts"
+                    ],
+                    ___
+                ],
+                Infinity
+            ]
+        },
+        (* The options leave out the pattern in thoughtsRowLabel: *)
+        { Length @ templates, Cases[ templates, DynamicBox[ _, OptionsPattern[ ] ], Infinity ] }
+    ],
+    { 6, { } },
+    SameTest -> MatchQ,
+    TestID   -> "Finished-Templates-No-DynamicBox-GH#2228"
+]
+
+(* dynamicTemplateBox is drawn like a DynamicBox, also when it uses the slots of the template that it's in: *)
+VerificationTest[
+    UsingFrontEnd @ First @ MathLink`CallFrontEnd @ FrontEnd`ExportPacket[
+        Cell[
+            BoxData @ TemplateBox[
+                { "Tool" },
+                "DynamicTemplateBoxTest",
+                DisplayFunction -> Function @ Evaluate @ Wolfram`Chatbook`Common`dynamicTemplateBox[
+                    FEPrivate`StringJoin[ "Used ", #1 ],
+                    Evaluator -> None
+                ]
+            ],
+            "Text"
+        ],
+        "PlainText"
+    ],
+    "Used Tool",
+    SameTest -> MatchQ,
+    TestID   -> "DynamicTemplateBox-Slots-GH#2228"
+]
+
 (* The thoughts templates are built from the tool call parts, so the same rules apply: buttons return Null, and everything
-   the templates evaluate runs in the front end. Only finished thoughts can be opened, and the progress indicator of
-   streaming thoughts (which dynamicProgressIndicatorQ relies on) isn't in a hidden default pane. "ThinkingOpener" boxes
-   saved by earlier versions have no preview (#4), so they're drawn with their label (#2) and can be opened: *)
+   the templates evaluate runs in the front end or its "System" kernel. Only finished thoughts can be opened, and the
+   progress indicator of streaming thoughts (which dynamicProgressIndicatorQ relies on) isn't in a hidden default pane.
+   "ThinkingOpener" boxes saved by earlier versions have no preview (#4), so they're drawn with their label (#2) and can be
+   opened: *)
 (* :!CodeAnalysis::BeginBlock:: *)
 (* :!CodeAnalysis::Disable::UnscopedObjectError:: *)
 VerificationTest[
@@ -777,7 +832,11 @@ VerificationTest[
             ButtonBox[ ___, ButtonFunction :> f_, ___, Evaluator -> None, ___ ] :> MatchQ[ HoldComplete @ f, HoldComplete[ _; Null ] ],
             Infinity
         ],
-        Union @ Cases[ $thoughtsStyles, ( DynamicBox | Dynamic )[ _, opts___ ] :> Lookup[ { opts }, Evaluator, Automatic ], Infinity ],
+        Union @ Cases[
+            $thoughtsStyles,
+            ( DynamicBox | Dynamic )[ _, opts: OptionsPattern[ ] ] :> Lookup[ { opts }, Evaluator, Automatic ],
+            Infinity
+        ],
         Union @ Cases[ $thoughtsStyles, ButtonBox[ ___, Evaluator -> e_, ___ ] :> e, Infinity ],
         ! FreeQ[ #, _ButtonBox ] & /@ $thoughtsStyles,
         Count[ #, TagBox[ _, "ChatbookActiveToolProgress" ], Infinity ] & /@ $thoughtsStyles,
@@ -788,7 +847,7 @@ VerificationTest[
     {
         { "EmptyThoughts", "StreamingThoughts", "ThinkingOpener", "ThoughtsOpener" },
         { True },
-        { None },
+        { "System", None },
         { None },
         <| "EmptyThoughts" -> False, "StreamingThoughts" -> False, "ThinkingOpener" -> True, "ThoughtsOpener" -> True |>,
         <| "EmptyThoughts" -> 0, "StreamingThoughts" -> 1, "ThinkingOpener" -> 0, "ThoughtsOpener" -> 0 |>,
@@ -834,7 +893,8 @@ VerificationTest[
         ];
         chevrons[ style_ ] := DeleteDuplicates @ Cases[
             style,
-            PaneSelectorBox[ panes_, Dynamic[ CurrentValue[ FontColor ], ___ ], ___ ] :> Map[ First @* First, Association @ panes ],
+            FEPrivate`If[ FEPrivate`SameQ[ _, d_ ], default_, FEPrivate`If[ FEPrivate`SameQ[ _, h_ ], hover_, pressed_ ] ] :>
+                { d -> default[[ 1, 1 ]], h -> hover[[ 1, 1 ]], pressed[[ 1, 1 ]] },
             Infinity
         ];
         normal  = LightDarkSwitched[ GrayLevel[ 0.5342 ], GrayLevel[ 0.651 ] ];
@@ -844,11 +904,14 @@ VerificationTest[
         And[
             Length @ groups === 2,
             AllTrue[ interactive, states[ # ] === { { normal, hover, pressed } } & ],
-            AllTrue[ interactive, chevrons[ # ] === { <| normal -> caret, hover -> hover, pressed -> pressed |> } & ],
+            AllTrue[ interactive, chevrons[ # ] === { { normal -> caret, hover -> hover, pressed } } & ],
             AllTrue[ static, Cases[ #, StyleBox[ _GridBox, ___, FontColor -> c_, ___ ] :> c, Infinity ] === { normal } & ],
             Count[
                 $thoughtsStyles,
-                { _PaneSelectorBox | _GraphicsBox, PaneBox[ DynamicBox[ FEPrivate`FrontEndResource[ "ChatbookExpressions", "ThoughtsIcon" ][ CurrentValue[ FontColor ] ], ___ ], ___ ], ___ },
+                { _StyleBox | _GraphicsBox, PaneBox[ icon_, ___ ], ___ } /; ! FreeQ[
+                    icon,
+                    HoldPattern @ FEPrivate`FrontEndResource[ "ChatbookExpressions", "ThoughtsIcon" ][ CurrentValue[ FontColor ] ]
+                ],
                 Infinity
             ] === 6
         ]
