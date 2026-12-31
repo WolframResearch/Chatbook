@@ -134,24 +134,26 @@ $$dollarMath         = "$" ~~ math: Except[ "$" ].. ~~ "$";
 
 (* The text between two markers of emphasis. It has no newline, and the marker character ends it, except in code and math
    (`other` has the marker characters that can also be in it). There is no space, no bracket that closes or opens
-   something outside, and no "^" at its ends, so 2 * 3 * 4, [*a] + [*b] and 2*^3 + 4*^5 have no emphasis. This runs for
-   every chunk, and can't backtrack: *)
+   something outside, and no "^" at its ends, so 2 * 3 * 4, [*a] + [*b] and 2*^3 + 4*^5 have no emphasis. A name with
+   context marks (`Developer`ToPackedArray`) is one code span. This runs for every chunk, and can't backtrack: *)
 emphasizedText[ marker_String, other_String: "" ] := RegularExpression @ StringJoin[
     "(?![\\s)\\]}^])(?:[^\\n`$\\\\", marker, "]++",
-    "|``[^\\n]+?``|`[^\\n`]+`|\\$\\$[^\\n]+?\\$\\$|\\\\\\([^\\n]+?\\\\\\)|[`$\\\\]",
+    "|``[^\\n]+?``|`(?:[A-Za-z$][A-Za-z0-9$]*`){2,}|`[^\\n`]+`|\\$\\$[^\\n]+?\\$\\$|\\\\\\([^\\n]+?\\\\\\)|[`$\\\\]",
     other,
-    ")++(?<![\\s(\\[{])"
+    ")++(?<![\\s(\\[{^])"
 ];
 
 (* Bold text can have single asterisks in it, so it can have italic text in it. The second asterisk of a pair doesn't start
-   italic text, so bold text without its end is left as-is. Underscores only mark emphasis at word boundaries, so names
-   like `snake_case_name` are left as-is too: *)
+   italic text, so bold text without its end is left as-is. An asterisk between a letter or digit and punctuation doesn't
+   either, as in C*-algebra, x*, and 5*$x$. Underscores only mark emphasis at word boundaries, so names like
+   `snake_case_name` are left as-is too: *)
 $$boldItalic            = "***" ~~ text: emphasizedText[ "*" ] ~~ "***";
 $$boldItalicUnderscores = WordBoundary ~~ "___" ~~ text: emphasizedText[ "_" ] ~~ "___" ~~ WordBoundary;
 $$bold                  = "**" ~~ text: emphasizedText[ "*", "|\\*(?!\\*)" ] ~~ "**";
 $$boldUnderscores       = WordBoundary ~~ "__" ~~ text: emphasizedText[ "_" ] ~~ "__" ~~ WordBoundary;
 $$strikethrough         = "~~" ~~ text: emphasizedText[ "~" ] ~~ "~~";
-$$italic                = RegularExpression[ "(?<!(?<!\\*)\\*)\\*" ] ~~ text: emphasizedText[ "*" ] ~~ "*";
+$$italicStart           = RegularExpression[ "(?<!(?<!\\*)\\*)\\*(?!(?<=[A-Za-z0-9]\\*)[^\\w\\s])" ];
+$$italic                = $$italicStart ~~ text: emphasizedText[ "*" ] ~~ "*";
 $$italicUnderscores     = WordBoundary ~~ "_" ~~ text: emphasizedText[ "_" ] ~~ "_" ~~ WordBoundary;
 
 $$emphasis = Alternatives[

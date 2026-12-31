@@ -62,7 +62,7 @@ hyperlink[ label_String, uri_String? expressionURIQ ] :=
     ];
 
 hyperlink[ rf_String, uri_ ] /; StringMatchQ[ rf, ("`"|"")~~"ResourceFunction[" ~~ ___ ~~ "]"~~("`"|"") ] :=
-    makeInlineWL @ rf;
+    makeInlineWL @ StringTrim[ rf, "`" ];
 
 hyperlink[ label_String, uri_String ] /; StringStartsQ[ uri, "paclet:" ] :=
     Cell @ BoxData @ TemplateBox[

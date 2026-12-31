@@ -28,10 +28,10 @@ Each item was reproduced against main (375156fb). **[not encoded]** means no tes
 - **Observed:** Title heading whose box string is "\" Two spaces\"" (the leading space is shown)
 - **Expected:** Heading text "Two spaces"
 
-### Spaced thematic breaks become bullets, italics or text instead of rules [not encoded]
+### Spaced thematic breaks become bullets or text instead of rules [not encoded]
 
 - **Repro:** `FormatMarkdown /@ {"* * *", "- - -", "_ _ _", "-- -"}`
-- **Observed:** '* * *' -> InlineItem holding StyleBox["", FontSlant -> Italic] (a lone bullet). '- - -' -> InlineItem with text "- -". '_ _ _' -> {StyleBox["", FontSlant->Italic], " _"} (shows ' _', checked in the front end). '-- -' -> literal text. The bullet rule comes before $$delimiter, and $$delimiter only allows unbroken runs
+- **Observed:** '* * *' -> InlineItem with text "* *". '- - -' -> InlineItem with text "- -". '_ _ _' and '-- -' -> literal text. The bullet rule comes before $$delimiter, and $$delimiter only allows unbroken runs
 - **Expected:** MarkdownDelimiter cells (all four are CommonMark thematic breaks)
 
 ### Horizontal rule with trailing or leading spaces is plain text [not encoded]
@@ -226,7 +226,7 @@ Each item was reproduced against main (375156fb). **[not encoded]** means no tes
 - **Observed:** {"Text", ChatCodeBlock containing "More"}
 - **Expected:** Plain text (code-block area)
 
-## Inline (31)
+## Inline (30)
 
 ### Bold text in italic text, and italic text at the end of bold text, with the same marker character [not encoded]
 
@@ -236,15 +236,15 @@ Each item was reproduced against main (375156fb). **[not encoded]** means no tes
 
 ### Asterisks of products pair across inline code, and with an asterisk in single-dollar math [not encoded]
 
-- **Repro:** `` FormatMarkdown["`a`*`b` + `c`*`d`"]; FormatMarkdown["f*g and $x^*$ here"]; FormatMarkdown["*the point $x^*$* here"] ``
-- **Observed:** The text from the first asterisk to the second one is italic, in all three. The formula in the last two is not formatted, since emphasized text only keeps `$$...$$` and `\(...\)` whole: `$...$` can also be two prices, as in `**$5** or **$6**` (verified)
-- **Expected:** The first one is what CommonMark does too. In the second one plain text and a formula, in the third one a formula in italic text
+- **Repro:** `` FormatMarkdown["`a`*`b` + `c`*`d`"]; FormatMarkdown["*the set $A*B$* here"] ``
+- **Observed:** The text from the first asterisk to the second one is italic, in both. The formula is not formatted, since emphasized text only keeps `$$...$$` and `\(...\)` whole: `$...$` can also be two prices, as in `**$5** or **$6**` (verified)
+- **Expected:** The first one is what CommonMark does too. In the second one a formula in italic text
 
-### Link labels with more than two levels of brackets are not links [not encoded]
+### Link labels with more than two levels of brackets, or with an unpaired bracket in their code, are not links [not encoded]
 
-- **Repro:** `FormatMarkdown["[f[g[h[1]]]](https://example.com)"]`
-- **Observed:** Plain text (see $$hyperlinkLabel) (verified)
-- **Expected:** A link
+- **Repro:** ``FormatMarkdown["[f[g[h[1]]]](https://example.com)"]; FormatMarkdown["- See [`[[`](paclet:ref/Part) for parts"]``
+- **Observed:** Plain text (see $$hyperlinkLabel), with inline code in the second one (verified)
+- **Expected:** Links
 
 ### Paragraph break next to inline code collapses to a single line break [not encoded]
 
@@ -294,12 +294,6 @@ Each item was reproduced against main (375156fb). **[not encoded]** means no tes
 - **Observed:** {template "Plot`", "ListPlot`"} (inlineSyntaxQ accepts "Plot`" as a context name); {"Use `", template "x", " here"} (stray backtick plus code) (verified)
 - **Expected:** Two inline code items for the first. Literal text "Use ``x` here" (CommonMark) for the second
 
-### Backticked ResourceFunction link label in list items keeps the backticks in the WL cell [not encoded]
-
-- **Repro:** FormatMarkdown["- [`ResourceFunction[\"Foo\"]`](https://example.com/Foo)", "Streaming"]
-- **Observed:** InlineWL cell with BoxData["`\!\(\*TagBox[...FunctionResourceBox...]\)`"]: backticks around the box string (verified)
-- **Expected:** The same resource function box as at paragraph level, without backticks
-
 ### Autolinks are not supported [not encoded]
 
 - **Repro:** `FormatMarkdown["See <https://example.com> now"]`
@@ -344,9 +338,9 @@ Each item was reproduced against main (375156fb). **[not encoded]** means no tes
 
 ### Serializer spacing around some inline items [not encoded]
 
-- **Repro:** MarkdownRoundTrip["`Plot`/`ListPlot`"]; MarkdownRoundTrip["**Use `x`:** now"]
-- **Observed:** "[Plot](paclet:ref/Plot) / [ListPlot](paclet:ref/ListPlot)"; "**Use ``x`` : ** now". Re-formatting them gives {link, " / ", link} instead of {link, "/", link}, and text that isn't bold (verified)
-- **Expected:** "[Plot](paclet:ref/Plot)/[ListPlot](paclet:ref/ListPlot)"; "**Use ``x``:** now"
+- **Repro:** MarkdownRoundTrip["`Plot`/`ListPlot`"]
+- **Observed:** "[Plot](paclet:ref/Plot) / [ListPlot](paclet:ref/ListPlot)". Re-formatting it gives {link, " / ", link} instead of {link, "/", link} (verified)
+- **Expected:** "[Plot](paclet:ref/Plot)/[ListPlot](paclet:ref/ListPlot)"
 
 ### Escaped brackets around a symbol name are treated as display math and swallow surrounding spaces (math area, noted only) [not encoded]
 
@@ -1181,7 +1175,7 @@ Each item was reproduced against main (375156fb). **[not encoded]** means no tes
 ### Think tags inside list items, block quotes, headings and table cells, or inside inline styles, are not handled [not encoded]
 
 - **Repro:** `FormatChatOutput /@ {"- item <think>x</think>\n- two", "> quote <think>x</think>", "# Title <think>x</think>", "| a | b |\n|---|---|\n| <think>x</think> | 2 |", "**bold <think>x</think> more**"}`
-- **Observed:** The raw text "<think>x</think>" appears inside the InlineItem, BlockQuote, InlineSection or TextTableForm cell. In the bold case the box is created but splits the bold span, which leaves visible "**bold " and "\n more**". The block rule matches first at an earlier position, and formatTextString has no think rule.
+- **Observed:** The raw text "<think>x</think>" appears inside the InlineItem, BlockQuote, InlineSection or TextTableForm cell. The same in the bold text. The block rule matches first at an earlier position, and formatTextString has no think rule.
 - **Expected:** Arguably a think box, or at least no stray markup. Models rarely do this, so it's low priority.
 
 ### <thinking> tags with attributes are not recognized [not encoded]

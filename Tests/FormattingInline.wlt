@@ -343,8 +343,8 @@ VerificationTest[
 
 (* Markers with a space on the inner side are not emphasis: *)
 VerificationTest[
-    formatted /@ { "5 * 3 = 15 and 2 * 4 = 8", "2 ** 3 ** 4", "a **b ** c", "** **" },
-    { { "5 * 3 = 15 and 2 * 4 = 8" }, { "2 ** 3 ** 4" }, { "a **b ** c" }, { "** **" } },
+    formatted /@ { "5 * 3 = 15 and 2 * 4 = 8", "2 ** 3 ** 4", "a **b ** c", "a ** b** c", "** **" },
+    { { "5 * 3 = 15 and 2 * 4 = 8" }, { "2 ** 3 ** 4" }, { "a **b ** c" }, { "a ** b** c" }, { "** **" } },
     SameTest -> MatchQ,
     TestID   -> "Inline-Emphasis-Not-Next-To-Spaces-GH#764"
 ]
@@ -357,6 +357,7 @@ VerificationTest[
         "Use **kwargs, `foo` and f(**opts)",
         "1.5*^3 + `foo` + 2*^4",
         "(* one *) `foo` (* two *)",
+        "[a *] + [b* c]",
         "*(see `foo`)*"
     },
     {
@@ -364,6 +365,7 @@ VerificationTest[
         { "Use **kwargs, ", codeTemplateCell[ "foo" ], " and f(**opts)" },
         { "1.5*^3 + ", codeTemplateCell[ "foo" ], " + 2*^4" },
         { "(* one *) ", codeTemplateCell[ "foo" ], " (* two *)" },
+        { "[a *] + [b* c]" },
         {
             StyleBox[ "(see ", FontSlant -> Italic ],
             Append[ codeTemplateCell[ "foo" ], FontSlant -> Italic ],
@@ -372,6 +374,24 @@ VerificationTest[
     },
     SameTest -> MatchQ,
     TestID   -> "Inline-Emphasis-Not-Next-To-Outer-Brackets-GH#764"
+]
+
+(* An asterisk between a letter or digit and punctuation, code or math doesn't start italic text, but it can end it: *)
+VerificationTest[
+    formatted /@ { "A C*-algebra is a W*-algebra", "Let x*, `foo` and z* be", "2*`foo` + 3*`bar`", "*see `foo`*, *this*" },
+    {
+        { "A C*-algebra is a W*-algebra" },
+        { "Let x*, ", codeTemplateCell[ "foo" ], " and z* be" },
+        { "2*", codeTemplateCell[ "foo" ], " + 3*", codeTemplateCell[ "bar" ] },
+        {
+            StyleBox[ "see ", FontSlant -> Italic ],
+            Append[ codeTemplateCell[ "foo" ], FontSlant -> Italic ],
+            ", ",
+            StyleBox[ "this", FontSlant -> Italic ]
+        }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "Inline-Emphasis-Not-Between-Letter-And-Punctuation-GH#764"
 ]
 
 (* Adjacent emphasis spans stay separate: *)
@@ -549,6 +569,28 @@ VerificationTest[
     },
     SameTest -> MatchQ,
     TestID   -> "Inline-Emphasis-Asterisks-In-Code-GH#764"
+]
+
+(* The same in code with double backticks, and in a name with context marks: *)
+VerificationTest[
+    formatted /@ { "*use ``a*b`` here*", "Use **`Developer`ToPackedArray`**, then `foo` and **more**" },
+    {
+        {
+            StyleBox[ "use ", FontSlant -> Italic ],
+            Append[ codeTemplateCell[ "a*b" ], FontSlant -> Italic ],
+            StyleBox[ " here", FontSlant -> Italic ]
+        },
+        {
+            "Use ",
+            Cell[ __, FontWeight -> Bold ],
+            ", then ",
+            codeTemplateCell[ "foo" ],
+            " and ",
+            StyleBox[ "more", FontWeight -> Bold ]
+        }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "Inline-Emphasis-Around-Whole-Code-Spans-GH#764"
 ]
 
 (* Emphasis that isn't closed yet doesn't change the inline code after its marker: *)
@@ -1533,6 +1575,18 @@ VerificationTest[
     TestID   -> "Inline-Link-ResourceFunction-Streaming"
 ]
 
+(* The same in emphasized text and in a list item: *)
+VerificationTest[
+    Cases[ formatted[ #, "Streaming" ], Cell[ BoxData[ b_ ], "InlineWL", ___ ] :> b, Infinity ] & /@ {
+        "See [ResourceFunction[\"Foo\"]](https://example.com/Foo) now",
+        "**[`ResourceFunction[\"Foo\"]`](https://example.com/Foo)** now",
+        "- See [`ResourceFunction[\"Foo\"]`](https://example.com/Foo) now"
+    },
+    { { b_ }, { b_ }, { b_ } } /; resourceFunctionBoxesQ[ b, "Foo" ],
+    SameTest -> MatchQ,
+    TestID   -> "Inline-Link-ResourceFunction-Emphasis-And-List-Item-GH#764"
+]
+
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
 (*FreeformPrompt*)
@@ -1748,6 +1802,8 @@ VerificationTest[
             "**Start with $$u=x^3$$**, then $$v=u^2$$",
             "The volume is **$$8\\pi$$ cubic units**.",
             "Use **the ``main`` branch** now",
+            "**Use ``main``:** now",
+            "**Is it $$x$$?** Yes, *see ``main``,* now",
             "**Switch to the *main* branch**",
             "***the ``main`` branch* here**",
             "**See [the *Plot* page](https://example.com) and [Plot](paclet:ref/Plot) here**",

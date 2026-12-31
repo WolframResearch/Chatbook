@@ -31,7 +31,7 @@ Measured over 87 notebooks (20 sample notebooks and 67 documentation pages): 29,
 
 | Guarantee | Measured |
 |---|---|
-| Without the options, `CellToString` gives what it gave before | 0 differences in 29,600 cells against the previous version (also with length limits, with images, and for whole notebooks). Since then only [iconized expressions](#iconized-expressions) changed. |
+| Without the options, `CellToString` gives what it gave before | 0 differences in 29,600 cells against the previous version (also with length limits, with images, and for whole notebooks). Since then only [iconized expressions](#iconized-expressions) changed, and neighbouring pieces with the same emphasis, which get one pair of markers (none in this corpus). |
 | A body that is written back as it was read gives the identical cell, with or without what reading recorded | 21,574 of 21,574 cells, both ways |
 | Code that is edited still parses, and what the edit left alone is read by the kernel as before | In this corpus no cell that parsed before parses no more; in another one, 1 of 8,459 cells does after a line is appended or when it is written as a new cell (see the known gaps). One identifier renamed: 8,360 cells are the cell with that change, and 9 are tokenized again and read as the same expression. One number changed: 5,452 and 9. A line appended: 8,703 read as before with the new statement, 27 as another expression. Written as a new cell: 5,750 identical, 2,859 the same expression, 24 another expression, 100 refused. |
 | Nothing that a model writes runs code when the cell is shown, read or evaluated as data, beyond what it could run with the evaluator tool | [What Is Refused](#what-is-refused); `Tests/CellSyntax.wlt`, "What Is Refused" |

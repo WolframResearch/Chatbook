@@ -197,9 +197,10 @@ toolCallLineQ // endDefinition;
 (*streamSplitPointQ*)
 
 (* Whether the text can be split before position `p` without cutting a formatted part. A text part must start at `p`,
-   since the ends of a text part change how it's formatted (e.g. "\n\n" at either end becomes "\n"). A block part may
-   start with the newlines before it (bullets, headings and tables take them). A table or block quote just before the
-   split point could still continue in the next line: *)
+   since the ends of a text part change how it's formatted (e.g. "\n\n" at either end becomes "\n"). Emphasized text and
+   links are in the same part as the text around them. A block part may start with the newlines before it (bullets,
+   headings and tables take them). A table or block quote just before the split point could still continue in the next
+   line: *)
 streamSplitPointQ // beginDefinition;
 
 streamSplitPointQ[ content_String, p_Integer ] := Catch @ Module[ { pos = 1, last = None, len },
@@ -219,9 +220,13 @@ streamSplitPointQ[ content_String, p_Integer ] := Catch @ Module[ { pos = 1, las
             If[ ! StringQ @ part, last = { part, pos + len - 1 } ];
             pos += len
         ],
-        Quiet[
-            StringSplit[ content, $streamSplitSpanRules, IgnoreCase -> True ],
-            RegularExpression::maxrec
+        joinStrings @ Replace[
+            Quiet[
+                StringSplit[ content, $streamSplitSpanRules, IgnoreCase -> True ],
+                RegularExpression::maxrec
+            ],
+            streamSplitSpan[ i_, text_ ] /; MemberQ[ $streamSplitTextRules, i ] :> text,
+            { 1 }
         ]
     ];
     False
@@ -256,6 +261,14 @@ streamSplitSpanRule[ RuleDelayed[ lhs_, _ ], i_Integer ] :=
 streamSplitSpanRule // endDefinition;
 
 $streamSplitSpanRules = MapIndexed[ streamSplitSpanRule[ #1, First @ #2 ] &, $textDataFormatRules ];
+
+(* The rules that keep the text they match (emphasis and links): *)
+$streamSplitTextRules = Flatten @ Position[
+    $textDataFormatRules,
+    HoldPattern @ RuleDelayed[ _, Except[ $discardPreviousToolCall, _Symbol ] | _StringJoin ],
+    { 1 },
+    Heads -> False
+];
 
 (* Tables and block quotes match as many lines as possible: *)
 $streamSplitOpenEnded = Flatten @ Position[

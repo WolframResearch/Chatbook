@@ -169,7 +169,11 @@ VerificationTest[
         "TextAfterBlocks" -> StringJoin[
             "Here is the plot ![Plot of Sin](attachment://content-61m1i) of the function.\n\nThe curve is periodic.\n\n",
             "```wl\nx = 1\n``` and that is it.\n\nNext we look at y.\n\n",
-            "<think>\nhmm\n</think>The answer is 42.\n\nThat is all."
+            "<think>\nhmm\n</think>The answer is 42.\n\nThat is all.\n\n",
+            (* Emphasized text and links before the paragraph break: *)
+            "![Plot of Sin](attachment://content-61m1i) *Figure 1: the sine function*\n\nThe curve is periodic.\n\n",
+            "```wl\nx = 1\n``` and see [`Plot`](paclet:ref/Plot)\n\nNext we look at y.\n\n",
+            "<think>\nhmm\n</think>The answer is **42**\n\nThat is all."
         ],
         "CRLF" -> StringJoin[
             "Here is some code:\r\n\r\n```wl\r\nPlot[x, {x, 0, 1}]\r\n```\r\n\r\nAnd an image:\r\n\r\n",

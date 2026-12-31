@@ -1344,8 +1344,10 @@ $$emphasisStyle = Alternatives[
 ];
 
 (* Text pieces next to each other with the same emphasis get one pair of markers, e.g. "**Let $$x=1$$**" (see styleBox in
-   Formatting/Inline.wl). If they have several styles, the last one is around the most pieces. The end of the pieces isn't
-   found with a pattern, because that's slow for a text with many pieces: *)
+   Formatting/Inline.wl). If they have several styles, the last one is around the most pieces in formatted chat output (the
+   front end can change the order of the styles). A piece like the ":" in "**Use `x`:**" is punctuation, not an operator
+   that needs spaces around it. The end of the pieces isn't found with a pattern, because that's slow for a text with many
+   pieces: *)
 boxToString[ TextData[ {
     a___,
     pieces: Repeated[ (Cell|StyleBox)[ Longest[ __ ], style: $$emphasisStyle, ___ ], { 2 } ],
@@ -1354,7 +1356,14 @@ boxToString[ TextData[ {
     With[ { more = LengthWhile[ { b }, MemberQ @ style ] },
         boxToString @ TextData @ {
             a,
-            StyleBox[ TextData @ DeleteCases[ { pieces, b }[[ ;; more + 2 ]], style, { 2 } ], style ],
+            StyleBox[
+                TextData @ Replace[
+                    DeleteCases[ { pieces, b }[[ ;; more + 2 ]], style, { 2 } ],
+                    StyleBox[ op: $$spacedInfixOperator|"," ] :> Verbatim @ op,
+                    { 1 }
+                ],
+                style
+            ],
             Sequence @@ Drop[ { b }, more ]
         }
     ];
