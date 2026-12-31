@@ -57,17 +57,47 @@ InvalidateServiceCache // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
-(*Cloud Messages*)
+(*Unavailable Assistant*)
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
-(*quietCloudMessages*)
-(* Signing LLM Kit requests and loading the LLM service providers can use the Wolfram Cloud, which issues these messages
-   when the cloud is down. The user didn't ask for anything from the cloud, so they are never shown: *)
-quietCloudMessages // beginDefinition;
-quietCloudMessages // Attributes = { HoldFirst };
+(*withHiddenMessages*)
+(* Using the LLM Kit and loading the LLM service providers contacts the Wolfram Cloud, which the user didn't ask for, so
+   none of the messages about that are shown, whatever the cause. The last ones are kept in $hiddenMessages for
+   debugging. Chatbook's own internal failures are still shown, since they can be reported: *)
+withHiddenMessages // beginDefinition;
+withHiddenMessages // Attributes = { HoldFirst };
 
-quietCloudMessages[ eval_ ] := Quiet[
+withHiddenMessages[ eval_ ] := Internal`HandlerBlock[
+    { "Message", addHiddenMessage },
+    Quiet[ eval, All, { Chatbook::Internal, General::ChatbookInternal } ]
+];
+
+withHiddenMessages // endDefinition;
+
+
+addHiddenMessage // beginDefinition;
+addHiddenMessage[ Hold[ message_, _ ] ] :=
+    With[ { messages = DeleteDuplicates @ Append[ $hiddenMessages, HoldForm @ message ] },
+        $hiddenMessages = Take[ messages, -Min[ 20, Length @ messages ] ]
+    ];
+addHiddenMessage // endDefinition;
+
+$hiddenMessages = { };
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*sendLLMRequest*)
+(* Evaluates something that sends an LLM request. If an LLM Kit request can't be sent (e.g. it can't be signed, because
+   the cloud is down), gives one failure about the assistant that doesn't say why. Failures of requests that were sent
+   are returned as usual. Requests to other services don't need the cloud, so only messages about it are hidden: *)
+sendLLMRequest // beginDefinition;
+sendLLMRequest // Attributes = { HoldRest };
+
+sendLLMRequest[ "LLMKit", eval_ ] :=
+    withHiddenMessages @ Replace[ eval, _? requestNotSentQ :> assistantUnavailableFailure[ ] ];
+
+sendLLMRequest[ _, eval_ ] := Quiet[
     eval,
     {
         CloudConnect::gwto, CloudConnect::iserr, CloudConnect::serr, CloudConnect::tout, CloudConnect::unav,
@@ -75,41 +105,17 @@ quietCloudMessages[ eval_ ] := Quiet[
     }
 ];
 
-quietCloudMessages // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsection::Closed:: *)
-(*cloudUnavailableQ*)
-(* True if the evaluation could not connect to the cloud because the cloud is down: *)
-cloudUnavailableQ // beginDefinition;
-cloudUnavailableQ // Attributes = { HoldFirst };
-
-cloudUnavailableQ[ eval_ ] := quietCloudMessages @ Check[
-    eval; False,
-    True,
-    { CloudConnect::gwto, CloudConnect::iserr, CloudConnect::serr, CloudConnect::tout, CloudConnect::unav }
-];
-
-cloudUnavailableQ // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsection::Closed:: *)
-(*sendLLMRequest*)
-(* Evaluates something that sends an LLM request. If the cloud is down, a request that can't be signed is returned
-   unevaluated, so that gives a failure instead. Otherwise the cloud doesn't matter, since the LLM Kit is a different
-   server, and the result is returned as usual: *)
-sendLLMRequest // beginDefinition;
-sendLLMRequest // Attributes = { HoldFirst };
-
-sendLLMRequest[ eval_ ] :=
-    Module[ { result },
-        If[ cloudUnavailableQ[ result = eval ] && ! MatchQ[ result, _TaskObject | _Association | _Failure ],
-            assistantUnavailableFailure[ ],
-            result
-        ]
-    ];
-
 sendLLMRequest // endDefinition;
+
+
+(* A request that can't be sent is returned unevaluated, or LLMServices makes an llmwrganswer failure of that. A custom
+   "ChatSubmit" function can return something else, such as Null: *)
+requestNotSentQ // beginDefinition;
+requestNotSentQ[ $Failed ] := True;
+requestNotSentQ[ Failure[ _, KeyValuePattern[ "MessageTemplate" :> MessageName[ _, "llmwrganswer" ] ] ] ] := True;
+requestNotSentQ[ _TaskObject | _Association | _Failure ] := False;
+requestNotSentQ[ result_ ] := ! AtomQ @ Unevaluated @ result;
+requestNotSentQ // endDefinition;
 
 
 assistantUnavailableFailure // beginDefinition;
@@ -147,7 +153,7 @@ getLLMKitInfo0 // beginDefinition;
    message (e.g. ServiceExecute::extllm or ServiceExecute::isrv), so there's no info. There's also no info unless the
    user is signed in: the request would try to sign in (a sign-in dialog each time the settings are resolved). When a
    chat is sent, llmKitCheck asks the user to sign in instead (with the LLM Kit dialog in a front end): *)
-getLLMKitInfo0[ ] := quietCloudMessages @ If[ ! llmRequestsAllowedQ[ ] || ! TrueQ @ $CloudConnected,
+getLLMKitInfo0[ ] := withHiddenMessages @ If[ ! llmRequestsAllowedQ[ ] || ! TrueQ @ $CloudConnected,
     None,
     LLMSynthesize;
     (* The response of a request that was sent ahead of time is used instead of sending another one: *)
@@ -167,8 +173,10 @@ startLLMKitInfoRequest // beginDefinition;
 
 (* $CloudUserID is None until the cloud connection has been checked, which $CloudConnected does. Nothing is sent if LLM
    requests are blocked, since the request would only issue a message: *)
-startLLMKitInfoRequest[ ] :=
-    If[ llmRequestsAllowedQ[ ] && TrueQ @ $CloudConnected, startLLMKitInfoRequest[ $CloudUserID, $CloudBase ] ];
+startLLMKitInfoRequest[ ] := withHiddenMessages @ If[
+    llmRequestsAllowedQ[ ] && TrueQ @ $CloudConnected,
+    startLLMKitInfoRequest[ $CloudUserID, $CloudBase ]
+];
 
 startLLMKitInfoRequest[ user_String, cloud_String ] /; ! AssociationQ @ $llmKitInfoRequest := (
     LLMSynthesize;
@@ -245,12 +253,17 @@ llmKitCheck[ ] := LogChatTiming[
     getLLMKitInfo[ ];
     (* Otherwise LLMKitCheck would ask the user to subscribe: *)
     If[ llmKitUnavailableQ[ ], throwFailureToChatOutput @ assistantUnavailableFailure[ ] ];
-    quietCloudMessages @ Replace[
+    withHiddenMessages @ Replace[
         Replace[
             Wolfram`LLMFunctions`Common`LLMKitCheck[ ],
             Null :> Wolfram`LLMFunctions`Common`LLMKitCheck[ ]
         ],
-        fail_Failure :> throwFailureToChatOutput @ fail
+        {
+            (* The user didn't subscribe: *)
+            fail: Failure[ "LLMKitCheck", _ ] :> throwFailureToChatOutput @ fail,
+            (* The check itself failed: *)
+            _Failure :> throwFailureToChatOutput @ assistantUnavailableFailure[ ]
+        }
     ],
     "LLMKitCheck"
 ];
@@ -260,13 +273,13 @@ llmKitCheck // endDefinition;
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
 (*llmKitUnavailableQ*)
-(* True if the user is signed in, but there's no LLM Kit info because the cloud is down: *)
+(* True if the user is signed in, but the LLM Kit info can't be requested. If the server answers, UpdateLLMKitInfo gives
+   the info, or Null if the answer has none (e.g. the session expired), which LLMKitCheck handles: *)
 llmKitUnavailableQ // beginDefinition;
 
-llmKitUnavailableQ[ ] := TrueQ @ If[
+llmKitUnavailableQ[ ] := withHiddenMessages @ TrueQ @ If[
     ! AssociationQ @ Wolfram`LLMFunctions`Common`$LLMKitInfo && TrueQ @ Wolfram`LLMFunctions`Common`CloudCredentialsQ[ ],
-    cloudUnavailableQ @ Wolfram`LLMFunctions`Common`UpdateLLMKitInfo[ ] &&
-        ! AssociationQ @ Wolfram`LLMFunctions`Common`$LLMKitInfo
+    ! MatchQ[ Wolfram`LLMFunctions`Common`UpdateLLMKitInfo[ ], _Association | Null ]
 ];
 
 llmKitUnavailableQ // endDefinition;
@@ -505,7 +518,7 @@ usableChatModelQ // endDefinition;
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
 (*$availableServices*)
-$availableServices := quietCloudMessages @ Block[
+$availableServices := withHiddenMessages @ Block[
     { $availableServices = <| |>, $buildingServiceTable = True },
     getAvailableServices[ ]
 ];
@@ -602,7 +615,7 @@ getServiceIcon[ service_String ] /; $buildingServiceTable || AssociationQ @ $ser
 getServiceIcon[ service_String ] := (
     PacletInstall[ "Wolfram/LLMFunctions" ];
     Needs[ "LLMServices`" -> None ];
-    quietCloudMessages @ getServiceIcon[ service, llm`LLMServiceInformation @ llm`ChatSubmit ]
+    withHiddenMessages @ getServiceIcon[ service, llm`LLMServiceInformation @ llm`ChatSubmit ]
 );
 
 (* Evaluate the icon for this service the same way that getAvailableServices0 does. Building the table also memoizes

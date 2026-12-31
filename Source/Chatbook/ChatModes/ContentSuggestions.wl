@@ -1405,9 +1405,9 @@ suggestionServiceExecute[ service_, args___ ] := Enclose[
         auth = $suggestionsAuthentication;
         If[ auth === "LLMKit", llmKitCheck[ ] ];
 
-        result = sendLLMRequest @ Quiet[
-            ServiceExecute[ service, args, Authentication -> auth ],
-            ServiceExecute::apierr
+        result = sendLLMRequest[
+            auth,
+            Quiet[ ServiceExecute[ service, args, Authentication -> auth ], ServiceExecute::apierr ]
         ];
 
         cleanup = Function @ NotebookDelete @ Cells[
