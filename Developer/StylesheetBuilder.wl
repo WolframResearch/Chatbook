@@ -242,26 +242,6 @@ makeIconTemplateBoxStyle[ file_ ] := With[ { basename = FileBaseName @ file },
 
 
 (* ::Subsection::Closed:: *)
-(*$excludeMenuItem*)
-
-
-$excludeMenuItem = MenuItem[
-    "StylesheetContextMenuIncludeExclude",
-    KernelExecute[
-        With[
-            { $CellContext`nbo = InputNotebook[ ] },
-            { $CellContext`cells = SelectedCells @ $CellContext`nbo },
-            Quiet @ Needs[ "Wolfram`Chatbook`" -> None ];
-            Symbol[ "Wolfram`Chatbook`ChatbookAction" ][ "ExclusionToggle", $CellContext`nbo, $CellContext`cells ]
-        ]
-    ],
-    MenuEvaluator -> Automatic,
-    Method        -> "Queued"
-];
-
-
-
-(* ::Subsection::Closed:: *)
 (*contextMenu*)
 
 
