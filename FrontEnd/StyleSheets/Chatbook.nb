@@ -22,40 +22,11 @@ Notebook[
        "ChatWidget"
       ]
     |>
-   |>,
-   ComponentwiseContextMenu -> <|
-    "CellBracket" ->
-     Dynamic[
-      FEPrivate`Join[{MenuItem[#1, KernelExecute[With[{Wolfram`ChatNB`nbo = InputNotebook[]}, {Wolfram`ChatNB`cells = SelectedCells[Wolfram`ChatNB`nbo]}, Quiet[Needs["Wolfram`Chatbook`" -> None]]; Symbol["Wolfram`Chatbook`ChatbookAction"]["ExclusionToggle", Wolfram`ChatNB`nbo, Wolfram`ChatNB`cells]]], MenuEvaluator -> Automatic, Method -> "Queued"], Delimiter}, FEPrivate`FrontEndResource["ContextMenus", "CellBracket"]] &[
-       FEPrivate`FrontEndResource[
-        "ChatbookStrings",
-        "StylesheetContextMenuIncludeExclude"
-       ]
-      ]
-     ],
-    "CellGroup" ->
-     Dynamic[
-      FEPrivate`Join[{MenuItem[#1, KernelExecute[With[{Wolfram`ChatNB`nbo = InputNotebook[]}, {Wolfram`ChatNB`cells = SelectedCells[Wolfram`ChatNB`nbo]}, Quiet[Needs["Wolfram`Chatbook`" -> None]]; Symbol["Wolfram`Chatbook`ChatbookAction"]["ExclusionToggle", Wolfram`ChatNB`nbo, Wolfram`ChatNB`cells]]], MenuEvaluator -> Automatic, Method -> "Queued"], Delimiter}, FEPrivate`FrontEndResource["ContextMenus", "CellGroup"]] &[
-       FEPrivate`FrontEndResource[
-        "ChatbookStrings",
-        "StylesheetContextMenuIncludeExclude"
-       ]
-      ]
-     ],
-    "CellRange" ->
-     Dynamic[
-      FEPrivate`Join[{MenuItem[#1, KernelExecute[With[{Wolfram`ChatNB`nbo = InputNotebook[]}, {Wolfram`ChatNB`cells = SelectedCells[Wolfram`ChatNB`nbo]}, Quiet[Needs["Wolfram`Chatbook`" -> None]]; Symbol["Wolfram`Chatbook`ChatbookAction"]["ExclusionToggle", Wolfram`ChatNB`nbo, Wolfram`ChatNB`cells]]], MenuEvaluator -> Automatic, Method -> "Queued"], Delimiter}, FEPrivate`FrontEndResource["ContextMenus", "CellRange"]] &[
-       FEPrivate`FrontEndResource[
-        "ChatbookStrings",
-        "StylesheetContextMenuIncludeExclude"
-       ]
-      ]
-     ]
    |>
   ],
   Cell[
    StyleData["ChatStyleSheetInformation"],
-   TaggingRules -> <|"StyleSheetVersion" -> "2.7.298.4007041887"|>
+   TaggingRules -> <|"StyleSheetVersion" -> "3.0.0.4007707444"|>
   ],
   Cell[
    StyleData["NotebookAssistant`Text"],
