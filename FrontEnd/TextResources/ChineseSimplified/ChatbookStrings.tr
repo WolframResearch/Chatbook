@@ -266,7 +266,7 @@
 "UIAdvancedToolCallFrequency" -> "\:5DE5\:5177\:8C03\:7528\:9891\:7387",
 "UIAdvancedChooseAutomatically" -> "\:81EA\:52A8\:9009\:62E9",
 "UIAdvancedRoles" -> "\:89D2\:8272",
-"UIAdvancedNotebookEdits" -> "AI Assistant \:9884\:89c8",
+"UIAdvancedNotebookEdits" -> "AI Assistant \:7F16\:8F91",
 "UIAdvancedAutoApplyNotebookEdits" -> "\:76f4\:63a5\:5e94\:7528\:ff0c\:65e0\:9700\:8be2\:95ee",
 "UITryEnableChatDialogMainText" -> "\:542F\:7528\:804A\:5929\:7B14\:8BB0\:672C\:529F\:80FD\:5C06\:7834\:574F\:6B64\:7B14\:8BB0\:672C\:4E2D\:5B9A\:4E49\:7684\:4E13\:6709\:6837\:5F0F\:ff0c\:5E76\:5C06\:5176\:66FF\:6362\:4E3A\:5171\:4EAB\:7684\:804A\:5929\:7B14\:8BB0\:672C\:6837\:5F0F\:3002",
 "UITryEnableChatDialogConfirm" -> "\:60A8\:786E\:5B9A\:8981\:7EE7\:7EED\:5417\:ff1f",
@@ -373,7 +373,7 @@
 "NotebookAssistanceInputErrorMessage" -> "\:51FA\:4EC0\:4E48\:95EE\:9898\:4E86\:ff1f",
 
 "NotebookEditsTitle" -> "AI Assistant \:63d0\:8bae\:7f16\:8f91\:8be5\:7b14\:8bb0\:672c",
-"NotebookEditsSummaryTemplate" -> "\:5355\:5143\:ff1a `1` \:5df2\:66f4\:6539, `2` \:5df2\:6dfb\:52a0\:ff0c `3` \:5df2\:5220\:9664\:3002\:7b14\:8bb0\:672c\:5c1a\:672a\:66f4\:6539\:3002",
+"NotebookEditsSummaryTemplate" -> "\:5355\:5143\:ff1a `1` \:5df2\:66f4\:6539\:FF0C `2` \:5df2\:6dfb\:52a0\:ff0c `3` \:5df2\:5220\:9664\:3002\:7b14\:8bb0\:672c\:5c1a\:672a\:66f4\:6539\:3002",
 "NotebookEditsLeftOutTemplate" -> "\:88ab\:5ffd\:7565\:ff0c\:56e0\:4e3a\:60a8\:81ea\:5df1\:7684\:66f4\:6539\:ff1a `1`",
 "NotebookEditsReview" -> "\:5ba1\:9605",
 "NotebookEditsReviewTooltip" -> "\:51b3\:5b9a\:4e4b\:524d\:67e5\:770b\:6bcf\:4e2a\:66f4\:6539\:3002",
