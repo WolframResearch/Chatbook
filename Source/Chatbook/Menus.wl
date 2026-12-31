@@ -1018,7 +1018,7 @@ menuItemButton // beginDefinition
 menuItemButton[ Dynamic[ rootMenuCell_ ], Dynamic[ subMenuCell_ ], spec : KeyValuePattern[ "Action" :> eval_ ], menuWidth_ ] :=
 Module[ { icon, label, rawLabel },
     rawLabel = Lookup[ spec, "Label", "" ];
-    label = lineWrap[ rawLabel, menuWidth ];
+    label = lineWrap[ rawLabel, menuWidth - 50 ]; (* leave room for the icon and margins, or the label is clipped *)
     icon = menuItemIcon @ spec;
     
     addSubmenuHandler[

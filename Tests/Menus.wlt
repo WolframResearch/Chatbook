@@ -229,4 +229,44 @@ VerificationTest[
     TestID   -> "AdvancedSettings-NotebookEdits"
 ]
 
+(* ::**************************************************************************************************************:: *)
+(* ::Section::Closed:: *)
+(*Label Wrapping*)
+
+(* A button's label must wrap before it reaches the edge of the menu, which also has to fit the icon. These labels (the
+   French and Spanish "UIAddAndManagePersonas") were clipped at the default width instead of using a second line: *)
+VerificationTest[
+    UsingFrontEnd @ Module[ { height, short },
+        height[ label_ ] := Module[ { nb },
+            WithCleanup[
+                nb = NotebookPut[
+                    Notebook[
+                        {
+                            Cell[
+                                BoxData @ ToBoxes @ Wolfram`Chatbook`Menus`MakeMenu[
+                                    { <| "Type" -> "Button", "Label" -> label, "Icon" -> Graphics @ { }, "Action" :> Null |> },
+                                    TaggingRules -> <| "IsRoot" -> True |>
+                                ],
+                                "AttachedChatMenu"
+                            ]
+                        },
+                        StyleDefinitions -> "Chatbook.nb"
+                    ],
+                    Visible -> False
+                ];
+                Last @ ImageDimensions @ Rasterize @ nb,
+                NotebookClose @ nb
+            ]
+        ];
+        short = height[ "Personas" ];
+        {
+            height[ "Ajouter et g\[EAcute]rer des personnages\[Ellipsis]" ] > short,
+            height[ "Agregar y administrar personas\[Ellipsis]" ] > short
+        }
+    ],
+    { True, True },
+    SameTest -> MatchQ,
+    TestID   -> "ButtonLabel-Wraps-Bug#447860"
+]
+
 (* :!CodeAnalysis::EndBlock:: *)
