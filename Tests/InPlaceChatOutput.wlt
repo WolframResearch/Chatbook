@@ -1302,7 +1302,7 @@ VerificationTest[
     Block[ { $testSurface = "Sidebar", Wolfram`Chatbook`Common`$messageButtonsPending = True }, WithTestNotebook[ Module[ { cells, cell },
         cell = createStreamingOutput @ Function[
             NotebookWrite[ $TestNotebook, Cell[ TextData @ { Cell[ "Typed" ], # }, "Text" ] ];
-            Last[ cells = Cells @ Last @ Cells @ $TestNotebook ]
+            Last[ cells = Cells @ Last @ Cells[ $TestNotebook, CellStyle -> "Text" ] ]
         ];
         SelectionMove[ First @ cells, After, CellContents ];
         streamText[ cell, "Some text." ];

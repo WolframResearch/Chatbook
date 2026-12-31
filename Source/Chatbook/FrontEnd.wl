@@ -562,10 +562,10 @@ cellPrintAfter[ a_ ][ b___ ] := throwInternalFailure @ cellPrintAfter[ a ][ b ];
    sidebar is part of the user's notebook, which has only one selection, so such a packet can take the cursor from the
    notebook or from the sidebar's input field. The selection is put back in the same request, since keys that are pressed
    between two requests would go to the wrong place.
-   The first selection object, the one of the cursor, is released. Otherwise, the front end can give it again later in the
-   input field, when the text that it belongs to is gone, and setting it moves the cursor. The other one, the notebook's
-   selection while the cursor is in the sidebar, isn't released, since it can be the one that the sidebar has saved for
-   the chat's context (see selectSidebarContextCells): *)
+   The front end gives two selection objects. The first one, "ActiveSelection", is the cursor's. It's released, since the
+   front end can otherwise give it again later, when the text that it belongs to is gone, and setting it would move the
+   cursor. The second one, "RemnantSelection", is the notebook's selection while the cursor is in the sidebar. It isn't
+   released, since the sidebar can have saved it for the chat's context (see selectSidebarContextCells): *)
 keepSelection // beginDefinition;
 keepSelection // Attributes = { HoldRest };
 
