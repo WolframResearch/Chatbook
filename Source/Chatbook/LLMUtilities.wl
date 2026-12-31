@@ -479,7 +479,14 @@ extractBodyChunks0[ Failure[
 extractBodyChunks0[ fail_Failure? apiFailureQ ] :=
     throwFailureToChatOutput @ fail;
 
-(* Errors reported by events in a Responses API stream (e.g. "response.failed") don't include a status code: *)
+(* The first chunk of a response doesn't have the status code yet. If it's an error response with line breaks (e.g. from
+   OpenAI), its lines can't be processed, which gives failures without the service's message. The next chunk has the
+   status code and the message (see above): *)
+extractBodyChunks0[ Failure[ "APIError", KeyValuePattern[ "Failure" -> Failure[ "BodyChunkProcessingFailure", _ ] ] ] ] :=
+    { };
+
+(* Errors reported by an event in a stream (e.g. "response.failed") or in the first chunk of a response (e.g. from
+   Anthropic) don't include a status code: *)
 extractBodyChunks0[ fail: Failure[ "APIError", as_Association ] ] /; ! KeyExistsQ[ as, "StatusCode" ] :=
     throwFailureToChatOutput @ fail;
 

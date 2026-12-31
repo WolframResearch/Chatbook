@@ -6783,6 +6783,10 @@ errorText[ KeyValuePattern[
     "BodyJSON" -> KeyValuePattern[ "Error"|"error" -> KeyValuePattern[ "Message"|"message" -> text_String ] ]
 ] ] := serverMessageTextData @ text;
 
+(* Errors that are reported by an event in a stream or in the first chunk of a response (e.g. from Anthropic) have the
+   service's message, but no message template, so failure[ "Message" ] would only be a generic text: *)
+errorText[ Failure[ "APIError", KeyValuePattern[ "Message" -> text_String ] ] ] := serverMessageTextData @ text;
+
 errorText[ str_String ] := str;
 errorText[ failure_Failure ] := ToString @ failure[ "Message" ];
 errorText[ ___ ] := "An unexpected error occurred.";
