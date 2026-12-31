@@ -1405,7 +1405,7 @@ suggestionServiceExecute[ service_, args___ ] := Enclose[
         auth = $suggestionsAuthentication;
         If[ auth === "LLMKit", llmKitCheck[ ] ];
 
-        result = Quiet[
+        result = sendLLMRequest @ Quiet[
             ServiceExecute[ service, args, Authentication -> auth ],
             ServiceExecute::apierr
         ];

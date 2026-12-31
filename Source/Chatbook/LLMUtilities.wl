@@ -70,7 +70,7 @@ llmChat[ messages: $$chatMessages, evaluator0_Association ] :=
 
         If[ auth === "LLMKit", llmKitCheck[ ] ];
 
-        response = LLMServices`Chat[ messages, config, Authentication -> auth ];
+        response = sendLLMRequest @ LLMServices`Chat[ messages, config, Authentication -> auth ];
 
         If[ FailureQ @ response, throwFailureToChatOutput @ response ];
 
@@ -247,7 +247,7 @@ llmSynthesizeSubmit[ prompt0: $$llmPrompt, evaluator0_Association, callback_ ] :
 
         If[ auth === "LLMKit", llmKitCheck[ ] ];
 
-        setServiceCaller @ LLMServices`ChatSubmit[
+        sendLLMRequest @ setServiceCaller @ LLMServices`ChatSubmit[
             messages,
             config,
             Authentication       -> auth,

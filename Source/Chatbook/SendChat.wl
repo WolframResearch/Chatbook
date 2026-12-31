@@ -1345,7 +1345,7 @@ synchronousChatRequest // beginDefinition;
 
 synchronousChatRequest[ settings_, messages_ ] := Quiet[
     If[ settings[ "Authentication" ] === "LLMKit", llmKitCheck[ ] ];
-    withCacheControl[
+    sendLLMRequest @ withCacheControl[
         settings,
         (chatFunction @ settings)[
             standardizeMessageKeys @ messages,
@@ -1371,7 +1371,7 @@ asynchronousChatRequest[ settings_, messages_, handlers_, info_ ] := Quiet[
     Needs[ "LLMServices`" -> None ];
     If[ settings[ "Authentication" ] === "LLMKit", llmKitCheck[ ] ];
     With[ { submit = chatSubmitFunction @ settings },
-        withCacheControl[
+        sendLLMRequest @ withCacheControl[
             settings,
             applyProcessingFunction[
                 settings,

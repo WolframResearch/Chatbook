@@ -302,6 +302,7 @@
 "ChatbarFieldHint" -> "\[DownQuestion]Qu\[EAcute] te gustar\[IAcute]a hacer?",
 "ChatbarWolframDisabledInternet" -> "El acceso a internet no est\[AAcute] permitido \[RightGuillemet]",
 "ChatbarNoInternet" -> "No hay conexi\[OAcute]n a internet",
+"ChatAssistantUnavailable" -> "Wolfram AI Assistant is temporarily unavailable. Please try again later.",
 "ChatbarSignIn" -> "Inicie sesi\[OAcute]n para utilizar AI Assistant",
 
 "ChatbarOptionsTitle" -> "AI Access:",
