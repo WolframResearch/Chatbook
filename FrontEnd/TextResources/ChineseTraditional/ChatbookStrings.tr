@@ -380,7 +380,7 @@
 "NotebookEditsDiscard" -> "\:522a\:9664",
 "NotebookEditsDiscardTooltip" -> "\:5fd8\:8a18\:9019\:4e9b\:7de8\:8f2f\:3002",
 "NotebookEditsApply" -> "\:5957\:7528",
-"NotebookEditsApplyTooltip" -> "\:9032\:884c\:9019\:4e9b\:7de8\:8f2f\:3002 Edit > Undo \:5c07\:9084\:539f\:5168\:90e8\:7de8\:8f2f\:3002",
+"NotebookEditsApplyTooltip" -> "\:9032\:884c\:9019\:4e9b\:7de8\:8f2f\:3002\:300c\:7de8\:8f2f\:300d > \:300c\:9084\:539f\:300d\:5c07\:9084\:539f\:5168\:90e8\:7de8\:8f2f\:3002",
 "NotebookEditsPartlyApplied" -> "\:7de8\:8f2f\:5167\:5bb9\:5df2\:5957\:7528\:ff0c\:4f46\:4e26\:975e\:5168\:90e8",
 "NotebookEditsNotApplied" -> "\:672a\:9032\:884c\:4efb\:4f55\:7de8\:8f2f",
 "NotebookEditsReviewTitleTemplate" -> "\:5c0d \"`1`\" \:7684\:7de8\:8f2f\:5efa\:8b70\:ff1a",

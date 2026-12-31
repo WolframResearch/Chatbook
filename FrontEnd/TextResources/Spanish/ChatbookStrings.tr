@@ -144,7 +144,7 @@
 "FormattingDurationMinutes" -> "`1`m `2`s",
 "FormattingDurationHours" -> "`1`h `2`m",
 
-"InlineReferencesFieldHint" -> "PromptName",
+"InlineReferencesFieldHint" -> "Nombre del prompt",
 "InlineReferencesInsertLabel" -> "Insertar:",
 "InlineReferencesInsertPersonaPrompt" -> "Ingrese un nombre de persona",
 "InlineReferencesInsertPersonaFail" -> "No se encontr\[OAcute] una persona con el nombre \"`name`\".",
