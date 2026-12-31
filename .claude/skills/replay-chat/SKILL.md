@@ -153,6 +153,8 @@ would; set `--delay 0` to find races in the per-chunk handlers.
 ## Limits
 
 - It fakes the Ollama API only, so service-specific code for other providers (OpenAI Responses reasoning summaries,
-  Anthropic prompt caching, LLMKit) isn't exercised. Model-specific settings follow `$modelAutoSettings["Ollama"]`.
+  Anthropic prompt caching, LLMKit) isn't exercised. Model-specific settings follow `$modelAutoSettings["Ollama"]`:
+  `"PromptCacheOptimization"` is off, unlike for most models. Turn it on with `"Settings"` to test what depends on it
+  (e.g. turn messages and context compaction).
 - Token counts and usage data in the final chunk are made up.
 - It ignores the prompt: the answer is the script, whatever was asked.

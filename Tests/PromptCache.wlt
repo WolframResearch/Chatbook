@@ -103,6 +103,18 @@ VerificationTest[
     TestID   -> "PromptCacheOptimization-ModelDependent"
 ]
 
+(* The prompt templates of several models in Ollama only work if the user's message is the last one. The context length is
+   given, since it would be requested from the Ollama server otherwise: *)
+VerificationTest[
+    withCacheSettings[
+        <| "Model" -> <| "Service" -> "Ollama", "Name" -> # |>, "MaxContextTokens" -> 8192 |>,
+        Lookup[ First @ constructWithData[ $settings, $firstMessages ], "Role" ]
+    ] & /@ { "llama3.2:1b", "gemma2:2b", "gpt-oss:20b" },
+    ConstantArray[ { "System", "System", "User" }, 3 ],
+    SameTest -> MatchQ,
+    TestID   -> "PromptCacheOptimization-Ollama-GH#2232"
+]
+
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
 (*Turn Messages*)
