@@ -485,7 +485,8 @@ extractBodyChunks0[ fail_Failure? apiFailureQ ] :=
 extractBodyChunks0[ Failure[ "APIError", KeyValuePattern[ "Failure" -> Failure[ "BodyChunkProcessingFailure", _ ] ] ] ] :=
     { };
 
-(* Errors reported by events in a stream (e.g. "response.failed") don't include a status code: *)
+(* Errors reported by an event in a stream (e.g. "response.failed") or in the first chunk of a response (e.g. from
+   Anthropic) don't include a status code: *)
 extractBodyChunks0[ fail: Failure[ "APIError", as_Association ] ] /; ! KeyExistsQ[ as, "StatusCode" ] :=
     throwFailureToChatOutput @ fail;
 

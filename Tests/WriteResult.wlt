@@ -548,7 +548,7 @@ VerificationTest[
     TestID   -> "APIErrors-Definitions"
 ]
 
-(* OpenAI's errors have line breaks, which are processed as separate JSON values when the first chunk arrives: *)
+(* The lines of OpenAI's errors are processed as separate JSON values when the first chunk arrives: *)
 VerificationTest[
     apiErrorText @ {
         ConstantArray[
