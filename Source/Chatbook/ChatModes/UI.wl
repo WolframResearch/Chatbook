@@ -328,11 +328,26 @@ removeSidebarScrollingCellContent // beginDefinition;
 removeSidebarScrollingCellContent[ nbo_NotebookObject, sidebarCell_CellObject ] := Module[ { scrollablePaneCell },
     scrollablePaneCell = First[ Cells[ sidebarCell, CellTags -> "SidebarScrollingContentCell" ], Missing @ "NoScrollingSidebarCell" ];
     If[ ! MissingQ @ scrollablePaneCell && Cells @ scrollablePaneCell =!= { },
-        NotebookWrite[ scrollablePaneCell, makeSidebarChatScrollingCell[ nbo, sidebarCell, { } ] ]
+        replaceSidebarScrollingCell[ nbo, sidebarCell, scrollablePaneCell, { } ]
     ]
 ];
 
 removeSidebarScrollingCellContent // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*replaceSidebarScrollingCell*)
+replaceSidebarScrollingCell // beginDefinition;
+
+(* The 15.0 front end crashes if an inline cell is removed while something is attached to a cell inside of it. The buttons
+   of an answer stay attached after the pointer has left the answer if its end is outside of the visible part of the
+   sidebar: *)
+replaceSidebarScrollingCell[ nbo_NotebookObject, sidebarCell_CellObject, scrollingCell_CellObject, cells: { ___Cell } ] := (
+    NotebookDelete @ Cells[ nbo, AttachedCell -> True, CellStyle -> "ChatOutputTrayButtons" ];
+    NotebookWrite[ scrollingCell, makeSidebarChatScrollingCell[ nbo, sidebarCell, cells ] ]
+);
+
+replaceSidebarScrollingCell // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
@@ -4601,7 +4616,7 @@ loadConversation0[ nbo_NotebookObject, sidebarCell_CellObject, id_ ] := Enclose[
             lastDockedCell = ConfirmMatch[ Last[ Cells[ sidebarCell, CellTags -> "SidebarDockedCell" ], $Failed ], _CellObject, "SidebarDockedCell" ];
             NotebookWrite[ NotebookLocationSpecifier[ lastDockedCell, "After" ], makeSidebarChatScrollingCell[ nbo, sidebarCell, cells ] ]
             , (* ELSE *)
-            NotebookWrite[ scrollablePaneCell, makeSidebarChatScrollingCell[ nbo, sidebarCell, cells ] ]
+            replaceSidebarScrollingCell[ nbo, sidebarCell, scrollablePaneCell, cells ]
         ];
 
         CurrentChatSettings[ sidebarCell, "ConversationUUID" ] = uuid;
