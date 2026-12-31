@@ -258,7 +258,8 @@ VerificationTest[
 (* ::Section::Closed:: *)
 (*Send/Stop Button*)
 
-(* The send/stop button shows Stop only for a chat in this sidebar (robustness-4/sidebar-5): *)
+(* The send/stop button shows Stop only for a chat in this sidebar (robustness-4/sidebar-5). It also updates when the
+   module's Initialization runs in a new kernel, which wouldn't know about this Dynamic otherwise (GH#2231): *)
 VerificationTest[
     $inputCellBoxes = Wolfram`Chatbook`Common`makeSidebarChatInputCell[ ];
     $sendStopDynamic = FirstCase[
@@ -269,8 +270,9 @@ VerificationTest[
         Infinity
     ],
     HoldComplete[ (Dynamic|DynamicBox)[
+        Typeset`sessionID$$;
         TrueQ[ Wolfram`Chatbook`Common`chatEvaluatingInQ[ ParentCell[ EvaluationCell[ ] ] ] ],
-        TrackedSymbols :> { Wolfram`Chatbook`$ChatEvaluationCell }
+        TrackedSymbols :> { Typeset`sessionID$$, Wolfram`Chatbook`$ChatEvaluationCell }
     ] ],
     SameTest -> MatchQ,
     TestID   -> "SendButton-ScopedDynamic-robustness-4"
@@ -309,6 +311,69 @@ VerificationTest[
     TestID   -> "SendButton-InitializationSetsFlag-chatbar-8"
 ]
 
+(* In a new kernel, the first call of a Chatbook function can take longer than the 6 seconds after which the front end
+   aborts the Initialization. So the session ID is set before it, and the question of a chat that was running when the old
+   kernel was quit is dropped (returnKeyDownQ): *)
+VerificationTest[
+    Block[
+        {
+            Typeset`nbo$$, Typeset`chatInputFieldCell$$, Typeset`sidebarCell$$, Typeset`sessionID$$, Typeset`focusArea$$, Typeset`initializedQ$$,
+            Typeset`returnKeyDownQ$$ = True,
+            EvaluationNotebook = $userNotebook &,
+            EvaluationCell     = CellObject[ "input-cell" ] &,
+            ParentCell         = $sidebarCell &,
+            Wolfram`Chatbook`ChatModes`Common`focusedNotebookDisplay = Abort[ ] &
+        },
+        {
+            FirstCase[
+                $inputModule,
+                HoldPattern[ Initialization :> init: CompoundExpression[ ___, Typeset`initializedQ$$ = True, ___ ] ] :> CheckAbort[ init, "Aborted" ],
+                Missing[ "NotFound" ],
+                Infinity
+            ],
+            Typeset`sessionID$$,
+            Typeset`returnKeyDownQ$$
+        }
+    ],
+    { "Aborted", $SessionID, False },
+    SameTest -> MatchQ,
+    TestID   -> "SendButton-InitializationInNewKernel-GH#2231"
+]
+
+(* If the kernel was quit during a chat, the front end doesn't evaluate the DynamicWrapper that sends questions again by
+   itself. The docked cell's Initialization, which also runs in a new kernel, tells it to, after the slow warm-up: *)
+VerificationTest[
+    Module[ { log = { } },
+        Block[
+            {
+                Typeset`sidebarDockedCell$$, Typeset`sidebarCell$$, Typeset`thisNotebook$$,
+                EvaluationNotebook    = $userNotebook &,
+                EvaluationCell        = CellObject[ "docked-cell" ] &,
+                ParentCell            = $sidebarCell &,
+                Cells                 = { CellObject[ "helper-cell" ] } &,
+                CurrentValue          = True &,
+                FrontEndExecute       = AppendTo[ log, # ] &,
+                MathLink`CallFrontEnd = Replace[
+                    FrontEnd`BoxReferenceBoxObject[ FE`BoxReference[ $userNotebook, { id_ } ], FE`SearchStart -> $sidebarCell, FE`SearchStop -> $sidebarCell ] :>
+                        BoxObject @ id
+                ],
+                Wolfram`Chatbook`ChatModes`UI`Private`$workspaceChatInitialized = False,
+                Wolfram`Chatbook`ChatModes`UI`Private`initializeWorkspaceChat   = AppendTo[ log, "WarmUp" ] &
+            },
+            FirstCase[
+                Wolfram`Chatbook`Common`makeSidebarChatDockedCell[ ],
+                HoldPattern[ Initialization :> init: CompoundExpression[ Typeset`sidebarDockedCell$$ = _, ___ ] ] :> init,
+                Missing[ "NotFound" ],
+                Infinity
+            ];
+            log
+        ]
+    ],
+    { "WarmUp", FrontEnd`UpdateDynamicObjects @ { FirstCase[ $inputModule, HoldPattern @ DynamicWrapperBox[ __, BoxID -> id_, ___ ] :> id, None, Infinity ] } },
+    SameTest -> MatchQ,
+    TestID   -> "Sidebar-DockedCellUpdatesInputCell-GH#2231"
+]
+
 VerificationTest[
     FirstCase[
         $inputCellBoxes,
@@ -331,11 +396,15 @@ VerificationTest[
                 StringContainsQ[ s, "Wolfram`Chatbook`Common`chatEvaluatingInQ[ParentCell[EvaluationCell[]]]" ],
                 StringContainsQ[ s, "\"StopChatIn\",ParentCell[EvaluationCell[]]" ],
                 StringContainsQ[ s, "FEPrivate`SameQ[Typeset`initializedQ$$,True]" ],
+                StringContainsQ[ s, "Dynamic[Typeset`sessionID$$;TrueQ[Wolfram`Chatbook`Common`chatEvaluatingInQ[" ],
+                StringContainsQ[ s, "Typeset`sessionID$$=$SessionID;Typeset`returnKeyDownQ$$=False;Typeset`focusArea$$=" ],
+                StringContainsQ[ s, "initializeWorkspaceChat[]];Replace[MathLink`CallFrontEnd[FrontEnd`BoxReferenceBoxObject[" ],
+                StringCount[ s, "\"NASidebarChatInputCellWrapper\"" ],
                 StringContainsQ[ s, "$ChatEvaluationCell===Typeset`chatEvalCell$$" ]
             }
         ]
     ],
-    { True, True, True, False },
+    { True, True, True, True, True, True, 2, False },
     SameTest -> MatchQ,
     TestID   -> "SendButton-PrebuiltResource"
 ]

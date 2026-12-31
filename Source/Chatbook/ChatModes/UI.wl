@@ -161,6 +161,21 @@ makeSidebarChatDockedCell[ ] :=
 
                 (* most costly step of initialization *)
                 If[ Not @ TrueQ @ $workspaceChatInitialized, initializeWorkspaceChat[ ] ];
+
+                (* If the kernel was quit during a chat, the front end doesn't evaluate the DynamicWrapper that sends questions
+                   again (see makeSidebarChatInputCell). So the new kernel wouldn't know that it depends on returnKeyDownQ, and
+                   no question would be sent any more. UpdateDynamicObjects is what a kernel sends when a variable of a Dynamic
+                   has changed. It's sent after the step above, which takes several seconds in a new kernel. Otherwise, a
+                   question that's asked meanwhile would be sent before an earlier click on New Chat is evaluated, which would
+                   then delete the answer. If the notebook was closed meanwhile, there is no box: *)
+                Replace[
+                    MathLink`CallFrontEnd @ FrontEnd`BoxReferenceBoxObject[
+                        FE`BoxReference[ Typeset`thisNotebook, { "NASidebarChatInputCellWrapper" } ],
+                        FE`SearchStart -> Typeset`sidebarCell,
+                        FE`SearchStop  -> Typeset`sidebarCell
+                    ],
+                    BoxObject[ id_ ] :> FrontEndExecute @ FrontEnd`UpdateDynamicObjects @ { id }
+                ];
             )
         ],
         "NotebookAssistant`Sidebar`DockedCell",
@@ -518,7 +533,7 @@ sidebarChatInputCellSendButton // beginDefinition;
 
 Attributes[ sidebarChatInputCellSendButton ] = { HoldAll };
 
-sidebarChatInputCellSendButton[ fieldContent_, input_, returnKeyDownQ_, initializedQ_ ] :=
+sidebarChatInputCellSendButton[ fieldContent_, input_, returnKeyDownQ_, initializedQ_, sessionID_ ] :=
 With[
     {
         sendButton = Button[
@@ -552,7 +567,7 @@ With[
                             ImageSize    -> Automatic
                         ]
                 },
-                chatEvaluatingInDynamic @ ParentCell @ EvaluationCell[ ],
+                chatEvaluatingInDynamic[ ParentCell @ EvaluationCell[ ], sessionID ],
                 Alignment        -> { Automatic, Baseline },
                 BaselinePosition -> Baseline,
                 ImageSize        -> Automatic
@@ -571,14 +586,18 @@ sidebarChatInputCellSendButton // endDefinition;
 (* ::Subsection::Closed:: *)
 (*chatEvaluatingInDynamic*)
 chatEvaluatingInDynamic // beginDefinition;
-chatEvaluatingInDynamic // Attributes = { HoldFirst };
+chatEvaluatingInDynamic // Attributes = { HoldAll };
 
 (* The send/stop selectors of the assistant window and the sidebar show Stop only for a chat in their own container
    (robustness-4). TrueQ keeps the value True or False, since the selectors have no default pane, and TrackedSymbols
-   makes it update only when a chat starts or ends: *)
-chatEvaluatingInDynamic[ container_ ] := Dynamic[
+   makes it update only when a chat starts or ends.
+   After the kernel was quit, the front end doesn't evaluate a selector again by itself, so the new kernel wouldn't know
+   that it depends on $ChatEvaluationCell. So it also depends on sessionID, a variable of the DynamicModule that the
+   module's Initialization, which also runs in a new kernel, sets to $SessionID (#2231): *)
+chatEvaluatingInDynamic[ container_, sessionID_ ] := Dynamic[
+    sessionID;
     TrueQ @ chatEvaluatingInQ @ container,
-    TrackedSymbols :> { Wolfram`Chatbook`$ChatEvaluationCell }
+    TrackedSymbols :> { sessionID, Wolfram`Chatbook`$ChatEvaluationCell }
 ];
 
 chatEvaluatingInDynamic // endDefinition;
@@ -595,7 +614,7 @@ makeSidebarChatInputCell[ ] := Cell[
             Typeset`chatInputFieldCell, Typeset`chatEvalCell = { }(* don't use None *), Typeset`nbo, Typeset`sidebarCell,
             Typeset`fieldContent = "", Typeset`returnKeyDownQ = False, Typeset`input,
             Typeset`focusArea = "", (* initialization is synchronous, else we could use a progress indicator here *)
-            Typeset`initializedQ = False
+            Typeset`initializedQ = False, Typeset`sessionID
         },
         EventHandler[
             Pane[
@@ -612,7 +631,7 @@ makeSidebarChatInputCell[ ] := Cell[
                                                 ImageSize          -> { Scaled[ 1 ], UpTo[ 100 ] },
                                                 Scrollbars         -> { False, Automatic }
                                             ],
-                                            sidebarChatInputCellSendButton[ Typeset`fieldContent, Typeset`input, Typeset`returnKeyDownQ, Typeset`initializedQ ]
+                                            sidebarChatInputCellSendButton[ Typeset`fieldContent, Typeset`input, Typeset`returnKeyDownQ, Typeset`initializedQ, Typeset`sessionID ]
                                         } }, Alignment -> { Left, Center }
                                     ],
                                     $inputFieldFrameOptions
@@ -644,6 +663,7 @@ makeSidebarChatInputCell[ ] := Cell[
                                     If[ Head @ Typeset`chatEvalCell === CellObject, ChatCellEvaluate[ Typeset`chatEvalCell, Typeset`nbo ] ]
                                 ]
                                 ,
+                                BoxID               -> "NASidebarChatInputCellWrapper",
                                 SynchronousUpdating -> False,
                                 TrackedSymbols      :> { Typeset`returnKeyDownQ } (* changes to TaggingRules are automatically tracked *)
                             ]
@@ -675,6 +695,11 @@ makeSidebarChatInputCell[ ] := Cell[
             Typeset`nbo                = EvaluationNotebook[ ];
             Typeset`chatInputFieldCell = EvaluationCell[ ];
             Typeset`sidebarCell        = ParentCell @ Typeset`chatInputFieldCell;
+            (* For a new kernel, after the old one was quit. These lines come before the first call of a Chatbook function,
+               which can take longer there than the 6 seconds after which the front end aborts the Initialization.
+               If a chat was running, returnKeyDownQ is still True in the front end, which would send its question again: *)
+            Typeset`sessionID          = $SessionID;
+            Typeset`returnKeyDownQ     = False;
             Typeset`focusArea          = focusedNotebookDisplay[ Typeset`nbo, Typeset`sidebarCell ];
             Typeset`initializedQ       = True;
         )
@@ -2901,7 +2926,7 @@ attachedWorkspaceChatInputCell[ location_String ] := Cell[
                                                     FrameMargins -> 0
                                                 ]
                                             },
-                                            chatEvaluatingInDynamic @ EvaluationNotebook[ ],
+                                            chatEvaluatingInDynamic[ EvaluationNotebook[ ], cachedSessionID ],
                                             Alignment -> { Automatic, Baseline }
                                         ]
                                     } },
