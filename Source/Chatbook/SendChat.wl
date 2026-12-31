@@ -3475,8 +3475,16 @@ finishChatOutputInPlace[ settings_, container_Association, cell_CellObject ] := 
             ];
 
             (* If the pointer entered the message before the chat ended, the front end has to draw the message box again to
-               report the pointer's next movement as entering it. Setting any option of the box does that: *)
-            If[ assistantOutputQ[ ] && TrueQ @ $messageButtonsPending, SetOptions[ ParentBox @ First @ Cells @ cell, { } ] ]
+               report the pointer's next movement as entering it. Setting any option of the box does that. It also moves
+               the selection if the cursor is in the sidebar's input field: *)
+            If[ assistantOutputQ[ ] && TrueQ @ $messageButtonsPending,
+                With[ { box = ParentBox @ First @ Cells @ cell },
+                    If[ TrueQ @ $SidebarChat,
+                        keepSelection[ cell, FrontEnd`SetOptions[ box, { } ] ],
+                        SetOptions[ box, { } ]
+                    ]
+                ]
+            ]
         ];
 
         (* As in writeReformattedCell, e.g. for "ChatPost" handlers: *)
