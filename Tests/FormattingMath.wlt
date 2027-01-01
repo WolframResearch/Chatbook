@@ -335,6 +335,25 @@ VerificationTest[
     TestID   -> "Math-Dollar-Amounts-In-List"
 ]
 
+(* Text between two amounts isn't math, even with an operator in it: *)
+VerificationTest[
+    mathItems /@ { "Hotels cost $100-$200 per night.", "From -$18.22 to +$26.47", "Revenue = $100, cost = $60" },
+    { { "Hotels cost $100-$200 per night." }, { "From -$18.22 to +$26.47" }, { "Revenue = $100, cost = $60" } },
+    SameTest -> MatchQ,
+    TestID   -> "Math-Dollar-Amounts-With-Operators"
+]
+
+(* TeX commands are math, also with a digit after the closing dollar sign: *)
+VerificationTest[
+    mathItems /@ { "about $\\sim$10 km", "a $\\geq$5-fold increase in $x$" },
+    {
+        { "about ", MathTeX[ "\\sim", "Boxes" ], "10 km" },
+        { "a ", MathTeX[ "\\geq", "Boxes" ], "5-fold increase in ", MathTeX[ "x", "Boxes" ] }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "Math-Dollar-TeX-Command-Before-Digit"
+]
+
 (* Escaped dollars are never math delimiters: *)
 VerificationTest[
     mathItems /@ { "Price: \\$5 - \\$10", "x = \\$5 and y = \\$6", "\\$5 and $x^2$" },

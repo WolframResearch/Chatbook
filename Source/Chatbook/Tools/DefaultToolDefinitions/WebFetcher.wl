@@ -21,7 +21,7 @@ $defaultChatTools0[ "WebFetcher" ] = <|
     "CallIcon"           -> toolCallIconResource[ "WebFetcher" ],
     "Description"        -> "Fetch plain text or image links from a URL.",
     "Function"           -> webFetch,
-    "FormattingFunction" -> toolAutoFormatter,
+    "FormattingFunction" -> toolPlainTextFormatter,
     "Origin"             -> "BuiltIn",
     "LabelFunction"      -> Automatic,
     "Parameters"  -> {

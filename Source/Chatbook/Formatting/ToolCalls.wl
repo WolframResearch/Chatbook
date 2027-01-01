@@ -880,12 +880,24 @@ resolveToolFormatter[ as_Association ] := Append[ as, "FormattingFunction" -> re
 resolveToolFormatter // endDefinition;
 
 resolveToolFormatter0 // beginDefinition;
-resolveToolFormatter0[ as_Association ] := resolveToolFormatter0 @ Lookup[ as, "FormattingFunction", Inherited ];
+resolveToolFormatter0[ as_Association ] := resolveToolFormatter0 @ Lookup[ as, "FormattingFunction", textToolFormatter @ as ];
 resolveToolFormatter0[ Automatic      ] := clickToCopy[ #1 ] &;
 resolveToolFormatter0[ Inherited      ] := toolAutoFormatter;
 resolveToolFormatter0[ None           ] := #1 &;
 resolveToolFormatter0[ f_             ] := f;
 resolveToolFormatter0 // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsubsection::Closed:: *)
+(*textToolFormatter*)
+(* A tool call that's only known as text (e.g. in a chat from an earlier session) has the string that the model got as
+   its result, which is formatted as markdown, unless the tool shows its results as plain text: *)
+textToolFormatter // beginDefinition;
+
+textToolFormatter[ as_Association ] :=
+    Replace[ getToolFormattingFunction @ getToolByName @ Lookup[ as, "Name", "" ], Except[ toolPlainTextFormatter ] -> Inherited ];
+
+textToolFormatter // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsubsection::Closed:: *)
@@ -906,6 +918,22 @@ toolAutoFormatter[ parameter_, "Parameters", ___ ] := clickToCopy @ parameter;
 toolAutoFormatter[ result_, ___ ] := result;
 
 toolAutoFormatter // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsubsection::Closed:: *)
+(*toolPlainTextFormatter*)
+(* For tools that give text from web pages or files. That isn't markdown (e.g. "# of items" isn't a heading), so it's
+   shown as it is. Other results (e.g. the table of web search results) are formatted as usual: *)
+toolPlainTextFormatter // beginDefinition;
+
+toolPlainTextFormatter[ KeyValuePattern[ "Result" -> result_ ], "Result" ] :=
+    toolPlainTextFormatter[ result, "Result" ];
+
+toolPlainTextFormatter[ result_String, "Result" ] := RawBoxes @ Cell[ TextData @ { result }, "Text", Background -> None ];
+
+toolPlainTextFormatter[ args___ ] := toolAutoFormatter @ args;
+
+toolPlainTextFormatter // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsubsection::Closed:: *)

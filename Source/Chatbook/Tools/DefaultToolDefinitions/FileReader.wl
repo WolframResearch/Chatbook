@@ -37,7 +37,7 @@ $defaultChatTools0[ "FileReader" ] = <|
     "Enabled"            :> $readFileEnabled,
     "Hidden"             :> ! $readFileEnabled,
     "Function"           -> readFile,
-    "FormattingFunction" -> toolAutoFormatter,
+    "FormattingFunction" -> toolPlainTextFormatter,
     "Origin"             -> "BuiltIn",
     "LabelFunction"      -> fileReaderToolCallLabels,
     "Icon"               -> RawBoxes @ TemplateBox[ { }, "ToolIconFileReader" ],

@@ -130,7 +130,9 @@ $$backtickCode       = "`" ~~ code: Except[ "`"|"\n" ].. ~~ "`";
 $$dollarDisplayMath  = "$$" ~~ Shortest[ math__ ] ~~ "$$";
 $$parenMath          = "\\(" ~~ math__ ~~ "\\)";
 $$bracketMath        = "\\[" ~~ math__ ~~ "\\]";
-$$dollarMath         = "$" ~~ math: Except[ "$" ].. ~~ "$";
+(* Text before a dollar sign and a digit isn't math, so that ranges like "$5-$10" are left as they are, unless there's a
+   backslash in it (e.g. "$\\sim$10"): *)
+$$dollarMath         = RegularExpression[ "\\$(?![^$\\\\]*\\$\\d)" ] ~~ math: Except[ "$" ].. ~~ "$";
 
 (* The text between two markers of emphasis. It has no newline, and the marker character ends it, except in code and math
    (`other` has the marker characters that can also be in it). There is no space, no bracket that closes or opens
