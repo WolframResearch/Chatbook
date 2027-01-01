@@ -44,7 +44,7 @@ VerificationTest[
        shown. The rest must be evaluated by the front end: with Evaluator -> None, or only front end resources. *)
     kernelDynamics[ boxes_ ] := Cases[
         boxes /. TooltipBox[ b_, ___ ] :> b,
-        DynamicBox[ e_, opts___ ] /; And[
+        ( DynamicBox | Dynamic )[ e_, opts___ ] /; And[
             FreeQ[ { opts }, Evaluator -> None ],
             ! MatchQ[ Unevaluated @ e, _FEPrivate`FrontEndResource | HoldPattern @ ToBoxes[ _FEPrivate`FrontEndResource, ___ ] ]
         ] :> HoldForm @ e,
@@ -109,6 +109,25 @@ VerificationTest[
     <| "Chatbook" -> { }, "Workspace" -> { }, "Sidebar" -> { } |>,
     SameTest -> MatchQ,
     TestID   -> "CodeBlockButtons-No-Main-Kernel-Dynamics"
+]
+
+(* When an answer is copied, the front end lays out the cell again for each DynamicBox and DynamicModuleBox. With the ones
+   in the buttons, copying an answer with an opened tool call took more than ten minutes: *)
+VerificationTest[
+    Cases[ # /. TooltipBox[ b_, ___ ] :> b, _DynamicBox | _DynamicModuleBox, Infinity ] & /@ $codeBlockTemplates,
+    <| "Chatbook" -> { }, "Workspace" -> { }, "Sidebar" -> { } |>,
+    SameTest -> MatchQ,
+    TestID   -> "CodeBlockButtons-No-DynamicBox-GH#2228"
+]
+
+(* On Windows, a clicked button kept its pressed look until the pointer left it, if the look only depended on
+   "MouseButtonTest" (see buttonMouseover): *)
+VerificationTest[
+    Union @ Cases[ #, FEPrivate`If[ test_, "Pressed", "Hover" ] :> FreeQ[ HoldComplete @ test, "MousePosition" ], Infinity ] & /@
+        $codeBlockTemplates,
+    <| "Chatbook" -> { False }, "Workspace" -> { False }, "Sidebar" -> { False } |>,
+    SameTest -> MatchQ,
+    TestID   -> "CodeBlockButtons-Pressed-Look-Ends-GH#2228"
 ]
 
 VerificationTest[
