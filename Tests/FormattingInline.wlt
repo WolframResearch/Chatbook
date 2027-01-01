@@ -23,10 +23,11 @@ VerificationTest[
 (*Definitions*)
 
 (* Characterization tests for inline (span-level) markdown: emphasis, inline code, links and the \[FreeformPrompt]
-   character. Text is first split by `$textDataFormatRules` (block constructs, inline code, math), then each remaining
-   text fragment is formatted by `formatTextString`, which applies `$stringFormatRules` (emphasis, links, \textit and
-   \textbf, inline code again, ...). The text of list items, headings and block quotes goes straight to
-   `formatTextString`. Several tests below depend on which of the two passes handles a construct. *)
+   character. Text is first split by `$textDataFormatRules` (block constructs, inline code and math that are not in
+   emphasized text), then each remaining text fragment is formatted by `formatTextString`, which applies
+   `$stringFormatRules` (emphasis, links, \textit and \textbf, inline code again, ...). The text of list items, headings
+   and block quotes goes straight to `formatTextString`. Several tests below depend on which of the two passes handles a
+   construct. *)
 VerificationTest[
     ClearAll[
         formatted,
@@ -327,6 +328,72 @@ VerificationTest[
     TestID   -> "Inline-Emphasis-Nested-Same-Style-Deduplicated"
 ]
 
+(* Bold text can have italic text with the same marker in it: *)
+VerificationTest[
+    formatted[ "**Switch to the *main* branch** now" ],
+    {
+        StyleBox[ "Switch to the ", FontWeight -> Bold ],
+        StyleBox[ "main", OrderlessPatternSequence[ FontWeight -> Bold, FontSlant -> Italic ] ],
+        StyleBox[ " branch", FontWeight -> Bold ],
+        " now"
+    },
+    SameTest -> MatchQ,
+    TestID   -> "Inline-Emphasis-Italic-In-Bold-GH#764"
+]
+
+(* Markers with a space on the inner side are not emphasis: *)
+VerificationTest[
+    formatted /@ { "5 * 3 = 15 and 2 * 4 = 8", "2 ** 3 ** 4", "a **b ** c", "a ** b** c", "** **" },
+    { { "5 * 3 = 15 and 2 * 4 = 8" }, { "2 ** 3 ** 4" }, { "a **b ** c" }, { "a ** b** c" }, { "** **" } },
+    SameTest -> MatchQ,
+    TestID   -> "Inline-Emphasis-Not-Next-To-Spaces-GH#764"
+]
+
+(* The asterisks of products, function arguments, numbers and comments are not markers, also with inline code between
+   them. Emphasized text can start and end with its own brackets: *)
+VerificationTest[
+    formatted /@ {
+        "Use a*b, `foo` and f(*args, **kwargs)",
+        "Use **kwargs, `foo` and f(**opts)",
+        "1.5*^3 + `foo` + 2*^4",
+        "(* one *) `foo` (* two *)",
+        "[a *] + [b* c]",
+        "*(see `foo`)*"
+    },
+    {
+        { "Use a*b, ", codeTemplateCell[ "foo" ], " and f(*args, **kwargs)" },
+        { "Use **kwargs, ", codeTemplateCell[ "foo" ], " and f(**opts)" },
+        { "1.5*^3 + ", codeTemplateCell[ "foo" ], " + 2*^4" },
+        { "(* one *) ", codeTemplateCell[ "foo" ], " (* two *)" },
+        { "[a *] + [b* c]" },
+        {
+            StyleBox[ "(see ", FontSlant -> Italic ],
+            Append[ codeTemplateCell[ "foo" ], FontSlant -> Italic ],
+            StyleBox[ ")", FontSlant -> Italic ]
+        }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "Inline-Emphasis-Not-Next-To-Outer-Brackets-GH#764"
+]
+
+(* An asterisk between a letter or digit and punctuation, code or math doesn't start italic text, but it can end it: *)
+VerificationTest[
+    formatted /@ { "A C*-algebra is a W*-algebra", "Let x*, `foo` and z* be", "2*`foo` + 3*`bar`", "*see `foo`*, *this*" },
+    {
+        { "A C*-algebra is a W*-algebra" },
+        { "Let x*, ", codeTemplateCell[ "foo" ], " and z* be" },
+        { "2*", codeTemplateCell[ "foo" ], " + 3*", codeTemplateCell[ "bar" ] },
+        {
+            StyleBox[ "see ", FontSlant -> Italic ],
+            Append[ codeTemplateCell[ "foo" ], FontSlant -> Italic ],
+            ", ",
+            StyleBox[ "this", FontSlant -> Italic ]
+        }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "Inline-Emphasis-Not-Between-Letter-And-Punctuation-GH#764"
+]
+
 (* Adjacent emphasis spans stay separate: *)
 VerificationTest[
     formatted /@ {
@@ -434,6 +501,107 @@ VerificationTest[
     { inlineWLCell[ "Plot[x]", FontWeight -> Bold ] },
     SameTest -> MatchQ,
     TestID   -> "Inline-Emphasis-Around-Inline-Code-In-List-Item-Streaming"
+]
+
+(* Text with inline code or links in it has the emphasis in each of its pieces, also in a documentation link: *)
+VerificationTest[
+    formatted /@ {
+        "Use **the `main` branch** now",
+        "*`foo`* and **see [the page](https://example.com) here**",
+        "~~Old `Plot` name~~"
+    },
+    {
+        {
+            "Use ",
+            StyleBox[ "the ", FontWeight -> Bold ],
+            Append[ codeTemplateCell[ "main" ], FontWeight -> Bold ],
+            StyleBox[ " branch", FontWeight -> Bold ],
+            " now"
+        },
+        {
+            Append[ codeTemplateCell[ "foo" ], FontSlant -> Italic ],
+            " and ",
+            StyleBox[ "see ", FontWeight -> Bold ],
+            StyleBox[ hyperlinkButton[ "the page", "https://example.com" ], FontWeight -> Bold ],
+            StyleBox[ " here", FontWeight -> Bold ]
+        },
+        {
+            StyleBox[ "Old ", FontVariations -> { "StrikeThrough" -> True } ],
+            Append[ refLinkCell[ "Plot" ], FontVariations -> { "StrikeThrough" -> True } ],
+            StyleBox[ " name", FontVariations -> { "StrikeThrough" -> True } ]
+        }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "Inline-Emphasis-Around-Code-And-Links-GH#764"
+]
+
+(* The same in a list item, a heading, a block quote and a table cell: *)
+VerificationTest[
+    FirstCase[
+        formatted @ StringReplace[ #, "text" -> "**the `main` branch**" ],
+        TextData @ { ___, pieces: Repeated[ _, { 3 } ] } :> { pieces },
+        $Failed,
+        Infinity
+    ] & /@ { "- text", "## text", "> text", "| a |\n|---|\n| text |" },
+    ConstantArray[
+        {
+            StyleBox[ "the ", FontWeight -> Bold ],
+            Append[ codeTemplateCell[ "main" ], FontWeight -> Bold ],
+            StyleBox[ " branch", FontWeight -> Bold ]
+        },
+        4
+    ],
+    SameTest -> MatchQ,
+    TestID   -> "Inline-Emphasis-Around-Code-In-Blocks-GH#764"
+]
+
+(* Asterisks in inline code are not markers, whether the code is in emphasized text or not: *)
+VerificationTest[
+    formatted /@ { "**the `a**b` operator**", "Use `**kwargs` and `**`", "Use `2 ** 3` or 2 ** 3" },
+    {
+        {
+            StyleBox[ "the ", FontWeight -> Bold ],
+            Append[ codeTemplateCell[ "a**b" ], FontWeight -> Bold ],
+            StyleBox[ " operator", FontWeight -> Bold ]
+        },
+        { "Use ", codeTemplateCell[ "**kwargs" ], " and ", codeTemplateCell[ "**" ] },
+        { "Use ", codeTemplateCell[ "2 ** 3" ], " or 2 ** 3" }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "Inline-Emphasis-Asterisks-In-Code-GH#764"
+]
+
+(* The same in code with double backticks, and in a name with context marks: *)
+VerificationTest[
+    formatted /@ { "*use ``a*b`` here*", "Use **`Developer`ToPackedArray`**, then `foo` and **more**" },
+    {
+        {
+            StyleBox[ "use ", FontSlant -> Italic ],
+            Append[ codeTemplateCell[ "a*b" ], FontSlant -> Italic ],
+            StyleBox[ " here", FontSlant -> Italic ]
+        },
+        {
+            "Use ",
+            Cell[ __, FontWeight -> Bold ],
+            ", then ",
+            codeTemplateCell[ "foo" ],
+            " and ",
+            StyleBox[ "more", FontWeight -> Bold ]
+        }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "Inline-Emphasis-Around-Whole-Code-Spans-GH#764"
+]
+
+(* Emphasis that isn't closed yet doesn't change the inline code after its marker: *)
+VerificationTest[
+    formatted[ #, "Streaming" ] & /@ { "Use **the `main` bra", "Use **the `main` branch*" },
+    {
+        { "Use **the ", codeTemplateCell[ "main" ], " bra" },
+        { "Use **the ", codeTemplateCell[ "main" ], " branch*" }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "Inline-Emphasis-Around-Code-Streaming-Unterminated-GH#764"
 ]
 
 (* Emphasis, inline code and links give the same output while streaming as when finished: *)
@@ -971,7 +1139,11 @@ VerificationTest[
         { hyperlinkButton[ RowBox @ { "the ", Cell[ BoxData[ _FormBox ] ], " term" }, "https://example.com" ] },
         {
             hyperlinkButton[
-                RowBox @ { "the ", StyleBox[ "Plot", FontSlant -> Italic ], " function" },
+                RowBox @ {
+                    StyleBox[ "the ", FontWeight -> Bold ],
+                    StyleBox[ "Plot", OrderlessPatternSequence[ FontWeight -> Bold, FontSlant -> Italic ] ],
+                    StyleBox[ " function", FontWeight -> Bold ]
+                },
                 "https://example.com"
             ]
         }
@@ -989,6 +1161,14 @@ VerificationTest[
     },
     SameTest -> MatchQ,
     TestID   -> "Inline-Hyperlink-Bracketed-Label"
+]
+
+(* Brackets before a link are not in its label: *)
+VerificationTest[
+    formatted[ "For x in [0, 1], see [f[[1]]](https://example.com)" ],
+    { "For x in [0, 1], see ", hyperlinkButton[ "f[[1]]", "https://example.com" ] },
+    SameTest -> MatchQ,
+    TestID   -> "Inline-Hyperlink-Brackets-Before-GH#764"
 ]
 
 (* Escapes are removed from the label and the URL: *)
@@ -1395,6 +1575,18 @@ VerificationTest[
     TestID   -> "Inline-Link-ResourceFunction-Streaming"
 ]
 
+(* The same in emphasized text and in a list item: *)
+VerificationTest[
+    Cases[ formatted[ #, "Streaming" ], Cell[ BoxData[ b_ ], "InlineWL", ___ ] :> b, Infinity ] & /@ {
+        "See [ResourceFunction[\"Foo\"]](https://example.com/Foo) now",
+        "**[`ResourceFunction[\"Foo\"]`](https://example.com/Foo)** now",
+        "- See [`ResourceFunction[\"Foo\"]`](https://example.com/Foo) now"
+    },
+    { { b_ }, { b_ }, { b_ } } /; resourceFunctionBoxesQ[ b, "Foo" ],
+    SameTest -> MatchQ,
+    TestID   -> "Inline-Link-ResourceFunction-Emphasis-And-List-Item-GH#764"
+]
+
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
 (*FreeformPrompt*)
@@ -1601,6 +1793,30 @@ VerificationTest[
     },
     SameTest -> MatchQ,
     TestID   -> "Inline-RoundTrip-Emphasis"
+]
+
+(* Text with several pieces in it gets one pair of markers, so what is sent to the model is the original text: *)
+VerificationTest[
+    Select[
+        {
+            "**Start with $$u=x^3$$**, then $$v=u^2$$",
+            "The volume is **$$8\\pi$$ cubic units**.",
+            "Use **the ``main`` branch** now",
+            "**Use ``main``:** now",
+            "**Is it $$x$$?** Yes, *see ``main``,* now",
+            "**Switch to the *main* branch**",
+            "***the ``main`` branch* here**",
+            "**See [the *Plot* page](https://example.com) and [Plot](paclet:ref/Plot) here**",
+            "* **the ``main`` branch**: new\n* ~~the ``old`` one~~",
+            "## The *``main`` branch*",
+            "> Use **the ``main`` branch**",
+            "| a                        |\n| ------------------------ |\n| **the *term* $$x^2$$** b |"
+        },
+        MarkdownRoundTrip @ # =!= # &
+    ],
+    { },
+    SameTest -> MatchQ,
+    TestID   -> "Inline-RoundTrip-Emphasis-Around-Code-And-Math-GH#764"
 ]
 
 (* Underscores and TeX text commands serialize as asterisks, and combined styles serialize in a fixed order: *)

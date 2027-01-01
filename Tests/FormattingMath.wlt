@@ -906,6 +906,33 @@ VerificationTest[
     TestID   -> "Math-Numbered-List"
 ]
 
+(* Emphasis around math applies to the math cell and to the text around it. An asterisk in $$...$$ or \(...\) is not a
+   marker, and one after "^" in $...$ isn't either: *)
+VerificationTest[
+    {
+        mathItems[ "**Start with $$u=x^3$$**, then" ],
+        mathItems[ "It is **$$8\\pi$$ cubic units** or *$x$*" ],
+        mathItems[ "*the point \\(x^*\\)*", "Streaming" ],
+        mathItems[ "*the point $$x^*$$*", "Streaming" ],
+        mathItems[ "The adjoint of a*b is $A^*$", "Streaming" ]
+    },
+    {
+        { StyleBox[ "Start with ", FontWeight -> Bold ], MathTeX[ "u=x^3", "Boxes", FontWeight -> Bold ], ", then" },
+        {
+            "It is ",
+            MathTeX[ "8\\pi", "Boxes", FontWeight -> Bold ],
+            StyleBox[ " cubic units", FontWeight -> Bold ],
+            " or ",
+            MathTeX[ "x", "Boxes", FontSlant -> Italic ]
+        },
+        { StyleBox[ "the point ", FontSlant -> Italic ], MathTeXStreaming[ _, FontSlant -> Italic ] },
+        { StyleBox[ "the point ", FontSlant -> Italic ], MathTeXStreaming[ _, FontSlant -> Italic ] },
+        { "The adjoint of a*b is ", MathTeXStreaming[ _ ] }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "Math-Emphasis-GH#764"
+]
+
 (* In list items, emphasis around math alone applies to the math cell: *)
 VerificationTest[
     mathItems /@ { "- **$x^2$** item", "- *$x$* item" },

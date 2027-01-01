@@ -186,6 +186,7 @@ $preprocessingRules := $preprocessingRules = Dispatch @ {
         ],
 
     (* Convert TextRefLink to plain hyperlink: *)
+    Cell[ link: BoxData[ TemplateBox[ _, "TextRefLink" ], ___ ], style__Rule ] :> StyleBox[ Cell @ link, style ],
     Cell @ BoxData[ TemplateBox[ { label_, uri_, ___ }, "TextRefLink" ], ___ ] :>
         ButtonBox[ label, BaseStyle -> "Link", ButtonData -> uri ],
 

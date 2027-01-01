@@ -61,6 +61,18 @@ VerificationTest[
     TestID   -> "LongLine-Timing"
 ]
 
+(* The search for bold text stops right away if it has no end, as while it streams, because the pattern can't backtrack.
+   With backtracking, it ran into the recursion limit (RegularExpression::maxrec, about 180 ms): *)
+VerificationTest[
+    First @ AbsoluteTiming @ StringFreeQ[
+        "**" <> StringRepeat[ "bold with `code`, $$x^2$$ and *italic* ", 100 ],
+        Wolfram`Chatbook`Formatting`Private`$$bold
+    ],
+    _? (LessThan[ 0.1 ]),
+    SameTest -> MatchQ,
+    TestID   -> "UnclosedBold-Timing-GH#764"
+]
+
 (* $$...$$ math ends at the next "$$". With a greedy pattern, the condition of the math rules was tested at every "$$"
    back from the end of the text, which took over a second for 500 inline spans (it now takes a few milliseconds): *)
 VerificationTest[

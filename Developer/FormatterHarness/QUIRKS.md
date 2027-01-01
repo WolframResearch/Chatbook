@@ -28,10 +28,10 @@ Each item was reproduced against main (375156fb). **[not encoded]** means no tes
 - **Observed:** Title heading whose box string is "\" Two spaces\"" (the leading space is shown)
 - **Expected:** Heading text "Two spaces"
 
-### Spaced thematic breaks become bullets, italics or text instead of rules [not encoded]
+### Spaced thematic breaks become bullets or text instead of rules [not encoded]
 
 - **Repro:** `FormatMarkdown /@ {"* * *", "- - -", "_ _ _", "-- -"}`
-- **Observed:** '* * *' -> InlineItem holding StyleBox["", FontSlant -> Italic] (a lone bullet). '- - -' -> InlineItem with text "- -". '_ _ _' -> {StyleBox["", FontSlant->Italic], " _"} (shows ' _', checked in the front end). '-- -' -> literal text. The bullet rule comes before $$delimiter, and $$delimiter only allows unbroken runs
+- **Observed:** '* * *' -> InlineItem with text "* *". '- - -' -> InlineItem with text "- -". '_ _ _' and '-- -' -> literal text. The bullet rule comes before $$delimiter, and $$delimiter only allows unbroken runs
 - **Expected:** MarkdownDelimiter cells (all four are CommonMark thematic breaks)
 
 ### Horizontal rule with trailing or leading spaces is plain text [not encoded]
@@ -226,31 +226,25 @@ Each item was reproduced against main (375156fb). **[not encoded]** means no tes
 - **Observed:** {"Text", ChatCodeBlock containing "More"}
 - **Expected:** Plain text (code-block area)
 
-## Inline (33)
+## Inline (30)
 
-### Emphasis around inline code at paragraph level is not applied; markers shown literally [not encoded]
+### Bold text in italic text, and italic text at the end of bold text, with the same marker character [not encoded]
 
-- **Repro:** FormatMarkdown["**`Plot`**"]; FormatMarkdown["*`Plot`*"]; FormatMarkdown["**bold with `code` inside**"]; FormatMarkdown["Use `Plot`, then **`Plot`**"]
-- **Observed:** {"**", TextRefLink, "**"}; {"*", link, "*"}; {"**bold with ", template "code", " inside**"}. $textDataFormatRules splits out inline code before the emphasis rules in $stringFormatRules see the text (verified)
-- **Expected:** Emphasis applied around the code, with no literal asterisks (as happens in list items)
+- **Repro:** `FormatMarkdown["*italic **nested bold** text*"]; FormatMarkdown["**bold *nested italic***"]`
+- **Observed:** {"*italic ", Bold "nested bold", " text*"}; {Bold "bold *nested italic", "*"} (verified)
+- **Expected:** Italic text with a bold-italic part; bold text with a bold-italic part at the end
 
-### Emphasis whose content formats to more than one item loses its style [not encoded]
+### Asterisks of products pair across inline code, and with an asterisk in single-dollar math [not encoded]
 
-- **Repro:** FormatMarkdown["**See [docs](https://example.com) here**"]; FormatMarkdown["**Bold with _italic_ inside**"]; FormatMarkdown["- **bold `Plot`** item"]
-- **Observed:** {"See ", ButtonBox[...], " here"} with no bold; {"Bold with ", italic, " inside"} with no bold; list item {"bold ", link, " item"} with no bold and the asterisks removed. styleBox falls through to styleBox[a_, ___] := a (verified)
-- **Expected:** Bold applied to every part
+- **Repro:** `` FormatMarkdown["`a`*`b` + `c`*`d`"]; FormatMarkdown["*the set $A*B$* here"] ``
+- **Observed:** The text from the first asterisk to the second one is italic, in both. The formula is not formatted, since emphasized text only keeps `$$...$$` and `\(...\)` whole: `$...$` can also be two prices, as in `**$5** or **$6**` (verified)
+- **Expected:** The first one is what CommonMark does too. In the second one a formula in italic text
 
-### Nested emphasis with the same marker character is garbled [not encoded]
+### Link labels with more than two levels of brackets, or with an unpaired bracket in their code, are not links [not encoded]
 
-- **Repro:** `FormatMarkdown["**bold *nested italic* text**"]; FormatMarkdown["*italic **nested bold** text*"]`
-- **Observed:** {"*", StyleBox["bold ", Italic], "nested italic", StyleBox[" text", Italic], "*"}; {Italic "italic ", "", Italic "nested bold", "", Italic " text"} (inner bold lost) (verified)
-- **Expected:** Bold text with an italic part; italic text with a bold-italic part
-
-### Markers next to whitespace still mark emphasis (arithmetic gets italicized) [not encoded]
-
-- **Repro:** `FormatMarkdown["5 * 3 = 15 and 2 * 4 = 8"]; FormatMarkdown["a * b * c"]; FormatMarkdown["**bold **"]; FormatMarkdown["** bold**"]`
-- **Observed:** {"5 ", StyleBox[" 3 = 15 and 2 ", Italic], " 4 = 8"}; {"a ", StyleBox[" b ", Italic], " c"}; "**bold **" and "** bold**" both give StyleBox["bold", Bold] (verified)
-- **Expected:** Plain text. CommonMark requires the opening marker not to be followed by whitespace and the closing marker not to be preceded by whitespace
+- **Repro:** ``FormatMarkdown["[f[g[h[1]]]](https://example.com)"]; FormatMarkdown["- See [`[[`](paclet:ref/Part) for parts"]``
+- **Observed:** Plain text (see $$hyperlinkLabel), with inline code in the second one (verified)
+- **Expected:** Links
 
 ### Paragraph break next to inline code collapses to a single line break [not encoded]
 
@@ -288,12 +282,6 @@ Each item was reproduced against main (375156fb). **[not encoded]** means no tes
 - **Observed:** List item: TextData contains Wolfram`Chatbook`Formatting`Private`inlineCodeCell["x"], and CellToString gives "\\[Bullet] a x b". Paragraph: code template with content "`x`" (literal backticks). autoCorrect rewrites ````x```` to ```x``` (verified)
 - **Expected:** An inline code cell for x (makeResultCell @ inlineCodeCell @ code), as with the other inline code rules
 
-### Empty emphasis renders as nothing [not encoded]
-
-- **Repro:** `FormatMarkdown["** **"]; FormatMarkdown["_ _"]`
-- **Observed:** {StyleBox["", FontWeight -> Bold]}; {StyleBox["", FontSlant -> Italic]}; the round trip gives "" (verified)
-- **Expected:** Literal "** **" / "_ _"
-
 ### Link with empty label vanishes [not encoded]
 
 - **Repro:** `FormatMarkdown["See [](https://example.com) now"]`
@@ -305,12 +293,6 @@ Each item was reproduced against main (375156fb). **[not encoded]** means no tes
 - **Repro:** FormatMarkdown["`Plot``ListPlot`"]; FormatMarkdown["Use ``x` here"]
 - **Observed:** {template "Plot`", "ListPlot`"} (inlineSyntaxQ accepts "Plot`" as a context name); {"Use `", template "x", " here"} (stray backtick plus code) (verified)
 - **Expected:** Two inline code items for the first. Literal text "Use ``x` here" (CommonMark) for the second
-
-### Backticked ResourceFunction link label in list items keeps the backticks in the WL cell [not encoded]
-
-- **Repro:** FormatMarkdown["- [`ResourceFunction[\"Foo\"]`](https://example.com/Foo)", "Streaming"]
-- **Observed:** InlineWL cell with BoxData["`\!\(\*TagBox[...FunctionResourceBox...]\)`"]: backticks around the box string (verified)
-- **Expected:** The same resource function box as at paragraph level, without backticks
 
 ### Autolinks are not supported [not encoded]
 
@@ -356,9 +338,9 @@ Each item was reproduced against main (375156fb). **[not encoded]** means no tes
 
 ### Serializer spacing around some inline items [not encoded]
 
-- **Repro:** MarkdownRoundTrip["*`Plot`*"]; MarkdownRoundTrip["`Plot`/`ListPlot`"]
-- **Observed:** "* [Plot](paclet:ref/Plot) *"; "[Plot](paclet:ref/Plot) / [ListPlot](paclet:ref/ListPlot)". Re-formatting the second gives {link, " / ", link} instead of {link, "/", link} (verified)
-- **Expected:** "*[Plot](paclet:ref/Plot)*" and "[Plot](paclet:ref/Plot)/[ListPlot](paclet:ref/ListPlot)"
+- **Repro:** MarkdownRoundTrip["`Plot`/`ListPlot`"]
+- **Observed:** "[Plot](paclet:ref/Plot) / [ListPlot](paclet:ref/ListPlot)". Re-formatting it gives {link, " / ", link} instead of {link, "/", link} (verified)
+- **Expected:** "[Plot](paclet:ref/Plot)/[ListPlot](paclet:ref/ListPlot)"
 
 ### Escaped brackets around a symbol name are treated as display math and swallow surrounding spaces (math area, noted only) [not encoded]
 
@@ -375,7 +357,7 @@ Each item was reproduced against main (375156fb). **[not encoded]** means no tes
 ### Emphasis and single-backtick code never span a line break [encoded]
 
 - **Repro:** FormatMarkdown["**bold\nacross** lines"]; FormatMarkdown["Use `multi\nline` here"]
-- **Observed:** Literal text with the markers. Every emphasis rule has /; StringFreeQ[text, "\n"], and single-backtick code uses Except["`"|"\n"]
+- **Observed:** Literal text with the markers. The text of emphasis has no "\n" (see emphasizedText), and single-backtick code uses Except["`"|"\n"]
 - **Expected:** CommonMark allows both across a soft line break. Plausibly intentional: it stops a stray marker from pairing with one on a later line. Tested in Inline-Emphasis-Not-Across-Lines and Inline-Code-Not-Code
 
 ### \[FreeformPrompt] in inline code renders inconsistently [encoded]
@@ -393,7 +375,7 @@ Each item was reproduced against main (375156fb). **[not encoded]** means no tes
 ### Emphasis around a documentation link is dropped [encoded]
 
 - **Repro:** FormatMarkdown["**[Plot](paclet:ref/Plot)**"]; FormatMarkdown["- **`Plot`**"]
-- **Observed:** {TextRefLink Plot} with no bold (explicit styleBox clause) (verified)
+- **Observed:** {TextRefLink Plot} with no bold (explicit styleBox clause), so the round trip has no markers (verified). A link next to other text in the emphasis has it: "**see `Plot`**"
 - **Expected:** Plausibly intentional (TextRefLink has its own style)
 
 ### [`code`](url) differs between paragraphs and list items [encoded]
@@ -426,7 +408,7 @@ Each item was reproduced against main (375156fb). **[not encoded]** means no tes
 - **Observed:** "Ask [\[FreeformPrompt]](paclet:guide/KnowledgeRepresentationAndAccess#203374175) here". Re-formatting gives a TextRefLink instead of the HyperlinkPaclet box (verified)
 - **Expected:** Plausibly intentional (HyperlinkPaclet is in $$refLinkTemplate)
 
-## Math (22)
+## Math (21)
 
 ### Dollar amounts with an operator between them become math [not encoded]
 
@@ -434,17 +416,11 @@ Each item was reproduced against main (375156fb). **[not encoded]** means no tes
 - **Observed:** {math["5-"], "10"}; {"costs ", math["5 -"], "10 total"}; {"x = ", math["5 and y ="], "6"}; {math["5 +"], "x$"}; {"The total is ", math["5 + tax and"], math["x^2"], "$"} (re-verified). probablyMathQ accepts any span that contains + - = ^.
 - **Expected:** Text with literal dollar amounts. For example, the pandoc rule: the opening $ is followed by a non-space, and the closing $ follows a non-space and is not followed by a digit.
 
-### Top-level emphasis, strikethrough and links around math are broken [not encoded]
+### Top-level links around math are broken [not encoded]
 
-- **Repro:** `FormatChatOutput["**$x^2$**"]; FormatChatOutput["*$x$*"]; FormatChatOutput["~~$x$~~"]; FormatChatOutput["[link $x$](http://example.com)"]; FormatChatOutput["a **b $y$** c"]`
-- **Observed:** {"**", math, "**"}; {"*", math, "*"}; {"~~", math, "~~"}; {"[link ", math, "](http://example.com)"}; {"a **b ", math, "** c"}. The $textDataFormatRules math rules split the math out before $stringFormatRules sees the markers. CellToString gives "\\*\\*$$x^2$$\\*\\*" (re-verified).
-- **Expected:** Bold, italic or struck-through math, and a hyperlink whose label contains math. This already works inside list items ("- **$x^2$**" gives the math Cell FontWeight -> Bold).
-
-### Emphasis spanning text plus math drops the style [not encoded]
-
-- **Repro:** `FormatChatOutput["- **the value $x^2$** item"]`
-- **Observed:** InlineItem {bullet, " ", "the value ", math, " item"}, with no bold anywhere (re-verified). styleBox[{"the value ", Cell[...]}, FontWeight -> Bold] falls through to styleBox[a_, ___] := a.
-- **Expected:** "the value " in bold, and the math too.
+- **Repro:** `FormatChatOutput["[link $x$](http://example.com)"]`
+- **Observed:** {"[link ", math, "](http://example.com)"}. The $textDataFormatRules math rules split the math out before $stringFormatRules sees the link (re-verified).
+- **Expected:** A hyperlink whose label contains math. This already works inside list items.
 
 ### Whitespace-delimited \[...\] loses the whitespace and line breaks around it [not encoded]
 
@@ -1199,7 +1175,7 @@ Each item was reproduced against main (375156fb). **[not encoded]** means no tes
 ### Think tags inside list items, block quotes, headings and table cells, or inside inline styles, are not handled [not encoded]
 
 - **Repro:** `FormatChatOutput /@ {"- item <think>x</think>\n- two", "> quote <think>x</think>", "# Title <think>x</think>", "| a | b |\n|---|---|\n| <think>x</think> | 2 |", "**bold <think>x</think> more**"}`
-- **Observed:** The raw text "<think>x</think>" appears inside the InlineItem, BlockQuote, InlineSection or TextTableForm cell. In the bold case the box is created but splits the bold span, which leaves visible "**bold " and "\n more**". The block rule matches first at an earlier position, and formatTextString has no think rule.
+- **Observed:** The raw text "<think>x</think>" appears inside the InlineItem, BlockQuote, InlineSection or TextTableForm cell. The same in the bold text. The block rule matches first at an earlier position, and formatTextString has no think rule.
 - **Expected:** Arguably a think box, or at least no stray markup. Models rarely do this, so it's low priority.
 
 ### <thinking> tags with attributes are not recognized [not encoded]
@@ -1262,7 +1238,7 @@ Each item was reproduced against main (375156fb). **[not encoded]** means no tes
 - **Observed:** The speech rule is not in $$thoughtsExcludedRule, so it applies inside thoughts. An element with no characters between the tags, or one with no closing tag, is plain text.
 - **Expected:** Plausibly fine.
 
-## Images (25)
+## Images (24)
 
 ### Attachment image serialization drops the URL scheme [not encoded]
 
@@ -1335,12 +1311,6 @@ Each item was reproduced against main (375156fb). **[not encoded]** means no tes
 - **Repro:** `FormatMarkdown["[![alt](attachment://content-abc12)](https://example.com)"]; also "[see ![a](attachment://content-abc12)](https://example.com)"`
 - **Observed:** {"[", <image>, "](https://example.com)"} (and {"[see ", <image>, "](https://example.com)"})
 - **Expected:** A clickable image or link, or at least no stray markdown
-
-### Emphasis spanning an image is broken [not encoded]
-
-- **Repro:** `FormatMarkdown["**bold ![a](attachment://content-abc12) text**"], "*see ![a](attachment://content-abc12)*", and "* **bold ![a](attachment://content-abc12) text**"`
-- **Observed:** At the top level, a literal "**" or "*" appears around the parts because the block-level image split happens first. In a list item the bold is silently dropped, because styleBox returns a mixed {String, Cell, String} list unstyled.
-- **Expected:** Bold or italic text around the image
 
 ### Escaped "\!" before an image shows a stray backslash [not encoded]
 

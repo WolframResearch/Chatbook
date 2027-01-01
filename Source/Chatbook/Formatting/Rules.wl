@@ -111,6 +111,10 @@ $$codeLink             = "[`" ~~ label: Except[ "[" ].. ~~ "`](" ~~ url: Except[
 (* A link whose label can have inline code next to other text (tested with mixedCodeLabelQ): *)
 $$mixedCodeLink = link: ("[" ~~ label: Except[ "["|"]"|"\n" ].. ~~ "](" ~~ Except[ ")"|"\n" ].. ~~ ")");
 
+(* The label of a hyperlink. Brackets in it are in pairs (e.g. `a[[1]]`), so a "[" in the text before a link doesn't start
+   its label: *)
+$$hyperlinkLabel = RegularExpression[ "(?:[^\\[\\]]++|\\[(?:[^\\[\\]]++|\\[[^\\[\\]]*+\\])*+\\])*+" ];
+
 (* A code span in a link label. It ends with as many backticks as it starts with. A backtick inside of a name is a
    context mark, as in ``Developer`ToPackedArray``. (Not \w for the letters, since it matches Chinese text too.) *)
 $$codeSpan = RegularExpression[ "(?<![A-Za-z0-9$`])(`+)(?!`)(.+?)(?<!`)\\1(?![A-Za-z0-9$]*`)" ];
@@ -128,15 +132,33 @@ $$parenMath          = "\\(" ~~ math__ ~~ "\\)";
 $$bracketMath        = "\\[" ~~ math__ ~~ "\\]";
 $$dollarMath         = "$" ~~ math: Except[ "$" ].. ~~ "$";
 
-(* Emphasis. The text can't contain the marker character (and the rules check that it has no newline). Underscores only
-   mark emphasis at word boundaries, so names like `snake_case_name` are left as-is: *)
-$$boldItalic            = "***" ~~ text: Except[ "*" ].. ~~ "***";
-$$boldItalicUnderscores = WordBoundary ~~ "___" ~~ text: Except[ "_" ].. ~~ "___" ~~ WordBoundary;
-$$bold                  = "**" ~~ text: Except[ "*" ].. ~~ "**";
-$$boldUnderscores       = WordBoundary ~~ "__" ~~ text: Except[ "_" ].. ~~ "__" ~~ WordBoundary;
-$$strikethrough         = "~~" ~~ text: Except[ "~" ].. ~~ "~~";
-$$italic                = "*" ~~ text: Except[ "*" ].. ~~ "*";
-$$italicUnderscores     = WordBoundary ~~ "_" ~~ text: Except[ "_" ].. ~~ "_" ~~ WordBoundary;
+(* The text between two markers of emphasis. It has no newline, and the marker character ends it, except in code and math
+   (`other` has the marker characters that can also be in it). There is no space, no bracket that closes or opens
+   something outside, and no "^" at its ends, so 2 * 3 * 4, [*a] + [*b] and 2*^3 + 4*^5 have no emphasis. A name with
+   context marks (`Developer`ToPackedArray`) is one code span. This runs for every chunk, and can't backtrack: *)
+emphasizedText[ marker_String, other_String: "" ] := RegularExpression @ StringJoin[
+    "(?![\\s)\\]}^])(?:[^\\n`$\\\\", marker, "]++",
+    "|``[^\\n]+?``|`(?:[A-Za-z$][A-Za-z0-9$]*`){2,}|`[^\\n`]+`|\\$\\$[^\\n]+?\\$\\$|\\\\\\([^\\n]+?\\\\\\)|[`$\\\\]",
+    other,
+    ")++(?<![\\s(\\[{^])"
+];
+
+(* Bold text can have single asterisks in it, so it can have italic text in it. The second asterisk of a pair doesn't start
+   italic text, so bold text without its end is left as-is. An asterisk between a letter or digit and punctuation doesn't
+   either, as in C*-algebra, x*, and 5*$x$. Underscores only mark emphasis at word boundaries, so names like
+   `snake_case_name` are left as-is too: *)
+$$boldItalic            = "***" ~~ text: emphasizedText[ "*" ] ~~ "***";
+$$boldItalicUnderscores = WordBoundary ~~ "___" ~~ text: emphasizedText[ "_" ] ~~ "___" ~~ WordBoundary;
+$$bold                  = "**" ~~ text: emphasizedText[ "*", "|\\*(?!\\*)" ] ~~ "**";
+$$boldUnderscores       = WordBoundary ~~ "__" ~~ text: emphasizedText[ "_" ] ~~ "__" ~~ WordBoundary;
+$$strikethrough         = "~~" ~~ text: emphasizedText[ "~" ] ~~ "~~";
+$$italicStart           = RegularExpression[ "(?<!(?<!\\*)\\*)\\*(?!(?<=[A-Za-z0-9]\\*)[^\\w\\s])" ];
+$$italic                = $$italicStart ~~ text: emphasizedText[ "*" ] ~~ "*";
+$$italicUnderscores     = WordBoundary ~~ "_" ~~ text: emphasizedText[ "_" ] ~~ "_" ~~ WordBoundary;
+
+$$emphasis = Alternatives[
+    $$boldItalic, $$boldItalicUnderscores, $$bold, $$boldUnderscores, $$strikethrough, $$italic, $$italicUnderscores
+];
 
 (* An expression URI such as <!attachment://content-xxxxx!>: *)
 $$contentURI = StringExpression[
@@ -192,12 +214,14 @@ $$escapedDisplayMathInline = RegularExpression[ "(?s)(?<=\\s)" <> esc[ "[" ] <> 
    16     table                                      tableCell                   not anchored to the start of a line;
                                                                                  can start with blank lines
    17     block quote                                blockQuoteCell              as many lines as possible
-   18-20  [`ResourceFunction[...]`](url),            inlineCodeCell,
+   18     **text** and other emphasis                the same text               kept whole for $stringFormatRules, with
+                                                                                 the code and math in it
+   19-21  [`ResourceFunction[...]`](url),            inlineCodeCell,
           [text `code` text](url),                   the same text,              kept whole for $stringFormatRules
           [`label`](url)                             "[label](url)"
-   21-24  ```code``` (one line), ``code``,           inlineCodeCell              code wins over emphasis and link
-          `name` (inlineSyntaxQ), `code`                                         labels in plain text
-   25-28  $$...$$, \(...\), \[...\],                 mathCell                    $$...$$ can span blank lines; \[...\]
+   22-25  ```code``` (one line), ``code``,           inlineCodeCell
+          `name` (inlineSyntaxQ), `code`
+   26-29  $$...$$, \(...\), \[...\],                 mathCell                    $$...$$ can span blank lines; \[...\]
           $...$ (probablyMathQ)                                                  is only reachable through &#92;
 
    Newlines that the rules take (the others stay in the text around them):
@@ -224,6 +248,7 @@ $textDataFormatRules = {
     $$delimiter :> delimiterCell[ ],
     table: $$mdTable :> tableCell @ table,
     quote: $$blockQuote :> blockQuoteCell @ quote,
+    emphasis: $$emphasis :> emphasis,
     $$resourceFunctionLink :> inlineCodeCell[ "ResourceFunction[" <> name <> "]" ],
     $$mixedCodeLink /; mixedCodeLabelQ @ label :> link,
     $$codeLink :> "[" <> label <> "]("<>url<>")",
@@ -297,16 +322,16 @@ toolCallStringFreeQ // endDefinition;
    works as in $textDataFormatRules: the first match wins, and then the first rule. *)
 $stringFormatRules = {
     $$tripleBacktickCode :> makeResultCell @ inlineCodeCell @ code,
-    $$boldItalic /; StringFreeQ[ text, "\n" ] :> styleBox[ text, FontWeight -> Bold, FontSlant -> Italic ],
-    $$boldItalicUnderscores /; StringFreeQ[ text, "\n" ] :> styleBox[ text, FontWeight -> Bold, FontSlant -> Italic ],
-    $$bold /; StringFreeQ[ text, "\n" ] :> styleBox[ text, FontWeight -> Bold ],
-    $$boldUnderscores /; StringFreeQ[ text, "\n" ] :> styleBox[ text, FontWeight -> Bold ],
-    $$strikethrough /; StringFreeQ[ text, "\n" ] :> styleBox[ text, FontVariations -> { "StrikeThrough" -> True } ],
+    $$boldItalic :> styleBox[ text, FontWeight -> Bold, FontSlant -> Italic ],
+    $$boldItalicUnderscores :> styleBox[ text, FontWeight -> Bold, FontSlant -> Italic ],
+    $$bold :> styleBox[ text, FontWeight -> Bold ],
+    $$boldUnderscores :> styleBox[ text, FontWeight -> Bold ],
+    $$strikethrough :> styleBox[ text, FontVariations -> { "StrikeThrough" -> True } ],
     $$doubleBacktickCode /; StringFreeQ[ code, "``" ] :> makeResultCell @ inlineCodeCell @ code,
     $$backtickName /; inlineSyntaxQ @ code :> makeResultCell @ inlineCodeCell @ code,
     $$backtickCode :> makeResultCell @ inlineCodeCell @ code,
-    $$italic /; StringFreeQ[ text, "\n" ] :> styleBox[ text, FontSlant -> Italic ],
-    $$italicUnderscores /; StringFreeQ[ text, "\n" ] :> styleBox[ text, FontSlant -> Italic ],
+    $$italic :> styleBox[ text, FontSlant -> Italic ],
+    $$italicUnderscores :> styleBox[ text, FontSlant -> Italic ],
     $$dollarDisplayMath /; StringFreeQ[ math, "$$" ] :> makeResultCell @ mathCell @ math,
     $$parenMath /; StringFreeQ[ math, "\\)" ] :> makeResultCell @ mathCell @ math,
     $$bracketMath /; StringFreeQ[ math, "\\]" ] :> makeResultCell @ mathCell @ math,
@@ -315,7 +340,7 @@ $stringFormatRules = {
     math: $$escapedDisplayMathInline :> makeResultCell @ mathCell @ StringTake[ math, { 5, -5 } ],
     $$dollarMath /; probablyMathQ @ math :> makeResultCell @ mathCell @ math,
     $$markdownImage /; StringFreeQ[ alt, "["~~___~~"]("~~__~~")" ] :> makeResultCell @ imageCell[ alt, url ],
-    "[" ~~ label: Shortest[ ___ ] ~~ "](" ~~ url: Except[ ")" ].. ~~ ")" :> hyperlink[ label, url ],
+    "[" ~~ label: $$hyperlinkLabel ~~ "](" ~~ url: Except[ ")" ].. ~~ ")" :> hyperlink[ label, url ],
     "\\textit{" ~~ text__ ~~ "}" /; StringFreeQ[ text, "{"|"}" ] :> styleBox[ text, FontSlant -> Italic ],
     "\\textbf{" ~~ text__ ~~ "}" /; StringFreeQ[ text, "{"|"}" ] :> styleBox[ text, FontWeight -> Bold ],
     "\[FreeformPrompt]" :> Cell @ BoxData @ TemplateBox[

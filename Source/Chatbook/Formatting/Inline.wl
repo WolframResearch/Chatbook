@@ -25,6 +25,14 @@ styleBox[ { }, ___ ] := "";
 styleBox[ { a___, b: Except[ _ButtonBox|_Cell|_String|_StyleBox ], c___ }, d___ ] :=
     styleBox[ { a, Cell @ BoxData @ b, c }, d ];
 
+(* Each piece of a text with code, math or links in it has the style. This includes documentation links, so that the
+   pieces are serialized as one text again (see "Styles" in Serialization.wl): *)
+styleBox[ pieces: { _, __ }, style__ ] := Replace[
+    pieces,
+    { cell_Cell :> DeleteDuplicates @ Join[ cell, Cell @ style ], piece_ :> styleBox[ { piece }, style ] },
+    { 1 }
+];
+
 styleBox[ a_, ___ ] := a;
 
 styleBox // endDefinition;
@@ -54,7 +62,7 @@ hyperlink[ label_String, uri_String? expressionURIQ ] :=
     ];
 
 hyperlink[ rf_String, uri_ ] /; StringMatchQ[ rf, ("`"|"")~~"ResourceFunction[" ~~ ___ ~~ "]"~~("`"|"") ] :=
-    makeInlineWL @ rf;
+    makeInlineWL @ StringTrim[ rf, "`" ];
 
 hyperlink[ label_String, uri_String ] /; StringStartsQ[ uri, "paclet:" ] :=
     Cell @ BoxData @ TemplateBox[
@@ -70,9 +78,8 @@ hyperlink[ label_String, uri_String ] /; StringStartsQ[ uri, "paclet:" ] :=
         "TextRefLink"
     ];
 
-(* A style with several pieces in it is a list: *)
 hyperlink[ label_String, url_String ] :=
-    hyperlink[ Flatten @ Block[ { $inLinkLabel = True }, formatTextString @ label ], url ];
+    hyperlink[ Block[ { $inLinkLabel = True }, formatTextString @ label ], url ];
 
 hyperlink[ label: { _, __ }, url_ ] := hyperlink[ { RowBox @ label }, url ];
 
