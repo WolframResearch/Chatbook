@@ -167,7 +167,6 @@ BeginPackage[ "Wolfram`Chatbook`Common`" ];
 `applyPromptGenerators;
 `assistantMessageBoxActive;
 `assistantMessageLabel;
-`associationKeyDeflatten;
 `attachAssistantMessageButtons;
 `attachWorkspaceChatInput;
 `autoAssistPossibleQ;

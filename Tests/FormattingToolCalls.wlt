@@ -37,8 +37,8 @@ VerificationTest[
    Notes for these tests:
    - While streaming, formatted parts are cached by their source text (and not by $ChatHandlerData), so every streaming
      test uses a tool call string that no other test uses (unique ENDRESULT IDs).
-   - The default tool formatter shows parameters with the ClickToCopy resource function, which is only inlined in the
-     built paclet. Tests that display tool parameters with it replace it with a stand-in to stay offline.
+   - The default tool formatter shows parameters with clickToCopy, which has its own test. Other tests that display tool
+     parameters with it replace it with a stand-in that is easy to match.
 *)
 VerificationTest[
     (* A finished tool call, as it appears in a response after Chatbook has evaluated the tool and appended the
@@ -199,7 +199,7 @@ VerificationTest[
     tcRoundTrip[ md_String ] := tcRoundTrip[ md, "Finished" ];
     tcRoundTrip[ md_String, status_String ] := StringReplace[ MarkdownRoundTrip[ md, status ], " ".. ~~ "\n" -> "\n" ];
 
-    (* Stand-in for the ClickToCopy resource function: *)
+    (* Stand-in for clickToCopy: *)
     tcWithClickToCopy // Attributes = { HoldFirst };
     tcWithClickToCopy[ eval_ ] := Block[ { Wolfram`Chatbook`Common`clickToCopy = (Style[ #1, "TCClickToCopy" ] &) }, eval ];
 
@@ -1018,7 +1018,7 @@ VerificationTest[
     TestID   -> "ToolCalls-Simple-Method-Unterminated"
 ]
 
-(* With a result, it's labeled "Used". The parameters are shown in a grid with the default formatter (ClickToCopy),
+(* With a result, it's labeled "Used". The parameters are shown in a grid with the default formatter (clickToCopy),
    and the result is formatted as markdown: *)
 VerificationTest[
     Block[ { Wolfram`Chatbook`$ChatHandlerData = $tcSimpleMethod },
@@ -1779,8 +1779,8 @@ VerificationTest[
 ]
 
 (* The "FormattingFunction" formats parameter values (with "Parameters" and the parameter name) and the result (with
-   "Result"). Inherited (or no "FormattingFunction") uses ClickToCopy for parameters and formats string results as
-   markdown, Automatic uses ClickToCopy for both, None shows the values as they are, and any other function is used
+   "Result"). Inherited (or no "FormattingFunction") uses clickToCopy for parameters and formats string results as
+   markdown, Automatic uses clickToCopy for both, None shows the values as they are, and any other function is used
    as is: *)
 VerificationTest[
     tcWithClickToCopy @ Table[
@@ -1814,6 +1814,38 @@ VerificationTest[
     },
     SameTest -> MatchQ,
     TestID   -> "ToolCalls-FormatToolCall-Formatting-Functions"
+]
+
+(* Strings are shown and copied without quotes. Hovering doesn't need the kernel, and clicking confirms the copy: *)
+VerificationTest[
+    Module[ { copied = { }, click },
+        click = Function[
+            expr,
+            FirstCase[
+                ToBoxes @ Wolfram`Chatbook`Common`clickToCopy @ expr,
+                HoldPattern[ "MouseClicked" :> action_ ] :> action,
+                Missing[ "NoAction" ],
+                Infinity
+            ]
+        ];
+        Block[
+            {
+                CopyToClipboard = (AppendTo[ copied, # ] &),
+                Wolfram`Chatbook`Formatting`Private`attachCopiedTooltip = (AppendTo[ copied, "Confirmed" ] &)
+            },
+            click /@ { "1+1\n2+2", { 1, x^2 } }
+        ];
+        {
+            copied,
+            Cases[
+                ToBoxes @ Wolfram`Chatbook`Common`clickToCopy[ "1+1" ],
+                PaneSelectorBox[ { False -> FrameBox[ a_, ___ ], True -> FrameBox[ b_, ___ ] }, ___ ] :> { a, b },
+                Infinity
+            ]
+        }
+    ],
+    { { "1+1\n2+2", "Confirmed", { 1, x^2 }, "Confirmed" }, { { "\"1+1\"", "\"1+1\"" } } },
+    TestID -> "ToolCalls-ClickToCopy"
 ]
 
 (* The default formatter shows non-string results as they are, and uses the "Result" of an association result: *)

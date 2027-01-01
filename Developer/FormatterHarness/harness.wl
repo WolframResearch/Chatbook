@@ -39,7 +39,6 @@ ToMarkdownString;
 EncodeRecord;
 DecodeRecord;
 GeneratedSymbol;
-ClickToCopyStub;
 PoolList;
 WriteWXF;
 ReadWXF;
@@ -104,17 +103,8 @@ LoadChatbook[ ] := Module[ { mx, loaded, dir },
        results don't depend on which documents were formatted before: *)
     If[ $CloudBase === Automatic, $CloudBase = "https://www.wolframcloud.com/" ];
     setUpAttachments[ ];
-    stubResourceFunctions[ ];
     dir
 ];
-
-(* When Chatbook is loaded from source (not the MX build), some resource functions are downloaded the first time they
-   are used, which needs network access. ClickToCopy is used to format tool call parameters, so it is replaced by an
-   inert local stand-in (only if it is still the lazy download definition): *)
-stubResourceFunctions[ ] :=
-    If[ ! FreeQ[ OwnValues @ Wolfram`Chatbook`Common`clickToCopy, ResourceFunction ],
-        Wolfram`Chatbook`Common`clickToCopy = FormatterHarness`ClickToCopyStub
-    ];
 
 (* Attachments referenced by the corpus (attachment:// and expression:// URIs). The keys are hashes of these
    expressions, so they must not change (the corpus refers to them by key): *)

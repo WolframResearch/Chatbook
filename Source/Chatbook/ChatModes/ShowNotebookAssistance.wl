@@ -662,7 +662,7 @@ findCurrentWorkspaceChat[ All | _String, { } ] :=
 
 
 findCurrentWorkspaceChat[ All, notebooks: { __NotebookObject } ] := FirstCase[
-    selectByCurrentValue[ notebooks, { TaggingRules, "ChatNotebookSettings", "WorkspaceChat" }, "Absolute" -> True ],
+    selectByCurrentValue[ notebooks, { TaggingRules, "ChatNotebookSettings", "WorkspaceChat" } ],
     _NotebookObject,
     Missing[ "NotFound" ]
 ];
@@ -672,11 +672,7 @@ findCurrentWorkspaceChat[ appName_String, notebooks: { __NotebookObject } ] := E
     Catch @ Module[ { wsNotebooks, appNotebooks },
 
         wsNotebooks = ConfirmMatch[
-            selectByCurrentValue[
-                notebooks,
-                { TaggingRules, "ChatNotebookSettings", "WorkspaceChat" },
-                "Absolute" -> True
-            ],
+            selectByCurrentValue[ notebooks, { TaggingRules, "ChatNotebookSettings", "WorkspaceChat" } ],
             { ___NotebookObject },
             "WorkspaceNotebooks"
         ];
@@ -687,8 +683,7 @@ findCurrentWorkspaceChat[ appName_String, notebooks: { __NotebookObject } ] := E
             selectByCurrentValue[
                 wsNotebooks,
                 { TaggingRules, "ChatNotebookSettings", "AppName" },
-                SameAs @ appName,
-                "Absolute" -> True
+                SameAs @ appName
             ],
             { ___NotebookObject },
             "AppNotebooks"
