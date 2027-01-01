@@ -27,6 +27,9 @@ jobs:
     if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # Runs started by workflow_run can't save caches for the main branch by default. This workflow only runs for pushes to
+    # main, and the cache it saves (the snippets) is what makes them available to all pull requests.
+    cache-mode: write
 
     container:
       image: wolframresearch/wolframengine:15.0.0
@@ -45,17 +48,7 @@ jobs:
       uses: actions/checkout@v4
 
     - name: Download Snippets
-      run: |
-        apt-get update && apt-get install -y unzip
-        mkdir -p Assets/Snippets/Streamable/Documentation
-        mkdir -p Assets/Snippets/Streamable/ResourceSystem
-        mkdir -p Assets/Snippets/Streamable/Descriptions
-        curl -L -o /tmp/Documentation.zip "https://www.wolframcloud.com/obj/wolframai-content/StreamableSnippets/Documentation/15-0-0-13528852.zip"
-        curl -L -o /tmp/ResourceSystem.zip "https://www.wolframcloud.com/obj/wolframai-content/StreamableSnippets/ResourceSystem/1-1-0.zip"
-        curl -L -o /tmp/Descriptions.zip "https://www.wolframcloud.com/obj/wolframai-content/StreamableSnippets/Descriptions/1-0-0.zip"
-        unzip -o /tmp/Documentation.zip -d Assets/Snippets/Streamable/Documentation
-        unzip -o /tmp/ResourceSystem.zip -d Assets/Snippets/Streamable/ResourceSystem
-        unzip -o /tmp/Descriptions.zip -d Assets/Snippets/Streamable/Descriptions
+      uses: ./.github/actions/download-snippets
 
     - name: Build Paclet
       run: wolframscript -f Scripts/BuildPaclet.wls --snippets=false
@@ -80,3 +73,13 @@ jobs:
           "${{ env.PACLET_BUILD_DIR }}/Wolfram__Chatbook.paclet" \
           --clobber \
           --repo="${{ github.repository }}"
+
+    # Add new snippet versions to the release that CI downloads them from when the Wolfram Cloud is unavailable. Archives of
+    # older versions are kept for branches that still use them.
+    - name: Update Snippets Release
+      run: |
+        existing=$(gh release view snippets --repo="${{ github.repository }}" --json assets --jq '.assets[].name')
+        for zip in /tmp/snippets/*.zip; do
+          echo "$existing" | grep -qxF "$(basename "$zip")" ||
+            gh release upload snippets "$zip" --repo="${{ github.repository }}"
+        done
