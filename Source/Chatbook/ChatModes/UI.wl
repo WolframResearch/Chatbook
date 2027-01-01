@@ -161,21 +161,7 @@ makeSidebarChatDockedCell[ ] :=
 
                 (* most costly step of initialization *)
                 If[ Not @ TrueQ @ $workspaceChatInitialized, initializeWorkspaceChat[ ] ];
-
-                (* If the kernel was quit during a chat, the front end doesn't evaluate the DynamicWrapper that sends questions
-                   again (see makeSidebarChatInputCell). So the new kernel wouldn't know that it depends on returnKeyDownQ, and
-                   no question would be sent any more. UpdateDynamicObjects is what a kernel sends when a variable of a Dynamic
-                   has changed. It's sent after the step above, which takes several seconds in a new kernel. Otherwise, a
-                   question that's asked meanwhile would be sent before an earlier click on New Chat is evaluated, which would
-                   then delete the answer. If the notebook was closed meanwhile, there is no box: *)
-                Replace[
-                    MathLink`CallFrontEnd @ FrontEnd`BoxReferenceBoxObject[
-                        FE`BoxReference[ Typeset`thisNotebook, { "NASidebarChatInputCellWrapper" } ],
-                        FE`SearchStart -> Typeset`sidebarCell,
-                        FE`SearchStop  -> Typeset`sidebarCell
-                    ],
-                    BoxObject[ id_ ] :> FrontEndExecute @ FrontEnd`UpdateDynamicObjects @ { id }
-                ];
+                updateSidebarChatInput[ Typeset`thisNotebook, Typeset`sidebarCell ]; (* only after the step above *)
             )
         ],
         "NotebookAssistant`Sidebar`DockedCell",
@@ -186,6 +172,29 @@ makeSidebarChatDockedCell[ ] :=
     ];
 
 makeSidebarChatDockedCell // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*updateSidebarChatInput*)
+updateSidebarChatInput // beginDefinition;
+
+(* Makes the front end evaluate the DynamicWrapper that sends the questions (see makeSidebarChatInputCell). If the kernel was
+   quit during a chat, the front end often doesn't do that by itself in the new kernel, which then doesn't know that the
+   wrapper depends on returnKeyDownQ, so no question would be sent any more. Tracking the session ID, as the send/stop button
+   does, isn't enough for the wrapper. UpdateDynamicObjects is what a kernel sends when a variable of a Dynamic has changed.
+   This must come after the warm-up, which takes several seconds in a new kernel. Otherwise, a question that's asked meanwhile
+   could be sent before an earlier click on New Chat is evaluated, which would then delete the answer.
+   If the notebook was closed meanwhile, there is no box: *)
+updateSidebarChatInput[ nbo_NotebookObject, sidebarCell_CellObject ] := Replace[
+    MathLink`CallFrontEnd @ FrontEnd`BoxReferenceBoxObject[
+        FE`BoxReference[ nbo, { "NASidebarChatInputCellWrapper" } ],
+        FE`SearchStart -> sidebarCell,
+        FE`SearchStop  -> sidebarCell
+    ],
+    BoxObject[ id_ ] :> FrontEndExecute @ FrontEnd`UpdateDynamicObjects @ { id }
+];
+
+updateSidebarChatInput // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)

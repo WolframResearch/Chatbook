@@ -398,13 +398,13 @@ VerificationTest[
                 StringContainsQ[ s, "FEPrivate`SameQ[Typeset`initializedQ$$,True]" ],
                 StringContainsQ[ s, "Dynamic[Typeset`sessionID$$;TrueQ[Wolfram`Chatbook`Common`chatEvaluatingInQ[" ],
                 StringContainsQ[ s, "Typeset`sessionID$$=$SessionID;Typeset`returnKeyDownQ$$=False;Typeset`focusArea$$=" ],
-                StringContainsQ[ s, "initializeWorkspaceChat[]];Replace[MathLink`CallFrontEnd[FrontEnd`BoxReferenceBoxObject[" ],
+                StringContainsQ[ s, "initializeWorkspaceChat[]];Wolfram`Chatbook`ChatModes`UI`Private`updateSidebarChatInput[" ],
                 StringCount[ s, "\"NASidebarChatInputCellWrapper\"" ],
                 StringContainsQ[ s, "$ChatEvaluationCell===Typeset`chatEvalCell$$" ]
             }
         ]
     ],
-    { True, True, True, True, True, True, 2, False },
+    { True, True, True, True, True, True, 1, False },
     SameTest -> MatchQ,
     TestID   -> "SendButton-PrebuiltResource"
 ]

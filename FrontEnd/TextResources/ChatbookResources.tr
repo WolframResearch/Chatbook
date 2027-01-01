@@ -10781,18 +10781,8 @@ removeSidebarChatSubDockedCell[Typeset`thisNotebook$$, Typeset`sidebarCell$$];
          TrueQ[
          Wolfram`Chatbook`ChatModes`UI`Private`$workspaceChatInitialized]], 
         Wolfram`Chatbook`ChatModes`UI`Private`initializeWorkspaceChat[]]; 
-      Replace[
-        MathLink`CallFrontEnd[
-         FrontEnd`BoxReferenceBoxObject[
-          FE`BoxReference[
-          Typeset`thisNotebook$$, {"NASidebarChatInputCellWrapper"}], 
-          FE`SearchStart -> Typeset`sidebarCell$$, FE`SearchStop -> 
-          Typeset`sidebarCell$$]], BoxObject[
-          Pattern[Wolfram`Chatbook`ChatModes`UI`Private`id, 
-           Blank[]]] :> FrontEndExecute[
-          
-          FrontEnd`UpdateDynamicObjects[{
-           Wolfram`Chatbook`ChatModes`UI`Private`id}]]]; Null),
+      Wolfram`Chatbook`ChatModes`UI`Private`updateSidebarChatInput[
+       Typeset`thisNotebook$$, Typeset`sidebarCell$$]; Null),
      SynchronousInitialization->False]], 
     "NotebookAssistant`Sidebar`DockedCell",
     CellFrame->0,
