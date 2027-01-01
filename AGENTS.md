@@ -183,6 +183,9 @@ GitHub Actions workflows in `.github/workflows/`:
 - **Build.yml** — PR validation: build + test (wolframengine:15.0.0 Docker container)
 - **Release.yml** — Publish to Wolfram Paclet Repository on push to `release/paclet`
 - **IncrementPacletVersion.yml** — Auto-increments version in PacletInfo.wl on main branch pushes
+- **ExperimentalRelease.yml** — Updates the `experimental` GitHub release with a build of main
+
+The workflows that build the paclet get the documentation snippets with the `.github/actions/download-snippets` action, from the `snippets` GitHub release, or from the Wolfram Cloud if the release doesn't have them yet. It reads the versions and hashes from the table that `Scripts/UpdateDownloadMetadata.wls` generates, and ExperimentalRelease.yml adds new versions to the release, so a version bump needs no changes to the workflows.
 
 ## Documentation
 

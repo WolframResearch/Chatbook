@@ -1,0 +1,39 @@
+name: Download Snippets
+description: Download the documentation snippets that are included in the paclet to Assets/Snippets/Streamable
+
+# The archives come from the "snippets" release of this repository, or from the Wolfram Cloud if the release doesn't have
+# them yet. Nothing needs to be updated here for new snippet versions: they come from the source, and
+# ExperimentalRelease.yml adds the new archives to the release once they are on main.
+
+runs:
+  using: composite
+  steps:
+    - name: Download Snippets
+      shell: bash
+      run: |
+        command -v unzip > /dev/null || { apt-get update && apt-get install -y unzip; }
+        mkdir -p /tmp/snippets Assets/Snippets/Streamable
+
+        # The name, version and SHA-256 hash of each archive, from the $streamableSnippetArchiveInfo table that
+        # Scripts/UpdateDownloadMetadata.wls generates. The archives are named by the version with "-" for ".".
+        # If the table has several versions of an archive, the last (newest) one is used.
+        sed -nE 's/^ *\{ *"([^"]+)" *, *"([^"]+)" *\} -> \{ *[0-9]+, "([0-9a-f]{64})" \},?$/\1 \2 \3/p' \
+          Source/Chatbook/PromptGenerators/RelatedDocumentation.wl | tr . - | tee /tmp/snippets.txt
+        [ -s /tmp/snippets.txt ] || { echo "::error::No snippet versions found in RelatedDocumentation.wl"; exit 1; }
+
+        while read -r name version hash; do
+          zip="/tmp/snippets/$name-$version.zip"
+          for url in \
+            "https://github.com/WolframResearch/Chatbook/releases/download/snippets/$name-$version.zip" \
+            "https://www.wolframcloud.com/obj/wolframai-content/StreamableSnippets/$name/$version.zip"
+          do
+            echo "Downloading $url"
+            # No --retry: the cloud can answer with a Retry-After of several minutes, which curl would wait for.
+            curl --no-progress-meter --fail --location --connect-timeout 10 --speed-limit 1000 --speed-time 20 \
+              --output "$zip" "$url" && echo "$hash  $zip" | sha256sum --check && break
+            echo "::warning::Could not get a valid archive from $url"
+            rm -f "$zip"
+          done
+          [ -f "$zip" ] || { echo "::error::Could not download the $name snippets ($version)"; exit 1; }
+          unzip -o "$zip" -d "Assets/Snippets/Streamable/$name"
+        done < /tmp/snippets.txt
