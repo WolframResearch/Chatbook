@@ -158,7 +158,8 @@ $$resourceName = (LetterCharacter|DigitCharacter|"$")..;
 (*literalBoxesQ*)
 
 (* Dates, entities, colors and paclet symbols are only typeset when their arguments are written out: numbers, strings
-   without escapes, lists, rules and other such expressions, but no other symbols: *)
+   without escapes, lists, rules and other such expressions, but no other symbols. Typesetting them evaluates the
+   arguments, and code that the model wrote must not be evaluated just because it's displayed: *)
 literalBoxesQ // beginDefinition;
 literalBoxesQ[ RowBox[ boxes_List ] ] := AllTrue[ boxes, literalBoxesQ ];
 literalBoxesQ[ box_String ] := quotedStringQ @ box || StringMatchQ[ box, $$literalToken ];
@@ -169,7 +170,7 @@ $$literalToken = Alternatives[
     (DigitCharacter|"."|"`"|"*^"|"*^-")..,
     WhitespaceCharacter..,
     "\[IndentingNewLine]"|"["|"]"|"{"|"}"|","|"->"|"\[Rule]"|"+"|"-"|Verbatim[ "*" ]|"/"|"\"\"",
-    "All"|"Automatic"|"CalendarType"|"DateObject"|"Entity"|"EntityClass"|"EntityProperty"|"PacletSymbol"|"TimeZone",
+    "All"|"Automatic"|"CalendarType"|"DateObject"|"Entity"|"EntityClass"|"EntityProperty"|"None"|"PacletSymbol"|"TimeZone",
     $$colorConstructor
 ];
 

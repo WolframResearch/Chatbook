@@ -1281,6 +1281,32 @@ VerificationTest[
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
+(*Backslashes in Code and Boxes*)
+
+(* Text that is Wolfram Language code keeps the backslashes of the code, like inline code: *)
+VerificationTest[
+    MarkdownRoundTrip /@ { "- Plot[Sin[\\[Theta]], {\\[Theta], 0, 2 Pi}]", "StringReplace[s, \"\\\\\" -> \"/\"]" },
+    { "* ``Plot[Sin[\[Theta]], {\[Theta], 0, 2 Pi}]``", "``StringReplace[s, \"\\\\\" -> \"/\"]``" },
+    SameTest -> MatchQ,
+    TestID   -> "Escapes-Text-WL-Code"
+]
+
+(* The tooltip of an image and the label of a link to an expression are strings in boxes: *)
+VerificationTest[
+    With[ { key = Last @ StringSplit[ MakeExpressionURI[ "k", Graphics @ Disk[ ] ], "://" | ")" ] },
+        Cases[
+            FormatMarkdown[ # <> key <> ")" ],
+            TooltipBox[ _, label_ ] | TemplateBox[ { label_, _ }, "TextExpressionLink" ] :> label,
+            Infinity
+        ] & /@ { "![C:\\\\temp \\*](attachment://", "[C:\\\\temp \\*](expression://" }
+    ],
+    { { "\"C:\\\\temp *\"" }, { "\"C:\\\\temp *\"" } },
+    SameTest -> MatchQ,
+    TestID   -> "Escapes-Image-Tooltip-Expression-Link"
+]
+
+(* ::**************************************************************************************************************:: *)
+(* ::Section::Closed:: *)
 (*Linear Syntax*)
 
 (* A string can have embedded boxes (linear syntax). In a response they're shown as they were written: *)

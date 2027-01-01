@@ -401,7 +401,7 @@ makeResultCell0 // endDefinition;
 formatTextString // beginDefinition;
 
 formatTextString[ code_String? almostCertainlyWLCodeQ ] :=
-    { makeInlineWL @ StringReplace[ code, $mdUnescapeRules ] };
+    { makeInlineWL @ StringReplace[ code, $codeUnescapeRules ] };
 
 (* A style with several pieces in it is a list: *)
 formatTextString[ str_String ] := dropEmptyEnds @ Flatten @ Replace[ StringSplit[

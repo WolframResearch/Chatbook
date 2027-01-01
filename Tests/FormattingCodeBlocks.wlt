@@ -1610,13 +1610,15 @@ VerificationTest[
         "Hue[-0.2`]",
         "GrayLevel[5*^-1]",
         "DateObject[{2024, 1, 15, 10, 30, 0.}, \"Instant\", \"Gregorian\", -5.]",
-        "DateObject[{2024, 1, 15, 10, 30, 0.}, TimeZone -> \"America/Chicago\"]"
+        "DateObject[{2024, 1, 15, 10, 30, 0.}, TimeZone -> \"America/Chicago\"]",
+        "DateObject[{2024, 1, 15}, TimeZone -> None]"
     } ],
     {
         TemplateBox[ _, "RGBColorSwatchTemplate", ___ ],
         TemplateBox[ _, "RGBColorSwatchTemplate", ___ ],
         TemplateBox[ _, "HueColorSwatchTemplate", ___ ],
         TemplateBox[ _, "GrayLevelColorSwatchTemplate", ___ ],
+        TemplateBox[ _, "DateObject", ___ ],
         TemplateBox[ _, "DateObject", ___ ],
         TemplateBox[ _, "DateObject", ___ ]
     },
@@ -1641,6 +1643,21 @@ VerificationTest[
     { True .. },
     SameTest -> MatchQ,
     TestID   -> "CodeBlocks-Other-Arguments"
+]
+
+(* Code is not evaluated when it's displayed: *)
+VerificationTest[
+    cbOffline @ Map[
+        Function[ code, $cbEvaluated = False; FormatMarkdown[ "```wl\n" <> code <> "\n```" ]; $cbEvaluated ],
+        {
+            "DateObject[{2024, 1, 15}, TimeZone -> ($cbEvaluated = True; 0)]",
+            "EntityProperty[\"Country\", \"Population\", {\"Date\" -> ($cbEvaluated = True; 1)}]",
+            "f[<Iconize>Evaluate[$cbEvaluated = True]</Iconize>]"
+        }
+    ],
+    { False, False, False },
+    SameTest -> MatchQ,
+    TestID   -> "CodeBlocks-Not-Evaluated"
 ]
 
 (* ::**************************************************************************************************************:: *)
