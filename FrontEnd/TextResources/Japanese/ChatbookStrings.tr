@@ -302,7 +302,7 @@
 "ChatbarFieldHint" -> "\:4f55\:3092\:3059\:308b\:3053\:3068\:304c\:304a\:671b\:307f\:3067\:3059\:304b\:ff1f",
 "ChatbarWolframDisabledInternet" -> "\:30a4\:30f3\:30bf\:30fc\:30cd\:30c3\:30c8\:3078\:306e\:30a2\:30af\:30bb\:30b9\:306f\:8a31\:3055\:308c\:3066\:3044\:307e\:305b\:3093 \[RightGuillemet]",
 "ChatbarNoInternet" -> "\:30a4\:30f3\:30bf\:30fc\:30cd\:30c3\:30c8\:63a5\:7d9a\:304c\:3042\:308a\:307e\:305b\:3093",
-"ChatAssistantUnavailable" -> "Wolfram AI Assistant is temporarily unavailable. Please try again later.",
+"ChatAssistantUnavailable" -> "Wolfram AI Assistant\:306f\:4e00\:6642\:7684\:306b\:3054\:5229\:7528\:3044\:305f\:3060\:3051\:307e\:305b\:3093\:ff0e\:5f8c\:307b\:3069\:518d\:5ea6\:304a\:8a66\:3057\:304f\:3060\:3055\:3044\:ff0e",
 "ChatbarSignIn" -> "\:30b5\:30a4\:30f3\:30a4\:30f3\:3057\:3066AI Assistant\:3092\:4f7f\:3046",
 
 "ChatbarOptionsTitle" -> "AI Access\:FF1A",
