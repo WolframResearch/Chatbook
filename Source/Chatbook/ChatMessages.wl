@@ -1754,8 +1754,8 @@ originalResponse // beginDefinition;
 
 (* The model should see what the user changed in a response, so it's converted from its content (also with links instead
    of images). Chat outputs are written with GeneratedCell -> True, and the front end sets it to False when the user edits
-   the text or code in them, but not for what Chatbook changes (e.g. opened tool calls). A cell without the option counts
-   as unedited: *)
+   the text or code in them. Opening a tool call doesn't change it, and switching pages sets it to True again (see
+   writePageContent in Actions.wl). A cell without the option counts as unedited: *)
 originalResponse[ cell: Cell[ __, GeneratedCell -> False, ___ ], "Assistant", _? promptCacheOptimizationQ ] :=
     cellToString @ cell;
 

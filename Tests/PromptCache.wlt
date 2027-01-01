@@ -1088,12 +1088,14 @@ VerificationTest[
     TestID   -> "History-EditedResponse-Images-GH#2229"
 ]
 
-(* The message for a response in a notebook, after something is done with its cell: *)
-notebookResponse[ action_ ] := UsingFrontEnd @ Module[ { nbo },
+(* The message for a response in a notebook, after something is done with its cell. The cell has formatted text, so that
+   toggling the formatting changes it: *)
+notebookResponse[ action_ ] := UsingFrontEnd @ Module[ { nbo, content },
+    content = TextData @ { "The ", StyleBox[ "formatted", FontWeight -> "Bold" ], " response." };
     nbo = CreateDocument[
         {
             Cell[ "Hi", "ChatInput" ],
-            Append[ responseCell[ "The original response." ], GeneratedCell -> True ],
+            Append[ ReplacePart[ responseCell[ "The original response." ], 1 -> content ], GeneratedCell -> True ],
             Cell[ "Thanks", "ChatInput" ]
         },
         StyleDefinitions -> "Chatbook.nb",
@@ -1113,7 +1115,7 @@ VerificationTest[
         ChatbookAction[ "ToggleFormatting", #2 ] &,
         (SelectionMove[ #2, After, CellContents ]; FrontEndTokenExecute[ #1, "DeletePrevious" ]) &
     },
-    { "The original response.", "The original response.", "The formatted response" },
+    { "The original response.", "The original response.", "The **formatted** response" },
     SameTest -> SameQ,
     TestID   -> "History-EditedResponse-Notebook-GH#2229"
 ]
