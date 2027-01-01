@@ -38,20 +38,22 @@ VerificationTest[
         "test",
         False,
         {
-            { { "Input", 0 }, "Title" }      -> "Input interpretation",
-            { { "Input", 1 }, "Plaintext" }  -> "population of France",
-            { { "Input", 1 }, "Cell" }       -> Cell[ "not used" ],
-            { { "Result", 0 }, "Title" }     -> "Results",
-            { { "Result", 1 }, "Plaintext" } -> "66.4 million people",
-            { { "Result", 2 }, "Plaintext" } -> "(2023 estimate)"
+            { { "Input", 0 }, "Title" }                   -> "Input interpretation",
+            { { "Input", 1 }, "Plaintext" }               -> "population of France",
+            { { "Input", 1 }, "Content" }                 -> RawBoxes[ "not used" ],
+            { { "Input", 1 }, "Cell" }                    -> Cell[ "not used" ],
+            { { "Result", 0 }, "Title" }                  -> "Result",
+            { { "Result", 1 }, "Plaintext" }              -> "66.4 million people",
+            { { "Result", 1 }, "ComputableData" }         -> Quantity[ 66400000, "People" ],
+            { { "Result", 2 }, "Plaintext" }              -> "(2023 estimate)",
+            { { "Result", 2 }, "Content" }                -> RawBoxes[ "not used" ],
+            { { "Rank:PopulationData", 0 }, "Title" }     -> "Rank",
+            { { "Rank:PopulationData", 1 }, "Plaintext" } -> "20th",
+            { { "Rank:PopulationData", 1 }, "Content" }   -> RawBoxes[ "not used" ]
         }
     ],
-    text_String /; StringMatchQ[
-        text,
-        "# Input interpretation\n" ~~ __ ~~ "# Results\n" ~~ __ ~~ "66.4 million people" ~~ __ ~~ "(2023 estimate)" ~~ ___
-    ] && StringFreeQ[ text, "not used" ],
-    SameTest -> MatchQ,
-    TestID   -> "WolframAlpha-Result-Text"
+    "# Input interpretation\npopulation of France\n\n# Result\n66.4 million people\n(2023 estimate)\n\n# Rank\n20th\n",
+    TestID -> "WolframAlpha-Result-Text"
 ]
 
 (* :!CodeAnalysis::EndBlock:: *)
