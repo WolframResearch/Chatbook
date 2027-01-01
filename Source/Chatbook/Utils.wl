@@ -17,18 +17,6 @@ $messageToStringTemplate  = StringTemplate[ "`Role`: `Content`" ];
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
-(*AssociationKeyDeflatten*)
-(* https://resources.wolframcloud.com/FunctionRepository/resources/AssociationKeyDeflatten *)
-importResourceFunction[ associationKeyDeflatten, "AssociationKeyDeflatten" ];
-
-(* ::**************************************************************************************************************:: *)
-(* ::Section::Closed:: *)
-(*ClickToCopy*)
-(* https://resources.wolframcloud.com/FunctionRepository/resources/ClickToCopy *)
-importResourceFunction[ clickToCopy, "ClickToCopy" ];
-
-(* ::**************************************************************************************************************:: *)
-(* ::Section::Closed:: *)
 (*RelativeTimeString*)
 (* Gives the same results as https://resources.wolframcloud.com/FunctionRepository/resources/RelativeTimeString
    (version 1.0.0) for DateObject instants, but only uses arithmetic on absolute times. The resource function uses
@@ -144,9 +132,18 @@ durationString // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
-(*SelectByCurrentValue*)
-(* https://resources.wolframcloud.com/FunctionRepository/resources/SelectByCurrentValue *)
-importResourceFunction[ selectByCurrentValue, "SelectByCurrentValue" ];
+(*selectByCurrentValue*)
+(* Selects the front end objects for which test gives True for the absolute current value. The values of all objects are
+   read with a single front end call. *)
+selectByCurrentValue // beginDefinition;
+
+selectByCurrentValue[ objects: { $$feObj... }, key_ ] :=
+    selectByCurrentValue[ objects, key, TrueQ ];
+
+selectByCurrentValue[ objects: { $$feObj... }, key_, test_ ] :=
+    Pick[ objects, test /@ AbsoluteCurrentValue[ objects, key ] ];
+
+selectByCurrentValue // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)

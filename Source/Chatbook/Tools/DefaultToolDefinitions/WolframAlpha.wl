@@ -127,11 +127,7 @@ wolframAlphaToolEvaluate0[ query_String, steps_, { } ] :=
     "No results returned";
 
 wolframAlphaToolEvaluate0[ query_String, steps_, info_List ] :=
-    wolframAlphaToolEvaluate0[
-        query,
-        steps,
-        Quiet[ associationKeyDeflatten[ makeKeySequenceRule /@ info ], AssociationMap::invrlf ]
-    ];
+    wolframAlphaToolEvaluate0[ query, steps, nestKeySequences[ makeKeySequenceRule /@ info ] ];
 
 wolframAlphaToolEvaluate0[ query_String, steps_, as_Association? AssociationQ ] :=
     wolframAlphaToolEvaluate0[ query, steps, waResultText @ as ];
@@ -670,6 +666,15 @@ makeKeySequence[ { path__String, n_Integer, key_String } ] :=
     { path, "Data", n, key };
 
 makeKeySequence // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*nestKeySequences*)
+(* Makes a nested association, e.g. { { "a", "b" } -> 1, { "a", "c" } -> 2 } gives <| "a" -> <| "b" -> 1, "c" -> 2 |> |> *)
+nestKeySequences // beginDefinition;
+nestKeySequences[ { ___, { } -> value_ } ] := value;
+nestKeySequences[ rules_List ] := GroupBy[ rules, (#[[ 1, 1 ]] &) -> (Rest @ #[[ 1 ]] -> #[[ 2 ]] &), nestKeySequences ];
+nestKeySequences // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)

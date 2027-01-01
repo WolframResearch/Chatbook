@@ -138,9 +138,6 @@ than in the golden run (this needed the `$CloudBase` and serialization fixes bel
   affects `\[FreeformPrompt]["..."]` in finished WL code blocks (it asks WolframAlpha, and issues
   `WolframAlpha::offline`, which is recorded as an expected message for `s10-freeform.md` and
   `f08-inline-wl-specials.md`).
-* `ClickToCopy`: when Chatbook is loaded from source rather than the MX build, the `ClickToCopy` resource function is
-  downloaded the first time it's used (tool call parameters with the "Simple" tool method). The harness replaces it
-  with an inert `FormatterHarness`ClickToCopyStub`.
 * `$CloudBase` is set to its resolved default (`https://www.wolframcloud.com/`) if it is still `Automatic`. It is
   resolved as a side effect of formatting `ResourceFunction` boxes, and until then, images that fail to import are not
   looked up as cloud objects (`cloudURLQ`), so results could depend on which files ran before.
@@ -170,7 +167,7 @@ The harness only calls public functions for the one-shot formatting (`FormatChat
 * ``Wolfram`Chatbook`SendChat`Private` ``: `writeChunk0`, `dynamicTextDisplay`, `getFormattingFunction`,
   `$dynamicSplit`, `openChatCell` (stubbed)
 * ``Wolfram`Chatbook`Common` ``: `$resultCellCache`, `$staticCodeBlockCache`, `$useStaticCodeBlockCache`,
-  `$dynamicText`, `$thinkingStart`, `$thinkingEnd`, `$alwaysOpen`, `toolShortName`, `clickToCopy`, `trRaw`,
+  `$dynamicText`, `$thinkingStart`, `$thinkingEnd`, `$alwaysOpen`, `toolShortName`, `trRaw`,
   `$thisPaclet`
 * ``Wolfram`Chatbook`Serialization`Private` ``: `serializeStandardFormString` (memo cleared), and
   `serializeTraditionalForm` (memo cleared in older checkouts)

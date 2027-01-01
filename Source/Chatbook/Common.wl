@@ -75,7 +75,6 @@ System`HoldCompleteForm;
 `cloudShrinkToFit;
 `endDefinition;
 `endExportedDefinition;
-`importResourceFunction;
 `lineWrap;
 `messageFailure;
 `messagePrint;
@@ -146,17 +145,6 @@ $closedChatCellOptions :=
 
 (* Delayed so that loading the MX file gives False: $BuildingMX is only set while building it and isn't saved in it *)
 $mxFlag := TrueQ @ Wolfram`ChatbookInternal`$BuildingMX;
-$resourceFunctionContext = "Wolfram`Chatbook`ResourceFunctions`";
-
-$resourceVersions = <|
-    "AssociationKeyDeflatten" -> "1.0.0",
-    "ClickToCopy"             -> "1.0.0",
-    "GPTTokenizer"            -> "1.1.0",
-    "MessageFailure"          -> "1.0.1",
-    "ReplaceContext"          -> "1.0.0",
-    "ResourceFunctionMessage" -> "2.1.1",
-    "SelectByCurrentValue"    -> "1.0.1"
-|>;
 
 $LastChatbookFailure     = None;
 $LastChatbookFailureText = None;
@@ -515,105 +503,6 @@ endExportedDefinition // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
-(*Resource Functions*)
-importResourceFunction // beginDefinition;
-importResourceFunction::failure = "[ERROR] Failed to import resource function `1`. Aborting MX build.";
-importResourceFunction // Attributes = { HoldFirst };
-
-importResourceFunction[ name_String ] :=
-    importResourceFunction[ None, name ];
-
-importResourceFunction[ symbol_Symbol, name_String ] :=
-    importResourceFunction[ symbol, name, Lookup[ $resourceVersions, name ] ];
-
-importResourceFunction[ symbol_Symbol, name_String, version_ ] /; $mxFlag := Enclose[
-    Block[ { PrintTemporary },
-        Module[ { sourceContext, targetContext, definition, replaced, inlined, newSymbol },
-
-            ConfirmAssert @ StringQ @ version;
-            sourceContext = ConfirmBy[ ResourceFunction[ name, "Context", ResourceVersion -> version ], StringQ ];
-            targetContext = $resourceFunctionContext<>name<>"`";
-            definition    = ConfirmMatch[ ResourceFunction[ name, "DefinitionList" ], _Language`DefinitionList ];
-
-            replaced = ConfirmMatch[
-                ResourceFunction[ "ReplaceContext", ResourceVersion -> $resourceVersions[ "ReplaceContext" ] ][
-                    definition,
-                    sourceContext -> targetContext
-                ],
-                _Language`DefinitionList
-            ];
-
-            inlined = ConfirmMatch[ inlineDependentResourceFunctions @ replaced, _Language`DefinitionList ];
-
-            $importedResourceFunctions[ name ] = version;
-            KeyDropFrom[ $dependentResourceFunctions, Keys @ $importedResourceFunctions ];
-
-            ConfirmMatch[ Language`ExtendedFullDefinition[ ] = inlined, _Language`DefinitionList ];
-
-            newSymbol = ConfirmMatch[ Symbol[ targetContext<>name ], _Symbol? AtomQ ];
-
-            importResourceFunction[ symbol, name, version ] =
-                If[ Unevaluated @ symbol === None,
-                    newSymbol,
-                    ConfirmMatch[ symbol = newSymbol, newSymbol ]
-                ]
-        ]
-    ],
-    (Message[ importResourceFunction::failure, name ]; Abort[ ]) &
-];
-
-importResourceFunction[ symbol: Except[ None, _Symbol ], name_String, version_String ] :=
-    symbol := symbol = Block[ { PrintTemporary }, ResourceFunction[ name, "Function", ResourceVersion -> version ] ];
-
-importResourceFunction // endDefinition;
-
-$importedResourceFunctions = <| |>;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsection::Closed:: *)
-(*importDependentResourceFunctions*)
-importDependentResourceFunctions // beginDefinition;
-
-importDependentResourceFunctions[ ] :=
-    importDependentResourceFunctions @ Keys @ $dependentResourceFunctions;
-
-importDependentResourceFunctions[ { } ] :=
-    Null;
-
-importDependentResourceFunctions[ names: { __String } ] := (
-    importResourceFunction /@ names;
-    KeyDropFrom[ $dependentResourceFunctions, names ];
-    importDependentResourceFunctions @ Keys @ $dependentResourceFunctions
-);
-
-importDependentResourceFunctions // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsection::Closed:: *)
-(*inlineDependentResourceFunctions*)
-inlineDependentResourceFunctions // beginDefinition;
-
-inlineDependentResourceFunctions[ definition_ ] := ReplaceAll[
-    definition,
-    {
-        HoldPattern @ ResourceFunction[ name_String, OptionsPattern[ ] ] :> RuleCondition[
-            $dependentResourceFunctions[ name ] = True;
-            Symbol[ $resourceFunctionContext<>name<>"`"<>name ]
-        ],
-        HoldPattern @ ResourceFunction[ name_String, "Function", OptionsPattern[ ] ] :> RuleCondition[
-            $dependentResourceFunctions[ name ] = True;
-            Symbol[ $resourceFunctionContext<>name<>"`"<>name ]
-        ]
-    }
-];
-
-inlineDependentResourceFunctions // endDefinition;
-
-
-$dependentResourceFunctions = <| |>;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Section::Closed:: *)
 (*Error Handling*)
 
 (* ::**************************************************************************************************************:: *)
@@ -753,17 +642,31 @@ messageFailure[ t_String, args___ ] :=
     ];
 
 messageFailure[ args___ ] :=
-    Module[ { quiet, message },
-        quiet   = If[ TrueQ @ $failed, Quiet, Identity ];
-        message = messageFailure0;
+    Module[ { quiet },
+        quiet = If[ TrueQ @ $failed, Quiet, Identity ];
         WithCleanup[
-            StackInhibit @ promoteSourceInfo @ convertCloudFailure @ quiet @ message @ args,
+            StackInhibit @ promoteSourceInfo @ convertCloudFailure @ quiet @ messageFailure0 @ args,
             If[ TrueQ @ $catching, $failed = True ]
         ]
     ];
 
-(* https://resources.wolframcloud.com/FunctionRepository/resources/MessageFailure *)
-importResourceFunction[ messageFailure0, "MessageFailure" ];
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*messageFailure0*)
+(* Issues a message and gives the corresponding Failure. This is a simple version of
+   https://resources.wolframcloud.com/FunctionRepository/resources/MessageFailure *)
+messageFailure0 // beginDefinition;
+messageFailure0 // Attributes = { HoldFirst };
+
+messageFailure0[ msg: MessageName[ sym_Symbol, tag_String ], params___ ] := (
+    Message[ msg, params ];
+    Failure[
+        SymbolName @ Unevaluated @ sym <> "::" <> tag,
+        <| "MessageTemplate" :> msg, "MessageParameters" :> { params } |>
+    ]
+);
+
+messageFailure0 // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
@@ -1774,7 +1677,6 @@ addToMXInitialization[
     $cloudChatbookExpressions;
     $cloudTextResources;
     $releaseID;
-    importDependentResourceFunctions[ ];
 ];
 
 (* :!CodeAnalysis::EndBlock:: *)

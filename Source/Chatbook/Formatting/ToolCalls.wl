@@ -155,8 +155,7 @@ parsePartialToolCallString[ string_String ] /; $simpleToolMethod := Enclose[
 
         result = First[ StringCases[ string, "RESULT\n" ~~ r___ ~~ "\nENDRESULT" :> r ], "" ];
 
-        (* A pending tool call shows its input as the finished one will (see parseFullToolCallString), which also
-           avoids loading the default formatter (ClickToCopy) while the tool is evaluated: *)
+        (* A pending tool call shows its input as the finished one will (see parseFullToolCallString): *)
         DeleteMissing @ <|
             "Name"               -> name,
             "DisplayName"        -> getToolDisplayName @ tool,
@@ -907,6 +906,31 @@ toolAutoFormatter[ parameter_, "Parameters", ___ ] := clickToCopy @ parameter;
 toolAutoFormatter[ result_, ___ ] := result;
 
 toolAutoFormatter // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsubsection::Closed:: *)
+(*clickToCopy*)
+(* Shows an expression that is copied when it's clicked. Unlike the built-in ClickToCopy, this shows and copies strings
+   without quotes, and doesn't center the expression: *)
+clickToCopy // beginDefinition;
+
+clickToCopy[ expr_ ] := EventHandler[
+    fancyTooltip[
+        MouseAppearance[
+            Mouseover[ clickToCopyLabel[ expr, None ], clickToCopyLabel[ expr, color @ "Blue_E0F2FC_344858" ] ],
+            "LinkHand"
+        ],
+        tr[ "FormattingCopyToClipboardTooltip" ]
+    ],
+    { "MouseClicked" :> (CopyToClipboard @ expr; Quiet @ Needs[ "Wolfram`Chatbook`" -> None ]; attachCopiedTooltip[ ]) }
+];
+
+clickToCopy // endDefinition;
+
+
+clickToCopyLabel // beginDefinition;
+clickToCopyLabel[ expr_, bg_ ] := Framed[ expr, Background -> bg, FrameMargins -> 1, FrameStyle -> None, RoundingRadius -> 2 ];
+clickToCopyLabel // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
