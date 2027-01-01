@@ -27,8 +27,9 @@ jobs:
     if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    # Runs started by workflow_run can't save caches for the main branch by default. This workflow only runs for pushes to
-    # main, and the cache it saves (the snippets) is what makes them available to all pull requests.
+    # Runs started by workflow_run can't save caches for the main branch by default. That protects against runs started by
+    # untrusted code, but this one only follows pushes to main. Pull requests can only share a cache (of the snippets) that
+    # was saved for main.
     cache-mode: write
 
     container:

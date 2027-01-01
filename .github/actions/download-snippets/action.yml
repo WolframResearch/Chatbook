@@ -11,6 +11,7 @@ runs:
 
     # The name, version and SHA-256 hash of each archive, from the $streamableSnippetArchiveInfo table that
     # Scripts/UpdateDownloadMetadata.wls generates. The archives are named by the version with "-" for ".".
+    # If the table has several versions of an archive, the last (newest) one is used.
     - name: Get Snippet Versions
       id: versions
       shell: bash
