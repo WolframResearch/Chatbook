@@ -876,12 +876,16 @@ makeToolCallInputSection // endDefinition;
 (* ::Subsubsection::Closed:: *)
 (*resolveToolFormatter*)
 resolveToolFormatter // beginDefinition;
-resolveToolFormatter[ as_Association ] := Append[ as, "FormattingFunction" -> resolveToolFormatter0 @ as ];
+resolveToolFormatter[ as_Association ] := <|
+    as,
+    escapeLinearSyntax @ KeyTake[ as, $toolCallDataKeys ], (* what the model wrote *)
+    "FormattingFunction" -> resolveToolFormatter0 @ as
+|>;
 resolveToolFormatter // endDefinition;
 
 resolveToolFormatter0 // beginDefinition;
 resolveToolFormatter0[ as_Association ] := resolveToolFormatter0 @ Lookup[ as, "FormattingFunction", textToolFormatter @ as ];
-resolveToolFormatter0[ Automatic      ] := clickToCopy[ #1 ] &;
+resolveToolFormatter0[ Automatic      ] := clickToCopy @ If[ StringQ @ #1, escapeLinearSyntax @ #1, #1 ] &;
 resolveToolFormatter0[ Inherited      ] := toolAutoFormatter;
 resolveToolFormatter0[ None           ] := #1 &;
 resolveToolFormatter0[ f_             ] := f;
@@ -929,7 +933,10 @@ toolPlainTextFormatter // beginDefinition;
 toolPlainTextFormatter[ KeyValuePattern[ "Result" -> result_ ], "Result" ] :=
     toolPlainTextFormatter[ result, "Result" ];
 
-toolPlainTextFormatter[ result_String, "Result" ] := RawBoxes @ Cell[ TextData @ { result }, "Text", Background -> None ];
+toolPlainTextFormatter[ result_String, "Result" ] :=
+    RawBoxes @ Cell[ TextData @ { escapeLinearSyntax @ result }, "Text", Background -> None ];
+
+toolPlainTextFormatter[ result_, "Result" ] := toolAutoFormatter[ escapeLinearSyntax @ result, "Result" ];
 
 toolPlainTextFormatter[ args___ ] := toolAutoFormatter @ args;
 

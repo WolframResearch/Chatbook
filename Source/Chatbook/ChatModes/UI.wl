@@ -3955,7 +3955,7 @@ Framed[
                                             Grid[
                                                 { {
                                                     $notebookIcon,
-                                                    If[ MatchQ[ title, None|"" ], formatNotebookTitle @ title, Style[ title, fontColor ] ]
+                                                    Style[ formatNotebookTitle @ title, fontColor ]
                                                 } },
                                                 Alignment -> { Left, Baseline }
                                             ],
@@ -4011,7 +4011,7 @@ notebookSources // endDefinition;
 (*formatNotebookTitle*)
 formatNotebookTitle // beginDefinition;
 formatNotebookTitle[ None|"" ] := Style[ (*FIXME:TR*)"Unnamed Notebook", FontColor -> color @ "Gray60_68", FontSlant -> Italic ];
-formatNotebookTitle[ title_String ] := title;
+formatNotebookTitle[ title_String ] := escapeLinearSyntax @ title;
 formatNotebookTitle // endDefinition;
 
 (* ::**************************************************************************************************************:: *)

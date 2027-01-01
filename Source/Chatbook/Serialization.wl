@@ -1463,7 +1463,7 @@ boxToString[ s_String ] /;
 
 boxToString[ a_String ] /;
     StringLength @ a < $maxStandardFormStringLength && StringMatchQ[ a, "\""~~___~~("\\!"|"\!")~~___~~"\"" ] :=
-        With[ { res = ToString @ ToExpression[ a, InputForm ] },
+        With[ { res = ToString @ Replace[ Quiet @ ToExpression[ a, InputForm, HoldComplete ], { HoldComplete[ s_String ] :> s, _ :> a } ] },
             (* ToExpression has already turned escapes into characters, so niceWhitespace isn't needed here *)
             If[ TrueQ @ $showStringCharacters,
                 res,

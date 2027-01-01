@@ -1014,6 +1014,21 @@ VerificationTest[
     TestID   -> "CodeFolding-No-Label"
 ]
 
+(* Without a label, the icon shows the head of the code if that's a symbol. Other code has the icon of a sequence: *)
+VerificationTest[
+    foldedCode @ StringToBoxes[
+        "{<Iconize>Range[10]</Iconize>, <Iconize>f[x][y]</Iconize>, <Iconize>Evaluate[{1, 2}]</Iconize>}",
+        "WL"
+    ],
+    {
+        { HoldComplete @ Range[ 10 ], RowBox @ { "Range", __ } },
+        { HoldComplete[ f[ x ][ y ] ], "SequenceIcon" },
+        { HoldComplete @ Evaluate @ { 1, 2 }, "SequenceIcon" }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "CodeFolding-Heads"
+]
+
 (* The label can be in either kind of quotes, and has HTML entities: *)
 VerificationTest[
     foldedCode @ StringToBoxes[ "{<Iconize label=\"a > b\">1</Iconize>, <iconize label='it&apos;s'>2</iconize>}", "WL" ],
@@ -1105,8 +1120,8 @@ VerificationTest[
     TestID   -> "CodeFolding-Strings"
 ]
 
-(* Code that can't be folded is displayed without the tag: code with embedded boxes, code that isn't complete, and a
-   link to an object whose summary box can't be read: *)
+(* Code that can't be folded is displayed without the tag: code with embedded boxes, code that isn't complete, a link to
+   an object whose summary box can't be read, and code with a label that isn't a string: *)
 VerificationTest[
     With[ { large = MakeExpressionURI[ "large", Interpolation @ RandomReal[ 1, 10^5 ] ] },
         Map[
@@ -1117,11 +1132,12 @@ VerificationTest[
             ],
             {
                 "{<Iconize label='math'>\\!\\(x\\^2\\)</Iconize>, <Iconize label='open'>f[1</Iconize>]}",
-                "f[<Iconize label='data'>" <> large <> "</Iconize>]"
+                "f[<Iconize label='data'>" <> large <> "</Iconize>]",
+                "Wolfram`Chatbook`Common`foldedCode[f[x], 1]"
             }
         ]
     ],
-    { { { }, True }, { { }, True } },
+    { { { }, True }, { { }, True }, { { }, True } },
     SameTest -> MatchQ,
     TestID   -> "CodeFolding-Not-Folded"
 ]

@@ -94,7 +94,12 @@ makeInteractiveCodeCell[ lang_String? wolframLanguageQ, code_String ] /; StringS
 (* TODO: define template boxes for these *)
 makeInteractiveCodeCell[ language_, code_String ] /; $dynamicText :=
     If[ TrueQ @ wolframLanguageQ @ language,
-        codeBlockFrame[ Cell[ BoxData @ wlStringToBoxes @ code, "ChatCodeActive" ], code, language ],
+        (* The output cell of a chat in progress doesn't show the quotes of strings: *)
+        codeBlockFrame[
+            Cell[ BoxData @ wlStringToBoxes @ code, "ChatCodeActive", ShowStringCharacters -> True ],
+            code,
+            language
+        ],
         codeBlockFrame[ Cell[ code, "ChatPreformatted" ], code, language ]
     ];
 
@@ -291,8 +296,14 @@ makeLabeledBlockCell0 // beginDefinition;
 makeLabeledBlockCell0[ code_String, "Input" ] :=
     makeInteractiveCodeCell[ "Wolfram", code ];
 
+(* These styles don't show the quotes of strings, but then embedded boxes in a string would be shown as boxes: *)
 makeLabeledBlockCell0[ code_String, style_String ] :=
-    Cell[ BoxData @ StringToBoxes[ code, "WL" ], style ];
+    With[ { boxes = StringToBoxes[ code, "WL" ] },
+        If[ linearSyntaxQ @ boxes,
+            Cell[ BoxData @ boxes, style, ShowStringCharacters -> True ],
+            Cell[ BoxData @ boxes, style ]
+        ]
+    ];
 
 makeLabeledBlockCell0 // endDefinition;
 

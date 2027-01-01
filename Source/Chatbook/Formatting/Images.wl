@@ -154,7 +154,7 @@ markdownImageBoxes[ ""|None, url_String, expr_ ] := PaneBox[
 
 markdownImageBoxes[ alt_String, url_String, expr_ ] := PaneBox[
     TagBox[
-        TooltipBox[ cachedBoxes @ expr, ToString[ alt, InputForm ] ],
+        TooltipBox[ cachedBoxes @ expr, ToString[ unescapeMarkdownStrings @ alt, InputForm ] ],
         "MarkdownImage",
         AutoDelete   -> True,
         TaggingRules -> <| "CellToStringData" -> "![" <> alt <> "](" <> url <> ")" |>

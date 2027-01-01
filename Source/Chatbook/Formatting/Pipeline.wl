@@ -13,9 +13,13 @@ Needs[ "Wolfram`Chatbook`CodeCheck`" ];
 (*reformatTextData*)
 reformatTextData // beginDefinition;
 
-(* The rules only look for "\n", so "\r\n" and a lone "\r" (both line endings in CommonMark) become "\n" first: *)
+(* The rules only look for "\n", so "\r\n" and a lone "\r" (both line endings in CommonMark) become "\n" first. Embedded
+   boxes are shown as they were written: *)
 reformatTextData[ string_String ] :=
-    reformatTextData0 @ outsideToolResults[ autoCorrect, StringReplace[ string, "\r\n" | "\r" -> "\n" ] ];
+    reformatTextData0 @ outsideToolResults[
+        autoCorrect,
+        escapeLinearSyntax @ StringReplace[ string, "\r\n" | "\r" -> "\n" ]
+    ];
 
 reformatTextData // endDefinition;
 
@@ -59,7 +63,7 @@ reformatTextData0[ string_String ] :=
                             Quiet[
                                 StringSplit[
                                     outsideToolResults[
-                                        importHTMLEntities,
+                                        escapeLinearSyntax @* importHTMLEntities,
                                         If[ $markdownEscapes, StringReplace[ string, $mdEscapeRules ], string ]
                                     ],
                                     $textDataFormatRules,
@@ -266,8 +270,8 @@ makeResultCell1 // beginDefinition;
 
 (* When the text has markdown escapes, the parts that keep their raw text (code blocks, tool calls, think tags and
    speech) get their escapes back, and every other part has the placeholders in its output replaced with the plain
-   characters (inline code and math replace their own placeholders first, see $codeUnescapeRules and
-   $texUnescapeRules). This is done for each part, since some of them are compressed until they're viewed: *)
+   characters. Inline code, math and text that becomes boxes with ToBoxes (e.g. headings and table cells) replace their
+   own placeholders first. This is done for each part, since some of them are compressed until they're viewed: *)
 makeResultCell1[ expr: $$rawTextToken[ ___ ] ] /; $markdownEscapes := makeResultCell0 @ restoreRawText @ expr;
 (* A group's blocks are each made with makeResultCell (see formatWorkGroup): *)
 makeResultCell1[ expr_workGroup ] := makeResultCell0 @ expr;
@@ -397,7 +401,7 @@ makeResultCell0 // endDefinition;
 formatTextString // beginDefinition;
 
 formatTextString[ code_String? almostCertainlyWLCodeQ ] :=
-    { makeInlineWL @ code };
+    { makeInlineWL @ StringReplace[ code, $codeUnescapeRules ] };
 
 (* A style with several pieces in it is a list: *)
 formatTextString[ str_String ] := dropEmptyEnds @ Flatten @ Replace[ StringSplit[

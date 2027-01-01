@@ -92,6 +92,7 @@ System`HoldCompleteForm;
 `fancyTooltip;
 `inlineTemplateBox;
 `inlineTemplateBoxes;
+`escapeLinearSyntax;
 `sufficientVersionQ;
 `insufficientVersionQ;
 `allowExternalLLMConnectivityQ;
@@ -1530,6 +1531,24 @@ cloudShrinkToFit[ Graphics[ a___ ], size_ ] := Graphics[ a, ImageSize -> size ]
 cloudShrinkToFit[ GraphicsBox[ a___, ImageSize -> _, b___ ], size_ ] := RawBoxes @ GraphicsBox[ a, ImageSize -> size, b ]
 cloudShrinkToFit[ GraphicsBox[ a___ ], size_ ] := RawBoxes @ GraphicsBox[ a, ImageSize -> size ]
 cloudShrinkToFit[ other_, size_ ] := other
+
+(* ::**************************************************************************************************************:: *)
+(* ::Section::Closed:: *)
+(*Linear Syntax*)
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*escapeLinearSyntax*)
+
+(* A string can have embedded boxes, e.g. "\!\(\*SuperscriptBox[\"x\", \"2\"]\)", which the front end shows instead of the
+   text. This writes the characters that mark them as text, for strings that are shown as they were written (such as the
+   text of a model or a web page). In an expression, it changes all strings except the keys of associations: *)
+escapeLinearSyntax // beginDefinition;
+escapeLinearSyntax[ string_String ] := StringReplace[ string, $linearSyntaxRules ];
+escapeLinearSyntax[ expr_ ] := expr /. s_String :> RuleCondition @ escapeLinearSyntax @ s;
+escapeLinearSyntax // endDefinition;
+
+$linearSyntaxRules = # -> ToString[ #, CharacterEncoding -> "ASCII" ] & /@ { "\!", "\(", "\)", "\*" };
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)

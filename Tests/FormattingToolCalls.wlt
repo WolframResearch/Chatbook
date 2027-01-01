@@ -1405,6 +1405,42 @@ VerificationTest[
     TestID   -> "ToolCalls-Web-Results-Plain-Text"
 ]
 
+(* Embedded boxes (linear syntax) in the text of a tool call are shown as they were written, in the parameters too: *)
+VerificationTest[
+    With[ { text = "a \!\(\*SuperscriptBox[x, 2]\)" },
+        Block[
+            {
+                Wolfram`Chatbook`Common`$toolEvaluationResults = <|
+                    "tc0220" -> tcBuiltInResponse[ "WebSearcher", { "query" -> text }, text ],
+                    "tc0221" -> tcBuiltInResponse[
+                        "WebSearcher",
+                        { "query" -> text },
+                        <| "Result" -> Dataset @ { <| "Snippet" -> text |> }, "String" -> text |>
+                    ]
+                |>
+            },
+            tcWithClickToCopy @ Map[
+                Function[
+                    With[ { cell = First @ tcCells[ "TOOLCALL: " <> # ] },
+                        {
+                            FreeQ[ cell, _String? (StringContainsQ[ "\*SuperscriptBox" ]) ],
+                            Not @* FreeQ[ _String? (StringContainsQ[ "\\*SuperscriptBox[x, 2]" ]) ] /@ tcInterpretedView @ cell
+                        }
+                    ]
+                ],
+                {
+                    "web_searcher\n{\"query\":\"" <> text <> "\"}\nRESULT\n" <> text <> "\nENDRESULT(tc0220)",
+                    "web_searcher\n{\"query\":\"" <> text <> "\"}\nRESULT\n" <> text <> "\nENDRESULT(tc0221)",
+                    "echo_tool\n{\"x\":\"" <> text <> "\"}\nRESULT\n" <> text <> "\nENDRESULT(tc0222)"
+                }
+            ]
+        ]
+    ],
+    { Repeated[ { True, <| "Input" -> True, "Output" -> True |> }, { 3 } ] },
+    SameTest -> MatchQ,
+    TestID   -> "ToolCalls-Linear-Syntax"
+]
+
 (* The results of a web search are shown as a table, and a page that can't be read as a Failure: *)
 VerificationTest[
     Block[

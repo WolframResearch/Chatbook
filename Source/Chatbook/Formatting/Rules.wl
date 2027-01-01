@@ -16,16 +16,23 @@ esc[ c_ ] := "\[EntityStart]" <> IntegerString @ FromDigits[ ToCharacterCode[ c,
 $mdEscapedCharacters = { "\\", "`", "$", "*", "_", "#", "|", "[", "]" };
 $$mdEscapedCharacter = Alternatives @@ Map[ "\\"<># &, $mdEscapedCharacters ];
 
-$mdEscapeRules    = "\\" <> # -> esc @ # & /@ $mdEscapedCharacters;
-$mdUnescapeRules  = esc @ # -> # & /@ $mdEscapedCharacters;
-$texUnescapeRules = esc @ # -> "\\" <> # & /@ $mdEscapedCharacters;
+(* The start of embedded boxes (see escapeLinearSyntax) stays as it is: its "\(" isn't math, and its "\*" isn't an escape: *)
+$boxesStart     = "\\!\\(\\*";
+$boxesStartRule = esc @ $boxesStart -> $boxesStart;
+
+$mdEscapeRules    = Prepend[ "\\" <> # -> esc @ # & /@ $mdEscapedCharacters, Reverse @ $boxesStartRule ];
+$mdUnescapeRules  = Prepend[ esc @ # -> # & /@ $mdEscapedCharacters, $boxesStartRule ];
+$texUnescapeRules = Prepend[ esc @ # -> "\\" <> # & /@ $mdEscapedCharacters, $boxesStartRule ];
 
 (* Inline code keeps the backslash of \\, \[ and \] (as in "\\d" or \[Alpha]), since CommonMark has no escapes in code
    spans. The other escapes are removed: models often escape ` and $ in inline code too (e.g. `\$Failed`), and
    serialization currently escapes ` $ * _ # | in inline code (a known quirk, see "Inline code content is
    markdown-escaped when serialized" in Developer/FormatterHarness/QUIRKS.md), so removing them keeps round trips
    stable: *)
-$codeUnescapeRules = esc @ # -> If[ MemberQ[ { "\\", "[", "]" }, # ], "\\" <> #, # ] & /@ $mdEscapedCharacters;
+$codeUnescapeRules = Prepend[
+    esc @ # -> If[ MemberQ[ { "\\", "[", "]" }, # ], "\\" <> #, # ] & /@ $mdEscapedCharacters,
+    $boxesStartRule
+];
 
 (* Parts of the text that keep their raw text, including any escapes (see makeResultCell1): *)
 $$rawTextToken = codeBlockCell | inlineToolCallCell | thoughtsOpener | thinkingOpener | speechCell;

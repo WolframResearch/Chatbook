@@ -764,7 +764,7 @@ VerificationTest[
     {
         x: {
             "Text $5 \n",
-            Cell[ BoxData @ TemplateBox[ { Cell[ BoxData[ "1+" ], "ChatCodeActive" ], "wl" }, "ChatCodeBlockTemplate" ], "ChatCodeBlock" ]
+            Cell[ BoxData @ TemplateBox[ { Cell[ BoxData[ "1+" ], "ChatCodeActive", ___ ], "wl" }, "ChatCodeBlockTemplate" ], "ChatCodeBlock" ]
         },
         x_
     },
@@ -1277,6 +1277,92 @@ VerificationTest[
     { { "\\* entity" }, { "\\* entity $5" } },
     SameTest -> MatchQ,
     TestID   -> "Escapes-HTML-Entity-Backslash"
+]
+
+(* ::**************************************************************************************************************:: *)
+(* ::Section::Closed:: *)
+(*Backslashes in Code and Boxes*)
+
+(* Text that is Wolfram Language code keeps the backslashes of the code, like inline code: *)
+VerificationTest[
+    MarkdownRoundTrip /@ { "- Plot[Sin[\\[Theta]], {\\[Theta], 0, 2 Pi}]", "StringReplace[s, \"\\\\\" -> \"/\"]" },
+    { "* ``Plot[Sin[\[Theta]], {\[Theta], 0, 2 Pi}]``", "``StringReplace[s, \"\\\\\" -> \"/\"]``" },
+    SameTest -> MatchQ,
+    TestID   -> "Escapes-Text-WL-Code"
+]
+
+(* The tooltip of an image and the label of a link to an expression are strings in boxes: *)
+VerificationTest[
+    With[ { key = Last @ StringSplit[ MakeExpressionURI[ "k", Graphics @ Disk[ ] ], "://" | ")" ] },
+        Cases[
+            FormatMarkdown[ # <> key <> ")" ],
+            TooltipBox[ _, label_ ] | TemplateBox[ { label_, _ }, "TextExpressionLink" ] :> label,
+            Infinity
+        ] & /@ { "![C:\\\\temp \\*](attachment://", "[C:\\\\temp \\*](expression://" }
+    ],
+    { { "\"C:\\\\temp *\"" }, { "\"C:\\\\temp *\"" } },
+    SameTest -> MatchQ,
+    TestID   -> "Escapes-Image-Tooltip-Expression-Link"
+]
+
+(* ::**************************************************************************************************************:: *)
+(* ::Section::Closed:: *)
+(*Linear Syntax*)
+
+(* A string can have embedded boxes (linear syntax). In a response they're shown as they were written: *)
+VerificationTest[
+    With[
+        { string = "\!\(\*SuperscriptBox[\"x\", \"2\"]\)", text = "\\!\\(\\*SuperscriptBox[\"x\", \"2\"]\\)" },
+        {
+            NormalizeTextData @* FormatMarkdown /@ {
+                "a " <> string <> " **" <> string <> "**",
+                "- " <> string,
+                "a `b " <> string <> "`",
+                "```text\n" <> string <> "\n```"
+            },
+            NormalizeTextData @ FormatMarkdown[ "a " <> string, "Streaming" ],
+            MarkdownRoundTrip[ "a " <> string ]
+        } /. s_String :> RuleCondition @ StringReplace[ s, text -> "TEXT" ]
+    ],
+    {
+        {
+            { "a TEXT ", StyleBox[ "TEXT", FontWeight -> Bold ] },
+            { escItem[ "TEXT" ] },
+            { "a ", escInlineCode[ "b TEXT" ] },
+            { _? (Not @* FreeQ[ Cell[ "TEXT", "ChatPreformatted", ___ ] ]) }
+        },
+        { "a TEXT" },
+        "a TEXT"
+    },
+    SameTest -> MatchQ,
+    TestID   -> "Escapes-Linear-Syntax"
+]
+
+(* Headings, quotes and table cells have their text in boxes, where a backslash is written as two: *)
+VerificationTest[
+    With[
+        { text = "a \\!\\(\\*SuperscriptBox[\"x\", \"2\"]\\)" },
+        { boxes = ToBoxes @ text },
+        Map[
+            Function[ md, ! FreeQ[ FormatMarkdown @ md, boxes ] ],
+            Flatten @ Outer[
+                StringReplace[ #1, "TEXT" -> #2 ] &,
+                { "## TEXT", "> TEXT", "| TEXT | b |\n|---|---|\n| c | d |", "| c | d |\n|---|---|\n| TEXT | b |" },
+                { "a \!\(\*SuperscriptBox[\"x\", \"2\"]\)", StringReplace[ text, "\\" -> "\\\\" ] }
+            ]
+        ]
+    ],
+    { True .. },
+    SameTest -> MatchQ,
+    TestID   -> "Escapes-Linear-Syntax-Boxes"
+]
+
+(* The characters are written the same way if they come from entities: *)
+VerificationTest[
+    FormatMarkdown @ "&#xF7C1;&#63433; &#xE9;",
+    { "\\!\\( \[EAcute]" },
+    SameTest -> MatchQ,
+    TestID   -> "Escapes-Linear-Syntax-HTML-Entities"
 ]
 
 (* ::**************************************************************************************************************:: *)

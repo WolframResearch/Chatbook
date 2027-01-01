@@ -58,4 +58,16 @@ VerificationTest[
     TestID   -> "PostProcessChatTitle-Length"
 ]
 
+(* Embedded boxes in a title are text: *)
+VerificationTest[
+    Wolfram`Chatbook`ChatTitle`Private`postProcessChatTitle[
+        50,
+        "Plotting \!\(\*SuperscriptBox[x, 2]\)",
+        <| "StatusCode" -> 200 |>
+    ],
+    "Plotting \\!\\(\\*SuperscriptBox[x, 2]\\)",
+    SameTest -> MatchQ,
+    TestID   -> "PostProcessChatTitle-Linear-Syntax"
+]
+
 (* :!CodeAnalysis::EndBlock:: *)

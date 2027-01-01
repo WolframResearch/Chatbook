@@ -246,6 +246,27 @@ VerificationTest[
     TestID   -> "ErrorCell-OtherFailures-NoPreferencesButton"
 ]
 
+(* Embedded boxes in the service's message are shown as text, also if the message isn't formatted as markdown: *)
+VerificationTest[
+    With[
+        {
+            cell = Function[
+                { code, message },
+                Wolfram`Chatbook`SendChat`Private`errorCell @ <|
+                    "BodyJSON" -> <| "error" -> <| "code" -> code, "message" -> message |> |>
+                |>
+            ]
+        },
+        SameQ[
+            cell[ #, "At most \!\(\*SuperscriptBox[10, 6]\) tokens" ],
+            cell[ #, "At most \\!\\(\\*SuperscriptBox[10, 6]\\) tokens" ]
+        ] & /@ { "context_length_exceeded", "model_not_found", "other" }
+    ],
+    { True, True, True },
+    SameTest -> MatchQ,
+    TestID   -> "ErrorCell-Linear-Syntax"
+]
+
 (* The action that the button calls opens the Services page at the setting: *)
 VerificationTest[
     Block[ { Wolfram`Chatbook`Common`openPreferencesPage = HoldForm @ openPreferencesPage[ ## ] & },
