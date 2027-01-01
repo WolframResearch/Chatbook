@@ -27,10 +27,6 @@ jobs:
     if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    # Runs started by workflow_run can't save caches for the main branch by default. That protects against runs started by
-    # untrusted code, but this one only follows pushes to main. Pull requests can only share a cache (of the snippets) that
-    # was saved for main.
-    cache-mode: write
 
     container:
       image: wolframresearch/wolframengine:15.0.0
@@ -75,8 +71,8 @@ jobs:
           --clobber \
           --repo="${{ github.repository }}"
 
-    # Add new snippet versions to the release that CI downloads them from when the Wolfram Cloud is unavailable. Archives of
-    # older versions are kept for branches that still use them.
+    # Add new snippet versions to the release that CI downloads them from, so it doesn't depend on the Wolfram Cloud.
+    # Archives of older versions are kept for branches that still use them.
     - name: Update Snippets Release
       run: |
         existing=$(gh release view snippets --repo="${{ github.repository }}" --json assets --jq '.assets[].name')

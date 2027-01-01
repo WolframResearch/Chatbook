@@ -1,52 +1,39 @@
 name: Download Snippets
 description: Download the documentation snippets that are included in the paclet to Assets/Snippets/Streamable
 
-# The archives are cached between runs. An archive that isn't in the cache is downloaded from the Wolfram Cloud, or from
-# the "snippets" release of this repository if the cloud is unavailable. Nothing needs to be updated here for new snippet
-# versions: they come from the source, and ExperimentalRelease.yml adds the new archives to the release.
+# The archives come from the "snippets" release of this repository, or from the Wolfram Cloud if the release doesn't have
+# them yet. Nothing needs to be updated here for new snippet versions: they come from the source, and
+# ExperimentalRelease.yml adds the new archives to the release once they are on main.
 
 runs:
   using: composite
   steps:
-
-    # The name, version and SHA-256 hash of each archive, from the $streamableSnippetArchiveInfo table that
-    # Scripts/UpdateDownloadMetadata.wls generates. The archives are named by the version with "-" for ".".
-    # If the table has several versions of an archive, the last (newest) one is used.
-    - name: Get Snippet Versions
-      id: versions
-      shell: bash
-      run: |
-        sed -nE 's/^ *\{ *"([^"]+)" *, *"([^"]+)" *\} -> \{ *[0-9]+, "([0-9a-f]{64})" \},?$/\1 \2 \3/p' \
-          Source/Chatbook/PromptGenerators/RelatedDocumentation.wl | tr . - | tee /tmp/snippets.txt
-        [ -s /tmp/snippets.txt ] || { echo "::error::No snippet versions found in RelatedDocumentation.wl"; exit 1; }
-        echo "key=snippets-$(sha256sum /tmp/snippets.txt | cut -c1-16)" >> "$GITHUB_OUTPUT"
-
-    - name: Cache Snippets
-      uses: actions/cache@v6
-      with:
-        path: /tmp/snippets
-        key: ${{ steps.versions.outputs.key }}
-
     - name: Download Snippets
       shell: bash
       run: |
         command -v unzip > /dev/null || { apt-get update && apt-get install -y unzip; }
         mkdir -p /tmp/snippets Assets/Snippets/Streamable
 
-        valid() { echo "$hash  $zip" | sha256sum --check &> /dev/null; }
+        # The name, version and SHA-256 hash of each archive, from the $streamableSnippetArchiveInfo table that
+        # Scripts/UpdateDownloadMetadata.wls generates. The archives are named by the version with "-" for ".".
+        # If the table has several versions of an archive, the last (newest) one is used.
+        sed -nE 's/^ *\{ *"([^"]+)" *, *"([^"]+)" *\} -> \{ *[0-9]+, "([0-9a-f]{64})" \},?$/\1 \2 \3/p' \
+          Source/Chatbook/PromptGenerators/RelatedDocumentation.wl | tr . - | tee /tmp/snippets.txt
+        [ -s /tmp/snippets.txt ] || { echo "::error::No snippet versions found in RelatedDocumentation.wl"; exit 1; }
 
         while read -r name version hash; do
           zip="/tmp/snippets/$name-$version.zip"
           for url in \
-            "https://www.wolframcloud.com/obj/wolframai-content/StreamableSnippets/$name/$version.zip" \
-            "https://github.com/WolframResearch/Chatbook/releases/download/snippets/$name-$version.zip"
+            "https://github.com/WolframResearch/Chatbook/releases/download/snippets/$name-$version.zip" \
+            "https://www.wolframcloud.com/obj/wolframai-content/StreamableSnippets/$name/$version.zip"
           do
-            valid && break
             echo "Downloading $url"
             # No --retry: the cloud can answer with a Retry-After of several minutes, which curl would wait for.
             curl --no-progress-meter --fail --location --connect-timeout 10 --speed-limit 1000 --speed-time 20 \
-              --output "$zip" "$url" && valid || echo "::warning::Could not get a valid archive from $url"
+              --output "$zip" "$url" && echo "$hash  $zip" | sha256sum --check && break
+            echo "::warning::Could not get a valid archive from $url"
+            rm -f "$zip"
           done
-          valid || { echo "::error::Could not download the $name snippets ($version)"; exit 1; }
+          [ -f "$zip" ] || { echo "::error::Could not download the $name snippets ($version)"; exit 1; }
           unzip -o "$zip" -d "Assets/Snippets/Streamable/$name"
         done < /tmp/snippets.txt
