@@ -1837,10 +1837,14 @@ VerificationTest[
         ];
         {
             copied,
-            FreeQ[ ToBoxes @ Wolfram`Chatbook`Common`clickToCopy[ "1+1" ], "MouseEntered" | "MouseExited" | _DynamicModuleBox ]
+            Cases[
+                ToBoxes @ Wolfram`Chatbook`Common`clickToCopy[ "1+1" ],
+                PaneSelectorBox[ { False -> FrameBox[ a_, ___ ], True -> FrameBox[ b_, ___ ] }, ___ ] :> { a, b },
+                Infinity
+            ]
         }
     ],
-    { { "1+1\n2+2", "Confirmed", { 1, x^2 }, "Confirmed" }, True },
+    { { "1+1\n2+2", "Confirmed", { 1, x^2 }, "Confirmed" }, { { "\"1+1\"", "\"1+1\"" } } },
     TestID -> "ToolCalls-ClickToCopy"
 ]
 
