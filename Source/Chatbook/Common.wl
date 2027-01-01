@@ -1282,12 +1282,14 @@ templateBox // endDefinition;
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
 (*dynamicTemplateBox*)
-(* Shows the same as DynamicBox[ boxes, opts ], for the templates of chat outputs. To make plain text of a cell, e.g. for
-   the clipboard, the front end lays out the cell again for each DynamicBox (or DynamicModuleBox) in it, and this multiplies
-   with each inline cell and grid around it, so copying an answer with a tool call took minutes (#2228). Dynamic values of
-   options don't have this cost, so the boxes are the display function of a template. It's an option of the StyleBox, since
-   the slots of an outer template aren't filled into the options of a TemplateBox. Copying is still slow if the content of
-   an opened tool call or thought has DynamicBoxes of its own, such as a formula, a color or the "+" of a summary box: *)
+(* Shows the same as DynamicBox[ boxes, opts ], except that UpdateInterval has no effect, for the templates of chat
+   outputs. To make plain text of a cell, e.g. for the clipboard, the front end lays out the cell again for each
+   DynamicBox (or DynamicModuleBox) in it, and this multiplies with each inline cell and grid around it, so copying an
+   answer with a tool call took minutes (#2228). Dynamic values of options don't have this cost, so the boxes are the
+   display function of a template. It's Function @@ { boxes }, since Function[ boxes ] would hold the boxes instead of
+   evaluating them. It's an option of the StyleBox, since the slots of an outer template aren't filled into the options
+   of a TemplateBox. Copying is still slow if the content of an opened tool call or thought has DynamicBoxes of its own,
+   such as a formula, a color or the "+" of a summary box: *)
 dynamicTemplateBox // beginDefinition;
 dynamicTemplateBox // Attributes = { HoldAll };
 

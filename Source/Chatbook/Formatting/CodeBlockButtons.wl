@@ -35,7 +35,7 @@ codeBlockButtonBoxes[ type: "Chatbook"|"Workspace" ] := ReplaceAll[
         {
             (* A tooltip's TagBox has a function for its annotation, whose slots would also be filled in a display function: *)
             TagBox[ boxes_, _Function ] :> boxes,
-            (* The icons and labels are text resources: *)
+            (* The icons and labels are front end resources, drawn without a DynamicBox (see dynamicTemplateBox): *)
             DynamicBox[ boxes: _FEPrivate`FrontEndResource | HoldPattern @ ToBoxes[ _FEPrivate`FrontEndResource, _ ], ___ ] :>
                 dynamicTemplateBox[ boxes, Evaluator -> None ]
         }
@@ -716,7 +716,7 @@ button // endDefinition;
 (* ::Subsubsection::Closed:: *)
 (*buttonMouseover*)
 buttonMouseover[ a_, b_ ] := Mouseover[ a, b, BaselinePosition -> Baseline ];
-buttonMouseover[ a_, b_, c_ ] /; $cloudNotebooks := buttonMouseover[ a, b ];
+buttonMouseover[ a_, b_, _ ] /; $cloudNotebooks := buttonMouseover[ a, b ];
 
 (* Like NotebookTools`Mousedown, but without a DynamicModule (see dynamicTemplateBox). On Windows, "MouseButtonTest"
    alone isn't evaluated again when the mouse button is released, so a clicked button would keep its pressed look until the

@@ -782,7 +782,7 @@ VerificationTest[
                 Infinity
             ]
         },
-        (* The options leave out the pattern in thoughtsRowLabel: *)
+        (* OptionsPattern[ ] leaves out the DynamicBox[ boxes_, ___ ] pattern in the code of thoughtsRowLabel: *)
         { Length @ templates, Cases[ templates, DynamicBox[ _, OptionsPattern[ ] ], Infinity ] }
     ],
     { 6, { } },
@@ -893,8 +893,8 @@ VerificationTest[
         ];
         chevrons[ style_ ] := DeleteDuplicates @ Cases[
             style,
-            FEPrivate`If[ FEPrivate`SameQ[ _, d_ ], default_, FEPrivate`If[ FEPrivate`SameQ[ _, h_ ], hover_, pressed_ ] ] :>
-                { d -> default[[ 1, 1 ]], h -> hover[[ 1, 1 ]], pressed[[ 1, 1 ]] },
+            FEPrivate`If[ FEPrivate`SameQ[ _, d_ ], box1_, FEPrivate`If[ FEPrivate`SameQ[ _, h_ ], box2_, box3_ ] ] :>
+                { d -> box1[[ 1, 1 ]], h -> box2[[ 1, 1 ]], box3[[ 1, 1 ]] },
             Infinity
         ];
         normal  = LightDarkSwitched[ GrayLevel[ 0.5342 ], GrayLevel[ 0.651 ] ];

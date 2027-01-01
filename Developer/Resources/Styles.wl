@@ -1623,8 +1623,9 @@ $toolCallOpenQ = Dynamic[ TrueQ @ CurrentValue[ EvaluationCell[ ], { TaggingRule
 
 
 (* The chevron follows the row's mouse state by its FontColor, with "Default2" in place of the "Default" color. It's one
-   graphic for each color, since a graphic doesn't evaluate a CurrentValue or FEPrivate`If among its primitives. The
-   selector of a PaneSelectorBox misses the change when the pointer leaves the row after a click: *)
+   graphic for each color, since a graphic doesn't evaluate a CurrentValue or FEPrivate`If among its primitives. It isn't
+   a PaneSelectorBox, since one that selects by the FontColor misses the change when the pointer leaves the row after a
+   click: *)
 toolCallChevron[ direction_, colors_: $toolCallColors ] :=
     With[
         {
@@ -2081,8 +2082,8 @@ $thoughtsContent = FrameBox[
 ];
 
 
-(* The label is usually a DynamicBox with a text resource (from `tr` or `trTemplate`), which is evaluated here instead (see
-   dynamicTemplateBox): *)
+(* The label is usually a DynamicBox with a text resource (from `tr` or `trTemplate`). Its boxes are evaluated here instead
+   (see dynamicTemplateBox), by the "System" kernel, which needs FrontEndResource to look up the text: *)
 thoughtsRowLabel[ label_ ] := StyleBox[
     dynamicTemplateBox[
         Replace[ label /. FEPrivate`FrontEndResource -> FrontEndResource, DynamicBox[ Typeset`boxes_, ___ ] :> Typeset`boxes ],
