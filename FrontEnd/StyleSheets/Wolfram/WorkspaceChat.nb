@@ -168,9 +168,7 @@ Notebook[
   Cell[StyleData["CellExpression"], Selectable -> True],
   Cell[
    StyleData["WorkspaceChatStyleSheetInformation"],
-   TaggingRules -> <|
-    "WorkspaceChatStyleSheetVersion" -> "2.7.298.4007041887"
-   |>
+   TaggingRules -> <|"WorkspaceChatStyleSheetVersion" -> "3.0.0.4007640721"|>
   ],
   Cell[
    StyleData["AttachedCell"],

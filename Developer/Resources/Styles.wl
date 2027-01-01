@@ -1590,9 +1590,10 @@ Cell[
        "ChatToolCall":        { iconName, displayName, inputBoxes, outputBoxes, "Finished"|"Cancelled", data }
    The open state is { TaggingRules, "Open" } of the "InlineToolCall" cell, and the Raw tab shows data[ "ToolCall" ].
    Everything the templates evaluate runs in the front end (Evaluator -> None) or its "System" kernel, so they work
-   while the main kernel is busy or has quit (only the tool call's own content may need it, see toolCallContent). The
-   hover variables only exist while displayed. The parts below use the template's slots (#1, ...), and they're inserted
-   into the display functions at the end. *)
+   while the main kernel is busy or has quit (only the tool call's own content may need it, see toolCallContent). They
+   have no DynamicModules: when the front end deletes a cell with a "System" Dynamic in a DynamicModule (New Chat), it
+   asks the main kernel for the module's variables, which reports messages (#1924). The parts below use the template's
+   slots (#1, ...), and they're inserted into the display functions at the end. *)
 
 (* :!CodeAnalysis::BeginBlock:: *)
 (* :!CodeAnalysis::Disable::UnscopedObjectError:: *)
@@ -1606,26 +1607,36 @@ $toolCallColors = <|
 |>;
 
 
-(* The color for the mouse state of a row, where `hover` is set by the row's event handler. The `colors` are
-   $toolCallColors or $thoughtsColors: *)
-toolCallMouseColor[ hover_Symbol, colors_ ] :=
+(* The FontColor of a row for its mouse state. The `colors` are $toolCallColors or $thoughtsColors: *)
+toolCallMouseColor[ colors_ ] :=
     With[ { h = colors[ "Hover" ], p = colors[ "Pressed" ], d = colors[ "Default" ] },
-        Dynamic[ FEPrivate`If[ hover, FEPrivate`If[ CurrentValue[ "MouseButtonTest" ], p, h ], d ], Evaluator -> None ]
+        Dynamic[
+            FEPrivate`If[ CurrentValue[ "MouseOver" ], FEPrivate`If[ CurrentValue[ "MouseButtonTest" ], p, h ], d ],
+            Evaluator -> None
+        ]
     ];
 
 
 $toolCallOpenQ = Dynamic[ TrueQ @ CurrentValue[ EvaluationCell[ ], { TaggingRules, "Open" } ], Evaluator -> None ];
 
 
-(* The color is a DynamicBox of its own in the graphics. A DynamicBox around the GraphicsBox doesn't evaluate the
-   FEPrivate`If in its primitives (with or without Evaluator -> None), so it was drawn as an invalid directive (black, with
-   a "not a graphics primitive or directive" message). The chevron uses the "Default2" color, not the row's FontColor: *)
-toolCallChevron[ hover_Symbol, direction_, colors_: $toolCallColors ] :=
+(* The chevron follows the row's mouse state by its FontColor, with "Default2" in place of the "Default" color. It's one
+   graphic for each color, since a graphic doesn't evaluate a CurrentValue or FEPrivate`If among its primitives: *)
+toolCallChevron[ direction_, colors_: $toolCallColors ] := PaneSelectorBox[
+    {
+        colors[ "Default" ] -> toolCallChevronGraphics[ direction, colors[ "Default2" ] ],
+        colors[ "Hover"   ] -> toolCallChevronGraphics[ direction, colors[ "Hover"    ] ],
+        colors[ "Pressed" ] -> toolCallChevronGraphics[ direction, colors[ "Pressed"  ] ]
+    },
+    Dynamic[ CurrentValue[ FontColor ], Evaluator -> None ],
+    BaselinePosition -> Baseline,
+    ImageSize        -> Automatic
+];
+
+
+toolCallChevronGraphics[ direction_, chevronColor_ ] :=
     With[
         {
-            h = colors[ "Hover" ],
-            p = colors[ "Pressed" ],
-            d = colors[ "Default2" ],
             line = Replace[ direction, {
                 Right -> { { 0, -1 }, { 1, 0 }, { 0, 1 } },
                 Down  -> { { -1, 0 }, { 0, -1 }, { 1, 0 } },
@@ -1636,10 +1647,7 @@ toolCallChevron[ hover_Symbol, direction_, colors_: $toolCallColors ] :=
         },
         GraphicsBox[
             {
-                DynamicBox[
-                    FEPrivate`If[ hover, FEPrivate`If[ CurrentValue[ "MouseButtonTest" ], p, h ], d ],
-                    Evaluator -> None
-                ],
+                chevronColor,
                 CapForm[ "Round" ],
                 JoinForm[ "Round" ],
                 Thickness[ thickness ],
@@ -1755,33 +1763,24 @@ toolCallRowItems[ items_List, fontColor_ ] := StyleBox[
 
 
 (* A clickable row that toggles the open state, which is the cell's { TaggingRules, key }: *)
-toolCallRow[ hover_Symbol, items_List, colors_: $toolCallColors, key_: "Open" ] := TagBox[
-    TagBox[
-        ButtonBox[
-            toolCallRowItems[ items, toolCallMouseColor[ hover, colors ] ],
-            ButtonFunction :> (
-                FEPrivate`Set[
-                    CurrentValue[ EvaluationCell[ ], { TaggingRules, key } ],
-                    FEPrivate`If[ FEPrivate`SameQ[ CurrentValue[ EvaluationCell[ ], { TaggingRules, key } ], True ], False, True ]
-                ];
-                (* Null result: the front end reports non-Null results as an "unknown packet" when Evaluator -> None *)
-                Null
-            ),
-            Alignment        -> Left,
-            Appearance       -> None,
-            BaselinePosition -> Baseline,
-            Evaluator        -> None,
-            Method           -> "Preemptive"
-        ],
-        MouseAppearanceTag[ "LinkHand" ]
+toolCallHeader[ items_List, colors_: $toolCallColors, key_: "Open" ] := TagBox[
+    ButtonBox[
+        toolCallRowItems[ items, toolCallMouseColor @ colors ],
+        ButtonFunction :> (
+            FEPrivate`Set[
+                CurrentValue[ EvaluationCell[ ], { TaggingRules, key } ],
+                FEPrivate`If[ FEPrivate`SameQ[ CurrentValue[ EvaluationCell[ ], { TaggingRules, key } ], True ], False, True ]
+            ];
+            (* Null result: the front end reports non-Null results as an "unknown packet" when Evaluator -> None *)
+            Null
+        ),
+        Alignment        -> Left,
+        Appearance       -> None,
+        BaselinePosition -> Baseline,
+        Evaluator        -> None,
+        Method           -> "Preemptive"
     ],
-    EventHandlerTag @ {
-        "MouseEntered" :> FEPrivate`Set[ hover, True ],
-        "MouseExited"  :> FEPrivate`Set[ hover, False ],
-        Method         -> "Preemptive",
-        PassEventsDown -> True,
-        PassEventsUp   -> True
-    }
+    MouseAppearanceTag[ "LinkHand" ]
 ];
 
 
@@ -1789,7 +1788,7 @@ toolCallRow[ hover_Symbol, items_List, colors_: $toolCallColors, key_: "Open" ] 
    result's own dynamics). It's updated asynchronously, so opening a tool call doesn't wait for a busy main kernel (e.g.
    while the response streams); the front end only runs it once the chat has finished. Code block buttons are drawn
    without the kernel (see codeBlockButtonBoxes), so they appear right away. Some of the front end's own images, such as
-   the "+" of a summary box, can't be updated asynchronously (see $synchronousBoxRule). See also toolCallHeader. *)
+   the "+" of a summary box, can't be updated asynchronously (see $synchronousBoxRule). *)
 toolCallContent[ boxes_ ] := StyleBox[ boxes, DynamicBoxOptions -> { SynchronousUpdating -> False }, StripOnInput -> False ];
 
 
@@ -1950,19 +1949,6 @@ $toolCallGridOptions = Sequence[
 ];
 
 
-(* A row has its own DynamicModule for its hover variable. The input and output (#3, #4) are outside of it: before the
-   front end evaluates a Dynamic in a DynamicModule that needs the main kernel (e.g. the buttons of a code block), it sends
-   the module's variables to the main kernel, and it waits for that even when the Dynamic updates asynchronously. *)
-toolCallHeader[ items_, colors_: $toolCallColors, key_: "Open" ] := With[ { row = toolCallRow[ Typeset`hover$$, items, colors, key ] },
-    DynamicModuleBox[
-        { Typeset`hover$$ = False },
-        row,
-        DynamicModuleValues :> { },
-        UnsavedVariables    :> { Typeset`hover$$ }
-    ]
-];
-
-
 $toolCallHideLabel = DynamicBox[
     ToBoxes[ FEPrivate`FrontEndResource[ "ChatbookStrings", "FormattingHide" ], StandardForm ],
     Evaluator -> None
@@ -1972,7 +1958,7 @@ $toolCallHideLabel = DynamicBox[
 (* The closed and open views of a tool call, with its `label` (and `progress` while closed). The open view has the Raw
    and Interpreted tabs, where `output` is the output section and `data` is the template's last argument: *)
 toolCallClosedView[ label_, progress___ ] := GridBox[
-    { { toolCallHeader @ { toolCallChevron[ Typeset`hover$$, Right ], $toolCallIconPane, label, progress } } },
+    { { toolCallHeader @ { toolCallChevron[ Right ], $toolCallIconPane, label, progress } } },
     $toolCallGridOptions
 ];
 
@@ -1980,7 +1966,7 @@ toolCallClosedView[ label_, progress___ ] := GridBox[
 toolCallOpenView[ label_, output_, data_ ] := GridBox[
     {
         {
-            toolCallHeader @ { toolCallChevron[ Typeset`hover$$, Down ], $toolCallIconPane, label },
+            toolCallHeader @ { toolCallChevron[ Down ], $toolCallIconPane, label },
             "\[SpanFromLeft]"
         },
         {
@@ -1992,7 +1978,7 @@ toolCallOpenView[ label_, output_, data_ ] := GridBox[
                 LabelStyle -> { FontSize -> 12 }
             ]
         },
-        { toolCallHeader @ { toolCallChevron[ Typeset`hover$$, Up ], $toolCallHideLabel }, "\[SpanFromLeft]" }
+        { toolCallHeader @ { toolCallChevron[ Up ], $toolCallHideLabel }, "\[SpanFromLeft]" }
     },
     $toolCallGridOptions,
     GridBoxSpacings -> { "Columns" -> { { 0.6 } }, "Rows" -> { { 0.5 } } }
@@ -2099,7 +2085,7 @@ thoughtsClosedView[ label_ ] := GridBox[
     {
         {
             toolCallHeader[
-                { toolCallChevron[ Typeset`hover$$, Right, $thoughtsColors ], $thoughtsIconPane, label },
+                { toolCallChevron[ Right, $thoughtsColors ], $thoughtsIconPane, label },
                 $thoughtsColors
             ]
         }
@@ -2112,14 +2098,14 @@ $thoughtsOpenView = GridBox[
     {
         {
             toolCallHeader[
-                { toolCallChevron[ Typeset`hover$$, Down, $thoughtsColors ], $thoughtsIconPane, thoughtsRowLabel[ #2 ] },
+                { toolCallChevron[ Down, $thoughtsColors ], $thoughtsIconPane, thoughtsRowLabel[ #2 ] },
                 $thoughtsColors
             ],
             "\[SpanFromLeft]"
         },
         { toolCallDivider[ "Discarded" ], $thoughtsContent },
         {
-            toolCallHeader[ { toolCallChevron[ Typeset`hover$$, Up, $thoughtsColors ], $toolCallHideLabel }, $thoughtsColors ],
+            toolCallHeader[ { toolCallChevron[ Up, $thoughtsColors ], $toolCallHideLabel }, $thoughtsColors ],
             "\[SpanFromLeft]"
         }
     },
@@ -2289,8 +2275,8 @@ $workGroupActiveLabel = With[ { f = $workDurationFunction },
 (* The header's chevron points down while the group is open: *)
 $workGroupChevron = PaneSelectorBox[
     {
-        True  -> toolCallChevron[ Typeset`hover$$, Down , $workGroupColors ],
-        False -> toolCallChevron[ Typeset`hover$$, Right, $workGroupColors ]
+        True  -> toolCallChevron[ Down , $workGroupColors ],
+        False -> toolCallChevron[ Right, $workGroupColors ]
     },
     Dynamic[ TrueQ @ CurrentValue[ EvaluationCell[ ], { TaggingRules, "WorkGroupOpen" } ], Evaluator -> None ],
     BaselinePosition -> Baseline,
@@ -2323,7 +2309,7 @@ Cell[
     StyleData[ "ChatWorkGroupHide" ],
     TemplateBoxOptions -> {
         DisplayFunction -> workGroupRowDisplayFunction @ {
-            toolCallChevron[ Typeset`hover$$, Up, $workGroupColors ],
+            toolCallChevron[ Up, $workGroupColors ],
             $toolCallHideLabel
         }
     }
