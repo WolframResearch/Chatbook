@@ -252,10 +252,7 @@ writeSidebarChatTitleCell // endDefinition;
 removeSidebarChatSubDockedCell // beginDefinition;
 
 removeSidebarChatSubDockedCell[ nbo_NotebookObject, sidebarCell_CellObject ] :=
-    Scan[
-        keepSelection[ #, FrontEnd`NotebookDelete @ # ] &,
-        Cells[ sidebarCell, CellTags -> "SidebarSourcesDockedCell" | "SidebarChatTitleCell" ]
-    ];
+    Scan[ sidebarNotebookDelete, Cells[ sidebarCell, CellTags -> "SidebarSourcesDockedCell" | "SidebarChatTitleCell" ] ];
 
 removeSidebarChatSubDockedCell // endDefinition;
 
@@ -3718,7 +3715,7 @@ toggleOverlayMenu[ nbo_NotebookObject, sidebarCell_CellObject, name_String ] := 
             If[ name == "Sources",
                 lastDockedCell = ConfirmMatch[ Last[ Cells[ sidebarCell, CellTags -> "SidebarDockedCell" ], $Failed ], _CellObject, "SidebarDockedCell" ];
                 If[ MissingQ @ sourcesDockedCell,
-                    NotebookWrite[
+                    sidebarNotebookWrite[
                         NotebookLocationSpecifier[ lastDockedCell, "After" ],
                         Join[
                             Insert[
@@ -3750,7 +3747,7 @@ toggleOverlayMenu[ nbo_NotebookObject, sidebarCell_CellObject, name_String ] := 
             ];
             attachOverlayMenu[ nbo, sidebarCell, name ];
             , (* ELSE there's an existing overlay so get rid of it *)
-            NotebookDelete @ sourcesDockedCell;
+            If[ ! MissingQ @ sourcesDockedCell, sidebarNotebookDelete @ sourcesDockedCell ];
             NotebookDelete @ overlayCell
         ]
     ],
@@ -4651,7 +4648,7 @@ loadConversation0[ nbo_NotebookObject, sidebarCell_CellObject, id_ ] := Enclose[
         scrollablePaneCell = First[ Cells[ sidebarCell, CellTags -> "SidebarScrollingContentCell" ], Missing @ "NoScrollingContent" ];
         If[ MissingQ @ scrollablePaneCell,
             lastDockedCell = ConfirmMatch[ Last[ Cells[ sidebarCell, CellTags -> "SidebarDockedCell" ], $Failed ], _CellObject, "SidebarDockedCell" ];
-            NotebookWrite[ NotebookLocationSpecifier[ lastDockedCell, "After" ], makeSidebarChatScrollingCell[ nbo, sidebarCell, cells ] ]
+            sidebarNotebookWrite[ NotebookLocationSpecifier[ lastDockedCell, "After" ], makeSidebarChatScrollingCell[ nbo, sidebarCell, cells ] ]
             , (* ELSE *)
             replaceSidebarScrollingCell[ nbo, sidebarCell, scrollablePaneCell, cells ]
         ];

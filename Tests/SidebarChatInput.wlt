@@ -76,8 +76,8 @@ VerificationTest[
                 CurrentValue,
                 ChatCellEvaluate = result &,
                 NextCell         = (AppendTo[ log, { "NextCell", # } ]; next) &,
-                NotebookDelete   = AppendTo[ log, { "NotebookDelete", # } ] &,
                 Wolfram`Chatbook`Common`appendCellToSidebarChat = $sidebarChatInput &,
+                Wolfram`Chatbook`Common`sidebarNotebookDelete   = AppendTo[ log, { "NotebookDelete", # } ] &,
                 Wolfram`Chatbook`Common`setCurrentValue         = Null &
             },
             { Wolfram`Chatbook`Common`evaluateSidebarChat[ $userNotebook, $sidebarCell, "Hello", args ], log }

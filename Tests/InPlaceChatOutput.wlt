@@ -1336,6 +1336,11 @@ VerificationTest[
                             Last @ cells,
                             { FrontEnd`SelectionMove[ nb, All, Notebook ], FrontEnd`Value[ 1 + 1 ] }
                         ],
+                        Wolfram`Chatbook`Common`sidebarNotebookWrite[
+                            NotebookLocationSpecifier[ Last @ cells, "After" ],
+                            Cell[ "Three", "Text" ],
+                            All
+                        ],
                         selection[ ] === before,
                         object[ ] === old
                     }
@@ -1345,7 +1350,7 @@ VerificationTest[
         ],
         { { Cell[ "One", "Text" ], Cell[ "Two", "Text" ] } }
     ],
-    { { { Null, 2 }, True, False }.. },
+    { { { Null, 2 }, Null, True, False }.. },
     SameTest -> MatchQ,
     TestID   -> "FrontEnd-KeepSelection-GH#2224"
 ]
@@ -1355,11 +1360,11 @@ VerificationTest[
 VerificationTest[
     Function[
         surface,
-        Block[ { $testSurface = surface }, WithTestNotebook[ Module[ { cell, count = 0 },
-            cell = createStreamingOutput[ ];
+        Block[ { $testSurface = surface, NextCell = lastOutput[ ] & }, WithTestNotebook[ Module[ { cell, count = 0 },
             Internal`InheritedBlock[ { NotebookWrite },
                 Unprotect @ NotebookWrite;
                 PrependTo[ DownValues @ NotebookWrite, HoldPattern[ _NotebookWrite /; (count++; False) ] :> Null ];
+                cell = createStreamingOutput @ Wolfram`Chatbook`Common`cellPrintAfter @ First @ Cells @ $TestNotebook;
                 streamText[ cell, $toolCallText ];
                 $container[ "FullContent" ] = $toolCallText;
                 runToolEvaluation[ cell, $inPlaceSettings, $toolResponse, "TestTask" ];
@@ -1367,7 +1372,7 @@ VerificationTest[
                 withChat @ Wolfram`Chatbook`SendChat`Private`writeErrorCell[ cell, <| "Error" -> "ServerResponseEmpty" |> ]
             ];
             count
-        ], { } ] ]
+        ], { { Cell[ "Question", "Text", CellTags -> "SidebarTopCell" ] } } ] ]
     ] /@ { "Window", "Sidebar" },
     { _? Positive, 0 },
     SameTest -> MatchQ,

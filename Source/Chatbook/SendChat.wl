@@ -6078,7 +6078,7 @@ writeReformattedCell[ settings_, None, cell_CellObject ] :=
         $lastOutputData = <| |>;
         If[ AssociationQ @ pageData,
             restoreLastPage[ settings, pageData, cell ],
-            NotebookDelete @ cell
+            If[ TrueQ @ $SidebarChat, sidebarNotebookDelete, NotebookDelete ] @ cell
         ]
     ];
 

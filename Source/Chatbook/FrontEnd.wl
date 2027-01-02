@@ -585,7 +585,7 @@ keepSelection // endDefinition;
 (* ::Subsection::Closed:: *)
 (*sidebarNotebookWrite*)
 
-(* NotebookWrite for the sidebar, which moves the selection there, even when it's called with None: *)
+(* Use this for the sidebar instead of NotebookWrite, which moves the user's selection there, even with None: *)
 sidebarNotebookWrite // beginDefinition;
 
 sidebarNotebookWrite[ target_, args__ ] := keepSelection[
@@ -594,6 +594,15 @@ sidebarNotebookWrite[ target_, args__ ] := keepSelection[
 ];
 
 sidebarNotebookWrite // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*sidebarNotebookDelete*)
+
+(* Use this for the sidebar instead of NotebookDelete, which moves the user's selection there too: *)
+sidebarNotebookDelete // beginDefinition;
+sidebarNotebookDelete[ cell_CellObject ] := keepSelection[ cell, FrontEnd`NotebookDelete @ cell ];
+sidebarNotebookDelete // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)

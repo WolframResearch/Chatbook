@@ -141,7 +141,7 @@ evaluateSidebarChat[ nbo_NotebookObject, sidebarCell_CellObject, input_, Dynamic
             result = ConfirmMatch[ ChatCellEvaluate[ cellObject, nbo ], _ChatObject|Null, "ChatCellEvaluate" ];
 
             If[ unansweredChatInputQ[ cellObject, result ],
-                NotebookDelete @ cellObject;
+                sidebarNotebookDelete @ cellObject;
                 restoreSidebarChatInput[ field, input ]
             ];
 
