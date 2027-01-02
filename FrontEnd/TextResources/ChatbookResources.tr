@@ -10781,7 +10781,8 @@ removeSidebarChatSubDockedCell[Typeset`thisNotebook$$, Typeset`sidebarCell$$];
          TrueQ[
          Wolfram`Chatbook`ChatModes`UI`Private`$workspaceChatInitialized]], 
         Wolfram`Chatbook`ChatModes`UI`Private`initializeWorkspaceChat[]]; 
-      Null),
+      Wolfram`Chatbook`ChatModes`UI`Private`updateSidebarChatInput[
+       Typeset`thisNotebook$$, Typeset`sidebarCell$$]; Null),
      SynchronousInitialization->False]], 
     "NotebookAssistant`Sidebar`DockedCell",
     CellFrame->0,
@@ -10794,7 +10795,7 @@ removeSidebarChatSubDockedCell[Typeset`thisNotebook$$, Typeset`sidebarCell$$];
      Typeset`chatEvalCell$$ = {}, Typeset`nbo$$, Typeset`sidebarCell$$, 
      Typeset`fieldContent$$ = "", Typeset`returnKeyDownQ$$ = False, 
      Typeset`input$$, Typeset`focusArea$$ = "", Typeset`initializedQ$$ = 
-     False}, 
+     False, Typeset`sessionID$$}, 
      TagBox[
       PaneBox[
        TagBox[GridBox[{
@@ -11133,12 +11134,13 @@ removeSidebarChatSubDockedCell[Typeset`thisNotebook$$, Typeset`sidebarCell$$];
                     Evaluator->Automatic,
                     FrameMargins->0,
                     ImageSize->Automatic,
-                    Method->"Preemptive"]}, Dynamic[
-                    TrueQ[
+                    Method->"Preemptive"]}, Dynamic[Typeset`sessionID$$; TrueQ[
                     Wolfram`Chatbook`Common`chatEvaluatingInQ[
                     ParentCell[
                     EvaluationCell[]]]], 
-                    TrackedSymbols :> {Wolfram`Chatbook`$ChatEvaluationCell}],
+                    TrackedSymbols :> {
+                    Typeset`sessionID$$, 
+                    Wolfram`Chatbook`$ChatEvaluationCell}],
                    
                    Alignment->{Automatic, Baseline},
                    BaselinePosition->Baseline,
@@ -11204,7 +11206,7 @@ workspaceChatInitialized]],
               If[Head[Typeset`chatEvalCell$$] === CellObject, 
                 Wolfram`Chatbook`ChatCellEvaluate[
                 Typeset`chatEvalCell$$, Typeset`nbo$$]]],
-            
+            BoxID -> "NASidebarChatInputCellWrapper",
             ImageSizeCache->{
              982.9374999999999, {14.350793453089137`, 14.549206546910863`}},
             SynchronousUpdating->False,
@@ -11238,6 +11240,7 @@ workspaceChatInitialized]],
      Initialization:>(Typeset`nbo$$ = EvaluationNotebook[]; 
       Typeset`chatInputFieldCell$$ = EvaluationCell[]; 
       Typeset`sidebarCell$$ = ParentCell[Typeset`chatInputFieldCell$$]; 
+      Typeset`sessionID$$ = $SessionID; Typeset`returnKeyDownQ$$ = False; 
       Typeset`focusArea$$ = 
        Wolfram`Chatbook`ChatModes`Common`focusedNotebookDisplay[
         Typeset`nbo$$, Typeset`sidebarCell$$]; Typeset`initializedQ$$ = True; 

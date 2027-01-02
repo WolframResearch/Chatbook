@@ -163,12 +163,28 @@ VerificationTest[
     TestID   -> "SelectedPane-NoValue"
 ]
 
-(* The Dynamic is only updated when a chat starts or ends: *)
+(* The Dynamic is only updated when a chat starts or ends, and when the cell's Initialization runs in a new kernel: *)
 VerificationTest[
     Cases[ $selector[[ 2 ]], HoldPattern[ TrackedSymbols :> s_ ] :> HoldComplete @ s, { 0, Infinity } ],
-    { HoldComplete[ { Wolfram`Chatbook`$ChatEvaluationCell } ] },
+    { HoldComplete[ { Wolfram`Chatbook`ChatModes`UI`Private`cachedSessionID$$, Wolfram`Chatbook`$ChatEvaluationCell } ] },
     SameTest -> MatchQ,
     TestID   -> "SelectedPane-TrackedSymbols"
+]
+
+(* The new kernel only gets to know this Dynamic (and so shows Stop) if the Initialization changes a variable of the
+   module that it reads: *)
+VerificationTest[
+    {
+        FirstCase[ $selector[[ 2 ]], HoldPattern[ Dynamic[ CompoundExpression[ s_Symbol, _ ], ___ ] ] :> HoldComplete @ s, None, { 0 } ],
+        Cases[
+            $inputCell,
+            HoldPattern[ Initialization :> CompoundExpression[ ___, s_Symbol = $SessionID, ___ ] ] :> HoldComplete @ s,
+            Infinity
+        ]
+    },
+    { s_HoldComplete, { s_ } },
+    SameTest -> MatchQ,
+    TestID   -> "SelectedPane-NewKernel-GH#2231"
 ]
 
 (* The stop button only stops a chat in this window: *)
@@ -195,7 +211,8 @@ VerificationTest[
         fieldContent,
         input,
         returnKeyDownQ,
-        initializedQ
+        initializedQ,
+        sessionID
     ],
     PaneSelectorBox[ { False -> _, True -> PaneSelectorBox[ { False -> _, True -> _ }, _Dynamic, ___?OptionQ ] }, _Dynamic, ___?OptionQ ],
     SameTest -> MatchQ,
