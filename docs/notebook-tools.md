@@ -1,6 +1,6 @@
 # Notebook Tools
 
-Eight default tools let the AI Assistant (the Notebook Assistant window and the sidebar) read and edit the user's notebooks: ListNotebooks, OpenNotebook, GetOutline, ReadCells, SearchNotebook, EditInCell, WriteCells and CloseNotebook. The model never edits a notebook of the user: edits go to a hidden snapshot, and right after each tool call the user sees them as a diff in the notebook and accepts or rejects them there, while the chat goes on (the edits of a file that isn't open, or of a new notebook, when the chat's turn ends).
+Eight default tools let the AI Assistant (the Notebook Assistant window and the sidebar) read and edit the user's notebooks: ListNotebooks, OpenNotebook, GetOutline, ReadCells, SearchNotebook, EditInCell, WriteCells and CloseNotebook. The tools never edit a notebook of the user directly: edits go to a hidden snapshot, and right after each tool call the user sees them as a diff in the notebook and accepts or rejects them there, while the chat goes on (the edits of a file that isn't open, or of a new notebook, when the chat's turn ends).
 
 This needs a front end that makes snapshots. In 15.0 and the stock 16.0.0, notebook editing is a preview that the user turns on in the preferences, and the edits of a turn wait in the kernel until the user applies them, which [staged-notebook-edits.md](staged-notebook-edits.md) describes. The rest of this page is about the way with snapshots.
 

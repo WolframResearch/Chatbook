@@ -253,7 +253,7 @@ Whether the sidebar and the Notebook Assistant window get the [notebook tools](#
 
 ### Preferences UI
 
-Exposed via `makeNotebookEditingCheckbox` (`PreferencesContent.wl`) as the checkbox "Let the AI Assistant propose notebook edits" in the Features section of the Notebooks tab, labeled "Preview" where notebook editing is a preview. Not shown in the cloud. The tab's reset button resets it. It only turns the tools on and off: code in the evaluator can write to notebooks either way, at once and without a review, so the label only speaks of proposed edits.
+Exposed via `makeNotebookEditingCheckbox` (`PreferencesContent.wl`) as the checkbox "Let the AI Assistant propose notebook edits" in the Features section of the Notebooks tab, labeled "Preview" where notebook editing is a preview. Not shown in the cloud. The tab's reset button resets it. It doesn't limit the evaluator: code there can write to notebooks either way, at once and without a review, so the label only speaks of proposed edits.
 
 ## `"AutoApplyNotebookEdits"`
 

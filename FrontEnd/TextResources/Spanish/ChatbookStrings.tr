@@ -198,7 +198,7 @@
 "PreferencesContentEnableTools" -> "Habilitar herramientas: ",
 "PreferencesContentToolCallFrequency" -> "Frecuencia de llamadas de herramienta:",
 "PreferencesContentNotebookEditingLabel" -> "Permitir a AI Assistant proponer modificaciones a los cuadernos",
-"PreferencesContentNotebookEditingTooltip" -> "En la barra lateral y en la ventana de Notebook Assistant, AI Assistant dispone de herramientas para modificar sus cuadernos. Usted revisa esas modificaciones si la opci\[OAcute]n de abajo est\[AAcute] seleccionada. El c\[OAcute]digo que AI Assistant eval\[UAcute]a puede cambiar los cuadernos directamente, incluso si no se le permite proponer modificaciones.",
+"PreferencesContentNotebookEditingTooltip" -> "En la barra lateral y en la ventana de Notebook Assistant, AI Assistant dispone de herramientas para modificar sus cuadernos. Usted revisa esas modificaciones si la opci\[OAcute]n de abajo est\[AAcute] seleccionada. El c\[OAcute]digo que AI Assistant eval\[UAcute]a puede cambiar los cuadernos directamente, incluso si no se permite a AI Assistant proponer modificaciones.",
 "PreferencesContentAutoApplyNotebookEditsLabel" -> "Preguntar antes de aplicar las modificaciones propuestas",
 "PreferencesContentAutoApplyNotebookEditsTooltip" -> "Si no se selecciona, las modificaciones propuestas se aplicar\[AAcute]n sin esperar su aprobaci\[OAcute]n al finalizar la respuesta.",
 "PreferencesContentPreview" -> "Vista previa",
