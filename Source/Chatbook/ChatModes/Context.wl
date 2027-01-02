@@ -974,33 +974,32 @@ selectSidebarContextCells[ nbo_NotebookObject ] :=
 Module[
     {
         sidebarCell, selectionAtTimeOfInputConfirmation, allCells, firstBeforeCell, selectedCells, firstAfterCell,
-        currentSelections, context
+        context
     },
     (* The TaggingRules of the sidebar cell contains the selection objects at the time the sidebar input field content was confirmed *)
     sidebarCell = sidebarCellObject @ nbo;
     selectionAtTimeOfInputConfirmation = CurrentValue[ sidebarCell, { TaggingRules, "CurrentSelections" } ];
-    currentSelections = FE`Evaluate @ FEPrivate`GetCurrentSelections @ nbo;
 
     allCells = Cells @ nbo;
     If[ Not @ AssociationQ @ selectionAtTimeOfInputConfirmation,
         Return @ boundedContextCells @ <| "Before" -> allCells, "Selected" -> { }, "After" -> { } |>
     ];
 
-    WithCleanup[
-        With[ { s = selectionAtTimeOfInputConfirmation[[2]] }, (* FIXME use Lookup instead of part to get remnant selection *)
-            FE`Evaluate @ FEPrivate`SetCurrentSelections @ Association[ "ActiveSelection" -> s ]
-        ];
-        selectedCells   = SelectedCells @ nbo;
-        firstBeforeCell = PreviousCell @ NotebookSelection @ nbo;
-        firstAfterCell  = NextCell @ NotebookSelection @ nbo;
-        ,
-        With[ { s1 = currentSelections, s2 = selectionAtTimeOfInputConfirmation },
-            FE`Evaluate @ FEPrivate`SetCurrentSelections @ s1;
-            FE`Evaluate @ FEPrivate`ReleaseSelectionObjects @ s1;
-            FE`Evaluate @ FEPrivate`ReleaseSelectionObjects @ s2;
-            setCurrentValue[ sidebarCell, { TaggingRules, "CurrentSelections" }, Inherited ]
+    (* One front end request, since the user can go on typing in the sidebar, and a key that is pressed while the notebook's
+       selection is restored would replace the selected text there: *)
+    With[ { s = selectionAtTimeOfInputConfirmation[[2]] }, (* FIXME use Lookup instead of part to get remnant selection *)
+        { selectedCells, firstBeforeCell, firstAfterCell } = Rest @ keepSelection[
+            sidebarCell,
+            {
+                FrontEnd`SetValue @ FEPrivate`SetCurrentSelections @ Association[ "ActiveSelection" -> s ],
+                FrontEnd`Cells @ FrontEnd`NotebookSelection @ nbo,
+                FrontEnd`Value @ PreviousCell @ NotebookSelection @ nbo,
+                FrontEnd`Value @ NextCell @ NotebookSelection @ nbo
+            }
         ]
     ];
+    With[ { s = selectionAtTimeOfInputConfirmation }, FE`Evaluate @ FEPrivate`ReleaseSelectionObjects @ s ];
+    setCurrentValue[ sidebarCell, { TaggingRules, "CurrentSelections" }, Inherited ];
 
     (* It is possible that there is no main notebook selection: default to all cells as "Before" *)
     context = If[ firstBeforeCell === None && firstAfterCell === None && selectedCells === { },
