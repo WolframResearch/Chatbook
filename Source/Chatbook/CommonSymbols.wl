@@ -496,6 +496,8 @@ BeginPackage[ "Wolfram`Chatbook`Common`" ];
 `setProgressDisplay;
 `showChatEdits;
 `showToolCallEdits;
+`sidebarNotebookDelete;
+`sidebarNotebookWrite;
 `simpleResultQ;
 `simpleToolRequestParser;
 `skillToolQ;
