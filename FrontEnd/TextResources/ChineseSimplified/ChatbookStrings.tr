@@ -197,7 +197,7 @@
 "PreferencesContentEnableMultimodalLabel" -> "\:542F\:7528\:591A\:6A21\:6001\:5185\:5BB9\:ff1a",
 "PreferencesContentEnableTools" -> "\:542F\:7528\:5DE5\:5177\:ff1a",
 "PreferencesContentToolCallFrequency" -> "\:8C03\:7528\:5DE5\:5177\:7684\:9891\:7387\:ff1a",
-"PreferencesContentNotebookEditingLabel" -> "\:5141\:8BB8 AI Assistant \:63D0\:8BAE\:7F16\:8F91\:7B14\:8BB0\:672C",
+"PreferencesContentNotebookEditingLabel" -> "\:542F\:7528\:7B14\:8BB0\:672C\:7F16\:8F91\:5DE5\:5177",
 "PreferencesContentNotebookEditingTooltip" -> "\:5728\:4FA7\:8FB9\:680F\:548C Notebook Assistant \:7A97\:53E3\:4E2D\:FF0CAI Assistant \:53EF\:4F7F\:7528\:5DE5\:5177\:6765\:7F16\:8F91\:60A8\:7684\:7B14\:8BB0\:672C\:3002\:5982\:679C\:52FE\:9009\:4E86\:4E0B\:9762\:7684\:9009\:9879\:FF0C\:60A8\:53EF\:4EE5\:5BA1\:9605\:901A\:8FC7\:8FD9\:4E9B\:5DE5\:5177\:6240\:505A\:7684\:7F16\:8F91\:3002\:5373\:4F7F\:672C\:9009\:9879\:5904\:4E8E\:5173\:95ED\:72B6\:6001\:FF0CAI Assistant \:8BA1\:7B97\:7684\:4EE3\:7801\:4E5F\:53EF\:4EE5\:76F4\:63A5\:66F4\:6539\:7B14\:8BB0\:672C\:3002",
 "PreferencesContentAutoApplyNotebookEditsLabel" -> "\:5728\:5E94\:7528\:63D0\:8BAE\:7684\:7F16\:8F91\:4E4B\:524D\:5148\:8BE2\:95EE",
 "PreferencesContentAutoApplyNotebookEditsTooltip" -> "\:82E5\:672A\:52FE\:9009\:FF0C\:63D0\:8BAE\:7684\:7F16\:8F91\:5C06\:5728\:56DE\:7B54\:7ED3\:675F\:65F6\:76F4\:63A5\:5E94\:7528\:FF0C\:65E0\:9700\:7B49\:5F85\:60A8\:7684\:786E\:8BA4\:3002",

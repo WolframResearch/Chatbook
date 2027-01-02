@@ -197,7 +197,7 @@
 "PreferencesContentEnableMultimodalLabel" -> "Enable multimodal content: ",
 "PreferencesContentEnableTools" -> "Enable tools: ",
 "PreferencesContentToolCallFrequency" -> "Tool call frequency:",
-"PreferencesContentNotebookEditingLabel" -> "Let the AI Assistant propose notebook edits",
+"PreferencesContentNotebookEditingLabel" -> "Enable notebook editing tools",
 "PreferencesContentNotebookEditingTooltip" -> "In the sidebar and the Notebook Assistant window, the AI Assistant gets tools to edit your notebooks. You review their edits if the option below is checked. Code that it evaluates can change notebooks directly, even when this is off.",
 "PreferencesContentAutoApplyNotebookEditsLabel" -> "Ask before applying proposed edits",
 "PreferencesContentAutoApplyNotebookEditsTooltip" -> "Unchecked, proposed edits are applied without waiting for you when the answer ends.",
