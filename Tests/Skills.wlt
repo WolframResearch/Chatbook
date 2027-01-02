@@ -706,6 +706,23 @@ VerificationTest[
     TestID   -> "SkillTool-BuiltInSkill-WaitingEdits"
 ]
 
+(* The skill names the preferences option that turns notebook editing on by its label: *)
+VerificationTest[
+    StringContainsQ[
+        activate[ "resource-function-authoring" ],
+        First @ StringCases[
+            ReadString @ FileNameJoin @ {
+                ParentDirectory @ DirectoryName @ $TestFileName,
+                "FrontEnd", "TextResources", "ChatbookStrings.tr"
+            },
+            "\"PreferencesContentNotebookEditingLabel\" -> " ~~ label: ("\"" ~~ Except[ "\"" ].. ~~ "\"") :> label
+        ]
+    ],
+    True,
+    SameTest -> SameQ,
+    TestID   -> "SkillTool-BuiltInSkill-EditingOption-GH#2233"
+]
+
 (* Skills that were not loaded from a directory only have instructions: *)
 VerificationTest[
     $memorySkill = Wolfram`Chatbook`Skills`Private`constructSkill @ <|

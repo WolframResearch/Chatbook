@@ -610,6 +610,33 @@ VerificationTest[
     TestID   -> "AutoApplyNotebookEditsCheckbox"
 ]
 
+(* Its box and its label are disabled while notebook editing is off, since it has no effect then. The rows are for a front
+   end where notebook editing is not a preview and where it is, the columns for "NotebookEditing" settings: *)
+VerificationTest[
+    Table[
+        Block[
+            {
+                Wolfram`Chatbook`Tools`NotebookTools`notebookEditingPreviewQ = preview &,
+                Wolfram`Chatbook`Common`$cloudNotebooks                      = False,
+                cache                                                        = <| "NotebookEditing" -> setting |>
+            },
+            Cases[
+                Wolfram`Chatbook`PreferencesContent`Private`makeAutoApplyNotebookEditsCheckbox[ Dynamic @ cache ],
+                HoldPattern[ Enabled -> Dynamic[ enabled_, ___ ] ] :> enabled,
+                Infinity
+            ]
+        ],
+        { preview, { False, True } },
+        { setting, { Automatic, True, False } }
+    ],
+    {
+        { { Automatic, Automatic }, { Automatic, Automatic }, { False, False } },
+        { { False, False }, { Automatic, Automatic }, { False, False } }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "AutoApplyNotebookEditsCheckbox-Disabled-GH#2233"
+]
+
 (* Unchecking it approves the edits for $FrontEnd. Checking it and the reset button ask again, also if the edits are
    only approved for the session. Each value is whether they are approved then. *)
 VerificationTest[

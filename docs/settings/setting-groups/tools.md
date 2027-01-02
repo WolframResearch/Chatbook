@@ -253,7 +253,7 @@ Whether the sidebar and the Notebook Assistant window get the [notebook tools](#
 
 ### Preferences UI
 
-Exposed via `makeNotebookEditingCheckbox` (`PreferencesContent.wl`) as the checkbox "Allow the AI Assistant to edit notebooks" in the Features section of the Notebooks tab, labeled "Preview" where notebook editing is a preview. Not shown in the cloud. The tab's reset button resets it.
+Exposed via `makeNotebookEditingCheckbox` (`PreferencesContent.wl`) as the checkbox "Enable notebook editing tools" in the Features section of the Notebooks tab, labeled "Preview" where notebook editing is a preview. Not shown in the cloud. The tab's reset button resets it. It doesn't limit the evaluator: code there can write to notebooks either way, at once and without a review, so the label only speaks of the tools.
 
 ## `"AutoApplyNotebookEdits"`
 
@@ -270,7 +270,7 @@ Whether the edits that the [notebook tools](#notebook-tools) make to a notebook 
 ### Preferences UI
 
 - **The bar and the toolbar** have a menu (`approvalMenu`): "Always ask", "Don't ask again" (`$FrontEnd`), "Don't ask again this session" (`$FrontEndSession`) and "Don't ask again for this notebook" (the notebook's own `TaggingRules`, saved with it). It starts at the narrowest of these scopes that has `True` (`approvalChoice`). A choice resets the setting for the notebook, the session and `$FrontEnd`, and sets `True` for its own scope right away (`setEditApproval`, the `ChatbookAction` `"AutoApplyNotebookEdits"`), so the setting is what the menu says. Apply, Discard, Accept All and Reject All still decide the edits that are shown. Only the toolbar that is attached at the end of the turn has the menu: the copy that the notebook's dynamic expression attaches when the notebook is opened again is CellDiff's own, which needs no Chatbook. Like the Tool Manager's scope menu (`scopeSelector`), the menu is an `ActionMenu` whose label shows the choice and an arrow in the look of the buttons beside it: Review and Discard in the bar (`editsButtonFace`), and a framed button of CellDiff's in the toolbar (`toolbarMenuLabel`, with CellDiff's `CellDiffToolbarButton` and `CellDiffToolbarGroup`).
-- **The preferences**: `makeAutoApplyNotebookEditsCheckbox` (`PreferencesContent.wl`) shows "Ask before applying the AI Assistant's notebook edits" under the notebook editing checkbox, checked unless the setting is `True` for `$FrontEndSession` (which inherits `$FrontEnd`). Checking it resets both, and unchecking it sets `True` for `$FrontEnd`. Not shown in the cloud. The tab's reset button resets both too.
+- **The preferences**: `makeAutoApplyNotebookEditsCheckbox` (`PreferencesContent.wl`) shows "Ask before applying proposed edits" under the notebook editing checkbox, checked unless the setting is `True` for `$FrontEndSession` (which inherits `$FrontEnd`). It is disabled while the notebook editing checkbox is off. Checking it resets both, and unchecking it sets `True` for `$FrontEnd`. Not shown in the cloud. The tab's reset button resets both too.
 - **One notebook**: the Advanced Settings of its Notebook Properties (`createMenuAdvancedSettings` in `UI.wl`) have the checkbox "Apply without asking" under "AI Assistant Edits", for the notebook's own value. Unchecked, the notebook inherits the setting. Not shown for a cell or in the cloud. Once a notebook's edits are approved, a bar or toolbar only waits in it after Stop, so this checkbox (or the preferences, for the session and `$FrontEnd`) is how the user asks again.
 
 ### Known Gaps

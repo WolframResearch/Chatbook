@@ -1438,7 +1438,8 @@ makeAutoApplyNotebookEditsCheckbox // beginDefinition;
 (* Whether the AI Assistant's notebook edits wait for the user ("AutoApplyNotebookEdits", autoApplyEditsQ in
    Tools/NotebookTools.wl). The menu of the edits can stop asking for every notebook or for the session, which this
    checkbox shows, and checking it asks again in both. A notebook's own value is in its Advanced Settings (UI.wl). Not
-   in the cloud, which doesn't have the notebook tools. *)
+   in the cloud, which doesn't have the notebook tools. It has no effect while the checkbox above is off, and is disabled
+   then, with a dimmed label (on Linux, the box itself looks the same). *)
 makeAutoApplyNotebookEditsCheckbox[ Dynamic[ dmPrefCache_ ] ] :=
     If[ TrueQ @ $cloudNotebooks,
         Nothing,
@@ -1446,10 +1447,21 @@ makeAutoApplyNotebookEditsCheckbox[ Dynamic[ dmPrefCache_ ] ] :=
             prefsCheckbox[
                 Function[ dmPrefCache[ "AutoApplyNotebookEdits" ] = askBeforeEdits @ # ],
                 infoTooltip[
-                    tr[ "PreferencesContentAutoApplyNotebookEditsLabel" ],
+                    Style[
+                        tr[ "PreferencesContentAutoApplyNotebookEditsLabel" ],
+                        FontOpacity -> Dynamic @ FEPrivate`If[ FrontEnd`CurrentValue[ Enabled ], 1, 0.5 ]
+                    ],
                     tr[ "PreferencesContentAutoApplyNotebookEditsTooltip" ]
                 ],
-                Hold[ ! TrueQ @ CurrentChatSettings[ $FrontEndSession, "AutoApplyNotebookEdits" ] ]
+                Hold[ ! TrueQ @ CurrentChatSettings[ $FrontEndSession, "AutoApplyNotebookEdits" ] ],
+                (* Not True, which would also enable it where the whole panel is disabled (disabledAIOverlay): *)
+                Enabled -> Dynamic[
+                    If[ Wolfram`Chatbook`Tools`NotebookTools`notebookEditingQ @ Lookup[ dmPrefCache, "NotebookEditing" ],
+                        Automatic,
+                        False
+                    ],
+                    TrackedSymbols :> { dmPrefCache }
+                ]
             ],
             "Notebooks",
             "AutoApplyNotebookEdits"
@@ -2125,6 +2137,7 @@ DynamicModule[ { localValue = None },
             Toggler[
                 Dynamic[ localValue, Function[ localValue = #; args ] ],
                 { True -> label, False -> label },
+                rest,
                 BaselinePosition -> Scaled[ 0.2 ],
                 BaseStyle        -> { "checkboxText", FontColor -> color @ "Gray0_100" }
             ]
