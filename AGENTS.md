@@ -162,7 +162,7 @@ UI colors are `LightDarkSwitched` pairs looked up by name with `color["Name"]` (
 - Pattern variables use `$$` prefix for reusable patterns (e.g., `$$chatInputStyle`, `$$string`)
 - Don't use resource functions (`ResourceFunction[...]`) in the paclet's code, since building or using it would then depend on the Function Repository. Write a simple version of the parts that are needed instead
 - Build scripts use ``Wolfram`PacletCICD` `` for CI/CD utilities
-- New strings in `FrontEnd/TextResources/*/ChatbookStrings.tr` get the English text in every language file. Don't translate them: the localization team does translations
+- Translate new strings in `FrontEnd/TextResources/ChatbookStrings.tr` in every language file too, using the terms of the existing translations. The localization team reviews and edits them later. Product names (e.g. "Wolfram AI Assistant") stay in English
 
 ## Code style and review
 

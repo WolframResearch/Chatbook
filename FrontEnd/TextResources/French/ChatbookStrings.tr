@@ -104,7 +104,7 @@
 "FormattingToolLabelActiveReadCells" -> "Lecture des cellules",
 "FormattingToolLabelDoneReadCells" -> "Cellules lues",
 "FormattingToolLabelActiveSearchNotebook" -> "Recherche dans un notebook",
-"FormattingToolLabelDoneSearchNotebook" -> "Recherche effect\[EAcute]e dans un notebook",
+"FormattingToolLabelDoneSearchNotebook" -> "Recherche effectu\[EAcute]e dans un notebook",
 "FormattingToolLabelActiveWebFetcher" -> "R\[EAcute]cup\[EAcute]ration d\[CloseCurlyQuote]une page web",
 "FormattingToolLabelDoneWebFetcher" -> "R\[EAcute]cup\[EAcute]ration d\[CloseCurlyQuote]une page web effectu\[EAcute]e",
 "FormattingToolLabelActiveWebImageSearcher" -> "Recherche d\[CloseCurlyQuote]images",
@@ -302,7 +302,7 @@
 "ChatbarFieldHint" -> "Que voulez\[Hyphen]vous faire\[NonBreakingSpace]?",
 "ChatbarWolframDisabledInternet" -> "Acc\[EGrave]s Internet non autoris\[EAcute] \[RightGuillemet]",
 "ChatbarNoInternet" -> "Aucune connexion Internet",
-"ChatAssistantUnavailable" -> "Wolfram AI Assistant is temporarily unavailable. Please try again later.",
+"ChatAssistantUnavailable" -> "Wolfram AI Assistant est temporairement indisponible. Veuillez r\[EAcute]essayer plus tard.",
 "ChatbarSignIn" -> "Connectez\[Hyphen]vous pour utiliser AI Assistant",
 
 "ChatbarOptionsTitle" -> "AI Access\[NonBreakingSpace]:", (* product name is not translated *)
