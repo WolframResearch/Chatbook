@@ -593,10 +593,11 @@ prepareMessagesForLLM0 // endDefinition;
 (* With a text-based tool method, the text of an assistant message in the next turn can have different whitespace around
    tool calls than the text sent during the turn. The request after a tool call trims the line break that the ENDTOOLCALL
    stop token leaves before the end token, and the text of the output cell has it. If that text is converted from the
-   cell's formatted content (a cell without the original text, see originalResponse in ChatMessages.wl), the formatter
-   has also added a space before the line break that precedes a tool call (joinAdjacentStrings0 in
-   Formatting/Pipeline.wl) and kept one of the two line breaks after a tool result. The whitespace is normalized the same
-   way in both, so that the text sent during a turn stays a prefix of the next turn's (GH#1976): *)
+   cell's formatted content (a cell that the user has edited, or one without the original text, see originalResponse in
+   ChatMessages.wl), the formatter has also added a space before the line break that precedes a tool call
+   (joinAdjacentStrings0 in Formatting/Pipeline.wl) and kept one of the two line breaks after a tool result. The
+   whitespace is normalized the same way in both, so that the text sent during a turn stays a prefix of the next turn's
+   (GH#1976): *)
 normalizeToolCallWhitespace // beginDefinition;
 
 normalizeToolCallWhitespace[ message: KeyValuePattern[ "Role" -> "Assistant" ] ] :=

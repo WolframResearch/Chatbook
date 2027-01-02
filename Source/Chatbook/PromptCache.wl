@@ -26,8 +26,8 @@ Needs[ "Wolfram`Chatbook`Common`" ];
    earlier messages either, so they are disabled with a hint.
 
    The history has every message in full: the user's messages aren't shortened (see chooseMaxCellStringLength in
-   Settings.wl), and the assistant's are sent as the model wrote them, with all of their tool calls and results (see
-   originalResponse in ChatMessages.wl).
+   Settings.wl), and the assistant's are sent as the model wrote them, with all of their tool calls and results, unless
+   the user has edited them (see originalResponse in ChatMessages.wl).
 
    The model isn't asked to write /retry before it retries a failed tool call, which would only move the failed tool
    call into a discarded material section of the output cell (see discardBadToolCalls in Formatting/Pipeline.wl), since
